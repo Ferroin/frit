@@ -64,6 +64,22 @@ sectors with their recorded sizes are parsed. CP/M filesystems are parsed as for
 Validates the 19-byte HxC MFM header and track offset table, reporting the track count, side count, and RPM. Decoded
 MFM sectors are assembled into CP/M filesystems as for DSK images.
 
+### Amstrad CPC floppy disk image in TeleDisk (TD0) format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection and full sector reading require an ordinary single-volume (`TD`) image containing a track
+  with the AMSDOS data or system sector layout. Advanced LZSS-compressed (`td`) images are not decoded.
+- **Verified Against Real Dumps**: No
+- **Detection**: 12-byte `TD` header with valid CRC-16 and AMSDOS sector layout
+- **File Extensions**: `.td0`
+- **Format ID**: `amstrad-cpc-td0`
+- **Converts From**: None
+
+Validates the 12-byte Sydex TeleDisk header and CRC-16, reporting the version, side count, and compression flag.
+
 ### Amstrad CPC cassette image in CDT format
 
 - **Detect Support**: Yes

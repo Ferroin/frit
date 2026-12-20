@@ -4274,6 +4274,7 @@
         "sinclair-zx-spectrum-warajevo-tap"
       ],
       ".td0": [
+        "amstrad-cpc-td0",
         "sinclair-zx-spectrum-td0",
         "unknown-td0"
       ],
@@ -4493,6 +4494,7 @@
       "amstrad-cpc-kcr",
       "amstrad-cpc-mfm",
       "amstrad-cpc-sna",
+      "amstrad-cpc-td0",
       "amstrad-cpc-voc",
       "amstrad-gx4000-cpr",
       "apple-ii-2img",

@@ -15,23 +15,26 @@ import pytest
 
 from frit.core.formats._helpers.csw import CSW_MAGIC, CSWHeader
 from frit.core.formats._helpers.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_STRUCT
+from frit.core.formats._helpers.td0 import TD0Header, td0_crc
 from frit.core.formats.amstrad.cpc import (
     CPCCDT,
     CPCCSW,
     CPCKCR,
     CPCMFM,
     CPCSNA,
+    CPCTD0,
     CPCVOC,
     CPCCDTHeader,
     CPCKCRHeader,
     CPCMFMHeader,
     CPCSNAHeader,
+    CPCTD0Header,
     CPCVOCHeader,
 )
 from frit.core.rom.base import ROMFSFile
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.fallback import GenericCSW, GenericMFM, GenericVOC
+lazy from frit.core.formats.fallback import GenericCSW, GenericMFM, GenericTD0, GenericVOC
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -332,3 +335,53 @@ def test_cpc_mfm_cpm_filesystem(tmp_path: Path) -> None:
     node = rom.filesystem.children['HELLO.TXT']
     assert isinstance(node, ROMFSFile)
     assert node.read()[:len(payload)] == payload
+
+
+def _td0_image(tracks: list[tuple[int, int, list[tuple[int, bytes]]]], *, sig: bytes = b'TD', sides: int = 1) -> bytes:
+    body = pack('<2sBBBBBBBB', sig, 0, 0, 21, 0, 3, 0, 0, sides)
+    out = bytearray(body + pack('<H', td0_crc(body)))
+    if sig == b'td':
+        out.extend(b'\x01\x02\x03')
+        return bytes(out)
+    for cyl, head, sectors in tracks:
+        out.extend(bytes((len(sectors), cyl, head, 0)))
+        for sec_id, payload in sectors:
+            size_code = (len(payload) >> 7).bit_length() - 1
+            out.extend(bytes((cyl, head, sec_id, size_code, 0, 0)))
+            block = b'\x00' + payload
+            out.extend(pack('<H', len(block)) + block)
+    out.append(0xff)
+    return bytes(out)
+
+
+@pytest.mark.parametrize('first_sec', (0xc1, 0x41))
+def test_cpc_td0(tmp_path: Path, first_sec: int) -> None:
+    sectors = [(first_sec + i, bytes(0x200)) for i in range(9)]
+    data = _td0_image([(0, 0, sectors)])
+    path = tmp_path / 'disk.td0'
+    path.write_bytes(data)
+    assert GenericTD0.file_match(path) is FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.detect_format(path) == [(CPCTD0, FormatMatch.FULL_MATCH)]
+    rom = CPCTD0(path)
+    check_ids(rom, data)
+    header = rom.headers[CPCTD0Header.META.name]
+    assert header['Version'].value == '2.1'
+    assert header['Sides'].value == 1
+    assert header['Advanced Compression'].value is False
+
+    renamed = tmp_path / 'disk.dump'
+    renamed.write_bytes(data)
+    assert CPCTD0.file_match(renamed) is FormatMatch.STRUCTURE_MATCH
+
+
+def test_cpc_td0_rejects_non_cpc_and_advanced(tmp_path: Path) -> None:
+    generic = tmp_path / 'generic.td0'
+    generic.write_bytes(_td0_image([(0, 0, [(1 + i, bytes(0x200)) for i in range(9)])]))
+    assert CPCTD0.file_match(generic) is FormatMatch.BAD_STRUCTURE
+    assert FORMAT_REGISTRY.detect_format(generic) == [(GenericTD0, FormatMatch.FULL_MATCH)]
+
+    advanced = tmp_path / 'adv.td0'
+    advanced.write_bytes(_td0_image([], sig=b'td'))
+    assert CPCTD0.file_match(advanced) is FormatMatch.BAD_STRUCTURE
+    assert FORMAT_REGISTRY.detect_format(advanced) == [(GenericTD0, FormatMatch.FULL_MATCH)]
+    assert TD0Header(BytesIO(advanced.read_bytes())).advanced_compression is True
