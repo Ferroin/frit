@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Layout of Commodore DOS sector images.
+'''Read-only access to Commodore DOS filesystems on sector images.
 
    This follows the D64, D71, D81, D80, and D82 chapters of the VICE file
    formats specification. A disk is a sequence of 256-byte sectors grouped
@@ -13,16 +13,24 @@
 
 import re
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from ...rom.base import ROMFSImage
+from ...rom.fs._filesystem import _Extent, _FilesystemFile, _Stream
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from typing import Final, Self
+    from typing import ClassVar, Final, Self
 
+    from ...rom.base import ROMFSDir, ROMFSFile
     from ...types.file import ROBinary
 
 SECTOR_SIZE: Final = 0x100
+
+#: Names of the file types in the low bits of the directory entry type byte. Type 5 is a 1581 partition.
+FILE_TYPES: Final = ('DEL', 'SEQ', 'PRG', 'USR', 'REL', 'CBM')
 
 _ENTRY_SIZE: Final = 0x20
 _NAME_SIZE: Final = 0x10
@@ -157,6 +165,16 @@ def _chain(source: ROBinary, base: int, geometry: Geometry, track: int, sector: 
         track, sector = data[0], data[1]
 
 
+def _file_extents(source: ROBinary, base: int, geometry: Geometry, track: int, sector: int) -> tuple[_Extent, ...]:
+    '''Return the extents of the data of a file stored as a sector chain.'''
+    extents = []
+    for offset, data in _chain(source, base, geometry, track, sector):
+        used = SECTOR_SIZE - 2 if data[0] else max(0, data[1] - 1)
+        if used:
+            extents.append(_Extent(start=offset + 2, size=used))
+    return tuple(extents)
+
+
 def _directory(source: ROBinary, base: int, geometry: Geometry) -> Iterator[bytes]:
     '''Yield the 32-byte entries of the directory, raising ValueError if its chain is broken.'''
     for _offset, data in _chain(source, base, geometry, *geometry.directory):
@@ -185,3 +203,102 @@ def header_info(source: ROBinary, geometry: Geometry, base: int = 0) -> dict[str
         'disk_id': header[geometry.id_offset:geometry.id_offset + 2].decode('latin-1'),
         'dos_type': header[geometry.dos_type_offset:geometry.dos_type_offset + 2].decode('latin-1'),
     }
+
+
+class _CBMFile(_FilesystemFile['CBMDOSImage']):
+    __slots__ = ()
+
+    def __init__(
+        self: Self,
+        source: ROBinary,
+        image: CBMDOSImage,
+        extents: tuple[_Extent, ...],
+        filename: str,
+        metadata: Mapping[str, object],
+    ) -> None:
+        super().__init__(source, image, extents, filename)
+        self._stat_metadata.update(metadata)
+
+
+class CBMDOSImage(_Stream, ROMFSImage):
+    '''A Commodore DOS filesystem on sector data starting at `base` in `source`.
+
+       Each directory entry that is in use becomes a file named after the
+       entry with its file type as the extension. Files whose sector chains
+       are broken are left out.'''
+    __slots__ = ('_children', '_geometry', '_info')
+    FORMAT: ClassVar[str] = 'Commodore DOS'
+
+    def __init__(self: Self, source: ROBinary, geometry: Geometry, base: int = 0) -> None:
+        super().__init__(source, (_Extent(start=base, size=geometry.size),), '')
+        self._geometry = geometry
+        with self._source_lock:
+            info = header_info(source, geometry, base)
+            entries = tuple(_directory(source, base, geometry))
+            children: dict[str, ROMFSDir | ROMFSFile] = {}
+            for entry in entries:
+                if child := self._entry(source, base, entry):
+                    stem, extents, metadata = child
+                    filename = stem
+                    suffix = 2
+                    while filename in children:
+                        filename = f'{stem}~{suffix}'
+                        suffix += 1
+                    children[filename] = _CBMFile(source, self, extents, filename, metadata)
+        self._info = {'filesystem': f'CBM DOS ({geometry.drive})', **info}
+        self._name = info['disk_name']
+        self._stat_metadata.update(self._info)
+        self._children = frozendict(children)
+
+    def _entry(self: Self, source: ROBinary, base: int, entry: bytes) -> tuple[str, tuple[_Extent, ...], dict[str, object]] | None:
+        kind = entry[2]
+        if not kind:
+            return None
+        type_name = FILE_TYPES[kind & 0x07] if kind & 0x07 < len(FILE_TYPES) else f'{kind & 0x0f:X}'
+        track, sector = entry[3], entry[4]
+        blocks = int.from_bytes(entry[0x1e:0x20], 'little')
+        try:
+            if type_name == 'CBM':
+                # 1581 partitions are contiguous runs of sectors rather than chains.
+                start = self._geometry.index(track, sector)
+                if start + blocks > self._geometry.sectors:
+                    return None
+                extents: tuple[_Extent, ...] = (_Extent(start=base + start * SECTOR_SIZE, size=blocks * SECTOR_SIZE),)
+            else:
+                extents = _file_extents(source, base, self._geometry, track, sector)
+        except ValueError:
+            return None
+        metadata: dict[str, object] = {
+            'file_type': type_name,
+            'closed': bool(kind & 0x80),
+            'locked': bool(kind & 0x40),
+            'blocks': blocks,
+        }
+        if type_name == 'REL':
+            metadata['record_length'] = entry[0x17]
+        return f'{name(entry[5:5 + _NAME_SIZE])}.{type_name.lower()}', extents, metadata
+
+    @property
+    def disk_info(self: Self) -> Mapping[str, str]:
+        '''The filesystem name and the disk name, ID, and DOS type from the header sector.'''
+        return frozendict(self._info)
+
+    @property
+    def geometry(self: Self) -> Geometry:
+        '''The layout of the disk.'''
+        return self._geometry
+
+    @property
+    def fs_image(self: Self) -> Self:
+        return self
+
+    @property
+    def children(self: Self) -> Mapping[str, ROMFSDir | ROMFSFile]:
+        return self._children
+
+
+def mount(source: ROBinary, geometry: Geometry, base: int = 0) -> CBMDOSImage | None:
+    '''Open the Commodore DOS filesystem of an image, or return None if its header or directory is unusable.'''
+    if not probe(source, geometry, base):
+        return None
+    return CBMDOSImage(source, geometry, base)

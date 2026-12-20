@@ -48,6 +48,20 @@ Files include whole sectors and any DOS length or address prefixes. Sparse secto
 - **Conditions**: Uses 512-byte blocks in ProDOS order. A 16-sector image can be reordered from DOS order. Extended files expose only
   their data fork. Pascal areas are exposed as files containing all their blocks, and sparse blocks read as zeros.
 
+## Commodore DOS
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Timestamps from Filesystem Metadata**: No
+- **Verified Against Real Dumps**: No
+- **ROM Format IDs**: `commodore-8bit-d64`
+
+Uses the header sector and directory chain of 1541, 1571, 1581, 8050, and 8250 disks. Each directory entry in use
+becomes a file named after the entry with its file type (`prg`, `seq`, `usr`, `rel`, `del`, or `cbm`) as the extension,
+and its data is read from its sector chain. Locked and unclosed files are included and reported as such. REL files
+expose their data chain without their side sectors, and 1581 partitions expose their sectors. Files with broken sector
+chains are left out.
+
 ## CP/M
 
 - **Detect Support**: Conditional

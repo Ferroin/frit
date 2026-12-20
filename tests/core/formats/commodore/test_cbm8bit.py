@@ -16,6 +16,8 @@ import pytest
 
 from frit.core.formats import REGISTRY as FORMAT_REGISTRY
 from frit.core.formats._platform import Platform
+from frit.core.rom.base import ROMFSFile
+from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
 from frit.core.types.format import FormatMatch
 from tests.core.formats.commodore.helpers import DiskFile, cbm_disk
 from tests.upstream_ids import check_ids
@@ -24,6 +26,8 @@ lazy from frit.core.formats.commodore.cbm8bit import CBMD64, CBMProgram
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from frit.core.formats.commodore._cbmdos import CBMDOSImage
 
 
 @pytest.mark.parametrize('load, kind', (
@@ -93,6 +97,19 @@ _FILES: tuple[DiskFile, ...] = (
 )
 
 
+def _fs(rom: CBMD64) -> CBMDOSImage:
+    assert rom.filesystem is not None
+    return rom.filesystem
+
+
+def _files(rom: CBMD64) -> dict[str, bytes]:
+    files = {}
+    for filename, child in _fs(rom).children.items():
+        assert isinstance(child, ROMFSFile)
+        files[filename] = child.read()
+    return files
+
+
 @pytest.mark.parametrize('tracks, errors', ((35, False), (35, True), (40, False), (40, True), (42, False), (42, True)))
 def test_d64_valid(tracks: int, errors: bool, tmp_path: Path) -> None:
     '''D64 images of every track count, with or without error bytes, MUST match and report their header.'''
@@ -113,7 +130,13 @@ def test_d64_valid(tracks: int, errors: bool, tmp_path: Path) -> None:
     assert rom.info['disk_name'] == 'TEST DISK'
     assert rom.info['disk_id'] == '01'
     assert rom.info['dos_type'] == '2A'
+    assert rom.info['filesystem'] == 'CBM DOS (1541)'
     assert rom.META.platform == Platform.COMMODORE_8BIT
+    assert _files(rom) == {'GAME.prg': _PROGRAM, 'NOTES.seq': b'HELLO', 'EMPTY.usr': b''}
+    assert rom['data'] is rom['fs0']
+    assert dict(_fs(rom).children['EMPTY.usr'].metadata) == {
+        'file_type': 'USR', 'closed': True, 'locked': True, 'blocks': 1,
+    }
     check_ids(rom, data, ra_data=data)
 
 
@@ -148,7 +171,10 @@ def test_d64_unrecognized_filesystem(change: tuple[int, bytes], expected: Format
     path = tmp_path / 'disk.d64'
     path.write_bytes(image)
     assert CBMD64.file_match(path) == expected
-    assert 'disk_name' not in CBMD64(path).info
+    rom = CBMD64(path)
+    assert 'disk_name' not in rom.info
+    assert rom.filesystem is None
+    assert 'fs0' not in rom
 
 
 @pytest.mark.parametrize('size, expected', ((174848 + 1, FormatMatch.INVALID), (174848 - 256, FormatMatch.INVALID)))
@@ -171,3 +197,87 @@ def test_truncated_sector_data() -> None:
     '''Sector data cut short MUST NOT be probed as a Commodore DOS disk.'''
     data = io.BytesIO(bytes(cbm_disk(_cbmdos.D64_35))[:_cbmdos.D64_35.offset(18, 1)])
     assert not _cbmdos.probe(data, _cbmdos.D64_35)
+    assert _cbmdos.mount(data, _cbmdos.D64_35) is None
+
+
+def test_d64_duplicate_names(tmp_path: Path) -> None:
+    '''Files with the same name and type MUST be disambiguated in directory order.'''
+    path = tmp_path / 'disk.d64'
+    path.write_bytes(cbm_disk(_cbmdos.D64_35, [DiskFile(b'FILE', bytes((n,))) for n in range(20)]))
+    rom = CBMD64(path)
+    assert list(_fs(rom).children) == ['FILE.prg'] + [f'FILE.prg~{n}' for n in range(2, 21)]
+    assert _files(rom)['FILE.prg~20'] == b'\x13'
+
+
+def test_d64_file_names_escaped(tmp_path: Path) -> None:
+    '''Bytes that cannot appear in paths MUST be escaped in file names, and names of `..` MUST NOT be used literally.'''
+    path = tmp_path / 'disk.d64'
+    path.write_bytes(cbm_disk(_cbmdos.D64_35, [DiskFile(b'A/B%\x93', b'1'), DiskFile(b'..', b'2', kind=0x81)]))
+    assert list(_fs(CBMD64(path)).children) == ['A%2FB%25%93.prg', '%2E%2E.seq']
+
+
+def test_d64_broken_files_skipped(tmp_path: Path) -> None:
+    '''Files whose sector chains loop or leave the disk MUST be left out of the filesystem.'''
+    image = cbm_disk(_cbmdos.D64_35, (DiskFile(b'LOOP', bytes(600)), DiskFile(b'OUT', b'X'), DiskFile(b'OK', b'Y')))
+    loop = _cbmdos.D64_35.offset(1, 2)
+    image[loop:loop + 2] = b'\x01\x00'
+    out = _cbmdos.D64_35.offset(1, 3)
+    image[out:out + 2] = b'\x24\x00'
+    path = tmp_path / 'disk.d64'
+    path.write_bytes(image)
+    assert list(_fs(CBMD64(path)).children) == ['OK.prg']
+
+
+def test_d64_special_entries(tmp_path: Path) -> None:
+    '''REL files MUST report their record length and partitions MUST expose their contiguous sectors.'''
+    image = cbm_disk(_cbmdos.D64_35, (DiskFile(b'RECORDS', b'R' * 10, kind=0x84), DiskFile(b'PART', b'', kind=0x85)))
+    entries = _cbmdos.D64_35.offset(18, 1)
+    image[entries + 0x17] = 64
+    image[entries + 0x23:entries + 0x25] = b'\x05\x00'
+    image[entries + 0x3e:entries + 0x40] = b'\x02\x00'
+    start = _cbmdos.D64_35.offset(5, 0)
+    image[start:start + 512] = bytes(range(256)) * 2
+    big = bytearray(image)
+    big[entries + 0x3e:entries + 0x40] = b'\xff\x02'
+    path = tmp_path / 'disk.d64'
+    path.write_bytes(image)
+
+    rom = CBMD64(path)
+    fs = _fs(rom)
+    assert fs.fs_image is fs
+    assert fs.geometry is _cbmdos.D64_35
+    assert fs.name == 'TEST DISK'
+    assert fs.children['RECORDS.rel'].metadata['record_length'] == 64
+    assert _files(rom)['PART.cbm'] == bytes(range(256)) * 2
+
+    # A separate file keeps the cached contents of the first image from being reused.
+    big_path = tmp_path / 'big.d64'
+    big_path.write_bytes(big)
+    assert list(_fs(CBMD64(big_path)).children) == ['RECORDS.rel']
+
+
+def test_d64_filesystem_access(tmp_path: Path) -> None:
+    '''Files MUST be reachable through the virtual root and support seeking, with the raw image left intact.'''
+    data = bytes(cbm_disk(_cbmdos.D64_35, _FILES))
+    path = tmp_path / 'disk.d64'
+    path.write_bytes(data)
+    rom = CBMD64(path)
+
+    _, root = resolve_path(rom, 'fs0')
+    assert list_entries('fs0', root) == [
+        {'name': 'GAME.prg', 'type': 'file'},
+        {'name': 'NOTES.seq', 'type': 'file'},
+        {'name': 'EMPTY.usr', 'type': 'file'},
+    ]
+    _, node = resolve_path(rom, 'fs0/GAME.prg')
+    assert isinstance(node, ROMFSFile)
+    assert node.size == len(_PROGRAM)
+    assert node.seek(300) == 300
+    assert node.read(4) == _PROGRAM[300:304]
+    assert node.seek(-2, 2) == len(_PROGRAM) - 2
+    assert node.read() == _PROGRAM[-2:]
+    assert stat_entry('GAME.prg', node) == {
+        'name': 'GAME.prg', 'type': 'file', 'size': len(_PROGRAM),
+        'file_type': 'PRG', 'closed': True, 'locked': False, 'blocks': 4,
+    }
+    assert rom['raw'].read() == data
