@@ -486,3 +486,29 @@ def test_st_msa_rejects_invalid(tmp_path: Path) -> None:
         infer_st_geometry(BytesIO(b'\x00' * 100), 100)
     with pytest.raises(ValueError, match='Cannot determine floppy geometry'):
         infer_st_geometry(BytesIO(b'\x00' * (7 * 512)), 7 * 512)
+    # Valid BPB fields but image size not divisible by track_bytes falls through
+    mismatched_bpb = bytearray(_make_st_fat_disk(tracks=1, sides=1, spt=9)) + b'\x00' * 512
+    with pytest.raises(ValueError, match='Cannot determine floppy geometry'):
+        infer_st_geometry(BytesIO(bytes(mismatched_bpb)), len(mismatched_bpb))
+
+
+def test_st_msa_roundtrip_conversions(tmp_path: Path) -> None:
+    '''ST -> MSA -> ST round-trip is lossless, and partial-track MSA -> ST is rejected.'''
+    raw = _make_st_fat_disk(tracks=4, sides=2, spt=9, files=(('TEST.PRG', b'\x60\x1a' + b'\x00' * 26),))
+    st_src = tmp_path / 'src.st'
+    st_src.write_bytes(raw)
+    msa_path = tmp_path / 'out.msa'
+    st_dst = tmp_path / 'roundtrip.st'
+
+    AtariSTMSA.convert(AtariSTDisk(st_src), msa_path)
+    assert AtariSTMSA.file_match(msa_path) is FormatMatch.FULL_MATCH
+    AtariSTDisk.convert(AtariSTMSA(msa_path), st_dst)
+    assert st_dst.read_bytes() == raw
+
+    # Partial MSA starting at track 1 cannot convert to raw .st
+    partial_msa = b'\x0e\x0f\x00\x09\x00\x00\x00\x01\x00\x01\x00\x04\xe5\x00\x12\x00'
+    partial_path = tmp_path / 'partial.msa'
+    partial_path.write_bytes(partial_msa)
+    assert AtariSTMSA.file_match(partial_path) is FormatMatch.FULL_MATCH
+    with pytest.raises(ValueError, match='Partial MSA'):
+        AtariSTDisk.convert(AtariSTMSA(partial_path), tmp_path / 'fail.st')

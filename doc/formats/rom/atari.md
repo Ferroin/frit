@@ -507,13 +507,13 @@ Filename structure and cartridge type are parsed.
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: 10-byte `0x0E0F` MSA header and validated track blocks
 - **File Extensions**: `.msa`
 - **Format ID**: `atari-st-msa`
-- **Converts From**: None
+- **Converts From**: `atari-st-st`
 
 Magic Shadow Archiver floppy disk images with big-endian `0x0E0F` signature, geometry header, and raw or `0xE5`
 run-length encoded tracks. Filename structure, sectors per track, sides, starting track, and ending track are parsed.
@@ -522,14 +522,14 @@ run-length encoded tracks. Filename structure, sectors per track, sides, startin
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: Yes
 - **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (512-byte sector alignment with valid FAT BPB or `0x1234` boot sector checksum)
 - **File Extensions**: `.st`
 - **Format ID**: `atari-st-st`
-- **Converts From**: None
+- **Converts From**: `atari-st-msa`
 
 Headerless raw 512-byte sector floppy disk images stored in track-interleaved side order, between 4.5 KiB and 4 MiB in
 size. Filename structure is parsed.
