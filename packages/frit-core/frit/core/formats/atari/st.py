@@ -860,7 +860,56 @@ class AtariSTMFM(
     multi_image=True,
 ):
     '''Class for Atari ST floppy disk images in HxC MFM format.'''
-    __slots__ = ()
+    __slots__ = ('_decoded', '_filesystem')
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self._decoded: SpooledCompressedTempFile | None = None
+        self._filesystem: FATImage | None = None
+        hdr = cast(AtariSTMFMHeader, self.headers['HxC MFM floppy header'])
+        track0 = hdr.track_table.get((0, 0))
+        if track0 is None:
+            return
+        src = self._parts['patched']
+        t0_secs = read_mfm_track_sectors(src, track0[0], track0[1])
+        boot = t0_secs.get(1)
+        if boot is None or len(boot) != ST_SECTOR_SIZE:
+            return
+        spt = int.from_bytes(boot[0x18:0x1a], 'little')
+        sides = int.from_bytes(boot[0x1a:0x1c], 'little')
+        if not (1 <= spt <= MSA_MAX_SPT) or sides not in (1, 2):
+            return
+        buf = SpooledCompressedTempFile()
+        zero_sec = bytes(ST_SECTOR_SIZE)
+        for cyl in range(hdr.tracks):
+            for side in range(sides):
+                entry = hdr.track_table.get((cyl, side))
+                secs = read_mfm_track_sectors(src, entry[0], entry[1]) if entry is not None else frozendict()
+                for sec_id in range(1, spt + 1):
+                    sec = secs.get(sec_id)
+                    buf.write(sec if sec is not None and len(sec) == ST_SECTOR_SIZE else zero_sec)
+        buf.seek(0)
+        fs = _open_st_fat(buf)
+        if fs is not None:
+            self._decoded = buf
+            self._filesystem = fs
+            self._parts['data'] = fs
+            self._parts['fs0'] = fs
+        else:
+            buf.close()
+
+    @property
+    def filesystem(self: Self) -> FATImage | None:
+        '''The FAT filesystem decoded from the MFM tracks, or None if none was recognized.'''
+        return self._filesystem
+
+    @property
+    def info(self: Self) -> InfoDict:
+        filesystem = self._filesystem
+        return super().info | {
+            'filesystem': None if filesystem is None else f'FAT{filesystem.fat_bits}',
+            'volume_label': None if filesystem is None else filesystem.name,
+        }
 
 
 ATARI_ST_CART: Final = CompoundROMFormat(
