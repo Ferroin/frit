@@ -13,7 +13,8 @@
    the disk name, ID, and DOS type, a directory chain of 32-byte entries, and
    files stored as sector chains. CMD FD images follow the D1M, D2M, and D4M
    handling of VICE, G64 images the G64 chapter of the specification, and NIB
-   images the NIB reader and writer of nibtools.
+   images the NIB reader and writer of nibtools, and P64 images the P64
+   chapter of the specification.
 
    GCR tracks follow the 1541 track layout: each nibble is written as a 5-bit
    GCR code, and each sector is written as a sync mark of 40 1 bits, a header
@@ -22,8 +23,11 @@
    mark, a data block holding $07, the 256 bytes of the sector, their
    exclusive or, and two $00 bytes, and a gap of 8 $55 bytes.'''
 
+import struct
+
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from zlib import crc32
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -278,3 +282,23 @@ def nib(tracks: Sequence[tuple[int, int, bytes]], *, version: int = 3, half_trac
         revolution = data[1000:] + data[:1000]
         captures += (revolution * (0x2000 // len(revolution) + 2))[:0x2000]
     return bytes(header + captures)
+
+
+def p64_chunk(signature: bytes, data: bytes = b'', *, checksum: int | None = None) -> bytes:
+    '''Build a P64 chunk, with the CRC-32 of its data unless another checksum is given.'''
+    value = (crc32(data) if data else 0) if checksum is None else checksum
+    return signature + struct.pack('<II', len(data), value) + data
+
+
+def p64_track(side: int, half_track: int, pulses: int, data: bytes) -> bytes:
+    '''Build the `HTP` chunk of a half-track holding `pulses` flux pulses as the range-coded `data`.'''
+    return p64_chunk(b'HTP' + bytes(((side << 7) | half_track,)), struct.pack('<II', pulses, len(data)) + data)
+
+
+def p64(chunks: Sequence[bytes], *, version: int = 0, flags: int = 0, size: int | None = None,
+        checksum: int | None = None, done: bool = True) -> bytes:
+    '''Build a P64 image from chunks, ending them with a `DONE` chunk unless `done` is false.'''
+    stream = b''.join(chunks) + (p64_chunk(b'DONE') if done else b'')
+    return b'P64-1541' + struct.pack(
+        '<IIII', version, flags, len(stream) if size is None else size, crc32(stream) if checksum is None else checksum,
+    ) + stream

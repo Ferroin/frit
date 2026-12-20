@@ -4082,6 +4082,9 @@
       ".p": [
         "sinclair-zx81-p"
       ],
+      ".p64": [
+        "commodore-8bit-p64"
+      ],
       ".p8": [
         "pico8-pico8-p8"
       ],
@@ -4651,6 +4654,7 @@
       "commodore-8bit-g71",
       "commodore-8bit-nbz",
       "commodore-8bit-nib",
+      "commodore-8bit-p64",
       "commodore-8bit-prg",
       "commodore-8bit-x64",
       "commodore-amiga-hunk",

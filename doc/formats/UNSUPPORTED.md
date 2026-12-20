@@ -535,16 +535,6 @@ pulse durations.
 
 [MAME CSW cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/csw_cas.cpp)
 
-#### Commodore 1541 flux pulse disk image in P64 format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.p64`
-
-NRZI flux-pulse disk image starting with the `P64-1541` signature, version, flags, and chunked half-track pulse
-records.
-
-[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
-
 #### Commodore CMD HD hard disk image in DHD format
 
 - **Support Planned**: Actual ROMs Required

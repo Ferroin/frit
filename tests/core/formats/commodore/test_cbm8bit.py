@@ -20,9 +20,22 @@ from frit.core.formats._platform import Platform
 from frit.core.rom.base import ROMFSFile
 from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
 from frit.core.types.format import FormatMatch
-from tests.core.formats.commodore.helpers import DiskFile, FDPartition, cbm_disk, cmd_fd, g64, gcr_sector, gcr_tracks, nib, rotate_bits
+from tests.core.formats.commodore.helpers import (
+    DiskFile,
+    FDPartition,
+    cbm_disk,
+    cmd_fd,
+    g64,
+    gcr_sector,
+    gcr_tracks,
+    nib,
+    p64,
+    p64_chunk,
+    p64_track,
+    rotate_bits,
+)
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.commodore import _cbmdos, _cmdfd, _gcr, _lz77, cbm8bit
+lazy from frit.core.formats.commodore import _cbmdos, _cmdfd, _gcr, _lz77, _p64, cbm8bit
 lazy from frit.core.formats.commodore._cbmdos import CBMDOSImage
 lazy from frit.core.formats.commodore.cbm8bit import (
     CBMD1M,
@@ -37,6 +50,7 @@ lazy from frit.core.formats.commodore.cbm8bit import (
     CBMG71,
     CBMNBZ,
     CBMNIB,
+    CBMP64,
     CBMX64,
     CBMProgram,
 )
@@ -1269,3 +1283,87 @@ def test_convert_nib_and_nbz(tmp_path: Path) -> None:
         cbm8bit._convert_nib_to_nbz(CBMD64(other), tmp_path / 'other.nbz')
     with pytest.raises(ValueError, match='commodore-8bit-d64 is not an NBZ image'):
         cbm8bit._convert_nbz_to_nib(CBMD64(other), tmp_path / 'other.nib')
+
+
+
+_P64_TRACKS = (
+    p64_track(0, 2, 40000, b'\x11' * 50),
+    p64_chunk(b'NOTE', b'ignored'),
+    p64_track(0, 3, 12, b'\x22' * 3),
+    p64_track(1, 36, 39000, b'\x33' * 40),
+    p64_track(0, 1, 5, b'\x44'),
+    p64_track(0, 86, 5, b'\x44'),
+)
+
+
+def test_p64_valid(tmp_path: Path) -> None:
+    '''P64 images MUST match by their header and report their stored half-tracks and flux pulses.'''
+    data = p64(_P64_TRACKS, flags=3) + p64_track(0, 4, 1, b'\x55')
+    path = tmp_path / 'disk.p64'
+    path.write_bytes(data)
+
+    assert CBMP64.file_match(path) == FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.detect_format(path)[0] == (CBMP64, FormatMatch.FULL_MATCH)
+    rom = CBMP64(path)
+    header = rom.headers['P64 Header']
+    assert header['Version'].value == 0
+    assert header['Write Protected'].value is True
+    assert header['Sides'].value == 2
+    assert [(t.side, t.half_track, t.pulses, t.size) for t in rom.flux_tracks] == [
+        (0, 2, 40000, 50), (0, 3, 12, 3), (1, 36, 39000, 40),
+    ]
+    assert rom.info['stored_tracks'] == 2
+    assert rom.info['stored_half_tracks'] == 1
+    assert rom.info['flux_pulses'] == 79012
+    check_ids(rom, data, ra_data=data)
+
+
+def test_p64_single_sided(tmp_path: Path) -> None:
+    '''P64 images without flags MUST be reported as single sided and not write protected.'''
+    path = tmp_path / 'disk.p64'
+    path.write_bytes(p64(()))
+    rom = CBMP64(path)
+    assert rom.headers['P64 Header']['Write Protected'].value is False
+    assert rom.headers['P64 Header']['Sides'].value == 1
+    assert rom.flux_tracks == ()
+
+
+def test_p64_without_done(tmp_path: Path) -> None:
+    '''P64 chunk streams MUST also end at their end when they lack a `DONE` chunk.'''
+    path = tmp_path / 'disk.p64'
+    path.write_bytes(p64((p64_track(0, 2, 1, b'\x00'),), done=False))
+    assert CBMP64.file_match(path) == FormatMatch.FULL_MATCH
+    assert [track.half_track for track in CBMP64(path).flux_tracks] == [2]
+
+
+@pytest.mark.parametrize('data, message', (
+    (p64((), version=1), 'Unknown P64 version 1'),
+    (p64((), size=100), 'P64 chunk stream of 100 bytes runs past the end of the image'),
+    (p64((), checksum=1), 'P64 chunk stream checksum does not match'),
+    (p64((b'HTP\x02',), done=False), r'Truncated P64 chunk header at offset 24'),
+    (p64((p64_chunk(b'HTP\x02', b'\x00' * 8)[:-1],), done=False), r"P64 chunk b'HTP\\x02' runs past the end of the chunk stream"),
+    (p64((p64_chunk(b'NOTE', b'text', checksum=1),)), r"P64 chunk b'NOTE' checksum does not match"),
+    (p64((p64_chunk(b'NOTE', checksum=1),)), r"P64 chunk b'NOTE' checksum does not match"),
+    (p64((p64_chunk(b'HTP\x02', b'\x00' * 7),)), 'Truncated P64 chunk of half-track 2 on side 0'),
+    (p64((p64_chunk(b'HTP\x82', b'\x00' * 4 + b'\x02\x00\x00\x00\x00'),)), 'Pulse data of half-track 2 on side 1 runs past'),
+    (p64((p64_track(0, 2, 1, b''), p64_track(0, 2, 1, b''))), 'Half-track 2 on side 0 is stored more than once'),
+))
+def test_p64_rejected(data: bytes, message: str, tmp_path: Path) -> None:
+    '''P64 images with an unknown version or bad chunks MUST only partially match, and those with bad chunks MUST NOT load.'''
+    path = tmp_path / 'disk.p64'
+    path.write_bytes(data)
+    assert CBMP64.file_match(path) == FormatMatch.PARTIAL_STRUCTURE_MATCH
+    if message.startswith('Unknown'):
+        return
+    with pytest.raises(ValueError, match=message):
+        CBMP64(path)
+
+
+def test_p64_truncated_header(tmp_path: Path) -> None:
+    '''Truncated P64 headers MUST NOT match or load.'''
+    path = tmp_path / 'disk.p64'
+    path.write_bytes(p64(())[:0x17])
+    assert CBMP64.file_match(path) == FormatMatch.INVALID
+    source = io.BytesIO(p64(())[:0x17])
+    with pytest.raises(ValueError, match='Truncated P64 header'):
+        _p64.read_p64(source, 0x17)
