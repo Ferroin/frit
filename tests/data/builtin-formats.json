@@ -3474,6 +3474,7 @@
       ],
       ".csw": [
         "amstrad-cpc-csw",
+        "commodore-8bit-csw",
         "microsoft-msx-csw",
         "sinclair-zx-spectrum-csw",
         "sinclair-zx81-csw",
@@ -4646,6 +4647,7 @@
       "chailove-chailove",
       "chip8-bytecode",
       "coleco-colecovision",
+      "commodore-8bit-csw",
       "commodore-8bit-d1m",
       "commodore-8bit-d2m",
       "commodore-8bit-d4m",

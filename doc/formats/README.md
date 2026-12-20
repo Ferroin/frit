@@ -589,7 +589,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Atari 8-bit computer cassette image in CAS format](./rom/atari.md#atari-8-bit-computer-cassette-image-in-cas-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Bandai Terebikko / Mattel See 'N Say Videophone interactive VHS capture](./UNSUPPORTED.md#bandai-terebikko--mattel-see-n-say-videophone-interactive-vhs-capture) | ❌ | ❌ | ❌ | — | — |
 | [Coleco ADAM digital data pack image in DDP format](./UNSUPPORTED.md#coleco-adam-digital-data-pack-image-in-ddp-format) | ❌ | ❌ | ❌ | — | — |
-| [Commodore 8-bit cassette image in CSW format](./UNSUPPORTED.md#commodore-8-bit-cassette-image-in-csw-format) | ❌ | ❌ | ❌ | — | — |
+| [Commodore 8-bit cassette image in CSW format](./rom/commodore.md#commodore-8-bit-cassette-image-in-csw-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Commodore cassette image in T64 format](./rom/commodore.md#commodore-cassette-image-in-t64-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Commodore raw cassette image in TAP format](./rom/commodore.md#commodore-raw-cassette-image-in-tap-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Connor VideoSmarts interactive VHS capture](./UNSUPPORTED.md#connor-videosmarts-interactive-vhs-capture) | ❌ | ❌ | ❌ | — | — |

@@ -282,6 +282,31 @@ tracks supported by VICE, optionally followed by one error byte per sector. Imag
 sector 0 holds a DOS type such as `3D` and whose directory chain from track 40 sector 3 is complete are heuristic
 matches. FRIT reports the track count, the number of sectors with error codes, and the disk name, ID, and DOS type.
 
+### Commodore 8-bit cassette image in CSW format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Header signature (`Compressed Square Wave` followed by `$1A`) and a block recorded by the Commodore ROM
+  tape routines
+- **File Extensions**: `.csw`
+- **Format ID**: `commodore-8bit-csw`
+- **Converts From**: None
+
+Compressed Square Wave recordings of Commodore 8-bit tapes. The CSW version 1 or 2 header and the RLE or Z-RLE
+compressed half-wave lengths are read as for the
+[Sinclair ZX Spectrum CSW format](./sinclair.md#sinclair-zx-spectrum-cassette-image-in-csw-format), and FRIT reports the
+version, sample rate, compression, initial polarity, and size of the encoded data. Files match when the start of the
+pulse stream holds a block recorded by the ROM tape routines, following the tape decoder of VICE: a pilot of at least
+32 short pulses followed by the 9-byte synchronization countdown of the block, in which each byte starts with a long
+and a medium pulse and holds 8 data bits and an odd parity bit. Pairs of half-waves are read as pulses, and the pulse
+lengths of the C64, VIC-20, and PET routines are checked at the tape timer clock rates of both the C64 and the VIC-20,
+and those of the C16 and Plus/4 routines at the C16 clock rate. The machines whose routines matched are reported. CSW
+images without such a block are left to the [generic CSW format](./fallback.md#generic-csw-cassette-images). The files
+recorded on the tape are not decoded.
+
 ### Commodore 8050 disk image in D80 format
 
 - **Detect Support**: Yes

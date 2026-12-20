@@ -14,7 +14,8 @@
    files stored as sector chains. CMD FD images follow the D1M, D2M, and D4M
    handling of VICE, G64 images the G64 chapter of the specification, and NIB
    images the NIB reader and writer of nibtools, and P64, T64, and TAP images
-   the P64, T64, and TAP chapters of the specification.
+   the P64, T64, and TAP chapters of the specification. Commodore ROM tape
+   pulses follow the tape decoder of VICE.
 
    GCR tracks follow the 1541 track layout: each nibble is written as a 5-bit
    GCR code, and each sector is written as a sync mark of 40 1 bits, a header
@@ -27,7 +28,7 @@ import struct
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-from zlib import crc32
+from zlib import compress, crc32
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -346,3 +347,38 @@ def tap(data: bytes, *, version: int = 1, platform: int = 0, video: int = 0, sig
         size: int | None = None) -> bytes:
     '''Build a TAP image holding pulse data, with the size of the data in the header unless another size is given.'''
     return signature + bytes((version, platform, video, 0)) + struct.pack('<I', len(data) if size is None else size) + data
+
+
+def rom_tape_pulses(data: bytes, *, short: int = 384, medium: int = 528, long: int = 688, pilot: int = 100,
+                    countdown: bytes | None = None, parity: int = 0) -> list[int]:
+    '''Build the pulse lengths in cycles of a block recorded by the Commodore ROM tape routines.
+
+       The block is preceded by a pilot and a synchronization countdown, from
+       $89 down to $81 unless another countdown is given, and followed by an
+       end of data marker. `parity` is XORed into the parity bit of each byte.'''
+    pulses = [short] * pilot
+    for byte in (bytes(range(0x89, 0x80, -1)) if countdown is None else countdown) + data:
+        pulses += [long, medium]
+        bits = [(byte >> index) & 1 for index in range(8)]
+        bits.append(1 ^ (sum(bits) & 1) ^ parity)
+        for bit in bits:
+            pulses += [medium, short] if bit else [short, medium]
+    return pulses + [long, short] + [short] * 10
+
+
+def csw(pulses: Sequence[int], *, clock_rate: int = 985248, sample_rate: int = 44100, version: int = 1,
+        compressed: bool = False, lead: Sequence[int] = ()) -> bytes:
+    '''Build a CSW image holding the half-waves of pulses whose lengths are in cycles at `clock_rate`.
+
+       `lead` gives half-waves in samples to put before those of the pulses.'''
+    half_waves = list(lead)
+    for pulse in pulses:
+        samples = round(pulse * sample_rate / clock_rate)
+        half_waves += [samples // 2, samples - samples // 2]
+    rle = b''.join(bytes((value,)) if 0 < value < 0x100 else b'\0' + struct.pack('<I', value) for value in half_waves)
+    magic = b'Compressed Square Wave\x1a'
+    if version == 1:
+        return magic + b'\x01\x01' + struct.pack('<HBBxxx', sample_rate, 1, 0) + rle
+    return magic + b'\x02\x00' + struct.pack('<IIBBB', sample_rate, len(half_waves), 2 if compressed else 1, 0, 0) + bytes(
+        16,
+    ) + (compress(rle) if compressed else rle)

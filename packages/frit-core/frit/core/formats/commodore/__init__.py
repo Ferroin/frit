@@ -10,6 +10,7 @@ lazy from .c64 import C64CRT, COMMODORE_64, C64CRTHeader, C64Raw, C64RawHeader
 lazy from .c128 import C128CRT, COMMODORE_128, C128CRTHeader, C128Raw, C128RawHeader
 lazy from .cbm2 import CBM2CRT, CBM2CRTHeader
 lazy from .cbm8bit import (
+    CBMCSW,
     CBMD1M,
     CBMD2M,
     CBMD4M,
@@ -55,6 +56,7 @@ __all__: Final = (
     'C64RawHeader',
     'CBM2CRT',
     'CBM2CRTHeader',
+    'CBMCSW',
     'CBMD1M',
     'CBMD2M',
     'CBMD4M',
