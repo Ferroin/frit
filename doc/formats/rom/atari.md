@@ -488,6 +488,21 @@ parsed.
 
 ## `atari_st` plugin
 
+### Atari ST cartridge dump in STC format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Exact `0x20004` byte size and 4-byte cartridge signature (`0xABCDEF42` or `0xFA52235F`) at offset `0x04`
+- **File Extensions**: `.stc`
+- **Format ID**: `atari-st-cart-stc`
+- **Converts From**: None
+
+128 KiB application (`0xABCDEF42`) and diagnostic (`0xFA52235F`) cartridge ROM dumps preceded by a 4-byte dummy header.
+Filename structure and cartridge type are parsed.
+
 ### Atari ST raw cartridge dump
 
 - **Detect Support**: Yes

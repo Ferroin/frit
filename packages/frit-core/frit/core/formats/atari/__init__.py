@@ -37,7 +37,7 @@ lazy from .jaguarcd import (
     AtariJaguarCDTOC,
 )
 lazy from .lynx import ATARI_LYNX, AtariLynxHeadered, AtariLynxHeaderless, LNXHeader
-lazy from .st import ATARI_ST, ATARI_ST_CART, AtariSTCartHeader, AtariSTCartRaw
+lazy from .st import ATARI_ST, ATARI_ST_CART, AtariSTCartHeader, AtariSTCartRaw, AtariSTCartSTC, AtariSTCartSTCDummyHeader, AtariSTCartSTCMagicHeader
 
 if TYPE_CHECKING:
     from typing import Final
@@ -81,6 +81,9 @@ __all__: Final = (
     'AtariLynxHeaderless',
     'AtariSTCartHeader',
     'AtariSTCartRaw',
+    'AtariSTCartSTC',
+    'AtariSTCartSTCDummyHeader',
+    'AtariSTCartSTCMagicHeader',
     'JaguarCartHeader',
     'JaguarDRIHeader',
     'JaguarServerHeader',

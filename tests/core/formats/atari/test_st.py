@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.atari import ATARI_ST, ATARI_ST_CART, AtariSTCartRaw
+from frit.core.formats.atari import ATARI_ST, ATARI_ST_CART, AtariSTCartRaw, AtariSTCartSTC
 from frit.core.rom.base import ROMMedia
 from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.upstream_ids import check_ids
@@ -75,3 +75,51 @@ def test_st_cart_raw_rejects_invalid(tmp_path: Path, data: bytes, expected: Form
     if expected is FormatMatch.BAD_STRUCTURE:
         with pytest.raises(InvalidFormat):
             AtariSTCartRaw(path)
+
+
+def test_st_cart_stc_valid(tmp_path: Path) -> None:
+    '''128 KiB STC cartridges with 4-byte prefix match and expose payload without header.'''
+    payload = _make_raw_cart(b'\xab\xcd\xef\x42', 0x20000)
+    data = b'\x00\x00\x00\x00' + payload
+    path = tmp_path / 'app.stc'
+    path.write_bytes(data)
+
+    assert AtariSTCartSTC.file_match(path) is FormatMatch.FULL_MATCH
+    assert ATARI_ST_CART.file_match(path) is FormatMatch.FULL_MATCH
+    assert ATARI_ST.file_match(path) is FormatMatch.FULL_MATCH
+
+    rom = AtariSTCartSTC(path)
+    assert rom.media == ROMMedia.CARTRIDGE
+    assert rom.headers['Atari ST Cartridge Header']['Cartridge Type'].value == 'Application'
+    rom['data'].seek(0)
+    assert rom['data'].read() == payload
+    check_ids(rom, data)
+
+
+def test_st_cart_stc_diagnostic(tmp_path: Path) -> None:
+    '''Diagnostic STC cartridges report Diagnostic type.'''
+    payload = _make_raw_cart(b'\xfa\x52\x23\x5f', 0x20000)
+    data = b'\xde\xad\xbe\xef' + payload
+    path = tmp_path / 'diag.stc'
+    path.write_bytes(data)
+
+    assert AtariSTCartSTC.file_match(path) is FormatMatch.FULL_MATCH
+    rom = AtariSTCartSTC(path)
+    assert rom.headers['Atari ST Cartridge Header']['Cartridge Type'].value == 'Diagnostic'
+    check_ids(rom, data)
+
+
+@pytest.mark.parametrize(('data', 'expected'), (
+    (b'\x00\x00\x00\x00' + _make_raw_cart(b'\xab\xcd\xef\x42', 0x10000), FormatMatch.INVALID),
+    (b'\x00\x00\x00\x00' + _make_raw_cart(b'\xab\xcd\xef\x42', 0x20001), FormatMatch.INVALID),
+    (b'\x00\x00\x00\x00' + b'\x00' * 0x20000, FormatMatch.BAD_STRUCTURE),
+))
+def test_st_cart_stc_rejects_invalid(tmp_path: Path, data: bytes, expected: FormatMatch) -> None:
+    '''STC cartridges with wrong size or missing cartridge magic are rejected.'''
+    path = tmp_path / 'bad.stc'
+    path.write_bytes(data)
+
+    assert AtariSTCartSTC.file_match(path) is expected
+    if expected is FormatMatch.BAD_STRUCTURE:
+        with pytest.raises(InvalidFormat):
+            AtariSTCartSTC(path)
