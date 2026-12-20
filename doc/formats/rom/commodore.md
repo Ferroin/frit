@@ -165,13 +165,13 @@ Half-tracks, speed zones, and sectors with bad checksums or headers naming anoth
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (decompresses to a NIB header signature)
 - **File Extensions**: `.nbz`
 - **Format ID**: `commodore-8bit-nbz`
-- **Converts From**: None
+- **Converts From**: `commodore-8bit-nib`
 
 [NIB](#commodore-1541-gcr-disk-image-in-nib-format) images compressed by nibtools with the LZ77 coding of the Basic
 Compression Library, which has no header of its own. Files whose start decompresses to the `MNIB-1541-RAW` signature
@@ -182,14 +182,14 @@ Files that do not decompress to a valid NIB image cannot be loaded.
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: Yes
 - **Supported Filesystems**: [Commodore DOS](../filesystem.md#commodore-dos)
 - **Verified Against Real Dumps**: No
 - **Detection**: Header signature (`MNIB-1541-RAW`) and track table
 - **File Extensions**: `.nib`
 - **Format ID**: `commodore-8bit-nib`
-- **Converts From**: None
+- **Converts From**: `commodore-8bit-nbz`
 
 Raw GCR captures of 1541 disks written by nibtools. A 256-byte header holding the signature, the version, a flag telling
 whether half-tracks were read, and a table of up to 120 captured half-tracks and their densities is followed by one

@@ -1001,6 +1001,26 @@ class CBMG71(
         return D71
 
 
+def _convert_nbz_to_nib(source: ROM, target: Path) -> None:
+    '''Decompress an NBZ image to a NIB image.'''
+    if not isinstance(source, CBMNBZ):
+        raise ValueError(f'{source.META.id} is not an NBZ image')
+    with new_output(target) as out:
+        out.write(source.read_nib())
+
+
+def _convert_nib_to_nbz(source: ROM, target: Path) -> None:
+    '''Compress a NIB image to an NBZ image.'''
+    if not isinstance(source, CBMNIB):
+        raise ValueError(f'{source.META.id} is not a NIB image')
+    stream = source['patched']
+    with stream_lock(stream), preserve_stream_position(stream):
+        stream.seek(0)
+        data = stream.read()
+    with new_output(target) as out:
+        out.write(_lz77.compress(data))
+
+
 class CBMNIB(
     _GCRDisk,
     meta=_MagneticROMMeta,
@@ -1018,6 +1038,9 @@ class CBMNIB(
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
     multi_image=True,
+    converter=ROMConverter({
+        'commodore-8bit-nbz': _convert_nbz_to_nib,
+    }),
 ):
     '''Class for raw GCR captures of 1541 disks in the NIB format of nibtools.
 
@@ -1051,6 +1074,9 @@ class CBMNBZ(
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
     multi_image=True,
+    converter=ROMConverter({
+        'commodore-8bit-nib': _convert_nib_to_nbz,
+    }),
 ):
     '''Class for NIB images compressed by nibtools with the LZ77 coding of the Basic Compression Library.
 
