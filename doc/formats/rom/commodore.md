@@ -144,7 +144,8 @@ sectors with error codes, and the disk name, ID, and DOS type.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Conditional
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [Commodore DOS](../filesystem.md#commodore-dos)
 - **Conditions**: Conversion requires an X64 image holding a double-sided 1571 disk.
 - **Verified Against Real Dumps**: No
 - **Detection**: File size and heuristic (filesystem structures)

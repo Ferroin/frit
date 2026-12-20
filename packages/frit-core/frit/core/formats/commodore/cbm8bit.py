@@ -309,7 +309,6 @@ class CBMD71(
     __slots__ = ()
 
     _layouts = _with_errors(D71)
-    _exposes_filesystem = False
 
 
 _X64_MAGIC: Final = b'C\x15Ad'

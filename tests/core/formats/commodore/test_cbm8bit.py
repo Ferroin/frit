@@ -98,12 +98,12 @@ _FILES: tuple[DiskFile, ...] = (
 )
 
 
-def _fs(rom: CBMD64 | CBMX64) -> CBMDOSImage:
+def _fs(rom: CBMD64 | CBMD71 | CBMX64) -> CBMDOSImage:
     assert rom.filesystem is not None
     return rom.filesystem
 
 
-def _files(rom: CBMD64 | CBMX64) -> dict[str, bytes]:
+def _files(rom: CBMD64 | CBMD71 | CBMX64) -> dict[str, bytes]:
     files = {}
     for filename, child in _fs(rom).children.items():
         assert isinstance(child, ROMFSFile)
@@ -444,7 +444,22 @@ def test_d71_valid(errors: bool, tmp_path: Path) -> None:
     assert rom.has_error_bytes is errors
     assert rom.info['disk_name'] == 'TEST DISK'
     assert rom.info['dos_type'] == '2A'
+    assert rom.info['filesystem'] == 'CBM DOS (1571)'
+    assert _files(rom) == {'GAME.prg': _PROGRAM, 'NOTES.seq': b'HELLO', 'EMPTY.usr': b''}
     check_ids(rom, data, ra_data=data)
+
+
+def test_d71_second_side_file(tmp_path: Path) -> None:
+    '''Files on the second side of D71 images MUST be read from tracks 36 to 70.'''
+    big = bytes(range(256)) * 400
+    path = tmp_path / 'disk.d71'
+    path.write_bytes(cbm_disk(_cbmdos.D71, (DiskFile(b'BIG', big),), reserved=range(1, 36)))
+    rom = CBMD71(path)
+    assert _files(rom) == {'BIG.prg': big}
+    _, node = resolve_path(rom, 'fs0/BIG.prg')
+    assert isinstance(node, ROMFSFile)
+    assert node.seek(-3, 2) == len(big) - 3
+    assert node.read() == big[-3:]
 
 
 @pytest.mark.parametrize('size, expected', ((349696, FormatMatch.EXTENSION_MATCH), (349696 + 256, FormatMatch.INVALID)))
