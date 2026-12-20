@@ -565,16 +565,6 @@ half-track numbers and density flags. Each pair describes one 8192-byte raw GCR 
 
 [nibtools NIB reader and writer](https://github.com/OpenCBM/nibtools/blob/91344e0ee357780a90ad7fe3a0a0721a2e11f265/fileio.c#L430)
 
-#### Commodore 1571 disk image in D71 format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.d71`
-
-Headerless 70-track double-sided 1571 sector dump (349,696 bytes, or 351,062 with error bytes); the BAM on track 18
-(and side 2 BAM on track 53) provides the disk name, ID, and double-sided flag.
-
-[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
-
 #### Commodore 1571 GCR disk image in G71 format
 
 - **Support Planned**: Yes

@@ -3522,6 +3522,9 @@
         "commodore-8bit-d64",
         "nintendo-64-64dd"
       ],
+      ".d71": [
+        "commodore-8bit-d71"
+      ],
       ".d80": [
         "sinclair-zx-spectrum-d80"
       ],
@@ -4611,6 +4614,7 @@
       "chip8-bytecode",
       "coleco-colecovision",
       "commodore-8bit-d64",
+      "commodore-8bit-d71",
       "commodore-8bit-prg",
       "commodore-8bit-x64",
       "commodore-amiga-hunk",

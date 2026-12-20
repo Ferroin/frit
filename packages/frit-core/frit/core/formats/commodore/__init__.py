@@ -9,7 +9,7 @@ lazy from .amiga import AmigaHunkExecutable, AmigaHunkHeader
 lazy from .c64 import C64CRT, COMMODORE_64, C64CRTHeader, C64Raw, C64RawHeader
 lazy from .c128 import C128CRT, COMMODORE_128, C128CRTHeader, C128Raw, C128RawHeader
 lazy from .cbm2 import CBM2CRT, CBM2CRTHeader
-lazy from .cbm8bit import CBMD64, CBMX64, CBMProgram, CBMProgramHeader, CBMX64Header
+lazy from .cbm8bit import CBMD64, CBMD71, CBMX64, CBMProgram, CBMProgramHeader, CBMX64Header
 lazy from .plus4 import COMMODORE_PLUS4, Plus4CRT, Plus4CRTHeader, Plus4Raw, Plus4RawHeader
 lazy from .vic20 import VIC20CRT, VIC20CRTHeader
 
@@ -30,6 +30,7 @@ __all__: Final = (
     'CBM2CRT',
     'CBM2CRTHeader',
     'CBMD64',
+    'CBMD71',
     'CBMProgram',
     'CBMProgramHeader',
     'CBMX64',

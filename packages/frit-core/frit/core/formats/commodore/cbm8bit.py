@@ -278,6 +278,36 @@ class CBMD64(
     _layouts = _with_errors(D64_35, D64_40, D64_42)
 
 
+class CBMD71(
+    _CBMDisk,
+    meta=_MagneticROMMeta,
+    name='Commodore 1571 Disk Image in D71 Format',
+    id='commodore-8bit-d71',
+    priority=PRIORITY_HEURISTIC,
+    file_extensions=frozenset({
+        '.d71',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_525,),
+    file_size=FileSizeConstraint(
+        minimum=D71.size,
+        maximum=D71.size + D71.sectors,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for sector images of double-sided 1571 disks in D71 format.
+
+       Both sides of the disk are stored in sequence as 70 tracks, and may
+       be followed by one error byte per sector. Images holding a CBM DOS
+       header and a complete directory chain match heuristically.'''
+    __slots__ = ()
+
+    _layouts = _with_errors(D71)
+    _exposes_filesystem = False
+
+
 _X64_MAGIC: Final = b'C\x15Ad'
 _X64_HEADER_SIZE: Final = 0x40
 
@@ -435,5 +465,6 @@ class CBMX64(
 FORMATS: Final = (
     CBMProgram,
     CBMD64,
+    CBMD71,
     CBMX64,
 )

@@ -22,7 +22,7 @@ from frit.core.types.format import FormatMatch
 from tests.core.formats.commodore.helpers import DiskFile, cbm_disk
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats.commodore import _cbmdos, cbm8bit
-lazy from frit.core.formats.commodore.cbm8bit import CBMD64, CBMX64, CBMProgram
+lazy from frit.core.formats.commodore.cbm8bit import CBMD64, CBMD71, CBMX64, CBMProgram
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -423,3 +423,29 @@ def test_x64_without_filesystem(tmp_path: Path) -> None:
     rom = CBMX64(path)
     assert rom.filesystem is None
     assert 'fs0' not in rom
+
+
+
+@pytest.mark.parametrize('errors', (False, True))
+def test_d71_valid(errors: bool, tmp_path: Path) -> None:
+    '''D71 images, with or without error bytes, MUST match and report their header.'''
+    data = bytes(cbm_disk(_cbmdos.D71, _FILES)) + (b'\x01' * _cbmdos.D71.sectors if errors else b'')
+    path = tmp_path / 'disk.d71'
+    path.write_bytes(data)
+
+    assert CBMD71.file_match(path) == FormatMatch.HEURISTIC_MATCH
+    assert FORMAT_REGISTRY.detect_format(path)[0] == (CBMD71, FormatMatch.HEURISTIC_MATCH)
+    rom = CBMD71(path)
+    assert rom.info['tracks'] == 70
+    assert rom.has_error_bytes is errors
+    assert rom.info['disk_name'] == 'TEST DISK'
+    assert rom.info['dos_type'] == '2A'
+    check_ids(rom, data, ra_data=data)
+
+
+@pytest.mark.parametrize('size, expected', ((349696, FormatMatch.EXTENSION_MATCH), (349696 + 256, FormatMatch.INVALID)))
+def test_d71_rejected(size: int, expected: FormatMatch, tmp_path: Path) -> None:
+    '''D71 images without a CBM DOS header or of other sizes MUST NOT match heuristically.'''
+    path = tmp_path / 'disk.d71'
+    path.write_bytes(bytes(size))
+    assert CBMD71.file_match(path) == expected
