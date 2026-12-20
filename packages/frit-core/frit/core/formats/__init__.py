@@ -406,7 +406,7 @@ class _CPCPlugin(
     modules=('frit.core.formats.amstrad.cpc',),
 ):
     __slots__ = ()
-    _CHANGED_FORMATS = ('amstrad-cpc-cdt', 'amstrad-cpc-dsk', 'amstrad-cpc-edsk', 'amstrad-cpc-voc')
+    _CHANGED_FORMATS = ('amstrad-cpc-cdt', 'amstrad-cpc-csw', 'amstrad-cpc-dsk', 'amstrad-cpc-edsk', 'amstrad-cpc-voc')
 
 
 class _SpectrumPlugin(

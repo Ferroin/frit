@@ -62,6 +62,26 @@ Parses the 10-byte TZX-based CDT header, reporting the major and minor format ve
 
 FRIT requires a CPC hardware declaration for detection without the `.cdt` extension.
 
+### Amstrad CPC cassette image in CSW format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires a CRC-valid CPC firmware cassette segment. Custom loaders can use other pulse
+  encodings.
+- **Verified Against Real Dumps**: No
+- **Detection**: CSW v1/v2 header and a CPC firmware tape segment
+- **File Extensions**: `.csw`
+- **Format ID**: `amstrad-cpc-csw`
+- **Converts From**: None
+
+FRIT validates the CSW v1 RLE or v2 RLE/Z-RLE header, reporting the format version, sample rate, compression mode,
+and initial polarity. It measures the cassette leader and checks the following firmware sync byte and first segment
+CRC to identify the platform.
+
+[Amstrad CPC firmware manual, Cassette Manager](https://www.cpcwiki.eu/imgs/5/5d/S968se08.pdf#page=3)
+
 ### Amstrad CPC cassette recording in Creative Voice format
 
 - **Detect Support**: Conditional

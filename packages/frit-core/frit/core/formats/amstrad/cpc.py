@@ -11,6 +11,7 @@ lazy import zipfile
 
 from ._cpm import CPMImage
 from ._dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader, cpm_geometry as _cpm_geometry, open_cpm
+from .._helpers.csw import CSW_HEADER_MIN_SIZE, CSWHeader, read_csw_pulses
 from .._helpers.voc import VOC_HEADER_SIZE, VOCHeader as CPCVOCHeader
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
@@ -21,7 +22,7 @@ from ...rom.header.data import HeaderDataMeta
 from ...rom.header.exceptions import BadHeader
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
-lazy from ._voc import has_cpc_record
+lazy from ._voc import has_cpc_pulses, has_cpc_record
 lazy from ..sinclair._tapes import tzx_blocks, tzx_compatible_computer, tzx_header
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, stream_lock
@@ -325,9 +326,37 @@ class CPCVOC(
             return FormatMatch.BAD_STRUCTURE
 
 
+class CPCCSW(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Amstrad CPC Cassette Image (CSW)',
+    id='amstrad-cpc-csw',
+    file_extensions=frozenset({'.csw'}),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.COMPACT_CASSETTE,),
+    headers=(CSWHeader,),
+    file_size=FileSizeConstraint(minimum=CSW_HEADER_MIN_SIZE),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''An Amstrad CPC cassette image in Compressed Square Wave (CSW) format.'''
+    __slots__ = ()
+
+    @classmethod
+    def _extra_match_checks(
+        cls: type[CPCCSW], headers: Mapping[str, FixedHeader | VariableHeader], file: FileObjectInfo, result: FormatMatch,
+    ) -> FormatMatch:
+        header = cast(CSWHeader, headers[CSWHeader.META.name])
+        pulses = read_csw_pulses(file.file, header.data_offset, header.encoded_bytes, header.compression)
+        if pulses is None:
+            return FormatMatch.BAD_STRUCTURE
+        return result if has_cpc_pulses(pulses) else FormatMatch.NO_MATCH
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     CPCCDT,
+    CPCCSW,
     CPCDSK,
     CPCExtendedDSK,
     CPCKCR,

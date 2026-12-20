@@ -1,10 +1,11 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for Amstrad CPC CDT, SNA, KCR, and VOC formats.'''
+'''Tests for Amstrad CPC CDT, CSW, SNA, KCR, and VOC formats.'''
 
 from typing import TYPE_CHECKING
 lazy import zipfile
+lazy import zlib
 
 lazy from binascii import crc_hqx
 lazy from io import BytesIO
@@ -12,10 +13,11 @@ lazy from struct import pack
 
 import pytest
 
-from frit.core.formats.amstrad.cpc import CPCCDT, CPCKCR, CPCSNA, CPCVOC, CPCCDTHeader, CPCKCRHeader, CPCSNAHeader, CPCVOCHeader
+from frit.core.formats._helpers.csw import CSW_MAGIC, CSWHeader
+from frit.core.formats.amstrad.cpc import CPCCDT, CPCCSW, CPCKCR, CPCSNA, CPCVOC, CPCCDTHeader, CPCKCRHeader, CPCSNAHeader, CPCVOCHeader
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.fallback import GenericVOC
+lazy from frit.core.formats.fallback import GenericCSW, GenericVOC
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -166,3 +168,55 @@ def test_invalid_voc(tmp_path: Path) -> None:
     bad_kcr = tmp_path / 'bad.kcr'
     bad_kcr.write_bytes(b'PK\x03\x04' + b'not a zip' * 4)
     assert CPCKCR.file_match(bad_kcr) is FormatMatch.BAD_STRUCTURE
+
+
+def _cpc_csw_pulses(sync: int, *, valid_crc: bool = True) -> bytes:
+    data = bytes(range(256))
+    checksum = (crc_hqx(data, 0xffff) ^ 0xffff) ^ (not valid_crc)
+    record = bytes((sync,)) + data + checksum.to_bytes(2, 'big') + b'\xff' * 4
+    bits = [1] * 300 + [0] + [(byte >> bit) & 1 for byte in record for bit in range(7, -1, -1)]
+    return bytes(pulse for bit in bits for pulse in (13 + bit * 13, 13 + bit * 13))
+
+
+def _csw_v1(payload: bytes, *, sample_rate: int = 44_100) -> bytes:
+    return CSW_MAGIC + pack('<BBHBB3x', 1, 1, sample_rate, 1, 0) + payload
+
+
+def _csw_v2(payload: bytes, *, sample_rate: int = 44_100, compression: int = 2) -> bytes:
+    body = zlib.compress(payload) if compression == 2 else payload
+    return CSW_MAGIC + pack('<BBIIBBB16s', 2, 0, sample_rate, len(payload), compression, 1, 0, b'frit-test'.ljust(16, b'\0')) + body
+
+
+@pytest.mark.parametrize(('sync', 'version'), ((0x2c, 1), (0x16, 2)))
+def test_cpc_csw(tmp_path: Path, sync: int, version: int) -> None:
+    pulses = _cpc_csw_pulses(sync)
+    data = _csw_v1(pulses) if version == 1 else _csw_v2(pulses)
+    path = tmp_path / 'tape.csw'
+    path.write_bytes(data)
+    assert GenericCSW.file_match(path) is FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.detect_format(path) == [(CPCCSW, FormatMatch.FULL_MATCH)]
+    rom = CPCCSW(path)
+    check_ids(rom, data)
+    header = rom.headers[CSWHeader.META.name]
+    assert header['Version'].value == ('1.1' if version == 1 else '2.0')
+    assert header['Sample Rate'].value == 44_100
+    assert header['Compression'].value == ('RLE' if version == 1 else 'Z-RLE')
+
+    renamed = tmp_path / 'tape.dump'
+    renamed.write_bytes(data)
+    assert CPCCSW.file_match(renamed) is FormatMatch.STRUCTURE_MATCH
+
+
+def test_cpc_csw_non_matching_and_invalid(tmp_path: Path) -> None:
+    bad_crc = tmp_path / 'bad-crc.csw'
+    bad_crc.write_bytes(_csw_v1(_cpc_csw_pulses(0x2c, valid_crc=False)))
+    assert CPCCSW.file_match(bad_crc) is FormatMatch.NO_MATCH
+    assert FORMAT_REGISTRY.detect_format(bad_crc) == [(GenericCSW, FormatMatch.FULL_MATCH)]
+
+    non_cpc = tmp_path / 'non-cpc.csw'
+    non_cpc.write_bytes(_csw_v1(bytes((20,)) * 64))
+    assert CPCCSW.file_match(non_cpc) is FormatMatch.NO_MATCH
+
+    bad_zrle = tmp_path / 'bad-zrle.csw'
+    bad_zrle.write_bytes(CSW_MAGIC + pack('<BBIIBBB16s', 2, 0, 44_100, 10, 2, 0, 0, b'') + b'\xff\xff\xff')
+    assert CPCCSW.file_match(bad_zrle) is FormatMatch.BAD_STRUCTURE

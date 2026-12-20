@@ -3443,6 +3443,7 @@
         "sony-playstation-portable-cso"
       ],
       ".csw": [
+        "amstrad-cpc-csw",
         "sinclair-zx-spectrum-csw",
         "unknown-csw"
       ],
@@ -4485,6 +4486,7 @@
       "3do-3do-nrg",
       "3do-3do-toc",
       "amstrad-cpc-cdt",
+      "amstrad-cpc-csw",
       "amstrad-cpc-dsk",
       "amstrad-cpc-edsk",
       "amstrad-cpc-kcr",

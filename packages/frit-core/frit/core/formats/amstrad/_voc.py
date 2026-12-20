@@ -10,7 +10,7 @@ lazy from struct import unpack
 from .._helpers.voc import voc_blocks
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterable, Iterator
 
     from ...types.file import ROBinary
 
@@ -141,6 +141,11 @@ def _has_record(pulses: Iterator[int]) -> bool:
                 return True
         count = total = 0
     return False
+
+
+def has_cpc_pulses(pulses: Iterable[int]) -> bool:
+    '''Identify a CPC firmware cassette record in a stream of half-wave pulse lengths.'''
+    return _has_record(iter(pulses))
 
 
 def has_cpc_record(source: ROBinary, start: int, end: int) -> bool:

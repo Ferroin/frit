@@ -90,17 +90,6 @@ pulse durations.
 
 ### Amstrad CPC
 
-#### Amstrad CPC cassette image in CSW format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.csw`
-
-Compressed Square Wave pulse-train container starting with the 23-byte `Compressed Square Wave\x1A` signature,
-followed by version (`1.01` or `2.00`), sample rate, compression type (`RLE` or `Z-RLE`), polarity flags, and encoded
-pulse durations.
-
-[MAME CSW cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/csw_cas.cpp)
-
 #### Amstrad CPC floppy disk image in HxC MFM format
 
 - **Support Planned**: Yes

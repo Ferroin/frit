@@ -582,7 +582,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Acorn BBC Micro / Electron cassette image in UEF format](./UNSUPPORTED.md#acorn-bbc-micro--electron-cassette-image-in-uef-format) | ❌ | ❌ | ❌ | — | — |
 | [Acorn BBC Micro / Master / Electron cassette image in CSW format](./UNSUPPORTED.md#acorn-bbc-micro--master--electron-cassette-image-in-csw-format) | ❌ | ❌ | ❌ | — | — |
 | [Amstrad CPC cassette image in CDT format](./rom/amstrad.md#amstrad-cpc-cassette-image-in-cdt-format) | ✅ | ✅ | ❌ | — | ❌ |
-| [Amstrad CPC cassette image in CSW format](./UNSUPPORTED.md#amstrad-cpc-cassette-image-in-csw-format) | ❌ | ❌ | ❌ | — | — |
+| [Amstrad CPC cassette image in CSW format](./rom/amstrad.md#amstrad-cpc-cassette-image-in-csw-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Amstrad CPC cassette recording in Creative Voice format](./rom/amstrad.md#amstrad-cpc-cassette-recording-in-creative-voice-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Atari 8-bit computer cassette image in CAS format](./rom/atari.md#atari-8-bit-computer-cassette-image-in-cas-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Bandai Terebikko / Mattel See 'N Say Videophone interactive VHS capture](./UNSUPPORTED.md#bandai-terebikko--mattel-see-n-say-videophone-interactive-vhs-capture) | ❌ | ❌ | ❌ | — | — |
