@@ -16,7 +16,7 @@ lazy from frit.core.formats import REGISTRY
 lazy from frit.core.formats.microsoft.msx import MSXCartridge, MSXCassette, MSXDisk, MSXHardDisk, guess_mapper, partitions
 lazy from frit.core.rom.base import ROMFile, ROMMedia
 lazy from frit.core.rom.fs.fat import FATImage
-lazy from frit.core.rom.magnetic import MagneticMedia
+lazy from frit.core.rom.magnetic.base import MagneticMedia
 lazy from frit.core.types.format import FormatMatch
 
 lazy from .helpers import SECTOR, Volume, cartridge, cas_file, dir_entry, floppy, mbr

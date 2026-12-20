@@ -9,12 +9,12 @@ from dataclasses import dataclass
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING, Any, ClassVar, Never
 
-from .base import FileSizeConstraint, ROMConverter
-from .flat import FlatROM, _FlatROMMeta
+from ..base import FileSizeConstraint, ROMConverter
+from ..flat import FlatROM, _FlatROMMeta
 
 if TYPE_CHECKING:
-    from .hash import DeferredHash, FullHash
-    from .header.core import FixedHeader, VariableHeader
+    from ..hash import DeferredHash, FullHash
+    from ..header.core import FixedHeader, VariableHeader
 
 
 @unique

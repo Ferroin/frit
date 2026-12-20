@@ -46,7 +46,7 @@ from ...rom.hash import FullHash, LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_decode, parse_direct, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
-from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.cache import Cache
 lazy from ._n64dd import _probe as _probe_dd_disk, open_mfs
 lazy from ...file import FileObjectInfo, FileSource, file_source, open_file

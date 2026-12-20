@@ -9,7 +9,7 @@ from .._platform import Platform
 from ..amstrad._dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader, open_cpm
 from ...rom.base import FileSizeConstraint, ROMFSImage, ROMMedia
 from ...rom.hash import RANotSupported
-from ...rom.magnetic import MagneticMedia, _MagneticROMMeta
+from ...rom.magnetic.base import MagneticMedia, _MagneticROMMeta
 from ...types.format import PRIORITY_FALLBACK
 lazy from ...rom.fs.fat import FATImage
 

@@ -13,7 +13,7 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
 from ...rom.header.exceptions import BadHeader
-from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.format import PRIORITY_HEURISTIC
 
 if TYPE_CHECKING:

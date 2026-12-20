@@ -24,7 +24,7 @@ from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.exceptions import BadHeader
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...rom.optical.base import (
     CDUserData,
     ConcatenatedROMPart,

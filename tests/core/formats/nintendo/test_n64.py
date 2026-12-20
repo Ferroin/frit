@@ -19,7 +19,7 @@ import pytest
 
 from frit.core.formats.nintendo import n64
 from frit.core.rom.base import ROMMedia
-from frit.core.rom.magnetic import MagneticMedia, MagneticROM
+from frit.core.rom.magnetic.base import MagneticMedia, MagneticROM
 lazy from frit.core.file import file_source, open_file
 lazy from frit.core.struct import CompoundData, CompoundField, CompoundFieldType, Field, FieldType
 lazy from frit.core.types.format import FormatMatch

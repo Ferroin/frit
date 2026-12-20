@@ -20,7 +20,7 @@ from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.format import PRIORITY_HEURISTIC
 lazy from ..sinclair._tapes import read_csw
 lazy from ...file.tempfile import SpooledCompressedTempFile

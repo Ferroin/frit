@@ -41,7 +41,7 @@ from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus
 from ...rom.header.exceptions import BadHeader
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.format import PRIORITY_HEURISTIC
 lazy from .._helpers.mfm import read_mfm_track_sectors
 lazy from ...file.tempfile import SpooledCompressedTempFile

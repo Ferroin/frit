@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.rom.hash import LibRetroCRC, RAFullMD5
-from frit.core.rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+from frit.core.rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:

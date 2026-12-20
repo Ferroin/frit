@@ -26,7 +26,7 @@ lazy from frit.core.formats import REGISTRY
 lazy from frit.core.formats.fallback import GenericD88
 lazy from frit.core.formats.nec.pc88 import PC88D88
 lazy from frit.core.rom.base import ROMFile
-lazy from frit.core.rom.magnetic import MagneticMedia
+lazy from frit.core.rom.magnetic.base import MagneticMedia
 lazy from frit.core.types.format import FormatMatch
 lazy from tests.core.formats._helpers.d88image import d88, regular
 

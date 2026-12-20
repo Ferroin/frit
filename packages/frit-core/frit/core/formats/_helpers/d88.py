@@ -22,7 +22,7 @@ lazy from pathlib import Path
 from ...file.patch import DEFAULT_LIMITS
 from ...rom.flat import FlatROM
 from ...rom.fs.fat import MEDIA_GEOMETRY, PC98_2HD_GEOMETRY
-from ...rom.magnetic import MagneticROM, _MagneticROMMeta
+from ...rom.magnetic.base import MagneticROM, _MagneticROMMeta
 lazy from ...file import open_file
 lazy from ...rom.base import ROMFile
 lazy from ...rom.fs._filesystem import _Extent, _Stream

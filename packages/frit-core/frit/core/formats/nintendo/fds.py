@@ -34,7 +34,7 @@ from ...rom.hash import LibRetroCRC, RAHeaderlessMD5, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
 lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...util import copy_file_data, new_output
 

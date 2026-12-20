@@ -13,7 +13,7 @@ from ._dsk import DSK_MAGIC, EDSK_MAGIC, read_dsk
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, parse_decode, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...rom.magnetic import MagneticROM, _MagneticROMMeta
+from ...rom.magnetic.base import MagneticROM, _MagneticROMMeta
 lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...rom.fs.fat import FATImage
 lazy from ...types.format import FormatMatch, InvalidFormat

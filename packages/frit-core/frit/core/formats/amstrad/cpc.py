@@ -23,7 +23,7 @@ from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.exceptions import BadHeader
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
 lazy from ._voc import has_cpc_pulses, has_cpc_record
 lazy from ..sinclair._tapes import tzx_blocks, tzx_compatible_computer, tzx_header
 lazy from ...types.format import FormatMatch

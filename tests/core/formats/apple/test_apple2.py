@@ -12,7 +12,7 @@ import pytest
 from frit.core.formats.apple._filesystem import DOS13Image, DOS33Image, ProDOSFile, ProDOSImage
 from frit.core.plugin import FormatPlugin, ROMInfoCacheAction
 from frit.core.rom.base import ROMFSFile, ROMMedia
-from frit.core.rom.magnetic import MagneticMedia
+from frit.core.rom.magnetic.base import MagneticMedia
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats import FRIT_PLUGINS, REGISTRY
 lazy from frit.core.formats.apple.apple2 import (

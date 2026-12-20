@@ -16,7 +16,7 @@ from ...rom.base import ROM, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
-from ...rom.magnetic import MagneticMedia
+from ...rom.magnetic.base import MagneticMedia
 from ...types.format import PRIORITY_EXTENSION, PRIORITY_HEURISTIC
 from ...util import new_output, preserve_stream_position
 

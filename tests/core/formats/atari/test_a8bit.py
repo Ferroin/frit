@@ -29,7 +29,7 @@ lazy from frit.core.formats.atari.a8bit import (
     _looks_like_atari_basic,
     _validate_xex_segments,
 )
-lazy from frit.core.rom.magnetic import MagneticMedia
+lazy from frit.core.rom.magnetic.base import MagneticMedia
 
 if TYPE_CHECKING:
     from pathlib import Path
