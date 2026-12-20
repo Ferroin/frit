@@ -9,11 +9,13 @@
    zero reserved bytes, followed by the raw cartridge ROM data.'''
 
 from typing import TYPE_CHECKING
+lazy from io import BytesIO
 
 import pytest
 
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
+lazy from frit.core.formats.atari._dcm import decode_dcm_to_atr
 lazy from frit.core.formats.atari.a8bit import (
     ATARI_8BIT,
     Atari8BitATR,
@@ -24,6 +26,8 @@ lazy from frit.core.formats.atari.a8bit import (
     Atari8BitCAS,
     Atari8BitDCM,
     Atari8BitXEX,
+    _looks_like_atari_basic,
+    _validate_xex_segments,
 )
 lazy from frit.core.rom.magnetic import MagneticMedia
 
@@ -455,3 +459,67 @@ def test_bas_rejected(data: bytes, tmp_path: Path) -> None:
     path = tmp_path / 'bad.bas'
     path.write_bytes(data)
     assert Atari8BitBAS.file_match(path) == FormatMatch.EXTENSION_MATCH
+
+
+def test_direct_validator_edge_cases() -> None:
+    '''Direct validator helpers MUST reject undersized or wrong-magic inputs.'''
+    assert not _validate_xex_segments(BytesIO(b'\xff\xff\x00'))
+    assert not _validate_xex_segments(BytesIO(b'\x00\x00\x00\x20\x00\x20\x00'))
+    assert not _looks_like_atari_basic(b'\x00' * 10, 10)
+
+
+def test_dcm_double_density_multipass_and_rle_256(tmp_path: Path) -> None:
+    '''Double-density multi-pass DCM with 256-byte RLE, sector gaps, and >720 sectors MUST decode cleanly.'''
+    # Pass 1 (non-final, double density):
+    # - Sector 4: 1 literal byte (0xaa), then fill to 256 (encoded as pos=0) with 0xaa.
+    # - Sector 5: 0 literal bytes (end=0), fill 1 byte (pos=1) with 0x00, then 255 literal bytes to 256 (end=0),
+    #   followed immediately by 0x45 pass terminator.
+    pass1_records = (
+        (4).to_bytes(2, 'little')
+        + bytes([0x43 | 0x80, 1, 0xaa, 0, 0xaa])
+        + bytes([0x43 | 0x80, 0, 1, 0x00, 0]) + bytes(range(1, 256))
+        + bytes([0x45])
+    )
+    # Pass 2 (final, double density): sector 721 (> 720) uncompressed, then 0x45 pass end.
+    pass2_records = (
+        (721).to_bytes(2, 'little')
+        + bytes([0x47]) + (b'\x5a' * 256)
+        + (0).to_bytes(2, 'little') + bytes([0x45])
+    )
+    dcm_data = (
+        _dcm_single_pass(pass1_records, density=1, pass_num=1, final=False)
+        + _dcm_single_pass(pass2_records, density=1, pass_num=2, final=True)
+    )
+    assert decode_dcm_to_atr(BytesIO(dcm_data), None) == (721, 256)
+
+    out = BytesIO()
+    assert decode_dcm_to_atr(BytesIO(dcm_data), out) == (721, 256)
+    atr_bytes = out.getvalue()
+    assert len(atr_bytes) == 16 + 3 * 128 + 718 * 256
+    # Sector 4 is at offset 16 + 3 * 128
+    sec4_off = 16 + 3 * 128
+    assert atr_bytes[sec4_off:sec4_off + 256] == b'\xaa' * 256
+    assert atr_bytes[sec4_off + 256:sec4_off + 512] == bytes(range(256))
+    assert atr_bytes[-256:] == b'\x5a' * 256
+
+
+@pytest.mark.parametrize('dcm_data', (
+    b'',                                                                                    # empty stream (EOF)
+    b'\x00\x81',                                                                            # invalid archive type
+    _dcm_single_pass((1).to_bytes(2, 'little') + bytes([0x41, 128])),                       # 0x41 idx >= sector_size
+    _dcm_single_pass((1).to_bytes(2, 'little') + bytes([0x44, 128])),                       # 0x44 idx >= sector_size
+    _dcm_single_pass((1).to_bytes(2, 'little') + bytes([0x43, 2, 1, 2, 4, 0x00, 1])),       # RLE end < pos (!= 0)
+    _dcm_single_pass((1).to_bytes(2, 'little') + bytes([0x43, 200])),                       # RLE end > sector_size
+    _dcm_single_pass((1).to_bytes(2, 'little') + bytes([0x43, 4, 1, 2, 3, 4, 2])),          # RLE pos < end (!= 0)
+    _dcm_single_pass((1).to_bytes(2, 'little') + bytes([0x43, 2, 1, 2, 200])),              # RLE pos > sector_size
+    _dcm_single_pass(                                                                       # sector_no < current_sector
+        (2).to_bytes(2, 'little') + bytes([0x46]) + (1).to_bytes(2, 'little') + bytes([0x46])
+    ),
+    _dcm_single_pass((0).to_bytes(2, 'little') + bytes([0x45]), final=False) + b'\xf9\x82', # mismatched pass block_type
+    _dcm_single_pass((0).to_bytes(2, 'little') + bytes([0x45]), density=0, final=False)
+    + _dcm_single_pass((0).to_bytes(2, 'little') + bytes([0x45]), density=1, pass_num=2, final=True),  # density changed
+))
+def test_dcm_decoder_errors(dcm_data: bytes) -> None:
+    '''Malformed DCM streams MUST raise ValueError in decode_dcm_to_atr.'''
+    with pytest.raises(ValueError):
+        decode_dcm_to_atr(BytesIO(dcm_data))
