@@ -5,9 +5,9 @@
 
 from typing import TYPE_CHECKING
 
-lazy from .pure import DOSZ
+lazy from .pure import DOSC, DOSZ
 
 if TYPE_CHECKING:
     from typing import Final
 
-__all__: Final = ('DOSZ',)
+__all__: Final = ('DOSC', 'DOSZ')

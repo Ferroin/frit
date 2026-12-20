@@ -413,7 +413,7 @@ class _DOSBoxPurePlugin(
     modules=('frit.core.formats.dosbox.pure',),
 ):
     __slots__ = ()
-    _CHANGED_FORMATS = ('dosbox-pure-dosz',)
+    _CHANGED_FORMATS = ('dosbox-pure-dosc', 'dosbox-pure-dosz')
 
 
 class _FMTownsPlugin(

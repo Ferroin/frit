@@ -3588,6 +3588,9 @@
       ".dol": [
         "nintendo-gamecube-dol"
       ],
+      ".dosc": [
+        "dosbox-pure-dosc"
+      ],
       ".dosz": [
         "dosbox-pure-dosz"
       ],
@@ -4688,6 +4691,7 @@
       "doom-deh",
       "doom-pk3",
       "doom-wad",
+      "dosbox-pure-dosc",
       "dosbox-pure-dosz",
       "elektor-tv-games-computer",
       "emerson-arcadia2001",

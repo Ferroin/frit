@@ -1150,18 +1150,6 @@ export descriptors, load address, and entry point describe the executable for th
 
 ### IBM PC and compatibles
 
-#### DOSBox Pure configuration overlay in DOSC format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.dosc` overlay and corresponding `.dosz` game package.
-- **File Naming**: The overlay and game package share a stem.
-- **ROM Selection**: FRIT has no selection path for this format.
-
-The overlay is a ZIP archive. It can hold replacement files, binary patches, and
-`DOS.YML` settings. Bracketed directory names identify optional launch configurations that apply an additional layer.
-
-[PureDOS DOSZ and DOSC specification](https://github.com/PureDOS/Specs/blob/8833d76c2f532f570bac7f290c6fddd1d5a07a2c/DOSZ-and-DOSC.md#dosc-files)
-
 #### IBM PC floppy disk image in DSK format
 
 - **Support Planned**: Yes
