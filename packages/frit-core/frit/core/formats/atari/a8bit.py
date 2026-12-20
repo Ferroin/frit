@@ -17,13 +17,14 @@ from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
-from ...types.format import PRIORITY_HEURISTIC
+from ...types.format import PRIORITY_HEURISTIC, FormatMatch
 lazy from ...util import file_size, new_output, preserve_stream_position
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final, Self
+    from typing import Any, Final, Self
 
+    from ...file import FileObjectInfo
     from ...rom.base import ROM
     from ...rom.header.core import VariableHeader
     from ...types.file import ROBinary
@@ -839,6 +840,11 @@ class Atari8BitXEX(
        more load segments with 16-bit little-endian start and end
        addresses and optional run (`0x02E0`) / init (`0x02E2`) vectors.'''
     __slots__ = ()
+
+    @classmethod
+    def _match_format(cls: type[Atari8BitXEX], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        result = super()._match_format(file, *args, **kwargs)
+        return FormatMatch.BAD_STRUCTURE if result == FormatMatch.PARTIAL_STRUCTURE_MATCH else result
 
     @classmethod
     def _header_valid(cls: type[Atari8BitXEX], header: FixedHeader | VariableHeader, rom: ROBinary) -> bool:
