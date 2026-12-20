@@ -729,6 +729,13 @@ def test_st_stx_valid_and_sector_extraction(tmp_path: Path) -> None:
     assert hdr['Imaging Tool'].value == 'Atari Tool'
     assert hdr['Tracks'].value == 4
     assert hdr['Revision'].value == 2
+    assert rom.filesystem is not None
+    assert rom['fs0'] is rom.filesystem
+    assert rom.info['filesystem'] == 'FAT12'
+    stx_file = rom.filesystem.children['STX.TXT']
+    assert isinstance(stx_file, ROMFSFile)
+    stx_file.seek(0)
+    assert stx_file.read() == b'PASTI'
     check_ids(rom, stx_data)
     assert validate_stx(BytesIO(stx_data), len(stx_data)) == (4, 2, True)
 
@@ -740,6 +747,26 @@ def test_st_stx_valid_and_sector_extraction(tmp_path: Path) -> None:
     out2 = BytesIO()
     assert extract_stx_sectors(BytesIO(simple_stx), out2) is True
     assert out2.getvalue() == raw
+
+    # Non-FAT STX image exposes no filesystem
+    nf_stx = STX_HEADER_STRUCT.pack(b'RSY\x00', 3, 1, 0, 1, 0, 0) + STX_TRACK_HEADER_STRUCT.pack(16 + 512, 0, 1, 0, 0, 0, 0) + bytes(512)
+    nf_path = tmp_path / 'nonfat.stx'
+    nf_path.write_bytes(nf_stx)
+    nf_rom = AtariSTSTX(nf_path)
+    assert nf_rom.filesystem is None
+    assert nf_rom.info['filesystem'] is None
+    # STX with valid spt/sides in boot sector but invalid FAT BPB
+    bad_fat_boot = bytearray(512)
+    bad_fat_boot[0x18:0x1a] = (9).to_bytes(2, 'little')
+    bad_fat_boot[0x1a:0x1c] = (1).to_bytes(2, 'little')
+    bf_stx = (
+        STX_HEADER_STRUCT.pack(b'RSY\x00', 3, 1, 0, 1, 0, 0)
+        + STX_TRACK_HEADER_STRUCT.pack(16 + 512, 0, 1, 0, 0, 0, 0)
+        + bytes(bad_fat_boot)
+    )
+    bf_path = tmp_path / 'badfat.stx'
+    bf_path.write_bytes(bf_stx)
+    assert AtariSTSTX(bf_path).filesystem is None
 
 
 def test_st_stx_rejects_invalid(tmp_path: Path) -> None:
