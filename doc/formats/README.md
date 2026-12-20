@@ -616,7 +616,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sinclair ZX Spectrum cassette image in Warajevo TAP format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-warajevo-tap-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum cassette image in Z80Em format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-z80em-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum Microdrive cartridge image in MDR format](./rom/sinclair.md#sinclair-zx-spectrum-microdrive-cartridge-image-in-mdr-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
-| [Sinclair ZX80 / ZX81 cassette image in CSW format](./UNSUPPORTED.md#sinclair-zx80--zx81-cassette-image-in-csw-format) | ❌ | ❌ | ❌ | — | — |
+| [Sinclair ZX80 / ZX81 cassette image in CSW format](./rom/sinclair.md#sinclair-zx80--zx81-cassette-image-in-csw-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX80 / ZX81 cassette image in TZX format](./rom/sinclair.md#sinclair-zx80--zx81-cassette-image-in-tzx-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX80 program in O format](./rom/sinclair.md#sinclair-zx80-program-in-o-format) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [Sinclair ZX81 cassette image in T81 format](./rom/sinclair.md#sinclair-zx81-cassette-image-in-t81-format) | ✅ | ✅ | ❌ | — | ❌ |

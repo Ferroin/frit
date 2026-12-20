@@ -4,13 +4,16 @@
 '''Sinclair ZX81 program dumps and ZX80/ZX81 cassette images.'''
 
 from typing import TYPE_CHECKING
+lazy from io import BytesIO
 
 from ._image import le, read, skip
 from ._tapes import TZX_MAGIC, tzx_blocks, tzx_compatible_computer, tzx_header
 from ._validated import ValidatedImage
+from .._helpers.csw import CSW_HEADER_MIN_SIZE, CSW_MAGIC, CSWHeader, read_csw_pulses
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...rom.hash import LibRetroCRC, RANotSupported
+from ...rom.header.exceptions import BadHeader
 from ...rom.magnetic import MagneticMedia
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, PRIORITY_STEP
 
@@ -207,4 +210,88 @@ class TZX(
     _signatures = ((0, TZX_MAGIC),)
 
 
-FORMATS: Final = (P, P81, T81, TZX)
+def _has_zx81_csw_signal(pulses: tuple[int, ...], sample_rate: int) -> tuple[bool, str]:
+    '''Detect ZX80/ZX81 4-pulse / 9-pulse cassette encoding in a CSW pulse stream.'''
+    scale = 3_250_000 / sample_rate
+    total = len(pulses)
+    pos = 0
+    while pos < total:
+        decoded = bytearray()
+        byte = 0
+        bits = 0
+        run_pos = pos
+        while run_pos < total:
+            short_count = 0
+            while run_pos < total and 300 <= pulses[run_pos] * scale <= 850:
+                short_count += 1
+                run_pos += 1
+            if run_pos >= total or not (2800 <= pulses[run_pos] * scale <= 7000):
+                break
+            if short_count in (7, 8):
+                bit = 0
+            elif short_count in (17, 18):
+                bit = 1
+            else:
+                break
+            run_pos += 1
+            byte = (byte << 1) | bit
+            bits += 1
+            if bits == 8:
+                decoded.append(byte)
+                byte = 0
+                bits = 0
+        if len(decoded) >= 16:
+            title = ''
+            try:
+                offset, candidate = _name(bytes(decoded[:_MAX_NAME_LENGTH]))
+                _program(BytesIO(bytes(decoded[offset:])), len(decoded) - offset)
+            except ValueError:
+                pass
+            else:
+                title = candidate
+            return True, title
+        pos = max(pos + 1, run_pos)
+    return False, ''
+
+
+def _csw(source: ROBinary, size: int) -> InfoDict:
+    del size
+    try:
+        header = CSWHeader(source)
+    except BadHeader as exc:
+        raise ValueError(str(exc)) from exc
+    pulses = read_csw_pulses(source, header.data_offset, header.encoded_bytes, header.compression)
+    if pulses is None:
+        raise ValueError('Invalid CSW Z-RLE stream')
+    matched, title = _has_zx81_csw_signal(pulses, header.sample_rate)
+    if not matched:
+        raise ValueError('CSW has no ZX80 or ZX81 cassette signal')
+    return {
+        'version': header.version,
+        'sample_rate': header.sample_rate,
+        'compression': header.compression_name,
+        'initial_high': header.initial_high,
+        'encoded_bytes': header.encoded_bytes,
+        'program_names': (title,) if title else (),
+    }
+
+
+class CSW(
+    ValidatedImage,
+    name='Sinclair ZX80 / ZX81 Cassette Image (CSW)',
+    id='sinclair-zx81-csw',
+    platform=Platform.SINCLAIR_ZX81,
+    file_extensions=frozenset({'.csw'}),
+    media_types=(MagneticMedia.COMPACT_CASSETTE,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    file_size=FileSizeConstraint(minimum=CSW_HEADER_MIN_SIZE),
+):
+    '''CSW cassette image with evidence of ZX80 or ZX81 pulse encoding.'''
+
+    __slots__ = ()
+    _reader = staticmethod(_csw)
+    _signatures = ((0, CSW_MAGIC),)
+
+
+FORMATS: Final = (P, P81, T81, TZX, CSW)

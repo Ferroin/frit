@@ -3454,6 +3454,7 @@
         "amstrad-cpc-csw",
         "microsoft-msx-csw",
         "sinclair-zx-spectrum-csw",
+        "sinclair-zx81-csw",
         "unknown-csw"
       ],
       ".ctr": [
@@ -4872,6 +4873,7 @@
       "sinclair-zx-spectrum-z80em-tap",
       "sinclair-zx-spectrum-zxs",
       "sinclair-zx80-o",
+      "sinclair-zx81-csw",
       "sinclair-zx81-p",
       "sinclair-zx81-p81",
       "sinclair-zx81-t81",

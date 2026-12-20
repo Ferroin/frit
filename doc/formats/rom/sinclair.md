@@ -99,6 +99,23 @@ reports the filename and the program memory pointers.
 
 [MAME ZX80 / ZX81 program reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/zx81_p.cpp)
 
+### Sinclair ZX80 / ZX81 cassette image in CSW format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires a CSW v1 RLE or v2 RLE/Z-RLE pulse stream containing standard 4-pulse / 9-pulse
+  ZX80 or ZX81 cassette encoding; other CSW images fall back to the generic CSW format.
+- **Verified Against Real Dumps**: No
+- **Detection**: CSW v1/v2 header and ZX80/ZX81 pulse-burst encoding
+- **File Extensions**: `.csw`
+- **Format ID**: `sinclair-zx81-csw`
+- **Converts From**: None
+
+Validates the CSW v1 RLE or v2 RLE/Z-RLE header and scans the pulse stream for standard ZX80/ZX81 bit bursts,
+reporting format metadata and any decoded ZX81 program name.
+
 ## `sinclair_zx_spectrum` plugin
 
 ### Sinclair ZX Spectrum +D / DISCiPLE disk image in IMG format

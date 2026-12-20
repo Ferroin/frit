@@ -413,6 +413,17 @@ class _CPCPlugin(
     )
 
 
+class _ZX81Plugin(
+    _PlatformDetectionPlugin,
+    name='Built-in sinclair zx81 ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.sinclair.zx81',),
+):
+    __slots__ = ()
+    _CHANGED_FORMATS = ('sinclair-zx81-csw',)
+
+
 class _SpectrumPlugin(
     _PlatformDetectionPlugin,
     name='Built-in sinclair zx_spectrum ROM formats',
@@ -436,6 +447,7 @@ _CONFIGURED_PLUGINS: Final = frozendict({
     ('nintendo', 'gamecube'): GameCubePlugin,
     ('nintendo', 'wii'): WiiPlugin,
     ('sinclair', 'zx80'): _ZX80Plugin,
+    ('sinclair', 'zx81'): _ZX81Plugin,
     ('sinclair', 'zx_spectrum'): _SpectrumPlugin,
     ('snk', 'neosd'): NeoSDPlugin,
     ('sony', 'ps1'): _PlayStationPlugin,
