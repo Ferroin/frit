@@ -475,7 +475,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Atari 8-bit computer disk image in XFD format](./UNSUPPORTED.md#atari-8-bit-computer-disk-image-in-xfd-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari ST / TT / Falcon hard disk image](./UNSUPPORTED.md#atari-st--tt--falcon-hard-disk-image) | ❌ | ❌ | ❌ | — | — |
 | [Atari ST disk image in DIM format](./rom/atari.md#atari-st-disk-image-in-dim-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [Atari ST disk image in IPF format](./UNSUPPORTED.md#atari-st-disk-image-in-ipf-format) | ❌ | ❌ | ❌ | — | — |
+| [Atari ST disk image in IPF format](./rom/atari.md#atari-st-disk-image-in-ipf-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari ST disk image in MSA format](./rom/atari.md#atari-st-disk-image-in-msa-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Atari ST disk image in Pasti STX format](./rom/atari.md#atari-st-disk-image-in-pasti-stx-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Atari ST disk image in ST format](./rom/atari.md#atari-st-disk-image-in-st-format) | ✅ | ✅ | ✅ | ✅ | ❌ |

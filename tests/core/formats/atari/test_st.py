@@ -8,6 +8,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from frit.core.formats._helpers.caps import (
+    CAPS_DATA_BODY_STRUCT,
+    CAPS_INFO_BODY_STRUCT,
+    CAPS_MAGIC_RECORD,
+    CAPS_PLATFORM_ATARI_ST,
+    CAPS_RECORD_HEADER_STRUCT,
+    caps_record_crc,
+)
 from frit.core.formats._helpers.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_SIZE, MFM_TRACK_ENTRY_STRUCT
 from frit.core.formats.atari import (
     ATARI_ST,
@@ -17,6 +25,7 @@ from frit.core.formats.atari import (
     AtariSTDIM,
     AtariSTDisk,
     AtariSTGEMDOS,
+    AtariSTIPF,
     AtariSTMFM,
     AtariSTMSA,
     AtariSTSTX,
@@ -909,3 +918,51 @@ def test_st_mfm_interface_and_boot_detection(tmp_path: Path) -> None:
     p5 = tmp_path / 'notrack0.mfm'
     p5.write_bytes(_make_mfm_image({(1, 0): {1: boot}}, iftype=0x07, sides=1))
     assert AtariSTMFM.file_match(p5) is FormatMatch.BAD_STRUCTURE
+
+
+def _make_caps_rec(rec_id: bytes, body: bytes) -> bytes:
+    raw = CAPS_RECORD_HEADER_STRUCT.pack(rec_id, 12 + len(body), 0) + body
+    return CAPS_RECORD_HEADER_STRUCT.pack(rec_id, 12 + len(body), caps_record_crc(raw)) + body
+
+
+def _make_caps_info(*, platform: int = CAPS_PLATFORM_ATARI_ST) -> bytes:
+    body = CAPS_INFO_BODY_STRUCT.pack(
+        1, 2, 1, 42, 1, 0, 0, 79, 0, 1, 20260101, 0,
+        platform, 0, 0, 0, 1, 0, 0, 0, 0,
+    )
+    return _make_caps_rec(b'INFO', body)
+
+
+def test_st_ipf_valid_and_invalid(tmp_path: Path) -> None:
+    '''Atari ST IPF images match and expose CAPS metadata; non-ST/CTRaw/corrupt CAPS are rejected.'''
+    ipf = (
+        CAPS_MAGIC_RECORD
+        + _make_caps_info(platform=CAPS_PLATFORM_ATARI_ST)
+        + _make_caps_rec(b'IMGE', b'\x00' * 68)
+        + _make_caps_rec(b'DATA', CAPS_DATA_BODY_STRUCT.pack(0, 0, 0, 0))
+    )
+    path = tmp_path / 'disk.ipf'
+    path.write_bytes(ipf)
+    assert AtariSTIPF.file_match(path) is FormatMatch.FULL_MATCH
+    assert ATARI_ST.file_match(path) is FormatMatch.FULL_MATCH
+    rom = AtariSTIPF(path)
+    assert rom.media == MagneticMedia.FLOPPY_35
+    hdr = rom.headers['Atari ST IPF Header']
+    assert hdr['Encoder'].value == 'SPS'
+    assert hdr['Release'].value == 42
+    assert hdr['Revision'].value == 1
+    assert hdr['Cylinders'].value == 80
+    assert hdr['Sides'].value == 2
+    assert hdr['Tracks'].value == 1
+    assert hdr['Disk Number'].value == 1
+    check_ids(rom, ipf)
+
+    # Amiga IPF (platform=1), CTRaw (TRCK record), and corrupt CRC are rejected
+    amiga_ipf = CAPS_MAGIC_RECORD + _make_caps_info(platform=1) + _make_caps_rec(b'IMGE', b'\x00' * 68)
+    ctraw = CAPS_MAGIC_RECORD + _make_caps_info(platform=CAPS_PLATFORM_ATARI_ST) + _make_caps_rec(b'TRCK', b'\x00' * 16)
+    corrupt = bytearray(ipf)
+    corrupt[-1] ^= 0xff
+    for idx, blob in enumerate((amiga_ipf, ctraw, bytes(corrupt))):
+        bpath = tmp_path / f'bad_{idx}.ipf'
+        bpath.write_bytes(blob)
+        assert AtariSTIPF.file_match(bpath) is FormatMatch.BAD_STRUCTURE

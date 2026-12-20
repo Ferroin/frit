@@ -20,6 +20,15 @@ from ._st_disk import (
     extract_stx_sectors,
     validate_stx,
 )
+from .._helpers.caps import (
+    CAPS_ENCODERS,
+    CAPS_INFO_RECORD_SIZE,
+    CAPS_MAGIC_RECORD,
+    CAPS_PLATFORM_ATARI_ST,
+    CAPS_RECORD_HEADER_SIZE,
+    CAPSInfo,
+    parse_caps_container,
+)
 from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
@@ -78,6 +87,7 @@ _STX_TOOLS: Final = frozendict({
 })
 
 _MFM_ATARI_ST_INTERFACES: Final = frozenset({0x04, 0x05})
+_CAPS_HEADER_REGEX: Final = re.compile(re.escape(CAPS_MAGIC_RECORD), re.DOTALL)
 
 _TOS_COUNTRIES: Final = frozendict({
     0: 'USA',
@@ -912,6 +922,113 @@ class AtariSTMFM(
         }
 
 
+def _caps_encoder(header: BaseHeader) -> str:
+    enc = cast('_AtariSTCAPSHeader', header).caps_info.encoder_type
+    return CAPS_ENCODERS.get(enc, f'Unknown ({enc})')
+
+
+def _caps_release(header: BaseHeader) -> int:
+    return cast('_AtariSTCAPSHeader', header).caps_info.release
+
+
+def _caps_revision(header: BaseHeader) -> int:
+    return cast('_AtariSTCAPSHeader', header).caps_info.revision
+
+
+def _caps_cylinders(header: BaseHeader) -> int:
+    info = cast('_AtariSTCAPSHeader', header).caps_info
+    return info.max_cylinder - info.min_cylinder + 1
+
+
+def _caps_sides(header: BaseHeader) -> int:
+    info = cast('_AtariSTCAPSHeader', header).caps_info
+    return info.max_head - info.min_head + 1
+
+
+def _caps_disk_number(header: BaseHeader) -> int:
+    return cast('_AtariSTCAPSHeader', header).caps_info.disk_number
+
+
+def _ipf_tracks(header: BaseHeader) -> int:
+    return cast('AtariSTIPFHeader', header).caps_info.image_count
+
+
+class _AtariSTCAPSHeader(
+    FixedHeader,
+    base=True,
+    fields=(
+        HeaderFieldMeta(name='CAPS Record', type=FieldType.FIXED_STRING, size=CAPS_RECORD_HEADER_SIZE),
+    ),
+):
+    '''Base header for Atari ST CAPS/SPS container images (IPF and CTRaw).'''
+    __slots__ = ('_caps_info',)
+
+    @property
+    def caps_info(self: Self) -> CAPSInfo:
+        '''Parsed CAPS container metadata.'''
+        return self._caps_info
+
+    def _parse_caps(self: Self, file: ROBinary) -> CAPSInfo:
+        try:
+            info = parse_caps_container(file)
+        except ValueError as exc:
+            raise BadHeader(str(exc)) from exc
+        if CAPS_PLATFORM_ATARI_ST not in info.platforms:
+            raise BadHeader('CAPS container is not tagged for Atari ST')
+        self._caps_info = info
+        return info
+
+
+class AtariSTIPFHeader(
+    _AtariSTCAPSHeader,
+    name='Atari ST IPF Header',
+    regex=_CAPS_HEADER_REGEX,
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='CAPS Record', type=FieldType.FIXED_STRING, size=CAPS_RECORD_HEADER_SIZE),
+    ),
+    data=(
+        HeaderDataMeta(name='Encoder', parser=_caps_encoder),
+        HeaderDataMeta(name='Release', parser=_caps_release),
+        HeaderDataMeta(name='Revision', parser=_caps_revision),
+        HeaderDataMeta(name='Cylinders', parser=_caps_cylinders),
+        HeaderDataMeta(name='Sides', parser=_caps_sides),
+        HeaderDataMeta(name='Tracks', parser=_ipf_tracks),
+        HeaderDataMeta(name='Disk Number', parser=_caps_disk_number),
+    ),
+):
+    '''CAPS/SPS container header for Atari ST IPF disk images.'''
+    __slots__ = ()
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        super()._init_header(file)
+        info = self._parse_caps(file)
+        if info.image_count == 0 or info.track_count > 0:
+            raise BadHeader('CAPS container is not an IPF image')
+
+
+class AtariSTIPF(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Atari ST Disk Image (IPF)',
+    id='atari-st-ipf',
+    file_extensions=frozenset({
+        '.ipf',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_35,),
+    headers=(AtariSTIPFHeader,),
+    file_size=FileSizeConstraint(
+        minimum=CAPS_RECORD_HEADER_SIZE + CAPS_INFO_RECORD_SIZE,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for Atari ST floppy disk images in SPS IPF format.'''
+    __slots__ = ()
+
+
 ATARI_ST_CART: Final = CompoundROMFormat(
     name='Atari ST Cartridge Dump',
     id='atari-st-cart',
@@ -937,6 +1054,7 @@ ATARI_ST: Final = CompoundROMFormat(
         AtariSTDIM,
         AtariSTSTX,
         AtariSTMFM,
+        AtariSTIPF,
         AtariSTDisk,
     ),
 )
@@ -950,6 +1068,7 @@ FORMATS: Final = (
     AtariSTDIM,
     AtariSTDisk,
     AtariSTGEMDOS,
+    AtariSTIPF,
     AtariSTMFM,
     AtariSTMSA,
     AtariSTSTX,
