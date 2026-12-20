@@ -136,7 +136,6 @@ class _CBMDisk(
     __slots__ = ('_filesystem', '_geometry', '_errors', '_base', '_has_error_bytes')
 
     _layouts: ClassVar[Mapping[int, tuple[Geometry, int]]]
-    _exposes_filesystem: ClassVar[bool] = True
 
     @classmethod
     def _layout(cls: type[_CBMDisk], file: ROBinary, size: int) -> tuple[Geometry, int] | None:
@@ -172,7 +171,7 @@ class _CBMDisk(
             if self._has_error_bytes:
                 source.seek(end)
                 self._errors = sum(1 for code in source.read(self._geometry.sectors) if code > 1)
-            self._filesystem = mount(source, self._geometry, base) if self._exposes_filesystem else None
+            self._filesystem = mount(source, self._geometry, base)
         if self._filesystem is not None:
             self._parts['data'] = self._filesystem
             self._parts['fs0'] = self._filesystem
@@ -416,7 +415,6 @@ class CBMX64(
     __slots__ = ()
 
     _layouts = frozendict()
-    _exposes_filesystem = False
 
     @classmethod
     def _layout(cls: type[CBMX64], file: ROBinary, size: int) -> tuple[Geometry, int] | None:
