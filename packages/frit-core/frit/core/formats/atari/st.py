@@ -15,6 +15,9 @@ from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...types.format import PRIORITY_HEURISTIC
+lazy from ...rom.fs.fat import FATImage
 lazy from ...util import file_size, stream_lock
 
 if TYPE_CHECKING:
@@ -34,13 +37,17 @@ _STC_DUMMY_HEADER_REGEX: Final = re.compile(rb'.{4}', re.DOTALL)
 _TOS_MIN_SIZE: Final = 0x4000
 _TOS_FC_MAX_SIZE: Final = 224 * 1024
 _TOS_MAX_SIZE: Final = 1024 * 1024
-_TOS_HEADER_REGEX: Final = re.compile(rb'\x60.{47}', re.DOTALL)
+_TOS_HEADER_REGEX: Final = re.compile(rb'\x60.{7}\x00[\xe0\xfc]\x00\x00.{36}', re.DOTALL)
 _TOS_BASE_FC: Final = 0x00fc_0000
-_TOS_BASE_E0: Final = 0x00e0_0000
 
 _GEMDOS_HEADER_SIZE: Final = 28
 _GEMDOS_HEADER_REGEX: Final = re.compile(rb'\x60\x1a.{26}', re.DOTALL)
 _JAGR_MAGIC: Final = b'JAGR'
+
+_ST_SECTOR_SIZE: Final = 0x200
+_ST_MIN_SIZE: Final = _ST_SECTOR_SIZE * 9
+_ST_MAX_SIZE: Final = 4 * 1024 * 1024
+_ST_BOOT_CHECKSUM: Final = 0x1234
 
 _TOS_COUNTRIES: Final = frozendict({
     0: 'USA',
@@ -98,13 +105,9 @@ def _validate_tos_version(version: int, header: BaseHeader, file: ROBinary) -> V
         return (True, '')
     if not (0x0100 <= version < 0x0700):
         return (False, f'Unsupported TOS version 0x{version:04x}')
-    if base == _TOS_BASE_FC:
-        if size > _TOS_FC_MAX_SIZE:
-            return (False, f'0xFC0000 TOS image exceeds 224 KiB ({size} bytes)')
-        return (True, '')
-    if base == _TOS_BASE_E0:
-        return (True, '')
-    return (False, f'Invalid TOS ROM base address 0x{base:08x}')
+    if base == _TOS_BASE_FC and size > _TOS_FC_MAX_SIZE:
+        return (False, f'0xFC0000 TOS image exceeds 224 KiB ({size} bytes)')
+    return (True, '')
 
 
 def _parse_tos_date(header: BaseHeader) -> str:
@@ -160,6 +163,20 @@ def _validate_gemdos_payload(sz: int, _header: BaseHeader, file: ROBinary) -> Va
 def _parse_gemdos_relocatable(header: BaseHeader) -> bool:
     '''Return True if ph_absflag is zero (relocation table present).'''
     return header.fields.get_value(int, 'Relocation Flag') == 0
+
+
+def _open_st_fat(source: ROBinary) -> FATImage | None:
+    '''Open an Atari ST FAT12/FAT16 filesystem from a seekable binary stream.'''
+    try:
+        return FATImage(source, require_x86_jump=False)
+    except ValueError:
+        return None
+
+
+def _has_st_boot_checksum(boot: bytes) -> bool:
+    '''Return True if the 512-byte boot sector has the Atari ST 0x1234 word sum.'''
+    total = sum(int.from_bytes(boot[i:i + 2], 'big') for i in range(0, _ST_SECTOR_SIZE, 2))
+    return (total & 0xffff) == _ST_BOOT_CHECKSUM
 
 
 class AtariSTCartHeader(
@@ -392,6 +409,40 @@ class AtariSTGEMDOS(
     __slots__ = ()
 
 
+class AtariSTDisk(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Atari ST Disk Image (ST)',
+    id='atari-st-st',
+    priority=PRIORITY_HEURISTIC,
+    file_extensions=frozenset({
+        '.st',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_35,),
+    file_size=FileSizeConstraint(
+        minimum=_ST_MIN_SIZE,
+        maximum=_ST_MAX_SIZE,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for headerless raw Atari ST floppy disk images (.st).'''
+    __slots__ = ()
+
+    @classmethod
+    def _heuristic_match(cls: type[AtariSTDisk], file: ROBinary, size: int) -> bool:
+        if size % _ST_SECTOR_SIZE != 0:
+            return False
+        if _open_st_fat(file) is not None:
+            return True
+        with stream_lock(file):
+            file.seek(0)
+            boot = file.read(_ST_SECTOR_SIZE)
+        return _has_st_boot_checksum(boot)
+
+
 ATARI_ST_CART: Final = CompoundROMFormat(
     name='Atari ST Cartridge Dump',
     id='atari-st-cart',
@@ -413,6 +464,7 @@ ATARI_ST: Final = CompoundROMFormat(
         AtariSTCartRaw,
         AtariSTTOS,
         AtariSTGEMDOS,
+        AtariSTDisk,
     ),
 )
 
@@ -422,6 +474,7 @@ FORMATS: Final = (
     ATARI_ST_CART,
     AtariSTCartRaw,
     AtariSTCartSTC,
+    AtariSTDisk,
     AtariSTGEMDOS,
     AtariSTTOS,
 )

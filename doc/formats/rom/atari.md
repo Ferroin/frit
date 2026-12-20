@@ -503,6 +503,21 @@ parsed.
 128 KiB application (`0xABCDEF42`) and diagnostic (`0xFA52235F`) cartridge ROM dumps preceded by a 4-byte dummy header.
 Filename structure and cartridge type are parsed.
 
+### Atari ST disk image in ST format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Heuristic (512-byte sector alignment with valid FAT BPB or `0x1234` boot sector checksum)
+- **File Extensions**: `.st`
+- **Format ID**: `atari-st-st`
+- **Converts From**: None
+
+Headerless raw 512-byte sector floppy disk images stored in track-interleaved side order, between 4.5 KiB and 4 MiB in
+size. Filename structure is parsed.
+
 ### Atari ST executable in GEMDOS format
 
 - **Detect Support**: Yes
