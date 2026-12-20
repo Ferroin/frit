@@ -15,10 +15,13 @@ from ...rom.hash import RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...types.format import PRIORITY_DIRECTORY
+lazy from ._filesystem import ZIPFilesystem
 lazy from ...rom.header.exceptions import BadHeader
 
 if TYPE_CHECKING:
-    from typing import Final, Self
+    from pathlib import Path
+    from typing import Any, Final, Self
+    from zipfile import ZipInfo
 
     from ...rom.header.core import BaseHeader
     from ...types.file import ROBinary
@@ -27,7 +30,7 @@ _ZIP_SIGNATURE: Final = re.compile(rb'PK(?:\x03\x04|\x05\x06)')
 
 
 def _members(header: BaseHeader) -> list[str]:
-    return cast('DOSBoxZIPHeader', header).members
+    return [entry.filename for entry in cast('DOSBoxZIPHeader', header).entries if not entry.is_dir()]
 
 
 class DOSBoxZIPHeader(
@@ -38,13 +41,14 @@ class DOSBoxZIPHeader(
     data=(HeaderDataMeta(name='Members', parser=_members),),
 ):
     '''Validate the ZIP directory and expose the package members.'''
-    __slots__ = ('members',)
+    __slots__ = ('entries',)
+    entries: tuple[ZipInfo, ...]
 
     def _init_header(self: Self, file: ROBinary) -> None:
         super()._init_header(file)
         try:
             with open_rom_zip(file) as archive:
-                self.members = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
+                self.entries = tuple(archive.infolist())
         except ZIP_ERRORS as error:
             raise BadHeader('Invalid DOSBox Pure ZIP directory') from error
 
@@ -64,6 +68,11 @@ class DOSZ(
 ):
     '''A DOSBox Pure DOS game archive.'''
     __slots__ = ()
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        directory = cast('DOSBoxZIPHeader', self.headers['DOSBox Pure ZIP directory'])
+        self._parts['fs0'] = ZIPFilesystem(self._parts['data'], directory.entries)
 
     @classmethod
     def _probe_structure(cls: type[FlatROM], file: ROBinary, size: int) -> bool:
