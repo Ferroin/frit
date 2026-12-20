@@ -27,13 +27,14 @@ complete file.
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Conditional
 - **Filesystem Access**: Not Applicable
+- **Conditions**: Only generic cartridges holding one function ROM of 8 KiB to 32 KiB from `$8000` are written.
 - **Verified Against Real Dumps**: No
 - **Detection**: CRT header and CHIP packet structure
 - **File Extensions**: `.crt`
 - **Format ID**: `commodore-c128-crt`
-- **Converts From**: None
+- **Converts From**: `commodore-c128-raw`
 
 Images start with a header of at least 64 bytes holding the space-padded `C128 CARTRIDGE` signature, the header length,
 the CRT version, a C128 hardware type from the VICE list, a subtype, and a 32-byte name. The CHIP packets that follow
@@ -45,13 +46,15 @@ cartridges hold external function ROMs mapped from `$8000` and `$C000`. Images r
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Conditional
 - **Filesystem Access**: Not Applicable
+- **Conditions**: Conversion requires a generic cartridge whose bank 0 chips hold one contiguous block of 8 KiB to
+  32 KiB of ROM from `$8000` that carries the `CBM` module signature.
 - **Verified Against Real Dumps**: No
 - **Detection**: `CBM` module signature
 - **File Extensions**: `.bin`, `.rom`
 - **Format ID**: `commodore-c128-raw`
-- **Converts From**: None
+- **Converts From**: `commodore-c128-crt`
 
 Headerless 8 KiB, 16 KiB, 24 KiB, or 32 KiB dumps of internal or external function ROMs mapped from `$8000`, with any
 data past 16 KiB mapped from `$C000`. The ROM must start with the cold and warm start entries and a module ID byte,
