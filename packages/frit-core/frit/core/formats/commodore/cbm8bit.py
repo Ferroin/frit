@@ -344,6 +344,35 @@ class CBMD81(
     _layouts = _with_errors(D81, D81_81, D81_82, D81_83)
 
 
+class CBMD80(
+    _CBMDisk,
+    meta=_MagneticROMMeta,
+    name='Commodore 8050 Disk Image in D80 Format',
+    id='commodore-8bit-d80',
+    priority=PRIORITY_HEURISTIC,
+    file_extensions=frozenset({
+        '.d80',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_525,),
+    file_size=FileSizeConstraint(
+        minimum=D80.size,
+        maximum=D80.size,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for sector images of single-sided 8050 disks in D80 format.
+
+       Images hold 77 tracks of 23 to 29 sectors. Images holding a CBM DOS
+       header and a complete directory chain match heuristically.'''
+    __slots__ = ()
+
+    _layouts = frozendict({D80.size: (D80, 0)})
+    _exposes_filesystem = False
+
+
 _X64_MAGIC: Final = b'C\x15Ad'
 _X64_HEADER_SIZE: Final = 0x40
 
@@ -502,6 +531,7 @@ FORMATS: Final = (
     CBMProgram,
     CBMD64,
     CBMD71,
+    CBMD80,
     CBMD81,
     CBMX64,
 )
