@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 lazy from io import BytesIO
 
 from .._helpers.csw import CSW_HEADER_MIN_SIZE, CSWHeader, read_csw_pulses
+from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
 from .._platform import Platform
 from ...file import open_file
 from ...file.patch import DEFAULT_LIMITS
@@ -809,6 +810,60 @@ class MSXCassetteCSW(
         return result
 
 
+_MFM_MSX_INTERFACE: Final = 0x09
+
+
+def _is_msx_boot_sector(boot: bytes) -> bool:
+    if len(boot) != _SECTOR:
+        return False
+    if boot[:3] == b'\xeb\xfe\x90':
+        return True
+    upper = boot.upper()
+    return b'MSX' in upper[0x03:0x0b] or b'MSXDOS' in upper
+
+
+class MSXDiskMFMHeader(
+    MFMHeader,
+    name='HxC MFM floppy header',
+    regex=MFMHeader.META.regex,
+    fields=MFMHeader.META.fields,
+    data=MFMHeader.META.data,
+):
+    '''19-byte HxC MFM floppy image header for MSX disks.'''
+    __slots__ = ()
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        super()._init_header(file)
+        iftype = cast(bytes, self.fields['MFM header'])[0x0e]
+        if iftype == _MFM_MSX_INTERFACE:
+            return
+        if iftype in (0x00, 0x07):
+            track0 = self.track_table.get((0, 0))
+            if track0 is not None:
+                boot = read_mfm_track_sectors(file, track0[0], track0[1]).get(1)
+                if boot is not None and _is_msx_boot_sector(boot):
+                    return
+        raise BadHeader('HxC MFM image does not identify as an MSX floppy disk')
+
+
+class MSXDiskMFM(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='MSX Floppy Disk Image (HxC MFM)',
+    id='microsoft-msx-mfm',
+    file_extensions=frozenset({'.mfm'}),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_35,),
+    headers=(MSXDiskMFMHeader,),
+    file_size=FileSizeConstraint(minimum=MFM_HEADER_SIZE),
+    multi_image=True,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''An MSX floppy disk image in HxC MFM bitstream format.'''
+    __slots__ = ()
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     MSXCartridge,
@@ -817,6 +872,7 @@ FORMATS: Final = (
     MSXDisk,
     MSXHardDisk,
     MSXDiskDMK,
+    MSXDiskMFM,
     MSXDiskXSA,
     MSXDiskFDI,
     MSXCassetteWAV,

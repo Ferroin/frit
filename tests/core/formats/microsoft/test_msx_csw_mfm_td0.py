@@ -11,11 +11,12 @@ lazy from struct import pack
 import pytest
 
 from frit.core.formats._helpers.csw import CSW_MAGIC, CSWHeader
-from frit.core.formats.microsoft.msx import MSXCassetteCSW
+from frit.core.formats._helpers.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_STRUCT
+from frit.core.formats.microsoft.msx import MSXCassetteCSW, MSXDiskMFM, MSXDiskMFMHeader
 from frit.core.rom.base import ROMFSFile
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.fallback import GenericCSW
+lazy from frit.core.formats.fallback import GenericCSW, GenericMFM
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -94,3 +95,72 @@ def test_msx_csw_rejects_non_msx_and_invalid(tmp_path: Path) -> None:
     bad_zrle = tmp_path / 'bad-zrle.csw'
     bad_zrle.write_bytes(CSW_MAGIC + pack('<BBIIBBB16s', 2, 0, 48_000, 10, 2, 0, 0, b'') + b'\xff\xff\xff')
     assert MSXCassetteCSW.file_match(bad_zrle) is FormatMatch.BAD_STRUCTURE
+
+
+def _mfm_encode(data: bytes) -> bytes:
+    out = bytearray()
+    for byte in data:
+        hi = byte >> 4
+        lo = byte & 0x0f
+        out.append(((hi & 8) << 3) | ((hi & 4) << 2) | ((hi & 2) << 1) | (hi & 1))
+        out.append(((lo & 8) << 3) | ((lo & 4) << 2) | ((lo & 2) << 1) | (lo & 1))
+    return bytes(out)
+
+
+def _mfm_track(cyl: int, head: int, sectors: list[tuple[int, bytes]]) -> bytes:
+    sync = b'\x44\x89\x44\x89\x44\x89'
+    out = bytearray()
+    for sec_id, payload in sectors:
+        size_code = (len(payload) >> 7).bit_length() - 1
+        out.extend(sync)
+        out.extend(_mfm_encode(bytes((0xfe, cyl, head, sec_id, size_code, 0, 0))))
+        out.extend(sync)
+        out.extend(_mfm_encode(bytes((0xfb,)) + payload + b'\x00\x00'))
+    return bytes(out)
+
+
+def _mfm_image(tracks: list[tuple[int, int, bytes]], *, iftype: int = 0x07, sides: int = 1) -> bytes:
+    num_tracks = max(t for t, _, _ in tracks) + 1
+    table_offset = MFM_HEADER_SIZE
+    header = MFM_HEADER_STRUCT.pack(b'HXCMFM\x00', num_tracks, sides, 300, 250, iftype, table_offset)
+    data_offset = table_offset + len(tracks) * MFM_TRACK_ENTRY_STRUCT.size
+    table = bytearray()
+    blobs = bytearray()
+    for trk, side, blob in tracks:
+        table.extend(MFM_TRACK_ENTRY_STRUCT.pack(trk, side, len(blob), data_offset + len(blobs)))
+        blobs.extend(blob)
+    return header + bytes(table) + bytes(blobs)
+
+
+@pytest.mark.parametrize(
+    ('iftype', 'boot_prefix'),
+    (
+        (0x09, bytes(16)),
+        (0x07, b'\xeb\xfe\x90MSX-DOS '),
+        (0x00, b'\xeb\x3c\x90MSXDOS20'),
+    ),
+)
+def test_msx_mfm(tmp_path: Path, iftype: int, boot_prefix: bytes) -> None:
+    boot = boot_prefix.ljust(0x200, b'\0')
+    data = _mfm_image([(0, 0, _mfm_track(0, 0, [(1, boot)]))], iftype=iftype)
+    path = tmp_path / 'disk.mfm'
+    path.write_bytes(data)
+    assert GenericMFM.file_match(path) is FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.detect_format(path) == [(MSXDiskMFM, FormatMatch.FULL_MATCH)]
+    rom = MSXDiskMFM(path)
+    check_ids(rom, data)
+    header = rom.headers[MSXDiskMFMHeader.META.name]
+    assert header['Tracks'].value == 1
+    assert header['Sides'].value == 1
+
+    renamed = tmp_path / 'disk.dump'
+    renamed.write_bytes(data)
+    assert MSXDiskMFM.file_match(renamed) is FormatMatch.STRUCTURE_MATCH
+
+
+def test_msx_mfm_rejects_non_msx(tmp_path: Path) -> None:
+    data = _mfm_image([(0, 0, _mfm_track(0, 0, [(1, bytes(0x200))]))], iftype=0x07)
+    path = tmp_path / 'other.mfm'
+    path.write_bytes(data)
+    assert MSXDiskMFM.file_match(path) is FormatMatch.BAD_STRUCTURE
+    assert FORMAT_REGISTRY.detect_format(path) == [(GenericMFM, FormatMatch.FULL_MATCH)]

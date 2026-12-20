@@ -522,7 +522,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [MSX compressed floppy disk image in XSA format](./rom/microsoft.md#msx-compressed-floppy-disk-image-in-xsa-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [MSX disk image](./rom/microsoft.md#msx-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [MSX floppy disk image in DMK format](./rom/microsoft.md#msx-floppy-disk-image-in-dmk-format) | ✅ | ✅ | ❌ | — | ❌ |
-| [MSX floppy disk image in HxC MFM format](./UNSUPPORTED.md#msx-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
+| [MSX floppy disk image in HxC MFM format](./rom/microsoft.md#msx-floppy-disk-image-in-hxc-mfm-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [MSX floppy disk image in TeleDisk (TD0) format](./UNSUPPORTED.md#msx-floppy-disk-image-in-teledisk-td0-format) | ❌ | ❌ | ❌ | — | — |
 | [MSX floppy image in fMSX FDI format](./rom/microsoft.md#msx-floppy-image-in-fmsx-fdi-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [MSX hard disk image](./rom/microsoft.md#msx-hard-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |

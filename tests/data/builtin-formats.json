@@ -3834,6 +3834,7 @@
         "amstrad-cpc-mfm",
         "atari-st-mfm",
         "fujitsu-fm-towns-mfm",
+        "microsoft-msx-mfm",
         "unknown-mfm"
       ],
       ".mgd": [
@@ -4685,6 +4686,7 @@
       "microsoft-msx-dmk",
       "microsoft-msx-fdi",
       "microsoft-msx-hdd",
+      "microsoft-msx-mfm",
       "microsoft-msx-wav",
       "microsoft-msx-xsa",
       "microsoft-windows-le",
