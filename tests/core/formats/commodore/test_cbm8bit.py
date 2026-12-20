@@ -26,6 +26,7 @@ from tests.core.formats.commodore.helpers import (
     TapeFile,
     cbm_disk,
     cmd_fd,
+    csw,
     g64,
     gcr_sector,
     gcr_tracks,
@@ -33,6 +34,7 @@ from tests.core.formats.commodore.helpers import (
     p64,
     p64_chunk,
     p64_track,
+    rom_tape_pulses,
     rotate_bits,
     t64,
     tap,
@@ -41,6 +43,7 @@ from tests.upstream_ids import check_ids
 lazy from frit.core.formats.commodore import _cbmdos, _cmdfd, _gcr, _lz77, _p64, _t64, _tap, cbm8bit
 lazy from frit.core.formats.commodore._cbmdos import CBMDOSImage
 lazy from frit.core.formats.commodore.cbm8bit import (
+    CBMCSW,
     CBMD1M,
     CBMD2M,
     CBMD4M,
@@ -59,6 +62,7 @@ lazy from frit.core.formats.commodore.cbm8bit import (
     CBMX64,
     CBMProgram,
 )
+lazy from frit.core.formats.sinclair.zx_spectrum import CSW as SpectrumCSW
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -1613,3 +1617,61 @@ def test_tap_too_short(tmp_path: Path) -> None:
     path = tmp_path / 'tape.tap'
     path.write_bytes(tap(b'\x20\x20'))
     assert CBMTAP.file_match(path) == FormatMatch.INVALID
+
+
+
+_C64_HEADER_BLOCK = b'\x03\x01\x08\x00\x10TEST GAME'.ljust(192, b' ')
+
+
+def test_csw_valid(tmp_path: Path) -> None:
+    '''CSW images holding a block recorded by the C64 ROM tape routines MUST match and report the timing.'''
+    data = csw(rom_tape_pulses(_C64_HEADER_BLOCK))
+    path = tmp_path / 'tape.csw'
+    path.write_bytes(data)
+
+    assert CBMCSW.file_match(path) == FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.detect_format(path)[0] == (CBMCSW, FormatMatch.FULL_MATCH)
+    assert SpectrumCSW.file_match(path) == FormatMatch.NO_MATCH
+    rom = CBMCSW(path)
+    assert rom.info['rom_tape_timing'] == 'C64 / VIC-20 / PET'
+    assert rom.info['version'] == '1.1'
+    assert rom.info['sample_rate'] == 44100
+    assert rom.info['compression'] == 'RLE'
+    check_ids(rom, data, ra_data=data)
+
+
+@pytest.mark.parametrize('pulses, clock_rate, timing', (
+    (rom_tape_pulses(b'\x01', short=300, medium=450, long=600), 1108405, 'C64 / VIC-20 / PET'),
+    (rom_tape_pulses(b'\x01', short=400, medium=800, long=1600), 886724, 'C16 / Plus/4'),
+))
+def test_csw_timings(pulses: list[int], clock_rate: int, timing: str, tmp_path: Path) -> None:
+    '''CSW images recorded with the VIC-20 clock rate or the C16 and Plus/4 pulse lengths MUST match.'''
+    path = tmp_path / 'tape.csw'
+    path.write_bytes(csw(pulses, clock_rate=clock_rate, version=2, compressed=True))
+    assert CBMCSW.file_match(path) == FormatMatch.FULL_MATCH
+    assert CBMCSW(path).info['rom_tape_timing'] == timing
+
+
+def test_csw_alignment(tmp_path: Path) -> None:
+    '''Pulses MUST be found whichever half-wave they start on, and the second copy countdown MUST be accepted.'''
+    path = tmp_path / 'tape.csw'
+    path.write_bytes(csw(rom_tape_pulses(b'\x01', countdown=bytes(range(9, 0, -1))), lead=(1000,)))
+    assert CBMCSW.file_match(path) == FormatMatch.FULL_MATCH
+    assert CBMCSW(path).info['rom_tape_timing'] == 'C64 / VIC-20 / PET'
+
+
+@pytest.mark.parametrize('pulses', (
+    rom_tape_pulses(b'\x01', parity=1),
+    rom_tape_pulses(b'\x01', countdown=bytes((0x89, 0x88, 0x87, 0x86, 0x85, 0x84, 0x83, 0x82, 0x82))),
+    rom_tape_pulses(b'\x01', countdown=bytes((0x89, 0x88, 0x87, 0x86, 0x05, 0x84, 0x83, 0x82, 0x81))),
+    rom_tape_pulses(b'\x01', pilot=31),
+    [1000] * 500,
+    [384] * 30000,
+))
+def test_csw_rejected(pulses: list[int], tmp_path: Path) -> None:
+    '''CSW images without a valid pilot and countdown MUST NOT match, leaving them to the generic CSW format.'''
+    path = tmp_path / 'tape.csw'
+    path.write_bytes(csw(pulses))
+    assert CBMCSW.file_match(path) == FormatMatch.NO_MATCH
+    assert FORMAT_REGISTRY.detect_format(path)[0][0].META.id == 'unknown-csw'
+    assert 'rom_tape_timing' not in CBMCSW(path).info

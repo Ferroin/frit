@@ -524,17 +524,6 @@ Raw 2 MiB flash ROM images lack a standard container header. Real dumps are need
 
 ### Commodore 8-bit computers
 
-#### Commodore 8-bit cassette image in CSW format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.csw`
-
-Compressed Square Wave pulse-train container starting with the 23-byte `Compressed Square Wave\x1A` signature,
-followed by version (`1.01` or `2.00`), sample rate, compression type (`RLE` or `Z-RLE`), polarity flags, and encoded
-pulse durations.
-
-[MAME CSW cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/csw_cas.cpp)
-
 #### Commodore CMD HD hard disk image in DHD format
 
 - **Support Planned**: Actual ROMs Required

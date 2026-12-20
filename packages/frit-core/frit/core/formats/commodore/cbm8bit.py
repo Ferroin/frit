@@ -8,9 +8,11 @@ import re
 from functools import partial
 from typing import TYPE_CHECKING
 
-from . import _cmdfd, _gcr, _lz77, _p64, _t64, _tap
+from . import _cmdfd, _csw, _gcr, _lz77, _p64, _t64, _tap
 from ._cbmdos import D64_35, D64_40, D64_42, D71, D80, D81, D81_81, D81_82, D81_83, D82, SECTOR_SIZE, CBMDOSImage, Geometry, header_info, probe
 from .._platform import Platform
+from ..sinclair._tapes import CSW_MAGIC
+from ..sinclair._validated import ValidatedImage
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM
@@ -20,6 +22,7 @@ from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.format import PRIORITY_HEURISTIC
+lazy from ..sinclair._tapes import read_csw
 lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, new_output, preserve_stream_position, stream_lock
@@ -1421,6 +1424,46 @@ class CBMTAP(
         return super().info | info
 
 
+def _read_csw(source: ROBinary, size: int) -> InfoDict:
+    '''Read the metadata of a CSW image and the machines whose ROM tape routines recorded it, if found.'''
+    info, sample_rate, pulses = read_csw(source, size)
+    if (timing := _csw.find_rom_tape(pulses, sample_rate)) is not None:
+        info['rom_tape_timing'] = timing
+    return info
+
+
+class CBMCSW(
+    ValidatedImage,
+    name='Commodore 8-bit Cassette Image in CSW Format',
+    id='commodore-8bit-csw',
+    file_extensions=frozenset({
+        '.csw',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.COMPACT_CASSETTE,),
+    file_size=FileSizeConstraint(
+        minimum=32,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for Compressed Square Wave cassette images of Commodore 8-bit tapes.
+
+       Files match when a block recorded by the ROM tape routines of a
+       Commodore 8-bit computer is found near the start of the pulse stream.
+       The recorded files are not decoded.'''
+    __slots__ = ()
+
+    _reader = staticmethod(_read_csw)
+    _signatures = ((0, CSW_MAGIC),)
+    _allow_missing_signature = True
+
+    @classmethod
+    def _match_image(cls: type[CBMCSW], source: ROBinary, size: int) -> bool:
+        _, sample_rate, pulses = read_csw(source, size)
+        return _csw.find_rom_tape(pulses, sample_rate) is not None
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     CBMProgram,
@@ -1439,5 +1482,6 @@ FORMATS: Final = (
     CBMP64,
     CBMT64,
     CBMTAP,
+    CBMCSW,
     CBMX64,
 )
