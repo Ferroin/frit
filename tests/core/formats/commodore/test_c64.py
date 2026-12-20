@@ -16,12 +16,13 @@ from frit.core.formats._platform import Platform
 from frit.core.types.format import FormatMatch
 from tests.core.formats.commodore.helpers import chip, crt, rom_data
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.commodore.c64 import C64CRT
+lazy from frit.core.formats.commodore.c64 import C64CRT, COMMODORE_64, C64Raw
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 _C64: bytes = b'C64 CARTRIDGE   '
+_CBM80: bytes = b'\x09\x80\x5e\xfe\xc3\xc2\xcd\x38\x30'
 
 
 @pytest.mark.parametrize('chips, exrom, game, mode', (
@@ -115,3 +116,42 @@ def test_crt_invalid_header_length_load(tmp_path: Path) -> None:
     path.write_bytes(crt(_C64, (chip(rom_data(0x2000)),), header_length=0x30))
     with pytest.raises(ValueError, match='header length'):
         C64CRT(path)
+
+
+@pytest.mark.parametrize('size, name', ((0x2000, 'game.bin'), (0x4000, 'game.rom')))
+def test_raw_valid(size: int, name: str, tmp_path: Path) -> None:
+    '''Raw 8 KiB and 16 KiB C64 cartridge dumps with the CBM80 signature MUST match and expose their vectors.'''
+    data = rom_data(size, signature=_CBM80)
+    path = tmp_path / name
+    path.write_bytes(data)
+
+    assert C64Raw.file_match(path) == FormatMatch.FULL_MATCH
+    assert COMMODORE_64.file_match(path) == FormatMatch.FULL_MATCH
+    assert C64Raw.file_match(path, ignore_extensions=True) == FormatMatch.STRUCTURE_MATCH
+
+    rom = C64Raw(path)
+    header = rom.headers['Autostart Header']
+    assert header['Cold Start Vector'].value == 0x8009
+    assert header['Warm Start Vector'].value == 0xfe5e
+    assert rom.media == 'Cartridge'
+    check_ids(rom, data, ra_data=data)
+
+
+@pytest.mark.parametrize('data, expected', (
+    (rom_data(0x2000), FormatMatch.BAD_STRUCTURE),
+    (rom_data(0x2000, signature=_CBM80[:4] + b'CBM80'), FormatMatch.BAD_STRUCTURE),
+    (rom_data(0x3000, signature=_CBM80), FormatMatch.INVALID),
+    (rom_data(0x6000, signature=_CBM80), FormatMatch.INVALID),
+))
+def test_raw_rejected(data: bytes, expected: FormatMatch, tmp_path: Path) -> None:
+    '''Raw dumps without the PETSCII CBM80 signature or of other sizes MUST NOT match.'''
+    path = tmp_path / 'bad.bin'
+    path.write_bytes(data)
+    assert C64Raw.file_match(path) == expected
+
+
+def test_crt_not_raw(tmp_path: Path) -> None:
+    '''A CRT image MUST NOT be detected as a raw dump.'''
+    path = tmp_path / 'game.crt'
+    path.write_bytes(crt(_C64, (chip(rom_data(0x2000, signature=_CBM80)),)))
+    assert C64Raw.file_match(path, ignore_extensions=True) <= FormatMatch.NO_MATCH
