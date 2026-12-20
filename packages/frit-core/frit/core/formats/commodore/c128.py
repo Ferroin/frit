@@ -7,17 +7,34 @@ import re
 
 from typing import TYPE_CHECKING
 
-from ._crt import C128_SIGNATURE, CHIP_HEADER_SIZE, HEADER_SIZE, CRTCartridge, header_data, header_fields, header_regex
+from ._crt import (
+    C128_SIGNATURE,
+    CHIP_HEADER_SIZE,
+    HEADER_SIZE,
+    CRTCartridge,
+    contiguous_chips,
+    header_data,
+    header_fields,
+    header_regex,
+    read_chips_data,
+    read_patched,
+    write_crt,
+)
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
+from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+lazy from ...util import new_output
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from typing import Final
+
+    from ...rom.base import ROM
 
 PLATFORM: Final = Platform.COMMODORE_128
 
@@ -30,6 +47,29 @@ C128_HARDWARE_TYPES: Final = frozendict({
     4: 'Magic Desk 128',
     5: 'Gmod2-C128',
 })
+
+
+#: Size of the smallest function ROM.
+_ROM_UNIT: Final = 0x2000
+#: Size of each of the ROML ($8000) and ROMH ($C000) function ROM blocks.
+_BLOCK_SIZE: Final = 0x4000
+_RAW_SIZES: Final = frozenset(range(_ROM_UNIT, 2 * _BLOCK_SIZE + 1, _ROM_UNIT))
+
+
+def _convert_raw_to_crt(source: ROM, target: Path) -> None:
+    '''Wrap a raw function ROM dump in a generic C128 CRT image with chips for the ROML and ROMH blocks it fills.'''
+    data = read_patched(source)
+    chips = ((0x8000, data[:_BLOCK_SIZE]),) + (((0xc000, data[_BLOCK_SIZE:]),) if len(data) > _BLOCK_SIZE else ())
+    write_crt(target, C128_SIGNATURE, chips, version=0x0200)
+
+
+def _convert_crt_to_raw(source: ROM, target: Path) -> None:
+    '''Extract the function ROM of a generic C128 CRT image holding one contiguous block of ROM from $8000.'''
+    data = read_chips_data(source, contiguous_chips(source, 0x8000, _RAW_SIZES))
+    if data[0x7:0xa] != b'CBM':
+        raise ValueError('CRT image does not hold the CBM module signature')
+    with new_output(target) as out:
+        out.write(data)
 
 
 class C128CRTHeader(
@@ -59,6 +99,9 @@ class C128CRT(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'commodore-c128-raw': _convert_raw_to_crt,
+    }),
 ):
     '''Class for Commodore 128 cartridge images in the VICE CRT format.
 
@@ -67,9 +110,6 @@ class C128CRT(
        external function ROM sockets or the banks of the cartridge.'''
     __slots__ = ()
 
-
-#: Size of the smallest function ROM.
-_ROM_UNIT: Final = 0x2000
 
 _RAW_HEADER_REGEX: Final = re.compile(rb'.{7}CBM', re.DOTALL)
 
@@ -111,6 +151,9 @@ class C128Raw(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'commodore-c128-crt': _convert_crt_to_raw,
+    }),
 ):
     '''Class for headerless dumps of Commodore 128 internal and external function ROMs.
 

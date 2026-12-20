@@ -97,3 +97,34 @@ def test_raw_rejected(data: bytes, expected: FormatMatch, tmp_path: Path) -> Non
     path = tmp_path / 'bad.bin'
     path.write_bytes(data)
     assert C128Raw.file_match(path) == expected
+
+
+@pytest.mark.parametrize('size, addresses', ((0x2000, [0x8000]), (0x4000, [0x8000]), (0x6000, [0x8000, 0xc000]), (0x8000, [0x8000, 0xc000])))
+def test_convert_raw_to_crt(size: int, addresses: list[int], tmp_path: Path) -> None:
+    '''Raw function ROMs MUST convert to generic CRT images with ROML and ROMH chips that convert back unchanged.'''
+    data = rom_data(size, signature=_MODULE)
+    source = tmp_path / 'function.rom'
+    source.write_bytes(data)
+    target = tmp_path / 'function.crt'
+
+    C128CRT.convert(C128Raw(source), target)
+    chips = (chip(data[:0x4000]),) + ((chip(data[0x4000:], address=0xc000),) if size > 0x4000 else ())
+    assert target.read_bytes() == crt(_C128, chips, game=0, name=b'', version=0x0200)
+    rom = C128CRT(target)
+    assert [c.load_address for c in rom.chips] == addresses
+
+    back = tmp_path / 'back.rom'
+    C128Raw.convert(rom, back)
+    assert back.read_bytes() == data
+
+
+@pytest.mark.parametrize('chips, message', (
+    ((chip(rom_data(0x2000, signature=_MODULE)), chip(rom_data(0x2000), address=0xc000)), 'contiguous'),
+    ((chip(rom_data(0x4000)),), 'CBM module'),
+))
+def test_convert_crt_to_raw_rejected(chips: tuple[bytes, ...], message: str, tmp_path: Path) -> None:
+    '''CRT images that do not hold one function ROM image MUST NOT convert to raw dumps.'''
+    source = tmp_path / 'function.crt'
+    source.write_bytes(crt(_C128, chips, version=0x0200))
+    with pytest.raises(ValueError, match=message):
+        C128Raw.convert(C128CRT(source), tmp_path / 'function.rom')

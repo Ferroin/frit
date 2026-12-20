@@ -104,8 +104,8 @@ verification status.
 | [Casio PV-1000 cartridge dump](./UNSUPPORTED.md#casio-pv-1000-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Clydeware GameTank raw cartridge dump in GTR format](./UNSUPPORTED.md#clydeware-gametank-raw-cartridge-dump-in-gtr-format) | ❌ | ❌ | ❌ | — | — |
 | [Coleco ColecoVision cartridge dump (including MegaCart and banked dumps)](./rom/coleco.md#coleco-colecovision-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
-| [Commodore 128 cartridge image in CRT format](./rom/commodore.md#commodore-128-cartridge-image-in-crt-format) | ✅ | ✅ | ❌ | — | ❌ |
-| [Commodore 128 raw function ROM dump](./rom/commodore.md#commodore-128-raw-function-rom-dump) | ✅ | ✅ | ❌ | — | ❌ |
+| [Commodore 128 cartridge image in CRT format](./rom/commodore.md#commodore-128-cartridge-image-in-crt-format) | ✅ | ✅ | ⚠️ | — | ❌ |
+| [Commodore 128 raw function ROM dump](./rom/commodore.md#commodore-128-raw-function-rom-dump) | ✅ | ✅ | ⚠️ | — | ❌ |
 | [Commodore 64 cartridge image in CRT format](./rom/commodore.md#commodore-64-cartridge-image-in-crt-format) | ✅ | ✅ | ⚠️ | — | ❌ |
 | [Commodore 64 raw cartridge dump](./rom/commodore.md#commodore-64-raw-cartridge-dump) | ✅ | ✅ | ⚠️ | — | ❌ |
 | [Commodore 64DTV flash ROM dump](./UNSUPPORTED.md#commodore-64dtv-flash-rom-dump) | ❌ | ❌ | ❌ | — | — |
