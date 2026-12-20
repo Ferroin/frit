@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 from zlib import crc32
 
 from ._image import le, read, skip
+from .._helpers.mfm import MFMHeader
+from ...rom.header.exceptions import BadHeader
 
 if TYPE_CHECKING:
     from typing import Final
@@ -233,6 +235,16 @@ def td0(source: ROBinary, size: int) -> InfoDict:
                     raise ValueError('Invalid TeleDisk sector encoding')
                 skip(source, length - 1, size)
     return metadata | {'tracks': tracks, 'sectors': sectors}
+
+
+def mfm(source: ROBinary, size: int) -> InfoDict:
+    '''Read an HxC MFM floppy header and track table.'''
+    del size
+    try:
+        header = MFMHeader(source)
+    except BadHeader as exc:
+        raise ValueError(str(exc)) from exc
+    return {'tracks': header.tracks, 'sides': header.sides, 'rpm': header.rpm}
 
 
 def hdf(source: ROBinary, size: int) -> InfoDict:

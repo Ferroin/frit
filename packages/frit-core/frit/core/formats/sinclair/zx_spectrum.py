@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from . import _disks, _filesystems, _idedos, _sectors, _snapshots, _tapes
 from ._image import read
 from ._validated import ValidatedImage
+from .._helpers.mfm import MFM_HEADER_SIZE
 from .._platform import Platform
 from ...rom.base import ROM, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
@@ -291,6 +292,33 @@ class TD0(
         _disks.td0(source, size)
         try:
             _sectors.td0(source)
+        except ValueError:
+            return False
+        return True
+
+
+class MFM(
+    _SpectrumImage,
+    name='Sinclair ZX Spectrum Floppy Disk Image (HxC MFM)',
+    id='sinclair-zx-spectrum-mfm',
+    aliases=_aliases('mfm'),
+    file_extensions=frozenset({'.mfm'}),
+    platform=Platform.SINCLAIR_ZX_SPECTRUM,
+    media_types=('Floppy Disk',),
+    file_size=FileSizeConstraint(minimum=MFM_HEADER_SIZE),
+):
+    '''Sinclair ZX Spectrum floppy disk image in HxC MFM format.'''
+
+    __slots__ = ()
+    _reader = staticmethod(_disks.mfm)
+    _filesystem_reader = staticmethod(_sectors.mfm)
+    _signatures = ((0, b'HXCMFM\x00'),)
+
+    @classmethod
+    def _match_image(cls: type[MFM], source: ROBinary, size: int) -> bool:
+        _disks.mfm(source, size)
+        try:
+            _sectors.mfm(source)
         except ValueError:
             return False
         return True
@@ -649,6 +677,7 @@ FORMATS: Final = (
     UDI,
     SAD,
     TD0,
+    MFM,
     HDF,
     MDR,
     TAP,
