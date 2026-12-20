@@ -5,9 +5,9 @@
 
 import re
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
-from ._st_disk import MSA_HEADER_SIZE, MSA_MAX_SPT, MSA_MAX_TRACK, ST_SECTOR_SIZE, decode_msa
+from ._st_disk import MSA_HEADER_SIZE, MSA_MAX_SPT, MSA_MAX_TRACK, ST_SECTOR_SIZE, decode_msa, encode_st_to_msa
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
@@ -19,12 +19,13 @@ from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.format import PRIORITY_HEURISTIC
 lazy from ...rom.fs.fat import FATImage
-lazy from ...util import file_size, stream_lock
+lazy from ...util import file_size, new_output, stream_lock
 
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any, Final, Self
 
+    from ...rom.base import ROM
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
@@ -201,6 +202,21 @@ def _validate_msa_stream(_val: int, header: BaseHeader, file: ROBinary) -> Valid
     except ValueError as exc:
         return (False, str(exc))
     return (True, '')
+
+
+def _convert_msa_to_st(rom: ROM, target: Path) -> None:
+    '''Decompress a full-disk MSA image starting at track 0 to a raw .st image.'''
+    if cast('AtariSTMSA', rom).headers['Atari ST MSA Header']['Starting Track'].value != 0:
+        raise ValueError('Partial MSA images starting after track 0 cannot be converted to raw .st')
+    with new_output(target) as out:
+        decode_msa(rom['patched'], out)
+
+
+def _convert_st_to_msa(rom: ROM, target: Path) -> None:
+    '''Compress a raw .st disk image into an MSA image.'''
+    src = rom['patched']
+    with new_output(target) as out:
+        encode_st_to_msa(src, file_size(src), out)
 
 
 class AtariSTCartHeader(
@@ -450,6 +466,9 @@ class AtariSTDisk(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'atari-st-msa': _convert_msa_to_st,
+    }),
     multi_image=True,
 ):
     '''Class for headerless raw Atari ST floppy disk images (.st).'''
@@ -526,6 +545,9 @@ class AtariSTMSA(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'atari-st-st': _convert_st_to_msa,
+    }),
     multi_image=True,
 ):
     '''Class for Magic Shadow Archiver (MSA) Atari ST floppy disk images.'''
