@@ -14,6 +14,7 @@ from ...rom.flat import FlatROM
 from ...rom.hash import RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
+from ...types.exceptions import InvalidPath
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ._filesystem import ZIPFilesystem
 lazy from ...rom.header.exceptions import BadHeader
@@ -54,8 +55,24 @@ class DOSBoxZIPHeader(
             raise BadHeader('Invalid DOSBox Pure ZIP directory') from error
 
 
+class _DOSBoxArchive(FlatROM, base=True):
+    '''Shared access to the ZIP filesystem of a DOSBox Pure package.'''
+    __slots__ = ()
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        directory = cast('DOSBoxZIPHeader', self.headers['DOSBox Pure ZIP directory'])
+        self._parts['fs0'] = ZIPFilesystem(self._parts['data'], directory.entries)
+
+    @classmethod
+    def _probe_structure(cls: type[FlatROM], file: ROBinary, size: int) -> bool:
+        # ZIP framing alone cannot distinguish a DOSBox package.
+        return False
+
+
+
 class DOSZ(
-    FlatROM,
+    _DOSBoxArchive,
     name='DOSBox Pure Game Package (DOSZ)',
     id='dosbox-pure-dosz',
     priority=PRIORITY_DIRECTORY,
@@ -72,17 +89,18 @@ class DOSZ(
 
     def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
         super().__init__(path, **kwargs)
-        directory = cast('DOSBoxZIPHeader', self.headers['DOSBox Pure ZIP directory'])
-        self._parts['fs0'] = ZIPFilesystem(self._parts['data'], directory.entries)
-
-    @classmethod
-    def _probe_structure(cls: type[FlatROM], file: ROBinary, size: int) -> bool:
-        # ZIP framing alone cannot distinguish a DOSBox package.
-        return False
+        # The overlay has its own content and launch configurations. Preserve
+        # it as a separate filesystem so examining the package never applies patches.
+        try:
+            overlay = DOSC(path.with_suffix('.dosc'))
+        except (InvalidPath, FileNotFoundError, BadHeader):
+            return
+        self._parts['overlay'] = overlay['raw']
+        self._parts['fs1'] = overlay['fs0']
 
 
 class DOSC(
-    FlatROM,
+    _DOSBoxArchive,
     name='DOSBox Pure Configuration Overlay (DOSC)',
     id='dosbox-pure-dosc',
     priority=PRIORITY_DIRECTORY,
@@ -96,10 +114,6 @@ class DOSC(
 ):
     '''ZIP package containing an overlay for a DOSBox Pure game archive.'''
     __slots__ = ()
-
-    @classmethod
-    def _probe_structure(cls: type[FlatROM], file: ROBinary, size: int) -> bool:
-        return False
 
     @property
     def info(self: Self) -> InfoDict:

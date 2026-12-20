@@ -79,3 +79,28 @@ def test_dosc_detection_and_launch_configurations(tmp_path: Path) -> None:
     assert DOSC.file_match(path, ignore_extensions=True) is FormatMatch.NO_MATCH
     assert DOSZ.file_match(path) is FormatMatch.NO_MATCH
     assert DOSC(path).info['launch_configurations'] == ('AdLib', 'Sound Blaster')
+
+
+def test_dosc_stored_files_and_dosz_companion(tmp_path: Path) -> None:
+    package = tmp_path / 'game.dosz'
+    with zipfile.ZipFile(package, 'w') as archive:
+        archive.writestr('GAME.CFG', b'base')
+    overlay = tmp_path / 'game.dosc'
+    with zipfile.ZipFile(overlay, 'w') as archive:
+        archive.writestr('GAME.CFG', b'overlay')
+        archive.writestr('[Setup]/DOS.YML', b'run_path: SETUP.EXE\n')
+
+    dosc = DOSC(overlay)
+    fs = dosc['fs0']
+    assert isinstance(fs, ROMFSImage)
+    assert list(fs.children) == ['GAME.CFG', '[Setup]']
+    dosz = DOSZ(package)
+    base_fs, overlay_fs = dosz['fs0'], dosz['fs1']
+    assert isinstance(base_fs, ROMFSImage)
+    assert isinstance(overlay_fs, ROMFSImage)
+    base_entry, overlay_entry = base_fs.children['GAME.CFG'], overlay_fs.children['GAME.CFG']
+    assert isinstance(base_entry, ROMFSFile)
+    assert isinstance(overlay_entry, ROMFSFile)
+    assert base_entry.read() == b'base'
+    assert overlay_entry.read() == b'overlay'
+    assert dosz['overlay'].size == dosc['raw'].size
