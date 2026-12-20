@@ -508,7 +508,8 @@ Filename structure and cartridge type are parsed.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Not Applicable
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (512-byte sector alignment with valid FAT BPB or `0x1234` boot sector checksum)
 - **File Extensions**: `.st`

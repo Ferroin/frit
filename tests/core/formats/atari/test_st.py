@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.formats.atari import ATARI_ST, ATARI_ST_CART, AtariSTCartRaw, AtariSTCartSTC, AtariSTDisk, AtariSTGEMDOS, AtariSTTOS
-from frit.core.rom.base import ROMMedia
+from frit.core.rom.base import ROMFSFile, ROMMedia
 from frit.core.rom.magnetic import MagneticMedia
 from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.upstream_ids import check_ids
@@ -365,8 +365,9 @@ def _make_st_fat_disk(
 
 
 def test_st_disk_fat_and_boot_checksum(tmp_path: Path) -> None:
-    '''ST disk images with valid FAT12 BPB or 0x1234 boot checksum match heuristically.'''
-    data = _make_st_fat_disk(tracks=10, sides=2, spt=9, boot_opcode=0x60)
+    '''ST disk images with valid FAT12 BPB expose files; 0x1234 boot checksum matches heuristically.'''
+    payload = b'ATARI ST HELLO WORLD' * 80
+    data = _make_st_fat_disk(tracks=10, sides=2, spt=9, boot_opcode=0x60, files=(('README.TXT', payload), ('EMPTY', b'')))
     path = tmp_path / 'disk.st'
     path.write_bytes(data)
 
@@ -374,6 +375,16 @@ def test_st_disk_fat_and_boot_checksum(tmp_path: Path) -> None:
     assert ATARI_ST.file_match(path) is FormatMatch.HEURISTIC_MATCH
     rom = AtariSTDisk(path)
     assert rom.media == MagneticMedia.FLOPPY_35
+    assert rom.filesystem is not None
+    assert rom['fs0'] is rom.filesystem
+    assert rom['data'] is rom.filesystem
+    assert rom.info['filesystem'] == 'FAT12'
+    assert rom.info['volume_label'] == ''
+    readme = rom.filesystem.children['README.TXT']
+    assert isinstance(readme, ROMFSFile)
+    readme.seek(0)
+    assert readme.read() == payload
+    assert 'EMPTY' in rom.filesystem.children
     check_ids(rom, data)
 
     # Non-FAT bootable ST disk with 0x1234 word checksum
@@ -384,6 +395,10 @@ def test_st_disk_fat_and_boot_checksum(tmp_path: Path) -> None:
     bpath = tmp_path / 'boot.st'
     bpath.write_bytes(bytes(boot))
     assert AtariSTDisk.file_match(bpath) is FormatMatch.HEURISTIC_MATCH
+    brom = AtariSTDisk(bpath)
+    assert brom.filesystem is None
+    assert brom.info['filesystem'] is None
+    assert brom.info['volume_label'] is None
 
 
 def test_st_disk_extension_and_invalid(tmp_path: Path) -> None:
