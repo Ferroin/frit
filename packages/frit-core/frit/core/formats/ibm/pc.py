@@ -175,7 +175,7 @@ class QCOW2Header(
 
 
 class QCOW2(
-    MagneticROM,
+    _PCHardDisk,
     meta=_MagneticROMMeta,
     name='IBM PC Virtual Hard Disk Image (QCOW2)',
     id='ibm-pc-qcow2',
@@ -200,7 +200,7 @@ class QCOW2(
             disk = open_qcow2(self._parts['data'], self._layout, path, data_file=data_file)
         except (InvalidPath, OSError, ValueError) as error:
             raise BadHeader(str(error) or 'Cannot open a QCOW2 companion file') from error
-        self._parts['disk'] = self._parts['data'] = disk
+        self._set_disk(disk)
 
     @classmethod
     def _probe_structure(cls: type[QCOW2], file: ROBinary, size: int) -> bool:
