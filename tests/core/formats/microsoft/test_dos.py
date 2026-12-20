@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 lazy import struct
 
 from frit.core.formats import REGISTRY as FORMAT_REGISTRY
-from frit.core.formats.microsoft.dos import DOSBatchScript, DOSMZExecutable
+from frit.core.formats.microsoft.dos import DOSBatchScript, DOSCOMProgram, DOSMZExecutable
 from frit.core.formats.platform import Platform
 from frit.core.types.format import FormatMatch
 
@@ -53,3 +53,20 @@ def test_dos_batch_script_detection(tmp_path: Path) -> None:
     binary = tmp_path / 'binary.bat'
     binary.write_bytes(b'MZ\x00\x01')
     assert DOSBatchScript.file_match(binary) is FormatMatch.BAD_STRUCTURE
+
+
+def test_dos_com_program_detection(tmp_path: Path) -> None:
+    path = tmp_path / 'APP.COM'
+    path.write_bytes(b'\xcd\x20')
+    assert DOSCOMProgram.file_match(path) is FormatMatch.EXTENSION_MATCH
+    assert DOSCOMProgram.file_match(path, ignore_extensions=True) is FormatMatch.NO_MATCH
+    assert DOSCOMProgram(path)['raw'].read() == b'\xcd\x20'
+
+    for signature in (b'MZ', b'ZM'):
+        path = tmp_path / f'{signature.decode()}.com'
+        path.write_bytes(_build_dos_mz(magic=signature))
+        assert DOSCOMProgram.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+    oversized = tmp_path / 'oversized.com'
+    oversized.write_bytes(bytes(0xff01))
+    assert DOSCOMProgram.file_match(oversized) is FormatMatch.INVALID

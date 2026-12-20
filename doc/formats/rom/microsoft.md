@@ -46,6 +46,26 @@ FRIT validates the DOS MZ header and reports the signature, page count, relocati
 `CS:IP` and `SS:SP` registers. Files containing a valid NE, LE, LX, or PE extended header at `e_lfanew` are excluded so the
 corresponding extended executable format matches exclusively. Standard hashes cover the complete file.
 
+### MS-DOS program in COM format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Automatic detection requires the `.com` extension.
+- **Verified Against Real Dumps**: Yes
+- **Detection**: File extension, size, and absence of an MZ-family signature
+- **File Extensions**: `.com`
+- **Format ID**: `microsoft-dos-com`
+- **Converts From**: None
+
+COM programs contain 1 to 65,280 bytes of flat x86 code and data loaded at offset `0x0100`.
+Files starting with `MZ` or `ZM` are excluded from COM detection. Standard hashes cover the entire file.
+
+Freely licensed samples: [`BIN/MODE.COM` in the FreeDOS 1.3 MODE
+package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/base/mode.zip) (`GPL-2.0-only`,
+stated in `APPINFO/MODE.LSM`)
+
 ## `microsoft_msx` plugin
 
 ### MSX cartridge dump

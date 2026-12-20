@@ -3455,7 +3455,8 @@
       ],
       ".com": [
         "atari-8bit-xex",
-        "atari-lynx-bll"
+        "atari-lynx-bll",
+        "microsoft-dos-com"
       ],
       ".cpl": [
         "microsoft-windows-pe",
@@ -4788,6 +4789,7 @@
       "media-vcd-nrg",
       "media-vcd-toc",
       "microsoft-dos-bat",
+      "microsoft-dos-com",
       "microsoft-dos-mz",
       "microsoft-msx-cartridge",
       "microsoft-msx-cas",
