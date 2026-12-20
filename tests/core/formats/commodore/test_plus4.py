@@ -17,7 +17,7 @@ from frit.core.formats._platform import Platform
 from frit.core.types.format import FormatMatch
 from tests.core.formats.commodore.helpers import chip, crt, rom_data
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.commodore.plus4 import COMMODORE_PLUS4, Plus4CRT, Plus4Raw
+lazy from frit.core.formats.commodore.plus4 import COMMODORE_PLUS4, Plus4CRT, Plus4Raw, _convert_crt_to_raw
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -96,3 +96,63 @@ def test_raw_rejected(data: bytes, expected: FormatMatch, tmp_path: Path) -> Non
     path = tmp_path / 'bad.bin'
     path.write_bytes(data)
     assert Plus4Raw.file_match(path) == expected
+
+
+@pytest.mark.parametrize('size, sockets', (
+    (0x2000, [(0, 0x8000, 0x2000)]),
+    (0x4000, [(0, 0x8000, 0x4000)]),
+    (0x8000, [(0, 0x8000, 0x4000), (0, 0xc000, 0x4000)]),
+    (0xa000, [(0, 0x8000, 0x4000), (0, 0xc000, 0x4000), (1, 0x8000, 0x2000)]),
+    (0x10000, [(0, 0x8000, 0x4000), (0, 0xc000, 0x4000), (1, 0x8000, 0x4000), (1, 0xc000, 0x4000)]),
+))
+def test_convert_raw_to_crt(size: int, sockets: list[tuple[int, int, int]], tmp_path: Path) -> None:
+    '''Raw dumps MUST convert to generic CRT images with one chip per socket that convert back unchanged.'''
+    data = rom_data(size, signature=_MODULE)
+    source = tmp_path / 'cart.bin'
+    source.write_bytes(data)
+    target = tmp_path / 'cart.crt'
+
+    Plus4CRT.convert(Plus4Raw(source), target)
+    rom = Plus4CRT(target)
+    assert rom.headers['CRT Header']['Version'].value == 0x0200
+    assert [(c.bank, c.load_address, c.size) for c in rom.chips] == sockets
+
+    back = tmp_path / 'back.bin'
+    Plus4Raw.convert(rom, back)
+    assert back.read_bytes() == data
+
+
+def test_convert_unordered_crt_to_raw(tmp_path: Path) -> None:
+    '''CHIP packets MUST be placed in raw dump order whatever order the CRT image stores them in.'''
+    low = rom_data(0x4000, signature=_MODULE)
+    high = rom_data(0x4000)[::-1]
+    source = tmp_path / 'cart.crt'
+    source.write_bytes(crt(_PLUS4, (chip(high, address=0xc000), chip(low)), version=0x0200))
+    target = tmp_path / 'cart.bin'
+    Plus4Raw.convert(Plus4CRT(source), target)
+    assert target.read_bytes() == low + high
+
+
+@pytest.mark.parametrize('chips, hardware_type, message', (
+    ((chip(rom_data(0x4000, signature=_MODULE)),), 1, 'generic'),
+    ((chip(rom_data(0x4000, signature=_MODULE)), chip(rom_data(0x4000), bank=1)), 0, 'in order'),
+    ((chip(rom_data(0x2000, signature=_MODULE)), chip(rom_data(0x4000), address=0xc000)), 0, 'sizes'),
+    ((chip(rom_data(0x1000, signature=_MODULE)),), 0, 'sizes'),
+    ((chip(rom_data(0x4000)),), 0, 'CBM module'),
+))
+def test_convert_crt_to_raw_rejected(chips: tuple[bytes, ...], hardware_type: int, message: str, tmp_path: Path) -> None:
+    '''CRT images that do not fill the sockets of a raw dump MUST NOT convert.'''
+    source = tmp_path / 'cart.crt'
+    source.write_bytes(crt(_PLUS4, chips, hardware_type=hardware_type, version=0x0200))
+    target = tmp_path / 'cart.bin'
+    with pytest.raises(ValueError, match=message):
+        Plus4Raw.convert(Plus4CRT(source), target)
+    assert not target.exists()
+
+
+def test_convert_requires_plus4_crt(tmp_path: Path) -> None:
+    '''Conversion to raw dumps MUST reject sources that are not Plus/4 CRT images.'''
+    source = tmp_path / 'cart.bin'
+    source.write_bytes(rom_data(0x4000, signature=_MODULE))
+    with pytest.raises(ValueError, match='not a Plus/4 CRT'):
+        _convert_crt_to_raw(Plus4Raw(source), tmp_path / 'out.bin')

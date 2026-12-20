@@ -7,17 +7,33 @@ import re
 
 from typing import TYPE_CHECKING
 
-from ._crt import CHIP_HEADER_SIZE, HEADER_SIZE, PLUS4_SIGNATURE, CRTCartridge, header_data, header_fields, header_regex
+from ._crt import (
+    CHIP_HEADER_SIZE,
+    HEADER_SIZE,
+    PLUS4_SIGNATURE,
+    CRTCartridge,
+    header_data,
+    header_fields,
+    header_regex,
+    read_chips_data,
+    read_patched,
+    write_crt,
+)
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
+from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+lazy from ...util import new_output
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from typing import Final
+
+    from ...rom.base import ROM
 
 PLATFORM: Final = Platform.COMMODORE_PLUS4
 
@@ -29,6 +45,47 @@ PLUS4_HARDWARE_TYPES: Final = frozendict({
     3: '1MB Cartridge',
     4: 'Speedy freezer cartridge',
 })
+
+
+#: Size of the smallest cartridge ROM.
+_ROM_UNIT: Final = 0x2000
+#: Size of each of the c1lo, c1hi, c2lo, and c2hi sockets.
+_SOCKET_SIZE: Final = 0x4000
+#: The (bank, load address) of the c1lo, c1hi, c2lo, and c2hi sockets of a generic CRT image, in raw dump order.
+_SOCKETS: Final = ((0, 0x8000), (0, 0xc000), (1, 0x8000), (1, 0xc000))
+
+
+def _convert_raw_to_crt(source: ROM, target: Path) -> None:
+    '''Wrap a raw cartridge dump in a generic Plus/4 CRT image with one CHIP packet per socket it fills.'''
+    data = read_patched(source)
+    chips = tuple(
+        (bank, address, data[index * _SOCKET_SIZE:(index + 1) * _SOCKET_SIZE])
+        for index, (bank, address) in enumerate(_SOCKETS)
+        if index * _SOCKET_SIZE < len(data)
+    )
+    write_crt(target, PLUS4_SIGNATURE, chips, version=0x0200)
+
+
+def _convert_crt_to_raw(source: ROM, target: Path) -> None:
+    '''Extract the sockets of a generic Plus/4 CRT image in raw dump order.
+
+       The chips must fill the sockets in order from c1lo, each holding
+       16 KiB except for the last, which may hold 8 KiB, and the c1lo ROM must
+       carry the CBM module signature.'''
+    if not isinstance(source, Plus4CRT):
+        raise ValueError(f'{source.META.id} is not a Plus/4 CRT cartridge image')
+    if source.headers['CRT Header']['Hardware Type ID'].value != 0:
+        raise ValueError('Only generic CRT cartridges hold a raw dump')
+    chips = sorted(source.chips, key=lambda c: (c.bank, c.load_address))
+    if [(c.bank, c.load_address) for c in chips] != list(_SOCKETS[:len(chips)]):
+        raise ValueError('CRT image does not fill the cartridge sockets in order')
+    if any(c.size != _SOCKET_SIZE for c in chips[:-1]) or chips[-1].size not in (_ROM_UNIT, _SOCKET_SIZE):
+        raise ValueError('CRT image holds sockets of sizes that do not fit a raw dump')
+    data = read_chips_data(source, chips)
+    if data[0x7:0xa] != b'CBM':
+        raise ValueError('CRT image does not hold the CBM module signature')
+    with new_output(target) as out:
+        out.write(data)
 
 
 class Plus4CRTHeader(
@@ -58,6 +115,9 @@ class Plus4CRT(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'commodore-plus4-raw': _convert_raw_to_crt,
+    }),
 ):
     '''Class for Commodore Plus/4 and C16 cartridge images in the VICE CRT format.
 
@@ -67,11 +127,6 @@ class Plus4CRT(
        $8000 and the high ROM at $C000.'''
     __slots__ = ()
 
-
-#: Size of the smallest cartridge ROM.
-_ROM_UNIT: Final = 0x2000
-#: Size of each of the c1lo, c1hi, c2lo, and c2hi sockets.
-_SOCKET_SIZE: Final = 0x4000
 
 _RAW_HEADER_REGEX: Final = re.compile(rb'.{7}CBM', re.DOTALL)
 
@@ -113,6 +168,9 @@ class Plus4Raw(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'commodore-plus4-crt': _convert_crt_to_raw,
+    }),
 ):
     '''Class for headerless dumps of Commodore Plus/4 and C16 cartridges.
 
