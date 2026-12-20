@@ -12,7 +12,7 @@ lazy from ...util import stream_lock
 if TYPE_CHECKING:
     from typing import BinaryIO, Final
 
-    from ...types.file import ROBinary
+    from ...types.file import ROBinary, WRBinary
 
 ST_SECTOR_SIZE: Final = 0x200
 
@@ -80,7 +80,7 @@ def _compress_msa_track(track: bytes) -> bytes:
     return bytes(out) if len(out) < length else track
 
 
-def decode_msa(source: ROBinary, output: BinaryIO | None = None) -> tuple[int, int, int, int]:
+def decode_msa(source: ROBinary, output: BinaryIO | WRBinary | None = None) -> tuple[int, int, int, int]:
     '''Validate and optionally decompress an MSA image into *output*.
 
        Returns `(sectors_per_track, sides, start_track, end_track)`.'''
@@ -136,7 +136,7 @@ def infer_st_geometry(source: ROBinary, size: int) -> tuple[int, int, int]:
     raise ValueError(f'Cannot determine floppy geometry for {size}-byte ST image')
 
 
-def encode_st_to_msa(source: ROBinary, size: int, output: BinaryIO) -> None:
+def encode_st_to_msa(source: ROBinary, size: int, output: BinaryIO | WRBinary) -> None:
     '''Encode a raw .st disk image stream into an MSA image in *output*.'''
     spt, sides, tracks = infer_st_geometry(source, size)
     track_size = spt * ST_SECTOR_SIZE

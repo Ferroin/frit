@@ -18,6 +18,7 @@ from ...rom.header.data import HeaderDataMeta, ValidationStatus
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.format import PRIORITY_HEURISTIC
+lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...rom.fs.fat import FATImage
 lazy from ...util import file_size, new_output, stream_lock
 
@@ -551,7 +552,37 @@ class AtariSTMSA(
     multi_image=True,
 ):
     '''Class for Magic Shadow Archiver (MSA) Atari ST floppy disk images.'''
-    __slots__ = ()
+    __slots__ = ('_decoded', '_filesystem')
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self._decoded: SpooledCompressedTempFile | None = None
+        self._filesystem: FATImage | None = None
+        if self.headers['Atari ST MSA Header']['Starting Track'].value == 0:
+            buf = SpooledCompressedTempFile()
+            decode_msa(self._parts['patched'], buf)
+            buf.seek(0)
+            fs = _open_st_fat(buf)
+            if fs is not None:
+                self._decoded = buf
+                self._filesystem = fs
+                self._parts['data'] = fs
+                self._parts['fs0'] = fs
+            else:
+                buf.close()
+
+    @property
+    def filesystem(self: Self) -> FATImage | None:
+        '''The FAT filesystem on the decompressed disk, or None if none was recognized.'''
+        return self._filesystem
+
+    @property
+    def info(self: Self) -> InfoDict:
+        filesystem = self._filesystem
+        return super().info | {
+            'filesystem': None if filesystem is None else f'FAT{filesystem.fat_bits}',
+            'volume_label': None if filesystem is None else filesystem.name,
+        }
 
 
 ATARI_ST_CART: Final = CompoundROMFormat(
