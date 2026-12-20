@@ -583,7 +583,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Amstrad CPC cassette image in CDT format](./rom/amstrad.md#amstrad-cpc-cassette-image-in-cdt-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Amstrad CPC cassette image in CSW format](./UNSUPPORTED.md#amstrad-cpc-cassette-image-in-csw-format) | ❌ | ❌ | ❌ | — | — |
 | [Amstrad CPC cassette recording in Creative Voice format](./rom/amstrad.md#amstrad-cpc-cassette-recording-in-creative-voice-format) | ⚠️ | ✅ | ❌ | — | ❌ |
-| [Atari 8-bit computer cassette image in CAS format](./UNSUPPORTED.md#atari-8-bit-computer-cassette-image-in-cas-format) | ❌ | ❌ | ❌ | — | — |
+| [Atari 8-bit computer cassette image in CAS format](./rom/atari.md#atari-8-bit-computer-cassette-image-in-cas-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Bandai Terebikko / Mattel See 'N Say Videophone interactive VHS capture](./UNSUPPORTED.md#bandai-terebikko--mattel-see-n-say-videophone-interactive-vhs-capture) | ❌ | ❌ | ❌ | — | — |
 | [Coleco ADAM digital data pack image in DDP format](./UNSUPPORTED.md#coleco-adam-digital-data-pack-image-in-ddp-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 8-bit cassette image in CSW format](./UNSUPPORTED.md#commodore-8-bit-cassette-image-in-csw-format) | ❌ | ❌ | ❌ | — | — |

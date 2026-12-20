@@ -166,6 +166,21 @@ track data offsets within the file.
 DiskComm compressed disk archives start with a `0xF9` (multi-file) or `0xFA` (single-file) pass type byte followed by
 pass and density flags and compressed sector records.
 
+### Atari 8-bit computer cassette image in CAS format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: CAS `FUJI` header and chunk stream structure
+- **File Extensions**: `.cas`
+- **Format ID**: `atari-8bit-cas`
+- **Converts From**: None
+
+Chunk-based tape images starting with a `FUJI` header chunk (containing an optional UTF-8 description) followed by
+`baud`, `data`, and A8CAS signal chunks (`fsk `, `pwms`, `pwmc`, `pwmd`, `pwml`).
+
 ## `atari_jaguar` plugin
 
 ### Atari Jaguar cartridge dumps in J64 format

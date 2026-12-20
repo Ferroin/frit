@@ -297,16 +297,6 @@ and duplicate sector records. Real `.pro` dumps are needed to verify detection a
 
 [Atari800 SIO disk reader](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/src/sio.c)
 
-#### Atari 8-bit computer cassette image in CAS format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.cas`
-
-Chunk-based tape images starting with a `FUJI` header chunk (containing an optional UTF-8 description) followed by
-`baud`, `data`, and A8CAS signal chunks.
-
-[A8CAS CAS format specification](https://a8cas.sourceforge.net/format-cas.html)
-
 #### Atari 8-bit computer executable in XEX format
 
 - **Support Planned**: Yes

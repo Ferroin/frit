@@ -644,6 +644,105 @@ class Atari8BitDCM(
         return MagneticMedia.FLOPPY_525
 
 
+CAS_HEADER_REGEX: Final = re.compile(rb'FUJI.{4}', re.DOTALL)
+_CAS_CHUNK_HEADER_SIZE: Final = 8
+_CAS_CHUNK_TYPES: Final = frozenset({
+    b'FUJI',
+    b'baud',
+    b'data',
+    b'fsk ',
+    b'pwms',
+    b'pwmc',
+    b'pwmd',
+    b'pwml',
+})
+
+
+def _validate_cas_desc_length(length: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Validate that the FUJI header chunk fits within the file.'''
+    size = file_size(file)
+
+    if _CAS_CHUNK_HEADER_SIZE + length <= size:
+        return (True, '')
+
+    return (False, f'FUJI chunk length {length} exceeds file size {size}')
+
+
+def _validate_cas_chunks(rom: ROBinary) -> bool:
+    '''Validate that a CAS file consists solely of well-formed chunks to EOF.'''
+    size = file_size(rom)
+    offset = 0
+    rom.seek(0)
+
+    while offset < size:
+        if size - offset < _CAS_CHUNK_HEADER_SIZE:
+            return False
+        hdr = rom.read(_CAS_CHUNK_HEADER_SIZE)
+        chunk_type = hdr[0:4]
+        if chunk_type not in _CAS_CHUNK_TYPES:
+            return False
+        chunk_len = int.from_bytes(hdr[4:6], 'little')
+        offset += _CAS_CHUNK_HEADER_SIZE + chunk_len
+        if offset > size:
+            return False
+        rom.seek(offset)
+
+    return offset == size and size >= _CAS_CHUNK_HEADER_SIZE
+
+
+class Atari8BitCASHeader(
+    FixedHeader,
+    name='CAS Header',
+    regex=CAS_HEADER_REGEX,
+    offset=0,
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Magic', type=FieldType.INTEGER, size=4, little_endian=False),
+        HeaderFieldMeta(name='Description Length', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='Aux', type=FieldType.INTEGER, size=2, little_endian=True),
+    ),
+    data=(
+        HeaderDataMeta(name='Description Length', type=int, validator=_validate_cas_desc_length),
+    ),
+):
+    '''Class for Atari 8-bit CAS cassette image headers.'''
+    __slots__ = ()
+
+
+class Atari8BitCAS(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Atari 8-bit Computer Cassette Image in CAS Format',
+    id='atari-8bit-cas',
+    file_extensions=frozenset({
+        '.cas',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.COMPACT_CASSETTE,),
+    multi_image=True,
+    headers=(Atari8BitCASHeader,),
+    file_size=FileSizeConstraint(
+        minimum=_CAS_CHUNK_HEADER_SIZE,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for Atari 8-bit computer cassette images in CAS format.
+
+       CAS images are chunk-based tape images starting with a `FUJI`
+       header chunk followed by `baud`, `data`, and A8CAS signal chunks.'''
+    __slots__ = ()
+
+    @classmethod
+    def _header_valid(cls: type[Atari8BitCAS], header: FixedHeader | VariableHeader, rom: ROBinary) -> bool:
+        return _validate_cas_chunks(rom)
+
+    @property
+    def media(self: Self) -> str:
+        '''Return the physical media type for this cassette image.'''
+        return MagneticMedia.COMPACT_CASSETTE
+
+
 ATARI_8BIT: Final = CompoundROMFormat(
     name='Atari 8-bit Computer ROM',
     id='atari-8bit',
@@ -654,6 +753,7 @@ ATARI_8BIT: Final = CompoundROMFormat(
         Atari8BitATR,
         Atari8BitATX,
         Atari8BitDCM,
+        Atari8BitCAS,
     ),
 )
 
@@ -664,4 +764,5 @@ FORMATS: Final = (
     Atari8BitATR,
     Atari8BitATX,
     Atari8BitDCM,
+    Atari8BitCAS,
 )
