@@ -67,9 +67,10 @@ filesystem; blocks of custom loaders are exposed individually.
 - **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Not Applicable
+- **Filesystem Access**: Yes
 - **Conditions**: Detection requires a sample rate of 16 kHz or higher and at least one standard 1,200- or 2,400-baud
   MSX BIOS cassette block. Custom modulation is unsupported.
+- **Supported Filesystems**: [MSX cassette files](../filesystem.md#msx-cassette-files)
 - **Verified Against Real Dumps**: No
 - **Detection**: CSW v1/v2 header and MSX cassette signal
 - **File Extensions**: `.csw`
@@ -77,7 +78,8 @@ filesystem; blocks of custom loaders are exposed individually.
 - **Converts From**: None
 
 Validates the CSW v1 RLE or v2 RLE/Z-RLE header, reporting the format version, sample rate, compression mode, and
-initial polarity. Scans decoded pulse streams at 16 kHz or higher for standard 1,200- and 2,400-baud BIOS blocks.
+initial polarity. Decoded 1,200- and 2,400-baud BIOS blocks are available as the `cas` part and their files are
+exposed through the CAS filesystem.
 
 [MSX Technical Data Book](https://map.grauw.nl/resources/system/msxtech.pdf#page=175)
 

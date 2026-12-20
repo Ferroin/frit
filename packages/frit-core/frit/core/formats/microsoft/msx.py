@@ -760,7 +760,39 @@ class MSXCassetteCSW(
     lr_crc=LibRetroCRC,
 ):
     '''An MSX cassette image in Compressed Square Wave (CSW) format.'''
-    __slots__ = ()
+    __slots__ = ('_baud_rates', '_filesystem')
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self._baud_rates: tuple[int, ...] = ()
+        self._filesystem: CASImage | None = None
+        hdr = cast(CSWHeader, self.headers[CSWHeader.META.name])
+        pulses = read_csw_pulses(self._parts['patched'], hdr.data_offset, hdr.encoded_bytes, hdr.compression, limit=None)
+        if pulses is None:
+            return
+        try:
+            cas_data, baud_rates = _msx_media.cassette_from_pulses(pulses, hdr.sample_rate)
+        except ValueError:
+            return
+        self._baud_rates = baud_rates
+        cas_part = ROMFile(name='cas', file=BytesIO(cas_data))
+        self._parts['cas'] = cas_part
+        self._filesystem = CASImage(cas_part)
+        self._parts['data'] = self._filesystem
+        self._parts['fs0'] = self._filesystem
+
+    @property
+    def filesystem(self: Self) -> CASImage | None:
+        '''The MSX CAS filesystem decoded from the CSW pulse stream, or None.'''
+        return self._filesystem
+
+    @property
+    def info(self: Self) -> InfoDict:
+        filesystem = self._filesystem
+        return super().info | {
+            'baud_rates': self._baud_rates,
+            'files': () if filesystem is None else tuple(filesystem.children),
+        }
 
     @classmethod
     def _extra_match_checks(
