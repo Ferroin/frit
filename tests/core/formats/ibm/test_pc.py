@@ -9,6 +9,7 @@ import pytest
 
 from frit.core.formats import REGISTRY
 from frit.core.formats.ibm.pc import RawHardDisk
+from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
 
@@ -56,3 +57,43 @@ def test_raw_hard_disk_requires_partition_evidence_for_detection(tmp_path: Path)
     assert RawHardDisk.file_match(malformed) is FormatMatch.INVALID
     with pytest.raises(BadHeader, match='positive multiple'):
         RawHardDisk(malformed)
+
+
+def _fat12_volume() -> bytes:
+    volume = bytearray(16 * 512)
+    volume[:3] = b'\xeb\x3c\x90'
+    volume[3:0xb] = b'MSDOS5.0'
+    volume[0xb:0x18] = bytes.fromhex('00020101000110001000f80100')
+    volume[0x1fe:0x200] = b'\x55\xaa'
+    volume[0x200:0x205] = b'\xf8\xff\xff\xff\x0f'
+    volume[0x400:0x40c] = b'TEST    TXT\x20'
+    volume[0x41a:0x420] = b'\x02\x00\x04\x00\x00\x00'
+    volume[0x600:0x604] = b'TEST'
+    return bytes(volume)
+
+
+@pytest.mark.parametrize('layout', ('unpartitioned', 'primary', 'logical'))
+def test_raw_hard_disk_fat_filesystem(tmp_path: Path, layout: str) -> None:
+    volume = _fat12_volume()
+    count = len(volume) // 512
+    if layout == 'unpartitioned':
+        data = volume
+    else:
+        partition = _raw_disk(count=count)[:512]
+        if layout == 'logical':
+            mbr = bytearray(_raw_disk(count=count + 1)[:512])
+            mbr[0x1c2] = 0x05
+            partition = bytes(mbr) + partition
+        data = partition + volume
+    path = tmp_path / 'fat.img'
+    path.write_bytes(data)
+    rom = RawHardDisk(path)
+    fs = rom['fs0']
+    assert isinstance(fs, ROMFSImage)
+    assert rom['data'] is fs
+    assert rom['disk'].read() == data
+    if layout != 'unpartitioned':
+        assert rom['partition01'] is fs
+    member = fs.children['TEST.TXT']
+    assert isinstance(member, ROMFSFile)
+    assert member.read() == b'TEST'
