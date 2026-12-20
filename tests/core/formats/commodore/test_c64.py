@@ -16,6 +16,7 @@ from frit.core.formats._platform import Platform
 from frit.core.types.format import FormatMatch
 from tests.core.formats.commodore.helpers import chip, crt, rom_data
 from tests.upstream_ids import check_ids
+lazy from frit.core.formats.commodore._crt import contiguous_chips
 lazy from frit.core.formats.commodore.c64 import C64CRT, COMMODORE_64, C64Raw
 
 if TYPE_CHECKING:
@@ -155,3 +156,58 @@ def test_crt_not_raw(tmp_path: Path) -> None:
     path = tmp_path / 'game.crt'
     path.write_bytes(crt(_C64, (chip(rom_data(0x2000, signature=_CBM80)),)))
     assert C64Raw.file_match(path, ignore_extensions=True) <= FormatMatch.NO_MATCH
+
+
+@pytest.mark.parametrize('size, game', ((0x2000, 1), (0x4000, 0)))
+def test_convert_raw_to_crt(size: int, game: int, tmp_path: Path) -> None:
+    '''Raw dumps MUST convert to generic CRT images in 8K or 16K game mode that convert back unchanged.'''
+    data = rom_data(size, signature=_CBM80)
+    source = tmp_path / 'game.bin'
+    source.write_bytes(data)
+    target = tmp_path / 'game.crt'
+
+    assert C64CRT.convert(C64Raw(source), target) is None
+    assert target.read_bytes() == crt(_C64, (chip(data),), exrom=0, game=game, name=b'')
+    rom = C64CRT(target)
+    assert rom.headers['CRT Header']['Startup Mode'].value == ('8K game' if game else '16K game')
+
+    back = tmp_path / 'back.bin'
+    C64Raw.convert(rom, back)
+    assert back.read_bytes() == data
+
+
+def test_convert_split_crt_to_raw(tmp_path: Path) -> None:
+    '''CRT images holding ROML and ROMH as separate chips MUST convert to one raw dump.'''
+    low = rom_data(0x2000, signature=_CBM80)
+    high = rom_data(0x2000)[::-1]
+    source = tmp_path / 'game.crt'
+    source.write_bytes(crt(_C64, (chip(high, address=0xa000), chip(low)), game=0))
+    target = tmp_path / 'game.bin'
+    C64Raw.convert(C64CRT(source), target)
+    assert target.read_bytes() == low + high
+
+
+@pytest.mark.parametrize('chips, hardware_type, message', (
+    ((chip(rom_data(0x2000, signature=_CBM80)),), 19, 'generic'),
+    ((chip(rom_data(0x2000, signature=_CBM80), bank=1),), 0, 'contiguous'),
+    ((chip(rom_data(0x2000, signature=_CBM80), address=0xa000),), 0, 'contiguous'),
+    ((chip(rom_data(0x2000, signature=_CBM80)), chip(b'')), 0, 'contiguous'),
+    ((chip(rom_data(0x1000, signature=_CBM80)),), 0, 'raw dump size'),
+    ((chip(rom_data(0x2000)),), 0, 'CBM80'),
+))
+def test_convert_crt_to_raw_rejected(chips: tuple[bytes, ...], hardware_type: int, message: str, tmp_path: Path) -> None:
+    '''CRT images that do not hold a standard cartridge MUST NOT convert to raw dumps.'''
+    source = tmp_path / 'game.crt'
+    source.write_bytes(crt(_C64, chips, hardware_type=hardware_type))
+    target = tmp_path / 'game.bin'
+    with pytest.raises(ValueError, match=message):
+        C64Raw.convert(C64CRT(source), target)
+    assert not target.exists()
+
+
+def test_convert_requires_crt_source(tmp_path: Path) -> None:
+    '''Extracting CHIP packets MUST reject ROMs that are not CRT images.'''
+    source = tmp_path / 'game.bin'
+    source.write_bytes(rom_data(0x2000, signature=_CBM80))
+    with pytest.raises(ValueError, match='not a CRT'):
+        contiguous_chips(C64Raw(source), 0x8000, (0x2000,))
