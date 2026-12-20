@@ -44,6 +44,7 @@ class Platform(StrEnum):
     CD_EG = 'CD+EG'
     CD_G = 'CD+G'
     COLECO_COLECOVISION = 'Coleco ColecoVision'
+    COMMODORE_64 = 'Commodore 64'
     COMMODORE_AMIGA = 'Commodore Amiga'
     DOOM = 'DOOM Engine'
     DVD_VIDEO = 'DVD Video'

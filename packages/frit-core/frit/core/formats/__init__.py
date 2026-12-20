@@ -100,6 +100,7 @@ _MODULES: Final = (
     ('chip8', 'chip8'),
     ('coleco', 'colecovision'),
     ('commodore', 'amiga'),
+    ('commodore', 'c64'),
     ('doom', 'doom'),
     ('elektor', 'tvgc'),
     ('emerson', 'arcadia2001'),

@@ -3446,6 +3446,9 @@
       ".cpr": [
         "amstrad-gx4000-cpr"
       ],
+      ".crt": [
+        "commodore-c64-crt"
+      ],
       ".cso": [
         "sony-playstation-2-cso",
         "sony-playstation-portable-cso"
@@ -4581,6 +4584,7 @@
       "chip8-bytecode",
       "coleco-colecovision",
       "commodore-amiga-hunk",
+      "commodore-c64-crt",
       "doom-bex",
       "doom-deh",
       "doom-pk3",
