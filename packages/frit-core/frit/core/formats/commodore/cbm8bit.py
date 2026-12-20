@@ -8,7 +8,7 @@ import re
 from functools import partial
 from typing import TYPE_CHECKING
 
-from . import _cmdfd, _gcr, _lz77
+from . import _cmdfd, _gcr, _lz77, _p64
 from ._cbmdos import D64_35, D64_40, D64_42, D71, D80, D81, D81_81, D81_82, D81_83, D82, SECTOR_SIZE, CBMDOSImage, Geometry, header_info, probe
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
@@ -850,6 +850,54 @@ class CBMNIBHeader(
     __slots__ = ()
 
 
+def _validate_p64_version(version: int, _header: BaseHeader, _file: ROBinary) -> ValidationStatus:
+    if version == 0:
+        return (True, '')
+    return (False, f'Unknown P64 version {version}')
+
+
+def _validate_p64_chunks(_size: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Check the size and checksum of the chunk stream and every chunk in it.'''
+    with stream_lock(file), preserve_stream_position(file):
+        try:
+            _p64.read_p64(file, file_size(file))
+        except ValueError as error:
+            return (False, str(error))
+    return (True, '')
+
+
+def _parse_p64_write_protected(header: BaseHeader) -> bool:
+    return bool(header.fields.get_value(int, 'Flags') & 1)
+
+
+def _parse_p64_sides(header: BaseHeader) -> int:
+    return 2 if header.fields.get_value(int, 'Flags') & 2 else 1
+
+
+class CBMP64Header(
+    FixedHeader,
+    name='P64 Header',
+    regex=re.compile(re.escape(_p64.MAGIC) + rb'.{16}', re.DOTALL),
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Magic', type=FieldType.FIXED_STRING, size=len(_p64.MAGIC)),
+        HeaderFieldMeta(name='Version', type=FieldType.INTEGER, size=4, little_endian=True),
+        HeaderFieldMeta(name='Flags', type=FieldType.INTEGER, size=4, little_endian=True),
+        HeaderFieldMeta(name='Chunk Stream Size', type=FieldType.INTEGER, size=4, little_endian=True),
+        HeaderFieldMeta(name='Chunk Stream Checksum', type=FieldType.INTEGER, size=4, little_endian=True),
+    ),
+    data=(
+        HeaderDataMeta(name='Version', type=int, validator=_validate_p64_version),
+        HeaderDataMeta(name='Write Protected', parser=_parse_p64_write_protected),
+        HeaderDataMeta(name='Sides', parser=_parse_p64_sides),
+        HeaderDataMeta(name='Chunk Stream Size', type=int, validator=_validate_p64_chunks),
+        HeaderDataMeta(name='Chunk Stream Checksum', type=int),
+    ),
+):
+    '''Class for the 24-byte header of P64 disk images.'''
+    __slots__ = ()
+
+
 class _GCRDisk(
     MagneticROM,
     meta=_MagneticROMMeta,
@@ -1125,6 +1173,50 @@ class CBMNBZ(
         return super().info | {'decompressed_size': file_size(self._nib)}
 
 
+class CBMP64(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Commodore 1541 Flux Pulse Disk Image in P64 Format',
+    id='commodore-8bit-p64',
+    file_extensions=frozenset({
+        '.p64',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_525,),
+    headers=(CBMP64Header,),
+    file_size=FileSizeConstraint(
+        minimum=_p64.HEADER_SIZE,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for NRZI flux pulse disk images in P64 format.
+
+       The range-coded flux pulses of the stored half-tracks are not decoded.'''
+    __slots__ = ('_tracks',)
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        source = self._parts['patched']
+        with stream_lock(source), preserve_stream_position(source):
+            self._tracks = _p64.read_p64(source, file_size(source))
+
+    @property
+    def flux_tracks(self: Self) -> tuple[_p64.FluxTrack, ...]:
+        '''The stored half-tracks of the image.'''
+        return self._tracks
+
+    @property
+    def info(self: Self) -> InfoDict:
+        whole = sum(1 for track in self._tracks if not track.half_track % 2)
+        return super().info | {
+            'stored_tracks': whole,
+            'stored_half_tracks': len(self._tracks) - whole,
+            'flux_pulses': sum(track.pulses for track in self._tracks),
+        }
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     CBMProgram,
@@ -1140,5 +1232,6 @@ FORMATS: Final = (
     CBMG71,
     CBMNBZ,
     CBMNIB,
+    CBMP64,
     CBMX64,
 )

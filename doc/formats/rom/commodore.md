@@ -139,6 +139,29 @@ one error byte per sector. Images whose header sector at track 18 sector 0 holds
 directory chain from track 18 sector 1 is complete are heuristic matches. FRIT reports the track count, the number of
 sectors with error codes, and the disk name, ID, and DOS type.
 
+### Commodore 1541 flux pulse disk image in P64 format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: Header signature (`P64-1541`), version, and chunk checksums
+- **File Extensions**: `.p64`
+- **Format ID**: `commodore-8bit-p64`
+- **Converts From**: None
+
+NRZI flux pulse images of 1541 disks, following the
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html). A 24-byte header holding the
+signature, the version, write protection and side count flags, and the size and CRC-32 of the chunk stream is followed
+by checksummed chunks, of which `HTP` chunks hold the range-coded flux pulses of one half-track of either side and an
+empty `DONE` chunk ends the stream. FRIT parses the header, checks the checksums, and reports the number of stored tracks
+and half-tracks and their total number of flux pulses. The flux pulses are not decoded, so the filesystem of the disk is
+not exposed. Images with an unknown version match partially. Images whose chunk stream or chunks are truncated or have
+bad checksums, or that store a half-track more than once, match partially and cannot be loaded. Chunks other than `HTP`
+and `DONE`, half-tracks outside the 42 tracks of a 1541 disk, and data after the `DONE` chunk or the chunk stream are
+ignored.
+
 ### Commodore 1541 GCR disk image in G64 format
 
 - **Detect Support**: Yes
