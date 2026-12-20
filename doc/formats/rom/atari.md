@@ -136,6 +136,21 @@ followed by the raw cartridge ROM data whose size must match the declared cartri
 Images start with a 16-byte header beginning with the little-endian `0x0296` signature, followed by the image size in
 16-byte paragraphs, sector size (128, 256, or 512 bytes), and flags. The payload size must match the paragraph count.
 
+### Atari 8-bit computer disk image in ATX format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: ATX header structure
+- **File Extensions**: `.atx`
+- **Format ID**: `atari-8bit-atx`
+- **Converts From**: None
+
+VAPI disk images start with a 48-byte `AT8X` header specifying version 1, density (single, enhanced, or double), and
+track data offsets within the file.
+
 ## `atari_jaguar` plugin
 
 ### Atari Jaguar cartridge dumps in J64 format

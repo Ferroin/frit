@@ -400,6 +400,127 @@ class Atari8BitATR(
         return MagneticMedia.FLOPPY_525
 
 
+ATX_HEADER_REGEX: Final = re.compile(rb'AT8X.{44}', re.DOTALL)
+_ATX_HEADER_SIZE: Final = 48
+_ATX_DENSITIES: Final = frozendict({
+    0: 'Single',
+    1: 'Enhanced',
+    2: 'Double',
+})
+
+
+def _validate_atx_version(version: int) -> ValidationStatus:
+    '''Validate that the ATX format version is 1.'''
+    if version == 1:
+        return (True, '')
+
+    return (False, f'Unsupported ATX version {version}')
+
+
+def _validate_atx_density(density: int) -> ValidationStatus:
+    '''Validate that the ATX density code is recognized.'''
+    if density in _ATX_DENSITIES:
+        return (True, '')
+
+    return (False, f'Unrecognized ATX density code {density}')
+
+
+def _parse_atx_density_name(header: BaseHeader) -> str:
+    '''Return the human-readable density name for the ATX image.'''
+    density = header.fields.get_value(int, 'Density Code')
+    return _ATX_DENSITIES.get(density, f'Unknown ({density})')
+
+
+def _validate_atx_start_offset(start: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Validate that the ATX track data start offset lies within the file.'''
+    size = file_size(file)
+
+    if _ATX_HEADER_SIZE <= start <= size:
+        return (True, '')
+
+    return (False, f'ATX start offset {start} is outside valid range [{_ATX_HEADER_SIZE}, {size}]')
+
+
+def _validate_atx_end_offset(end: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Validate that the ATX end offset is zero or lies between start and file size.'''
+    if end == 0:
+        return (True, '')
+
+    start = header.fields.get_value(int, 'Start Data Offset')
+    size = file_size(file)
+
+    if start <= end <= size:
+        return (True, '')
+
+    return (False, f'ATX end offset {end} is outside valid range [{start}, {size}]')
+
+
+class Atari8BitATXHeader(
+    FixedHeader,
+    name='ATX Header',
+    regex=ATX_HEADER_REGEX,
+    offset=0,
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Magic', type=FieldType.INTEGER, size=4, little_endian=False),
+        HeaderFieldMeta(name='Version', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='Min Version', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='Creator', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='Creator Version', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='Flags', type=FieldType.INTEGER, size=4, little_endian=True),
+        HeaderFieldMeta(name='Image Type', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='Density Code', type=FieldType.INTEGER, size=1, little_endian=True),
+        HeaderFieldMeta(name='Fill Byte', type=FieldType.INTEGER, size=1, little_endian=True),
+        HeaderFieldMeta(name='Image ID', type=FieldType.INTEGER, size=4, little_endian=True),
+        HeaderFieldMeta(name='Image Version', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='Reserved 1', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='Start Data Offset', type=FieldType.INTEGER, size=4, little_endian=True),
+        HeaderFieldMeta(name='End Data Offset', type=FieldType.INTEGER, size=4, little_endian=True),
+        HeaderFieldMeta(name='Reserved 2', type=FieldType.INTEGER, size=12, little_endian=True),
+    ),
+    data=(
+        HeaderDataMeta(name='Version', type=int, validator=_validate_atx_version),
+        HeaderDataMeta(name='Density Code', type=int, validator=_validate_atx_density),
+        HeaderDataMeta(name='Density', parser=_parse_atx_density_name),
+        HeaderDataMeta(name='Start Data Offset', type=int, validator=_validate_atx_start_offset),
+        HeaderDataMeta(name='End Data Offset', type=int, validator=_validate_atx_end_offset),
+    ),
+):
+    '''Class for Atari 8-bit VAPI/ATX disk image headers.'''
+    __slots__ = ()
+
+
+class Atari8BitATX(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Atari 8-bit Computer Disk Image in ATX Format',
+    id='atari-8bit-atx',
+    file_extensions=frozenset({
+        '.atx',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_525,),
+    multi_image=True,
+    headers=(Atari8BitATXHeader,),
+    file_size=FileSizeConstraint(
+        minimum=_ATX_HEADER_SIZE,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for Atari 8-bit computer disk images in VAPI/ATX format.
+
+       ATX images start with a 48-byte header beginning with the ASCII
+       `AT8X` signature, followed by version, density, and track data
+       bounds.'''
+    __slots__ = ()
+
+    @property
+    def media(self: Self) -> str:
+        '''Return the physical media type for this disk image.'''
+        return MagneticMedia.FLOPPY_525
+
+
 ATARI_8BIT: Final = CompoundROMFormat(
     name='Atari 8-bit Computer ROM',
     id='atari-8bit',
@@ -408,6 +529,7 @@ ATARI_8BIT: Final = CompoundROMFormat(
     formats=(
         Atari8BitCAR,
         Atari8BitATR,
+        Atari8BitATX,
     ),
 )
 
@@ -416,4 +538,5 @@ FORMATS: Final = (
     ATARI_8BIT,
     Atari8BitCAR,
     Atari8BitATR,
+    Atari8BitATX,
 )

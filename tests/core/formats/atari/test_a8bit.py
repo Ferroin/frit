@@ -14,7 +14,7 @@ import pytest
 
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.atari.a8bit import ATARI_8BIT, Atari8BitATR, Atari8BitCAR, Atari8BitCARHeader
+lazy from frit.core.formats.atari.a8bit import ATARI_8BIT, Atari8BitATR, Atari8BitATX, Atari8BitCAR, Atari8BitCARHeader
 lazy from frit.core.rom.magnetic import MagneticMedia
 
 if TYPE_CHECKING:
@@ -144,3 +144,79 @@ def test_atr_rejected(
     path = tmp_path / 'bad.atr'
     path.write_bytes(_atr(b'\x00' * payload_size, sector_size=sector_size, pars=pars, magic=magic))
     assert Atari8BitATR.file_match(path) == expected
+
+
+def _atx(
+    payload: bytes = b'\x00' * 64,
+    *,
+    magic: bytes = b'AT8X',
+    version: int = 1,
+    density: int = 0,
+    start: int = 48,
+    end: int | None = None,
+) -> bytes:
+    '''Build a synthetic Atari 8-bit VAPI/ATX disk image.'''
+    if end is None:
+        end = 48 + len(payload)
+    header = (
+        magic
+        + version.to_bytes(2, 'little')
+        + (1).to_bytes(2, 'little')
+        + (0).to_bytes(2, 'little')
+        + (0).to_bytes(2, 'little')
+        + (0).to_bytes(4, 'little')
+        + (0).to_bytes(2, 'little')
+        + bytes([density, 0])
+        + (0).to_bytes(4, 'little')
+        + (0).to_bytes(2, 'little')
+        + (0).to_bytes(2, 'little')
+        + start.to_bytes(4, 'little')
+        + end.to_bytes(4, 'little')
+        + b'\x00' * 12
+    )
+    return header + payload
+
+
+@pytest.mark.parametrize('density, expected_name, end', (
+    (0, 'Single', None),
+    (1, 'Enhanced', None),
+    (2, 'Double', 0),
+))
+def test_atx_valid(density: int, expected_name: str, end: int | None, tmp_path: Path) -> None:
+    '''Valid ATX disk images MUST match and expose parsed header metadata.'''
+    data = _atx(density=density, end=end)
+    path = tmp_path / 'disk.atx'
+    path.write_bytes(data)
+
+    assert Atari8BitATX.file_match(path) == FormatMatch.FULL_MATCH
+    assert ATARI_8BIT.file_match(path) == FormatMatch.FULL_MATCH
+
+    rom = Atari8BitATX(path)
+    assert rom.media == MagneticMedia.FLOPPY_525
+    header = rom.headers['ATX Header']
+    assert header['Version'].value == 1
+    assert header['Density'].value == expected_name
+    assert header['Start Data Offset'].value == 48
+    check_ids(rom, data)
+
+
+@pytest.mark.parametrize('magic, version, density, start, end, expected', (
+    (b'NOPE', 1, 0, 48, None, FormatMatch.BAD_STRUCTURE),
+    (b'AT8X', 2, 0, 48, None, FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (b'AT8X', 1, 9, 48, None, FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (b'AT8X', 1, 0, 16, None, FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (b'AT8X', 1, 0, 48, 9999, FormatMatch.PARTIAL_STRUCTURE_MATCH),
+))
+def test_atx_rejected(
+    magic: bytes,
+    version: int,
+    density: int,
+    start: int,
+    end: int | None,
+    expected: FormatMatch,
+    tmp_path: Path,
+) -> None:
+    '''ATX images with invalid header fields or out-of-bounds offsets MUST NOT match.'''
+    path = tmp_path / 'bad.atx'
+    path.write_bytes(_atx(magic=magic, version=version, density=density, start=start, end=end))
+    assert Atari8BitATX.file_match(path) == expected

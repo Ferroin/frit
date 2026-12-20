@@ -2823,7 +2823,8 @@
       ],
       "atari-8bit": [
         "atari-8bit-car",
-        "atari-8bit-atr"
+        "atari-8bit-atr",
+        "atari-8bit-atx"
       ],
       "atari-jaguar": [
         "atari-jaguar-j64",
@@ -3217,6 +3218,9 @@
       ],
       ".atr": [
         "atari-8bit-atr"
+      ],
+      ".atx": [
+        "atari-8bit-atx"
       ],
       ".axf": [
         "unknown-elf"
@@ -4437,6 +4441,7 @@
       "atari-7800-cdf",
       "atari-7800-raw",
       "atari-8bit-atr",
+      "atari-8bit-atx",
       "atari-8bit-car",
       "atari-jaguar-cd-ccd",
       "atari-jaguar-cd-cdi",

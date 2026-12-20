@@ -287,16 +287,6 @@ dumps are needed to validate detection heuristics.
 
 [Atari800 SIO disk reader](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/src/sio.c)
 
-#### Atari 8-bit computer disk image in ATX format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.atx`
-
-VAPI disk images start with the `AT8X` signature and record per-track and per-sector timing, weak bits, and
-copy-protection metadata.
-
-[Atari800 SIO disk reader](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/src/sio.c)
-
 #### Atari 8-bit computer disk image in DCM format
 
 - **Support Planned**: Yes
