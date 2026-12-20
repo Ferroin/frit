@@ -7,6 +7,7 @@ import re
 
 from typing import TYPE_CHECKING
 
+from ._st_disk import MSA_HEADER_SIZE, MSA_MAX_SPT, MSA_MAX_TRACK, ST_SECTOR_SIZE, decode_msa
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
@@ -46,10 +47,11 @@ _GEMDOS_HEADER_SIZE: Final = 28
 _GEMDOS_HEADER_REGEX: Final = re.compile(rb'\x60\x1a.{26}', re.DOTALL)
 _JAGR_MAGIC: Final = b'JAGR'
 
-_ST_SECTOR_SIZE: Final = 0x200
-_ST_MIN_SIZE: Final = _ST_SECTOR_SIZE * 9
+_ST_MIN_SIZE: Final = ST_SECTOR_SIZE * 9
 _ST_MAX_SIZE: Final = 4 * 1024 * 1024
 _ST_BOOT_CHECKSUM: Final = 0x1234
+
+_MSA_HEADER_REGEX: Final = re.compile(rb'\x0e\x0f.{8}', re.DOTALL)
 
 _TOS_COUNTRIES: Final = frozendict({
     0: 'USA',
@@ -177,8 +179,28 @@ def _open_st_fat(source: ROBinary) -> FATImage | None:
 
 def _has_st_boot_checksum(boot: bytes) -> bool:
     '''Return True if the 512-byte boot sector has the Atari ST 0x1234 word sum.'''
-    total = sum(int.from_bytes(boot[i:i + 2], 'big') for i in range(0, _ST_SECTOR_SIZE, 2))
+    total = sum(int.from_bytes(boot[i:i + 2], 'big') for i in range(0, ST_SECTOR_SIZE, 2))
     return (total & 0xffff) == _ST_BOOT_CHECKSUM
+
+
+def _parse_msa_sides(header: BaseHeader) -> int:
+    '''Return the 1-based side count (1 or 2) from an MSA header.'''
+    return header.fields.get_value(int, 'Sides Raw') + 1
+
+
+def _validate_msa_stream(_val: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Validate MSA header geometry and all track blocks.'''
+    spt = header.fields.get_value(int, 'Sectors per Track')
+    sides_raw = header.fields.get_value(int, 'Sides Raw')
+    start_track = header.fields.get_value(int, 'Starting Track')
+    end_track = header.fields.get_value(int, 'Ending Track')
+    if not (1 <= spt <= MSA_MAX_SPT) or sides_raw not in (0, 1) or start_track > end_track or end_track > MSA_MAX_TRACK:
+        return (False, 'Invalid MSA geometry or track range')
+    try:
+        decode_msa(file)
+    except ValueError as exc:
+        return (False, str(exc))
+    return (True, '')
 
 
 class AtariSTCartHeader(
@@ -442,13 +464,13 @@ class AtariSTDisk(
 
     @classmethod
     def _heuristic_match(cls: type[AtariSTDisk], file: ROBinary, size: int) -> bool:
-        if size % _ST_SECTOR_SIZE != 0:
+        if size % ST_SECTOR_SIZE != 0:
             return False
         if _open_st_fat(file) is not None:
             return True
         with stream_lock(file):
             file.seek(0)
-            boot = file.read(_ST_SECTOR_SIZE)
+            boot = file.read(ST_SECTOR_SIZE)
         return _has_st_boot_checksum(boot)
 
     @property
@@ -463,6 +485,51 @@ class AtariSTDisk(
             'filesystem': None if filesystem is None else f'FAT{filesystem.fat_bits}',
             'volume_label': None if filesystem is None else filesystem.name,
         }
+
+
+class AtariSTMSAHeader(
+    FixedHeader,
+    name='Atari ST MSA Header',
+    regex=_MSA_HEADER_REGEX,
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Magic', type=FieldType.INTEGER, size=2, little_endian=False),
+        HeaderFieldMeta(name='Sectors per Track', type=FieldType.INTEGER, size=2, little_endian=False),
+        HeaderFieldMeta(name='Sides Raw', type=FieldType.INTEGER, size=2, little_endian=False),
+        HeaderFieldMeta(name='Starting Track', type=FieldType.INTEGER, size=2, little_endian=False),
+        HeaderFieldMeta(name='Ending Track', type=FieldType.INTEGER, size=2, little_endian=False),
+    ),
+    data=(
+        HeaderDataMeta(name='Sectors per Track', type=int),
+        HeaderDataMeta(name='Sides', parser=_parse_msa_sides),
+        HeaderDataMeta(name='Starting Track', type=int),
+        HeaderDataMeta(name='Ending Track', type=int, validator=_validate_msa_stream),
+    ),
+):
+    '''10-byte Magic Shadow Archiver (MSA) floppy image header.'''
+    __slots__ = ()
+
+
+class AtariSTMSA(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Atari ST Disk Image (MSA)',
+    id='atari-st-msa',
+    file_extensions=frozenset({
+        '.msa',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_35,),
+    headers=(AtariSTMSAHeader,),
+    file_size=FileSizeConstraint(
+        minimum=MSA_HEADER_SIZE + 2,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for Magic Shadow Archiver (MSA) Atari ST floppy disk images.'''
+    __slots__ = ()
 
 
 ATARI_ST_CART: Final = CompoundROMFormat(
@@ -486,6 +553,7 @@ ATARI_ST: Final = CompoundROMFormat(
         AtariSTCartRaw,
         AtariSTTOS,
         AtariSTGEMDOS,
+        AtariSTMSA,
         AtariSTDisk,
     ),
 )
@@ -498,5 +566,6 @@ FORMATS: Final = (
     AtariSTCartSTC,
     AtariSTDisk,
     AtariSTGEMDOS,
+    AtariSTMSA,
     AtariSTTOS,
 )

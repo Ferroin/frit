@@ -503,6 +503,21 @@ parsed.
 128 KiB application (`0xABCDEF42`) and diagnostic (`0xFA52235F`) cartridge ROM dumps preceded by a 4-byte dummy header.
 Filename structure and cartridge type are parsed.
 
+### Atari ST disk image in MSA format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 10-byte `0x0E0F` MSA header and validated track blocks
+- **File Extensions**: `.msa`
+- **Format ID**: `atari-st-msa`
+- **Converts From**: None
+
+Magic Shadow Archiver floppy disk images with big-endian `0x0E0F` signature, geometry header, and raw or `0xE5`
+run-length encoded tracks. Filename structure, sectors per track, sides, starting track, and ending track are parsed.
+
 ### Atari ST disk image in ST format
 
 - **Detect Support**: Yes

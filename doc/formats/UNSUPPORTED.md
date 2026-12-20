@@ -341,16 +341,6 @@ track count, side count, RPM, bitrate, interface type, a track list offset, and 
 
 [MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
 
-#### Atari ST disk image in MSA format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.msa`
-
-Magic Shadow Archiver images start with a 10-byte big-endian header (`0x0E0F` signature, sectors per track, sides, start
-and end track), followed by tracks optionally compressed with `0xE5` run-length encoding.
-
-[Hatari MSA floppy reader](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/floppies/msa.c)
-
 #### Atari ST disk image in DIM format
 
 - **Support Planned**: Yes
