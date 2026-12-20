@@ -23,13 +23,13 @@ from frit.core.types.format import FormatMatch
 from tests.core.formats.commodore.helpers import DiskFile, FDPartition, cbm_disk, cmd_fd
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats.commodore import _cbmdos, _cmdfd, cbm8bit
+lazy from frit.core.formats.commodore._cbmdos import CBMDOSImage
 lazy from frit.core.formats.commodore.cbm8bit import CBMD1M, CBMD2M, CBMD4M, CBMD64, CBMD71, CBMD80, CBMD81, CBMD82, CBMX64, CBMProgram
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-    from frit.core.formats.commodore._cbmdos import CBMDOSImage
     from frit.core.formats.commodore.cbm8bit import _CBMDisk
 
 
@@ -681,6 +681,14 @@ def test_cmd_fd_valid(cls: str, sectors: int, errors: bool, tmp_path: Path) -> N
     assert len(partitions) == (3 if sectors == 3240 else 4)
     geometries = [_cmdfd.native(2), _cbmdos.D64_35, _cbmdos.D71, _cbmdos.D81]
     assert [p.geometry for p in rom.partitions] == geometries[:len(partitions)]
+    assert [p['filesystem'] for p in partitions] == [
+        'CBM DOS (CMD native)', 'CBM DOS (1541)', 'CBM DOS (1571)', 'CBM DOS (1581)',
+    ][:len(partitions)]
+    assert [fs is not None and fs.geometry for fs in rom.filesystems] == geometries[:len(partitions)]
+    for index in range(len(partitions)):
+        assert _files_of(rom[f'fs{index}']) == {'GAME.prg': _PROGRAM, 'NOTES.seq': b'HELLO', 'EMPTY.usr': b''}
+    assert f'fs{len(partitions)}' not in rom
+    assert rom['data'] is rom.filesystems[1]
     check_ids(rom, data, ra_data=data)
 
 
@@ -703,6 +711,9 @@ def test_cmd_fd_partition_table(tmp_path: Path) -> None:
     ]
     assert [p.geometry for p in rom.partitions] == [None, None, None, None]
     assert all('disk_name' not in p for p in _partition_info(rom))
+    assert rom.filesystems == (None, None, None, None)
+    assert 'fs0' not in rom
+    assert not isinstance(rom['data'], CBMDOSImage)
 
 
 @pytest.mark.parametrize('name, size, expected', (
@@ -740,3 +751,98 @@ def test_cmd_fd_truncated() -> None:
     assert _cmdfd.probe(image, 3240) is False
     with pytest.raises(ValueError, match='Truncated CMD FD image'):
         _cmdfd.read_table(image, 3240)
+
+
+
+def _files_of(fs: object) -> dict[str, bytes]:
+    '''Return the contents of the files in the root of a Commodore DOS filesystem part.'''
+    assert isinstance(fs, CBMDOSImage)
+    return {filename: child.read() for filename, child in fs.children.items() if isinstance(child, ROMFSFile)}
+
+
+def _record(kind: int, track: int, sector: int, filename: bytes) -> bytes:
+    '''Build the 30 bytes of a directory entry after its first two bytes.'''
+    record = bytearray(32)
+    record[2:5] = bytes((kind, track, sector))
+    record[5:0x15] = filename.ljust(16, b'\xa0')
+    record[0x1e] = 1
+    return bytes(record[2:])
+
+
+def _native_with_subdirectories() -> bytes:
+    '''Build a native partition holding the test files and subdirectories on track 3, including broken ones.'''
+    geometry = _cmdfd.native(3)
+    image = cbm_disk(geometry, _FILES, dos_type=b'1H')
+    root = geometry.offset(1, 0x22)
+    for slot, record in enumerate((
+        _record(0x86, 3, 0, b'SUB'),
+        _record(0x86, 9, 0, b'BROKEN'),
+        _record(0x86, 1, 1, b'ROOT'),
+        _record(0x86, 3, 5, b'BADCHAIN'),
+    ), 3):
+        image[root + slot * 0x20 + 2:root + (slot + 1) * 0x20] = record
+    sub = geometry.offset(3, 0)
+    image[sub:sub + 2] = b'\x03\x01'
+    image[sub + 4:sub + 0x14] = b'SUB'.ljust(16, b'\xa0')
+    directory = geometry.offset(3, 1)
+    image[directory:directory + 2] = b'\x00\xff'
+    for slot, record in enumerate((
+        _record(0x82, 3, 2, b'INNER'),
+        _record(0x86, 3, 0, b'LOOP'),
+        _record(0x86, 3, 3, b'DEEP'),
+    )):
+        image[directory + slot * 0x20 + 2:directory + (slot + 1) * 0x20] = record
+    data = geometry.offset(3, 2)
+    image[data:data + 8] = b'\x00\x07INSIDE'
+    deep = geometry.offset(3, 3)
+    image[deep:deep + 2] = b'\x03\x04'
+    deep_directory = geometry.offset(3, 4)
+    image[deep_directory:deep_directory + 2] = b'\x00\xff'
+    bad = geometry.offset(3, 5)
+    image[bad:bad + 2] = b'\x09\x00'
+    return bytes(image)
+
+
+def test_cmd_fd_subdirectories(tmp_path: Path) -> None:
+    '''Subdirectories of native partitions MUST become directories, leaving out broken and looping ones.'''
+    partitions = (
+        FDPartition(kind=2, name=b'GAMES', start=0, blocks=342, data=bytes(cbm_disk(_cbmdos.D64_35, _FILES))),
+        FDPartition(kind=1, name=b'NATIVE', start=342, blocks=384, data=_native_with_subdirectories()),
+    )
+    path = tmp_path / 'disk.d1m'
+    path.write_bytes(cmd_fd(3240, partitions, default=7))
+    rom = CBMD1M(path)
+    assert rom['data'] is rom['fs0']
+
+    _, root = resolve_path(rom, 'fs1')
+    assert list_entries('fs1', root) == [
+        {'name': 'GAME.prg', 'type': 'file'},
+        {'name': 'NOTES.seq', 'type': 'file'},
+        {'name': 'EMPTY.usr', 'type': 'file'},
+        {'name': 'SUB', 'type': 'directory'},
+    ]
+    _, sub = resolve_path(rom, 'fs1/SUB')
+    assert list_entries('SUB', sub) == [
+        {'name': 'INNER.prg', 'type': 'file'},
+        {'name': 'DEEP', 'type': 'directory'},
+    ]
+    assert stat_entry('SUB', sub) == {
+        'name': 'SUB', 'type': 'directory', 'size': None, 'file_type': 'DIR', 'closed': True, 'locked': False, 'blocks': 1,
+    }
+    _, deep = resolve_path(rom, 'fs1/SUB/DEEP')
+    assert list_entries('DEEP', deep) == []
+    _, inner = resolve_path(rom, 'fs1/SUB/INNER.prg')
+    assert isinstance(inner, ROMFSFile)
+    assert inner.read() == b'INSIDE'
+    assert stat_entry('INNER.prg', inner) == {
+        'name': 'INNER.prg', 'type': 'file', 'size': 6, 'file_type': 'PRG', 'closed': True, 'locked': False, 'blocks': 1,
+    }
+    assert rom['raw'].read() == path.read_bytes()
+
+
+def test_dir_entries_outside_native_partitions(tmp_path: Path) -> None:
+    '''Entries of type 6 on disks other than native partitions MUST remain files of an unknown type.'''
+    image = cbm_disk(_cbmdos.D64_35, (DiskFile(b'ODD', b'DATA', kind=0x86),))
+    path = tmp_path / 'disk.d64'
+    path.write_bytes(image)
+    assert _files(CBMD64(path)) == {'ODD.6': b'DATA'}

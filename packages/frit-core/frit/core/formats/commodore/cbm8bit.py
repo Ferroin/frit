@@ -417,8 +417,11 @@ class _CMDFDDisk(
 
        `_sectors` is the number of sectors on the disk. The sector data may be
        followed by one error byte per sector. Images holding the signature of
-       the CMD FD system partition match heuristically.'''
-    __slots__ = ('_default_partition', '_errors', '_has_error_bytes', '_partitions', '_partition_info')
+       the CMD FD system partition match heuristically. The Commodore DOS
+       filesystem of each partition holding a usable one is exposed as the
+       `fs0`, `fs1`, and later parts in partition table order, and that of the
+       default partition, or failing that the first, as the `data` part.'''
+    __slots__ = ('_default_partition', '_errors', '_filesystems', '_has_error_bytes', '_partitions', '_partition_info')
 
     _sectors: ClassVar[int]
     _default_partition: int | None
@@ -450,11 +453,25 @@ class _CMDFDDisk(
                 self._errors = sum(1 for code in source.read(self._sectors) if code > 1)
             table = _cmdfd.read_table(source, self._sectors) if _cmdfd.probe(source, self._sectors) else (None, ())
             self._default_partition, self._partitions = table
-            self._partition_info = tuple(self._describe(source, partition) for partition in self._partitions)
+            self._filesystems = tuple(self._mount(source, partition) for partition in self._partitions)
+            self._partition_info = tuple(map(self._describe, self._partitions, self._filesystems))
+        mounted = tuple((partition, fs) for partition, fs in zip(self._partitions, self._filesystems) if fs is not None)
+        self._parts.update((f'fs{index}', fs) for index, (_partition, fs) in enumerate(mounted))
+        if mounted:
+            default = (fs for partition, fs in mounted if partition.number == self._default_partition)
+            self._parts['data'] = next(default, mounted[0][1])
 
     @staticmethod
-    def _describe(source: ROBinary, partition: _cmdfd.Partition) -> frozendict[str | int, InfoProp]:
-        '''Describe a partition and the disk header of the Commodore DOS disk it holds.'''
+    def _mount(source: ROBinary, partition: _cmdfd.Partition) -> CBMDOSImage | None:
+        '''Return the Commodore DOS filesystem of a partition, or None if it holds no usable one.'''
+        geometry = partition.geometry
+        if geometry is None or not probe(source, geometry, partition.offset):
+            return None
+        return CBMDOSImage(source, geometry, partition.offset)
+
+    @staticmethod
+    def _describe(partition: _cmdfd.Partition, filesystem: CBMDOSImage | None) -> frozendict[str | int, InfoProp]:
+        '''Describe a partition and the Commodore DOS filesystem it holds.'''
         info: InfoDict = {
             'number': partition.number,
             'name': partition.name,
@@ -462,9 +479,8 @@ class _CMDFDDisk(
             'offset': partition.offset,
             'size': partition.size,
         }
-        geometry = partition.geometry
-        if geometry is not None and probe(source, geometry, partition.offset):
-            info.update(header_info(source, geometry, partition.offset).items())
+        if filesystem is not None:
+            info.update(filesystem.disk_info.items())
         return frozendict(info)
 
     @property
@@ -476,6 +492,11 @@ class _CMDFDDisk(
     def partitions(self: Self) -> tuple[_cmdfd.Partition, ...]:
         '''The partitions listed in the partition table, or nothing if the image has no system partition.'''
         return self._partitions
+
+    @property
+    def filesystems(self: Self) -> tuple[CBMDOSImage | None, ...]:
+        '''The Commodore DOS filesystem of each partition, or None for partitions without a usable one.'''
+        return self._filesystems
 
     @property
     def info(self: Self) -> InfoDict:
