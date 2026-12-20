@@ -1240,3 +1240,25 @@ def test_nbz_rejected(data: bytes, message: str, tmp_path: Path) -> None:
     assert CBMNBZ.file_match(path) == expected
     with pytest.raises(ValueError, match=message):
         CBMNBZ(path)
+
+
+
+def test_convert_nib_and_nbz(tmp_path: Path) -> None:
+    '''NIB images MUST convert to NBZ images and back without changes, and other images MUST NOT convert.'''
+    nib_data = _nib_disk(bytes(cbm_disk(_cbmdos.D64_35, _FILES)))
+    source = tmp_path / 'disk.nib'
+    source.write_bytes(nib_data)
+    compressed = tmp_path / 'disk.nbz'
+    CBMNBZ.convert(CBMNIB(source), compressed)
+    assert _lz77.decompress(compressed.read_bytes()) == nib_data
+    assert len(compressed.read_bytes()) < len(nib_data)
+    restored = tmp_path / 'restored.nib'
+    CBMNIB.convert(CBMNBZ(compressed), restored)
+    assert restored.read_bytes() == nib_data
+
+    other = tmp_path / 'disk.d64'
+    other.write_bytes(cbm_disk(_cbmdos.D64_35))
+    with pytest.raises(ValueError, match='commodore-8bit-d64 is not a NIB image'):
+        cbm8bit._convert_nib_to_nbz(CBMD64(other), tmp_path / 'other.nbz')
+    with pytest.raises(ValueError, match='commodore-8bit-d64 is not an NBZ image'):
+        cbm8bit._convert_nbz_to_nib(CBMD64(other), tmp_path / 'other.nib')
