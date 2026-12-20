@@ -21,13 +21,14 @@ from typing import TYPE_CHECKING
 from ...rom.flat import FlatROM
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-lazy from ...util import file_size, preserve_stream_position, stream_lock
+lazy from ...util import file_size, new_output, preserve_stream_position, stream_lock
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Collection, Mapping, Sequence
     from pathlib import Path
     from typing import Any, Final, Self
 
+    from ...rom.base import ROM
     from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
     from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
@@ -205,3 +206,78 @@ class CRTCartridge(FlatROM, base=True):
     @property
     def info(self: Self) -> InfoDict:
         return super().info | {'chips': tuple(chip.info for chip in self._chips)}
+
+
+def contiguous_chips(rom: ROM, base: int, sizes: Collection[int]) -> tuple[CRTChip, ...]:
+    '''Return the CHIP packets of a generic CRT cartridge that hold one contiguous block of ROM starting at `base`.
+
+       The image must be a generic cartridge (hardware type 0) whose chips are
+       all in bank 0 and, sorted by load address, follow each other without gaps
+       or overlaps from `base`, adding up to one of `sizes`. Raises ValueError
+       otherwise.'''
+    if not isinstance(rom, CRTCartridge):
+        raise ValueError(f'{rom.META.id} is not a CRT cartridge image')
+    header = next(iter(rom.headers.values()))
+    if header['Hardware Type ID'].value != 0:
+        raise ValueError('Only generic CRT cartridges hold a raw dump')
+    chips = tuple(sorted(rom.chips, key=lambda c: c.load_address))
+    address = base
+    for chip in chips:
+        if chip.bank or chip.load_address != address or not chip.size:
+            raise ValueError('CRT image does not hold one contiguous block of ROM')
+        address += chip.size
+    if address - base not in sizes:
+        raise ValueError(f'CRT image holds {address - base} bytes of ROM, which is not a raw dump size')
+    return chips
+
+
+def read_chips_data(rom: ROM, chips: Sequence[CRTChip]) -> bytes:
+    '''Read and join the ROM data of `chips` from the patched data of `rom`.'''
+    data = rom['patched']
+    with stream_lock(data), preserve_stream_position(data):
+        chunks = []
+        for chip in chips:
+            data.seek(chip.offset)
+            chunks.append(data.read(chip.size))
+        return b''.join(chunks)
+
+
+def read_patched(rom: ROM) -> bytes:
+    '''Read the whole patched data of `rom`.'''
+    data = rom['patched']
+    with stream_lock(data), preserve_stream_position(data):
+        data.seek(0)
+        return data.read()
+
+
+def write_crt(
+    target: Path,
+    signature: bytes,
+    chips: Sequence[tuple[int, bytes]],
+    *,
+    version: int,
+    exrom: int = 0,
+    game: int = 0,
+) -> None:
+    '''Write a CRT image of a generic cartridge with an empty name and one ROM CHIP packet in bank 0 per item of `chips`.
+
+       Each item of `chips` holds the load address and the ROM data of a
+       chip.'''
+    header = (
+        signature
+        + HEADER_SIZE.to_bytes(4, 'big')
+        + version.to_bytes(2, 'big')
+        + bytes((0, 0, exrom, game))
+        + bytes(6 + 0x20)
+    )
+    with new_output(target) as out:
+        out.write(header)
+        for address, data in chips:
+            out.write(
+                _CHIP_MAGIC
+                + (CHIP_HEADER_SIZE + len(data)).to_bytes(4, 'big')
+                + bytes(4)
+                + address.to_bytes(2, 'big')
+                + len(data).to_bytes(2, 'big')
+                + data
+            )

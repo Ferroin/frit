@@ -27,13 +27,14 @@ complete file.
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Conditional
 - **Filesystem Access**: Not Applicable
+- **Conditions**: Only generic cartridges holding one 8 KiB or 16 KiB block of ROM from `$8000` are written.
 - **Verified Against Real Dumps**: No
 - **Detection**: CRT header and CHIP packet structure
 - **File Extensions**: `.crt`
 - **Format ID**: `commodore-c64-crt`
-- **Converts From**: None
+- **Converts From**: `commodore-c64-raw`
 
 Images start with a header of at least 64 bytes holding the space-padded `C64 CARTRIDGE` signature, the header length,
 the CRT version (1.00, 1.01, or 2.00), a C64 hardware type from the VICE list, the EXROM and GAME line states, a
@@ -45,13 +46,15 @@ their CHIP packets at offset `0x40`.
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Conditional
 - **Filesystem Access**: Not Applicable
+- **Conditions**: Conversion requires a generic cartridge whose bank 0 chips hold one contiguous 8 KiB or 16 KiB block of
+  ROM from `$8000` that starts with the `CBM80` signature.
 - **Verified Against Real Dumps**: No
 - **Detection**: `CBM80` autostart signature
 - **File Extensions**: `.bin`, `.rom`
 - **Format ID**: `commodore-c64-raw`
-- **Converts From**: None
+- **Converts From**: `commodore-c64-crt`
 
 Headerless 8 KiB or 16 KiB dumps of standard cartridges mapped from `$8000`. The ROM must start with the cold and warm
 start vectors followed by the PETSCII `CBM80` autostart signature at offset `0x04`; FRIT reports both vectors.

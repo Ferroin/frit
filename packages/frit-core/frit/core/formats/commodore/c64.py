@@ -7,18 +7,34 @@ import re
 
 from typing import TYPE_CHECKING
 
-from ._crt import C64_SIGNATURE, CHIP_HEADER_SIZE, HEADER_SIZE, CRTCartridge, header_data, header_fields, header_regex
+from ._crt import (
+    C64_SIGNATURE,
+    CHIP_HEADER_SIZE,
+    HEADER_SIZE,
+    CRTCartridge,
+    contiguous_chips,
+    header_data,
+    header_fields,
+    header_regex,
+    read_chips_data,
+    read_patched,
+    write_crt,
+)
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
+from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+lazy from ...util import new_output
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from typing import Final
 
+    from ...rom.base import ROM
     from ...rom.header.core import BaseHeader
 
 PLATFORM: Final = Platform.COMMODORE_64
@@ -129,6 +145,28 @@ def _parse_mode(header: BaseHeader) -> str:
     return _C64_MODES.get((min(lines[0], 1), min(lines[1], 1)), 'Unknown')
 
 
+#: Size of one ROML or ROMH bank of a standard cartridge.
+_BANK_SIZE: Final = 0x2000
+
+#: The `CBM80` autostart signature in PETSCII, which the KERNAL checks for at $8004 when the system starts.
+CBM80: Final = b'\xc3\xc2\xcd80'
+
+
+def _convert_raw_to_crt(source: ROM, target: Path) -> None:
+    '''Wrap a raw 8 KiB or 16 KiB cartridge dump in a generic C64 CRT image starting in 8K or 16K game mode.'''
+    data = read_patched(source)
+    write_crt(target, C64_SIGNATURE, ((0x8000, data),), version=0x0100, game=int(len(data) == _BANK_SIZE))
+
+
+def _convert_crt_to_raw(source: ROM, target: Path) -> None:
+    '''Extract the ROM of a generic 8 KiB or 16 KiB C64 CRT image mapped from $8000 with the CBM80 signature.'''
+    data = read_chips_data(source, contiguous_chips(source, 0x8000, (_BANK_SIZE, 2 * _BANK_SIZE)))
+    if data[0x4:0x9] != CBM80:
+        raise ValueError('CRT image does not hold the CBM80 autostart signature')
+    with new_output(target) as out:
+        out.write(data)
+
+
 class C64CRTHeader(
     FixedHeader,
     name='CRT Header',
@@ -161,6 +199,9 @@ class C64CRT(
     ),
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'commodore-c64-raw': _convert_raw_to_crt,
+    }),
 ):
     '''Class for Commodore 64 cartridge images in the VICE CRT format.
 
@@ -169,12 +210,6 @@ class C64CRT(
        packets holding the ROM banks of the cartridge.'''
     __slots__ = ()
 
-
-#: Size of one ROML or ROMH bank of a standard cartridge.
-_BANK_SIZE: Final = 0x2000
-
-#: The `CBM80` autostart signature in PETSCII, which the KERNAL checks for at $8004 when the system starts.
-CBM80: Final = b'\xc3\xc2\xcd80'
 
 _RAW_HEADER_REGEX: Final = re.compile(rb'.{4}' + re.escape(CBM80), re.DOTALL)
 
@@ -216,6 +251,9 @@ class C64Raw(
     ),
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'commodore-c64-crt': _convert_crt_to_raw,
+    }),
 ):
     '''Class for headerless dumps of standard 8 KiB and 16 KiB Commodore 64 cartridges.
 
