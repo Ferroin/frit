@@ -575,16 +575,6 @@ track size, and track/speed-zone offset tables.
 
 [VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
 
-#### Commodore 1581 disk image in D81 format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.d81`
-
-Headerless 80-track, 40-sector-per-track 1581 disk image (819,200 bytes, or 822,400 with error bytes); track 40 holds
-the header sector, BAM, and root directory.
-
-[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
-
 #### Commodore 8050 disk image in D80 format
 
 - **Support Planned**: Yes

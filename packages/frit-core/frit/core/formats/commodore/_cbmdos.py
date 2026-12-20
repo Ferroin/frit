@@ -113,11 +113,18 @@ D71: Final = Geometry(
     name_offset=0x90, id_offset=0xa2, dos_type_offset=0xa5, directory=(18, 1),
 )
 
-#: Geometry of 1581 disks.
-D81: Final = Geometry(
-    drive='1581', tracks=_zones((80, 40)), header=(40, 0),
-    name_offset=0x04, id_offset=0x16, dos_type_offset=0x19, directory=(40, 3),
-)
+def _1581(tracks: int) -> Geometry:
+    return Geometry(
+        drive='1581', tracks=_zones((tracks, 40)), header=(40, 0),
+        name_offset=0x04, id_offset=0x16, dos_type_offset=0x19, directory=(40, 3),
+    )
+
+
+#: Geometry of standard 80 track 1581 disks, and of the extended 81, 82, and 83 track disks supported by VICE.
+D81: Final = _1581(80)
+D81_81: Final = _1581(81)
+D81_82: Final = _1581(82)
+D81_83: Final = _1581(83)
 
 #: Geometry of single-sided 8050 disks.
 D80: Final = Geometry(
