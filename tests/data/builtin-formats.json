@@ -2821,6 +2821,9 @@
         "atari-7800-a78",
         "atari-7800-raw"
       ],
+      "atari-8bit": [
+        "atari-8bit-car"
+      ],
       "atari-jaguar": [
         "atari-jaguar-j64",
         "atari-jaguar-server",
@@ -3272,7 +3275,8 @@
         "bytepusher-memory-image"
       ],
       ".car": [
-        "atari-5200-car"
+        "atari-5200-car",
+        "atari-8bit-car"
       ],
       ".cas": [
         "microsoft-msx-cas"
@@ -4428,6 +4432,7 @@
       "atari-7800-a78",
       "atari-7800-cdf",
       "atari-7800-raw",
+      "atari-8bit-car",
       "atari-jaguar-cd-ccd",
       "atari-jaguar-cd-cdi",
       "atari-jaguar-cd-chd",

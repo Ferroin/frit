@@ -124,6 +124,7 @@ _BUILTIN_PLUGINS: Final = {
         'atari_a2600',
         'atari_a5200',
         'atari_a7800',
+        'atari_a8bit',
         'atari_jaguar',
         'atari_jaguarcd',
         'atari_lynx',

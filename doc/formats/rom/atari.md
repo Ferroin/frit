@@ -104,6 +104,23 @@ Version 1, 3, and 4 headers are supported. Header magic numbers must be present,
 supported version. Files must be between 4 KiB and 1 MiB in size, plus the 128-byte header. Filename structure and all A78 header fields are
 parsed.
 
+## `atari_a8bit` plugin
+
+### Atari 8-bit computer cartridge image in CAR format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: CAR header structure
+- **File Extensions**: `.car`
+- **Format ID**: `atari-8bit-car`
+- **Converts From**: None
+
+Images start with a 16-byte `CART` header carrying a big-endian Atari 8-bit cartridge type ID and 32-bit ROM checksum,
+followed by the raw cartridge ROM data whose size must match the declared cartridge type.
+
 ## `atari_jaguar` plugin
 
 ### Atari Jaguar cartridge dumps in J64 format

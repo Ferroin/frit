@@ -82,7 +82,7 @@ verification status.
 | [Atari 7800 cartridge dumps with A78 emulator header](./rom/atari.md#atari-7800-cartridge-dumps-with-a78-emulator-header) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari 7800 cartridge dumps with CDF descriptor](./rom/atari.md#atari-7800-cartridge-dumps-with-cdf-descriptor) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari 7800 raw cartridge dumps](./rom/atari.md#atari-7800-raw-cartridge-dumps) | ✅ | ✅ | ✅ | — | ✅ |
-| [Atari 8-bit computer cartridge image in CAR format](./UNSUPPORTED.md#atari-8-bit-computer-cartridge-image-in-car-format) | ❌ | ❌ | ❌ | — | — |
+| [Atari 8-bit computer cartridge image in CAR format](./rom/atari.md#atari-8-bit-computer-cartridge-image-in-car-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari 8-bit computer raw cartridge dump](./UNSUPPORTED.md#atari-8-bit-computer-raw-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Atari Jaguar cartridge dumps in J64 format](./rom/atari.md#atari-jaguar-cartridge-dumps-in-j64-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari Jaguar ROM image in Alpine Board format](./UNSUPPORTED.md#atari-jaguar-rom-image-in-alpine-board-format) | ❌ | ❌ | ❌ | — | — |

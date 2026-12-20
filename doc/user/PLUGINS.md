@@ -74,7 +74,7 @@ The plugins of `frit.core.formats` are:
 | Apple | `apple_apple2`, `apple_macos` |
 | Arcade | `arcade_arcade` |
 | Arduboy | `arduboy_arduboy` |
-| Atari | `atari_a2600`, `atari_a5200`, `atari_a7800`, `atari_jaguar`, `atari_jaguarcd`, `atari_lynx` |
+| Atari | `atari_a2600`, `atari_a5200`, `atari_a7800`, `atari_a8bit`, `atari_jaguar`, `atari_jaguarcd`, `atari_lynx` |
 | Bandai | `bandai_sufami_turbo`, `bandai_wonderswan` |
 | BizHawk | `bizhawk_multidisk` |
 | BytePusher | `bytepusher_bytepusher` |

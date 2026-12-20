@@ -5,6 +5,7 @@
 
 from typing import TYPE_CHECKING
 
+lazy from .a8bit import ATARI_8BIT, Atari8BitCAR, Atari8BitCARHeader
 lazy from .a2600 import Atari2600
 lazy from .a5200 import Atari5200
 lazy from .a7800 import A78Header, Atari7800, Atari7800Headered, Atari7800Headerless
@@ -26,12 +27,15 @@ if TYPE_CHECKING:
     from typing import Final
 
 __all__: Final = (
+    'ATARI_8BIT',
     'ATARI_JAGUAR',
     'ATARI_JAGUAR_CD',
     'ATARI_LYNX',
     'Atari2600',
     'Atari5200',
     'Atari7800',
+    'Atari8BitCAR',
+    'Atari8BitCARHeader',
     'A78Header',
     'AtariJaguarCDCDI',
     'AtariJaguarCDCHD',
