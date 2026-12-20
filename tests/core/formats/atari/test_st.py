@@ -1163,5 +1163,19 @@ def test_st_disk_edge_branches() -> None:
     assert extract_stx_sectors(BytesIO(oob_stx), BytesIO()) is False
 
     # STX simple track claiming 1 sector with < 512 bytes in the file
-    short_stx = STX_HEADER_STRUCT.pack(b'RSY\x00', 3, 1, 0, 1, 0, 0) + STX_TRACK_HEADER_STRUCT.pack(26, 0, 1, 0, 0, 0, 0) + bytes(10)
+    short_stx = STX_HEADER_STRUCT.pack(b'RSY\x00', 3, 1, 0, 1, 0, 0) + STX_TRACK_HEADER_STRUCT.pack(16 + 512, 0, 1, 0, 0, 0, 0) + bytes(10)
     assert extract_stx_sectors(BytesIO(short_stx), BytesIO()) is False
+
+    # Two-track simple STX where track 0 claims 2 sectors inside a 1-sector block MUST be rejected
+    # by validate_stx and MUST NOT read track 1 into track 0 during extraction.
+    boot_sec = bytearray(512)
+    boot_sec[0x18:0x1a] = (2).to_bytes(2, 'little')
+    boot_sec[0x1a:0x1c] = (1).to_bytes(2, 'little')
+    track0 = STX_TRACK_HEADER_STRUCT.pack(16 + 512, 0, 2, 0, 0, 0, 0) + bytes(boot_sec)
+    track1 = STX_TRACK_HEADER_STRUCT.pack(16 + 512, 0, 1, 0, 0, 1, 0) + b'NEXT_TRACK' + bytes(502)
+    overrun_stx = STX_HEADER_STRUCT.pack(b'RSY\x00', 3, 1, 0, 2, 0, 0) + track0 + track1
+    with pytest.raises(ValueError, match='too small for track data'):
+        validate_stx(BytesIO(overrun_stx), len(overrun_stx))
+    out_overrun = BytesIO()
+    assert extract_stx_sectors(BytesIO(overrun_stx), out_overrun) is True
+    assert out_overrun.getvalue()[512:1024] == bytes(512)

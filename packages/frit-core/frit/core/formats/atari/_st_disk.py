@@ -270,9 +270,13 @@ def validate_stx(source: ROBinary, size: int) -> tuple[int, int, bool]:
             if block_size < STX_TRACK_HEADER_SIZE or pos + block_size > size:
                 raise ValueError('Invalid STX track block size')
             payload_size = block_size - STX_TRACK_HEADER_SIZE
-            sector_hdrs = sectors_count * STX_SECTOR_BLOCK_SIZE if (flags & STX_TRACK_FLAG_SECTORS) else 0
-            if sector_hdrs + fuzzy_size > payload_size:
-                raise ValueError('STX track block payload too small for headers and fuzzy mask')
+            required_payload = (
+                sectors_count * STX_SECTOR_BLOCK_SIZE
+                if (flags & STX_TRACK_FLAG_SECTORS)
+                else sectors_count * ST_SECTOR_SIZE
+            ) + fuzzy_size
+            if required_payload > payload_size:
+                raise ValueError('STX track block payload too small for track data')
             sides.add((track_num >> 7) & 1)
             if fuzzy_size > 0:
                 has_fuzzy = True
@@ -313,7 +317,8 @@ def extract_stx_sectors(source: ROBinary, output: BinaryIO | WRBinary) -> bool:
                         source.seek(abs_off)
                         sec_map[id_s] = source.read(ST_SECTOR_SIZE)
             else:
-                for sec_id in range(1, sectors_count + 1):
+                avail_sectors = min(sectors_count, max(0, block_size - STX_TRACK_HEADER_SIZE) // ST_SECTOR_SIZE)
+                for sec_id in range(1, avail_sectors + 1):
                     sec_data = source.read(ST_SECTOR_SIZE)
                     if len(sec_data) == ST_SECTOR_SIZE:
                         sec_map[sec_id] = sec_data
