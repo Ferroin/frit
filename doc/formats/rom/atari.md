@@ -507,13 +507,13 @@ Filename structure and cartridge type are parsed.
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: 4-byte cartridge signature (`0xABCDEF42` or `0xFA52235F`)
 - **File Extensions**: `.img`, `.rom`
 - **Format ID**: `atari-st-cart-raw`
-- **Converts From**: None
+- **Converts From**: `atari-st-cart-stc`
 
 Application (`0xABCDEF42`) and diagnostic (`0xFA52235F`) cartridge ROM dumps between 40 bytes and 128 KiB in size.
 Filename structure and cartridge type are parsed.

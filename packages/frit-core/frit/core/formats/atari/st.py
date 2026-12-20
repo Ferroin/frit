@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING
 
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
-from ...rom.flat import FlatROM, HeaderROM
+from ...rom.convert import ROMConverter
+from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta
@@ -82,6 +83,9 @@ class AtariSTCartRaw(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'atari-st-cart-stc': convert_strip_header,
+    }),
 ):
     '''Class for raw Atari ST cartridge ROM dumps up to 128 KiB.'''
     __slots__ = ()
