@@ -17,6 +17,7 @@ from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...types.format import PRIORITY_HEURISTIC
 lazy from ...util import file_size, new_output, preserve_stream_position
 
 if TYPE_CHECKING:
@@ -844,6 +845,66 @@ class Atari8BitXEX(
         return _validate_xex_segments(rom)
 
 
+_BAS_HEADER_SIZE: Final = 14
+
+
+def _looks_like_atari_basic(data: bytes, size: int) -> bool:
+    '''Heuristically check whether data is an Atari 8-bit tokenized BASIC program.
+
+       Saved Atari BASIC files begin with seven 16-bit little-endian pointers
+       (LOMEM, VNTP, VNTD, VVTP, STMTAB, STMCUR, STARP) followed by the
+       variable name table, 8-byte-per-entry variable value table, and
+       tokenized statement table up to STARP.'''
+    if size < _BAS_HEADER_SIZE + 4 or len(data) < _BAS_HEADER_SIZE:
+        return False
+
+    lomem = int.from_bytes(data[0x00:0x02], 'little')
+    vntp = int.from_bytes(data[0x02:0x04], 'little')
+    vntd = int.from_bytes(data[0x04:0x06], 'little')
+    vvtp = int.from_bytes(data[0x06:0x08], 'little')
+    stmtab = int.from_bytes(data[0x08:0x0a], 'little')
+    stmcur = int.from_bytes(data[0x0a:0x0c], 'little')
+    starp = int.from_bytes(data[0x0c:0x0e], 'little')
+
+    if lomem != 0:
+        return False
+    if not (vntp <= vntd <= vvtp <= stmtab < stmcur < starp):
+        return False
+    if (stmtab - vvtp) % 8 != 0:
+        return False
+
+    return _BAS_HEADER_SIZE + (starp - vntp) == size
+
+
+class Atari8BitBAS(
+    FlatROM,
+    name='Atari 8-bit Computer Tokenized BASIC Program',
+    id='atari-8bit-bas',
+    priority=PRIORITY_HEURISTIC,
+    file_extensions=frozenset({
+        '.bas',
+    }),
+    platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
+    file_size=FileSizeConstraint(
+        minimum=_BAS_HEADER_SIZE + 4,
+        maximum=64 * _KB,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for Atari 8-bit computer tokenized BASIC programs.
+
+       Headerless Atari BASIC programs begin with a 14-byte pointer table
+       (LOMEM, VNTP, VNTD, VVTP, STMTAB, STMCUR, STARP) used for heuristic
+       identification.'''
+    __slots__ = ()
+
+    @classmethod
+    def _heuristic_match(cls: type[Atari8BitBAS], file: ROBinary, size: int) -> bool:
+        return _looks_like_atari_basic(file.read(_BAS_HEADER_SIZE), size)
+
+
 ATARI_8BIT: Final = CompoundROMFormat(
     name='Atari 8-bit Computer ROM',
     id='atari-8bit',
@@ -856,6 +917,7 @@ ATARI_8BIT: Final = CompoundROMFormat(
         Atari8BitDCM,
         Atari8BitCAS,
         Atari8BitXEX,
+        Atari8BitBAS,
     ),
 )
 
@@ -868,4 +930,5 @@ FORMATS: Final = (
     Atari8BitDCM,
     Atari8BitCAS,
     Atari8BitXEX,
+    Atari8BitBAS,
 )
