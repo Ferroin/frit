@@ -3735,6 +3735,9 @@
       ".hd": [
         "atari-st-hdd"
       ],
+      ".hdd": [
+        "ibm-pc-hd-raw"
+      ],
       ".hdf": [
         "sinclair-zx-spectrum-hdf"
       ],
@@ -3764,6 +3767,7 @@
         "atari-st-cart-raw",
         "atari-st-hdd",
         "atari-st-tos",
+        "ibm-pc-hd-raw",
         "sinclair-zx-spectrum-img",
         "sony-playstation-1-raw",
         "sony-playstation-2-raw2336",
@@ -4189,6 +4193,7 @@
         "unknown-portable-sound-format"
       ],
       ".raw": [
+        "ibm-pc-hd-raw",
         "sinclair-zx-spectrum-z80em-tap"
       ],
       ".ri": [
@@ -4711,6 +4716,7 @@
       "fujitsu-fm-towns-td0",
       "fujitsu-fm-towns-toc",
       "gce-vectrex",
+      "ibm-pc-hd-raw",
       "ibm-pcjr-jrc",
       "interton-vc4000",
       "j2me-jad",

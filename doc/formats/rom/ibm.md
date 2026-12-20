@@ -2,6 +2,26 @@
 
 These formats are provided by plugins in the `frit.core.formats` [plugin module](../../user/PLUGINS.md).
 
+## `ibm_pc` plugin
+
+### IBM PC raw hard disk image
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: Automatic detection requires a matching extension and an MBR with at least one valid partition.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension, 512-byte sector alignment, and primary MBR entries within the disk
+- **File Extensions**: `.hdd`, `.img`, `.raw`
+- **Format ID**: `ibm-pc-hd-raw`
+- **Converts From**: None
+
+The `disk` part contains the complete logical disk. Select the format explicitly to open an unpartitioned disk.
+
+[QEMU disk image documentation](https://www.qemu.org/docs/master/system/images.html#raw),
+[UEFI legacy MBR layout](https://uefi.org/specs/UEFI/2.9_A/05_GUID_Partition_Table_Format.html#legacy-master-boot-record-mbr)
+
 ## `ibm_pcjr` plugin
 
 ### IBM PCjr cartridge dump in JrRipCart JRC format
