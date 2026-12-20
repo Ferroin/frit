@@ -125,13 +125,13 @@ followed by the raw cartridge ROM data whose size must match the declared cartri
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: ATR header structure
 - **File Extensions**: `.atr`
 - **Format ID**: `atari-8bit-atr`
-- **Converts From**: None
+- **Converts From**: `atari-8bit-dcm`
 
 Images start with a 16-byte header beginning with the little-endian `0x0296` signature, followed by the image size in
 16-byte paragraphs, sector size (128, 256, or 512 bytes), and flags. The payload size must match the paragraph count.

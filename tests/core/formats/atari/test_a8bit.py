@@ -274,3 +274,48 @@ def test_dcm_rejected(data: bytes, expected: FormatMatch, tmp_path: Path) -> Non
     path = tmp_path / 'bad.dcm'
     path.write_bytes(data)
     assert Atari8BitDCM.file_match(path) == expected
+
+
+def test_dcm_to_atr_conversion(tmp_path: Path) -> None:
+    '''Converting DCM to ATR MUST decode all sector coding types and produce a valid ATR image.'''
+    # Sector 1: uncompressed (0x47 | 0x80 -> consecutive sector follows)
+    sec1 = bytes(range(128))
+    # Sector 2: modify begin (0x41 | 0x80): overwrite indices 2, 1, 0 with 0xaa, 0xbb, 0xcc
+    sec2 = bytearray(sec1)
+    sec2[0:3] = b'\xcc\xbb\xaa'
+    # Sector 3: same as previous (0x46 | 0x80)
+    sec3 = bytes(sec2)
+    # Sector 4: DOS sector (0x42 | 0x80): 5 bytes at 123..127, 0..122 filled with first of those 5
+    sec4 = bytes([0x55]) * 123 + b'\x55\x01\x02\x03\x04'
+    # Sector 5: RLE (0x43 | 0x80): 2 literal bytes (0xde, 0xad), then fill up to 128 with 0x77
+    sec5 = b'\xde\xad' + bytes([0x77]) * 126
+    # Sector 6: modify end (0x44): overwrite from index 124 to 128 with b'\x11\x22\x33\x44'
+    sec6 = bytearray(sec5)
+    sec6[124:128] = b'\x11\x22\x33\x44'
+
+    records = (
+        (1).to_bytes(2, 'little')
+        + bytes([0x47 | 0x80]) + sec1
+        + bytes([0x41 | 0x80, 2, 0xaa, 0xbb, 0xcc])
+        + bytes([0x46 | 0x80])
+        + bytes([0x42 | 0x80]) + b'\x55\x01\x02\x03\x04'
+        + bytes([0x43 | 0x80, 2, 0xde, 0xad, 128, 0x77])
+        + bytes([0x44, 124]) + b'\x11\x22\x33\x44'
+        + (0).to_bytes(2, 'little') + bytes([0x45])
+    )
+    dcm_path = tmp_path / 'disk.dcm'
+    dcm_path.write_bytes(_dcm_single_pass(records, density=0))
+
+    dcm_rom = Atari8BitDCM(dcm_path)
+    atr_path = tmp_path / 'disk.atr'
+    Atari8BitATR.convert(dcm_rom, atr_path)
+
+    assert Atari8BitATR.file_match(atr_path) == FormatMatch.FULL_MATCH
+    atr_bytes = atr_path.read_bytes()
+    assert len(atr_bytes) == 16 + 720 * 128
+    assert atr_bytes[16:16 + 128] == sec1
+    assert atr_bytes[16 + 128:16 + 256] == bytes(sec2)
+    assert atr_bytes[16 + 256:16 + 384] == sec3
+    assert atr_bytes[16 + 384:16 + 512] == sec4
+    assert atr_bytes[16 + 512:16 + 640] == sec5
+    assert atr_bytes[16 + 640:16 + 768] == bytes(sec6)
