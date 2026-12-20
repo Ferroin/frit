@@ -20,11 +20,11 @@ from frit.core.formats._platform import Platform
 from frit.core.rom.base import ROMFSFile
 from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
 from frit.core.types.format import FormatMatch
-from tests.core.formats.commodore.helpers import DiskFile, FDPartition, cbm_disk, cmd_fd
+from tests.core.formats.commodore.helpers import DiskFile, FDPartition, cbm_disk, cmd_fd, g64
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.commodore import _cbmdos, _cmdfd, cbm8bit
+lazy from frit.core.formats.commodore import _cbmdos, _cmdfd, _gcr, cbm8bit
 lazy from frit.core.formats.commodore._cbmdos import CBMDOSImage
-lazy from frit.core.formats.commodore.cbm8bit import CBMD1M, CBMD2M, CBMD4M, CBMD64, CBMD71, CBMD80, CBMD81, CBMD82, CBMX64, CBMProgram
+lazy from frit.core.formats.commodore.cbm8bit import CBMD1M, CBMD2M, CBMD4M, CBMD64, CBMD71, CBMD80, CBMD81, CBMD82, CBMG64, CBMX64, CBMProgram
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -846,3 +846,54 @@ def test_dir_entries_outside_native_partitions(tmp_path: Path) -> None:
     path = tmp_path / 'disk.d64'
     path.write_bytes(image)
     assert _files(CBMD64(path)) == {'ODD.6': b'DATA'}
+
+
+
+def test_g64_valid(tmp_path: Path) -> None:
+    '''G64 images MUST match by their header and report their stored tracks and half-tracks.'''
+    data = g64({0: b'\x55' * 100, 1: b'\xaa' * 10, 34: b'\xff' * 7928}, speeds={1: 0x400})
+    path = tmp_path / 'disk.g64'
+    path.write_bytes(data)
+
+    assert CBMG64.file_match(path) == FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.detect_format(path)[0] == (CBMG64, FormatMatch.FULL_MATCH)
+    rom = CBMG64(path)
+    header = rom.headers['G64 Header']
+    assert header['Version'].value == 0
+    assert header['Half-Track Entries'].value == 84
+    assert header['Maximum Track Size'].value == 7928
+    assert rom.info['stored_tracks'] == 2
+    assert rom.info['stored_half_tracks'] == 1
+    tracks = rom.gcr_tracks
+    assert [(t.side, t.half_track, t.density, t.size) for t in tracks] == [(0, 2, 3, 100), (0, 3, None, 10), (0, 36, 2, 7928)]
+    assert path.read_bytes()[tracks[0].offset:tracks[0].offset + 100] == b'\x55' * 100
+    check_ids(rom, data, ra_data=data)
+
+
+@pytest.mark.parametrize('data, message', (
+    (g64({}, version=1), None),
+    (g64({}, entries=0) + bytes(8), None),
+    (g64({}, entries=85), None),
+    (g64({}, maximum=7928)[:0x0c + 84 * 8 - 1], 'Truncated G64 track tables'),
+    (g64({0: b'\x55' * 8000}, maximum=8000)[:0x0a] + (7928).to_bytes(2, 'little') + g64({0: b'\x55' * 8000}, maximum=8000)[0x0c:], 'more than'),
+    (g64({0: b'\x55' * 100})[:0x0c + 84 * 8 + 50], 'runs past the end'),
+    (g64({0: b'\x55' * 100})[:0x0c + 84 * 8], 'starts past the end'),
+    (g64({0: b'\x55' * 100}, speeds={0: 0x100000}), 'Speed zone data'),
+))
+def test_g64_rejected(data: bytes, message: str | None, tmp_path: Path) -> None:
+    '''G64 images with an unknown version or entry count MUST only partially match, and those with broken track tables MUST NOT load.'''
+    path = tmp_path / 'disk.g64'
+    path.write_bytes(data)
+    assert CBMG64.file_match(path) == FormatMatch.PARTIAL_STRUCTURE_MATCH
+    if message is None:
+        CBMG64(path)
+    else:
+        with pytest.raises(ValueError, match=message):
+            CBMG64(path)
+
+
+
+def test_g64_truncated_header() -> None:
+    '''Reading the track tables of a G64 image MUST fail when its header is truncated.'''
+    with pytest.raises(ValueError, match='Truncated G64 header'):
+        _gcr.read_g64(io.BytesIO(b'GCR-1541\x00'), 9)

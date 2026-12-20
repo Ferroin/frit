@@ -11,13 +11,14 @@
    Disk images follow the D64, D71, D81, D80, and D82 chapters of the same
    specification: 256-byte sectors in track order, a header sector holding
    the disk name, ID, and DOS type, a directory chain of 32-byte entries, and
-   files stored as sector chains.'''
+   files stored as sector chains. CMD FD images follow the D1M, D2M, and D4M
+   handling of VICE, and G64 images the G64 chapter of the specification.'''
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from frit.core.formats.commodore._cbmdos import Geometry
 
@@ -169,3 +170,35 @@ def cmd_fd(sectors: int, partitions: Sequence[FDPartition] = (), *, default: int
         offset = partition.start * 0x200
         image[offset:offset + len(partition.data)] = partition.data
     return image
+
+
+def g64(
+    tracks: Mapping[int, bytes],
+    *,
+    magic: bytes = b'GCR-1541',
+    entries: int = 84,
+    maximum: int = 7928,
+    speeds: Mapping[int, int] | None = None,
+    version: int = 0,
+) -> bytes:
+    '''Build a G64 image following the G64 chapter of the VICE file formats specification.
+
+       `tracks` maps half-track entry indexes, counting from 0 for track 1, to
+       their GCR data, each of which is stored in a block of `maximum` bytes
+       after its size. `speeds` maps entry indexes to speed zone values, which
+       default to the standard zone of the track.'''
+    tables = 0x0c + entries * 8
+    offsets = [0] * entries
+    data = bytearray()
+    for index, track in sorted(tracks.items()):
+        offsets[index] = tables + len(data)
+        data += len(track).to_bytes(2, 'little') + track.ljust(maximum, b'\xff')
+    zones = [3 if i < 34 else 2 if i < 48 else 1 if i < 60 else 0 for i in range(entries)]
+    for index, speed in (speeds or {}).items():
+        zones[index] = speed
+    return (
+        magic + bytes((version, entries)) + maximum.to_bytes(2, 'little')
+        + b''.join(offset.to_bytes(4, 'little') for offset in offsets)
+        + b''.join(zone.to_bytes(4, 'little') for zone in zones)
+        + bytes(data)
+    )

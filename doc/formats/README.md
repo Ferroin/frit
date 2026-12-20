@@ -484,7 +484,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Coleco ADAM floppy disk image in DSK format](./UNSUPPORTED.md#coleco-adam-floppy-disk-image-in-dsk-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1541 / 2031 / 3040 / 4040 disk image in D64 format](./rom/commodore.md#commodore-1541--2031--3040--4040-disk-image-in-d64-format) | ✅ | ✅ | ⚠️ | ✅ | ❌ |
 | [Commodore 1541 flux pulse disk image in P64 format](./UNSUPPORTED.md#commodore-1541-flux-pulse-disk-image-in-p64-format) | ❌ | ❌ | ❌ | — | — |
-| [Commodore 1541 GCR disk image in G64 format](./UNSUPPORTED.md#commodore-1541-gcr-disk-image-in-g64-format) | ❌ | ❌ | ❌ | — | — |
+| [Commodore 1541 GCR disk image in G64 format](./rom/commodore.md#commodore-1541-gcr-disk-image-in-g64-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
 | [Commodore 1541 GCR disk image in NBZ format](./UNSUPPORTED.md#commodore-1541-gcr-disk-image-in-nbz-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1541 GCR disk image in NIB format](./UNSUPPORTED.md#commodore-1541-gcr-disk-image-in-nib-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1571 disk image in D71 format](./rom/commodore.md#commodore-1571-disk-image-in-d71-format) | ✅ | ✅ | ⚠️ | ✅ | ❌ |

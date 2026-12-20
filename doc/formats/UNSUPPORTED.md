@@ -535,16 +535,6 @@ pulse durations.
 
 [MAME CSW cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/csw_cas.cpp)
 
-#### Commodore 1541 GCR disk image in G64 format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.g64`
-
-GCR-encoded track image starting with the `GCR-1541` signature, version byte, track count, maximum track size, and
-offset tables for track and speed-zone data.
-
-[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
-
 #### Commodore 1541 flux pulse disk image in P64 format
 
 - **Support Planned**: Yes
