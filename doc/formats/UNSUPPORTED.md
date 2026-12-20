@@ -633,16 +633,6 @@ table in the final track.
 Raw SCSI hard disk images lack a fixed header; real images are needed to verify CMD HD partition and HD DOS detection
 heuristics.
 
-#### Commodore disk image in X64 format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.x64`
-
-Legacy VICE disk container starting with a 64-byte header (`0x43 0x15 0x41 0x64` signature, version, device type, track
-count, and description) followed by raw sector data.
-
-[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
-
 #### Commodore cassette image in T64 format
 
 - **Support Planned**: Yes

@@ -502,7 +502,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Commodore Amiga hard disk image in HDF format](./UNSUPPORTED.md#commodore-amiga-hard-disk-image-in-hdf-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore CMD FD-2000 / FD-4000 disk image in D1M / D2M / D4M format](./UNSUPPORTED.md#commodore-cmd-fd-2000--fd-4000-disk-image-in-d1m--d2m--d4m-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore CMD HD hard disk image in DHD format](./UNSUPPORTED.md#commodore-cmd-hd-hard-disk-image-in-dhd-format) | ❌ | ❌ | ❌ | — | — |
-| [Commodore disk image in X64 format](./UNSUPPORTED.md#commodore-disk-image-in-x64-format) | ❌ | ❌ | ❌ | — | — |
+| [Commodore disk image in X64 format](./rom/commodore.md#commodore-disk-image-in-x64-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
 | [Enterprise 64 / 128 disk image in DSK format](./UNSUPPORTED.md#enterprise-64--128-disk-image-in-dsk-format) | ❌ | ❌ | ❌ | — | — |
 | [Enterprise 64 / 128 disk image in extended DSK format](./UNSUPPORTED.md#enterprise-64--128-disk-image-in-extended-dsk-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns disk image in D88 format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
