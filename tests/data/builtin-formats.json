@@ -3659,6 +3659,9 @@
       ".g64": [
         "commodore-8bit-g64"
       ],
+      ".g71": [
+        "commodore-8bit-g71"
+      ],
       ".gb": [
         "nintendo-gameboy-cgb-supported",
         "nintendo-gameboy-cgb-unsupported",
@@ -4641,6 +4644,7 @@
       "commodore-8bit-d81",
       "commodore-8bit-d82",
       "commodore-8bit-g64",
+      "commodore-8bit-g71",
       "commodore-8bit-prg",
       "commodore-8bit-x64",
       "commodore-amiga-hunk",

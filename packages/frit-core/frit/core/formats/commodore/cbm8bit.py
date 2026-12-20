@@ -769,6 +769,10 @@ def _validate_g64_tracks(entries: int, _header: BaseHeader, file: ROBinary) -> V
     return _check_g64_tracks(entries, file, 1)
 
 
+def _validate_g71_tracks(entries: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    return _check_g64_tracks(entries, file, 2)
+
+
 def _g64_fields(magic: bytes) -> tuple[HeaderFieldMeta, ...]:
     return (
         HeaderFieldMeta(name='Magic', type=FieldType.FIXED_STRING, size=len(magic)),
@@ -795,6 +799,18 @@ class CBMG64Header(
     data=_g64_data(_validate_g64_tracks),
 ):
     '''Class for the 12-byte header of G64 disk images.'''
+    __slots__ = ()
+
+
+class CBMG71Header(
+    FixedHeader,
+    name='G71 Header',
+    regex=re.compile(re.escape(_gcr.G71_MAGIC) + rb'.{4}', re.DOTALL),
+    required=True,
+    fields=_g64_fields(_gcr.G71_MAGIC),
+    data=_g64_data(_validate_g71_tracks),
+):
+    '''Class for the 12-byte header of G71 disk images.'''
     __slots__ = ()
 
 
@@ -915,6 +931,38 @@ class CBMG64(
     __slots__ = ()
 
 
+class CBMG71(
+    _GCRDisk,
+    meta=_MagneticROMMeta,
+    name='Commodore 1571 GCR Disk Image in G71 Format',
+    id='commodore-8bit-g71',
+    file_extensions=frozenset({
+        '.g71',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_525,),
+    headers=(CBMG71Header,),
+    file_size=FileSizeConstraint(
+        minimum=_gcr.G64_HEADER_SIZE + 8,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for GCR-encoded double-sided 1571 disk images in G71 format.
+
+       The layout is that of G64 images with the `GCR-1571` signature, holding
+       up to 168 half-track entries, of which the second 84 belong to the
+       second side of the disk. The decoded sectors always form a 1571 disk.'''
+    __slots__ = ()
+
+    _exposes_filesystem = False
+
+    @classmethod
+    def _geometry_for(cls: type[CBMG71], tracks: Mapping[int, Mapping[int, bytes]]) -> Geometry:
+        return D71
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     CBMProgram,
@@ -927,5 +975,6 @@ FORMATS: Final = (
     CBMD2M,
     CBMD4M,
     CBMG64,
+    CBMG71,
     CBMX64,
 )

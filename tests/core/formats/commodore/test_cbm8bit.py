@@ -24,7 +24,20 @@ from tests.core.formats.commodore.helpers import DiskFile, FDPartition, cbm_disk
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats.commodore import _cbmdos, _cmdfd, _gcr, cbm8bit
 lazy from frit.core.formats.commodore._cbmdos import CBMDOSImage
-lazy from frit.core.formats.commodore.cbm8bit import CBMD1M, CBMD2M, CBMD4M, CBMD64, CBMD71, CBMD80, CBMD81, CBMD82, CBMG64, CBMX64, CBMProgram
+lazy from frit.core.formats.commodore.cbm8bit import (
+    CBMD1M,
+    CBMD2M,
+    CBMD4M,
+    CBMD64,
+    CBMD71,
+    CBMD80,
+    CBMD81,
+    CBMD82,
+    CBMG64,
+    CBMG71,
+    CBMX64,
+    CBMProgram,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -1020,3 +1033,46 @@ def test_gcr_linear_tracks() -> None:
     assert _gcr.decode_track(wrapped, 1, circular=True) == {0: bytes(range(0x100))}
     assert _gcr.decode_track(wrapped, 1, circular=False) == {}
     assert _gcr.decode_track(data, 1, circular=False) == {0: bytes(range(0x100))}
+
+
+
+def _g71_disk(image: bytes) -> bytes:
+    '''Build a G71 image of a 1571 disk, storing the tracks of the second side from half-track entry 84.'''
+    layout = _cbmdos.D71
+    tracks = gcr_tracks(layout, image)
+    entries = {(track - 1) * 2 if track <= 35 else 84 + (track - 36) * 2: data for track, data in tracks.items()}
+    return g64(entries, magic=b'GCR-1571', entries=168, maximum=8192)
+
+
+def test_g71_valid(tmp_path: Path) -> None:
+    '''G71 images MUST match by their header, and their sectors MUST be decoded into a 1571 disk.'''
+    image = bytes(cbm_disk(_cbmdos.D71, _FILES))
+    data = _g71_disk(image)
+    path = tmp_path / 'disk.g71'
+    path.write_bytes(data)
+
+    assert CBMG71.file_match(path) == FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.detect_format(path)[0] == (CBMG71, FormatMatch.FULL_MATCH)
+    rom = CBMG71(path)
+    assert rom.headers['G71 Header']['Half-Track Entries'].value == 168
+    assert rom.info['stored_tracks'] == 70
+    assert rom.geometry == _cbmdos.D71
+    assert rom.read_disk() == image
+    assert rom.info['undecoded_sectors'] == 0
+    assert rom.info['disk_name'] == 'TEST DISK'
+    check_ids(rom, data, ra_data=data)
+
+
+def test_g71_second_side_limits(tmp_path: Path) -> None:
+    '''Tracks of the second side past track 35 MUST NOT be decoded, and G71 images MUST hold at most 168 entries.'''
+    image = bytes(cbm_disk(_cbmdos.D71, _FILES))
+    tracks = gcr_tracks(_cbmdos.D71, image)
+    entries = {(track - 1) * 2 if track <= 35 else 84 + (track - 36) * 2: data for track, data in tracks.items()}
+    entries[84 + 35 * 2] = gcr_sector(36, 0, b'\x99' * 0x100)
+    path = tmp_path / 'disk.g71'
+    path.write_bytes(g64(entries, magic=b'GCR-1571', entries=168, maximum=8192))
+    assert CBMG71(path).read_disk() == image
+
+    other = tmp_path / 'other.g71'
+    other.write_bytes(g64({}, magic=b'GCR-1571', entries=169))
+    assert CBMG71.file_match(other) == FormatMatch.PARTIAL_STRUCTURE_MATCH
