@@ -185,7 +185,8 @@ the number of sectors with error codes, and the disk name, ID, and DOS type.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [Commodore DOS](../filesystem.md#commodore-dos)
 - **Verified Against Real Dumps**: No
 - **Detection**: Header signature (`GCR-1571`) and track tables
 - **File Extensions**: `.g71`

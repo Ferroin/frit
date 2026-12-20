@@ -56,7 +56,7 @@ Files include whole sectors and any DOS length or address prefixes. Sparse secto
 - **Verified Against Real Dumps**: No
 - **ROM Format IDs**: `commodore-8bit-d1m`, `commodore-8bit-d2m`, `commodore-8bit-d4m`, `commodore-8bit-d64`,
   `commodore-8bit-d71`, `commodore-8bit-d80`, `commodore-8bit-d81`, `commodore-8bit-d82`, `commodore-8bit-g64`,
-  `commodore-8bit-x64`
+  `commodore-8bit-g71`, `commodore-8bit-x64`
 
 Uses the header sector and directory chain of 1541, 1571, 1581, 8050, and 8250 disks, and of the native and 1541, 1571,
 and 1581 emulation partitions of CMD FD disks, each of which is a separate filesystem. GCR-encoded images are read

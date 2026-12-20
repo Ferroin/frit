@@ -956,8 +956,6 @@ class CBMG71(
        second side of the disk. The decoded sectors always form a 1571 disk.'''
     __slots__ = ()
 
-    _exposes_filesystem = False
-
     @classmethod
     def _geometry_for(cls: type[CBMG71], tracks: Mapping[int, Mapping[int, bytes]]) -> Geometry:
         return D71
