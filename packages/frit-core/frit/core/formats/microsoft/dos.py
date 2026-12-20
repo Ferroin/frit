@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''ROM format classes for MS-DOS executables.'''
+'''ROM format classes for MS-DOS programs.'''
 
 import re
 
@@ -15,7 +15,7 @@ from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
 from ...struct import FieldType
-from ...types.format import PRIORITY_DEFAULT
+from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, FormatMatch
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...rom.helpers.executable.mz import InvalidMZ, parse_mz
 lazy from ...util import stream_lock
@@ -113,4 +113,35 @@ class DOSMZExecutable(
     __slots__ = ()
 
 
-FORMATS: Final = (DOSMZExecutable,)
+class DOSBatchScript(
+    FlatROM,
+    name='MS-DOS Batch Script',
+    id='microsoft-dos-bat',
+    priority=PRIORITY_HEURISTIC,
+    file_extensions=frozenset({'.bat'}),
+    platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
+    headers=(),
+    file_size=FileSizeConstraint(minimum=1),
+    ra_hash=RANotSupported,
+    lr_crc=RANotSupported,
+):
+    '''A plain-text batch script for the MS-DOS command processor.'''
+    __slots__ = ()
+
+    @classmethod
+    def _match_headerless(cls: type[FlatROM], file: ROBinary, size: int, extension: FormatMatch) -> FormatMatch:
+        if extension != FormatMatch.EXTENSION_MATCH:
+            return FormatMatch.NO_MATCH
+
+        for chunk in iter(lambda: file.read(8192), b''):
+            text, eof, _ = chunk.partition(b'\x1a')
+            if text.translate(None, b'\t\n\r').translate(None, bytes(range(32, 256))):
+                return FormatMatch.BAD_STRUCTURE
+            if eof:
+                break
+
+        return FormatMatch.HEURISTIC_MATCH
+
+
+FORMATS: Final = (DOSBatchScript, DOSMZExecutable)

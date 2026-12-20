@@ -10,6 +10,25 @@ attributes and the volume timestamp are parsed.
 
 ## `microsoft_dos` plugin
 
+### MS-DOS batch script
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Automatic detection requires the `.bat` extension and text content.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and DOS text heuristics
+- **File Extensions**: `.bat`
+- **Format ID**: `microsoft-dos-bat`
+- **Converts From**: None
+
+The script is read as an opaque file and is hashed byte for byte. Detection accepts OEM text and a DOS end-of-file marker.
+
+Freely licensed samples: [`BIN/HELP.BAT`, `BIN/SETLANG.BAT`, and `BIN/WELCOME.BAT` in the FreeDOS 1.3 FDHELPER
+package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/base/fdhelper.zip)
+(`GPL-2.0-or-later`, stated in `APPINFO/FDHELPER.LSM`)
+
 ### MS-DOS executable in MZ format
 
 - **Detect Support**: Yes
