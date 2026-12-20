@@ -1261,17 +1261,6 @@ are resolved from its directory. FRIT has no selection path for this format.
 Microsoft Virtual Hard Disk images identified by the 512-byte VHD footer (giving disk type, geometry, and checksum);
 dynamic and differencing images add a dynamic disk header and block allocation table.
 
-#### MS-DOS batch script
-
-- **Support Planned**: Yes
-- **File Extensions**: `.bat`
-
-Plain text shared with other DOS-compatible command processors; detection relies on the extension and text content.
-
-Freely licensed samples: [`BIN/HELP.BAT`, `BIN/SETLANG.BAT`, and `BIN/WELCOME.BAT` in the FreeDOS 1.3 FDHELPER
-package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/base/fdhelper.zip)
-(`GPL-2.0-or-later`, stated in `APPINFO/FDHELPER.LSM`)
-
 #### MS-DOS program in COM format
 
 - **Support Planned**: Yes

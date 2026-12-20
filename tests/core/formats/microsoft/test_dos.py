@@ -1,13 +1,13 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for MS-DOS MZ executable format.'''
+'''Tests for MS-DOS program formats.'''
 
 from typing import TYPE_CHECKING
 lazy import struct
 
 from frit.core.formats import REGISTRY as FORMAT_REGISTRY
-from frit.core.formats.microsoft.dos import DOSMZExecutable
+from frit.core.formats.microsoft.dos import DOSBatchScript, DOSMZExecutable
 from frit.core.formats.platform import Platform
 from frit.core.types.format import FormatMatch
 
@@ -42,3 +42,14 @@ def test_dos_mz_invalid_header(tmp_path: Path) -> None:
     # Invalid header paragraphs (0)
     bad.write_bytes(struct.pack('<2s13H', b'MZ', 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) + bytes(16))
     assert DOSMZExecutable.file_match(bad) is FormatMatch.BAD_STRUCTURE
+
+
+def test_dos_batch_script_detection(tmp_path: Path) -> None:
+    script = tmp_path / 'START.BAT'
+    script.write_bytes(b'@echo off\r\nREM \x82\r\n\x1a')
+    assert (DOSBatchScript, FormatMatch.HEURISTIC_MATCH) in FORMAT_REGISTRY.detect_format(script)
+    assert DOSBatchScript.file_match(script, ignore_extensions=True) is FormatMatch.NO_MATCH
+
+    binary = tmp_path / 'binary.bat'
+    binary.write_bytes(b'MZ\x00\x01')
+    assert DOSBatchScript.file_match(binary) is FormatMatch.BAD_STRUCTURE

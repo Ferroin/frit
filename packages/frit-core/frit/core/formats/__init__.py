@@ -247,6 +247,23 @@ class _AppleIIPlugin(
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
+class _DOSPlugin(
+    FormatPlugin,
+    name='Built-in microsoft dos ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.microsoft.dos',),
+):
+    __slots__ = ()
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        if format_id == 'microsoft-dos-bat' and _crossed_release(previous_version, current_version, (0, 2, 0)):
+            return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
+
+
 class _MSXPlugin(
     FormatPlugin,
     name='Built-in MSX ROM formats',
@@ -446,6 +463,7 @@ _CONFIGURED_PLUGINS: Final = frozendict({
     ('apple', 'apple2'): _AppleIIPlugin,
     ('fujitsu', 'fmtowns'): _FMTownsPlugin,
     ('atari', 'a5200'): _Atari5200Plugin,
+    ('microsoft', 'dos'): _DOSPlugin,
     ('microsoft', 'msx'): _MSXPlugin,
     ('nec', 'pc88'): _PC88Plugin,
     ('nintendo', 'ds'): DSPlugin,

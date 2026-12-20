@@ -3271,6 +3271,9 @@
       ".bas": [
         "atari-8bit-bas"
       ],
+      ".bat": [
+        "microsoft-dos-bat"
+      ],
       ".bcci": [
         "nintendo-3ds-bcci"
       ],
@@ -4784,6 +4787,7 @@
       "media-vcd-mds",
       "media-vcd-nrg",
       "media-vcd-toc",
+      "microsoft-dos-bat",
       "microsoft-dos-mz",
       "microsoft-msx-cartridge",
       "microsoft-msx-cas",
