@@ -502,13 +502,31 @@ def test_st_msa_roundtrip_conversions(tmp_path: Path) -> None:
 
     AtariSTMSA.convert(AtariSTDisk(st_src), msa_path)
     assert AtariSTMSA.file_match(msa_path) is FormatMatch.FULL_MATCH
-    AtariSTDisk.convert(AtariSTMSA(msa_path), st_dst)
+    msa_rom = AtariSTMSA(msa_path)
+    assert msa_rom.filesystem is not None
+    assert msa_rom['fs0'] is msa_rom.filesystem
+    assert msa_rom.info['filesystem'] == 'FAT12'
+    prg = msa_rom.filesystem.children['TEST.PRG']
+    assert isinstance(prg, ROMFSFile)
+    prg.seek(0)
+    assert prg.read() == b'\x60\x1a' + b'\x00' * 26
+    AtariSTDisk.convert(msa_rom, st_dst)
     assert st_dst.read_bytes() == raw
 
-    # Partial MSA starting at track 1 cannot convert to raw .st
+    # Non-FAT full-disk MSA has no filesystem
+    nonfat_msa = b'\x0e\x0f\x00\x09\x00\x00\x00\x00\x00\x00\x00\x04\xe5\x00\x12\x00'
+    nf_path = tmp_path / 'nonfat.msa'
+    nf_path.write_bytes(nonfat_msa)
+    nf_rom = AtariSTMSA(nf_path)
+    assert nf_rom.filesystem is None
+    assert nf_rom.info['filesystem'] is None
+
+    # Partial MSA starting at track 1 cannot convert to raw .st and has no filesystem
     partial_msa = b'\x0e\x0f\x00\x09\x00\x00\x00\x01\x00\x01\x00\x04\xe5\x00\x12\x00'
     partial_path = tmp_path / 'partial.msa'
     partial_path.write_bytes(partial_msa)
     assert AtariSTMSA.file_match(partial_path) is FormatMatch.FULL_MATCH
+    partial_rom = AtariSTMSA(partial_path)
+    assert partial_rom.filesystem is None
     with pytest.raises(ValueError, match='Partial MSA'):
-        AtariSTDisk.convert(AtariSTMSA(partial_path), tmp_path / 'fail.st')
+        AtariSTDisk.convert(partial_rom, tmp_path / 'fail.st')

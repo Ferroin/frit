@@ -65,7 +65,7 @@ Files include whole sectors and any DOS length or address prefixes. Sparse secto
 - **Read Support**: Conditional
 - **Timestamps from Filesystem Metadata**: Yes
 - **Verified Against Real Dumps**: No
-- **ROM Format IDs**: `atari-st-st`, `fujitsu-fm-towns-d88`, `fujitsu-fm-towns-hdm`, `microsoft-msx-disk`, `microsoft-msx-fdi`,
+- **ROM Format IDs**: `atari-st-msa`, `atari-st-st`, `fujitsu-fm-towns-d88`, `fujitsu-fm-towns-hdm`, `microsoft-msx-disk`, `microsoft-msx-fdi`,
   `microsoft-msx-hdd`, `microsoft-msx-xsa`, `unknown-d88`, `unknown-dsk`, `unknown-edsk`
 - **Conditions**: Uses the boot sector BIOS parameter block or, for ROM formats that enable fallback, a known geometry selected by
   the FAT media descriptor. Long names are skipped and files are exposed under their 8.3 names. FAT32 and exFAT are
