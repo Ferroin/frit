@@ -7,7 +7,7 @@ import re
 
 from typing import TYPE_CHECKING
 
-from ._cbmdos import D64_35, D64_40, D64_42, CBMDOSImage, Geometry, mount, probe
+from ._cbmdos import D64_35, D64_40, D64_42, D71, D80, D81, D82, CBMDOSImage, Geometry, mount, probe
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
@@ -134,6 +134,7 @@ class _CBMDisk(
     __slots__ = ('_filesystem', '_geometry', '_errors')
 
     _layouts: ClassVar[Mapping[int, tuple[Geometry, int]]]
+    _exposes_filesystem: ClassVar[bool] = True
 
     @classmethod
     def _layout(cls: type[_CBMDisk], file: ROBinary, size: int) -> tuple[Geometry, int] | None:
@@ -167,7 +168,7 @@ class _CBMDisk(
             if end < size:
                 source.seek(end)
                 self._errors = sum(1 for code in source.read(self._geometry.sectors) if code > 1)
-            self._filesystem = mount(source, self._geometry, base)
+            self._filesystem = mount(source, self._geometry, base) if self._exposes_filesystem else None
         if self._filesystem is not None:
             self._parts['data'] = self._filesystem
             self._parts['fs0'] = self._filesystem
@@ -225,8 +226,160 @@ class CBMD64(
     _layouts = _with_errors(D64_35, D64_40, D64_42)
 
 
+_X64_MAGIC: Final = b'C\x15Ad'
+_X64_HEADER_SIZE: Final = 0x40
+
+#: Drive types of X64 images, from the X64 chapter of the VICE file formats specification.
+X64_DEVICES: Final = frozendict({
+    0x00: '1540',
+    0x01: '1541',
+    0x02: '1542',
+    0x03: '1551',
+    0x04: '1570',
+    0x05: '1571',
+    0x06: '1572',
+    0x08: '1581',
+    0x10: '2031 / 4031',
+    0x11: '2040 / 3040',
+    0x12: '2041',
+    0x18: '4040',
+    0x20: '8050',
+    0x21: '8060',
+    0x22: '8061',
+    0x30: 'SFD-1001',
+    0x31: '8250',
+    0x32: '8280',
+})
+
+#: Drive types whose disks use the 1541 layout, including single-sided disks of the 1571 and 1572.
+_X64_1541_DEVICES: Final = frozenset({0x00, 0x01, 0x02, 0x03, 0x04, 0x10, 0x18})
+_X64_D64_TRACKS: Final = frozendict({35: D64_35, 40: D64_40, 42: D64_42})
+
+
+def x64_geometry(device: int, tracks: int, sides: int, data_size: int) -> Geometry | None:
+    '''Return the geometry of the sector data of an X64 image, or None if no known layout fits it.
+
+       A track count of 0, as written before version 1.02 of the header, is
+       resolved from the size of the data. The data may be followed by one
+       error byte per sector.'''
+    candidates: tuple[Geometry, ...]
+    if device in _X64_1541_DEVICES or (device in (0x05, 0x06) and not sides):
+        candidates = tuple(_X64_D64_TRACKS.values()) if not tracks else tuple(filter(None, (_X64_D64_TRACKS.get(tracks),)))
+    else:
+        candidates = {0x05: (D71,), 0x06: (D71,), 0x08: (D81,), 0x20: (D80,), 0x30: (D82,), 0x31: (D82,)}.get(device, ())
+    for geometry in candidates:
+        if data_size in (geometry.size, geometry.size + geometry.sectors):
+            return geometry
+    return None
+
+
+def _x64_layout(header: BaseHeader, size: int) -> Geometry | None:
+    fields = header.fields
+    return x64_geometry(
+        fields.get_value(int, 'Device Type ID'),
+        fields.get_value(int, 'Maximum Tracks'),
+        fields.get_value(int, 'Sides'),
+        size - _X64_HEADER_SIZE,
+    )
+
+
+def _validate_x64_device(device: int) -> ValidationStatus:
+    if device in X64_DEVICES:
+        return (True, '')
+    return (False, f'Unknown X64 device type 0x{device:02x}')
+
+
+def _validate_x64_layout(_tracks: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    if _x64_layout(header, file_size(file)) is not None:
+        return (True, '')
+    return (False, 'Image size does not match a disk layout of the device type and track count')
+
+
+def _parse_x64_version(header: BaseHeader) -> str:
+    return f'{header.fields.get_value(int, "Version Major")}.{header.fields.get_value(int, "Version Minor"):02d}'
+
+
+def _parse_x64_device(header: BaseHeader) -> str:
+    device = header.fields.get_value(int, 'Device Type ID')
+    return X64_DEVICES.get(device, f'Unknown (0x{device:02x})')
+
+
+def _parse_x64_description(header: BaseHeader) -> str:
+    return header.fields.get_value(bytes, 'Description').split(b'\0', 1)[0].decode('latin-1')
+
+
+class CBMX64Header(
+    FixedHeader,
+    name='X64 Header',
+    regex=re.compile(re.escape(_X64_MAGIC) + rb'.{60}', re.DOTALL),
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Magic', type=FieldType.FIXED_STRING, size=4),
+        HeaderFieldMeta(name='Version Major', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Version Minor', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Device Type ID', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Maximum Tracks', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Sides', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Error Data', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Reserved', type=FieldType.FIXED_STRING, size=0x16),
+        HeaderFieldMeta(name='Description', type=FieldType.FIXED_STRING, size=0x20),
+    ),
+    data=(
+        HeaderDataMeta(name='Version', parser=_parse_x64_version),
+        HeaderDataMeta(name='Device Type ID', type=int, validator=_validate_x64_device),
+        HeaderDataMeta(name='Device Type', parser=_parse_x64_device),
+        HeaderDataMeta(name='Maximum Tracks', type=int, validator=_validate_x64_layout),
+        HeaderDataMeta(name='Sides', type=int),
+        HeaderDataMeta(name='Error Data', type=int),
+        HeaderDataMeta(name='Description', parser=_parse_x64_description),
+    ),
+):
+    '''Class for the 64-byte header of X64 disk images.'''
+    __slots__ = ()
+
+
+class CBMX64(
+    _CBMDisk,
+    meta=_MagneticROMMeta,
+    name='Commodore Disk Image in X64 Format',
+    id='commodore-8bit-x64',
+    file_extensions=frozenset({
+        '.x64',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_525,),
+    headers=(CBMX64Header,),
+    file_size=FileSizeConstraint(
+        minimum=_X64_HEADER_SIZE + D64_35.size,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for Commodore disk images in the legacy VICE X64 format.
+
+       A 64-byte header holding the `C\\x15Ad` magic, the header version, the
+       drive type, the track count, the number of sides, an error data flag,
+       and a description precedes the sector data of a D64, D71, D81, D80, or
+       D82 image, which may be followed by one error byte per sector.'''
+    __slots__ = ()
+
+    _layouts = frozendict()
+    _exposes_filesystem = False
+
+    @classmethod
+    def _layout(cls: type[CBMX64], file: ROBinary, size: int) -> tuple[Geometry, int] | None:
+        # The header has already been validated by the time the image is loaded.
+        with preserve_stream_position(file):
+            file.seek(0)
+            header = CBMX64Header(file)
+        geometry = _x64_layout(header, size)
+        return None if geometry is None else (geometry, _X64_HEADER_SIZE)
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     CBMProgram,
     CBMD64,
+    CBMX64,
 )

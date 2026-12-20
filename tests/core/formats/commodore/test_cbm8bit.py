@@ -22,7 +22,7 @@ from frit.core.types.format import FormatMatch
 from tests.core.formats.commodore.helpers import DiskFile, cbm_disk
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats.commodore import _cbmdos
-lazy from frit.core.formats.commodore.cbm8bit import CBMD64, CBMProgram
+lazy from frit.core.formats.commodore.cbm8bit import CBMD64, CBMX64, CBMProgram
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -281,3 +281,78 @@ def test_d64_filesystem_access(tmp_path: Path) -> None:
         'file_type': 'PRG', 'closed': True, 'locked': False, 'blocks': 4,
     }
     assert rom['raw'].read() == data
+
+
+
+def _x64(device: int = 1, tracks: int = 35, sides: int = 0, errors: int = 0, description: bytes = b'TEST IMAGE') -> bytes:
+    '''Build an X64 header following the X64 chapter of the VICE file formats specification.'''
+    return (
+        b'C\x15Ad\x01\x02' + bytes((device, tracks, sides, errors)) + bytes(0x16)
+        + description.ljust(0x1f, b'\0') + b'\0'
+    )
+
+
+@pytest.mark.parametrize('device, tracks, sides, geometry, name', (
+    (0x01, 35, 0, 'D64_35', '1541'),
+    (0x01, 40, 0, 'D64_40', '1541'),
+    (0x00, 0, 0, 'D64_42', '1540'),
+    (0x05, 35, 0, 'D64_35', '1571'),
+    (0x05, 35, 1, 'D71', '1571'),
+    (0x08, 80, 0, 'D81', '1581'),
+    (0x20, 77, 0, 'D80', '8050'),
+    (0x31, 77, 1, 'D82', '8250'),
+))
+def test_x64_valid(device: int, tracks: int, sides: int, geometry: str, name: str, tmp_path: Path) -> None:
+    '''X64 images MUST match fully and report their header, using the layout of their drive type.'''
+    layout = getattr(_cbmdos, geometry)
+    data = _x64(device, tracks, sides) + bytes(cbm_disk(layout, _FILES, reserved=(38,) if layout.drive in ('8050', '8250') else ()))
+    path = tmp_path / 'disk.x64'
+    path.write_bytes(data)
+
+    assert CBMX64.file_match(path) == FormatMatch.FULL_MATCH
+    assert CBMX64.file_match(path, ignore_extensions=True) == FormatMatch.STRUCTURE_MATCH
+    assert FORMAT_REGISTRY.detect_format(path)[0] == (CBMX64, FormatMatch.FULL_MATCH)
+
+    rom = CBMX64(path)
+    header = rom.headers['X64 Header']
+    assert header['Version'].value == '1.02'
+    assert header['Device Type'].value == name
+    assert header['Description'].value == 'TEST IMAGE'
+    assert rom.info['tracks'] == len(layout.tracks)
+    assert rom.info['error_sectors'] == 0
+    check_ids(rom, data, ra_data=data)
+
+
+def test_x64_error_bytes(tmp_path: Path) -> None:
+    '''X64 images followed by error bytes MUST report the sectors with errors.'''
+    path = tmp_path / 'disk.x64'
+    path.write_bytes(_x64(errors=1) + bytes(cbm_disk(_cbmdos.D64_35)) + b'\x02' * 3 + b'\x01' * 680)
+    assert CBMX64.file_match(path) == FormatMatch.FULL_MATCH
+    assert CBMX64(path).info['error_sectors'] == 3
+
+
+@pytest.mark.parametrize('header, size, expected', (
+    (_x64(device=0x40), None, FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (_x64(device=0x11), None, FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (_x64(tracks=41), None, FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (_x64(device=0x08, tracks=80), None, FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (_x64(), 174848 + 64 + 1, FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (b'C\x15AD' + _x64()[4:], None, FormatMatch.BAD_STRUCTURE),
+    (_x64(), 1000, FormatMatch.INVALID),
+))
+def test_x64_rejected(header: bytes, size: int | None, expected: FormatMatch, tmp_path: Path) -> None:
+    '''X64 images with unknown drive types or sizes not matching their layout MUST NOT match fully.'''
+    data = header + bytes(cbm_disk(_cbmdos.D64_35))
+    if size is not None:
+        data = data.ljust(size, b'\0')[:size]
+    path = tmp_path / 'disk.x64'
+    path.write_bytes(data)
+    assert CBMX64.file_match(path) == expected
+
+
+def test_x64_unknown_layout_on_load(tmp_path: Path) -> None:
+    '''Loading an X64 image whose layout cannot be determined MUST fail.'''
+    path = tmp_path / 'disk.x64'
+    path.write_bytes(_x64(device=0x40) + bytes(cbm_disk(_cbmdos.D64_35)))
+    with pytest.raises(ValueError, match='not a valid size'):
+        CBMX64(path)

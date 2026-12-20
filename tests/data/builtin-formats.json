@@ -4469,6 +4469,9 @@
       ".wsr": [
         "bandai-wonderswan-wsr"
       ],
+      ".x64": [
+        "commodore-8bit-x64"
+      ],
       ".xcoff": [
         "unknown-coff"
       ],
@@ -4609,6 +4612,7 @@
       "coleco-colecovision",
       "commodore-8bit-d64",
       "commodore-8bit-prg",
+      "commodore-8bit-x64",
       "commodore-amiga-hunk",
       "commodore-c128-crt",
       "commodore-c128-raw",

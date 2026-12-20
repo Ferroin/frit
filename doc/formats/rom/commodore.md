@@ -138,6 +138,25 @@ one error byte per sector. Images whose header sector at track 18 sector 0 holds
 directory chain from track 18 sector 1 is complete are heuristic matches. FRIT reports the track count, the number of
 sectors with error codes, and the disk name, ID, and DOS type.
 
+### Commodore disk image in X64 format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: X64 header and file size
+- **File Extensions**: `.x64`
+- **Format ID**: `commodore-8bit-x64`
+- **Converts From**: None
+
+A 64-byte header holding the `C\x15Ad` magic (`43 15 41 64`), the header version, the drive type, the track count, the
+number of sides, an error data flag, and a description precedes the sector data of a disk, optionally followed by one
+error byte per sector. The drive type, track count, and number of sides select a 1541 (35, 40, or 42 tracks), 1571,
+1581, 8050, or 8250 layout, and the size of the data must match it. A track count of 0, written before version 1.02 of
+the header, is resolved from the size. FRIT reports the header, the track count, and the number of sectors with error
+codes.
+
 ### Commodore program file in PRG format
 
 - **Detect Support**: Conditional
