@@ -546,7 +546,7 @@ run-length encoded tracks. Filename structure, sectors per track, sides, startin
 - **Detection**: Heuristic (512-byte sector alignment with valid FAT BPB or `0x1234` boot sector checksum)
 - **File Extensions**: `.st`
 - **Format ID**: `atari-st-st`
-- **Converts From**: `atari-st-msa`
+- **Converts From**: `atari-st-dim`, `atari-st-msa`
 
 Headerless raw 512-byte sector floppy disk images stored in track-interleaved side order, between 4.5 KiB and 4 MiB in
 size. Filename structure is parsed.

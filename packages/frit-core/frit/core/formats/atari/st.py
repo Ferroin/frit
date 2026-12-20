@@ -214,6 +214,15 @@ def _convert_msa_to_st(rom: ROM, target: Path) -> None:
         decode_msa(rom['patched'], out)
 
 
+def _convert_dim_to_st(rom: ROM, target: Path) -> None:
+    '''Expand a full-disk DIM image starting at track 0 to a raw .st image.'''
+    if cast('AtariSTDIM', rom).headers['Atari ST DIM Header']['Starting Track'].value != 0:
+        raise ValueError('Partial DIM images starting after track 0 cannot be converted to raw .st')
+    src = rom['patched']
+    with new_output(target) as out:
+        decode_dim(src, file_size(src), out)
+
+
 def _convert_st_to_msa(rom: ROM, target: Path) -> None:
     '''Compress a raw .st disk image into an MSA image.'''
     src = rom['patched']
@@ -493,6 +502,7 @@ class AtariSTDisk(
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
     converter=ROMConverter({
+        'atari-st-dim': _convert_dim_to_st,
         'atari-st-msa': _convert_msa_to_st,
     }),
     multi_image=True,
