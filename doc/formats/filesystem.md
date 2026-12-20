@@ -170,7 +170,7 @@ custom loader blocks, appear individually as BLOCK~N entries.
 - **Read Support**: Conditional
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: No
-- **ROM Format IDs**: `nec-pc-88-d88`, `unknown-d88`
+- **ROM Format IDs**: `nec-pc-88-d88`, `nec-pc-88-mfm`, `unknown-d88`
 - **Conditions**: Supports 1D, 2D, and 2HD layouts with 256-byte sectors. The 1DD and 2DD layouts are unsupported. The filesystem has
   a flat directory.
 

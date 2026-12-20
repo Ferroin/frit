@@ -32,16 +32,18 @@ N88-BASIC filesystems on 1DD and 2DD disks are not parsed.
 - **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Not Applicable
-- **Conditions**: Automatic detection requires a decoded 1D, 2D, or 2HD N88-BASIC directory track with matching FAT
-  copies; disks without a recognized N88-BASIC layout fall back to the generic HxC MFM format.
+- **Filesystem Access**: Conditional
+- **Conditions**: Automatic detection and filesystem access require a decoded 1D, 2D, or 2HD N88-BASIC directory
+  track with matching FAT copies; 1DD, 2DD, and disks without a recognized N88-BASIC layout are unsupported.
+- **Supported Filesystems**: [N88-BASIC (FAT8)](../filesystem.md#n88-basic-fat8)
 - **Verified Against Real Dumps**: No
 - **Detection**: 19-byte `HXCMFM\0` header, validated track table, and N88-BASIC FAT track
 - **File Extensions**: `.mfm`
 - **Format ID**: `nec-pc-88-mfm`
 - **Converts From**: None
 
-Validates the 19-byte HxC MFM header and track offset table, reporting the track count, side count, and RPM.
+Validates the 19-byte HxC MFM header and track offset table, reporting the track count, side count, and RPM. Decoded
+MFM sectors expose N88-BASIC filesystems on 1D, 2D, and 2HD disks.
 
 ## `nec_pce` plugin
 
