@@ -341,16 +341,6 @@ track count, side count, RPM, bitrate, interface type, a track list offset, and 
 
 [MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
 
-#### Atari ST disk image in Pasti STX format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.stx`
-
-Images start with the `RSY\0` signature followed by per-track headers, sector records, timing tables, and fuzzy-bit
-masks for copy-protected disks.
-
-[Hatari STX floppy reader](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/floppies/stx.c)
-
 #### Atari ST disk image in IPF format
 
 - **Support Planned**: Yes
