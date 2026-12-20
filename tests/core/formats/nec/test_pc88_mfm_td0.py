@@ -126,6 +126,13 @@ def test_pc88_td0(tmp_path: Path) -> None:
     header = rom.headers[PC88TD0Header.META.name]
     assert header['Version'].value == '2.1'
     assert header['Sides'].value == 2
+    assert rom.filesystem is not None
+    assert rom.info['filesystem'] == 'N88-BASIC'
+    assert rom.info['files'] == ('HELLO.TXT',)
+    assert rom['fs0'] is rom.filesystem
+    node = rom.filesystem.children['HELLO.TXT']
+    assert isinstance(node, ROMFSFile)
+    assert node.read().startswith(b'HELLO PC88 TD0')
 
     renamed = tmp_path / 'disk.dump'
     renamed.write_bytes(data)

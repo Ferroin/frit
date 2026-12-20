@@ -176,7 +176,34 @@ class PC88TD0(
     multi_image=True,
 ):
     '''A NEC PC-8000 / PC-8800 floppy disk image in Sydex TeleDisk (TD0) format.'''
-    __slots__ = ()
+    __slots__ = ('_decoded', '_filesystem')
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self._decoded: SpooledCompressedTempFile | None = None
+        self._filesystem: N88Image | None = None
+        hdr = cast(PC88TD0Header, self.headers[PC88TD0Header.META.name])
+        track_sectors = read_td0_sectors(self._parts['patched'])
+        if track_sectors:
+            tracks = max(cyl for cyl, _ in track_sectors) + 1
+            opened = open_n88_from_sectors(track_sectors, tracks, hdr.sides)
+            if opened is not None:
+                self._decoded, self._filesystem = opened
+                self._parts['data'] = self._filesystem
+                self._parts['fs0'] = self._filesystem
+
+    @property
+    def filesystem(self: Self) -> N88Image | None:
+        '''The N88-BASIC filesystem decoded from the TeleDisk sectors, or None.'''
+        return self._filesystem
+
+    @property
+    def info(self: Self) -> InfoDict:
+        filesystem = self._filesystem
+        return super().info | {
+            'filesystem': None if filesystem is None else 'N88-BASIC',
+            'files': () if filesystem is None else tuple(filesystem.children),
+        }
 
 
 #: The formats provided by this module.
