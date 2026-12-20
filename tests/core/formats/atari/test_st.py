@@ -123,3 +123,17 @@ def test_st_cart_stc_rejects_invalid(tmp_path: Path, data: bytes, expected: Form
     if expected is FormatMatch.BAD_STRUCTURE:
         with pytest.raises(InvalidFormat):
             AtariSTCartSTC(path)
+
+
+def test_st_cart_stc_to_raw_conversion(tmp_path: Path) -> None:
+    '''STC cartridges convert losslessly to raw 128 KiB cartridge dumps.'''
+    payload = _make_raw_cart(b'\xab\xcd\xef\x42', 0x20000)
+    src = tmp_path / 'app.stc'
+    src.write_bytes(b'\x12\x34\x56\x78' + payload)
+    dst = tmp_path / 'app.rom'
+
+    rom = AtariSTCartSTC(src)
+    AtariSTCartRaw.convert(rom, dst)
+
+    assert dst.read_bytes() == payload
+    assert AtariSTCartRaw.file_match(dst) is FormatMatch.FULL_MATCH
