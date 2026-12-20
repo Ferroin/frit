@@ -375,6 +375,36 @@ class CBMD80(
     _layouts = frozendict({D80.size: (D80, 0)})
 
 
+class CBMD82(
+    _CBMDisk,
+    meta=_MagneticROMMeta,
+    name='Commodore 8250 / SFD-1001 Disk Image in D82 Format',
+    id='commodore-8bit-d82',
+    priority=PRIORITY_HEURISTIC,
+    file_extensions=frozenset({
+        '.d82',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_525,),
+    file_size=FileSizeConstraint(
+        minimum=D82.size,
+        maximum=D82.size,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for sector images of double-sided 8250 and SFD-1001 disks in D82 format.
+
+       Both sides of the disk are stored in sequence as 154 tracks of 23 to
+       29 sectors. Images holding a CBM DOS header and a complete directory
+       chain match heuristically.'''
+    __slots__ = ()
+
+    _layouts = frozendict({D82.size: (D82, 0)})
+    _exposes_filesystem = False
+
+
 _X64_MAGIC: Final = b'C\x15Ad'
 _X64_HEADER_SIZE: Final = 0x40
 
@@ -535,5 +565,6 @@ FORMATS: Final = (
     CBMD71,
     CBMD80,
     CBMD81,
+    CBMD82,
     CBMX64,
 )

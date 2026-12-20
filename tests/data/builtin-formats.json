@@ -3532,6 +3532,9 @@
       ".d81": [
         "commodore-8bit-d81"
       ],
+      ".d82": [
+        "commodore-8bit-d82"
+      ],
       ".d88": [
         "fujitsu-fm-towns-d88",
         "nec-pc-88-d88",
@@ -4621,6 +4624,7 @@
       "commodore-8bit-d71",
       "commodore-8bit-d80",
       "commodore-8bit-d81",
+      "commodore-8bit-d82",
       "commodore-8bit-prg",
       "commodore-8bit-x64",
       "commodore-amiga-hunk",

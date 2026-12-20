@@ -575,16 +575,6 @@ track size, and track/speed-zone offset tables.
 
 [VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
 
-#### Commodore 8250 / SFD-1001 disk image in D82 format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.d82`
-
-Headerless 154-track double-sided CBM 8250 / SFD-1001 disk image (1,066,496 bytes) with the disk header and directory
-on track 39 and BAM across tracks 38 and 39.
-
-[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
-
 #### Commodore CMD FD-2000 / FD-4000 disk image in D1M / D2M / D4M format
 
 - **Support Planned**: Yes
