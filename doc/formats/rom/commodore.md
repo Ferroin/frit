@@ -40,3 +40,19 @@ the CRT version (1.00, 1.01, or 2.00), a C64 hardware type from the VICE list, t
 subtype, and a 32-byte name. The CHIP packets that follow must exactly fill the rest of the image; FRIT reports the
 chip type, bank, load address, and size of each. Images recording the incorrect header length `0x20` are read with
 their CHIP packets at offset `0x40`.
+
+### Commodore 64 raw cartridge dump
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: `CBM80` autostart signature
+- **File Extensions**: `.bin`, `.rom`
+- **Format ID**: `commodore-c64-raw`
+- **Converts From**: None
+
+Headerless 8 KiB or 16 KiB dumps of standard cartridges mapped from `$8000`. The ROM must start with the cold and warm
+start vectors followed by the PETSCII `CBM80` autostart signature at offset `0x04`; FRIT reports both vectors.
+Cartridges without the signature, such as Ultimax cartridges, are not detected.

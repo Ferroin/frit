@@ -532,15 +532,6 @@ hardware type, version, and cartridge name, followed by `CHIP` bank packets.
 
 Internal and external function ROMs carry the `CBM` module signature at offset `0x07`.
 
-### Commodore 64
-
-#### Commodore 64 raw cartridge dump
-
-- **Support Planned**: Yes
-- **File Extensions**: `.bin`, `.rom`
-
-Standard 8 KiB and 16 KiB cartridges carry the `CBM80` autostart signature at offset `0x04`.
-
 ### Commodore 64DTV
 
 #### Commodore 64DTV flash ROM dump

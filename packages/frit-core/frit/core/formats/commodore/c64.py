@@ -3,14 +3,18 @@
 
 '''ROM format classes for Commodore 64 cartridges.'''
 
+import re
+
 from typing import TYPE_CHECKING
 
 from ._crt import C64_SIGNATURE, CHIP_HEADER_SIZE, HEADER_SIZE, CRTCartridge, header_data, header_fields, header_regex
 from .._platform import Platform
-from ...rom.base import FileSizeConstraint, ROMMedia
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
+from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
+from ...rom.header.fields import FieldType, HeaderFieldMeta
 
 if TYPE_CHECKING:
     from typing import Final
@@ -166,7 +170,74 @@ class C64CRT(
     __slots__ = ()
 
 
+#: Size of one ROML or ROMH bank of a standard cartridge.
+_BANK_SIZE: Final = 0x2000
+
+#: The `CBM80` autostart signature in PETSCII, which the KERNAL checks for at $8004 when the system starts.
+CBM80: Final = b'\xc3\xc2\xcd80'
+
+_RAW_HEADER_REGEX: Final = re.compile(rb'.{4}' + re.escape(CBM80), re.DOTALL)
+
+
+class C64RawHeader(
+    FixedHeader,
+    name='Autostart Header',
+    regex=_RAW_HEADER_REGEX,
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Cold Start Vector', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='Warm Start Vector', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='Signature', type=FieldType.FIXED_STRING, size=5),
+    ),
+    data=(
+        HeaderDataMeta(name='Cold Start Vector', type=int),
+        HeaderDataMeta(name='Warm Start Vector', type=int),
+    ),
+):
+    '''Class for the autostart header at the start of the ROML bank of a C64 cartridge.'''
+    __slots__ = ()
+
+
+class C64Raw(
+    FlatROM,
+    name='Commodore 64 Raw Cartridge Dump',
+    id='commodore-c64-raw',
+    file_extensions=frozenset({
+        '.bin',
+        '.rom',
+    }),
+    platform=PLATFORM,
+    media_types=(ROMMedia.CARTRIDGE,),
+    headers=(C64RawHeader,),
+    file_size=FileSizeConstraint(
+        minimum=_BANK_SIZE,
+        maximum=2 * _BANK_SIZE,
+        alignment=_BANK_SIZE,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for headerless dumps of standard 8 KiB and 16 KiB Commodore 64 cartridges.
+
+       The ROM is mapped from $8000 and must start with the cold and warm start
+       vectors followed by the `CBM80` autostart signature.'''
+    __slots__ = ()
+
+
+COMMODORE_64: Final = CompoundROMFormat(
+    name='Commodore 64 ROM',
+    id='commodore-c64',
+    aliases=frozenset(),
+    platform=PLATFORM,
+    formats=(
+        C64CRT,
+        C64Raw,
+    ),
+)
+
 #: The formats provided by this module.
 FORMATS: Final = (
+    COMMODORE_64,
     C64CRT,
+    C64Raw,
 )
