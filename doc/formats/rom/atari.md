@@ -625,7 +625,7 @@ offset `0x1C` are rejected. Filename structure and GEMDOS header fields are pars
 - **Write Support**: No
 - **Filesystem Access**: Yes
 - **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
-- **Conditions**: Detection requires an Atari ST HxC interface mode (`0x04` or `0x05`) or an Atari ST boot sector
+- **Conditions**: Detection requires an Atari ST HxC interface mode (`0x02` or `0x03`) or an Atari ST boot sector
   (`0x1234` checksum or 68000 `0x60` branch with 512-byte FAT BPB) in decoded track 0, side 0, sector 1; other Atari ST
   MFM images fall back to the generic HxC MFM format.
 - **Verified Against Real Dumps**: No
