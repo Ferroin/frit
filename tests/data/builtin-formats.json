@@ -4093,7 +4093,8 @@
         "palm-prc"
       ],
       ".prg": [
-        "atari-st-gemdos"
+        "atari-st-gemdos",
+        "commodore-8bit-prg"
       ],
       ".prx": [
         "sony-playstation-portable-prx",
@@ -4605,6 +4606,7 @@
       "chailove-chailove",
       "chip8-bytecode",
       "coleco-colecovision",
+      "commodore-8bit-prg",
       "commodore-amiga-hunk",
       "commodore-c128-crt",
       "commodore-c128-raw",

@@ -118,6 +118,26 @@ the CRT version, the hardware type, a subtype, and a 32-byte name. The VICE list
 0, whose CHIP packets fill a 4 KiB block at `$1000` and 8 KiB blocks at `$2000`, `$4000`, and `$6000`. The CHIP packets
 must exactly fill the rest of the image; FRIT reports the chip type, bank, load address, and size of each.
 
+## `commodore_cbm8bit` plugin
+
+### Commodore program file in PRG format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires a recognized file extension.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and load address
+- **File Extensions**: `.prg`
+- **Format ID**: `commodore-8bit-prg`
+- **Converts From**: None
+
+A 2-byte little-endian load address followed by the data loaded there, which must not run past `$FFFF`. Nothing else
+marks the format, so files only match by extension, and match heuristically when they load at the start of BASIC memory
+of one of the Commodore 8-bit computers (`$0401`, `$0801`, `$1001`, `$1201`, or `$1C01`). FRIT reports the load address
+and the machine whose BASIC memory starts there.
+
 ## `commodore_plus4` plugin
 
 ### Commodore Plus/4 / C16 cartridge image in CRT format

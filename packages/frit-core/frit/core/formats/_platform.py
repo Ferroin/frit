@@ -46,6 +46,7 @@ class Platform(StrEnum):
     COLECO_COLECOVISION = 'Coleco ColecoVision'
     COMMODORE_128 = 'Commodore 128'
     COMMODORE_64 = 'Commodore 64'
+    COMMODORE_8BIT = 'Commodore 8-bit'
     COMMODORE_CBM2 = 'Commodore CBM-II'
     COMMODORE_PLUS4 = 'Commodore Plus/4 / C16'
     COMMODORE_VIC20 = 'Commodore VIC-20'

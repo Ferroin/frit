@@ -673,16 +673,6 @@ platform, video standard, and payload size) followed by pulse timing bytes.
 
 [VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
 
-#### Commodore program file in PRG format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.prg`
-
-Raw Commodore binary consisting of a 2-byte little-endian load address (such as `$0801` for C64 BASIC) followed by
-program data.
-
-[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
-
 #### Commodore PC64 file container in P00 / S00 / U00 / R00 format
 
 - **Support Planned**: Yes
