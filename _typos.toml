@@ -18,9 +18,11 @@ extend-exclude = [
     "tests/data/GodMode9i.nds.zst",
 ]
 
-# ROM format names and the PNG filter algorithm.
+# ROM format names, the PNG filter algorithm, and Commodore product names.
 [default.extend-words]
+dinamic = "dinamic"
 ines = "ines"
+kernal = "kernal"
 paeth = "paeth"
 
 [default.extend-identifiers]

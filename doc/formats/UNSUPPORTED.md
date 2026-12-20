@@ -534,16 +534,6 @@ Internal and external function ROMs carry the `CBM` module signature at offset `
 
 ### Commodore 64
 
-#### Commodore 64 cartridge image in CRT format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.crt`
-
-VICE cartridge container starting with the 16-byte `C64 CARTRIDGE` signature (space-padded), 64-byte header recording
-hardware type, EXROM/GAME lines, and cartridge name, followed by `CHIP` bank packets.
-
-[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
-
 #### Commodore 64 raw cartridge dump
 
 - **Support Planned**: Yes
