@@ -3835,6 +3835,7 @@
         "atari-st-mfm",
         "fujitsu-fm-towns-mfm",
         "microsoft-msx-mfm",
+        "nec-pc-88-mfm",
         "unknown-mfm"
       ],
       ".mgd": [
@@ -4700,6 +4701,7 @@
       "microsoft-xbox-iso",
       "microsoft-xbox-xiso",
       "nec-pc-88-d88",
+      "nec-pc-88-mfm",
       "nec-pc-engine-cd-ccd",
       "nec-pc-engine-cd-chd",
       "nec-pc-engine-cd-cue",
