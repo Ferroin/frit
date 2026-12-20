@@ -1113,6 +1113,10 @@ def test_nib_valid(tmp_path: Path) -> None:
     assert rom.read_disk() == image
     assert rom.info['undecoded_sectors'] == 0
     assert rom.info['disk_name'] == 'TEST DISK'
+    assert rom.info['filesystem'] == 'CBM DOS (1541)'
+    assert _files(rom) == {'GAME.prg': _PROGRAM, 'NOTES.seq': b'HELLO', 'EMPTY.usr': b''}
+    _, root = resolve_path(rom, 'fs0')
+    assert [entry['name'] for entry in list_entries('fs0', root)] == ['GAME.prg', 'NOTES.seq', 'EMPTY.usr']
     check_ids(rom, data, ra_data=data)
 
 

@@ -1024,7 +1024,6 @@ class CBMNIB(
     __slots__ = ()
 
     _circular = False
-    _exposes_filesystem = False
 
     @classmethod
     def _read_tracks(cls: type[CBMNIB], source: ROBinary, size: int) -> tuple[_gcr.GCRTrack, ...]:
