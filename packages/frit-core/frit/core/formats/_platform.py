@@ -46,6 +46,7 @@ class Platform(StrEnum):
     COLECO_COLECOVISION = 'Coleco ColecoVision'
     COMMODORE_128 = 'Commodore 128'
     COMMODORE_64 = 'Commodore 64'
+    COMMODORE_CBM2 = 'Commodore CBM-II'
     COMMODORE_AMIGA = 'Commodore Amiga'
     DOOM = 'DOOM Engine'
     DVD_VIDEO = 'DVD Video'

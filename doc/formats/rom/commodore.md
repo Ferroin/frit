@@ -98,3 +98,22 @@ their CHIP packets at offset `0x40`.
 Headerless 8 KiB or 16 KiB dumps of standard cartridges mapped from `$8000`. The ROM must start with the cold and warm
 start vectors followed by the PETSCII `CBM80` autostart signature at offset `0x04`; FRIT reports both vectors.
 Cartridges without the signature, such as Ultimax cartridges, are not detected.
+
+## `commodore_cbm2` plugin
+
+### Commodore CBM-II cartridge image in CRT format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: CRT header and CHIP packet structure
+- **File Extensions**: `.crt`
+- **Format ID**: `commodore-cbm2-crt`
+- **Converts From**: None
+
+Images start with a header of at least 64 bytes holding the space-padded `CBM2 CARTRIDGE` signature, the header length,
+the CRT version, the hardware type, a subtype, and a 32-byte name. The VICE list defines only the generic cartridge type
+0, whose CHIP packets fill a 4 KiB block at `$1000` and 8 KiB blocks at `$2000`, `$4000`, and `$6000`. The CHIP packets
+must exactly fill the rest of the image; FRIT reports the chip type, bank, load address, and size of each.
