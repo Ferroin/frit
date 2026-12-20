@@ -2861,6 +2861,7 @@
         "atari-st-dim",
         "atari-st-stx",
         "atari-st-mfm",
+        "atari-st-ipf",
         "atari-st-st"
       ],
       "atari-st-cart": [
@@ -3693,6 +3694,9 @@
       ],
       ".int": [
         "mattel-intellivision-raw"
+      ],
+      ".ipf": [
+        "atari-st-ipf"
       ],
       ".irx": [
         "sony-playstation-2-irx",
@@ -4527,6 +4531,7 @@
       "atari-st-cart-stc",
       "atari-st-dim",
       "atari-st-gemdos",
+      "atari-st-ipf",
       "atari-st-mfm",
       "atari-st-msa",
       "atari-st-st",

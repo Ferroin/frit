@@ -520,6 +520,22 @@ FastCopy Pro floppy disk images with a 32-byte header recording geometry, track 
 and BPB, followed by either full track-interleaved sectors or used FAT12/FAT16 clusters. Filename structure, geometry,
 track range, density, and used-sectors-only flag are parsed.
 
+### Atari ST disk image in IPF format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: CAPS container with `INFO` record tagged for Atari ST (platform `2`) and `IMGE` records
+- **File Extensions**: `.ipf`
+- **Format ID**: `atari-st-ipf`
+- **Converts From**: None
+
+SPS Interchangeable Preservation Format floppy disk images validated across all CAPS record and DATA payload CRC-32
+checksums. Filename structure, encoder, release, revision, cylinder count, side count, track count, and disk number are
+parsed.
+
 ### Atari ST disk image in MSA format
 
 - **Detect Support**: Yes

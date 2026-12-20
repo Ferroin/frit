@@ -331,20 +331,6 @@ from standard DRI and Jaguar Server headers.
 
 ### Atari ST
 
-#### Atari ST disk image in IPF format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.ipf`
-
-IPF files start with a 12-byte `CAPS` record followed by a 96-byte `INFO` record whose four big-endian platform fields
-include `2` for Atari ST images; `IMGE` records describe each track and `DATA` records hold its block descriptors and
-encoded data. The Software Preservation Society has not published a specification, but a third-party description covers
-every record type. It does not describe CTRaw (`.ctr`) raw stream files, which are not covered by this entry. No freely
-licensed Atari ST IPF samples are available.
-
-[IPF documentation by Jean Louis-Guérin](https://www.kryoflux.com/download/ipf_documentation_v1.6.pdf),
-[MAME IPF reader](https://github.com/mamedev/mame/blob/0e882c0f2b4347476bbe35ccb8ca6aec1617cd05/src/lib/formats/ipf_dsk.cpp)
-
 #### Atari ST / TT / Falcon hard disk image
 
 - **Support Planned**: Yes
