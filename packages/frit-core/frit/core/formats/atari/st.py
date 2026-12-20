@@ -21,9 +21,11 @@ lazy from ...rom.fs.fat import FATImage
 lazy from ...util import file_size, stream_lock
 
 if TYPE_CHECKING:
-    from typing import Final
+    from pathlib import Path
+    from typing import Any, Final, Self
 
     from ...types.file import ROBinary
+    from ...types.info import InfoDict
 
 PLATFORM: Final = Platform.ATARI_ST
 
@@ -429,7 +431,14 @@ class AtariSTDisk(
     multi_image=True,
 ):
     '''Class for headerless raw Atari ST floppy disk images (.st).'''
-    __slots__ = ()
+    __slots__ = ('_filesystem',)
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self._filesystem = _open_st_fat(self._parts['patched'])
+        if self._filesystem is not None:
+            self._parts['data'] = self._filesystem
+            self._parts['fs0'] = self._filesystem
 
     @classmethod
     def _heuristic_match(cls: type[AtariSTDisk], file: ROBinary, size: int) -> bool:
@@ -441,6 +450,19 @@ class AtariSTDisk(
             file.seek(0)
             boot = file.read(_ST_SECTOR_SIZE)
         return _has_st_boot_checksum(boot)
+
+    @property
+    def filesystem(self: Self) -> FATImage | None:
+        '''The FAT filesystem on the disk, or None if none was recognized.'''
+        return self._filesystem
+
+    @property
+    def info(self: Self) -> InfoDict:
+        filesystem = self._filesystem
+        return super().info | {
+            'filesystem': None if filesystem is None else f'FAT{filesystem.fat_bits}',
+            'volume_label': None if filesystem is None else filesystem.name,
+        }
 
 
 ATARI_ST_CART: Final = CompoundROMFormat(
