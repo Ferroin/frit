@@ -156,3 +156,23 @@ cartridges place the C1 sockets in bank 0 and the C2 sockets in bank 1, with the
 Headerless dumps of 8 KiB to 64 KiB in 8 KiB steps, holding the c1lo, c1hi, c2lo, and c2hi sockets in that order as
 used by VICE, up to 16 KiB each. The ROM must start with the cold and warm start entries and a module ID byte, followed
 by the `CBM` module signature at offset `0x07`; FRIT reports the module ID.
+
+## `commodore_vic20` plugin
+
+### Commodore VIC-20 cartridge image in CRT format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: CRT header and CHIP packet structure
+- **File Extensions**: `.crt`
+- **Format ID**: `commodore-vic20-crt`
+- **Converts From**: None
+
+Images start with a header of at least 64 bytes holding the space-padded `VIC20 CARTRIDGE` signature, the header length,
+the CRT version, a VIC-20 hardware type from the VICE list, a subtype, and a 32-byte name. The CHIP packets that follow
+must exactly fill the rest of the image; FRIT reports the chip type, bank, load address, and size of each. Generic
+cartridges place each block at its load address in the `$0400`, `$2000`, `$4000`, `$6000`, and `$A000` expansion
+areas.

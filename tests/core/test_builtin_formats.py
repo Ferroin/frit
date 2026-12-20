@@ -141,6 +141,7 @@ _BUILTIN_PLUGINS: Final = {
         'commodore_c64',
         'commodore_cbm2',
         'commodore_plus4',
+        'commodore_vic20',
         'doom_doom',
         'elektor_tvgc',
         'emerson_arcadia2001',

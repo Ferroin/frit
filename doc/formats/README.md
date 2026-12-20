@@ -114,7 +114,7 @@ verification status.
 | [Commodore PET option ROM dump](./UNSUPPORTED.md#commodore-pet-option-rom-dump) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Plus/4 / C16 cartridge image in CRT format](./rom/commodore.md#commodore-plus4--c16-cartridge-image-in-crt-format) | ✅ | ✅ | ⚠️ | — | ❌ |
 | [Commodore Plus/4 / C16 raw cartridge dump](./rom/commodore.md#commodore-plus4--c16-raw-cartridge-dump) | ✅ | ✅ | ⚠️ | — | ❌ |
-| [Commodore VIC-20 cartridge image in CRT format](./UNSUPPORTED.md#commodore-vic-20-cartridge-image-in-crt-format) | ❌ | ❌ | ❌ | — | — |
+| [Commodore VIC-20 cartridge image in CRT format](./rom/commodore.md#commodore-vic-20-cartridge-image-in-crt-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Commodore VIC-20 raw cartridge dump](./UNSUPPORTED.md#commodore-vic-20-raw-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Emerson Arcadia 2001 cartridge dump](./rom/emerson.md#emerson-arcadia-2001-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Epoch Cassette Vision formatted two-file cartridge image](./UNSUPPORTED.md#epoch-cassette-vision-formatted-two-file-cartridge-image) | ❌ | ❌ | ❌ | — | — |
