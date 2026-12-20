@@ -7,6 +7,7 @@ import re
 
 from typing import TYPE_CHECKING
 
+from ._dcm import DCM_DENSITIES, decode_dcm_to_atr
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.flat import HeaderROM
@@ -20,6 +21,7 @@ lazy from ...util import file_size
 if TYPE_CHECKING:
     from typing import Final, Self
 
+    from ...rom.header.core import VariableHeader
     from ...types.file import ROBinary
 
 PLATFORM: Final = Platform.ATARI_8BIT
@@ -521,6 +523,113 @@ class Atari8BitATX(
         return MagneticMedia.FLOPPY_525
 
 
+DCM_HEADER_REGEX: Final = re.compile(rb'[\xf9\xfa].', re.DOTALL)
+_DCM_ARCHIVE_TYPES: Final = frozendict({
+    0xf9: 'Multi-file',
+    0xfa: 'Single-file',
+})
+
+
+def _parse_dcm_archive_type(header: BaseHeader) -> str:
+    '''Return the human-readable DCM archive type.'''
+    archive_type = header.fields.get_value(int, 'Archive Type Code')
+    return _DCM_ARCHIVE_TYPES.get(archive_type, f'Unknown (0x{archive_type:02x})')
+
+
+def _parse_dcm_pass_number(header: BaseHeader) -> int:
+    '''Return the pass number from the DCM flags byte.'''
+    return header.fields.get_value(int, 'Flags') & 0x1f
+
+
+def _validate_dcm_pass_number(pass_num: int) -> ValidationStatus:
+    '''Validate that the first pass of a DCM archive is pass 1.'''
+    if pass_num == 1:
+        return (True, '')
+
+    return (False, f'DCM archive must start at pass 1, got pass {pass_num}')
+
+
+def _parse_dcm_density(header: BaseHeader) -> str:
+    '''Return the human-readable density name from the DCM flags byte.'''
+    code = (header.fields.get_value(int, 'Flags') >> 5) & 0x03
+    info = DCM_DENSITIES.get(code)
+    return info[0] if info is not None else f'Unknown ({code})'
+
+
+def _validate_dcm_density(density: str) -> ValidationStatus:
+    '''Validate that the DCM density code is recognized.'''
+    if not density.startswith('Unknown'):
+        return (True, '')
+
+    return (False, f'Unrecognized DCM density: {density}')
+
+
+def _parse_dcm_final_pass(header: BaseHeader) -> bool:
+    '''Return whether the first pass is also the final pass.'''
+    return bool(header.fields.get_value(int, 'Flags') & 0x80)
+
+
+class Atari8BitDCMHeader(
+    FixedHeader,
+    name='DCM Header',
+    regex=DCM_HEADER_REGEX,
+    offset=0,
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Archive Type Code', type=FieldType.INTEGER, size=1, little_endian=True),
+        HeaderFieldMeta(name='Flags', type=FieldType.INTEGER, size=1, little_endian=True),
+    ),
+    data=(
+        HeaderDataMeta(name='Archive Type', parser=_parse_dcm_archive_type),
+        HeaderDataMeta(name='Pass Number', parser=_parse_dcm_pass_number, validator=_validate_dcm_pass_number),
+        HeaderDataMeta(name='Density', parser=_parse_dcm_density, validator=_validate_dcm_density),
+        HeaderDataMeta(name='Final Pass', parser=_parse_dcm_final_pass),
+    ),
+):
+    '''Class for Atari 8-bit DiskComm (DCM) archive headers.'''
+    __slots__ = ()
+
+
+class Atari8BitDCM(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Atari 8-bit Computer Disk Image in DCM Format',
+    id='atari-8bit-dcm',
+    file_extensions=frozenset({
+        '.dcm',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_525,),
+    multi_image=True,
+    headers=(Atari8BitDCMHeader,),
+    file_size=FileSizeConstraint(
+        minimum=5,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for Atari 8-bit computer disk images in DiskComm (DCM) format.
+
+       DCM archives start with a `0xF9` (multi-file) or `0xFA` (single-file)
+       archive type byte followed by a density/pass flags byte and
+       compressed sector records.'''
+    __slots__ = ()
+
+    @classmethod
+    def _header_valid(cls: type[Atari8BitDCM], header: FixedHeader | VariableHeader, rom: ROBinary) -> bool:
+        rom.seek(0)
+        try:
+            decode_dcm_to_atr(rom, None)
+        except ValueError:
+            return False
+        return True
+
+    @property
+    def media(self: Self) -> str:
+        '''Return the physical media type for this disk image.'''
+        return MagneticMedia.FLOPPY_525
+
+
 ATARI_8BIT: Final = CompoundROMFormat(
     name='Atari 8-bit Computer ROM',
     id='atari-8bit',
@@ -530,6 +639,7 @@ ATARI_8BIT: Final = CompoundROMFormat(
         Atari8BitCAR,
         Atari8BitATR,
         Atari8BitATX,
+        Atari8BitDCM,
     ),
 )
 
@@ -539,4 +649,5 @@ FORMATS: Final = (
     Atari8BitCAR,
     Atari8BitATR,
     Atari8BitATX,
+    Atari8BitDCM,
 )

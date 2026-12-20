@@ -287,16 +287,6 @@ dumps are needed to validate detection heuristics.
 
 [Atari800 SIO disk reader](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/src/sio.c)
 
-#### Atari 8-bit computer disk image in DCM format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.dcm`
-
-DiskComm compressed disk archives start with a `0xF9` or `0xFA` pass type byte followed by density flags and compressed
-sector records.
-
-[Atari800 DCM decompressor](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/src/compfile.c)
-
 #### Atari 8-bit computer disk image in PRO format
 
 - **Support Planned**: Actual ROMs Required
