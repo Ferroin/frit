@@ -545,16 +545,6 @@ records.
 
 [VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
 
-#### Commodore 1541 GCR disk image in NIB format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.nib`
-
-A 256-byte header starts with `MNIB-1541-RAW` and records the version, followed at offset `0x10` by pairs of
-half-track numbers and density flags. Each pair describes one 8192-byte raw GCR track capture after the header.
-
-[nibtools NIB reader and writer](https://github.com/OpenCBM/nibtools/blob/91344e0ee357780a90ad7fe3a0a0721a2e11f265/fileio.c#L430)
-
 #### Commodore CMD HD hard disk image in DHD format
 
 - **Support Planned**: Actual ROMs Required

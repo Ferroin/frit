@@ -12,7 +12,8 @@
    specification: 256-byte sectors in track order, a header sector holding
    the disk name, ID, and DOS type, a directory chain of 32-byte entries, and
    files stored as sector chains. CMD FD images follow the D1M, D2M, and D4M
-   handling of VICE, and G64 images the G64 chapter of the specification.
+   handling of VICE, G64 images the G64 chapter of the specification, and NIB
+   images the NIB reader and writer of nibtools.
 
    GCR tracks follow the 1541 track layout: each nibble is written as a 5-bit
    GCR code, and each sector is written as a sync mark of 40 1 bits, a header
@@ -262,3 +263,18 @@ def rotate_bits(data: bytes, shift: int) -> bytes:
     value = int.from_bytes(data, 'big')
     shift %= size
     return (((value << shift) | (value >> (size - shift))) & ((1 << size) - 1)).to_bytes(len(data), 'big')
+
+
+def nib(tracks: Sequence[tuple[int, int, bytes]], *, version: int = 3, half_tracks: bool = False) -> bytes:
+    '''Build a NIB image of 8192-byte captures from (half-track, density, GCR data of one revolution) triples.
+
+       Each capture repeats the revolution, starting 1000 bytes into it.'''
+    header = bytearray(0x100)
+    header[0:13] = b'MNIB-1541-RAW'
+    header[13:16] = bytes((version, 0, int(half_tracks)))
+    captures = bytearray()
+    for index, (half_track, density, data) in enumerate(tracks):
+        header[0x10 + index * 2:0x12 + index * 2] = bytes((half_track, density))
+        revolution = data[1000:] + data[:1000]
+        captures += (revolution * (0x2000 // len(revolution) + 2))[:0x2000]
+    return bytes(header + captures)

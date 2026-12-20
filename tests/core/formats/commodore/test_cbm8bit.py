@@ -20,7 +20,7 @@ from frit.core.formats._platform import Platform
 from frit.core.rom.base import ROMFSFile
 from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
 from frit.core.types.format import FormatMatch
-from tests.core.formats.commodore.helpers import DiskFile, FDPartition, cbm_disk, cmd_fd, g64, gcr_sector, gcr_tracks, rotate_bits
+from tests.core.formats.commodore.helpers import DiskFile, FDPartition, cbm_disk, cmd_fd, g64, gcr_sector, gcr_tracks, nib, rotate_bits
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats.commodore import _cbmdos, _cmdfd, _gcr, cbm8bit
 lazy from frit.core.formats.commodore._cbmdos import CBMDOSImage
@@ -35,6 +35,7 @@ lazy from frit.core.formats.commodore.cbm8bit import (
     CBMD82,
     CBMG64,
     CBMG71,
+    CBMNIB,
     CBMX64,
     CBMProgram,
 )
@@ -1083,3 +1084,70 @@ def test_g71_second_side_limits(tmp_path: Path) -> None:
     other = tmp_path / 'other.g71'
     other.write_bytes(g64({}, magic=b'GCR-1571', entries=169))
     assert CBMG71.file_match(other) == FormatMatch.PARTIAL_STRUCTURE_MATCH
+
+
+
+def _nib_disk(image: bytes) -> bytes:
+    '''Build a NIB image capturing every whole track of a 35 track 1541 disk at its standard density.'''
+    tracks = gcr_tracks(_cbmdos.D64_35, image)
+    density = {track: 3 if track < 18 else 2 if track < 25 else 1 if track < 31 else 0 for track in tracks}
+    return nib(tuple((track * 2, density[track] | 0x80, data) for track, data in tracks.items()))
+
+
+def test_nib_valid(tmp_path: Path) -> None:
+    '''NIB images MUST match by their header, report their captured half-tracks, and have their sectors decoded.'''
+    image = bytes(cbm_disk(_cbmdos.D64_35, _FILES))
+    data = _nib_disk(image)
+    path = tmp_path / 'disk.nib'
+    path.write_bytes(data)
+
+    assert CBMNIB.file_match(path) == FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.detect_format(path)[0] == (CBMNIB, FormatMatch.FULL_MATCH)
+    rom = CBMNIB(path)
+    header = rom.headers['NIB Header']
+    assert header['Version'].value == 3
+    assert header['Half-Tracks Read'].value is False
+    assert rom.info['stored_tracks'] == 35
+    assert rom.info['stored_half_tracks'] == 0
+    assert [(t.half_track, t.density) for t in rom.gcr_tracks][16:19] == [(34, 3), (36, 2), (38, 2)]
+    assert rom.read_disk() == image
+    assert rom.info['undecoded_sectors'] == 0
+    assert rom.info['disk_name'] == 'TEST DISK'
+    check_ids(rom, data, ra_data=data)
+
+
+def test_nib_half_tracks(tmp_path: Path) -> None:
+    '''Captured half-tracks MUST be reported but not decoded.'''
+    image = bytes(cbm_disk(_cbmdos.D64_35, _FILES))
+    tracks = gcr_tracks(_cbmdos.D64_35, image)
+    entries = [(track * 2, 0, data) for track, data in tracks.items()]
+    entries.insert(1, (3, 0, gcr_sector(1, 0, b'\x99' * 0x100) * 20))
+    path = tmp_path / 'disk.nib'
+    path.write_bytes(nib(entries, half_tracks=True))
+    rom = CBMNIB(path)
+    assert rom.headers['NIB Header']['Half-Tracks Read'].value is True
+    assert rom.info['stored_half_tracks'] == 1
+    assert rom.read_disk() == image
+
+
+@pytest.mark.parametrize('data, message', (
+    (nib(((1, 0, b'\x55' * 100),)), 'Half-track 1 is not on a 1541 disk'),
+    (nib(((86, 0, b'\x55' * 100),)), 'Half-track 86 is not on a 1541 disk'),
+    (nib(((2, 0, b'\x55' * 100),)) + b'\x00', 'should be 8448 bytes, not 8449'),
+    (nib(((2, 0, b'\x55' * 100),))[:-1], 'should be 8448 bytes, not 8447'),
+))
+def test_nib_rejected(data: bytes, message: str, tmp_path: Path) -> None:
+    '''NIB images with invalid half-tracks or captures that do not match the header MUST only partially match and MUST NOT load.'''
+    path = tmp_path / 'disk.nib'
+    path.write_bytes(data)
+    assert CBMNIB.file_match(path) == FormatMatch.PARTIAL_STRUCTURE_MATCH
+    with pytest.raises(ValueError, match=message):
+        CBMNIB(path)
+
+
+def test_nib_full_track_table(tmp_path: Path) -> None:
+    '''NIB images MUST list at most 120 captured half-tracks, which fill the track table of the header.'''
+    entries = tuple((2 + index % 84, 0, b'\x55' * 100) for index in range(120))
+    path = tmp_path / 'disk.nib'
+    path.write_bytes(nib(entries))
+    assert len(CBMNIB(path).gcr_tracks) == 120

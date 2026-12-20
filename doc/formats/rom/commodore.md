@@ -161,6 +161,27 @@ tracks, including those that are not byte aligned or wrap around the end of a tr
 and reports the track count, the number of sectors that could not be decoded, and the disk name, ID, and DOS type.
 Half-tracks, speed zones, and sectors with bad checksums or headers naming another track are ignored.
 
+### Commodore 1541 GCR disk image in NIB format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: Header signature (`MNIB-1541-RAW`) and track table
+- **File Extensions**: `.nib`
+- **Format ID**: `commodore-8bit-nib`
+- **Converts From**: None
+
+Raw GCR captures of 1541 disks written by nibtools. A 256-byte header holding the signature, the version, a flag telling
+whether half-tracks were read, and a table of up to 120 captured half-tracks and their densities is followed by one
+8192-byte capture of each half-track, holding more than one revolution. FRIT parses the header, reports the number of
+captured tracks and half-tracks, and decodes the standard 1541 sectors of the captured whole tracks, including those
+that are not byte aligned, into a 35, 40, or 42 track disk, reporting the track count, the number of sectors that could
+not be decoded, and the disk name, ID, and DOS type. Images listing half-tracks outside the 42 tracks of a 1541 disk or
+not holding exactly one capture for each listed half-track match partially and cannot be loaded. Half-tracks, densities,
+and sectors with bad checksums or headers naming another track are ignored.
+
 ### Commodore 1571 disk image in D71 format
 
 - **Detect Support**: Yes

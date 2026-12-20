@@ -13,6 +13,14 @@
    little-endian size. G71 images store the half-tracks of the second side
    of a disk after those of the first side.
 
+   NIB images follow the NIB reader and writer of nibtools: a 256-byte header
+   holding the `MNIB-1541-RAW` signature and the version is followed at
+   offset $10 by pairs of half-track numbers, counting track 1 as half-track
+   2, and density flags, ending at the first pair with a half-track number of
+   0. The low 2 bits of each density flag give the speed zone. Each pair
+   describes one 8192-byte capture of raw GCR data, which follows the header
+   in the same order and holds more than one revolution of the half-track.
+
    Sectors are decoded following the 1541 track layout. Each GCR byte encodes
    a nibble as 5 bits, so that two of them hold a byte. A sync mark of at
    least 10 consecutive 1 bits precedes each block. A header block holds
@@ -42,6 +50,11 @@ G64_HEADER_SIZE: Final = 0x0c
 
 #: Number of half-track entries per side of G64 and G71 images, enough for 42 tracks and their half-tracks.
 SIDE_HALF_TRACKS: Final = 84
+
+NIB_MAGIC: Final = b'MNIB-1541-RAW'
+NIB_HEADER_SIZE: Final = 0x100
+NIB_TRACK_SIZE: Final = 0x2000
+_NIB_TABLE: Final = 0x10
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -103,6 +116,41 @@ def read_g64(source: ROBinary, size: int) -> tuple[GCRTrack, ...]:
             size=track_size,
         ))
     return tuple(tracks)
+
+
+def nib_tracks(header: bytes) -> tuple[GCRTrack, ...]:
+    '''Return the captured half-tracks listed in the 256-byte header of a NIB image.
+
+       Raises ValueError for half-track numbers outside the 42 tracks of a
+       1541 disk and their half-tracks.'''
+    tracks = []
+    for index, position in enumerate(range(_NIB_TABLE, NIB_HEADER_SIZE, 2)):
+        half_track, density = header[position], header[position + 1]
+        if not half_track:
+            break
+        if not 2 <= half_track <= SIDE_HALF_TRACKS + 1:
+            raise ValueError(f'Half-track {half_track} is not on a 1541 disk')
+        tracks.append(GCRTrack(
+            side=0,
+            half_track=half_track,
+            density=density & 0x03,
+            offset=NIB_HEADER_SIZE + index * NIB_TRACK_SIZE,
+            size=NIB_TRACK_SIZE,
+        ))
+    return tuple(tracks)
+
+
+def read_nib(source: ROBinary, size: int) -> tuple[GCRTrack, ...]:
+    '''Return the captured half-tracks of a NIB image of `size` bytes.
+
+       Raises ValueError if the header lists invalid half-tracks or the image
+       does not hold exactly one capture for each of them.'''
+    source.seek(0)
+    tracks = nib_tracks(source.read(NIB_HEADER_SIZE))
+    expected = NIB_HEADER_SIZE + len(tracks) * NIB_TRACK_SIZE
+    if size != expected:
+        raise ValueError(f'NIB image holding {len(tracks)} half-tracks should be {expected} bytes, not {size}')
+    return tracks
 
 
 #: 5-bit GCR codes of the nibbles $0 to $F.

@@ -814,6 +814,42 @@ class CBMG71Header(
     __slots__ = ()
 
 
+def _validate_nib_tracks(_table: bytes, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Check the captured half-tracks listed in the header and that the image holds one capture for each.'''
+    with stream_lock(file), preserve_stream_position(file):
+        try:
+            _gcr.read_nib(file, file_size(file))
+        except ValueError as error:
+            return (False, str(error))
+    return (True, '')
+
+
+def _parse_nib_half_tracks(header: BaseHeader) -> bool:
+    return bool(header.fields.get_value(int, 'Half-Track Flag'))
+
+
+class CBMNIBHeader(
+    FixedHeader,
+    name='NIB Header',
+    regex=re.compile(re.escape(_gcr.NIB_MAGIC) + rb'.{243}', re.DOTALL),
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Magic', type=FieldType.FIXED_STRING, size=len(_gcr.NIB_MAGIC)),
+        HeaderFieldMeta(name='Version', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Reserved', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Half-Track Flag', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Track Table', type=FieldType.FIXED_STRING, size=0xf0),
+    ),
+    data=(
+        HeaderDataMeta(name='Version', type=int),
+        HeaderDataMeta(name='Half-Tracks Read', parser=_parse_nib_half_tracks),
+        HeaderDataMeta(name='Track Table', type=bytes, validator=_validate_nib_tracks),
+    ),
+):
+    '''Class for the 256-byte header of NIB disk images.'''
+    __slots__ = ()
+
+
 class _GCRDisk(
     MagneticROM,
     meta=_MagneticROMMeta,
@@ -961,6 +997,40 @@ class CBMG71(
         return D71
 
 
+class CBMNIB(
+    _GCRDisk,
+    meta=_MagneticROMMeta,
+    name='Commodore 1541 GCR Disk Image in NIB Format',
+    id='commodore-8bit-nib',
+    file_extensions=frozenset({
+        '.nib',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_525,),
+    headers=(CBMNIBHeader,),
+    file_size=FileSizeConstraint(
+        minimum=_gcr.NIB_HEADER_SIZE,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for raw GCR captures of 1541 disks in the NIB format of nibtools.
+
+       A 256-byte header holding the `MNIB-1541-RAW` signature, the version,
+       a flag telling whether half-tracks were read, and a table of captured
+       half-tracks and their densities is followed by one 8192-byte capture of
+       each half-track, holding more than one revolution of it.'''
+    __slots__ = ()
+
+    _circular = False
+    _exposes_filesystem = False
+
+    @classmethod
+    def _read_tracks(cls: type[CBMNIB], source: ROBinary, size: int) -> tuple[_gcr.GCRTrack, ...]:
+        return _gcr.read_nib(source, size)
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     CBMProgram,
@@ -974,5 +1044,6 @@ FORMATS: Final = (
     CBMD4M,
     CBMG64,
     CBMG71,
+    CBMNIB,
     CBMX64,
 )
