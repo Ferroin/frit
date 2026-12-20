@@ -640,3 +640,19 @@ def test_st_dim_rejects_invalid(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match='Truncated DIM header'):
         decode_dim(BytesIO(b'BB'), 2)
+
+
+def test_st_dim_to_st_conversion(tmp_path: Path) -> None:
+    '''Full and used-sectors-only DIM images starting at track 0 convert to raw .st.'''
+    raw = _make_st_fat_disk(tracks=4, sides=2, spt=9, files=(('HELLO.TXT', b'DIM->ST'),))
+    dim_path = tmp_path / 'full.dim'
+    dim_path.write_bytes(_make_dim_header(used_only=0, sides=2, spt=9, start_track=0, end_track=3) + raw)
+    st_out = tmp_path / 'out.st'
+
+    AtariSTDisk.convert(AtariSTDIM(dim_path), st_out)
+    assert st_out.read_bytes() == raw
+
+    partial_dim = tmp_path / 'partial.dim'
+    partial_dim.write_bytes(_make_dim_header(used_only=0, sides=1, spt=9, start_track=1, end_track=1) + bytes(9 * 512))
+    with pytest.raises(ValueError, match='Partial DIM'):
+        AtariSTDisk.convert(AtariSTDIM(partial_dim), tmp_path / 'fail.st')
