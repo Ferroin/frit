@@ -81,7 +81,7 @@ The plugins of `frit.core.formats` are:
 | ChaiLove | `chailove_chailove` |
 | CHIP-8 / S-CHIP / XO-CHIP | `chip8_chip8` |
 | Coleco | `coleco_colecovision` |
-| Commodore | `commodore_amiga`, `commodore_c128`, `commodore_c64`, `commodore_cbm2` |
+| Commodore | `commodore_amiga`, `commodore_c128`, `commodore_c64`, `commodore_cbm2`, `commodore_plus4` |
 | DOOM | `doom_doom` |
 | Elektor | `elektor_tvgc` |
 | Emerson | `emerson_arcadia2001` |

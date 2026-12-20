@@ -117,3 +117,23 @@ Images start with a header of at least 64 bytes holding the space-padded `CBM2 C
 the CRT version, the hardware type, a subtype, and a 32-byte name. The VICE list defines only the generic cartridge type
 0, whose CHIP packets fill a 4 KiB block at `$1000` and 8 KiB blocks at `$2000`, `$4000`, and `$6000`. The CHIP packets
 must exactly fill the rest of the image; FRIT reports the chip type, bank, load address, and size of each.
+
+## `commodore_plus4` plugin
+
+### Commodore Plus/4 / C16 cartridge image in CRT format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: CRT header and CHIP packet structure
+- **File Extensions**: `.crt`
+- **Format ID**: `commodore-plus4-crt`
+- **Converts From**: None
+
+Images start with a header of at least 64 bytes holding the space-padded `PLUS4 CARTRIDGE` signature, the header length,
+the CRT version, a Plus/4 hardware type from the VICE list, a subtype, and a 32-byte name. The CHIP packets that follow
+must exactly fill the rest of the image; FRIT reports the chip type, bank, load address, and size of each. Generic
+cartridges place the C1 sockets in bank 0 and the C2 sockets in bank 1, with the low ROM at `$8000` and the high ROM at
+`$C000`.

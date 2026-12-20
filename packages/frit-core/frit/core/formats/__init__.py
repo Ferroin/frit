@@ -103,6 +103,7 @@ _MODULES: Final = (
     ('commodore', 'c128'),
     ('commodore', 'c64'),
     ('commodore', 'cbm2'),
+    ('commodore', 'plus4'),
     ('doom', 'doom'),
     ('elektor', 'tvgc'),
     ('emerson', 'arcadia2001'),

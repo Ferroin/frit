@@ -9,6 +9,7 @@ lazy from .amiga import AmigaHunkExecutable, AmigaHunkHeader
 lazy from .c64 import C64CRT, COMMODORE_64, C64CRTHeader, C64Raw, C64RawHeader
 lazy from .c128 import C128CRT, COMMODORE_128, C128CRTHeader, C128Raw, C128RawHeader
 lazy from .cbm2 import CBM2CRT, CBM2CRTHeader
+lazy from .plus4 import Plus4CRT, Plus4CRTHeader
 
 if TYPE_CHECKING:
     from typing import Final
@@ -28,4 +29,6 @@ __all__: Final = (
     'CBM2CRTHeader',
     'COMMODORE_128',
     'COMMODORE_64',
+    'Plus4CRT',
+    'Plus4CRTHeader',
 )

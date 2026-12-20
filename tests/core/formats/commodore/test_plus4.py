@@ -1,0 +1,70 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for Commodore Plus/4 and C16 cartridge formats.
+
+   Synthetic CRT images follow the CRT chapter of the VICE file formats
+   specification, including its generic 32 KiB C1 sample, whose ROM carries
+   the `CBM` module signature at offset 0x07. Generic cartridges use bank 1
+   for the C2 sockets.'''
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from frit.core.formats import REGISTRY as FORMAT_REGISTRY
+from frit.core.formats._platform import Platform
+from frit.core.types.format import FormatMatch
+from tests.core.formats.commodore.helpers import chip, crt, rom_data
+from tests.upstream_ids import check_ids
+lazy from frit.core.formats.commodore.plus4 import Plus4CRT
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+_PLUS4: bytes = b'PLUS4 CARTRIDGE '
+_MODULE: bytes = b'\x4c\x47\x80\x4c\xf4\x80\x06CBM'
+
+
+@pytest.mark.parametrize('chips', (
+    (chip(rom_data(0x4000, signature=_MODULE)),),
+    (chip(rom_data(0x4000, signature=_MODULE)), chip(rom_data(0x4000), address=0xc000)),
+    (chip(rom_data(0x4000, signature=_MODULE)), chip(rom_data(0x4000), address=0x8000, bank=1)),
+))
+def test_crt_generic(chips: tuple[bytes, ...], tmp_path: Path) -> None:
+    '''Generic Plus/4 CRT images MUST match fully and expose their header and CHIP packets.'''
+    data = crt(_PLUS4, chips, game=0, version=0x0200, name=b'VICE CART')
+    path = tmp_path / 'cart.crt'
+    path.write_bytes(data)
+
+    assert Plus4CRT.file_match(path) == FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.detect_format(path) == [(Plus4CRT, FormatMatch.FULL_MATCH)]
+
+    rom = Plus4CRT(path)
+    header = rom.headers['CRT Header']
+    assert header['Cartridge Name'].value == 'VICE CART'
+    assert header['Hardware Type'].value == 'Generic cartridge'
+    assert rom.META.platform == Platform.COMMODORE_PLUS4
+    assert len(rom.chips) == len(chips)
+    check_ids(rom, data)
+    assert rom.hashes['retroachievements_hash'] == 'Not Supported'
+
+
+def test_crt_banked(tmp_path: Path) -> None:
+    '''Banked Plus/4 cartridges MUST report their hardware type and every bank.'''
+    path = tmp_path / 'magic.crt'
+    path.write_bytes(crt(_PLUS4, tuple(chip(rom_data(0x4000), bank=bank) for bank in range(8)), hardware_type=1, version=0x0200))
+    rom = Plus4CRT(path)
+    assert rom.headers['CRT Header']['Hardware Type'].value == 'C264 Magic Cart'
+    assert [c.bank for c in rom.chips] == list(range(8))
+
+
+@pytest.mark.parametrize('signature, hardware_type, expected', (
+    (_PLUS4, 5, FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (b'VIC20 CARTRIDGE ', 0, FormatMatch.BAD_STRUCTURE),
+))
+def test_crt_rejected(signature: bytes, hardware_type: int, expected: FormatMatch, tmp_path: Path) -> None:
+    '''Unknown Plus/4 hardware types and CRT images for other machines MUST NOT match.'''
+    path = tmp_path / 'bad.crt'
+    path.write_bytes(crt(signature, (chip(rom_data(0x4000)),), hardware_type=hardware_type, version=0x0200))
+    assert Plus4CRT.file_match(path) == expected

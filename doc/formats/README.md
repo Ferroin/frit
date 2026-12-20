@@ -112,7 +112,7 @@ verification status.
 | [Commodore CBM-II cartridge image in CRT format](./rom/commodore.md#commodore-cbm-ii-cartridge-image-in-crt-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Commodore CBM-II raw cartridge dump](./UNSUPPORTED.md#commodore-cbm-ii-raw-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Commodore PET option ROM dump](./UNSUPPORTED.md#commodore-pet-option-rom-dump) | ❌ | ❌ | ❌ | — | — |
-| [Commodore Plus/4 / C16 cartridge image in CRT format](./UNSUPPORTED.md#commodore-plus4--c16-cartridge-image-in-crt-format) | ❌ | ❌ | ❌ | — | — |
+| [Commodore Plus/4 / C16 cartridge image in CRT format](./rom/commodore.md#commodore-plus4--c16-cartridge-image-in-crt-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Commodore Plus/4 / C16 raw cartridge dump](./UNSUPPORTED.md#commodore-plus4--c16-raw-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Commodore VIC-20 cartridge image in CRT format](./UNSUPPORTED.md#commodore-vic-20-cartridge-image-in-crt-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore VIC-20 raw cartridge dump](./UNSUPPORTED.md#commodore-vic-20-raw-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
