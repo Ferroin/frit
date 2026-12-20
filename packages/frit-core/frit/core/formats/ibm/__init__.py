@@ -5,9 +5,10 @@
 
 from typing import TYPE_CHECKING
 
+lazy from .pc import RawHardDisk
 lazy from .pcjr import PCjrCartridge
 
 if TYPE_CHECKING:
     from typing import Final
 
-__all__: Final = ('PCjrCartridge',)
+__all__: Final = ('PCjrCartridge', 'RawHardDisk')

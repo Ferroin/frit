@@ -59,6 +59,7 @@ class Platform(StrEnum):
     FAIRCHILD_CHANNEL_F = 'Fairchild Channel F'
     FUJITSU_FM_TOWNS = 'Fujitsu FM Towns'
     GCE_VECTREX = 'GCE Vectrex'
+    IBM_PC = 'IBM PC and compatibles'
     IBM_PCJR = 'IBM PCjr'
     INTERTON_VC_4000 = 'Interton VC 4000'
     MSX = 'MSX'

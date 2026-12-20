@@ -518,6 +518,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [IBM PC floppy disk image in HxC MFM format](./UNSUPPORTED.md#ibm-pc-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC floppy disk image in TeleDisk (TD0) format](./UNSUPPORTED.md#ibm-pc-floppy-disk-image-in-teledisk-td0-format) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC raw floppy disk image](./UNSUPPORTED.md#ibm-pc-raw-floppy-disk-image) | ❌ | ❌ | ❌ | — | — |
+| [IBM PC raw hard disk image](./rom/ibm.md#ibm-pc-raw-hard-disk-image) | ⚠️ | ✅ | ❌ | ❌ | ❌ |
 | [IBM PC virtual hard disk image in QCOW format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-qcow-format) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC virtual hard disk image in QCOW2 format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-qcow2-format) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC virtual hard disk image in VHD format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-vhd-format) | ❌ | ❌ | ❌ | — | — |

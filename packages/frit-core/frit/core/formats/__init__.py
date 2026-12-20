@@ -127,6 +127,7 @@ _MODULES: Final = (
     ('fallback', 'wav'),
     ('fujitsu', 'fmtowns'),
     ('gce', 'vectrex'),
+    ('ibm', 'pc'),
     ('ibm', 'pcjr'),
     ('interton', 'vc4000'),
     ('j2me', 'midp'),
@@ -427,6 +428,17 @@ class _FMTownsPlugin(
     _CHANGED_FORMATS = ('fujitsu-fm-towns-d88', 'fujitsu-fm-towns-mfm', 'fujitsu-fm-towns-td0')
 
 
+class _PCPlugin(
+    _PlatformDetectionPlugin,
+    name='Built-in ibm pc ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.ibm.pc',),
+):
+    __slots__ = ()
+    _CHANGED_FORMATS = ('ibm-pc-hd-raw',)
+
+
 class _PCjrPlugin(
     _PlatformDetectionPlugin,
     name='Built-in ibm pcjr ROM formats',
@@ -489,6 +501,7 @@ _CONFIGURED_PLUGINS: Final = frozendict({
     ('amstrad', 'cpc'): _CPCPlugin,
     ('apple', 'apple2'): _AppleIIPlugin,
     ('fujitsu', 'fmtowns'): _FMTownsPlugin,
+    ('ibm', 'pc'): _PCPlugin,
     ('ibm', 'pcjr'): _PCjrPlugin,
     ('atari', 'a5200'): _Atari5200Plugin,
     ('microsoft', 'dos'): _DOSPlugin,
