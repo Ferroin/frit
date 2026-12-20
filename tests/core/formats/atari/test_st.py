@@ -652,7 +652,24 @@ def test_st_dim_to_st_conversion(tmp_path: Path) -> None:
     AtariSTDisk.convert(AtariSTDIM(dim_path), st_out)
     assert st_out.read_bytes() == raw
 
+    drom = AtariSTDIM(dim_path)
+    assert drom.filesystem is not None
+    assert drom['fs0'] is drom.filesystem
+    assert drom.info['filesystem'] == 'FAT12'
+    hello = drom.filesystem.children['HELLO.TXT']
+    assert isinstance(hello, ROMFSFile)
+    hello.seek(0)
+    assert hello.read() == b'DIM->ST'
+
+    nonfat_dim = tmp_path / 'nonfat.dim'
+    nonfat_dim.write_bytes(_make_dim_header(used_only=0, sides=1, spt=9, start_track=0, end_track=0) + bytes(9 * 512))
+    nf_drom = AtariSTDIM(nonfat_dim)
+    assert nf_drom.filesystem is None
+    assert nf_drom.info['filesystem'] is None
+
     partial_dim = tmp_path / 'partial.dim'
     partial_dim.write_bytes(_make_dim_header(used_only=0, sides=1, spt=9, start_track=1, end_track=1) + bytes(9 * 512))
+    p_drom = AtariSTDIM(partial_dim)
+    assert p_drom.filesystem is None
     with pytest.raises(ValueError, match='Partial DIM'):
-        AtariSTDisk.convert(AtariSTDIM(partial_dim), tmp_path / 'fail.st')
+        AtariSTDisk.convert(p_drom, tmp_path / 'fail.st')

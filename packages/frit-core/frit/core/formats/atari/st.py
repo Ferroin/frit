@@ -669,7 +669,38 @@ class AtariSTDIM(
     multi_image=True,
 ):
     '''Class for FastCopy Pro (DIM) Atari ST floppy disk images.'''
-    __slots__ = ()
+    __slots__ = ('_decoded', '_filesystem')
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self._decoded: SpooledCompressedTempFile | None = None
+        self._filesystem: FATImage | None = None
+        if self.headers['Atari ST DIM Header']['Starting Track'].value == 0:
+            buf = SpooledCompressedTempFile()
+            src = self._parts['patched']
+            decode_dim(src, file_size(src), buf)
+            buf.seek(0)
+            fs = _open_st_fat(buf)
+            if fs is not None:
+                self._decoded = buf
+                self._filesystem = fs
+                self._parts['data'] = fs
+                self._parts['fs0'] = fs
+            else:
+                buf.close()
+
+    @property
+    def filesystem(self: Self) -> FATImage | None:
+        '''The FAT filesystem on the expanded disk, or None if none was recognized.'''
+        return self._filesystem
+
+    @property
+    def info(self: Self) -> InfoDict:
+        filesystem = self._filesystem
+        return super().info | {
+            'filesystem': None if filesystem is None else f'FAT{filesystem.fat_bits}',
+            'volume_label': None if filesystem is None else filesystem.name,
+        }
 
 
 ATARI_ST_CART: Final = CompoundROMFormat(
