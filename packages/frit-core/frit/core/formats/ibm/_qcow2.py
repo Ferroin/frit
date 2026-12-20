@@ -18,7 +18,7 @@ lazy from ...util import file_size, preserve_stream_position
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import ClassVar, Final, Self
+    from typing import BinaryIO, ClassVar, Final, Self
 
     from ...rom.base import ROMPart
     from ...types.file import ROBinary
@@ -281,3 +281,70 @@ def open_disk(
             raise ValueError(f'Unsupported QCOW2 backing format {backing_format!r}')
 
     return QCOW2Disk(source, layout, backing, external)
+
+
+def write_disk(source: ROMPart, target: BinaryIO) -> None:
+    '''Write a standalone QCOW2 v3 image with 64 KiB clusters and 16-bit refcounts.'''
+    bits = 16
+    cluster = 1 << bits
+    table_entries = cluster // _U64.size
+    guest_clusters = -(-source.size // cluster)
+    l1_entries = -(-guest_clusters // table_entries)
+    if l1_entries * _U64.size > 32 * 1024 * 1024:
+        raise ValueError('Disk is too large for a QCOW2 image with 64 KiB clusters')
+    l1 = bytearray(l1_entries * _U64.size)
+    allocated = 1 + -(-len(l1) // cluster)
+    with preserve_stream_position(source):
+        source.seek(0)
+        for l1_index in range(l1_entries):
+            l2_offset = 0
+            table = bytearray(cluster)
+            guest_start = l1_index * table_entries
+            for l2_index in range(min(table_entries, guest_clusters - guest_start)):
+                count = min(cluster, source.size - (guest_start + l2_index) * cluster)
+                data = source.read(count)
+                if len(data) != count:
+                    raise ValueError('Truncated source disk')
+                if data.count(0) == count:
+                    continue
+                if not l2_offset:
+                    l2_offset = allocated * cluster
+                    allocated += 1
+                host_offset = allocated * cluster
+                allocated += 1
+                target.seek(host_offset)
+                target.write(data.ljust(cluster, b'\0'))
+                _U64.pack_into(table, l2_index * _U64.size, _COPIED | host_offset)
+            if l2_offset:
+                target.seek(l2_offset)
+                target.write(table)
+                _U64.pack_into(l1, l1_index * _U64.size, _COPIED | l2_offset)
+
+    # Refcounts cover every allocated cluster, including their own table and blocks.
+    table_clusters, refcount_blocks = 0, 0
+    refs_per_block = cluster // 2
+    while True:
+        count = allocated + table_clusters + refcount_blocks
+        blocks = -(-count // refs_per_block)
+        tables = -(-blocks // table_entries)
+        if (tables, blocks) == (table_clusters, refcount_blocks):
+            break
+        table_clusters, refcount_blocks = tables, blocks
+
+    refcount_offset = allocated * cluster
+    first_refcount_block = allocated + table_clusters
+    target.seek(refcount_offset)
+    refs = b''.join(_U64.pack((first_refcount_block + index) * cluster) for index in range(refcount_blocks))
+    target.write(refs.ljust(table_clusters * cluster, b'\0'))
+    for index in range(refcount_blocks):
+        entries = min(refs_per_block, count - index * refs_per_block)
+        target.write((b'\x00\x01' * entries).ljust(cluster, b'\0'))
+
+    target.seek(cluster)
+    target.write(l1)
+    target.seek(0)
+    target.write(_HEADER.pack(
+        QCOW_MAGIC, 3, 0, 0, bits, source.size, 0, l1_entries, cluster,
+        refcount_offset, table_clusters, 0, 0,
+    ))
+    target.write(_V3_HEADER.pack(0, 0, 0, 4, _HEADER.size + _V3_HEADER.size))

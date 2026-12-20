@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.ibm.pc import QCOW2
+from frit.core.formats.ibm.pc import QCOW2, RawHardDisk
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
 
@@ -159,3 +159,35 @@ def test_qcow2_backing_chain_and_cycle(tmp_path: Path) -> None:
     parent.write_bytes(image)
     with pytest.raises(BadHeader, match='cyclic'):
         QCOW2(path)
+
+
+def test_raw_qcow2_round_trip_and_sparse_output(tmp_path: Path) -> None:
+    raw = tmp_path / 'source.raw'
+    qcow = tmp_path / 'image.qcow2'
+    output = tmp_path / 'output.img'
+    data = b'A' * 512 + bytes(16 * 65536 - 512) + b'B' * 512
+    raw.write_bytes(data)
+
+    source_disk = RawHardDisk(raw)
+    source_disk['disk'].seek(128)
+    assert QCOW2.convert(source_disk, qcow) is None
+    assert source_disk['disk'].tell() == 128
+    assert qcow.stat().st_size < raw.stat().st_size
+
+    converted = QCOW2(qcow)
+    assert converted['disk'].read() == data
+    assert RawHardDisk.convert(converted, output) is None
+    assert converted['disk'].tell() == len(data)
+    assert output.read_bytes() == data
+
+    with pytest.raises(FileExistsError):
+        RawHardDisk.convert(converted, output)
+    assert output.read_bytes() == data
+
+
+def test_qcow2_conversion_writes_empty_data_clusters_as_sparse(tmp_path: Path) -> None:
+    raw = tmp_path / 'zero.raw'
+    target = tmp_path / 'zero.qcow2'
+    raw.write_bytes(bytes(1024))
+    assert QCOW2.convert(RawHardDisk(raw), target) is None
+    assert QCOW2(target)['disk'].read() == bytes(1024)

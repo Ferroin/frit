@@ -8,7 +8,7 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 
 - **Detect Support**: Conditional
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: Yes
 - **Conditions**: Automatic detection requires a matching extension and an MBR with at least one valid partition.
 - **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
@@ -16,7 +16,7 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **Detection**: File extension, 512-byte sector alignment, and primary MBR entries within the disk
 - **File Extensions**: `.hdd`, `.img`, `.raw`
 - **Format ID**: `ibm-pc-hd-raw`
-- **Converts From**: None
+- **Converts From**: `ibm-pc-qcow2`
 
 The `disk` part contains the complete logical disk. Primary and logical MBR partitions are exposed as `partition01`,
 `partition02`, and so on. FAT12 and FAT16 volumes are also available as `fs0`, `fs1`, and so on. Select the format
@@ -29,18 +29,18 @@ explicitly to open an unpartitioned disk.
 
 - **Detect Support**: Yes
 - **Read Support**: Conditional
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: No
 - **Conditions**: Guest disk access requires an unencrypted image, supported features, and any referenced files.
 - **Verified Against Real Dumps**: No
 - **Detection**: QCOW header magic and version 2 or 3, including images declaring encryption
 - **File Extensions**: `.qcow2` image, backing image and external data file with variable or no extensions
 - **Format ID**: `ibm-pc-qcow2`
-- **Converts From**: None
+- **Converts From**: `ibm-pc-hd-raw`
 
 Select the QCOW2 image to read its active guest sectors as `disk`. Relative backing and external data names are resolved
 from the image directory. Supported backing formats are raw and QCOW2. The active disk supports sparse, zero, deflate,
-Zstandard, extended L2, and external data clusters. Internal snapshots are reported by count.
+Zstandard, extended L2, and external data clusters. Internal snapshots are reported by count. Output uses the standalone v3 layout with 64 KiB clusters.
 
 [QEMU QCOW2 specification](https://www.qemu.org/docs/master/interop/qcow2.html)
 
