@@ -4182,6 +4182,9 @@
       ".pzx": [
         "sinclair-zx-spectrum-pzx"
       ],
+      ".qcow2": [
+        "ibm-pc-qcow2"
+      ],
       ".qd": [
         "nintendo-fds-qd",
         "nintendo-fds-qd-tnes"
@@ -4717,6 +4720,7 @@
       "fujitsu-fm-towns-toc",
       "gce-vectrex",
       "ibm-pc-hd-raw",
+      "ibm-pc-qcow2",
       "ibm-pcjr-jrc",
       "interton-vc4000",
       "j2me-jad",

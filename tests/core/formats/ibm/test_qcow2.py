@@ -1,0 +1,161 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for QCOW2 images based on QEMU's on-disk format specification.'''
+
+import struct
+import zlib
+
+from compression.zstd import compress as zstd_compress
+from typing import TYPE_CHECKING
+
+import pytest
+
+from frit.core.formats.ibm.pc import QCOW2
+from frit.core.rom.header.exceptions import BadHeader
+from frit.core.types.format import FormatMatch
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+def _qcow2(
+    version: int = 3, *, encryption: int = 0, compression: str | None = None, backing: bytes = b'',
+) -> tuple[bytearray, bytes]:
+    cluster = 512
+    payload = bytes(range(256)) * 2
+    image = bytearray(cluster * 6)
+    header_size = (112 if compression == 'zstd' else 104) if version == 3 else 72
+    backing_offset = header_size + 16 if backing else 0
+    struct.pack_into(
+        '>4sIQIIQIIQQIIQ', image, 0,
+        b'QFI\xfb', version, backing_offset, len(backing), 9, 3 * cluster,
+        encryption, 1, cluster, cluster * 2, 1, 0, 0,
+    )
+    if version == 3:
+        struct.pack_into('>QQQII', image, 72, 0, 0, 0, 4, header_size)
+    if backing:
+        struct.pack_into('>II3s', image, header_size, 0xe2792aca, 3, b'raw')
+        image[backing_offset:backing_offset + len(backing)] = backing
+    struct.pack_into('>Q', image, cluster, (1 << 63) | cluster * 3)
+    struct.pack_into('>Q', image, cluster * 2, cluster * 5)
+    for index in range(6):
+        struct.pack_into('>H', image, cluster * 5 + index * 2, 1)
+    if compression is not None:
+        if compression == 'zstd':
+            struct.pack_into('>Q', image, 72, 8)
+            image[104] = 1
+            encoded = zstd_compress(payload)
+        else:
+            encoder = zlib.compressobj(wbits=-15)
+            encoded = encoder.compress(payload) + encoder.flush()
+        assert len(encoded) <= cluster
+        image[cluster * 4:cluster * 4 + len(encoded)] = encoded
+        descriptor = (1 << 62) | cluster * 4
+    else:
+        image[cluster * 4:cluster * 5] = payload
+        descriptor = (1 << 63) | cluster * 4
+    struct.pack_into('>QQ', image, cluster * 3, descriptor, int(version == 3))
+    return image, payload
+
+
+@pytest.mark.parametrize(('version', 'compression'), ((2, None), (3, 'deflate'), (3, 'zstd')))
+def test_qcow2_active_guest_disk(tmp_path: Path, version: int, compression: str | None) -> None:
+    path = tmp_path / 'disk.qcow2'
+    image, data = _qcow2(version, compression=compression)
+    path.write_bytes(image)
+    assert QCOW2.file_match(path) is FormatMatch.FULL_MATCH
+    assert QCOW2.file_match(path, ignore_extensions=True) is FormatMatch.STRUCTURE_MATCH
+    rom = QCOW2(path)
+    assert rom.headers['QCOW2 header']['Version'].value == version
+    assert rom.info['virtual_size'] == 1536
+    assert rom['disk'].read(500) == data[:500]
+    assert rom['disk'].read(24) == data[500:] + bytes(12)
+    assert rom['disk'].read() == bytes(1012)
+
+
+@pytest.mark.parametrize('encryption', (1, 2))
+def test_qcow2_encrypted_is_detected_and_rejected_for_payload_access(tmp_path: Path, encryption: int) -> None:
+    path = tmp_path / 'encrypted.qcow2'
+    image, _ = _qcow2(encryption=encryption)
+    path.write_bytes(image)
+    assert QCOW2.file_match(path) is FormatMatch.FULL_MATCH
+    with pytest.raises(BadHeader, match='Encrypted QCOW2'):
+        QCOW2(path)
+
+
+def test_qcow2_zero_cluster_and_raw_backing(tmp_path: Path) -> None:
+    path = tmp_path / 'overlay.qcow2'
+    image, data = _qcow2(backing=b'base.raw')
+    path.write_bytes(image)
+    (tmp_path / 'base.raw').write_bytes(b'B' * 1100)
+    rom = QCOW2(path)
+    assert rom['disk'].read() == data + bytes(512) + b'B' * 76 + bytes(436)
+
+
+def test_qcow2_bad_table_geometry(tmp_path: Path) -> None:
+    path = tmp_path / 'bad.qcow2'
+    image, _ = _qcow2()
+    struct.pack_into('>Q', image, 40, 513)
+    path.write_bytes(image)
+    assert QCOW2.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+
+def test_qcow2_external_data_at_offset_zero(tmp_path: Path) -> None:
+    path = tmp_path / 'external.qcow2'
+    external = tmp_path / 'external.raw'
+    image, payload = _qcow2()
+    struct.pack_into('>Q', image, 72, 4)
+    struct.pack_into('>Q', image, 3 * 512, 1 << 63)
+    external.write_bytes(payload)
+    path.write_bytes(image)
+    assert QCOW2.file_match(path) is FormatMatch.FULL_MATCH
+    with pytest.raises(BadHeader, match='external data file is required'):
+        QCOW2(path)
+    assert QCOW2(path, data_file=external)['disk'].read() == payload + bytes(1024)
+
+    name = b'external.raw'
+    struct.pack_into('>II', image, 104, 0x44415441, len(name))
+    image[112:112 + len(name)] = name
+    path.write_bytes(image)
+    assert QCOW2(path)['disk'].read() == payload + bytes(1024)
+
+
+def test_qcow2_extended_l2_subclusters(tmp_path: Path) -> None:
+    path = tmp_path / 'extended.qcow2'
+    cluster = 1 << 14
+    image = bytearray(cluster * 5)
+    struct.pack_into(
+        '>4sIQIIQIIQQIIQ', image, 0, b'QFI\xfb', 3, 0, 0, 14, cluster, 0,
+        1, cluster, cluster * 2, 1, 0, 0,
+    )
+    struct.pack_into('>QQQII', image, 72, 16, 0, 0, 4, 104)
+    struct.pack_into('>Q', image, cluster, cluster * 3)
+    descriptor = (1 << 63) | cluster * 4
+    struct.pack_into('>QQ', image, cluster * 3, descriptor, (1 << 33) | 1)
+    image[cluster * 4:cluster * 5] = b'Q' * cluster
+    path.write_bytes(image)
+    assert QCOW2(path)['disk'].read() == b'Q' * 512 + bytes(cluster - 512)
+
+    struct.pack_into('>Q', image, cluster * 3 + 8, (1 << 32) | 1)
+    path.write_bytes(image)
+    with pytest.raises(ValueError, match='subcluster allocation'):
+        QCOW2(path)['disk'].read(1)
+
+
+def test_qcow2_backing_chain_and_cycle(tmp_path: Path) -> None:
+    path = tmp_path / 'child.qcow2'
+    parent = tmp_path / 'parent.qcow2'
+    image, _ = _qcow2(backing=b'parent.qcow2')
+    struct.pack_into('>II5s', image, 104, 0xe2792aca, 5, b'qcow2')
+    struct.pack_into('>Q', image, 3 * 512, 0)
+    path.write_bytes(image)
+    parent_image, payload = _qcow2()
+    parent.write_bytes(parent_image)
+    assert QCOW2(path)['disk'].read(512) == payload
+
+    image, _ = _qcow2(backing=b'child.qcow2')
+    struct.pack_into('>II5s', image, 104, 0xe2792aca, 5, b'qcow2')
+    parent.write_bytes(image)
+    with pytest.raises(BadHeader, match='cyclic'):
+        QCOW2(path)
