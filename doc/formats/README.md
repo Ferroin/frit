@@ -658,7 +658,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Commodore Amiga executable in Hunk format](./rom/commodore.md#commodore-amiga-executable-in-hunk-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Commodore Amiga software package in RP9 format](./UNSUPPORTED.md#commodore-amiga-software-package-in-rp9-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga WHDLoad package in LHA format](./UNSUPPORTED.md#commodore-amiga-whdload-package-in-lha-format) | ❌ | ❌ | ❌ | — | — |
-| [Commodore program file in PRG format](./UNSUPPORTED.md#commodore-program-file-in-prg-format) | ❌ | ❌ | ❌ | — | — |
+| [Commodore program file in PRG format](./rom/commodore.md#commodore-program-file-in-prg-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Coolbar application in CBE format](./UNSUPPORTED.md#coolbar-application-in-cbe-format) | ❌ | ❌ | ❌ | — | — |
 | [DeHackEd patch](./rom/doom.md#dehacked-patch) | ✅ | ✅ | ❌ | — | ✅ |
 | [Dingoo A320 application in CCDL format](./UNSUPPORTED.md#dingoo-a320-application-in-ccdl-format) | ❌ | ❌ | ❌ | — | — |

@@ -140,6 +140,7 @@ _BUILTIN_PLUGINS: Final = {
         'commodore_c128',
         'commodore_c64',
         'commodore_cbm2',
+        'commodore_cbm8bit',
         'commodore_plus4',
         'commodore_vic20',
         'doom_doom',

@@ -103,6 +103,7 @@ _MODULES: Final = (
     ('commodore', 'c128'),
     ('commodore', 'c64'),
     ('commodore', 'cbm2'),
+    ('commodore', 'cbm8bit'),
     ('commodore', 'plus4'),
     ('commodore', 'vic20'),
     ('doom', 'doom'),
