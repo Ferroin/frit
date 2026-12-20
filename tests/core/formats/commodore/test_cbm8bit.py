@@ -511,3 +511,19 @@ def test_d81_rejected(size: int, expected: FormatMatch, tmp_path: Path) -> None:
     path = tmp_path / 'disk.d81'
     path.write_bytes(bytes(size))
     assert CBMD81.file_match(path) == expected
+
+
+
+def test_convert_x64_to_d81(tmp_path: Path) -> None:
+    '''X64 images of 1581 disks MUST convert to D81 images, and others MUST NOT.'''
+    data = bytes(cbm_disk(_cbmdos.D81, _FILES))
+    source = tmp_path / 'disk.x64'
+    source.write_bytes(_x64(device=0x08, tracks=80) + data)
+    target = tmp_path / 'disk.d81'
+    CBMD81.convert(CBMX64(source), target)
+    assert target.read_bytes() == data
+
+    other = tmp_path / 'other.x64'
+    other.write_bytes(_x64() + bytes(cbm_disk(_cbmdos.D64_35)))
+    with pytest.raises(ValueError, match='1541 disk rather than a 1581'):
+        CBMD81.convert(CBMX64(other), tmp_path / 'other.d81')

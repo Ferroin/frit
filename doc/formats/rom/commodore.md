@@ -162,13 +162,14 @@ the number of sectors with error codes, and the disk name, ID, and DOS type.
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Conditional
 - **Filesystem Access**: No
+- **Conditions**: Conversion requires an X64 image holding an 80 track 1581 disk.
 - **Verified Against Real Dumps**: No
 - **Detection**: File size and heuristic (filesystem structures)
 - **File Extensions**: `.d81`
 - **Format ID**: `commodore-8bit-d81`
-- **Converts From**: None
+- **Converts From**: `commodore-8bit-x64`
 
 Headerless sector images of 1581 disks with 40 sectors per track, holding 80 tracks (819,200 bytes) or the 81, 82, or 83
 tracks supported by VICE, optionally followed by one error byte per sector. Images whose header sector at track 40
