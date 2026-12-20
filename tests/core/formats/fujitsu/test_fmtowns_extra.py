@@ -21,7 +21,9 @@ from frit.core.formats.fujitsu.fmtowns import (
     FMTownsTD0,
     FMTownsTD0Header,
 )
+from frit.core.rom.base import ROMFSFile
 from frit.core.types.format import FormatMatch, InvalidFormat
+from tests.core.formats.microsoft.helpers import Volume, dir_entry
 from tests.upstream_ids import check_ids
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.fallback import GenericTD0
@@ -210,3 +212,35 @@ def test_fmtowns_td0(tmp_path: Path) -> None:
     adv.write_bytes(_fmtowns_td0(b'', sig=b'td'))
     assert FMTownsTD0.file_match(adv) is FormatMatch.BAD_STRUCTURE
     assert FORMAT_REGISTRY.detect_format(adv) == [(GenericTD0, FormatMatch.FULL_MATCH)]
+
+
+def test_fmtowns_td0_fat_filesystem(tmp_path: Path) -> None:
+    payload = b'FM TOWNS TD0 FAT!'
+    volume = Volume(total=1232, per_cluster=1, per_fat=2, root=192, media=0xfe, bpb=False, sector=0x400)
+    volume.add_root(0, dir_entry('HELLO', 'TXT', cluster=volume.allocate(payload), size=len(payload)))
+    image = bytearray(volume.image)
+    image[0:4] = b'IPL4'
+    body = pack('<2sBBBBBBBB', b'TD', 0, 0, 21, 0, 4, 0, 0, 2)
+    out = bytearray(body + pack('<H', td0_crc(body)))
+    for cyl in range(77):
+        for side in range(2):
+            out.extend(bytes((8, cyl, side, 0)))
+            for sec_idx in range(8):
+                offset = ((cyl * 2 + side) * 8 + sec_idx) * 0x400
+                sec_data = bytes(image[offset:offset + 0x400])
+                out.extend(bytes((cyl, side, sec_idx + 1, 3, 0, 0)))
+                if any(sec_data):
+                    block = b'\x00' + sec_data
+                else:
+                    block = b'\x01' + pack('<H', 0x200) + b'\x00\x00'
+                out.extend(pack('<H', len(block)) + block)
+    out.append(0xff)
+    path = tmp_path / 'fat.td0'
+    path.write_bytes(bytes(out))
+    rom = FMTownsTD0(path)
+    assert rom.filesystem is not None
+    assert rom.info['filesystem'] == 'FAT12'
+    assert rom['fs0'] is rom.filesystem
+    node = rom.filesystem.children['HELLO.TXT']
+    assert isinstance(node, ROMFSFile)
+    assert node.read() == payload

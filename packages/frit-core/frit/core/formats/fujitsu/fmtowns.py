@@ -47,6 +47,7 @@ from ...types.format import PRIORITY_HEURISTIC, PRIORITY_MULTI_FILE, FormatMatch
 lazy from .._helpers.mfm import read_mfm_track_sectors
 lazy from .._isz import isz_capacity, load_isz
 lazy from ...file import open_file
+lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...types.exceptions import FRITException
 lazy from ...util import file_size, stream_lock
@@ -579,7 +580,54 @@ class FMTownsTD0(
     multi_image=True,
 ):
     '''A Fujitsu FM Towns floppy disk image in Sydex TeleDisk (TD0) format.'''
-    __slots__ = ()
+    __slots__ = ('_decoded', '_filesystem')
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self._decoded: SpooledCompressedTempFile | None = None
+        self._filesystem: FATImage | None = None
+        hdr = cast(FMTownsTD0Header, self.headers[FMTownsTD0Header.META.name])
+        tracks = read_td0_sectors(self._parts['patched'])
+        if not tracks:
+            return
+        track0 = tracks.get((0, 0))
+        if not track0 or 1 not in track0:
+            return
+        sector_size = len(track0[1])
+        spt = max(len(secs) for secs in tracks.values())
+        cylinders = max(cyl for cyl, _ in tracks) + 1
+        sides = hdr.sides
+        buf = SpooledCompressedTempFile()
+        zero = bytes(sector_size)
+        for cyl in range(cylinders):
+            for side in range(sides):
+                secs = tracks.get((cyl, side))
+                for sec_id in range(1, spt + 1):
+                    payload = secs.get(sec_id) if secs is not None else None
+                    buf.write(payload if payload is not None and len(payload) == sector_size else zero)
+        buf.seek(0)
+        fs = open_fat(buf)
+        if fs is not None:
+            self._decoded = buf
+            self._filesystem = fs
+            self._parts['data'] = fs
+            self._parts['fs0'] = fs
+        else:
+            buf.close()
+
+    @property
+    def filesystem(self: Self) -> FATImage | None:
+        '''The FAT filesystem decoded from the TeleDisk sectors, or None if none was recognized.'''
+        return self._filesystem
+
+    @property
+    def info(self: Self) -> InfoDict:
+        filesystem = self._filesystem
+        return super().info | {
+            'filesystem': None if filesystem is None else f'FAT{filesystem.fat_bits}',
+            'volume_label': None if filesystem is None else filesystem.name,
+            'files': () if filesystem is None else tuple(filesystem.children),
+        }
 
 
 FUJITSU_FM_TOWNS: Final = CompoundROMFormat(

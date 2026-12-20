@@ -189,10 +189,11 @@ Parses the HxC MFM header and track table, reporting track count, side count, an
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Filesystem Access**: Not Applicable
-- **Conditions**: Detection and full sector reading require an ordinary single-volume (`TD`) image containing an FM
-  Towns `IPL4` boot sector in track 0, side 0, sector 1. Advanced LZSS-compressed (`td`) and non-bootable images fall
-  back to the generic TeleDisk format.
+- **Filesystem Access**: Conditional
+- **Conditions**: Detection, full sector reading, and filesystem access require an ordinary single-volume (`TD`) image
+  containing an FM Towns `IPL4` boot sector in track 0, side 0, sector 1. Advanced LZSS-compressed (`td`) and
+  non-bootable images fall back to the generic TeleDisk format.
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: 12-byte `TD` header with valid CRC-16 and `IPL4` signature in track 0, side 0, sector 1
 - **File Extensions**: `.td0`
@@ -200,6 +201,7 @@ Parses the HxC MFM header and track table, reporting track count, side count, an
 - **Converts From**: None
 
 Validates the 12-byte Sydex TeleDisk header and CRC-16, reporting the version, side count, and compression flag.
+Decoded sectors from ordinary single-volume images expose recognized FAT12/FAT16 filesystems.
 
 ### Fujitsu FM Towns hard disk image
 
