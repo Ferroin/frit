@@ -1027,9 +1027,17 @@ def test_st_hdd_ahdi_icd_mbr_and_swapped(tmp_path: Path) -> None:
     assert hdr['Partition Scheme'].value == 'AHDI'
     assert hdr['Byte Swapped'].value is False
     assert hdr['Partitions'].value == 1
+    assert len(rom.filesystems) == 1 and rom.filesystems[0] is not None
+    assert rom['fs0'] is rom.filesystems[0]
+    assert rom['data'] is rom.filesystems[0]
+    assert rom.info['filesystems'] == ('FAT12',)
+    hd_file = rom.filesystems[0].children['HD.TXT']
+    assert isinstance(hd_file, ROMFSFile)
+    hd_file.seek(0)
+    assert hd_file.read() == b'AHDI DISK'
     check_ids(rom, ahdi_blob)
 
-    # ICD image (adds ICD entry at 0x156)
+    # ICD image (adds non-FAT ICD entry at 0x156)
     icd_root = bytearray(root)
     AHDI_PART_STRUCT.pack_into(icd_root, 0x156, 0x01, b'BGM', 1 + part_sectors, part_sectors)
     p_icd = tmp_path / 'icd.img'
@@ -1038,12 +1046,29 @@ def test_st_hdd_ahdi_icd_mbr_and_swapped(tmp_path: Path) -> None:
     irom = AtariSTHDD(p_icd)
     assert irom.headers['Atari ST Hard Disk Partition Table']['Partition Scheme'].value == 'ICD'
     assert irom.headers['Atari ST Hard Disk Partition Table']['Partitions'].value == 2
+    assert irom.filesystems[0] is not None and irom.filesystems[1] is None
 
-    # 16-bit byte-swapped IDE AHDI image
+    # 16-bit byte-swapped IDE AHDI image (with one FAT12 partition and one non-FAT partition)
     p_swap = tmp_path / 'ide.img'
-    p_swap.write_bytes(_byteswap16(ahdi_blob))
+    p_swap.write_bytes(_byteswap16(bytes(icd_root) + part_img + bytes(part_sectors * 512)))
     assert AtariSTHDD.file_match(p_swap) is FormatMatch.FULL_MATCH
-    assert AtariSTHDD(p_swap).headers['Atari ST Hard Disk Partition Table']['Byte Swapped'].value is True
+    srom = AtariSTHDD(p_swap)
+    assert srom.headers['Atari ST Hard Disk Partition Table']['Byte Swapped'].value is True
+    assert srom.filesystems[0] is not None and srom.filesystems[1] is None
+    shd = srom.filesystems[0].children['HD.TXT']
+    assert isinstance(shd, ROMFSFile)
+    shd.seek(0)
+    assert shd.read() == b'AHDI DISK'
+
+    # Non-FAT AHDI image has no recognized filesystems
+    nf_root = bytearray(512)
+    nf_root[0x1c2:0x1c6] = (2).to_bytes(4, 'big')
+    AHDI_PART_STRUCT.pack_into(nf_root, 0x1c6, 0x01, b'RAW', 1, 1)
+    p_nf = tmp_path / 'raw_part.hd'
+    p_nf.write_bytes(bytes(nf_root) + bytes(512))
+    nf_rom = AtariSTHDD(p_nf)
+    assert nf_rom.filesystems == (None,)
+    assert nf_rom.info['filesystems'] == ()
 
     # Standard DOS MBR image
     mbr_root = bytearray(512)
