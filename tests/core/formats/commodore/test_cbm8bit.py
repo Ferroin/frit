@@ -98,12 +98,12 @@ _FILES: tuple[DiskFile, ...] = (
 )
 
 
-def _fs(rom: CBMD64 | CBMD71 | CBMX64) -> CBMDOSImage:
+def _fs(rom: CBMD64 | CBMD71 | CBMD81 | CBMX64) -> CBMDOSImage:
     assert rom.filesystem is not None
     return rom.filesystem
 
 
-def _files(rom: CBMD64 | CBMD71 | CBMX64) -> dict[str, bytes]:
+def _files(rom: CBMD64 | CBMD71 | CBMD81 | CBMX64) -> dict[str, bytes]:
     files = {}
     for filename, child in _fs(rom).children.items():
         assert isinstance(child, ROMFSFile)
@@ -502,7 +502,22 @@ def test_d81_valid(geometry: str, errors: bool, tmp_path: Path) -> None:
     assert rom.has_error_bytes is errors
     assert rom.info['disk_name'] == 'TEST DISK'
     assert rom.info['dos_type'] == '3D'
+    assert rom.info['filesystem'] == 'CBM DOS (1581)'
+    assert _files(rom) == {'GAME.prg': _PROGRAM, 'NOTES.seq': b'HELLO', 'EMPTY.usr': b''}
     check_ids(rom, data, ra_data=data)
+
+
+def test_d81_partition(tmp_path: Path) -> None:
+    '''1581 partitions MUST expose the whole tracks they span.'''
+    image = cbm_disk(_cbmdos.D81, (DiskFile(b'PART', b'', kind=0x85),))
+    entry = _cbmdos.D81.offset(40, 3)
+    image[entry + 3:entry + 5] = b'\x0a\x00'
+    image[entry + 0x1e:entry + 0x20] = (120).to_bytes(2, 'little')
+    start = _cbmdos.D81.offset(10, 0)
+    image[start:start + 120 * 256] = bytes(range(256)) * 120
+    path = tmp_path / 'disk.d81'
+    path.write_bytes(image)
+    assert _files(CBMD81(path)) == {'PART.cbm': bytes(range(256)) * 120}
 
 
 @pytest.mark.parametrize('size, expected', ((819200, FormatMatch.EXTENSION_MATCH), (819200 + 256, FormatMatch.INVALID)))
