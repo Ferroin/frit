@@ -6,9 +6,9 @@
 from functools import reduce
 from operator import xor
 from typing import TYPE_CHECKING
-lazy import zlib
 
 from ._image import chunks, le, read, skip
+from .._helpers.csw import CSW_INSPECT_LIMIT, CSW_MAGIC, read_csw_pulses
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator
@@ -17,7 +17,6 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
-CSW_MAGIC: Final = b'Compressed Square Wave\x1a'
 TZX_MAGIC: Final = b'ZXTape!\x1a'
 Z80EM_MAGIC: Final = b'\0' * 48 + b'Raw tape sample\0'
 
@@ -207,28 +206,10 @@ def pzx(source: ROBinary, size: int) -> InfoDict:
     return {'version': f'{version[0]}.{version[1]}', 'title': title, 'blocks': blocks}
 
 
-_CSW_INSPECT_LIMIT: Final = 262_144
+_CSW_INSPECT_LIMIT: Final = CSW_INSPECT_LIMIT
 
 
-def _csw_pulses(raw: bytes) -> list[int]:
-    '''Decode CSW RLE pulse lengths in samples.'''
-    pulses: list[int] = []
-    pos = 0
-    limit = len(raw)
-    while pos < limit:
-        value = raw[pos]
-        pos += 1
-        if value:
-            pulses.append(value)
-        elif pos + 4 <= limit:
-            pulses.append(le(raw, pos, 4))
-            pos += 4
-        else:
-            break
-    return pulses
-
-
-def _has_spectrum_csw_block(pulses: list[int], sample_rate: int) -> bool:
+def _has_spectrum_csw_block(pulses: tuple[int, ...], sample_rate: int) -> bool:
     '''Report whether a CSW pulse stream contains a standard ZX Spectrum ROM tape block.'''
     scale = 3_500_000 / sample_rate
     total = len(pulses)
@@ -300,13 +281,10 @@ def inspect_csw(source: ROBinary, size: int) -> tuple[InfoDict, bool]:
         'initial_high': bool(flags & 1),
         'encoded_bytes': encoded_bytes,
     }
-    raw = source.read(min(encoded_bytes, _CSW_INSPECT_LIMIT))
-    if compression == 2:
-        try:
-            raw = zlib.decompressobj().decompress(raw, _CSW_INSPECT_LIMIT)
-        except zlib.error:
-            return info, False
-    return info, _has_spectrum_csw_block(_csw_pulses(raw), sample_rate)
+    pulses = read_csw_pulses(source, source.tell(), encoded_bytes, compression, limit=_CSW_INSPECT_LIMIT)
+    if pulses is None:
+        return info, False
+    return info, _has_spectrum_csw_block(pulses, sample_rate)
 
 
 def csw(source: ROBinary, size: int) -> InfoDict:
