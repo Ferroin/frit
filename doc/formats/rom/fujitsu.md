@@ -184,6 +184,23 @@ Reads Nero NRG disc images and exposes the ISO 9660 filesystem on Track 1.
 
 Parses the HxC MFM header and track table, reporting track count, side count, and rotational speed in RPM.
 
+### Fujitsu FM Towns floppy disk image in TeleDisk (TD0) format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection and full sector reading require an ordinary single-volume (`TD`) image containing an FM
+  Towns `IPL4` boot sector in track 0, side 0, sector 1. Advanced LZSS-compressed (`td`) and non-bootable images fall
+  back to the generic TeleDisk format.
+- **Verified Against Real Dumps**: No
+- **Detection**: 12-byte `TD` header with valid CRC-16 and `IPL4` signature in track 0, side 0, sector 1
+- **File Extensions**: `.td0`
+- **Format ID**: `fujitsu-fm-towns-td0`
+- **Converts From**: None
+
+Validates the 12-byte Sydex TeleDisk header and CRC-16, reporting the version, side count, and compression flag.
+
 ### Fujitsu FM Towns hard disk image
 
 - **Detect Support**: Yes

@@ -4275,6 +4275,7 @@
       ],
       ".td0": [
         "amstrad-cpc-td0",
+        "fujitsu-fm-towns-td0",
         "sinclair-zx-spectrum-td0",
         "unknown-td0"
       ],
@@ -4584,6 +4585,7 @@
       "fujitsu-fm-towns-mds",
       "fujitsu-fm-towns-mfm",
       "fujitsu-fm-towns-nrg",
+      "fujitsu-fm-towns-td0",
       "fujitsu-fm-towns-toc",
       "gce-vectrex",
       "interton-vc4000",

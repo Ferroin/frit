@@ -508,7 +508,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Fujitsu FM Towns disk image in D88 format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Fujitsu FM Towns disk image in HDM format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-hdm-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Fujitsu FM Towns floppy disk image in HxC MFM format](./rom/fujitsu.md#fujitsu-fm-towns-floppy-disk-image-in-hxc-mfm-format) | ⚠️ | ✅ | ❌ | — | ❌ |
-| [Fujitsu FM Towns floppy disk image in TeleDisk (TD0) format](./UNSUPPORTED.md#fujitsu-fm-towns-floppy-disk-image-in-teledisk-td0-format) | ❌ | ❌ | ❌ | — | — |
+| [Fujitsu FM Towns floppy disk image in TeleDisk (TD0) format](./rom/fujitsu.md#fujitsu-fm-towns-floppy-disk-image-in-teledisk-td0-format) | ⚠️ | ⚠️ | ❌ | — | ❌ |
 | [Fujitsu FM Towns hard disk image](./rom/fujitsu.md#fujitsu-fm-towns-hard-disk-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [Fujitsu FM Towns raw floppy disk image in alternate geometries](./UNSUPPORTED.md#fujitsu-fm-towns-raw-floppy-disk-image-in-alternate-geometries) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC floppy disk image in DSK format](./UNSUPPORTED.md#ibm-pc-floppy-disk-image-in-dsk-format) | ❌ | ❌ | ❌ | — | — |
