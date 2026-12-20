@@ -953,6 +953,10 @@ def _ipf_tracks(header: BaseHeader) -> int:
     return cast('AtariSTIPFHeader', header).caps_info.image_count
 
 
+def _ctraw_tracks(header: BaseHeader) -> int:
+    return cast('AtariSTCTRawHeader', header).caps_info.track_count
+
+
 class _AtariSTCAPSHeader(
     FixedHeader,
     base=True,
@@ -1029,6 +1033,56 @@ class AtariSTIPF(
     __slots__ = ()
 
 
+class AtariSTCTRawHeader(
+    _AtariSTCAPSHeader,
+    name='Atari ST CTRaw Header',
+    regex=_CAPS_HEADER_REGEX,
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='CAPS Record', type=FieldType.FIXED_STRING, size=CAPS_RECORD_HEADER_SIZE),
+    ),
+    data=(
+        HeaderDataMeta(name='Encoder', parser=_caps_encoder),
+        HeaderDataMeta(name='Release', parser=_caps_release),
+        HeaderDataMeta(name='Revision', parser=_caps_revision),
+        HeaderDataMeta(name='Cylinders', parser=_caps_cylinders),
+        HeaderDataMeta(name='Sides', parser=_caps_sides),
+        HeaderDataMeta(name='Tracks', parser=_ctraw_tracks),
+        HeaderDataMeta(name='Disk Number', parser=_caps_disk_number),
+    ),
+):
+    '''CAPS/SPS container header for Atari ST CTRaw raw floppy captures.'''
+    __slots__ = ()
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        super()._init_header(file)
+        info = self._parse_caps(file)
+        if info.track_count == 0:
+            raise BadHeader('CAPS container does not contain CTRaw TRCK records')
+
+
+class AtariSTCTRaw(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Atari ST Raw Floppy Capture (CTRaw)',
+    id='atari-st-ctr',
+    file_extensions=frozenset({
+        '.ctr',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_35,),
+    headers=(AtariSTCTRawHeader,),
+    file_size=FileSizeConstraint(
+        minimum=CAPS_RECORD_HEADER_SIZE + CAPS_INFO_RECORD_SIZE,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for Atari ST raw floppy captures in CAPS CTRaw format.'''
+    __slots__ = ()
+
+
 ATARI_ST_CART: Final = CompoundROMFormat(
     name='Atari ST Cartridge Dump',
     id='atari-st-cart',
@@ -1055,6 +1109,7 @@ ATARI_ST: Final = CompoundROMFormat(
         AtariSTSTX,
         AtariSTMFM,
         AtariSTIPF,
+        AtariSTCTRaw,
         AtariSTDisk,
     ),
 )
@@ -1063,6 +1118,7 @@ ATARI_ST: Final = CompoundROMFormat(
 FORMATS: Final = (
     ATARI_ST,
     ATARI_ST_CART,
+    AtariSTCTRaw,
     AtariSTCartRaw,
     AtariSTCartSTC,
     AtariSTDIM,

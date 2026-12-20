@@ -340,17 +340,6 @@ Raw ACSI, SCSI, and IDE images hold an AHDI or ICD partition table in the root s
 
 [Hatari hard disk emulation](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/hdc.c)
 
-#### Atari ST raw floppy capture in CTRaw format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.ctr`
-
-A CAPS container with `TRCK` records identifies CTRaw captures. Track data preserves sampled
-revolutions and timing alongside the encoded track bitstream.
-
-[Libretro core documentation](https://docs.libretro.com/library/hatarib/),
-[Format documentation](https://github.com/simonowen/capsimage/blob/502015b6e117e7c52fd143025856f9b5b242b6d6/src/CAPSImg/DiskImageFactory.cpp)
-
 ### Bandai / Benesse Pocket Challenge V2
 
 #### Bandai / Benesse Pocket Challenge V2 cartridge dump

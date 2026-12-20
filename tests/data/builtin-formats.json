@@ -2862,6 +2862,7 @@
         "atari-st-stx",
         "atari-st-mfm",
         "atari-st-ipf",
+        "atari-st-ctr",
         "atari-st-st"
       ],
       "atari-st-cart": [
@@ -3443,6 +3444,9 @@
       ".csw": [
         "sinclair-zx-spectrum-csw",
         "unknown-csw"
+      ],
+      ".ctr": [
+        "atari-st-ctr"
       ],
       ".cue": [
         "3do-3do-cue",
@@ -4529,6 +4533,7 @@
       "atari-lynx-raw",
       "atari-st-cart-raw",
       "atari-st-cart-stc",
+      "atari-st-ctr",
       "atari-st-dim",
       "atari-st-gemdos",
       "atari-st-ipf",
