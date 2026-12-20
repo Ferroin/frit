@@ -1017,16 +1017,6 @@ Raw headerless option ROMs require real ROMs to establish detection heuristics.
 
 ### Commodore Plus/4 / C16
 
-#### Commodore Plus/4 / C16 cartridge image in CRT format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.crt`
-
-VICE cartridge container starting with the 16-byte `PLUS4 CARTRIDGE` signature (space-padded), 64-byte header, and
-`CHIP` bank packets.
-
-[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
-
 #### Commodore Plus/4 / C16 raw cartridge dump
 
 - **Support Planned**: Yes
