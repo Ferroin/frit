@@ -3526,6 +3526,7 @@
         "commodore-8bit-d71"
       ],
       ".d80": [
+        "commodore-8bit-d80",
         "sinclair-zx-spectrum-d80"
       ],
       ".d81": [
@@ -4618,6 +4619,7 @@
       "coleco-colecovision",
       "commodore-8bit-d64",
       "commodore-8bit-d71",
+      "commodore-8bit-d80",
       "commodore-8bit-d81",
       "commodore-8bit-prg",
       "commodore-8bit-x64",

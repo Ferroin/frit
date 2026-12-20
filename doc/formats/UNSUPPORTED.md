@@ -575,16 +575,6 @@ track size, and track/speed-zone offset tables.
 
 [VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
 
-#### Commodore 8050 disk image in D80 format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.d80`
-
-Headerless 77-track single-sided CBM 8050 disk image (533,248 bytes); track 39 holds the disk header and directory, and
-tracks 38 hold the BAM.
-
-[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
-
 #### Commodore 8250 / SFD-1001 disk image in D82 format
 
 - **Support Planned**: Yes

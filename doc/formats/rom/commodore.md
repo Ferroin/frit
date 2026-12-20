@@ -177,6 +177,22 @@ tracks supported by VICE, optionally followed by one error byte per sector. Imag
 sector 0 holds a DOS type such as `3D` and whose directory chain from track 40 sector 3 is complete are heuristic
 matches. FRIT reports the track count, the number of sectors with error codes, and the disk name, ID, and DOS type.
 
+### Commodore 8050 disk image in D80 format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: File size and heuristic (filesystem structures)
+- **File Extensions**: `.d80`
+- **Format ID**: `commodore-8bit-d80`
+- **Converts From**: None
+
+Headerless sector images of single-sided 8050 disks (533,248 bytes) holding 77 tracks of 23 to 29 sectors. Images whose
+header sector at track 39 sector 0 holds a DOS type such as `2C` and whose directory chain from track 39 sector 1 is
+complete are heuristic matches. FRIT reports the track count and the disk name, ID, and DOS type.
+
 ### Commodore disk image in X64 format
 
 - **Detect Support**: Yes
