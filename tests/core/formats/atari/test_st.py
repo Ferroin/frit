@@ -919,9 +919,11 @@ def test_st_mfm_interface_and_boot_detection(tmp_path: Path) -> None:
     p4.write_bytes(_make_mfm_image({(0, 0): {1: bytes(512)}}, iftype=0x07, sides=1))
     assert AtariSTMFM.file_match(p4) is FormatMatch.BAD_STRUCTURE
 
-    # Missing track (0, 0) with generic interface mode is rejected
+    # Missing track (0, 0) with generic interface mode (valid 1-track table for track 1) is rejected
     p5 = tmp_path / 'notrack0.mfm'
-    p5.write_bytes(_make_mfm_image({(1, 0): {1: boot}}, iftype=0x07, sides=1))
+    not0_gen = bytearray(_make_mfm_image({(1, 0): {1: boot}}, iftype=0x07, sides=1))
+    not0_gen[7:9] = (1).to_bytes(2, 'little')
+    p5.write_bytes(bytes(not0_gen))
     assert AtariSTMFM.file_match(p5) is FormatMatch.BAD_STRUCTURE
 
 
@@ -1109,3 +1111,30 @@ def test_st_hdd_rejects_invalid(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match='Invalid Atari ST hard disk image size'):
         parse_st_hdd_partitions(b'\x00' * 100, 100)
+
+
+def test_st_disk_edge_branches() -> None:
+    '''Cover DIM out-of-bounds cluster write and STX out-of-bounds/short sector extraction.'''
+    # DIM used cluster whose target offset exceeds total_sectors
+    fat16_area = bytearray(2 * 512)
+    fat16_area[512 + 4:512 + 6] = (0xffff).to_bytes(2, 'little')  # cluster 2 used
+    oob_dim = (
+        _make_dim_header(
+            used_only=1, sides=1, spt=2, start_track=0, end_track=0,
+            clsiz=2, rdlen=1, fsiz=1, fatrec=1, datrec=2, numcl=1, bflags=1,
+        )
+        + bytes(fat16_area)
+        + bytes(1024)
+    )
+    out = BytesIO()
+    assert decode_dim(BytesIO(oob_dim), len(oob_dim), out) == (2, 1, 0, 0, True)
+    assert len(out.getvalue()) == 2 * 512
+
+    # STX sector-block with out-of-bounds DataOffset
+    oob_sec = STX_SECTOR_BLOCK_STRUCT.pack(9999, 0, 0, 0, 0, 1, 2, 0, 0, 0)
+    oob_stx = STX_HEADER_STRUCT.pack(b'RSY\x00', 3, 1, 0, 1, 0, 0) + STX_TRACK_HEADER_STRUCT.pack(32, 0, 1, 1, 0, 0, 0) + oob_sec
+    assert extract_stx_sectors(BytesIO(oob_stx), BytesIO()) is False
+
+    # STX simple track claiming 1 sector with < 512 bytes in the file
+    short_stx = STX_HEADER_STRUCT.pack(b'RSY\x00', 3, 1, 0, 1, 0, 0) + STX_TRACK_HEADER_STRUCT.pack(26, 0, 1, 0, 0, 0, 0) + bytes(10)
+    assert extract_stx_sectors(BytesIO(short_stx), BytesIO()) is False
