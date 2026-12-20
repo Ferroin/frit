@@ -18,6 +18,7 @@ lazy from frit.core.formats.atari.a8bit import (
     ATARI_8BIT,
     Atari8BitATR,
     Atari8BitATX,
+    Atari8BitBAS,
     Atari8BitCAR,
     Atari8BitCARHeader,
     Atari8BitCAS,
@@ -409,3 +410,48 @@ def test_xex_rejected(data: bytes, expected: FormatMatch, tmp_path: Path) -> Non
     path = tmp_path / 'bad.xex'
     path.write_bytes(data)
     assert Atari8BitXEX.file_match(path) == expected
+
+
+def _bas(
+    *,
+    lomem: int = 0x0000,
+    vntp: int = 0x0100,
+    vntd: int = 0x0102,
+    vvtp: int = 0x0103,
+    stmtab: int = 0x010b,
+    stmcur: int = 0x0115,
+    starp: int = 0x0120,
+    extra: int = 0,
+) -> bytes:
+    '''Build a synthetic Atari 8-bit tokenized BASIC program.'''
+    header = b''.join(p.to_bytes(2, 'little') for p in (lomem, vntp, vntd, vvtp, stmtab, stmcur, starp))
+    body_len = max(0, starp - vntp + extra)
+    return header + b'\x00' * body_len
+
+
+def test_bas_valid(tmp_path: Path) -> None:
+    '''Valid tokenized Atari BASIC programs MUST produce a heuristic match.'''
+    data = _bas()
+    path = tmp_path / 'prog.bas'
+    path.write_bytes(data)
+
+    assert Atari8BitBAS.file_match(path) == FormatMatch.HEURISTIC_MATCH
+    assert ATARI_8BIT.file_match(path) == FormatMatch.HEURISTIC_MATCH
+
+    rom = Atari8BitBAS(path)
+    check_ids(rom, data)
+
+
+@pytest.mark.parametrize('data', (
+    _bas(lomem=0x0001),        # non-zero LOMEM
+    _bas(vntd=0x00ff),         # VNTD < VNTP
+    _bas(stmtab=0x010a),       # (STMTAB - VVTP) % 8 != 0
+    _bas(stmcur=0x010b),       # STMCUR == STMTAB (not strictly greater)
+    _bas(extra=4),             # file size != 14 + (STARP - VNTP)
+    b'\x00' * 32,              # zero-filled
+))
+def test_bas_rejected(data: bytes, tmp_path: Path) -> None:
+    '''Files failing the Atari BASIC pointer table check MUST fall back to extension match.'''
+    path = tmp_path / 'bad.bas'
+    path.write_bytes(data)
+    assert Atari8BitBAS.file_match(path) == FormatMatch.EXTENSION_MATCH

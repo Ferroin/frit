@@ -196,6 +196,22 @@ Chunk-based tape images starting with a `FUJI` header chunk (containing an optio
 Binary load executables start with the `0xFFFF` header word followed by one or more load segments with 16-bit
 little-endian start and end addresses and optional run (`0x02E0`) and init (`0x02E2`) vectors.
 
+### Atari 8-bit computer tokenized BASIC program
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Heuristic Atari BASIC pointer table validation and `.bas` file extension
+- **File Extensions**: `.bas`
+- **Format ID**: `atari-8bit-bas`
+- **Converts From**: None
+
+Headerless Atari BASIC tokenized programs are identified heuristically from their 14-byte pointer table (`LOMEM`,
+`VNTP`, `VNTD`, `VVTP`, `STMTAB`, `STMCUR`, `STARP`), requiring valid monotonic table bounds, 8-byte-aligned variable
+value entries, and an exact match between `14 + (STARP - VNTP)` and the file size.
+
 ## `atari_jaguar` plugin
 
 ### Atari Jaguar cartridge dumps in J64 format

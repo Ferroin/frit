@@ -297,17 +297,6 @@ and duplicate sector records. Real `.pro` dumps are needed to verify detection a
 
 [Atari800 SIO disk reader](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/src/sio.c)
 
-#### Atari 8-bit computer tokenized BASIC program
-
-- **Support Planned**: Yes
-- **File Extensions**: `.bas`
-
-Headerless Atari BASIC tokenized programs whose internal table pointers (LOMEM, VNTP, VVTP, STMTAB, STARP) are used for
-heuristic identification.
-
-Freely licensed samples: [t7.bas](https://raw.githubusercontent.com/atari800/atari800/98cc2dc749867c9c7317a0271ba062a6c797f886/util/atari/t7.bas)
-(`GPL-2.0-or-later`, [license](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/COPYING))
-
 ### Atari Jaguar
 
 #### Atari Jaguar ROM image in Alpine Board format

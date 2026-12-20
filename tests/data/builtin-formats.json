@@ -2827,7 +2827,8 @@
         "atari-8bit-atx",
         "atari-8bit-dcm",
         "atari-8bit-cas",
-        "atari-8bit-xex"
+        "atari-8bit-xex",
+        "atari-8bit-bas"
       ],
       "atari-jaguar": [
         "atari-jaguar-j64",
@@ -3227,6 +3228,9 @@
       ],
       ".axf": [
         "unknown-elf"
+      ],
+      ".bas": [
+        "atari-8bit-bas"
       ],
       ".bcci": [
         "nintendo-3ds-bcci"
@@ -4454,6 +4458,7 @@
       "atari-7800-raw",
       "atari-8bit-atr",
       "atari-8bit-atx",
+      "atari-8bit-bas",
       "atari-8bit-car",
       "atari-8bit-cas",
       "atari-8bit-dcm",
