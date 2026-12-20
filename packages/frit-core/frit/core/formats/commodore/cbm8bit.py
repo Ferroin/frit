@@ -8,7 +8,7 @@ import re
 from functools import partial
 from typing import TYPE_CHECKING
 
-from . import _cmdfd, _gcr, _lz77, _p64
+from . import _cmdfd, _gcr, _lz77, _p64, _t64
 from ._cbmdos import D64_35, D64_40, D64_42, D71, D80, D81, D81_81, D81_82, D81_83, D82, SECTOR_SIZE, CBMDOSImage, Geometry, header_info, probe
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
@@ -898,6 +898,54 @@ class CBMP64Header(
     __slots__ = ()
 
 
+def _validate_t64_entries(_entries: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Check the number of used entries and that the directory fits in the image.'''
+    with stream_lock(file), preserve_stream_position(file):
+        try:
+            _t64.read_t64(file, file_size(file))
+        except ValueError as error:
+            return (False, str(error))
+    return (True, '')
+
+
+def _parse_t64_signature(header: BaseHeader) -> str:
+    return header.fields.get_value(bytes, 'Signature').split(b'\0', 1)[0].decode('latin-1')
+
+
+def _parse_t64_version(header: BaseHeader) -> str:
+    version = header.fields.get_value(int, 'Version')
+    return f'{version >> 8}.{version & 0xff}'
+
+
+def _parse_t64_description(header: BaseHeader) -> str:
+    return header.fields.get_value(bytes, 'Description').rstrip(b' \0').decode('latin-1')
+
+
+class CBMT64Header(
+    FixedHeader,
+    name='T64 Header',
+    regex=re.compile(b'(?=' + b'|'.join(re.escape(signature) for signature in _t64.SIGNATURES) + b').{64}', re.DOTALL),
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Signature', type=FieldType.FIXED_STRING, size=0x20),
+        HeaderFieldMeta(name='Version', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='Directory Entries', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='Used Entries', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='Reserved', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='Description', type=FieldType.FIXED_STRING, size=0x18),
+    ),
+    data=(
+        HeaderDataMeta(name='Signature', parser=_parse_t64_signature),
+        HeaderDataMeta(name='Version', parser=_parse_t64_version),
+        HeaderDataMeta(name='Directory Entries', type=int, validator=_validate_t64_entries),
+        HeaderDataMeta(name='Used Entries', type=int),
+        HeaderDataMeta(name='Description', parser=_parse_t64_description),
+    ),
+):
+    '''Class for the 64-byte header of T64 tape images.'''
+    __slots__ = ()
+
+
 class _GCRDisk(
     MagneticROM,
     meta=_MagneticROMMeta,
@@ -1217,6 +1265,46 @@ class CBMP64(
         }
 
 
+class CBMT64(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Commodore Tape Image in T64 Format',
+    id='commodore-8bit-t64',
+    file_extensions=frozenset({
+        '.t64',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.COMPACT_CASSETTE,),
+    headers=(CBMT64Header,),
+    file_size=FileSizeConstraint(
+        minimum=_t64.HEADER_SIZE + _t64.ENTRY_SIZE,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for tape images in T64 format, which hold files listed in a directory rather than tape data.'''
+    __slots__ = ('_entries',)
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        source = self._parts['patched']
+        with stream_lock(source), preserve_stream_position(source):
+            self._entries = _t64.read_t64(source, file_size(source))
+
+    @property
+    def t64_entries(self: Self) -> tuple[_t64.T64Entry, ...]:
+        '''The used directory entries of the image.'''
+        return self._entries
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | {
+            'files': len(self._entries),
+            'unreadable_files': sum(1 for entry in self._entries if entry.size is None),
+        }
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     CBMProgram,
@@ -1233,5 +1321,6 @@ FORMATS: Final = (
     CBMNBZ,
     CBMNIB,
     CBMP64,
+    CBMT64,
     CBMX64,
 )

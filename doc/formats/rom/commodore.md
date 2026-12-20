@@ -319,6 +319,30 @@ tracks of 23 to 29 sectors. Images whose header sector at track 39 sector 0 hold
 directory chain from track 39 sector 1 is complete are heuristic matches. FRIT reports the track count and the disk name,
 ID, and DOS type.
 
+### Commodore cassette image in T64 format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: Header signature (`C64 tape image file`, `C64S tape file`, or `C64S tape image file`) and directory
+  size
+- **File Extensions**: `.t64`
+- **Format ID**: `commodore-8bit-t64`
+- **Converts From**: None
+
+Containers of tape files created for the C64S emulator, following the
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html) and the T64 reader of VICE. A 64-byte
+header holding the signature, the version, the numbers of directory entries and used entries, and a description is
+followed by 32-byte directory entries, each holding the entry type, the CBM file type, the start and end addresses, the
+offset of the file contents, and the file name, and then by the file contents. FRIT parses the header and reports the
+used directory entries. Since many images hold wrong end addresses, the size of each file is the distance from its
+contents to those of the next file, and that of the last file is limited to the end of the image, as in VICE. Headers
+listing no directory entries are read as listing one, as in VICE. Images listing more used entries than directory
+entries, or more directory entries than they hold, match partially and cannot be loaded. Files whose contents do not
+start after the directory inside the image are reported as unreadable.
+
 ### Commodore CMD FD-2000 / FD-4000 double density disk image in D1M format
 
 - **Detect Support**: Yes
