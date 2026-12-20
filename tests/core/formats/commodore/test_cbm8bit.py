@@ -23,7 +23,7 @@ from frit.core.types.format import FormatMatch
 from tests.core.formats.commodore.helpers import DiskFile, cbm_disk
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats.commodore import _cbmdos, cbm8bit
-lazy from frit.core.formats.commodore.cbm8bit import CBMD64, CBMD71, CBMD80, CBMD81, CBMX64, CBMProgram
+lazy from frit.core.formats.commodore.cbm8bit import CBMD64, CBMD71, CBMD80, CBMD81, CBMD82, CBMX64, CBMProgram
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -585,3 +585,27 @@ def test_convert_x64_to_d80(tmp_path: Path) -> None:
     other.write_bytes(_x64() + bytes(cbm_disk(_cbmdos.D64_35)))
     with pytest.raises(ValueError, match='1541 disk rather than a 8050'):
         CBMD80.convert(CBMX64(other), tmp_path / 'other.d80')
+
+
+
+def test_d82_valid(tmp_path: Path) -> None:
+    '''D82 images MUST match and report their header.'''
+    data = bytes(cbm_disk(_cbmdos.D82, _FILES, reserved=(38,)))
+    path = tmp_path / 'disk.d82'
+    path.write_bytes(data)
+
+    assert CBMD82.file_match(path) == FormatMatch.HEURISTIC_MATCH
+    assert FORMAT_REGISTRY.detect_format(path)[0] == (CBMD82, FormatMatch.HEURISTIC_MATCH)
+    rom = CBMD82(path)
+    assert rom.info['tracks'] == 154
+    assert rom.info['disk_name'] == 'TEST DISK'
+    assert rom.info['dos_type'] == '2C'
+    check_ids(rom, data, ra_data=data)
+
+
+@pytest.mark.parametrize('size, expected', ((1066496, FormatMatch.EXTENSION_MATCH), (1066496 + 4166, FormatMatch.INVALID)))
+def test_d82_rejected(size: int, expected: FormatMatch, tmp_path: Path) -> None:
+    '''D82 images without a CBM DOS header or of other sizes MUST NOT match heuristically.'''
+    path = tmp_path / 'disk.d82'
+    path.write_bytes(bytes(size))
+    assert CBMD82.file_match(path) == expected
