@@ -9,7 +9,10 @@
    header sector holds the disk name, ID, and DOS type, and the directory is a
    chain of sectors holding eight 32-byte entries each. Files are chains of
    sectors whose first two bytes link to the next sector, or for the last
-   sector hold 0 and the index of its last used byte.'''
+   sector hold 0 and the index of its last used byte. Native partitions of
+   CMD drives also hold subdirectories, whose directory entries have type 6
+   and link to a header sector laid out like the header of the partition,
+   which links in turn to the directory of the subdirectory.'''
 
 import re
 
@@ -18,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from ...rom.base import ROMFSImage
-from ...rom.fs._filesystem import _Extent, _FilesystemFile, _Stream
+from ...rom.fs._filesystem import _Directory, _Extent, _FilesystemFile, _Stream
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -31,6 +34,12 @@ SECTOR_SIZE: Final = 0x100
 
 #: Names of the file types in the low bits of the directory entry type byte. Type 5 is a 1581 partition.
 FILE_TYPES: Final = ('DEL', 'SEQ', 'PRG', 'USR', 'REL', 'CBM')
+
+#: Type of the directory entries of subdirectories in native partitions of CMD drives.
+DIR_TYPE: Final = 6
+
+#: Name of the drive of the native partitions of CMD drives, the only disks with subdirectories.
+NATIVE_DRIVE: Final = 'CMD native'
 
 _ENTRY_SIZE: Final = 0x20
 _NAME_SIZE: Final = 0x10
@@ -182,9 +191,11 @@ def _file_extents(source: ROBinary, base: int, geometry: Geometry, track: int, s
     return tuple(extents)
 
 
-def _directory(source: ROBinary, base: int, geometry: Geometry) -> Iterator[bytes]:
-    '''Yield the 32-byte entries of the directory, raising ValueError if its chain is broken.'''
-    for _offset, data in _chain(source, base, geometry, *geometry.directory):
+def _directory(source: ROBinary, base: int, geometry: Geometry, first: tuple[int, int] | None = None) -> Iterator[bytes]:
+    '''Yield the 32-byte entries of the directory starting at sector `first`, or the root directory by default.
+
+       Raises ValueError if the chain of the directory is broken.'''
+    for _offset, data in _chain(source, base, geometry, *(first or geometry.directory)):
         for start in range(0, SECTOR_SIZE, _ENTRY_SIZE):
             yield data[start:start + _ENTRY_SIZE]
 
@@ -227,12 +238,18 @@ class _CBMFile(_FilesystemFile['CBMDOSImage']):
         self._stat_metadata.update(metadata)
 
 
+type _Child = tuple[str, dict[str, object], tuple[_Extent, ...] | dict[str, ROMFSDir | ROMFSFile]]
+
+
 class CBMDOSImage(_Stream, ROMFSImage):
     '''A Commodore DOS filesystem on sector data starting at `base` in `source`.
 
        Each directory entry that is in use becomes a file named after the
-       entry with its file type as the extension. Files whose sector chains
-       are broken are left out.'''
+       entry with its file type as the extension. Subdirectories of native
+       partitions of CMD drives become directories named after their entries.
+       Files whose sector chains are broken and subdirectories whose header or
+       directory chain is broken or loops back to a directory above them are
+       left out.'''
     __slots__ = ('_children', '_geometry', '_info')
     FORMAT: ClassVar[str] = 'Commodore DOS'
 
@@ -241,29 +258,58 @@ class CBMDOSImage(_Stream, ROMFSImage):
         self._geometry = geometry
         with self._source_lock:
             info = header_info(source, geometry, base)
-            entries = tuple(_directory(source, base, geometry))
-            children: dict[str, ROMFSDir | ROMFSFile] = {}
-            for entry in entries:
-                if child := self._entry(source, base, entry):
-                    stem, extents, metadata = child
-                    filename = stem
-                    suffix = 2
-                    while filename in children:
-                        filename = f'{stem}~{suffix}'
-                        suffix += 1
-                    children[filename] = _CBMFile(source, self, extents, filename, metadata)
+            root = {geometry.index(*geometry.header)}
+            children = self._build(source, base, tuple(_directory(source, base, geometry)), root)
         self._info = {'filesystem': f'CBM DOS ({geometry.drive})', **info}
         self._name = info['disk_name']
         self._stat_metadata.update(self._info)
         self._children = frozendict(children)
 
-    def _entry(self: Self, source: ROBinary, base: int, entry: bytes) -> tuple[str, tuple[_Extent, ...], dict[str, object]] | None:
+    def _build(
+        self: Self,
+        source: ROBinary,
+        base: int,
+        entries: tuple[bytes, ...],
+        headers: frozenset[int] | set[int],
+    ) -> dict[str, ROMFSDir | ROMFSFile]:
+        '''Build the children of a directory from its entries.
+
+           `headers` holds the indexes of the header sectors of the directory
+           and those above it, which subdirectories must not link back to.'''
+        children: dict[str, ROMFSDir | ROMFSFile] = {}
+        for entry in entries:
+            if not (child := self._entry(source, base, entry, headers)):
+                continue
+            stem, metadata, contents = child
+            filename = stem
+            suffix = 2
+            while filename in children:
+                filename = f'{stem}~{suffix}'
+                suffix += 1
+            if isinstance(contents, dict):
+                directory = _Directory(self, iter(contents.items()), filename)
+                directory._stat_metadata.update(metadata)
+                children[filename] = directory
+            else:
+                children[filename] = _CBMFile(source, self, contents, filename, metadata)
+        return children
+
+    def _entry(self: Self, source: ROBinary, base: int, entry: bytes, headers: frozenset[int] | set[int]) -> _Child | None:
         kind = entry[2]
         if not kind:
             return None
-        type_name = FILE_TYPES[kind & 0x07] if kind & 0x07 < len(FILE_TYPES) else f'{kind & 0x0f:X}'
         track, sector = entry[3], entry[4]
         blocks = int.from_bytes(entry[0x1e:0x20], 'little')
+        metadata: dict[str, object] = {
+            'closed': bool(kind & 0x80),
+            'locked': bool(kind & 0x40),
+            'blocks': blocks,
+        }
+        stem = name(entry[5:5 + _NAME_SIZE])
+        if kind & 0x07 == DIR_TYPE and self._geometry.drive == NATIVE_DRIVE:
+            children = self._subdirectory(source, base, track, sector, headers)
+            return None if children is None else (stem, {'file_type': 'DIR', **metadata}, children)
+        type_name = FILE_TYPES[kind & 0x07] if kind & 0x07 < len(FILE_TYPES) else f'{kind & 0x0f:X}'
         try:
             if type_name == 'CBM':
                 # 1581 partitions are contiguous runs of sectors rather than chains.
@@ -275,15 +321,29 @@ class CBMDOSImage(_Stream, ROMFSImage):
                 extents = _file_extents(source, base, self._geometry, track, sector)
         except ValueError:
             return None
-        metadata: dict[str, object] = {
-            'file_type': type_name,
-            'closed': bool(kind & 0x80),
-            'locked': bool(kind & 0x40),
-            'blocks': blocks,
-        }
+        metadata = {'file_type': type_name, **metadata}
         if type_name == 'REL':
             metadata['record_length'] = entry[0x17]
-        return f'{name(entry[5:5 + _NAME_SIZE])}.{type_name.lower()}', extents, metadata
+        return f'{stem}.{type_name.lower()}', metadata, extents
+
+    def _subdirectory(
+        self: Self,
+        source: ROBinary,
+        base: int,
+        track: int,
+        sector: int,
+        headers: frozenset[int] | set[int],
+    ) -> dict[str, ROMFSDir | ROMFSFile] | None:
+        '''Build the children of the subdirectory whose header is at `track` and `sector`, or return None if it is broken.'''
+        try:
+            index = self._geometry.index(track, sector)
+            if index in headers:
+                return None
+            header = _read(source, base + index * SECTOR_SIZE, SECTOR_SIZE)
+            entries = tuple(_directory(source, base, self._geometry, (header[0], header[1])))
+        except ValueError:
+            return None
+        return self._build(source, base, entries, frozenset((*headers, index)))
 
     @property
     def disk_info(self: Self) -> Mapping[str, str]:

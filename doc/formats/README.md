@@ -500,9 +500,9 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Commodore Amiga floppy disk image in HxC MFM format](./UNSUPPORTED.md#commodore-amiga-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga flux disk image in SCP format](./UNSUPPORTED.md#commodore-amiga-flux-disk-image-in-scp-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga hard disk image in HDF format](./UNSUPPORTED.md#commodore-amiga-hard-disk-image-in-hdf-format) | ❌ | ❌ | ❌ | — | — |
-| [Commodore CMD FD-2000 / FD-4000 double density disk image in D1M format](./rom/commodore.md#commodore-cmd-fd-2000--fd-4000-double-density-disk-image-in-d1m-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
-| [Commodore CMD FD-2000 / FD-4000 high density disk image in D2M format](./rom/commodore.md#commodore-cmd-fd-2000--fd-4000-high-density-disk-image-in-d2m-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
-| [Commodore CMD FD-4000 extra density disk image in D4M format](./rom/commodore.md#commodore-cmd-fd-4000-extra-density-disk-image-in-d4m-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
+| [Commodore CMD FD-2000 / FD-4000 double density disk image in D1M format](./rom/commodore.md#commodore-cmd-fd-2000--fd-4000-double-density-disk-image-in-d1m-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Commodore CMD FD-2000 / FD-4000 high density disk image in D2M format](./rom/commodore.md#commodore-cmd-fd-2000--fd-4000-high-density-disk-image-in-d2m-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Commodore CMD FD-4000 extra density disk image in D4M format](./rom/commodore.md#commodore-cmd-fd-4000-extra-density-disk-image-in-d4m-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Commodore CMD HD hard disk image in DHD format](./UNSUPPORTED.md#commodore-cmd-hd-hard-disk-image-in-dhd-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore disk image in X64 format](./rom/commodore.md#commodore-disk-image-in-x64-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Enterprise 64 / 128 disk image in DSK format](./UNSUPPORTED.md#enterprise-64--128-disk-image-in-dsk-format) | ❌ | ❌ | ❌ | — | — |
