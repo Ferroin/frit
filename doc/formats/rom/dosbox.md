@@ -9,8 +9,10 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
-- **Conditions**: Automatic detection requires the `.dosc` extension.
+- **Filesystem Access**: Conditional
+- **Conditions**: Automatic detection requires the `.dosc` extension. Member reads require a supported ZIP compression method
+  and an unencrypted member.
+- **Supported Filesystems**: [DOSBox Pure ZIP contents](../filesystem.md#dosbox-pure-zip-contents)
 - **Verified Against Real Dumps**: No
 - **Detection**: File extension and a valid ZIP directory
 - **File Extensions**: `.dosc` overlay and corresponding `.dosz` game package
@@ -18,7 +20,8 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **Converts From**: None
 
 Select the `.dosc` file to inspect its members and named launch configurations. The overlay shares its filename stem with
-the DOSZ game package and can contain replacement files, binary patches, and `DOS.YML` settings.
+the DOSZ game package and can contain replacement files, binary patches, and `DOS.YML` settings. The files stored in the
+selected overlay are exposed as `fs0`.
 
 [PureDOS DOSZ and DOSC specification](https://github.com/PureDOS/Specs/blob/8833d76c2f532f570bac7f290c6fddd1d5a07a2c/DOSZ-and-DOSC.md#dosc-files)
 
@@ -37,7 +40,7 @@ the DOSZ game package and can contain replacement files, binary patches, and `DO
 - **Format ID**: `dosbox-pure-dosz`
 - **Converts From**: None
 
-Select the `.dosz` package. An emulator can pair it with a same-stem `.dosc` overlay.
-FRIT exposes the files stored in the selected archive as `fs0` and hashes the archive bytes.
+Select the `.dosz` package. FRIT exposes its stored files as `fs0` and hashes the archive bytes. A readable same-stem
+`.dosc` is exposed as `overlay` with its stored files in `fs1`. Both directory trees show the original files of each archive.
 
 [DOSBox Pure documentation](https://docs.libretro.com/library/dosbox_pure/)
