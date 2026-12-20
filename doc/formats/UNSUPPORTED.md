@@ -1017,16 +1017,6 @@ Raw headerless option ROMs require real ROMs to establish detection heuristics.
 
 ### Commodore VIC-20
 
-#### Commodore VIC-20 cartridge image in CRT format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.crt`
-
-VICE cartridge container starting with the 16-byte `VIC20 CARTRIDGE` signature (space-padded), 64-byte header, and
-`CHIP` bank packets.
-
-[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
-
 #### Commodore VIC-20 raw cartridge dump
 
 - **Support Planned**: Actual ROMs Required

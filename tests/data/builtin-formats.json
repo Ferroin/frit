@@ -3465,7 +3465,8 @@
         "commodore-c128-crt",
         "commodore-c64-crt",
         "commodore-cbm2-crt",
-        "commodore-plus4-crt"
+        "commodore-plus4-crt",
+        "commodore-vic20-crt"
       ],
       ".cso": [
         "sony-playstation-2-cso",
@@ -4612,6 +4613,7 @@
       "commodore-cbm2-crt",
       "commodore-plus4-crt",
       "commodore-plus4-raw",
+      "commodore-vic20-crt",
       "doom-bex",
       "doom-deh",
       "doom-pk3",
