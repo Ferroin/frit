@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-lazy from .cpc import CPCCSW, CPCDSK, CPCDSKHeader, CPCExtendedDSK, CPCExtendedDSKHeader
+lazy from .cpc import CPCCSW, CPCDSK, CPCMFM, CPCDSKHeader, CPCExtendedDSK, CPCExtendedDSKHeader, CPCMFMHeader
 lazy from .gx4000 import GX4000CPR, CPRCartridgeImage, CPRHeader, CPRLayout, bank_number, read_cpr
 
 if TYPE_CHECKING:
@@ -17,6 +17,8 @@ __all__: Final = (
     'CPCDSKHeader',
     'CPCExtendedDSK',
     'CPCExtendedDSKHeader',
+    'CPCMFM',
+    'CPCMFMHeader',
     'CPRCartridgeImage',
     'CPRHeader',
     'CPRLayout',
