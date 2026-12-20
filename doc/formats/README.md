@@ -467,7 +467,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Apple Macintosh disk image in Disk Copy 4.2 format](./UNSUPPORTED.md#apple-macintosh-disk-image-in-disk-copy-42-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple Macintosh raw disk image](./UNSUPPORTED.md#apple-macintosh-raw-disk-image) | ❌ | ❌ | ❌ | — | — |
 | [Apple Pippin floppy disk image](./UNSUPPORTED.md#apple-pippin-floppy-disk-image) | ❌ | ❌ | ❌ | — | — |
-| [Atari 8-bit computer disk image in ATR format](./rom/atari.md#atari-8-bit-computer-disk-image-in-atr-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Atari 8-bit computer disk image in ATR format](./rom/atari.md#atari-8-bit-computer-disk-image-in-atr-format) | ✅ | ✅ | ✅ | — | ❌ |
 | [Atari 8-bit computer disk image in ATX format](./rom/atari.md#atari-8-bit-computer-disk-image-in-atx-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari 8-bit computer disk image in DCM format](./rom/atari.md#atari-8-bit-computer-disk-image-in-dcm-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari 8-bit computer disk image in PRO format](./UNSUPPORTED.md#atari-8-bit-computer-disk-image-in-pro-format) | ❌ | ❌ | ❌ | — | — |

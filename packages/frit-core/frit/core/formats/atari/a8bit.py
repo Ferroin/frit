@@ -10,17 +10,20 @@ from typing import TYPE_CHECKING
 from ._dcm import DCM_DENSITIES, decode_dcm_to_atr
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
+from ...rom.convert import ROMConverter
 from ...rom.flat import HeaderROM
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
-lazy from ...util import file_size
+lazy from ...util import file_size, new_output, preserve_stream_position
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from typing import Final, Self
 
+    from ...rom.base import ROM
     from ...rom.header.core import VariableHeader
     from ...types.file import ROBinary
 
@@ -370,6 +373,14 @@ class Atari8BitATRHeader(
     __slots__ = ()
 
 
+def _convert_dcm_to_atr(source: ROM, target: Path) -> None:
+    '''Decompress a DiskComm (DCM) archive to an ATR disk image.'''
+    data = source['patched']
+    with new_output(target) as out, preserve_stream_position(data):
+        data.seek(0)
+        decode_dcm_to_atr(data, out)
+
+
 class Atari8BitATR(
     MagneticROM,
     meta=_MagneticROMMeta,
@@ -387,6 +398,9 @@ class Atari8BitATR(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
+    converter=ROMConverter({
+        'atari-8bit-dcm': _convert_dcm_to_atr,
+    }),
 ):
     '''Class for Atari 8-bit computer disk images in ATR format.
 
