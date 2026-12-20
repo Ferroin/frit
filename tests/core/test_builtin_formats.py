@@ -128,6 +128,7 @@ _BUILTIN_PLUGINS: Final = {
         'atari_jaguar',
         'atari_jaguarcd',
         'atari_lynx',
+        'atari_st',
         'bandai_sufami_turbo',
         'bandai_wonderswan',
         'bizhawk_multidisk',

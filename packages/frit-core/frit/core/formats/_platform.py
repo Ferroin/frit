@@ -34,6 +34,7 @@ class Platform(StrEnum):
     ATARI_JAGUAR = 'Atari Jaguar'
     ATARI_JAGUAR_CD = 'Atari Jaguar CD'
     ATARI_LYNX = 'Atari Lynx'
+    ATARI_ST = 'Atari ST'
     AUDIO_CD = 'Audio CD'
     BD_VIDEO = 'BD-Video'
     BANDAI_SUFAMI_TURBO = 'Bandai Sufami Turbo'

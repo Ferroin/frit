@@ -485,3 +485,20 @@ header fields are parsed.
 Programs start with a 10-byte header beginning with `0x80 0x08`, a big-endian 16-bit load address and length, and the
 `BS93` signature at offset `0x06`, followed by the RAM-loadable payload. Filename structure and BLL header fields are
 parsed.
+
+## `atari_st` plugin
+
+### Atari ST raw cartridge dump
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 4-byte cartridge signature (`0xABCDEF42` or `0xFA52235F`)
+- **File Extensions**: `.img`, `.rom`
+- **Format ID**: `atari-st-cart-raw`
+- **Converts From**: None
+
+Application (`0xABCDEF42`) and diagnostic (`0xFA52235F`) cartridge ROM dumps between 40 bytes and 128 KiB in size.
+Filename structure and cartridge type are parsed.
