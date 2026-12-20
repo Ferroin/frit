@@ -477,7 +477,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Atari ST disk image in DIM format](./rom/atari.md#atari-st-disk-image-in-dim-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Atari ST disk image in IPF format](./UNSUPPORTED.md#atari-st-disk-image-in-ipf-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari ST disk image in MSA format](./rom/atari.md#atari-st-disk-image-in-msa-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| [Atari ST disk image in Pasti STX format](./rom/atari.md#atari-st-disk-image-in-pasti-stx-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Atari ST disk image in Pasti STX format](./rom/atari.md#atari-st-disk-image-in-pasti-stx-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Atari ST disk image in ST format](./rom/atari.md#atari-st-disk-image-in-st-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Atari ST floppy disk image in HxC MFM format](./UNSUPPORTED.md#atari-st-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari ST raw floppy capture in CTRaw format](./UNSUPPORTED.md#atari-st-raw-floppy-capture-in-ctraw-format) | ❌ | ❌ | ❌ | — | — |

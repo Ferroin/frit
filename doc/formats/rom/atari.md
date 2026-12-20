@@ -541,7 +541,8 @@ run-length encoded tracks. Filename structure, sectors per track, sides, startin
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Not Applicable
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: 16-byte `RSY\0` version 3 header and validated track blocks
 - **File Extensions**: `.stx`

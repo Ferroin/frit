@@ -17,6 +17,7 @@ from ._st_disk import (
     decode_dim,
     decode_msa,
     encode_st_to_msa,
+    extract_stx_sectors,
     validate_stx,
 )
 from .._platform import Platform
@@ -779,7 +780,36 @@ class AtariSTSTX(
     multi_image=True,
 ):
     '''Class for Pasti STX copy-protected Atari ST floppy disk images.'''
-    __slots__ = ()
+    __slots__ = ('_decoded', '_filesystem')
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self._decoded: SpooledCompressedTempFile | None = None
+        self._filesystem: FATImage | None = None
+        buf = SpooledCompressedTempFile()
+        if extract_stx_sectors(self._parts['patched'], buf):
+            buf.seek(0)
+            fs = _open_st_fat(buf)
+            if fs is not None:
+                self._decoded = buf
+                self._filesystem = fs
+                self._parts['data'] = fs
+                self._parts['fs0'] = fs
+                return
+        buf.close()
+
+    @property
+    def filesystem(self: Self) -> FATImage | None:
+        '''The FAT filesystem reconstructed from standard 512-byte STX sectors, or None.'''
+        return self._filesystem
+
+    @property
+    def info(self: Self) -> InfoDict:
+        filesystem = self._filesystem
+        return super().info | {
+            'filesystem': None if filesystem is None else f'FAT{filesystem.fat_bits}',
+            'volume_label': None if filesystem is None else filesystem.name,
+        }
 
 
 ATARI_ST_CART: Final = CompoundROMFormat(
