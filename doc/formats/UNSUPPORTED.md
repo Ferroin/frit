@@ -405,16 +405,6 @@ Raw ACSI, SCSI, and IDE images hold an AHDI or ICD partition table in the root s
 
 [Hatari hard disk emulation](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/hdc.c)
 
-#### Atari ST TOS firmware image
-
-- **Support Planned**: Yes
-- **File Extensions**: `.img`, `.rom`, `.tos`
-
-Images start with a 68000 branch instruction (`0x60xx`) followed by the 16-bit TOS version, base address, date, and
-country code, and are typically 192, 256, or 512 KiB in size.
-
-[Hatari TOS loader](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/tos.c)
-
 #### Atari ST executable in GEMDOS format
 
 - **Support Planned**: Yes

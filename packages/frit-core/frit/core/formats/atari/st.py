@@ -13,11 +13,14 @@ from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader
-from ...rom.header.data import HeaderDataMeta
+from ...rom.header.data import HeaderDataMeta, ValidationStatus
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+lazy from ...util import file_size
 
 if TYPE_CHECKING:
     from typing import Final
+
+    from ...types.file import ROBinary
 
 PLATFORM: Final = Platform.ATARI_ST
 
@@ -27,6 +30,34 @@ _CART_STC_HEADER_SIZE: Final = 4
 _CART_STC_SIZE: Final = _CART_MAX_SIZE + _CART_STC_HEADER_SIZE
 
 _STC_DUMMY_HEADER_REGEX: Final = re.compile(rb'.{4}', re.DOTALL)
+
+_TOS_MIN_SIZE: Final = 0x4000
+_TOS_FC_MAX_SIZE: Final = 224 * 1024
+_TOS_MAX_SIZE: Final = 1024 * 1024
+_TOS_HEADER_REGEX: Final = re.compile(rb'\x60.{47}', re.DOTALL)
+_TOS_BASE_FC: Final = 0x00fc_0000
+_TOS_BASE_E0: Final = 0x00e0_0000
+
+_TOS_COUNTRIES: Final = frozendict({
+    0: 'USA',
+    1: 'Germany',
+    2: 'France',
+    3: 'United Kingdom',
+    4: 'Spain',
+    5: 'Italy',
+    6: 'Sweden',
+    7: 'Switzerland (French)',
+    8: 'Switzerland (German)',
+    9: 'Turkey',
+    10: 'Finland',
+    11: 'Norway',
+    12: 'Denmark',
+    13: 'Saudi Arabia',
+    14: 'Netherlands',
+    15: 'Czech Republic',
+    16: 'Hungary',
+    127: 'All',
+})
 
 _CART_MAGIC_APP: Final = 0xabcdef42
 _CART_MAGIC_DIAG: Final = 0xfa52235f
@@ -40,6 +71,63 @@ def _parse_cart_type(header: BaseHeader) -> str:
     '''Return the Atari ST cartridge type from its 32-bit magic word.'''
     magic = header.fields.get_value(int, 'Magic')
     return 'Application' if magic == _CART_MAGIC_APP else 'Diagnostic'
+
+
+def _validate_tos_entry(entry: int) -> ValidationStatus:
+    '''Reject GEMDOS 0x601A executable magic so .tos programs do not match TOS ROMs.'''
+    if entry == 0x601a:
+        return (False, '0x601A is a GEMDOS executable header, not a TOS ROM')
+    return (True, '')
+
+
+def _parse_tos_version(header: BaseHeader) -> str:
+    '''Format the 16-bit BCD TOS version number as major.minor.'''
+    ver = header.fields.get_value(int, 'Version Raw')
+    return f'{ver >> 8}.{ver & 0xff:02x}'
+
+
+def _validate_tos_version(version: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Validate TOS version and base address against image size per Hatari tos.c.'''
+    size = file_size(file)
+    base = header.fields.get_value(int, 'Base Address')
+    if version == 0 and size == _TOS_MIN_SIZE:
+        return (True, '')
+    if not (0x0100 <= version < 0x0700):
+        return (False, f'Unsupported TOS version 0x{version:04x}')
+    if base == _TOS_BASE_FC:
+        if size > _TOS_FC_MAX_SIZE:
+            return (False, f'0xFC0000 TOS image exceeds 224 KiB ({size} bytes)')
+        return (True, '')
+    if base == _TOS_BASE_E0:
+        return (True, '')
+    return (False, f'Invalid TOS ROM base address 0x{base:08x}')
+
+
+def _parse_tos_date(header: BaseHeader) -> str:
+    '''Format the 32-bit BCD MMDDYYYY build date from the TOS header.'''
+    raw = header.fields.get_value(int, 'Date Raw')
+    digits = f'{raw:08x}'
+    if digits.isdigit():
+        month, day, year = int(digits[0:2]), int(digits[2:4]), int(digits[4:8])
+        if 1 <= month <= 12 and 1 <= day <= 31:
+            return f'{year:04d}-{month:02d}-{day:02d}'
+    return f'0x{raw:08x}'
+
+
+def _parse_tos_country(header: BaseHeader) -> str:
+    '''Return the country name encoded in bits 1..15 of os_conf.'''
+    code = header.fields.get_value(int, 'Config') >> 1
+    return _TOS_COUNTRIES.get(code, f'Unknown ({code})')
+
+
+def _parse_tos_video(header: BaseHeader) -> str:
+    '''Return PAL or NTSC from bit 0 of os_conf.'''
+    return 'PAL' if (header.fields.get_value(int, 'Config') & 1) else 'NTSC'
+
+
+def _parse_tos_emutos(header: BaseHeader) -> bool:
+    '''Return True if the TOS header carries the ETOS signature at offset 0x2C.'''
+    return header.fields.get_value(bytes, 'Extended Signature') == b'ETOS'
 
 
 class AtariSTCartHeader(
@@ -161,6 +249,65 @@ class AtariSTCartSTC(
     __slots__ = ()
 
 
+class AtariSTTOSHeader(
+    FixedHeader,
+    name='Atari ST TOS Header',
+    regex=_TOS_HEADER_REGEX,
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Entry', type=FieldType.INTEGER, size=2, little_endian=False),
+        HeaderFieldMeta(name='Version Raw', type=FieldType.INTEGER, size=2, little_endian=False),
+        HeaderFieldMeta(name='Reset Handler', type=FieldType.INTEGER, size=4, little_endian=False),
+        HeaderFieldMeta(name='Base Address', type=FieldType.INTEGER, size=4, little_endian=False),
+        HeaderFieldMeta(name='OS End', type=FieldType.INTEGER, size=4, little_endian=False),
+        HeaderFieldMeta(name='Reserved', type=FieldType.INTEGER, size=4, little_endian=False),
+        HeaderFieldMeta(name='GEM Magic', type=FieldType.INTEGER, size=4, little_endian=False),
+        HeaderFieldMeta(name='Date Raw', type=FieldType.INTEGER, size=4, little_endian=False),
+        HeaderFieldMeta(name='Config', type=FieldType.INTEGER, size=2, little_endian=False),
+        HeaderFieldMeta(name='DOS Date', type=FieldType.INTEGER, size=2, little_endian=False),
+        HeaderFieldMeta(name='OS Root', type=FieldType.INTEGER, size=4, little_endian=False),
+        HeaderFieldMeta(name='Keyboard Shift', type=FieldType.INTEGER, size=4, little_endian=False),
+        HeaderFieldMeta(name='OS Run', type=FieldType.INTEGER, size=4, little_endian=False),
+        HeaderFieldMeta(name='Extended Signature', type=FieldType.FIXED_STRING, size=4),
+    ),
+    data=(
+        HeaderDataMeta(name='Entry', type=int, validator=_validate_tos_entry),
+        HeaderDataMeta(name='Version Raw', type=int, validator=_validate_tos_version),
+        HeaderDataMeta(name='TOS Version', parser=_parse_tos_version),
+        HeaderDataMeta(name='Base Address', type=int),
+        HeaderDataMeta(name='Build Date', parser=_parse_tos_date),
+        HeaderDataMeta(name='Country', parser=_parse_tos_country),
+        HeaderDataMeta(name='Video Standard', parser=_parse_tos_video),
+        HeaderDataMeta(name='EmuTOS', parser=_parse_tos_emutos),
+    ),
+):
+    '''48-byte OSHEADER structure at the start of an Atari ST TOS ROM image.'''
+    __slots__ = ()
+
+
+class AtariSTTOS(
+    FlatROM,
+    name='Atari ST TOS Firmware Image',
+    id='atari-st-tos',
+    file_extensions=frozenset({
+        '.img',
+        '.rom',
+        '.tos',
+    }),
+    platform=PLATFORM,
+    media_types=(ROMMedia.FIRMWARE,),
+    headers=(AtariSTTOSHeader,),
+    file_size=FileSizeConstraint(
+        minimum=_TOS_MIN_SIZE,
+        maximum=_TOS_MAX_SIZE,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for Atari ST / STE / TT / Falcon TOS and EmuTOS firmware ROM images.'''
+    __slots__ = ()
+
+
 ATARI_ST_CART: Final = CompoundROMFormat(
     name='Atari ST Cartridge Dump',
     id='atari-st-cart',
@@ -180,6 +327,7 @@ ATARI_ST: Final = CompoundROMFormat(
     formats=(
         AtariSTCartSTC,
         AtariSTCartRaw,
+        AtariSTTOS,
     ),
 )
 
@@ -189,4 +337,5 @@ FORMATS: Final = (
     ATARI_ST_CART,
     AtariSTCartRaw,
     AtariSTCartSTC,
+    AtariSTTOS,
 )
