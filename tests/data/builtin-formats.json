@@ -4280,6 +4280,7 @@
         "amstrad-cpc-td0",
         "fujitsu-fm-towns-td0",
         "microsoft-msx-td0",
+        "nec-pc-88-td0",
         "sinclair-zx-spectrum-td0",
         "unknown-td0"
       ],
@@ -4702,6 +4703,7 @@
       "microsoft-xbox-xiso",
       "nec-pc-88-d88",
       "nec-pc-88-mfm",
+      "nec-pc-88-td0",
       "nec-pc-engine-cd-ccd",
       "nec-pc-engine-cd-chd",
       "nec-pc-engine-cd-cue",

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, cast
 from ._n88 import LAYOUT_1D, LAYOUT_2D, LAYOUT_2HD, has_n88_fat_track, open_d88_n88, open_n88_from_sectors
 from .._helpers.d88 import D88ROM, MEDIA_1D, MEDIA_2D
 from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
+from .._helpers.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
@@ -135,8 +136,52 @@ class PC88MFM(
         }
 
 
+class PC88TD0Header(
+    TD0Header,
+    name='TeleDisk floppy header',
+    regex=TD0Header.META.regex,
+    fields=TD0Header.META.fields,
+    data=TD0Header.META.data,
+):
+    '''12-byte Sydex TeleDisk (TD0) floppy image header for NEC PC-8000 / PC-8800 disks.'''
+    __slots__ = ()
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        super()._init_header(file)
+        tracks = read_td0_sectors(file)
+        if tracks:
+            total_tracks = (max(cyl for cyl, _ in tracks) + 1) * self.sides
+            for layout in _N88_LAYOUTS:
+                if layout.sides != self.sides:
+                    continue
+                dir_cyl, dir_side = divmod(layout.directory_track, self.sides)
+                dir_secs = tracks.get((dir_cyl, dir_side))
+                if dir_secs is not None and has_n88_fat_track(dir_secs, layout, total_tracks):
+                    return
+        raise BadHeader('TeleDisk image does not contain a recognized N88-BASIC filesystem')
+
+
+class PC88TD0(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='NEC PC-8000 / PC-8800 Floppy Disk Image (TeleDisk)',
+    id='nec-pc-88-td0',
+    file_extensions=frozenset({'.td0'}),
+    platform=Platform.NEC_PC_8000_8800,
+    media_types=(MagneticMedia.FLOPPY_525,),
+    headers=(PC88TD0Header,),
+    file_size=FileSizeConstraint(minimum=TD0_MIN_SIZE),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''A NEC PC-8000 / PC-8800 floppy disk image in Sydex TeleDisk (TD0) format.'''
+    __slots__ = ()
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     PC88D88,
     PC88MFM,
+    PC88TD0,
 )

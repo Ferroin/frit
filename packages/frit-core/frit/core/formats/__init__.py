@@ -397,7 +397,7 @@ class _PC88Plugin(
     modules=('frit.core.formats.nec.pc88',),
 ):
     __slots__ = ()
-    _CHANGED_FORMATS = ('nec-pc-88-d88', 'nec-pc-88-mfm')
+    _CHANGED_FORMATS = ('nec-pc-88-d88', 'nec-pc-88-mfm', 'nec-pc-88-td0')
 
 
 class _CPCPlugin(
