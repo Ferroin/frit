@@ -144,6 +144,7 @@ _BUILTIN_PLUGINS: Final = {
         'commodore_plus4',
         'commodore_vic20',
         'doom_doom',
+        'dosbox_pure',
         'elektor_tvgc',
         'emerson_arcadia2001',
         'fairchild_channel_f',

@@ -1,0 +1,74 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''DOSBox Pure game packages.'''
+
+import re
+
+from typing import TYPE_CHECKING, cast
+
+from .._helpers.zip_package import ZIP_ERRORS, ZIP_SIGNATURE_FIELDS, open_rom_zip
+from .._platform import Platform
+from ...rom.base import FileSizeConstraint, ROMMedia
+from ...rom.flat import FlatROM
+from ...rom.hash import RANotSupported
+from ...rom.header.core import FixedHeader
+from ...rom.header.data import HeaderDataMeta
+from ...types.format import PRIORITY_DIRECTORY
+lazy from ...rom.header.exceptions import BadHeader
+
+if TYPE_CHECKING:
+    from typing import Final, Self
+
+    from ...rom.header.core import BaseHeader
+    from ...types.file import ROBinary
+
+_ZIP_SIGNATURE: Final = re.compile(rb'PK(?:\x03\x04|\x05\x06)')
+
+
+def _members(header: BaseHeader) -> list[str]:
+    return cast('DOSBoxZIPHeader', header).members
+
+
+class DOSBoxZIPHeader(
+    FixedHeader,
+    name='DOSBox Pure ZIP directory',
+    regex=_ZIP_SIGNATURE,
+    fields=ZIP_SIGNATURE_FIELDS,
+    data=(HeaderDataMeta(name='Members', parser=_members),),
+):
+    '''Validate the ZIP directory and expose the package members.'''
+    __slots__ = ('members',)
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        super()._init_header(file)
+        try:
+            with open_rom_zip(file) as archive:
+                self.members = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
+        except ZIP_ERRORS as error:
+            raise BadHeader('Invalid DOSBox Pure ZIP directory') from error
+
+
+class DOSZ(
+    FlatROM,
+    name='DOSBox Pure Game Package (DOSZ)',
+    id='dosbox-pure-dosz',
+    priority=PRIORITY_DIRECTORY,
+    file_extensions=frozenset({'.dosz'}),
+    platform=Platform.MS_DOS,
+    media_types=(ROMMedia.DIGITAL_ARCHIVE,),
+    headers=(DOSBoxZIPHeader,),
+    file_size=FileSizeConstraint(minimum=22),
+    ra_hash=RANotSupported,
+    lr_crc=RANotSupported,
+):
+    '''A DOSBox Pure DOS game archive.'''
+    __slots__ = ()
+
+    @classmethod
+    def _probe_structure(cls: type[FlatROM], file: ROBinary, size: int) -> bool:
+        # ZIP framing alone cannot distinguish a DOSBox package.
+        return False
+
+
+FORMATS: Final = (DOSZ,)

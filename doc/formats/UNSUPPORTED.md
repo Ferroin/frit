@@ -1162,17 +1162,6 @@ The overlay is a ZIP archive. It can hold replacement files, binary patches, and
 
 [PureDOS DOSZ and DOSC specification](https://github.com/PureDOS/Specs/blob/8833d76c2f532f570bac7f290c6fddd1d5a07a2c/DOSZ-and-DOSC.md#dosc-files)
 
-#### DOSBox Pure game package in DOSZ format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.dosz` game package and optional `.dosc` overlay.
-- **File Naming**: The overlay and game package share a stem.
-- **ROM Selection**: FRIT has no selection path for this format.
-
-A standard ZIP archive identified by the DOSBox Pure `.dosz` extension.
-
-[DOSBox Pure documentation](https://docs.libretro.com/library/dosbox_pure/)
-
 #### IBM PC floppy disk image in DSK format
 
 - **Support Planned**: Yes
