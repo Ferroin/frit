@@ -609,3 +609,19 @@ def test_d82_rejected(size: int, expected: FormatMatch, tmp_path: Path) -> None:
     path = tmp_path / 'disk.d82'
     path.write_bytes(bytes(size))
     assert CBMD82.file_match(path) == expected
+
+
+
+def test_convert_x64_to_d82(tmp_path: Path) -> None:
+    '''X64 images of 8250 and SFD-1001 disks MUST convert to D82 images, and others MUST NOT.'''
+    data = bytes(cbm_disk(_cbmdos.D82, _FILES, reserved=(38,)))
+    source = tmp_path / 'disk.x64'
+    source.write_bytes(_x64(device=0x30, tracks=77, sides=1) + data)
+    target = tmp_path / 'disk.d82'
+    CBMD82.convert(CBMX64(source), target)
+    assert target.read_bytes() == data
+
+    other = tmp_path / 'other.x64'
+    other.write_bytes(_x64(device=0x20, tracks=77) + bytes(cbm_disk(_cbmdos.D80, reserved=(38,))))
+    with pytest.raises(ValueError, match='8050 disk rather than a 8250'):
+        CBMD82.convert(CBMX64(other), tmp_path / 'other.d82')
