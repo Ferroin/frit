@@ -137,3 +137,19 @@ the CRT version, a Plus/4 hardware type from the VICE list, a subtype, and a 32-
 must exactly fill the rest of the image; FRIT reports the chip type, bank, load address, and size of each. Generic
 cartridges place the C1 sockets in bank 0 and the C2 sockets in bank 1, with the low ROM at `$8000` and the high ROM at
 `$C000`.
+
+### Commodore Plus/4 / C16 raw cartridge dump
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: `CBM` module signature
+- **File Extensions**: `.bin`, `.rom`
+- **Format ID**: `commodore-plus4-raw`
+- **Converts From**: None
+
+Headerless dumps of 8 KiB to 64 KiB in 8 KiB steps, holding the c1lo, c1hi, c2lo, and c2hi sockets in that order as
+used by VICE, up to 16 KiB each. The ROM must start with the cold and warm start entries and a module ID byte, followed
+by the `CBM` module signature at offset `0x07`; FRIT reports the module ID.

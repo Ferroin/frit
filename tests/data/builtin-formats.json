@@ -2890,6 +2890,10 @@
         "commodore-c64-crt",
         "commodore-c64-raw"
       ],
+      "commodore-plus4": [
+        "commodore-plus4-crt",
+        "commodore-plus4-raw"
+      ],
       "fairchild-channel-f": [
         "fairchild-channel-f-chf",
         "fairchild-channel-f-raw"
@@ -3286,6 +3290,7 @@
         "atari-7800-raw",
         "commodore-c128-raw",
         "commodore-c64-raw",
+        "commodore-plus4-raw",
         "emerson-arcadia2001",
         "fairchild-channel-f-raw",
         "interton-vc4000",
@@ -4145,6 +4150,7 @@
         "atari-st-tos",
         "commodore-c128-raw",
         "commodore-c64-raw",
+        "commodore-plus4-raw",
         "mattel-intellivision-cuttle-cart-3",
         "mattel-intellivision-intellicart",
         "microsoft-msx-cartridge",
@@ -4605,6 +4611,7 @@
       "commodore-c64-raw",
       "commodore-cbm2-crt",
       "commodore-plus4-crt",
+      "commodore-plus4-raw",
       "doom-bex",
       "doom-deh",
       "doom-pk3",

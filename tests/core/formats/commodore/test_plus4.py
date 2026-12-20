@@ -17,7 +17,7 @@ from frit.core.formats._platform import Platform
 from frit.core.types.format import FormatMatch
 from tests.core.formats.commodore.helpers import chip, crt, rom_data
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.commodore.plus4 import Plus4CRT
+lazy from frit.core.formats.commodore.plus4 import COMMODORE_PLUS4, Plus4CRT, Plus4Raw
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -68,3 +68,31 @@ def test_crt_rejected(signature: bytes, hardware_type: int, expected: FormatMatc
     path = tmp_path / 'bad.crt'
     path.write_bytes(crt(signature, (chip(rom_data(0x4000)),), hardware_type=hardware_type, version=0x0200))
     assert Plus4CRT.file_match(path) == expected
+
+
+@pytest.mark.parametrize('size', (0x2000, 0x4000, 0x8000, 0xa000, 0x10000))
+def test_raw_valid(size: int, tmp_path: Path) -> None:
+    '''Raw Plus/4 cartridge dumps with the CBM module signature MUST match and expose their module ID.'''
+    data = rom_data(size, signature=_MODULE)
+    path = tmp_path / 'cart.bin'
+    path.write_bytes(data)
+
+    assert Plus4Raw.file_match(path) == FormatMatch.FULL_MATCH
+    assert COMMODORE_PLUS4.file_match(path) == FormatMatch.FULL_MATCH
+    rom = Plus4Raw(path)
+    assert rom.headers['Cartridge ROM Header']['Module ID'].value == 6
+    assert rom.META.platform == Platform.COMMODORE_PLUS4
+    check_ids(rom, data)
+
+
+@pytest.mark.parametrize('data, expected', (
+    (rom_data(0x4000), FormatMatch.BAD_STRUCTURE),
+    (rom_data(0x1000, signature=_MODULE), FormatMatch.INVALID),
+    (rom_data(0x5000, signature=_MODULE), FormatMatch.INVALID),
+    (rom_data(0x12000, signature=_MODULE), FormatMatch.INVALID),
+))
+def test_raw_rejected(data: bytes, expected: FormatMatch, tmp_path: Path) -> None:
+    '''Dumps without the CBM module signature or of other sizes MUST NOT match.'''
+    path = tmp_path / 'bad.bin'
+    path.write_bytes(data)
+    assert Plus4Raw.file_match(path) == expected
