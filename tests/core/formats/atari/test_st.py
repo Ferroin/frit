@@ -3,11 +3,13 @@
 
 '''Tests for Atari ST ROM formats.'''
 
+from io import BytesIO
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.atari import ATARI_ST, ATARI_ST_CART, AtariSTCartRaw, AtariSTCartSTC, AtariSTDisk, AtariSTGEMDOS, AtariSTTOS
+from frit.core.formats.atari import ATARI_ST, ATARI_ST_CART, AtariSTCartRaw, AtariSTCartSTC, AtariSTDisk, AtariSTGEMDOS, AtariSTMSA, AtariSTTOS
+from frit.core.formats.atari._st_disk import decode_msa, encode_st_to_msa, infer_st_geometry
 from frit.core.rom.base import ROMFSFile, ROMMedia
 from frit.core.rom.magnetic import MagneticMedia
 from frit.core.types.format import FormatMatch, InvalidFormat
@@ -417,3 +419,70 @@ def test_st_disk_extension_and_invalid(tmp_path: Path) -> None:
     spath = tmp_path / 'short.st'
     spath.write_bytes(short)
     assert AtariSTDisk.file_match(spath) is FormatMatch.INVALID
+
+
+def test_st_msa_valid_and_codec(tmp_path: Path) -> None:
+    '''Valid compressed and uncompressed MSA images match and decode accurately.'''
+    raw = bytearray(_make_st_fat_disk(tracks=2, sides=2, spt=9))
+    # Inject literal 0xE5 bytes and a mixed non-compressible track to cover all RLE paths
+    raw[0x200:0x205] = b'\xe5\xe5\x01\x02\x03'
+    track_size = 9 * 512
+    raw[track_size:track_size * 2] = bytes((i * 37) & 0xff for i in range(track_size))
+    msa_buf = BytesIO()
+    encode_st_to_msa(BytesIO(bytes(raw)), len(raw), msa_buf)
+    msa_data = msa_buf.getvalue()
+
+    path = tmp_path / 'disk.msa'
+    path.write_bytes(msa_data)
+    assert AtariSTMSA.file_match(path) is FormatMatch.FULL_MATCH
+    assert ATARI_ST.file_match(path) is FormatMatch.FULL_MATCH
+    rom = AtariSTMSA(path)
+    assert rom.media == MagneticMedia.FLOPPY_35
+    hdr = rom.headers['Atari ST MSA Header']
+    assert hdr['Sectors per Track'].value == 9
+    assert hdr['Sides'].value == 2
+    assert hdr['Starting Track'].value == 0
+    assert hdr['Ending Track'].value == 1
+    check_ids(rom, msa_data)
+
+    decoded = BytesIO()
+    assert decode_msa(BytesIO(msa_data), decoded) == (9, 2, 0, 1)
+    assert decoded.getvalue() == bytes(raw)
+
+
+def test_st_msa_rejects_invalid(tmp_path: Path) -> None:
+    '''Invalid MSA headers, geometries, track lengths, and RLE streams are rejected.'''
+    bad_cases = (
+        (b'\x0e\x0f\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01', FormatMatch.PARTIAL_STRUCTURE_MATCH),
+        (b'\x0e\x0f\x00\x09\x00\x02\x00\x00\x00\x00\x00\x01', FormatMatch.PARTIAL_STRUCTURE_MATCH),
+        (b'\x0e\x0f\x00\x09\x00\x00\x00\x05\x00\x02\x00\x01', FormatMatch.PARTIAL_STRUCTURE_MATCH),
+        (b'\x0e\x0f\x00\x09\x00\x00\x00\x00\x00\x01\x00\x04\xe5\x00\x12\x00\x00', FormatMatch.PARTIAL_STRUCTURE_MATCH),
+        (b'\x0e\x0f\x00\x09\x00\x00\x00\x00\x00\x00\x00\x00', FormatMatch.PARTIAL_STRUCTURE_MATCH),
+        (b'\x0e\x0f\x00\x09\x00\x00\x00\x00\x00\x00\x20\x00' + b'\x00' * 16, FormatMatch.PARTIAL_STRUCTURE_MATCH),
+        (b'\x0e\x0f\x00\x09\x00\x00\x00\x00\x00\x00\x00\x10' + b'\x00' * 4, FormatMatch.PARTIAL_STRUCTURE_MATCH),
+        (b'\x0e\x0f\x00\x09\x00\x00\x00\x00\x00\x00\x00\x02\xe5\x00', FormatMatch.PARTIAL_STRUCTURE_MATCH),
+        (b'\x0e\x0f\x00\x09\x00\x00\x00\x00\x00\x00\x00\x04\xe5\x00\x00\x00', FormatMatch.PARTIAL_STRUCTURE_MATCH),
+        (b'\x0e\x0f\x00\x09\x00\x00\x00\x00\x00\x00\x00\x04\xe5\x00\xff\xff', FormatMatch.PARTIAL_STRUCTURE_MATCH),
+        (b'\x0e\x0f\x00\x09\x00\x00\x00\x00\x00\x00\x00\x04\xe5\x00\x00\x10', FormatMatch.PARTIAL_STRUCTURE_MATCH),
+        (b'\x0e\x0f\x00\x09\x00\x00\x00\x00\x00\x00\x00', FormatMatch.INVALID),
+    )
+    for idx, (blob, expected) in enumerate(bad_cases):
+        path = tmp_path / f'bad_{idx}.msa'
+        path.write_bytes(blob)
+        assert AtariSTMSA.file_match(path) is expected
+
+    with pytest.raises(ValueError, match='Truncated MSA header'):
+        decode_msa(BytesIO(b'\x0e\x0f'))
+    with pytest.raises(ValueError, match='Invalid MSA signature'):
+        decode_msa(BytesIO(b'\x00\x00' + b'\x00' * 8))
+    with pytest.raises(ValueError, match='Invalid MSA geometry'):
+        decode_msa(BytesIO(b'\x0e\x0f\x00\x00\x00\x00\x00\x00\x00\x00'))
+    with pytest.raises(ValueError, match='Invalid MSA track range'):
+        decode_msa(BytesIO(b'\x0e\x0f\x00\x09\x00\x00\x00\x05\x00\x02'))
+    # Standard-size fallback and unknown-size rejection in infer_st_geometry
+    std_720k = bytes(80 * 2 * 9 * 512)
+    assert infer_st_geometry(BytesIO(std_720k), len(std_720k)) == (9, 2, 80)
+    with pytest.raises(ValueError, match='multiple of 512'):
+        infer_st_geometry(BytesIO(b'\x00' * 100), 100)
+    with pytest.raises(ValueError, match='Cannot determine floppy geometry'):
+        infer_st_geometry(BytesIO(b'\x00' * (7 * 512)), 7 * 512)

@@ -2857,6 +2857,7 @@
         "atari-st-cart-raw",
         "atari-st-tos",
         "atari-st-gemdos",
+        "atari-st-msa",
         "atari-st-st"
       ],
       "atari-st-cart": [
@@ -3865,6 +3866,9 @@
       ".miniusf": [
         "unknown-portable-sound-format"
       ],
+      ".msa": [
+        "atari-st-msa"
+      ],
       ".mx1": [
         "microsoft-msx-cartridge"
       ],
@@ -4512,6 +4516,7 @@
       "atari-st-cart-raw",
       "atari-st-cart-stc",
       "atari-st-gemdos",
+      "atari-st-msa",
       "atari-st-st",
       "atari-st-tos",
       "bandai-sufami-turbo-copier",

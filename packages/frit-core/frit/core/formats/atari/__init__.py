@@ -48,6 +48,8 @@ lazy from .st import (
     AtariSTDisk,
     AtariSTGEMDOS,
     AtariSTGEMDOSHeader,
+    AtariSTMSA,
+    AtariSTMSAHeader,
     AtariSTTOS,
     AtariSTTOSHeader,
 )
@@ -100,6 +102,8 @@ __all__: Final = (
     'AtariSTDisk',
     'AtariSTGEMDOS',
     'AtariSTGEMDOSHeader',
+    'AtariSTMSA',
+    'AtariSTMSAHeader',
     'AtariSTTOS',
     'AtariSTTOSHeader',
     'JaguarCartHeader',
