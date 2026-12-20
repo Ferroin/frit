@@ -109,7 +109,7 @@ verification status.
 | [Commodore 64 cartridge image in CRT format](./rom/commodore.md#commodore-64-cartridge-image-in-crt-format) | ✅ | ✅ | ⚠️ | — | ❌ |
 | [Commodore 64 raw cartridge dump](./rom/commodore.md#commodore-64-raw-cartridge-dump) | ✅ | ✅ | ⚠️ | — | ❌ |
 | [Commodore 64DTV flash ROM dump](./UNSUPPORTED.md#commodore-64dtv-flash-rom-dump) | ❌ | ❌ | ❌ | — | — |
-| [Commodore CBM-II cartridge image in CRT format](./UNSUPPORTED.md#commodore-cbm-ii-cartridge-image-in-crt-format) | ❌ | ❌ | ❌ | — | — |
+| [Commodore CBM-II cartridge image in CRT format](./rom/commodore.md#commodore-cbm-ii-cartridge-image-in-crt-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Commodore CBM-II raw cartridge dump](./UNSUPPORTED.md#commodore-cbm-ii-raw-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Commodore PET option ROM dump](./UNSUPPORTED.md#commodore-pet-option-rom-dump) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Plus/4 / C16 cartridge image in CRT format](./UNSUPPORTED.md#commodore-plus4--c16-cartridge-image-in-crt-format) | ❌ | ❌ | ❌ | — | — |

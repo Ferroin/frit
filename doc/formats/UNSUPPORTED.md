@@ -927,16 +927,6 @@ Discs are identified by the `CD32.TM` trademark file in the root directory of th
 
 ### Commodore CBM-II
 
-#### Commodore CBM-II cartridge image in CRT format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.crt`
-
-VICE cartridge container starting with the 16-byte `CBM2 CARTRIDGE` signature (space-padded), 64-byte header, and
-`CHIP` bank packets.
-
-[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
-
 #### Commodore CBM-II raw cartridge dump
 
 - **Support Planned**: Actual ROMs Required
