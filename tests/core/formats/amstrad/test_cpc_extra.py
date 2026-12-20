@@ -385,3 +385,34 @@ def test_cpc_td0_rejects_non_cpc_and_advanced(tmp_path: Path) -> None:
     assert CPCTD0.file_match(advanced) is FormatMatch.BAD_STRUCTURE
     assert FORMAT_REGISTRY.detect_format(advanced) == [(GenericTD0, FormatMatch.FULL_MATCH)]
     assert TD0Header(BytesIO(advanced.read_bytes())).advanced_compression is True
+
+
+def test_cpc_td0_cpm_filesystem(tmp_path: Path) -> None:
+    payload = b'HELLO FROM TD0!'
+    dir_entry = (
+        bytes((0,)) + b'HELLO   TXT' + bytes((0, 0, 0, 1, 2)) + bytes(15)
+    ).ljust(0x400, b'\xe5')
+    block2 = payload.ljust(0x400, b'\0')
+    sectors: list[tuple[int, bytes]] = [
+        (0xc1, dir_entry[:0x200]),
+        (0xc2, dir_entry[0x200:0x400]),
+        (0xc3, b'\xe5' * 0x200),
+        (0xc4, b'\xe5' * 0x200),
+        (0xc5, block2[:0x200]),
+        (0xc6, block2[0x200:0x400]),
+        (0xc7, bytes(0x200)),
+        (0xc8, bytes(0x200)),
+        (0xc9, bytes(0x200)),
+    ]
+    data = _td0_image([(0, 0, sectors)])
+    path = tmp_path / 'cpm.td0'
+    path.write_bytes(data)
+    rom = CPCTD0(path)
+    assert rom.filesystem is not None
+    assert rom.info['filesystem'] == 'CP/M (Data format)'
+    assert rom.info['files'] == ('HELLO.TXT',)
+    assert rom['fs0'] is rom.filesystem
+    assert rom['data'] is rom.filesystem
+    node = rom.filesystem.children['HELLO.TXT']
+    assert isinstance(node, ROMFSFile)
+    assert node.read()[:len(payload)] == payload

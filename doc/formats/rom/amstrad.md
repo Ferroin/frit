@@ -69,9 +69,11 @@ MFM sectors are assembled into CP/M filesystems as for DSK images.
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Filesystem Access**: Not Applicable
-- **Conditions**: Detection and full sector reading require an ordinary single-volume (`TD`) image containing a track
-  with the AMSDOS data or system sector layout. Advanced LZSS-compressed (`td`) images are not decoded.
+- **Filesystem Access**: Conditional
+- **Conditions**: Detection, full sector reading, and filesystem access require an ordinary single-volume (`TD`) image
+  containing a track with the AMSDOS data or system sector layout. Advanced LZSS-compressed (`td`) images are not
+  decoded.
+- **Supported Filesystems**: [CP/M](../filesystem.md#cpm)
 - **Verified Against Real Dumps**: No
 - **Detection**: 12-byte `TD` header with valid CRC-16 and AMSDOS sector layout
 - **File Extensions**: `.td0`
@@ -79,6 +81,7 @@ MFM sectors are assembled into CP/M filesystems as for DSK images.
 - **Converts From**: None
 
 Validates the 12-byte Sydex TeleDisk header and CRC-16, reporting the version, side count, and compression flag.
+Decoded sectors from ordinary single-volume images are assembled into CP/M filesystems as for DSK images.
 
 ### Amstrad CPC cassette image in CDT format
 

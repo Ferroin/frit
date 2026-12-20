@@ -465,7 +465,33 @@ class CPCTD0(
     multi_image=True,
 ):
     '''An Amstrad CPC floppy disk image in Sydex TeleDisk (TD0) format.'''
-    __slots__ = ()
+    __slots__ = ('_decoded', '_filesystem')
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self._decoded: SpooledCompressedTempFile | None = None
+        self._filesystem: CPMImage | None = None
+        hdr = cast(CPCTD0Header, self.headers[CPCTD0Header.META.name])
+        track_sectors = read_td0_sectors(self._parts['patched'])
+        if track_sectors is not None:
+            opened = open_cpm_from_sectors(track_sectors, hdr.sides)
+            if opened is not None:
+                self._decoded, self._filesystem = opened
+                self._parts['data'] = self._filesystem
+                self._parts['fs0'] = self._filesystem
+
+    @property
+    def filesystem(self: Self) -> CPMImage | None:
+        '''The CP/M filesystem decoded from the TeleDisk sectors, or None if none was recognized.'''
+        return self._filesystem
+
+    @property
+    def info(self: Self) -> InfoDict:
+        filesystem = self._filesystem
+        return super().info | {
+            'filesystem': None if filesystem is None else f'CP/M ({filesystem.geometry.name} format)',
+            'files': () if filesystem is None else tuple(filesystem.children),
+        }
 
 
 #: The formats provided by this module.
