@@ -45,6 +45,8 @@ MBR_PART_STRUCT: Final = struct.Struct('<B3sB3sII')
 AHDI_PARTITION_IDS: Final = frozenset({
     b'GEM', b'BGM', b'XGM', b'RAW', b'F32', b'LNX', b'MIX', b'SWP', b'U' b'NX',
 })
+_MBR_ATARI_FAT_TYPES: Final = frozenset({0x01, 0x04, 0x06, 0x0b, 0x0c, 0x0e})
+_ST_BOOT_CHECKSUM: Final = 0x1234
 
 # Standard Atari ST raw .st image sizes mapped to (sides, sectors_per_track).
 _STANDARD_ST_GEOMETRIES: Final = frozendict({
@@ -343,6 +345,11 @@ def byteswap_words(data: bytes) -> bytes:
     return bytes(out)
 
 
+def _has_st_root_checksum(sector: bytes) -> bool:
+    '''Return True if the 512-byte sector has the Atari ST 0x1234 big-endian word sum.'''
+    return (sum(int.from_bytes(sector[i:i + 2], 'big') for i in range(0, ST_SECTOR_SIZE, 2)) & 0xffff) == _ST_BOOT_CHECKSUM
+
+
 def _parse_ahdi_entries(root: bytes, offset: int, count: int, total_sectors: int) -> list[tuple[str, int, int]]:
     '''Parse *count* 12-byte AHDI/ICD partition entries starting at *offset*.'''
     parts: list[tuple[str, int, int]] = []
@@ -375,6 +382,7 @@ def parse_st_hdd_partitions(root: bytes, image_size: int) -> tuple[str, bool, tu
                 return scheme, swapped, tuple(primary + icd)
         if sector[0x1fe:0x200] == b'\x55\xaa':
             mbr_parts: list[tuple[str, int, int]] = []
+            has_fat_type = False
             valid = True
             for idx in range(4):
                 status, _chs0, ptype, _chs1, lba_start, lba_count = MBR_PART_STRUCT.unpack_from(sector, 0x1be + idx * 16)
@@ -386,7 +394,10 @@ def parse_st_hdd_partitions(root: bytes, image_size: int) -> tuple[str, bool, tu
                 if lba_start == 0 or lba_count == 0 or lba_start + lba_count > total_sectors:
                     valid = False
                     break
+                if ptype in _MBR_ATARI_FAT_TYPES:
+                    has_fat_type = True
                 mbr_parts.append((f'MBR-0x{ptype:02x}', lba_start * ST_SECTOR_SIZE, lba_count * ST_SECTOR_SIZE))
-            if valid and mbr_parts:
+            has_atari_mbr = _has_st_root_checksum(sector) or (sector[0] == 0x60 and has_fat_type)
+            if valid and mbr_parts and has_atari_mbr:
                 return 'MBR', swapped, tuple(mbr_parts)
     raise ValueError('No valid AHDI, ICD, or MBR partition table found')
