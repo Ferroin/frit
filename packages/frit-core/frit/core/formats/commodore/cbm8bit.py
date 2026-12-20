@@ -8,7 +8,7 @@ import re
 from functools import partial
 from typing import TYPE_CHECKING
 
-from . import _cmdfd
+from . import _cmdfd, _gcr
 from ._cbmdos import D64_35, D64_40, D64_42, D71, D80, D81, D81_81, D81_82, D81_83, D82, SECTOR_SIZE, CBMDOSImage, Geometry, header_info, probe
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
@@ -24,7 +24,7 @@ lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, new_output, preserve_stream_position, stream_lock
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
     from pathlib import Path
     from typing import Any, ClassVar, Final, Self
 
@@ -746,6 +746,117 @@ class CBMX64(
         return None if geometry is None else (geometry, _X64_HEADER_SIZE)
 
 
+def _validate_g64_version(version: int, _header: BaseHeader, _file: ROBinary) -> ValidationStatus:
+    if version == 0:
+        return (True, '')
+    return (False, f'Unknown G64 version {version}')
+
+
+def _check_g64_tracks(entries: int, file: ROBinary, sides: int) -> ValidationStatus:
+    '''Check the number of half-track entries of a disk with `sides` sides and that the stored half-tracks fit in the image.'''
+    if not 0 < entries <= sides * _gcr.SIDE_HALF_TRACKS:
+        return (False, f'{entries} half-track entries is not valid for a disk with {sides} side(s)')
+    with stream_lock(file), preserve_stream_position(file):
+        try:
+            _gcr.read_g64(file, file_size(file))
+        except ValueError as error:
+            return (False, str(error))
+    return (True, '')
+
+
+def _validate_g64_tracks(entries: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    return _check_g64_tracks(entries, file, 1)
+
+
+def _g64_fields(magic: bytes) -> tuple[HeaderFieldMeta, ...]:
+    return (
+        HeaderFieldMeta(name='Magic', type=FieldType.FIXED_STRING, size=len(magic)),
+        HeaderFieldMeta(name='Version', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Half-Track Entries', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Maximum Track Size', type=FieldType.INTEGER, size=2, little_endian=True),
+    )
+
+
+def _g64_data(validator: Callable[[int, BaseHeader, ROBinary], ValidationStatus]) -> tuple[HeaderDataMeta, ...]:
+    return (
+        HeaderDataMeta(name='Version', type=int, validator=_validate_g64_version),
+        HeaderDataMeta(name='Half-Track Entries', type=int, validator=validator),
+        HeaderDataMeta(name='Maximum Track Size', type=int),
+    )
+
+
+class CBMG64Header(
+    FixedHeader,
+    name='G64 Header',
+    regex=re.compile(re.escape(_gcr.G64_MAGIC) + rb'.{4}', re.DOTALL),
+    required=True,
+    fields=_g64_fields(_gcr.G64_MAGIC),
+    data=_g64_data(_validate_g64_tracks),
+):
+    '''Class for the 12-byte header of G64 disk images.'''
+    __slots__ = ()
+
+
+class _GCRDisk(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    base=True,
+):
+    '''Base class for GCR-encoded Commodore disk images, reporting the stored tracks and half-tracks.'''
+    __slots__ = ('_tracks',)
+
+    @classmethod
+    def _read_tracks(cls: type[_GCRDisk], source: ROBinary, size: int) -> tuple[_gcr.GCRTrack, ...]:
+        '''Return the stored half-tracks of an image of `size` bytes, which are G64 track tables by default.'''
+        return _gcr.read_g64(source, size)
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        source = self._parts['patched']
+        with stream_lock(source), preserve_stream_position(source):
+            self._tracks = self._read_tracks(source, file_size(source))
+
+    @property
+    def gcr_tracks(self: Self) -> tuple[_gcr.GCRTrack, ...]:
+        '''The stored half-tracks of the image.'''
+        return self._tracks
+
+    @property
+    def info(self: Self) -> InfoDict:
+        whole = sum(1 for track in self._tracks if not track.half_track % 2)
+        return super().info | {
+            'stored_tracks': whole,
+            'stored_half_tracks': len(self._tracks) - whole,
+        }
+
+
+class CBMG64(
+    _GCRDisk,
+    meta=_MagneticROMMeta,
+    name='Commodore 1541 GCR Disk Image in G64 Format',
+    id='commodore-8bit-g64',
+    file_extensions=frozenset({
+        '.g64',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_525,),
+    headers=(CBMG64Header,),
+    file_size=FileSizeConstraint(
+        minimum=_gcr.G64_HEADER_SIZE + 8,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for GCR-encoded 1541 disk images in G64 format.
+
+       A 12-byte header holding the `GCR-1541` signature, the version, the
+       number of half-track entries, and the maximum stored track size is
+       followed by the offset and speed zone tables of up to 84 half-tracks,
+       which the stored half-tracks follow.'''
+    __slots__ = ()
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     CBMProgram,
@@ -757,5 +868,6 @@ FORMATS: Final = (
     CBMD1M,
     CBMD2M,
     CBMD4M,
+    CBMG64,
     CBMX64,
 )

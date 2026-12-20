@@ -139,6 +139,24 @@ one error byte per sector. Images whose header sector at track 18 sector 0 holds
 directory chain from track 18 sector 1 is complete are heuristic matches. FRIT reports the track count, the number of
 sectors with error codes, and the disk name, ID, and DOS type.
 
+### Commodore 1541 GCR disk image in G64 format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: Header signature (`GCR-1541`) and track tables
+- **File Extensions**: `.g64`
+- **Format ID**: `commodore-8bit-g64`
+- **Converts From**: None
+
+GCR-encoded track images of 1541 disks. A 12-byte header holding the signature, the version, the number of half-track
+entries (up to 84), and the maximum stored track size is followed by tables of the file offsets and speed zones of the
+half-tracks. FRIT parses the header and reports the number of stored tracks and half-tracks. Images with an unknown
+version or entry count match partially, and images whose stored half-tracks or speed zone data run past the end of the
+file or exceed the maximum track size cannot be loaded.
+
 ### Commodore 1571 disk image in D71 format
 
 - **Detect Support**: Yes
