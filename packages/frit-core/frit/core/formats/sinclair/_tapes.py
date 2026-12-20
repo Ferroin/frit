@@ -250,8 +250,10 @@ def _has_spectrum_csw_block(pulses: tuple[int, ...], sample_rate: int) -> bool:
     return False
 
 
-def inspect_csw(source: ROBinary, size: int) -> tuple[InfoDict, bool]:
-    '''Read CSW v1/v2 metadata and report whether the pulse stream holds a ZX Spectrum tape block.'''
+def read_csw(source: ROBinary, size: int) -> tuple[InfoDict, int, tuple[int, ...]]:
+    '''Read CSW v1/v2 metadata, the sample rate, and the pulse lengths in samples from the start of the pulse stream.
+
+       The pulse lengths are empty if Z-RLE data cannot be decompressed.'''
     if read(source, len(CSW_MAGIC)) != CSW_MAGIC:
         raise ValueError('Missing CSW signature')
     major, minor = read(source, 2)
@@ -282,8 +284,12 @@ def inspect_csw(source: ROBinary, size: int) -> tuple[InfoDict, bool]:
         'encoded_bytes': encoded_bytes,
     }
     pulses = read_csw_pulses(source, source.tell(), encoded_bytes, compression, limit=_CSW_INSPECT_LIMIT)
-    if pulses is None:
-        return info, False
+    return info, sample_rate, () if pulses is None else pulses
+
+
+def inspect_csw(source: ROBinary, size: int) -> tuple[InfoDict, bool]:
+    '''Read CSW v1/v2 metadata and report whether the pulse stream holds a ZX Spectrum tape block.'''
+    info, sample_rate, pulses = read_csw(source, size)
     return info, _has_spectrum_csw_block(pulses, sample_rate)
 
 
