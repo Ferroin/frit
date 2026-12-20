@@ -1072,14 +1072,25 @@ def test_st_hdd_ahdi_icd_mbr_and_swapped(tmp_path: Path) -> None:
     assert nf_rom.filesystems == (None,)
     assert nf_rom.info['filesystems'] == ()
 
-    # Standard DOS MBR image
+    # Atari ST DOS MBR image with 68000 0x60 branch and FAT partition
     mbr_root = bytearray(512)
+    mbr_root[0:2] = b'\x60\x1c'
     MBR_PART_STRUCT.pack_into(mbr_root, 0x1be, 0x80, b'\x00\x00\x00', 0x01, b'\x00\x00\x00', 1, part_sectors)
     mbr_root[0x1fe:0x200] = b'\x55\xaa'
     p_mbr = tmp_path / 'mbr.hd'
     p_mbr.write_bytes(bytes(mbr_root) + part_img + bytes(part_sectors * 512))
     assert AtariSTHDD.file_match(p_mbr) is FormatMatch.FULL_MATCH
     assert AtariSTHDD(p_mbr).headers['Atari ST Hard Disk Partition Table']['Partition Scheme'].value == 'MBR'
+
+    # Atari ST DOS MBR image with 0x1234 root-sector checksum (HDDRIVER / EmuTOS)
+    mbr_csum = bytearray(512)
+    MBR_PART_STRUCT.pack_into(mbr_csum, 0x1be, 0x80, b'\x00\x00\x00', 0x06, b'\x00\x00\x00', 1, part_sectors)
+    mbr_csum[0x1fe:0x200] = b'\x55\xaa'
+    cur_sum = sum(int.from_bytes(mbr_csum[i:i + 2], 'big') for i in range(0, 512, 2)) & 0xffff
+    mbr_csum[0x100:0x102] = ((0x1234 - cur_sum) & 0xffff).to_bytes(2, 'big')
+    p_mbr_csum = tmp_path / 'mbr_csum.hd'
+    p_mbr_csum.write_bytes(bytes(mbr_csum) + part_img + bytes(part_sectors * 512))
+    assert AtariSTHDD.file_match(p_mbr_csum) is FormatMatch.FULL_MATCH
 
 
 def test_st_hdd_rejects_invalid(tmp_path: Path) -> None:
@@ -1108,6 +1119,22 @@ def test_st_hdd_rejects_invalid(tmp_path: Path) -> None:
     p_bad_mbr2 = tmp_path / 'bad_mbr2.hd'
     p_bad_mbr2.write_bytes(bytes(bad_mbr_bounds) + bytes(512))
     assert AtariSTHDD.file_match(p_bad_mbr2) is FormatMatch.BAD_STRUCTURE
+
+    # Generic Linux (type 0x83) and x86 DOS (0xEB + FAT) MBR images MUST NOT match AtariSTHDD
+    linux_mbr = bytearray(512)
+    MBR_PART_STRUCT.pack_into(linux_mbr, 0x1be, 0x80, b'\x00\x00\x00', 0x83, b'\x00\x00\x00', 1, 1)
+    linux_mbr[0x1fe:0x200] = b'\x55\xaa'
+    p_linux = tmp_path / 'linux.img'
+    p_linux.write_bytes(bytes(linux_mbr) + bytes(512))
+    assert AtariSTHDD.file_match(p_linux) is FormatMatch.BAD_STRUCTURE
+
+    dos_mbr = bytearray(512)
+    dos_mbr[0:2] = b'\xeb\x3c'
+    MBR_PART_STRUCT.pack_into(dos_mbr, 0x1be, 0x80, b'\x00\x00\x00', 0x06, b'\x00\x00\x00', 1, 1)
+    dos_mbr[0x1fe:0x200] = b'\x55\xaa'
+    p_dos = tmp_path / 'dos.img'
+    p_dos.write_bytes(bytes(dos_mbr) + bytes(512))
+    assert AtariSTHDD.file_match(p_dos) is FormatMatch.BAD_STRUCTURE
 
     with pytest.raises(ValueError, match='Invalid Atari ST hard disk image size'):
         parse_st_hdd_partitions(b'\x00' * 100, 100)

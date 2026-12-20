@@ -496,13 +496,14 @@ parsed.
 - **Filesystem Access**: Yes
 - **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
-- **Detection**: 512-byte sector alignment and valid AHDI, ICD, or DOS MBR partition table in the root sector
+- **Detection**: 512-byte sector alignment and valid AHDI, ICD, or Atari ST DOS MBR partition table in the root sector
 - **File Extensions**: `.hd`, `.img`
 - **Format ID**: `atari-st-hdd`
 - **Converts From**: None
 
-Raw ACSI, SCSI, and IDE hard disk images (including 16-bit byte-swapped IDE images) holding an AHDI, ICD, or standard
-DOS MBR partition table. Filename structure, partition scheme, byte-swapped flag, and partition count are parsed.
+Raw ACSI, SCSI, and IDE hard disk images (including 16-bit byte-swapped IDE images) holding an AHDI or ICD partition
+table, or a DOS MBR with Atari ST boot evidence (`0x1234` root-sector checksum or 68000 `0x60` branch with a FAT
+partition). Filename structure, partition scheme, byte-swapped flag, and partition count are parsed.
 
 ### Atari ST cartridge dump in STC format
 
