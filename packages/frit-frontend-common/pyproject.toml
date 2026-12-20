@@ -20,7 +20,7 @@ classifiers = [
 dependencies = [
     "frit-config==0.2.0",
     "frit-core==0.2.0",
-    "pyyaml ~=6.0.3",
+    "pyyaml~=6.0.5",
     "tomli-w ~=1.2.0",
 ]
 
