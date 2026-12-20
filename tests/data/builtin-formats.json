@@ -2859,6 +2859,7 @@
         "atari-st-gemdos",
         "atari-st-msa",
         "atari-st-dim",
+        "atari-st-stx",
         "atari-st-st"
       ],
       "atari-st-cart": [
@@ -4224,6 +4225,9 @@
       ".stc": [
         "atari-st-cart-stc"
       ],
+      ".stx": [
+        "atari-st-stx"
+      ],
       ".sv": [
         "watara-supervision"
       ],
@@ -4523,6 +4527,7 @@
       "atari-st-gemdos",
       "atari-st-msa",
       "atari-st-st",
+      "atari-st-stx",
       "atari-st-tos",
       "bandai-sufami-turbo-copier",
       "bandai-sufami-turbo-raw",

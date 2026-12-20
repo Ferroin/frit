@@ -29,6 +29,17 @@ DIM_MAGIC: Final = 0x4242
 DIM_MAX_SPT: Final = 23
 DIM_MAX_TRACK: Final = 99
 
+STX_HEADER_SIZE: Final = 16
+STX_HEADER_STRUCT: Final = struct.Struct('<4sHHHBB I')
+STX_TRACK_HEADER_SIZE: Final = 16
+STX_TRACK_HEADER_STRUCT: Final = struct.Struct('<IIHHHBB')
+STX_SECTOR_BLOCK_SIZE: Final = 16
+STX_SECTOR_BLOCK_STRUCT: Final = struct.Struct('<IHHBBBBHBB')
+STX_MAGIC: Final = b'RSY\x00'
+STX_VERSION: Final = 3
+STX_TRACK_FLAG_SECTORS: Final = 0x01
+STX_SECTOR_FLAG_RNF: Final = 0x10
+
 # Standard Atari ST raw .st image sizes mapped to (sides, sectors_per_track).
 _STANDARD_ST_GEOMETRIES: Final = frozendict({
     80 * 1 * 9 * ST_SECTOR_SIZE: (1, 9),
@@ -225,3 +236,94 @@ def decode_dim(source: ROBinary, size: int, output: BinaryIO | WRBinary | None =
         if output is not None and expanded is not None:
             output.write(bytes(expanded))
     return spt, sides, start_track, end_track, True
+
+
+def validate_stx(source: ROBinary, size: int) -> tuple[int, int, bool]:
+    '''Validate a Pasti STX header and all track blocks.
+
+       Returns `(track_count, side_count, has_fuzzy_bits)`.'''
+    if size < STX_HEADER_SIZE:
+        raise ValueError('Truncated STX header')
+    with stream_lock(source):
+        source.seek(0)
+        hdr = source.read(STX_HEADER_SIZE)
+        magic, version, _tool, _res1, tracks_count, revision, _res2 = STX_HEADER_STRUCT.unpack(hdr)
+        if magic != STX_MAGIC or version != STX_VERSION or revision not in (0, 2) or tracks_count == 0:
+            raise ValueError('Invalid STX header')
+        pos = STX_HEADER_SIZE
+        sides: set[int] = set()
+        has_fuzzy = False
+        for _ in range(tracks_count):
+            if pos + STX_TRACK_HEADER_SIZE > size:
+                raise ValueError('Truncated STX track header')
+            source.seek(pos)
+            thdr = source.read(STX_TRACK_HEADER_SIZE)
+            block_size, fuzzy_size, sectors_count, flags, _mfm_size, track_num, _rec_type = STX_TRACK_HEADER_STRUCT.unpack(thdr)
+            if block_size < STX_TRACK_HEADER_SIZE or pos + block_size > size:
+                raise ValueError('Invalid STX track block size')
+            payload_size = block_size - STX_TRACK_HEADER_SIZE
+            sector_hdrs = sectors_count * STX_SECTOR_BLOCK_SIZE if (flags & STX_TRACK_FLAG_SECTORS) else 0
+            if sector_hdrs + fuzzy_size > payload_size:
+                raise ValueError('STX track block payload too small for headers and fuzzy mask')
+            sides.add((track_num >> 7) & 1)
+            if fuzzy_size > 0:
+                has_fuzzy = True
+            pos += block_size
+    return tracks_count, len(sides), has_fuzzy
+
+
+def extract_stx_sectors(source: ROBinary, output: BinaryIO | WRBinary) -> bool:
+    '''Reconstruct linear 512-byte sectors from an STX image into *output*.
+
+       Returns True if a consistent linear sector image starting at track 0 was extracted.'''
+    with stream_lock(source):
+        source.seek(0)
+        hdr = source.read(STX_HEADER_SIZE)
+        _magic, _version, _tool, _res1, tracks_count, _revision, _res2 = STX_HEADER_STRUCT.unpack(hdr)
+        pos = STX_HEADER_SIZE
+        tracks: dict[tuple[int, int], dict[int, bytes]] = {}
+        for _ in range(tracks_count):
+            source.seek(pos)
+            thdr = source.read(STX_TRACK_HEADER_SIZE)
+            block_size, fuzzy_size, sectors_count, flags, _mfm_size, track_num, _rec_type = STX_TRACK_HEADER_STRUCT.unpack(thdr)
+            cyl = track_num & 0x7f
+            side = (track_num >> 7) & 1
+            sec_map: dict[int, bytes] = {}
+            data_base = pos + STX_TRACK_HEADER_SIZE
+            if flags & STX_TRACK_FLAG_SECTORS:
+                sec_raw = source.read(sectors_count * STX_SECTOR_BLOCK_SIZE)
+                track_data_start = data_base + sectors_count * STX_SECTOR_BLOCK_SIZE + fuzzy_size
+                block_end = pos + block_size
+                for idx in range(sectors_count):
+                    d_off, _bpos, _rtime, _id_t, _id_h, id_s, id_sz, _crc, fdc_st, _res = (
+                        STX_SECTOR_BLOCK_STRUCT.unpack_from(sec_raw, idx * STX_SECTOR_BLOCK_SIZE)
+                    )
+                    if (fdc_st & STX_SECTOR_FLAG_RNF) or id_sz != 2:
+                        continue
+                    abs_off = track_data_start + d_off
+                    if abs_off + ST_SECTOR_SIZE <= block_end and id_s not in sec_map:
+                        source.seek(abs_off)
+                        sec_map[id_s] = source.read(ST_SECTOR_SIZE)
+            else:
+                for sec_id in range(1, sectors_count + 1):
+                    sec_data = source.read(ST_SECTOR_SIZE)
+                    if len(sec_data) == ST_SECTOR_SIZE:
+                        sec_map[sec_id] = sec_data
+            if sec_map:
+                tracks[(cyl, side)] = sec_map
+            pos += block_size
+    if (0, 0) not in tracks or 1 not in tracks[(0, 0)]:
+        return False
+    boot = tracks[(0, 0)][1]
+    spt = int.from_bytes(boot[0x18:0x1a], 'little')
+    sides = int.from_bytes(boot[0x1a:0x1c], 'little')
+    if not (1 <= spt <= MSA_MAX_SPT) or sides not in (1, 2):
+        return False
+    max_cyl = max(cyl for cyl, _ in tracks)
+    zero_sec = bytes(ST_SECTOR_SIZE)
+    for cyl in range(max_cyl + 1):
+        for side in range(sides):
+            sec_map = tracks.get((cyl, side), {})
+            for sec_id in range(1, spt + 1):
+                output.write(sec_map.get(sec_id, zero_sec))
+    return True

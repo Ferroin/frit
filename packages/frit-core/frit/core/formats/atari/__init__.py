@@ -52,6 +52,8 @@ lazy from .st import (
     AtariSTGEMDOSHeader,
     AtariSTMSA,
     AtariSTMSAHeader,
+    AtariSTSTX,
+    AtariSTSTXHeader,
     AtariSTTOS,
     AtariSTTOSHeader,
 )
@@ -108,6 +110,8 @@ __all__: Final = (
     'AtariSTGEMDOSHeader',
     'AtariSTMSA',
     'AtariSTMSAHeader',
+    'AtariSTSTX',
+    'AtariSTSTXHeader',
     'AtariSTTOS',
     'AtariSTTOSHeader',
     'JaguarCartHeader',

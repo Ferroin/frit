@@ -17,9 +17,21 @@ from frit.core.formats.atari import (
     AtariSTDisk,
     AtariSTGEMDOS,
     AtariSTMSA,
+    AtariSTSTX,
     AtariSTTOS,
 )
-from frit.core.formats.atari._st_disk import DIM_HEADER_STRUCT, decode_dim, decode_msa, encode_st_to_msa, infer_st_geometry
+from frit.core.formats.atari._st_disk import (
+    DIM_HEADER_STRUCT,
+    STX_HEADER_STRUCT,
+    STX_SECTOR_BLOCK_STRUCT,
+    STX_TRACK_HEADER_STRUCT,
+    decode_dim,
+    decode_msa,
+    encode_st_to_msa,
+    extract_stx_sectors,
+    infer_st_geometry,
+    validate_stx,
+)
 from frit.core.rom.base import ROMFSFile, ROMMedia
 from frit.core.rom.magnetic import MagneticMedia
 from frit.core.types.format import FormatMatch, InvalidFormat
@@ -673,3 +685,85 @@ def test_st_dim_to_st_conversion(tmp_path: Path) -> None:
     assert p_drom.filesystem is None
     with pytest.raises(ValueError, match='Partial DIM'):
         AtariSTDisk.convert(p_drom, tmp_path / 'fail.st')
+
+
+def _make_stx_from_raw(raw: bytes, *, tracks: int = 2, sides: int = 2, spt: int = 9, with_sector_blocks: bool = True) -> bytes:
+    '''Build a synthetic Pasti STX image from a raw .st sector image.'''
+    track_blocks: list[bytes] = []
+    pos = 0
+    for cyl in range(tracks):
+        for side in range(sides):
+            track_num = cyl | (side << 7)
+            secs = [raw[pos + i * 512:pos + (i + 1) * 512] for i in range(spt)]
+            pos += spt * 512
+            if with_sector_blocks:
+                sec_hdrs = bytearray()
+                sec_data = bytearray()
+                for idx, sec in enumerate(secs):
+                    sec_hdrs.extend(STX_SECTOR_BLOCK_STRUCT.pack(idx * 512, idx * 500, 0, cyl, side, idx + 1, 2, 0, 0, 0))
+                    sec_data.extend(sec)
+                fuzzy = b'\xff' * 4 if (cyl == 0 and side == 0) else b''
+                payload = bytes(sec_hdrs) + fuzzy + bytes(sec_data)
+                thdr = STX_TRACK_HEADER_STRUCT.pack(16 + len(payload), len(fuzzy), spt, 0x01, 6250, track_num, 0)
+            else:
+                payload = b''.join(secs)
+                thdr = STX_TRACK_HEADER_STRUCT.pack(16 + len(payload), 0, spt, 0x00, 6250, track_num, 0)
+            track_blocks.append(thdr + payload)
+    main_hdr = STX_HEADER_STRUCT.pack(b'RSY\x00', 3, 0x01, 0, len(track_blocks), 2, 0)
+    return main_hdr + b''.join(track_blocks)
+
+
+def test_st_stx_valid_and_sector_extraction(tmp_path: Path) -> None:
+    '''Valid Pasti STX images (both sector-block and simple tracks) match and extract sectors.'''
+    raw = _make_st_fat_disk(tracks=2, sides=2, spt=9, files=(('STX.TXT', b'PASTI'),))
+    stx_data = _make_stx_from_raw(raw, tracks=2, sides=2, spt=9, with_sector_blocks=True)
+    path = tmp_path / 'disk.stx'
+    path.write_bytes(stx_data)
+
+    assert AtariSTSTX.file_match(path) is FormatMatch.FULL_MATCH
+    assert ATARI_ST.file_match(path) is FormatMatch.FULL_MATCH
+    rom = AtariSTSTX(path)
+    assert rom.media == MagneticMedia.FLOPPY_35
+    hdr = rom.headers['Atari ST Pasti STX Header']
+    assert hdr['Version'].value == 3
+    assert hdr['Imaging Tool'].value == 'Atari Tool'
+    assert hdr['Tracks'].value == 4
+    assert hdr['Revision'].value == 2
+    check_ids(rom, stx_data)
+    assert validate_stx(BytesIO(stx_data), len(stx_data)) == (4, 2, True)
+
+    out = BytesIO()
+    assert extract_stx_sectors(BytesIO(stx_data), out) is True
+    assert out.getvalue() == raw
+
+    simple_stx = _make_stx_from_raw(raw, tracks=2, sides=2, spt=9, with_sector_blocks=False)
+    out2 = BytesIO()
+    assert extract_stx_sectors(BytesIO(simple_stx), out2) is True
+    assert out2.getvalue() == raw
+
+
+def test_st_stx_rejects_invalid(tmp_path: Path) -> None:
+    '''Invalid STX headers, track sizes, and truncated payloads are rejected.'''
+    bad_cases = (
+        STX_HEADER_STRUCT.pack(b'RSY\x00', 2, 1, 0, 1, 2, 0) + bytes(16),  # bad version
+        STX_HEADER_STRUCT.pack(b'RSY\x00', 3, 1, 0, 1, 1, 0) + bytes(16),  # bad revision
+        STX_HEADER_STRUCT.pack(b'RSY\x00', 3, 1, 0, 0, 2, 0) + bytes(16),  # 0 tracks
+        STX_HEADER_STRUCT.pack(b'RSY\x00', 3, 1, 0, 2, 2, 0) + STX_TRACK_HEADER_STRUCT.pack(16, 0, 0, 0, 0, 0, 0),  # missing track 2
+        STX_HEADER_STRUCT.pack(b'RSY\x00', 3, 1, 0, 1, 2, 0) + STX_TRACK_HEADER_STRUCT.pack(8, 0, 0, 0, 0, 0, 0),   # block_size < 16
+        STX_HEADER_STRUCT.pack(b'RSY\x00', 3, 1, 0, 1, 2, 0) + STX_TRACK_HEADER_STRUCT.pack(999, 0, 0, 0, 0, 0, 0),  # block_size > file
+        STX_HEADER_STRUCT.pack(b'RSY\x00', 3, 1, 0, 1, 2, 0) + STX_TRACK_HEADER_STRUCT.pack(16, 4, 1, 1, 0, 0, 0),   # payload too small
+    )
+    for idx, blob in enumerate(bad_cases):
+        path = tmp_path / f'bad_{idx}.stx'
+        path.write_bytes(blob)
+        assert AtariSTSTX.file_match(path) is FormatMatch.PARTIAL_STRUCTURE_MATCH
+
+    with pytest.raises(ValueError, match='Truncated STX header'):
+        validate_stx(BytesIO(b'RSY\x00'), 4)
+
+    # Edge cases in extract_stx_sectors: RNF sector, missing track 0, invalid BPB
+    rnf_sec = STX_SECTOR_BLOCK_STRUCT.pack(0, 0, 0, 0, 0, 1, 2, 0, 0x10, 0)
+    rnf_stx = STX_HEADER_STRUCT.pack(b'RSY\x00', 3, 0x99, 0, 1, 0, 0) + STX_TRACK_HEADER_STRUCT.pack(32, 0, 1, 1, 0, 0, 0) + rnf_sec
+    assert extract_stx_sectors(BytesIO(rnf_stx), BytesIO()) is False
+    bad_bpb_stx = STX_HEADER_STRUCT.pack(b'RSY\x00', 3, 1, 0, 1, 0, 0) + STX_TRACK_HEADER_STRUCT.pack(16 + 512, 0, 1, 0, 0, 0, 0) + bytes(512)
+    assert extract_stx_sectors(BytesIO(bad_bpb_stx), BytesIO()) is False

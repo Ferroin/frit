@@ -7,7 +7,18 @@ import re
 
 from typing import TYPE_CHECKING, cast
 
-from ._st_disk import DIM_HEADER_SIZE, MSA_HEADER_SIZE, MSA_MAX_SPT, MSA_MAX_TRACK, ST_SECTOR_SIZE, decode_dim, decode_msa, encode_st_to_msa
+from ._st_disk import (
+    DIM_HEADER_SIZE,
+    MSA_HEADER_SIZE,
+    MSA_MAX_SPT,
+    MSA_MAX_TRACK,
+    ST_SECTOR_SIZE,
+    STX_HEADER_SIZE,
+    decode_dim,
+    decode_msa,
+    encode_st_to_msa,
+    validate_stx,
+)
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
@@ -55,6 +66,12 @@ _ST_BOOT_CHECKSUM: Final = 0x1234
 
 _MSA_HEADER_REGEX: Final = re.compile(rb'\x0e\x0f.{8}', re.DOTALL)
 _DIM_HEADER_REGEX: Final = re.compile(rb'BB.{30}', re.DOTALL)
+_STX_HEADER_REGEX: Final = re.compile(rb'RSY\x00.{12}', re.DOTALL)
+
+_STX_TOOLS: Final = frozendict({
+    0x01: 'Atari Tool',
+    0xcc: 'Discovery Cartridge',
+})
 
 _TOS_COUNTRIES: Final = frozendict({
     0: 'USA',
@@ -249,6 +266,21 @@ def _validate_dim_stream(_val: int, _header: BaseHeader, file: ROBinary) -> Vali
     '''Validate the 32-byte DIM header and its sector/cluster payload.'''
     try:
         decode_dim(file, file_size(file))
+    except ValueError as exc:
+        return (False, str(exc))
+    return (True, '')
+
+
+def _parse_stx_tool(header: BaseHeader) -> str:
+    '''Return the imaging tool name from an STX header.'''
+    tool = header.fields.get_value(int, 'Imaging Tool Raw')
+    return _STX_TOOLS.get(tool, f'Unknown (0x{tool:04x})')
+
+
+def _validate_stx_stream(_val: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Validate the Pasti STX header and all track blocks.'''
+    try:
+        validate_stx(file, file_size(file))
     except ValueError as exc:
         return (False, str(exc))
     return (True, '')
@@ -703,6 +735,53 @@ class AtariSTDIM(
         }
 
 
+class AtariSTSTXHeader(
+    FixedHeader,
+    name='Atari ST Pasti STX Header',
+    regex=_STX_HEADER_REGEX,
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Magic', type=FieldType.FIXED_STRING, size=4),
+        HeaderFieldMeta(name='Version', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='Imaging Tool Raw', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='Reserved 1', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='Tracks', type=FieldType.INTEGER, size=1, little_endian=True),
+        HeaderFieldMeta(name='Revision', type=FieldType.INTEGER, size=1, little_endian=True),
+        HeaderFieldMeta(name='Reserved 2', type=FieldType.INTEGER, size=4, little_endian=True),
+    ),
+    data=(
+        HeaderDataMeta(name='Version', type=int),
+        HeaderDataMeta(name='Imaging Tool', parser=_parse_stx_tool),
+        HeaderDataMeta(name='Tracks', type=int),
+        HeaderDataMeta(name='Revision', type=int, validator=_validate_stx_stream),
+    ),
+):
+    '''16-byte Pasti STX floppy image header.'''
+    __slots__ = ()
+
+
+class AtariSTSTX(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Atari ST Disk Image (Pasti STX)',
+    id='atari-st-stx',
+    file_extensions=frozenset({
+        '.stx',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_35,),
+    headers=(AtariSTSTXHeader,),
+    file_size=FileSizeConstraint(
+        minimum=STX_HEADER_SIZE + 16,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for Pasti STX copy-protected Atari ST floppy disk images.'''
+    __slots__ = ()
+
+
 ATARI_ST_CART: Final = CompoundROMFormat(
     name='Atari ST Cartridge Dump',
     id='atari-st-cart',
@@ -726,6 +805,7 @@ ATARI_ST: Final = CompoundROMFormat(
         AtariSTGEMDOS,
         AtariSTMSA,
         AtariSTDIM,
+        AtariSTSTX,
         AtariSTDisk,
     ),
 )
@@ -740,5 +820,6 @@ FORMATS: Final = (
     AtariSTDisk,
     AtariSTGEMDOS,
     AtariSTMSA,
+    AtariSTSTX,
     AtariSTTOS,
 )

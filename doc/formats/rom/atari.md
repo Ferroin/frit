@@ -536,6 +536,22 @@ track range, density, and used-sectors-only flag are parsed.
 Magic Shadow Archiver floppy disk images with big-endian `0x0E0F` signature, geometry header, and raw or `0xE5`
 run-length encoded tracks. Filename structure, sectors per track, sides, starting track, and ending track are parsed.
 
+### Atari ST disk image in Pasti STX format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 16-byte `RSY\0` version 3 header and validated track blocks
+- **File Extensions**: `.stx`
+- **Format ID**: `atari-st-stx`
+- **Converts From**: None
+
+Pasti STX floppy disk images with a 16-byte `RSY\0` header (version 3, revision 0 or 2) followed by per-track headers,
+optional sector blocks, fuzzy-bit masks, and track data. Filename structure, version, imaging tool, track count, and
+revision are parsed.
+
 ### Atari ST disk image in ST format
 
 - **Detect Support**: Yes
