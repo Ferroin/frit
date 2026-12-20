@@ -399,11 +399,11 @@ def test_xex_valid(name: str, tmp_path: Path) -> None:
 
 @pytest.mark.parametrize('data, expected', (
     (b'\x00\x00\x00\x20\x02\x20\xa9\x00\x60', FormatMatch.BAD_STRUCTURE),               # wrong magic
-    (b'\xff\xff\xff\xff\x02\x20\x00', FormatMatch.PARTIAL_STRUCTURE_MATCH),             # first start == 0xFFFF
-    (b'\xff\xff\x10\x20\x00\x20\x00', FormatMatch.PARTIAL_STRUCTURE_MATCH),             # end < start
-    (b'\xff\xff\x00\x20\x10\x20\x00\x00', FormatMatch.PARTIAL_STRUCTURE_MATCH),         # truncated payload
-    (b'\xff\xff\x00\x20\x00\x20\x60\x00', FormatMatch.PARTIAL_STRUCTURE_MATCH),         # trailing 1 byte
-    (b'\xff\xff\x00\x20\x00\x20\x60\x00\x20', FormatMatch.PARTIAL_STRUCTURE_MATCH),     # trailing 2 bytes (no end)
+    (b'\xff\xff\xff\xff\x02\x20\x00', FormatMatch.BAD_STRUCTURE),                       # first start == 0xFFFF
+    (b'\xff\xff\x10\x20\x00\x20\x00', FormatMatch.BAD_STRUCTURE),                       # end < start
+    (b'\xff\xff\x00\x20\x10\x20\x00\x00', FormatMatch.BAD_STRUCTURE),                   # truncated payload
+    (b'\xff\xff\x00\x20\x00\x20\x60\x00', FormatMatch.BAD_STRUCTURE),                   # trailing 1 byte
+    (b'\xff\xff\x00\x20\x00\x20\x60\x00\x20', FormatMatch.BAD_STRUCTURE),               # trailing 2 bytes (no end)
 ))
 def test_xex_rejected(data: bytes, expected: FormatMatch, tmp_path: Path) -> None:
     '''Malformed XEX files MUST NOT match.'''
