@@ -145,16 +145,18 @@ Detection of raw `.dsk` images excludes CPCEMU DSK containers.
 - **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Not Applicable
+- **Filesystem Access**: Yes
 - **Conditions**: Automatic detection requires either the HxC MSX2 interface mode (`0x09`) or an MSX-DOS boot sector
   in decoded track 0, side 0, sector 1 with a generic interface mode.
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: 19-byte `HXCMFM\0` header, validated track table, and MSX2 interface mode or MSX-DOS boot sector
 - **File Extensions**: `.mfm`
 - **Format ID**: `microsoft-msx-mfm`
 - **Converts From**: None
 
-Validates the 19-byte HxC MFM header and track offset table, reporting the track count, side count, and RPM.
+Validates the 19-byte HxC MFM header and track offset table, reporting the track count, side count, and RPM. Decoded
+MFM sectors expose recognized FAT12/FAT16 filesystems.
 
 ### MSX floppy image in fMSX FDI format
 
