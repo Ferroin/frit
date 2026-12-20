@@ -954,7 +954,30 @@ class MSXDiskTD0(
     lr_crc=LibRetroCRC,
 ):
     '''An MSX floppy disk image in Sydex TeleDisk (TD0) format.'''
-    __slots__ = ()
+    __slots__ = ('_decoded', '_filesystem')
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self._decoded: SpooledCompressedTempFile | None = None
+        self._filesystem: FATImage | None = None
+        hdr = cast(MSXDiskTD0Header, self.headers[MSXDiskTD0Header.META.name])
+        track_sectors = read_td0_sectors(self._parts['patched'])
+        if track_sectors:
+            tracks = max(cyl for cyl, _ in track_sectors) + 1
+            opened = _open_msx_fat_from_sectors(track_sectors, tracks, hdr.sides)
+            if opened is not None:
+                self._decoded, self._filesystem = opened
+                self._parts['data'] = self._filesystem
+                self._parts['fs0'] = self._filesystem
+
+    @property
+    def filesystem(self: Self) -> FATImage | None:
+        '''The FAT filesystem decoded from the TeleDisk sectors, or None if none was recognized.'''
+        return self._filesystem
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | _fat_info(self._filesystem)
 
 
 #: The formats provided by this module.
