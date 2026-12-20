@@ -591,7 +591,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Coleco ADAM digital data pack image in DDP format](./UNSUPPORTED.md#coleco-adam-digital-data-pack-image-in-ddp-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 8-bit cassette image in CSW format](./UNSUPPORTED.md#commodore-8-bit-cassette-image-in-csw-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore cassette image in T64 format](./rom/commodore.md#commodore-cassette-image-in-t64-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [Commodore raw cassette image in TAP format](./UNSUPPORTED.md#commodore-raw-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
+| [Commodore raw cassette image in TAP format](./rom/commodore.md#commodore-raw-cassette-image-in-tap-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Connor VideoSmarts interactive VHS capture](./UNSUPPORTED.md#connor-videosmarts-interactive-vhs-capture) | ❌ | ❌ | ❌ | — | — |
 | [Elektronika BK cassette program in BIN format](./UNSUPPORTED.md#elektronika-bk-cassette-program-in-bin-format) | ❌ | ❌ | ❌ | — | — |
 | [Enterprise 64 / 128 cassette recording in WAV format](./UNSUPPORTED.md#enterprise-64--128-cassette-recording-in-wav-format) | ❌ | ❌ | ❌ | — | — |

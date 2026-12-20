@@ -13,8 +13,8 @@
    the disk name, ID, and DOS type, a directory chain of 32-byte entries, and
    files stored as sector chains. CMD FD images follow the D1M, D2M, and D4M
    handling of VICE, G64 images the G64 chapter of the specification, and NIB
-   images the NIB reader and writer of nibtools, and P64 and T64 images the
-   P64 and T64 chapters of the specification.
+   images the NIB reader and writer of nibtools, and P64, T64, and TAP images
+   the P64, T64, and TAP chapters of the specification.
 
    GCR tracks follow the 1541 track layout: each nibble is written as a 5-bit
    GCR code, and each sector is written as a sync mark of 40 1 bits, a header
@@ -340,3 +340,9 @@ def t64(files: Sequence[TapeFile | None], *, entries: int | None = None, used: i
         '<HHHH', version, count, sum(item is not None for item in files) if used is None else used, 0,
     ) + description.ljust(24, b' ')
     return header + bytes(directory) + bytes(0x20 * count - len(directory)) + bytes(contents)
+
+
+def tap(data: bytes, *, version: int = 1, platform: int = 0, video: int = 0, signature: bytes = b'C64-TAPE-RAW',
+        size: int | None = None) -> bytes:
+    '''Build a TAP image holding pulse data, with the size of the data in the header unless another size is given.'''
+    return signature + bytes((version, platform, video, 0)) + struct.pack('<I', len(data) if size is None else size) + data

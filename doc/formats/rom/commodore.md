@@ -445,6 +445,29 @@ marks the format, so files only match by extension, and match heuristically when
 of one of the Commodore 8-bit computers (`$0401`, `$0801`, `$1001`, `$1201`, or `$1C01`). FRIT reports the load address
 and the machine whose BASIC memory starts there.
 
+### Commodore raw cassette image in TAP format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Header signature (`C64-TAPE-RAW` or `C16-TAPE-RAW`), version, and data size
+- **File Extensions**: `.tap`
+- **Format ID**: `commodore-8bit-tap`
+- **Converts From**: None
+
+Recordings of the pulses on Commodore tapes, following the
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html) and the TAP reader of VICE. A 20-byte
+header holding the signature, the version, the platform, the video standard, and the size of the pulse data is followed
+by the pulse data, in which each byte is the length of a pulse in units of 8 cycles of the tape timer. In version 0, a 0
+byte stands for a pulse longer than 255 units, and from version 1 on it is followed by the exact length of the pulse in
+cycles. Version 2 stores half-waves of C16 and Plus/4 tapes in the same way. FRIT parses the header and reports the size
+of the pulse data, the number of pulses or half-waves, and, for the known platforms and video standards, the tape timer
+clock rate and the length of the recording in seconds. As in VICE, the pulse data runs to the end of the image whatever
+size the header gives, and images must hold at least 3 bytes of it. Images with an unknown version, or holding less
+pulse data than the header gives, match partially. The files recorded on the tape are not decoded.
+
 ## `commodore_plus4` plugin
 
 ### Commodore Plus/4 / C16 cartridge image in CRT format
