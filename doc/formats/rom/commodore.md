@@ -214,6 +214,66 @@ tracks of 23 to 29 sectors. Images whose header sector at track 39 sector 0 hold
 directory chain from track 39 sector 1 is complete are heuristic matches. FRIT reports the track count and the disk name,
 ID, and DOS type.
 
+### Commodore CMD FD-2000 / FD-4000 double density disk image in D1M format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: File size and heuristic (system partition signature)
+- **File Extensions**: `.d1m`
+- **Format ID**: `commodore-8bit-d1m`
+- **Converts From**: None
+
+Headerless sector images of 3,240 sectors (829,440 bytes), optionally followed by one error byte per sector. The last
+40 sectors form the system partition, whose sixth sector holds the `CMD FD SERIES` signature and the default
+partition number, followed by a partition table of up to 31 native, 1541, 1571, 1581, and 1581 CP/M emulation
+partitions. Images holding the signature are heuristic matches. FRIT reports the number of sectors with error codes,
+the default partition, and the number, name, type, offset, and size of each partition that ends before the system
+partition, with the disk name, ID, and DOS type of the Commodore DOS disks in native, 1541, 1571, and 1581 emulation
+partitions.
+
+### Commodore CMD FD-2000 / FD-4000 high density disk image in D2M format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: File size and heuristic (system partition signature)
+- **File Extensions**: `.d2m`
+- **Format ID**: `commodore-8bit-d2m`
+- **Converts From**: None
+
+Headerless sector images of 6,480 sectors (1,658,880 bytes), optionally followed by one error byte per sector. The last
+80 sectors form the system partition, whose sixth sector holds the `CMD FD SERIES` signature and the default
+partition number, followed by a partition table of up to 31 native, 1541, 1571, 1581, and 1581 CP/M emulation
+partitions. Images holding the signature are heuristic matches. FRIT reports the number of sectors with error codes,
+the default partition, and the number, name, type, offset, and size of each partition that ends before the system
+partition, with the disk name, ID, and DOS type of the Commodore DOS disks in native, 1541, 1571, and 1581 emulation
+partitions.
+
+### Commodore CMD FD-4000 extra density disk image in D4M format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: File size and heuristic (system partition signature)
+- **File Extensions**: `.d4m`
+- **Format ID**: `commodore-8bit-d4m`
+- **Converts From**: None
+
+Headerless sector images of 12,960 sectors (3,317,760 bytes), optionally followed by one error byte per sector. The last
+160 sectors form the system partition, whose sixth sector holds the `CMD FD SERIES` signature and the default
+partition number, followed by a partition table of up to 31 native, 1541, 1571, 1581, and 1581 CP/M emulation
+partitions. Images holding the signature are heuristic matches. FRIT reports the number of sectors with error codes,
+the default partition, and the number, name, type, offset, and size of each partition that ends before the system
+partition, with the disk name, ID, and DOS type of the Commodore DOS disks in native, 1541, 1571, and 1581 emulation
+partitions.
+
 ### Commodore disk image in X64 format
 
 - **Detect Support**: Yes

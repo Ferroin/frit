@@ -3515,8 +3515,17 @@
       ".d13": [
         "apple-ii-d13"
       ],
+      ".d1m": [
+        "commodore-8bit-d1m"
+      ],
+      ".d2m": [
+        "commodore-8bit-d2m"
+      ],
       ".d40": [
         "sinclair-zx-spectrum-d40"
+      ],
+      ".d4m": [
+        "commodore-8bit-d4m"
       ],
       ".d64": [
         "commodore-8bit-d64",
@@ -4620,6 +4629,9 @@
       "chailove-chailove",
       "chip8-bytecode",
       "coleco-colecovision",
+      "commodore-8bit-d1m",
+      "commodore-8bit-d2m",
+      "commodore-8bit-d4m",
       "commodore-8bit-d64",
       "commodore-8bit-d71",
       "commodore-8bit-d80",

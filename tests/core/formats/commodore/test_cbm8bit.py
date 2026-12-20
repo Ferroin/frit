@@ -11,7 +11,7 @@ import io
 import struct
 
 from functools import partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -20,12 +20,13 @@ from frit.core.formats._platform import Platform
 from frit.core.rom.base import ROMFSFile
 from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
 from frit.core.types.format import FormatMatch
-from tests.core.formats.commodore.helpers import DiskFile, cbm_disk
+from tests.core.formats.commodore.helpers import DiskFile, FDPartition, cbm_disk, cmd_fd
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.commodore import _cbmdos, cbm8bit
-lazy from frit.core.formats.commodore.cbm8bit import CBMD64, CBMD71, CBMD80, CBMD81, CBMD82, CBMX64, CBMProgram
+lazy from frit.core.formats.commodore import _cbmdos, _cmdfd, cbm8bit
+lazy from frit.core.formats.commodore.cbm8bit import CBMD1M, CBMD2M, CBMD4M, CBMD64, CBMD71, CBMD80, CBMD81, CBMD82, CBMX64, CBMProgram
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
     from frit.core.formats.commodore._cbmdos import CBMDOSImage
@@ -628,3 +629,114 @@ def test_convert_x64_to_d82(tmp_path: Path) -> None:
     other.write_bytes(_x64(device=0x20, tracks=77) + bytes(cbm_disk(_cbmdos.D80, reserved=(38,))))
     with pytest.raises(ValueError, match='8050 disk rather than a 8250'):
         CBMD82.convert(CBMX64(other), tmp_path / 'other.d82')
+
+
+
+def _partition_info(rom: CBMD1M | CBMD2M | CBMD4M) -> tuple[Mapping[str, object], ...]:
+    '''Return the reported partitions of a CMD FD image.'''
+    return cast('tuple[Mapping[str, object], ...]', rom.info['partitions'])
+
+
+def _fd_partitions(sectors: int) -> tuple[FDPartition, ...]:
+    '''Return a native, a 1541, and a 1571 partition holding test files, and a 1581 partition if it fits on the disk.'''
+    partitions = (
+        FDPartition(kind=1, name=b'NATIVE', start=0, blocks=0x100, data=bytes(cbm_disk(_cmdfd.native(2), _FILES, dos_type=b'1H'))),
+        FDPartition(kind=2, name=b'GAMES', start=0x100, blocks=342, data=bytes(cbm_disk(_cbmdos.D64_35, _FILES))),
+        FDPartition(kind=3, name=b'DOUBLE', start=0x256, blocks=683, data=bytes(cbm_disk(_cbmdos.D71, _FILES))),
+    )
+    if sectors == 3240:
+        return partitions
+    return (*partitions, FDPartition(kind=4, name=b'BIG', start=0x501, blocks=1600, data=bytes(cbm_disk(_cbmdos.D81, _FILES))))
+
+
+@pytest.mark.parametrize('cls, sectors, errors', (
+    ('CBMD1M', 3240, False),
+    ('CBMD1M', 3240, True),
+    ('CBMD2M', 6480, False),
+    ('CBMD4M', 12960, True),
+))
+def test_cmd_fd_valid(cls: str, sectors: int, errors: bool, tmp_path: Path) -> None:
+    '''CMD FD images MUST match heuristically and report their partitions and the disk headers in them.'''
+    rom_cls = getattr(cbm8bit, cls)
+    data = bytes(cmd_fd(sectors, _fd_partitions(sectors), default=2)) + (b'\x05' * 3 + b'\x01' * (sectors - 3) if errors else b'')
+    path = tmp_path / f'disk{next(iter(rom_cls.META.file_extensions))}'
+    path.write_bytes(data)
+
+    assert rom_cls.file_match(path) == FormatMatch.HEURISTIC_MATCH
+    assert FORMAT_REGISTRY.detect_format(path)[0] == (rom_cls, FormatMatch.HEURISTIC_MATCH)
+    rom = rom_cls(path)
+    assert rom.has_error_bytes is errors
+    assert rom.info['error_sectors'] == (3 if errors else 0)
+    assert rom.info['default_partition'] == 2
+    partitions = _partition_info(rom)
+    assert [(p['number'], p['name'], p['type'], p['offset'], p['size']) for p in partitions] == [
+        (1, 'NATIVE', 'Native', 0, 0x20000),
+        (2, 'GAMES', '1541 emulation', 0x20000, 342 * 0x200),
+        (3, 'DOUBLE', '1571 emulation', 0x4ac00, 683 * 0x200),
+        (4, 'BIG', '1581 emulation', 0xa0200, 1600 * 0x200),
+    ][:len(partitions)]
+    assert [(p['disk_name'], p['dos_type']) for p in partitions] == [
+        ('TEST DISK', '1H'), ('TEST DISK', '2A'), ('TEST DISK', '2A'), ('TEST DISK', '3D'),
+    ][:len(partitions)]
+    assert len(partitions) == (3 if sectors == 3240 else 4)
+    geometries = [_cmdfd.native(2), _cbmdos.D64_35, _cbmdos.D71, _cbmdos.D81]
+    assert [p.geometry for p in rom.partitions] == geometries[:len(partitions)]
+    check_ids(rom, data, ra_data=data)
+
+
+def test_cmd_fd_partition_table(tmp_path: Path) -> None:
+    '''Unknown, empty, oversized, and unformatted partitions MUST be listed only when they fit before the system partition.'''
+    partitions = (
+        FDPartition(kind=5, name=b'CPM', start=0, blocks=100),
+        FDPartition(kind=9, name=b'ODD', start=100, blocks=1),
+        FDPartition(kind=2, name=b'EMPTY', start=101, blocks=0),
+        FDPartition(kind=2, name=b'HUGE', start=101, blocks=1500),
+        FDPartition(kind=2, name=b'SMALL', start=101, blocks=2),
+        FDPartition(kind=1, name=b'TINY', start=103, blocks=1),
+        FDPartition(kind=0xff, name=b'SYSTEM', start=0, blocks=1),
+    )
+    path = tmp_path / 'disk.d1m'
+    path.write_bytes(cmd_fd(3240, partitions))
+    rom = CBMD1M(path)
+    assert [(p['name'], p['type']) for p in _partition_info(rom)] == [
+        ('CPM', '1581 CP/M emulation'), ('ODD', 'Unknown (9)'), ('SMALL', '1541 emulation'), ('TINY', 'Native'),
+    ]
+    assert [p.geometry for p in rom.partitions] == [None, None, None, None]
+    assert all('disk_name' not in p for p in _partition_info(rom))
+
+
+@pytest.mark.parametrize('name, size, expected', (
+    ('disk.d1m', 3240 * 256, FormatMatch.EXTENSION_MATCH),
+    ('disk.d1m', 3240 * 256 + 1, FormatMatch.INVALID),
+    ('disk.d2m', 6480 * 256, FormatMatch.EXTENSION_MATCH),
+    ('disk.d4m', 12960 * 257, FormatMatch.EXTENSION_MATCH),
+))
+def test_cmd_fd_rejected(name: str, size: int, expected: FormatMatch, tmp_path: Path) -> None:
+    '''CMD FD images without a system partition or of other sizes MUST NOT match heuristically.'''
+    path = tmp_path / name
+    path.write_bytes(bytes(size))
+    cls = {'.d1m': CBMD1M, '.d2m': CBMD2M, '.d4m': CBMD4M}[path.suffix]
+    assert cls.file_match(path) == expected
+
+
+def test_cmd_fd_without_system_partition(tmp_path: Path) -> None:
+    '''CMD FD images without a system partition MUST load without partitions, and of other sizes MUST NOT load.'''
+    path = tmp_path / 'disk.d1m'
+    path.write_bytes(bytes(3240 * 256))
+    rom = CBMD1M(path)
+    assert rom.partitions == ()
+    assert rom.info['partitions'] == ()
+    assert 'default_partition' not in rom.info
+
+    other = tmp_path / 'other.d1m'
+    other.write_bytes(bytes(3240 * 256 + 1))
+    with pytest.raises(ValueError, match='not a valid size'):
+        CBMD1M(other)
+
+
+def test_cmd_fd_truncated() -> None:
+    '''Truncated CMD FD images MUST NOT probe as holding a system partition, and their tables MUST NOT be read.'''
+    image = io.BytesIO(bytes(cmd_fd(3240))[:3200 * 256 + 5 * 256 + 0x80])
+    assert _cmdfd.probe(image, 3240) is False
+    with pytest.raises(ValueError, match='Truncated CMD FD image'):
+        _cmdfd.read_table(image, 3240)
