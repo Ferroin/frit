@@ -140,6 +140,22 @@ a FAT12 volume, described by a BIOS parameter block or, for disks without one, b
 filesystem is parsed, including subdirectories. Long file names are ignored.
 Detection of raw `.dsk` images excludes CPCEMU DSK containers.
 
+### MSX floppy disk image in HxC MFM format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Automatic detection requires either the HxC MSX2 interface mode (`0x09`) or an MSX-DOS boot sector
+  in decoded track 0, side 0, sector 1 with a generic interface mode.
+- **Verified Against Real Dumps**: No
+- **Detection**: 19-byte `HXCMFM\0` header, validated track table, and MSX2 interface mode or MSX-DOS boot sector
+- **File Extensions**: `.mfm`
+- **Format ID**: `microsoft-msx-mfm`
+- **Converts From**: None
+
+Validates the 19-byte HxC MFM header and track offset table, reporting the track count, side count, and RPM.
+
 ### MSX floppy image in fMSX FDI format
 
 - **Detect Support**: Yes
