@@ -18,7 +18,7 @@ from ...rom.header.data import HeaderDataMeta, ValidationStatus
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.format import PRIORITY_HEURISTIC, FormatMatch
-lazy from ...util import file_size, new_output, preserve_stream_position
+lazy from ...util import file_size, new_output, preserve_stream_position, stream_lock
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -378,7 +378,7 @@ class Atari8BitATRHeader(
 def _convert_dcm_to_atr(source: ROM, target: Path) -> None:
     '''Decompress a DiskComm (DCM) archive to an ATR disk image.'''
     data = source['patched']
-    with new_output(target) as out, preserve_stream_position(data):
+    with new_output(target) as out, stream_lock(data), preserve_stream_position(data):
         data.seek(0)
         decode_dcm_to_atr(data, out)
 
@@ -633,12 +633,13 @@ class Atari8BitDCM(
 
     @classmethod
     def _header_valid(cls: type[Atari8BitDCM], header: FixedHeader | VariableHeader, rom: ROBinary) -> bool:
-        rom.seek(0)
-        try:
-            decode_dcm_to_atr(rom, None)
-        except ValueError:
-            return False
-        return True
+        with stream_lock(rom), preserve_stream_position(rom):
+            rom.seek(0)
+            try:
+                decode_dcm_to_atr(rom, None)
+            except ValueError:
+                return False
+            return True
 
     @property
     def media(self: Self) -> str:
@@ -672,24 +673,25 @@ def _validate_cas_desc_length(length: int, _header: BaseHeader, file: ROBinary) 
 
 def _validate_cas_chunks(rom: ROBinary) -> bool:
     '''Validate that a CAS file consists solely of well-formed chunks to EOF.'''
-    size = file_size(rom)
-    offset = 0
-    rom.seek(0)
+    with stream_lock(rom), preserve_stream_position(rom):
+        size = file_size(rom)
+        offset = 0
+        rom.seek(0)
 
-    while offset < size:
-        if size - offset < _CAS_CHUNK_HEADER_SIZE:
-            return False
-        hdr = rom.read(_CAS_CHUNK_HEADER_SIZE)
-        chunk_type = hdr[0:4]
-        if chunk_type not in _CAS_CHUNK_TYPES:
-            return False
-        chunk_len = int.from_bytes(hdr[4:6], 'little')
-        offset += _CAS_CHUNK_HEADER_SIZE + chunk_len
-        if offset > size:
-            return False
-        rom.seek(offset)
+        while offset < size:
+            if size - offset < _CAS_CHUNK_HEADER_SIZE:
+                return False
+            hdr = rom.read(_CAS_CHUNK_HEADER_SIZE)
+            chunk_type = hdr[0:4]
+            if chunk_type not in _CAS_CHUNK_TYPES:
+                return False
+            chunk_len = int.from_bytes(hdr[4:6], 'little')
+            offset += _CAS_CHUNK_HEADER_SIZE + chunk_len
+            if offset > size:
+                return False
+            rom.seek(offset)
 
-    return offset == size and size >= _CAS_CHUNK_HEADER_SIZE
+        return offset == size and size >= _CAS_CHUNK_HEADER_SIZE
 
 
 class Atari8BitCASHeader(
@@ -763,37 +765,38 @@ def _validate_xex_first_end(end: int, header: BaseHeader, _file: ROBinary) -> Va
 
 def _validate_xex_segments(rom: ROBinary) -> bool:
     '''Validate that an XEX file consists of one or more complete load segments to EOF.'''
-    size = file_size(rom)
-    if size < 7:
-        return False
+    with stream_lock(rom), preserve_stream_position(rom):
+        size = file_size(rom)
+        if size < 7:
+            return False
 
-    rom.seek(0)
-    if rom.read(2) != b'\xff\xff':
-        return False
+        rom.seek(0)
+        if rom.read(2) != b'\xff\xff':
+            return False
 
-    offset = 2
-    segments = 0
-    while offset < size:
-        if size - offset < 2:
-            return False
-        word = int.from_bytes(rom.read(2), 'little')
-        offset += 2
-        if word == 0xffff:
-            continue
-        if size - offset < 2:
-            return False
-        end = int.from_bytes(rom.read(2), 'little')
-        offset += 2
-        if end < word:
-            return False
-        seg_len = end - word + 1
-        offset += seg_len
-        if offset > size:
-            return False
-        rom.seek(offset)
-        segments += 1
+        offset = 2
+        segments = 0
+        while offset < size:
+            if size - offset < 2:
+                return False
+            word = int.from_bytes(rom.read(2), 'little')
+            offset += 2
+            if word == 0xffff:
+                continue
+            if size - offset < 2:
+                return False
+            end = int.from_bytes(rom.read(2), 'little')
+            offset += 2
+            if end < word:
+                return False
+            seg_len = end - word + 1
+            offset += seg_len
+            if offset > size:
+                return False
+            rom.seek(offset)
+            segments += 1
 
-    return segments > 0 and offset == size
+        return segments > 0 and offset == size
 
 
 class Atari8BitXEXHeader(
@@ -908,7 +911,8 @@ class Atari8BitBAS(
 
     @classmethod
     def _heuristic_match(cls: type[Atari8BitBAS], file: ROBinary, size: int) -> bool:
-        return _looks_like_atari_basic(file.read(_BAS_HEADER_SIZE), size)
+        with stream_lock(file):
+            return _looks_like_atari_basic(file.read(_BAS_HEADER_SIZE), size)
 
 
 ATARI_8BIT: Final = CompoundROMFormat(

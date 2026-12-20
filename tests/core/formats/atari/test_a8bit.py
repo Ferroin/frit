@@ -335,6 +335,45 @@ def test_dcm_to_atr_conversion(tmp_path: Path) -> None:
     assert atr_bytes[16 + 640:16 + 768] == bytes(sec6)
 
 
+def test_dcm_multipass_preserves_sector_buffer(tmp_path: Path) -> None:
+    '''Multi-pass DCM archives MUST preserve the sector buffer across pass boundaries.'''
+    sec1 = bytes(range(128))
+    # Pass 1 writes sector 1 uncompressed (0x47) and terminates with 0x45 (not final)
+    pass1 = _dcm_single_pass(
+        (1).to_bytes(2, 'little') + bytes([0x47]) + sec1 + (0).to_bytes(2, 'little') + bytes([0x45]),
+        density=0,
+        pass_num=1,
+        final=False,
+    )
+    # Pass 2 starts with 0x46 (same as previous), then 0x41 (modify begin), then 0x44 (modify end)
+    sec2 = sec1
+    sec3 = bytearray(sec2)
+    sec3[0:2] = b'\xfe\xed'
+    sec4 = bytearray(sec3)
+    sec4[126:128] = b'\xca\xfe'
+    pass2 = _dcm_single_pass(
+        (2).to_bytes(2, 'little')
+        + bytes([0x46 | 0x80])
+        + bytes([0x41 | 0x80, 1, 0xed, 0xfe])
+        + bytes([0x44, 126]) + b'\xca\xfe'
+        + (0).to_bytes(2, 'little') + bytes([0x45]),
+        density=0,
+        pass_num=2,
+        final=True,
+    )
+    dcm_path = tmp_path / 'multipass.dcm'
+    dcm_path.write_bytes(pass1 + pass2)
+
+    assert Atari8BitDCM.file_match(dcm_path) == FormatMatch.FULL_MATCH
+    atr_path = tmp_path / 'multipass.atr'
+    Atari8BitATR.convert(Atari8BitDCM(dcm_path), atr_path)
+    atr_bytes = atr_path.read_bytes()
+    assert atr_bytes[16:16 + 128] == sec1
+    assert atr_bytes[16 + 128:16 + 256] == sec2
+    assert atr_bytes[16 + 256:16 + 384] == bytes(sec3)
+    assert atr_bytes[16 + 384:16 + 512] == bytes(sec4)
+
+
 def _cas_chunk(chunk_type: bytes, data: bytes = b'', aux: int = 0) -> bytes:
     '''Build a single A8CAS chunk.'''
     return chunk_type + len(data).to_bytes(2, 'little') + aux.to_bytes(2, 'little') + data
