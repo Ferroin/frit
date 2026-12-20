@@ -101,6 +101,7 @@ The plugins of `frit.core.formats` are:
 | Generic VOC audio files | `fallback_voc` |
 | Generic WAV audio files | `fallback_wav` |
 | Handheld electronic games | `madrigal_mgw` |
+| IBM | `ibm_pcjr` |
 | Interton | `interton_vc4000` |
 | Java ME | `j2me_midp` |
 | LowRes NX | `lowresnx_lowresnx` |

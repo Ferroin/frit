@@ -194,6 +194,9 @@
 - name: component/formats/gce
   description: Issues and PRs involving support for GCE ROM formats.
   color: *component
+- name: component/formats/ibm
+  description: Issues and PRs involving support for IBM ROM formats.
+  color: *component
 - name: component/formats/magnavox
   description: Issues and PRs involving support for Magnavox ROM formats.
   color: *component
