@@ -55,7 +55,7 @@ Files include whole sectors and any DOS length or address prefixes. Sparse secto
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: No
 - **ROM Format IDs**: `commodore-8bit-d64`, `commodore-8bit-d71`, `commodore-8bit-d80`, `commodore-8bit-d81`,
-  `commodore-8bit-x64`
+  `commodore-8bit-d82`, `commodore-8bit-x64`
 
 Uses the header sector and directory chain of 1541, 1571, 1581, 8050, and 8250 disks. Each directory entry in use
 becomes a file named after the entry with its file type (`prg`, `seq`, `usr`, `rel`, `del`, or `cbm`) as the extension,

@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from frit.core.formats.commodore._cbmdos import CBMDOSImage
+    from frit.core.formats.commodore.cbm8bit import _CBMDisk
 
 
 @pytest.mark.parametrize('load, kind', (
@@ -98,12 +99,12 @@ _FILES: tuple[DiskFile, ...] = (
 )
 
 
-def _fs(rom: CBMD64 | CBMD71 | CBMD80 | CBMD81 | CBMX64) -> CBMDOSImage:
+def _fs(rom: _CBMDisk) -> CBMDOSImage:
     assert rom.filesystem is not None
     return rom.filesystem
 
 
-def _files(rom: CBMD64 | CBMD71 | CBMD80 | CBMD81 | CBMX64) -> dict[str, bytes]:
+def _files(rom: _CBMDisk) -> dict[str, bytes]:
     files = {}
     for filename, child in _fs(rom).children.items():
         assert isinstance(child, ROMFSFile)
@@ -600,6 +601,8 @@ def test_d82_valid(tmp_path: Path) -> None:
     assert rom.info['tracks'] == 154
     assert rom.info['disk_name'] == 'TEST DISK'
     assert rom.info['dos_type'] == '2C'
+    assert rom.info['filesystem'] == 'CBM DOS (8250)'
+    assert _files(rom) == {'GAME.prg': _PROGRAM, 'NOTES.seq': b'HELLO', 'EMPTY.usr': b''}
     check_ids(rom, data, ra_data=data)
 
 

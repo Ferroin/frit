@@ -200,7 +200,8 @@ complete are heuristic matches. FRIT reports the track count and the disk name, 
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Conditional
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [Commodore DOS](../filesystem.md#commodore-dos)
 - **Conditions**: Conversion requires an X64 image holding an 8250 or SFD-1001 disk.
 - **Verified Against Real Dumps**: No
 - **Detection**: File size and heuristic (filesystem structures)
