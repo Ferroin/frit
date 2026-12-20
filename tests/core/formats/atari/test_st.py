@@ -631,23 +631,33 @@ def test_st_dim_full_and_used_only(tmp_path: Path) -> None:
     assert decode_dim(BytesIO(sparse_dim), len(sparse_dim), out2) == (9, 2, 0, 3, True)
     assert out2.getvalue() == raw
 
-    # Used-sectors-only FAT16 DIM + out-of-bounds FAT cluster lookup
+    # Used-sectors-only FAT16 DIM within declared disk geometry
     fat16_area = bytearray(4 * 512)
     fat16_area[2 * 512 + 4:2 * 512 + 6] = (0xffff).to_bytes(2, 'little')  # cluster 2 used
     fat16_dim = _make_dim_header(
         used_only=1, sides=1, spt=9, start_track=0, end_track=1,
-        clsiz=1, rdlen=1, fsiz=1, fatrec=2, datrec=4, numcl=400, bflags=1,
+        clsiz=1, rdlen=1, fsiz=1, fatrec=2, datrec=4, numcl=14, bflags=1,
     ) + bytes(fat16_area) + b'Z' * 512
     out3 = BytesIO()
     assert decode_dim(BytesIO(fat16_dim), len(fat16_dim), out3) == (9, 1, 0, 1, True)
     assert out3.getvalue()[4 * 512:5 * 512] == b'Z' * 512
 
-    # FAT12 numcl exceeding FAT buffer size cleanly treats out-of-range clusters as unused
+    # Inconsistent used-sectors-only DIM geometries (matching Hatari's checks) are rejected:
+    # 1) FAT12 numcl exceeding FAT12 entry capacity
     fat12_oob = _make_dim_header(
-        used_only=1, sides=1, spt=9, start_track=0, end_track=0,
-        clsiz=1, rdlen=1, fsiz=1, fatrec=1, datrec=2, numcl=500, bflags=0,
+        used_only=1, sides=2, spt=9, start_track=0, end_track=39,
+        clsiz=1, rdlen=1, fsiz=1, fatrec=1, datrec=2, numcl=400, bflags=0,
     ) + bytes(2 * 512)
-    assert decode_dim(BytesIO(fat12_oob), len(fat12_oob)) == (9, 1, 0, 0, True)
+    with pytest.raises(ValueError, match='Invalid DIM BPB'):
+        decode_dim(BytesIO(fat12_oob), len(fat12_oob))
+
+    # 2) start_track != 0 on a used-sectors-only image
+    partial_used = _make_dim_header(
+        used_only=1, sides=1, spt=9, start_track=1, end_track=1,
+        clsiz=1, rdlen=1, fsiz=1, fatrec=1, datrec=2, numcl=5, bflags=0,
+    ) + bytes(2 * 512)
+    with pytest.raises(ValueError, match='Invalid DIM BPB'):
+        decode_dim(BytesIO(partial_used), len(partial_used))
 
 
 def test_st_dim_rejects_invalid(tmp_path: Path) -> None:
@@ -658,7 +668,7 @@ def test_st_dim_rejects_invalid(tmp_path: Path) -> None:
         _make_dim_header(used_only=0, sides=1, spt=9, start_track=0, end_track=0) + bytes(512),
         _make_dim_header(used_only=1, recsiz=256) + bytes(512),
         _make_dim_header(used_only=1, datrec=14) + bytes(512),
-        _make_dim_header(used_only=1, sides=1, spt=9, start_track=0, end_track=0, fsiz=1, fatrec=1, datrec=2, numcl=5, bflags=1)
+        _make_dim_header(used_only=1, sides=1, spt=9, start_track=0, end_track=0, fsiz=1, fatrec=1, datrec=2, numcl=3, bflags=1)
         + bytes(512) + b'\x00\x00\x00\x00\xff\xff' + bytes(506),
     )
     for idx, blob in enumerate(bad_dim_cases):
@@ -1141,8 +1151,8 @@ def test_st_hdd_rejects_invalid(tmp_path: Path) -> None:
 
 
 def test_st_disk_edge_branches() -> None:
-    '''Cover DIM out-of-bounds cluster write and STX out-of-bounds/short sector extraction.'''
-    # DIM used cluster whose target offset exceeds total_sectors
+    '''Cover DIM out-of-bounds cluster rejection and STX out-of-bounds/short sector extraction.'''
+    # DIM used cluster whose target offset exceeds total_sectors MUST be rejected (matching Hatari)
     fat16_area = bytearray(2 * 512)
     fat16_area[512 + 4:512 + 6] = (0xffff).to_bytes(2, 'little')  # cluster 2 used
     oob_dim = (
@@ -1153,9 +1163,8 @@ def test_st_disk_edge_branches() -> None:
         + bytes(fat16_area)
         + bytes(1024)
     )
-    out = BytesIO()
-    assert decode_dim(BytesIO(oob_dim), len(oob_dim), out) == (2, 1, 0, 0, True)
-    assert len(out.getvalue()) == 2 * 512
+    with pytest.raises(ValueError, match='Invalid DIM BPB'):
+        decode_dim(BytesIO(oob_dim), len(oob_dim), BytesIO())
 
     # STX sector-block with out-of-bounds DataOffset
     oob_sec = STX_SECTOR_BLOCK_STRUCT.pack(9999, 0, 0, 0, 0, 1, 2, 0, 0, 0)
