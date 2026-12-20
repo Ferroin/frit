@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 lazy from .amiga import AmigaHunkExecutable, AmigaHunkHeader
 lazy from .c64 import C64CRT, COMMODORE_64, C64CRTHeader, C64Raw, C64RawHeader
-lazy from .c128 import C128CRT, C128CRTHeader
+lazy from .c128 import C128CRT, COMMODORE_128, C128CRTHeader, C128Raw, C128RawHeader
 
 if TYPE_CHECKING:
     from typing import Final
@@ -17,9 +17,12 @@ __all__: Final = (
     'AmigaHunkHeader',
     'C128CRT',
     'C128CRTHeader',
+    'C128Raw',
+    'C128RawHeader',
     'C64CRT',
     'C64CRTHeader',
     'C64Raw',
     'C64RawHeader',
+    'COMMODORE_128',
     'COMMODORE_64',
 )

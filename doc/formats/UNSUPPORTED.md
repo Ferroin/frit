@@ -513,15 +513,6 @@ No freely licensed disk image was found.
 [Libretro core documentation](https://docs.libretro.com/library/gearcoleco/),
 [Format documentation](https://github.com/drhelius/Gearcoleco/blob/c6412a616329fbf01cc5229d7f88db0a04993bb6/src/AdamMedia.cpp)
 
-### Commodore 128
-
-#### Commodore 128 raw function ROM dump
-
-- **Support Planned**: Yes
-- **File Extensions**: `.bin`, `.rom`
-
-Internal and external function ROMs carry the `CBM` module signature at offset `0x07`.
-
 ### Commodore 64DTV
 
 #### Commodore 64DTV flash ROM dump

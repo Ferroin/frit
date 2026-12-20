@@ -41,6 +41,22 @@ must exactly fill the rest of the image; FRIT reports the chip type, bank, load 
 cartridges hold external function ROMs mapped from `$8000` and `$C000`. Images recording the incorrect header length
 `0x20` are read with their CHIP packets at offset `0x40`.
 
+### Commodore 128 raw function ROM dump
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: `CBM` module signature
+- **File Extensions**: `.bin`, `.rom`
+- **Format ID**: `commodore-c128-raw`
+- **Converts From**: None
+
+Headerless 8 KiB, 16 KiB, 24 KiB, or 32 KiB dumps of internal or external function ROMs mapped from `$8000`, with any
+data past 16 KiB mapped from `$C000`. The ROM must start with the cold and warm start entries and a module ID byte,
+followed by the `CBM` module signature at offset `0x07`; FRIT reports the module ID.
+
 ## `commodore_c64` plugin
 
 ### Commodore 64 cartridge image in CRT format

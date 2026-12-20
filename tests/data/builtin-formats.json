@@ -2882,6 +2882,10 @@
         "bandai-sufami-turbo-copier",
         "bandai-sufami-turbo-raw"
       ],
+      "commodore-c128": [
+        "commodore-c128-crt",
+        "commodore-c128-raw"
+      ],
       "commodore-c64": [
         "commodore-c64-crt",
         "commodore-c64-raw"
@@ -3280,6 +3284,7 @@
         "atari-5200-raw",
         "atari-7800-a78",
         "atari-7800-raw",
+        "commodore-c128-raw",
         "commodore-c64-raw",
         "emerson-arcadia2001",
         "fairchild-channel-f-raw",
@@ -4136,6 +4141,7 @@
       ".rom": [
         "atari-st-cart-raw",
         "atari-st-tos",
+        "commodore-c128-raw",
         "commodore-c64-raw",
         "mattel-intellivision-cuttle-cart-3",
         "mattel-intellivision-intellicart",
@@ -4592,6 +4598,7 @@
       "coleco-colecovision",
       "commodore-amiga-hunk",
       "commodore-c128-crt",
+      "commodore-c128-raw",
       "commodore-c64-crt",
       "commodore-c64-raw",
       "doom-bex",
