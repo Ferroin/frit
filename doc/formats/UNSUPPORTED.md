@@ -1015,15 +1015,6 @@ Discs are identified by the `CDTV.TM` trademark file in the root directory of th
 
 Raw headerless option ROMs require real ROMs to establish detection heuristics.
 
-### Commodore Plus/4 / C16
-
-#### Commodore Plus/4 / C16 raw cartridge dump
-
-- **Support Planned**: Yes
-- **File Extensions**: `.bin`, `.rom`
-
-264-series cartridges carry the `CBM` module signature at offset `0x07`.
-
 ### Commodore VIC-20
 
 #### Commodore VIC-20 cartridge image in CRT format
