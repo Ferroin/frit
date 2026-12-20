@@ -23,6 +23,7 @@ from frit.core.types.format import FormatMatch
 from tests.core.formats.commodore.helpers import (
     DiskFile,
     FDPartition,
+    TapeFile,
     cbm_disk,
     cmd_fd,
     g64,
@@ -33,9 +34,10 @@ from tests.core.formats.commodore.helpers import (
     p64_chunk,
     p64_track,
     rotate_bits,
+    t64,
 )
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.commodore import _cbmdos, _cmdfd, _gcr, _lz77, _p64, cbm8bit
+lazy from frit.core.formats.commodore import _cbmdos, _cmdfd, _gcr, _lz77, _p64, _t64, cbm8bit
 lazy from frit.core.formats.commodore._cbmdos import CBMDOSImage
 lazy from frit.core.formats.commodore.cbm8bit import (
     CBMD1M,
@@ -51,6 +53,7 @@ lazy from frit.core.formats.commodore.cbm8bit import (
     CBMNBZ,
     CBMNIB,
     CBMP64,
+    CBMT64,
     CBMX64,
     CBMProgram,
 )
@@ -1367,3 +1370,92 @@ def test_p64_truncated_header(tmp_path: Path) -> None:
     source = io.BytesIO(p64(())[:0x17])
     with pytest.raises(ValueError, match='Truncated P64 header'):
         _p64.read_p64(source, 0x17)
+
+
+
+_TAPE_FILES = (
+    TapeFile(b'GAME', _PROGRAM),
+    None,
+    TapeFile(b'NOTES', b'HELLO', start=0, file_type=0x81),
+    TapeFile(b'SNAPSHOT', b'\x01\x02\x03', start=0, end=0, file_type=0),
+)
+
+
+@pytest.mark.parametrize('signature', (b'C64 tape image file', b'C64S tape file', b'C64S tape image file'))
+def test_t64_valid(signature: bytes, tmp_path: Path) -> None:
+    '''T64 images MUST match by any signature accepted by VICE and report their header and used entries.'''
+    data = t64(_TAPE_FILES, signature=signature)
+    path = tmp_path / 'tape.t64'
+    path.write_bytes(data)
+
+    assert CBMT64.file_match(path) == FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.detect_format(path)[0] == (CBMT64, FormatMatch.FULL_MATCH)
+    rom = CBMT64(path)
+    header = rom.headers['T64 Header']
+    assert header['Signature'].value == signature.decode()
+    assert header['Version'].value == '1.0'
+    assert header['Directory Entries'].value == 4
+    assert header['Used Entries'].value == 3
+    assert header['Description'].value == 'TEST TAPE'
+    start = 0x40 + 4 * 0x20
+    assert [(e.index, e.entry_type, e.file_type, e.start, e.offset, e.size, e.name) for e in rom.t64_entries] == [
+        (0, 1, 0x82, 0x0801, start, len(_PROGRAM), b'GAME'),
+        (2, 1, 0x81, 0, start + len(_PROGRAM), 5, b'NOTES'),
+        (3, 1, 0, 0, start + len(_PROGRAM) + 5, 0, b'SNAPSHOT'),
+    ]
+    assert rom.info['files'] == 3
+    assert rom.info['unreadable_files'] == 0
+    check_ids(rom, data, ra_data=data)
+
+
+def test_t64_sizes(tmp_path: Path) -> None:
+    '''T64 file sizes MUST come from the offsets of the next files and be limited to the end of the image.'''
+    files = (
+        TapeFile(b'WRONG END', b'\x11' * 10, end=0xc3c6),
+        TapeFile(b'SHARED A', b'\x22' * 6),
+        TapeFile(b'SHARED B', b'', offset=0x40 + 5 * 0x20 + 10),
+        TapeFile(b'LAST', b'\x33' * 8 + b'\x00' * 4, end=0x0801 + 8),
+        TapeFile(b'BEYOND', b'', offset=0x10000),
+    )
+    path = tmp_path / 'tape.t64'
+    path.write_bytes(t64(files, entries=5))
+    rom = CBMT64(path)
+    assert [entry.size for entry in rom.t64_entries] == [10, 6, 6, 8, None]
+    assert rom.info['unreadable_files'] == 1
+
+    truncated = tmp_path / 'truncated.t64'
+    truncated.write_bytes(t64((TapeFile(b'LONG', b'\x44' * 4, end=0x0801 + 100),)))
+    assert [entry.size for entry in CBMT64(truncated).t64_entries] == [4]
+
+
+def test_t64_no_entries(tmp_path: Path) -> None:
+    '''T64 headers listing no directory entries MUST be read as listing one, as in VICE.'''
+    data = bytearray(t64((TapeFile(b'GAME', _PROGRAM),)))
+    data[0x22:0x24] = bytes(2)
+    data[0x24:0x26] = bytes(2)
+    path = tmp_path / 'tape.t64'
+    path.write_bytes(data)
+    assert CBMT64.file_match(path) == FormatMatch.FULL_MATCH
+    assert [entry.name for entry in CBMT64(path).t64_entries] == [b'GAME']
+
+
+@pytest.mark.parametrize('data, message', (
+    (t64((TapeFile(b'GAME', b'\x00\x00'),), used=2), 'T64 header lists 2 used entries but only 1 directory entries'),
+    (t64((TapeFile(b'GAME', b'\x00\x00'),), entries=3)[:0x40 + 0x40], 'T64 directory of 3 entries runs past the end'),
+))
+def test_t64_rejected(data: bytes, message: str, tmp_path: Path) -> None:
+    '''T64 images listing more used entries than directory entries or a directory past their end MUST only partially match and MUST NOT load.'''
+    path = tmp_path / 'tape.t64'
+    path.write_bytes(data)
+    assert CBMT64.file_match(path) == FormatMatch.PARTIAL_STRUCTURE_MATCH
+    with pytest.raises(ValueError, match=message):
+        CBMT64(path)
+
+
+def test_t64_truncated(tmp_path: Path) -> None:
+    '''T64 images too short to hold a directory entry MUST NOT match, and truncated headers MUST NOT be read.'''
+    path = tmp_path / 'tape.t64'
+    path.write_bytes(t64(())[:0x40])
+    assert CBMT64.file_match(path) == FormatMatch.INVALID
+    with pytest.raises(ValueError, match='Truncated T64 header'):
+        _t64.read_t64(io.BytesIO(b'C64S tape file'), 14)

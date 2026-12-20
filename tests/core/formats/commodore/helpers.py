@@ -13,8 +13,8 @@
    the disk name, ID, and DOS type, a directory chain of 32-byte entries, and
    files stored as sector chains. CMD FD images follow the D1M, D2M, and D4M
    handling of VICE, G64 images the G64 chapter of the specification, and NIB
-   images the NIB reader and writer of nibtools, and P64 images the P64
-   chapter of the specification.
+   images the NIB reader and writer of nibtools, and P64 and T64 images the
+   P64 and T64 chapters of the specification.
 
    GCR tracks follow the 1541 track layout: each nibble is written as a 5-bit
    GCR code, and each sector is written as a sync mark of 40 1 bits, a header
@@ -302,3 +302,41 @@ def p64(chunks: Sequence[bytes], *, version: int = 0, flags: int = 0, size: int 
     return b'P64-1541' + struct.pack(
         '<IIII', version, flags, len(stream) if size is None else size, crc32(stream) if checksum is None else checksum,
     ) + stream
+
+
+@dataclass(frozen=True, slots=True)
+class TapeFile:
+    '''A file stored in a T64 image.'''
+    name: bytes
+    data: bytes
+    start: int = 0x0801
+    file_type: int = 0x82
+    entry_type: int = 1
+    end: int | None = None
+    offset: int | None = None
+
+
+def t64(files: Sequence[TapeFile | None], *, entries: int | None = None, used: int | None = None,
+        signature: bytes = b'C64S tape image file', version: int = 0x0100, description: bytes = b'TEST TAPE') -> bytes:
+    '''Build a T64 image whose directory lists `files` in order, with free entries for None.
+
+       File contents follow the directory in order, unless an entry gives
+       another offset. End addresses follow from the size of each file unless
+       given.'''
+    count = len(files) if entries is None else entries
+    position = 0x40 + 0x20 * count
+    directory = bytearray()
+    contents = bytearray()
+    for item in files:
+        if item is None:
+            directory += bytes(0x20)
+            continue
+        offset = position + len(contents) if item.offset is None else item.offset
+        end = item.start + len(item.data) if item.end is None else item.end
+        directory += struct.pack('<BBHHHII', item.entry_type, item.file_type, item.start, end & 0xffff, 0, offset, 0)
+        directory += item.name.ljust(16, b' ')
+        contents += item.data
+    header = signature.ljust(32, b'\0') + struct.pack(
+        '<HHHH', version, count, sum(item is not None for item in files) if used is None else used, 0,
+    ) + description.ljust(24, b' ')
+    return header + bytes(directory) + bytes(0x20 * count - len(directory)) + bytes(contents)

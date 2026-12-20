@@ -23,6 +23,7 @@ lazy from .cbm8bit import (
     CBMNBZ,
     CBMNIB,
     CBMP64,
+    CBMT64,
     CBMX64,
     CBMG64Header,
     CBMG71Header,
@@ -30,6 +31,7 @@ lazy from .cbm8bit import (
     CBMP64Header,
     CBMProgram,
     CBMProgramHeader,
+    CBMT64Header,
     CBMX64Header,
 )
 lazy from .plus4 import COMMODORE_PLUS4, Plus4CRT, Plus4CRTHeader, Plus4Raw, Plus4RawHeader
@@ -70,6 +72,8 @@ __all__: Final = (
     'CBMP64Header',
     'CBMProgram',
     'CBMProgramHeader',
+    'CBMT64',
+    'CBMT64Header',
     'CBMX64',
     'CBMX64Header',
     'COMMODORE_128',

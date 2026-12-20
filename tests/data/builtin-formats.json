@@ -4335,6 +4335,9 @@
       ".szx": [
         "sinclair-zx-spectrum-szx"
       ],
+      ".t64": [
+        "commodore-8bit-t64"
+      ],
       ".t81": [
         "sinclair-zx81-t81"
       ],
@@ -4656,6 +4659,7 @@
       "commodore-8bit-nib",
       "commodore-8bit-p64",
       "commodore-8bit-prg",
+      "commodore-8bit-t64",
       "commodore-8bit-x64",
       "commodore-amiga-hunk",
       "commodore-c128-crt",
