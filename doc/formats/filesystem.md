@@ -67,6 +67,20 @@ entries. Locked and unclosed files are included and reported as such. REL files 
 side sectors, and 1581 partitions expose their sectors. Files with broken sector chains and subdirectories with broken
 headers or directory chains, or that link back to a directory above them, are left out.
 
+## Commodore T64
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Timestamps from Filesystem Metadata**: No
+- **Verified Against Real Dumps**: No
+- **ROM Format IDs**: `commodore-8bit-t64`
+
+Uses the directory entries of T64 tape images, named after the description in the header. Each used entry becomes a
+file named after the entry with its CBM file type (`prg`, `seq`, `usr`, `rel`, `del`, or `cbm`, or `frz` for C64S
+session snapshots) as the extension, and its contents are read from the offset in the entry, with the size worked out
+from the offsets of the following files as in VICE. PRG files start with the start address from their entry, as on disk.
+Files whose contents do not start inside the image after the directory are left out.
+
 ## CP/M
 
 - **Detect Support**: Conditional

@@ -16,14 +16,24 @@
    Many images hold wrong end addresses, so as in VICE the size of each file
    is the distance from its contents to those of the next file, and that of
    the last file is limited to the end of the image. Headers listing no
-   directory entries are read as listing one, as in VICE.'''
+   directory entries are read as listing one, as in VICE.
+
+   The files of an image are exposed as a filesystem named after its
+   description. Each file is named after its entry with its CBM file type as
+   the extension, and PRG files start with their start address, as on disk.'''
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from typing import Final
+from ._cbmdos import FILE_TYPES, name
+from ...rom.base import ROMFSImage
+from ...rom.fs._filesystem import _Extent, _FilesystemFile, _Stream
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from typing import ClassVar, Final, Self
+
+    from ...rom.base import ROMFSDir, ROMFSFile
     from ...types.file import ROBinary
 
 #: Signatures that T64 images may start with, as accepted by VICE.
@@ -99,3 +109,68 @@ def read_t64(source: ROBinary, size: int) -> tuple[T64Entry, ...]:
                 length = min((end - start) & 0xffff, size - offset)
         result.append(T64Entry(index, record[0], record[1], start, end, offset, length, record[16:32].rstrip(b' \0')))
     return tuple(result)
+
+
+def file_type_name(file_type: int) -> str:
+    '''Return the name of a CBM file type, which is `FRZ` for C64S session snapshots.'''
+    if not file_type:
+        return 'FRZ'
+    return FILE_TYPES[file_type & 0x07] if file_type & 0x07 < len(FILE_TYPES) else f'{file_type & 0x0f:X}'
+
+
+class _T64File(_FilesystemFile['T64Image']):
+    __slots__ = ()
+
+    def __init__(
+        self: Self,
+        source: ROBinary,
+        image: T64Image,
+        extents: tuple[_Extent, ...],
+        filename: str,
+        metadata: Mapping[str, object],
+    ) -> None:
+        super().__init__(source, image, extents, filename)
+        self._stat_metadata.update(metadata)
+
+
+class T64Image(_Stream, ROMFSImage):
+    '''The files of a T64 image of `size` bytes in `source`, listed by its used directory entries.
+
+       Files whose contents do not start inside the image after the directory
+       are left out.'''
+    __slots__ = ('_children',)
+    FORMAT: ClassVar[str] = 'Commodore T64'
+
+    def __init__(self: Self, source: ROBinary, entries: tuple[T64Entry, ...], size: int, description: str) -> None:
+        super().__init__(source, (_Extent(start=0, size=size),), description)
+        children: dict[str, ROMFSDir | ROMFSFile] = {}
+        for entry in entries:
+            if entry.size is None:
+                continue
+            type_name = file_type_name(entry.file_type)
+            stem = f'{name(entry.name)}.{type_name.lower()}'
+            filename = stem
+            suffix = 2
+            while filename in children:
+                filename = f'{stem}~{suffix}'
+                suffix += 1
+            extents = (_Extent(start=entry.offset, size=entry.size),) if entry.size else ()
+            if type_name == 'PRG':
+                extents = (_Extent(start=None, size=2, data=entry.start.to_bytes(2, 'little')), *extents)
+            metadata = {
+                'file_type': type_name,
+                'entry_type': entry.entry_type,
+                'start_address': entry.start,
+                'end_address': (entry.start + entry.size) & 0xffff,
+            }
+            children[filename] = _T64File(source, self, extents, filename, metadata)
+        self._stat_metadata['filesystem'] = self.FORMAT
+        self._children = frozendict(children)
+
+    @property
+    def fs_image(self: Self) -> Self:
+        return self
+
+    @property
+    def children(self: Self) -> Mapping[str, ROMFSDir | ROMFSFile]:
+        return self._children
