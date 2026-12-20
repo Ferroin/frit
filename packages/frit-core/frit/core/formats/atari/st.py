@@ -7,7 +7,7 @@ import re
 
 from typing import TYPE_CHECKING, cast
 
-from ._st_disk import MSA_HEADER_SIZE, MSA_MAX_SPT, MSA_MAX_TRACK, ST_SECTOR_SIZE, decode_msa, encode_st_to_msa
+from ._st_disk import DIM_HEADER_SIZE, MSA_HEADER_SIZE, MSA_MAX_SPT, MSA_MAX_TRACK, ST_SECTOR_SIZE, decode_dim, decode_msa, encode_st_to_msa
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
@@ -54,6 +54,7 @@ _ST_MAX_SIZE: Final = 4 * 1024 * 1024
 _ST_BOOT_CHECKSUM: Final = 0x1234
 
 _MSA_HEADER_REGEX: Final = re.compile(rb'\x0e\x0f.{8}', re.DOTALL)
+_DIM_HEADER_REGEX: Final = re.compile(rb'BB.{30}', re.DOTALL)
 
 _TOS_COUNTRIES: Final = frozendict({
     0: 'USA',
@@ -218,6 +219,30 @@ def _convert_st_to_msa(rom: ROM, target: Path) -> None:
     src = rom['patched']
     with new_output(target) as out:
         encode_st_to_msa(src, file_size(src), out)
+
+
+def _parse_dim_sides(header: BaseHeader) -> int:
+    '''Return the 1-based side count (1 or 2) from a DIM header.'''
+    return header.fields.get_value(int, 'Sides Raw') + 1
+
+
+def _parse_dim_used_only(header: BaseHeader) -> bool:
+    '''Return True if a DIM image stores only used sectors.'''
+    return header.fields.get_value(int, 'Disk Config') == 1 and header.fields.get_value(int, 'Used Sectors Flag') == 1
+
+
+def _parse_dim_density(header: BaseHeader) -> str:
+    '''Return the density label for a DIM image.'''
+    return 'High Density' if header.fields.get_value(int, 'Density Raw') == 1 else 'Double Density'
+
+
+def _validate_dim_stream(_val: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Validate the 32-byte DIM header and its sector/cluster payload.'''
+    try:
+        decode_dim(file, file_size(file))
+    except ValueError as exc:
+        return (False, str(exc))
+    return (True, '')
 
 
 class AtariSTCartHeader(
@@ -585,6 +610,58 @@ class AtariSTMSA(
         }
 
 
+class AtariSTDIMHeader(
+    FixedHeader,
+    name='Atari ST DIM Header',
+    regex=_DIM_HEADER_REGEX,
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Magic', type=FieldType.INTEGER, size=2, little_endian=False),
+        HeaderFieldMeta(name='Disk Config', type=FieldType.INTEGER, size=1, little_endian=False),
+        HeaderFieldMeta(name='Used Sectors Flag', type=FieldType.INTEGER, size=1, little_endian=False),
+        HeaderFieldMeta(name='Reserved', type=FieldType.INTEGER, size=1, little_endian=False),
+        HeaderFieldMeta(name='Sides Raw', type=FieldType.INTEGER, size=2, little_endian=False),
+        HeaderFieldMeta(name='Sectors per Track', type=FieldType.INTEGER, size=2, little_endian=False),
+        HeaderFieldMeta(name='Starting Track', type=FieldType.INTEGER, size=2, little_endian=False),
+        HeaderFieldMeta(name='Ending Track', type=FieldType.INTEGER, size=2, little_endian=False),
+        HeaderFieldMeta(name='Density Raw', type=FieldType.INTEGER, size=1, little_endian=False),
+        HeaderFieldMeta(name='BPB', type=FieldType.FIXED_STRING, size=18),
+    ),
+    data=(
+        HeaderDataMeta(name='Sectors per Track', type=int),
+        HeaderDataMeta(name='Sides', parser=_parse_dim_sides),
+        HeaderDataMeta(name='Starting Track', type=int),
+        HeaderDataMeta(name='Ending Track', type=int, validator=_validate_dim_stream),
+        HeaderDataMeta(name='Used Sectors Only', parser=_parse_dim_used_only),
+        HeaderDataMeta(name='Density', parser=_parse_dim_density),
+    ),
+):
+    '''32-byte FastCopy Pro (DIM) floppy image header.'''
+    __slots__ = ()
+
+
+class AtariSTDIM(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Atari ST Disk Image (DIM)',
+    id='atari-st-dim',
+    file_extensions=frozenset({
+        '.dim',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_35,),
+    headers=(AtariSTDIMHeader,),
+    file_size=FileSizeConstraint(
+        minimum=DIM_HEADER_SIZE + ST_SECTOR_SIZE,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for FastCopy Pro (DIM) Atari ST floppy disk images.'''
+    __slots__ = ()
+
+
 ATARI_ST_CART: Final = CompoundROMFormat(
     name='Atari ST Cartridge Dump',
     id='atari-st-cart',
@@ -607,6 +684,7 @@ ATARI_ST: Final = CompoundROMFormat(
         AtariSTTOS,
         AtariSTGEMDOS,
         AtariSTMSA,
+        AtariSTDIM,
         AtariSTDisk,
     ),
 )
@@ -617,6 +695,7 @@ FORMATS: Final = (
     ATARI_ST_CART,
     AtariSTCartRaw,
     AtariSTCartSTC,
+    AtariSTDIM,
     AtariSTDisk,
     AtariSTGEMDOS,
     AtariSTMSA,

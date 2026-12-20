@@ -341,16 +341,6 @@ track count, side count, RPM, bitrate, interface type, a track list offset, and 
 
 [MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
 
-#### Atari ST disk image in DIM format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.dim`
-
-FastCopy Pro images start with a 32-byte header beginning with the `0x4242` signature and recording disk geometry and
-used sectors.
-
-[Hatari DIM floppy reader](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/floppies/dim.c)
-
 #### Atari ST disk image in Pasti STX format
 
 - **Support Planned**: Yes

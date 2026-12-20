@@ -2858,6 +2858,7 @@
         "atari-st-tos",
         "atari-st-gemdos",
         "atari-st-msa",
+        "atari-st-dim",
         "atari-st-st"
       ],
       "atari-st-cart": [
@@ -3501,6 +3502,9 @@
       ],
       ".di2": [
         "microsoft-msx-disk"
+      ],
+      ".dim": [
+        "atari-st-dim"
       ],
       ".dll": [
         "microsoft-windows-le",
@@ -4515,6 +4519,7 @@
       "atari-lynx-raw",
       "atari-st-cart-raw",
       "atari-st-cart-stc",
+      "atari-st-dim",
       "atari-st-gemdos",
       "atari-st-msa",
       "atari-st-st",
