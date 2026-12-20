@@ -12,6 +12,7 @@ import pytest
 
 from frit.core.formats._helpers.csw import CSW_MAGIC, CSWHeader
 from frit.core.formats.microsoft.msx import MSXCassetteCSW
+from frit.core.rom.base import ROMFSFile
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats.fallback import GenericCSW
@@ -66,6 +67,14 @@ def test_msx_csw(tmp_path: Path, baud: int, version: int) -> None:
     check_ids(rom, data)
     header = rom.headers[CSWHeader.META.name]
     assert header['Sample Rate'].value == 48_000
+    assert rom.filesystem is not None
+    assert rom.info['baud_rates'] == (baud,)
+    assert rom['fs0'] is rom.filesystem
+    assert rom['data'] is rom.filesystem
+    assert 'cas' in rom
+    node = rom.filesystem.children['HELLO']
+    assert isinstance(node, ROMFSFile)
+    assert node.read().startswith(b'PRINT "HI"')
 
     renamed = tmp_path / 'tape.dump'
     renamed.write_bytes(data)

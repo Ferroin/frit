@@ -159,7 +159,7 @@ Files include whole sectors and any DOS length or address prefixes. Sparse secto
 - **Read Support**: Yes
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: No
-- **ROM Format IDs**: `microsoft-msx-cas`, `microsoft-msx-wav`
+- **ROM Format IDs**: `microsoft-msx-cas`, `microsoft-msx-csw`, `microsoft-msx-wav`
 
 Uses the aligned CAS block markers and standard binary, BASIC, and ASCII file headers. Other blocks, including
 custom loader blocks, appear individually as BLOCK~N entries.
