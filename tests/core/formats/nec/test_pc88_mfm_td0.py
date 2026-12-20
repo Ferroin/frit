@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from frit.core.formats._helpers.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_STRUCT
 from frit.core.formats.nec.pc88 import PC88MFM, PC88MFMHeader
+from frit.core.rom.base import ROMFSFile
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats.fallback import GenericMFM
@@ -77,6 +78,13 @@ def test_pc88_mfm(tmp_path: Path) -> None:
     header = rom.headers[PC88MFMHeader.META.name]
     assert header['Tracks'].value == 40
     assert header['Sides'].value == 2
+    assert rom.filesystem is not None
+    assert rom.info['filesystem'] == 'N88-BASIC'
+    assert rom.info['files'] == ('HELLO.TXT',)
+    assert rom['fs0'] is rom.filesystem
+    node = rom.filesystem.children['HELLO.TXT']
+    assert isinstance(node, ROMFSFile)
+    assert node.read().startswith(b'HELLO PC88 MFM')
 
     renamed = tmp_path / 'disk.dump'
     renamed.write_bytes(data)

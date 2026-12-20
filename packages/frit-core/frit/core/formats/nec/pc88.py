@@ -3,9 +3,9 @@
 
 '''ROM format classes for NEC PC-8000 / PC-8800 floppy disk images.'''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
-from ._n88 import LAYOUT_1D, LAYOUT_2D, LAYOUT_2HD, has_n88_fat_track, open_d88_n88
+from ._n88 import LAYOUT_1D, LAYOUT_2D, LAYOUT_2HD, has_n88_fat_track, open_d88_n88, open_n88_from_sectors
 from .._helpers.d88 import D88ROM, MEDIA_1D, MEDIA_2D
 from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
 from .._platform import Platform
@@ -16,11 +16,14 @@ from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.format import PRIORITY_HEURISTIC
 
 if TYPE_CHECKING:
-    from typing import Final, Self
+    from pathlib import Path
+    from typing import Any, Final, Self
 
     from ._n88 import N88Image
     from .._helpers.d88 import D88Disk
+    from ...file.tempfile import SpooledCompressedTempFile
     from ...types.file import ROBinary
+    from ...types.info import InfoDict
 
 _N88_LAYOUTS: Final = (LAYOUT_2HD, LAYOUT_2D, LAYOUT_1D)
 
@@ -100,7 +103,36 @@ class PC88MFM(
     multi_image=True,
 ):
     '''A NEC PC-8000 / PC-8800 floppy disk image in HxC MFM bitstream format.'''
-    __slots__ = ()
+    __slots__ = ('_decoded', '_filesystem')
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self._decoded: SpooledCompressedTempFile | None = None
+        self._filesystem: N88Image | None = None
+        hdr = cast(PC88MFMHeader, self.headers[PC88MFMHeader.META.name])
+        src = self._parts['patched']
+        track_sectors = {
+            key: read_mfm_track_sectors(src, offset, size)
+            for key, (offset, size) in hdr.track_table.items()
+        }
+        opened = open_n88_from_sectors(track_sectors, hdr.tracks, hdr.sides)
+        if opened is not None:
+            self._decoded, self._filesystem = opened
+            self._parts['data'] = self._filesystem
+            self._parts['fs0'] = self._filesystem
+
+    @property
+    def filesystem(self: Self) -> N88Image | None:
+        '''The N88-BASIC filesystem decoded from the MFM tracks, or None.'''
+        return self._filesystem
+
+    @property
+    def info(self: Self) -> InfoDict:
+        filesystem = self._filesystem
+        return super().info | {
+            'filesystem': None if filesystem is None else 'N88-BASIC',
+            'files': () if filesystem is None else tuple(filesystem.children),
+        }
 
 
 #: The formats provided by this module.
