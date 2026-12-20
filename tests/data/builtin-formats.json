@@ -4004,7 +4004,8 @@
         "snk-neo-geo-pocket"
       ],
       ".nib": [
-        "apple-ii-nib"
+        "apple-ii-nib",
+        "commodore-8bit-nib"
       ],
       ".nkit.gcz": [
         "nintendo-gamecube-nkit-gcz",
@@ -4645,6 +4646,7 @@
       "commodore-8bit-d82",
       "commodore-8bit-g64",
       "commodore-8bit-g71",
+      "commodore-8bit-nib",
       "commodore-8bit-prg",
       "commodore-8bit-x64",
       "commodore-amiga-hunk",
