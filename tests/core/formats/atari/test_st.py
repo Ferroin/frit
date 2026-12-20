@@ -22,6 +22,7 @@ from frit.core.formats.atari import (
     ATARI_ST_CART,
     AtariSTCartRaw,
     AtariSTCartSTC,
+    AtariSTCTRaw,
     AtariSTDIM,
     AtariSTDisk,
     AtariSTGEMDOS,
@@ -966,3 +967,29 @@ def test_st_ipf_valid_and_invalid(tmp_path: Path) -> None:
         bpath = tmp_path / f'bad_{idx}.ipf'
         bpath.write_bytes(blob)
         assert AtariSTIPF.file_match(bpath) is FormatMatch.BAD_STRUCTURE
+
+
+def test_st_ctraw_valid_and_invalid(tmp_path: Path) -> None:
+    '''Atari ST CTRaw captures with TRCK records match; IPF images without TRCK are rejected.'''
+    ctraw = (
+        CAPS_MAGIC_RECORD
+        + _make_caps_info(platform=CAPS_PLATFORM_ATARI_ST)
+        + _make_caps_rec(b'CTEI', b'\x00' * 16)
+        + _make_caps_rec(b'TRCK', b'\x00' * 16)
+        + _make_caps_rec(b'DATA', CAPS_DATA_BODY_STRUCT.pack(0, 0, 0, 0))
+    )
+    path = tmp_path / 'capture.ctr'
+    path.write_bytes(ctraw)
+    assert AtariSTCTRaw.file_match(path) is FormatMatch.FULL_MATCH
+    assert ATARI_ST.file_match(path) is FormatMatch.FULL_MATCH
+    rom = AtariSTCTRaw(path)
+    assert rom.media == MagneticMedia.FLOPPY_35
+    hdr = rom.headers['Atari ST CTRaw Header']
+    assert hdr['Tracks'].value == 1
+    assert hdr['Cylinders'].value == 80
+    check_ids(rom, ctraw)
+
+    ipf_no_trck = CAPS_MAGIC_RECORD + _make_caps_info(platform=CAPS_PLATFORM_ATARI_ST) + _make_caps_rec(b'IMGE', b'\x00' * 68)
+    bpath = tmp_path / 'not_ctr.ctr'
+    bpath.write_bytes(ipf_no_trck)
+    assert AtariSTCTRaw.file_match(bpath) is FormatMatch.BAD_STRUCTURE

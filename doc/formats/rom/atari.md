@@ -634,6 +634,21 @@ Parses the HxC MFM header and track table, reporting track count, side count, an
 Application (`0xABCDEF42`) and diagnostic (`0xFA52235F`) cartridge ROM dumps between 40 bytes and 128 KiB in size.
 Filename structure and cartridge type are parsed.
 
+### Atari ST raw floppy capture in CTRaw format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: CAPS container with `INFO` record tagged for Atari ST (platform `2`) and `TRCK` records
+- **File Extensions**: `.ctr`
+- **Format ID**: `atari-st-ctr`
+- **Converts From**: None
+
+CAPS CTRaw raw floppy captures validated across all CAPS record and DATA payload CRC-32 checksums. Filename structure,
+encoder, release, revision, cylinder count, side count, track count, and disk number are parsed.
+
 ### Atari ST TOS firmware image
 
 - **Detect Support**: Yes
