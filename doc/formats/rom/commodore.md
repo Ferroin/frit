@@ -125,7 +125,8 @@ must exactly fill the rest of the image; FRIT reports the chip type, bank, load 
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [Commodore DOS](../filesystem.md#commodore-dos)
 - **Verified Against Real Dumps**: No
 - **Detection**: File size and heuristic (filesystem structures)
 - **File Extensions**: `.d64`

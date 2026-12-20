@@ -482,7 +482,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Atari ST floppy disk image in HxC MFM format](./rom/atari.md#atari-st-floppy-disk-image-in-hxc-mfm-format) | ⚠️ | ✅ | ❌ | ✅ | ❌ |
 | [Atari ST raw floppy capture in CTRaw format](./rom/atari.md#atari-st-raw-floppy-capture-in-ctraw-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Coleco ADAM floppy disk image in DSK format](./UNSUPPORTED.md#coleco-adam-floppy-disk-image-in-dsk-format) | ❌ | ❌ | ❌ | — | — |
-| [Commodore 1541 / 2031 / 3040 / 4040 disk image in D64 format](./rom/commodore.md#commodore-1541--2031--3040--4040-disk-image-in-d64-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
+| [Commodore 1541 / 2031 / 3040 / 4040 disk image in D64 format](./rom/commodore.md#commodore-1541--2031--3040--4040-disk-image-in-d64-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Commodore 1541 flux pulse disk image in P64 format](./UNSUPPORTED.md#commodore-1541-flux-pulse-disk-image-in-p64-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1541 GCR disk image in G64 format](./UNSUPPORTED.md#commodore-1541-gcr-disk-image-in-g64-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1541 GCR disk image in NBZ format](./UNSUPPORTED.md#commodore-1541-gcr-disk-image-in-nbz-format) | ❌ | ❌ | ❌ | — | — |
@@ -865,6 +865,7 @@ timestamps from filesystem metadata. A filesystem is marked verified when at lea
 | [Apple DOS 3.2](./filesystem.md#apple-dos-32) | ✅ | ✅ | ❌ | ✅ |
 | [Apple DOS 3.3](./filesystem.md#apple-dos-33) | ✅ | ✅ | ❌ | ❌ |
 | [Apple ProDOS](./filesystem.md#apple-prodos) | ✅ | ⚠️ | ✅ | ❌ |
+| [Commodore DOS](./filesystem.md#commodore-dos) | ✅ | ✅ | ❌ | ❌ |
 | [CP/M](./filesystem.md#cpm) | ⚠️ | ⚠️ | ✅ | ❌ |
 | [FAT12 and FAT16](./filesystem.md#fat12-and-fat16) | ⚠️ | ⚠️ | ✅ | ❌ |
 | [ISO 9660](./filesystem.md#iso-9660) | ✅ | ⚠️ | ✅ | ✅ |
