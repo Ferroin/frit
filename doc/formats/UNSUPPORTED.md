@@ -575,16 +575,6 @@ track size, and track/speed-zone offset tables.
 
 [VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
 
-#### Commodore CMD FD-2000 / FD-4000 disk image in D1M / D2M / D4M format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.d1m`, `.d2m`, `.d4m`
-
-Headerless sector images of CMD FD-2000/FD-4000 disks (819,200, 1,638,400, or 3,276,800 bytes) with a CMD partition
-table in the final track.
-
-[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
-
 #### Commodore CMD HD hard disk image in DHD format
 
 - **Support Planned**: Actual ROMs Required

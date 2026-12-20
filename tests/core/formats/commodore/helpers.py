@@ -135,3 +135,37 @@ def rom_data(size: int, *, signature: bytes = b'', offset: int = 0) -> bytes:
     data = bytearray((i * 7 + 3) & 0xff for i in range(size))
     data[offset:offset + len(signature)] = signature
     return bytes(data)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FDPartition:
+    '''A partition to store on a synthetic CMD FD disk, located in 512-byte blocks.'''
+    kind: int
+    name: bytes
+    start: int
+    blocks: int
+    data: bytes = b''
+
+
+def cmd_fd(sectors: int, partitions: Sequence[FDPartition] = (), *, default: int = 1) -> bytearray:
+    '''Build the sector data of a CMD FD disk of `sectors` sectors holding `partitions`.
+
+       The system partition fills the last 40, 80, or 160 sectors as for the
+       D1M, D2M, and D4M images of VICE.'''
+    image = bytearray(sectors * 0x100)
+    system = (sectors - {3240: 40, 6480: 80, 12960: 160}[sectors]) * 0x100
+    header = system + 5 * 0x100
+    image[header + 0xe2] = default
+    image[header + 0xf0:header + 0x100] = b'CMD FD SERIES   '
+    table = system + 8 * 0x100
+    image[table + 2] = 0xff
+    image[table + 5:table + 0x15] = _pad(b'SYSTEM', 16)
+    for number, partition in enumerate(partitions, 1):
+        entry = table + number * 0x20
+        image[entry + 2] = partition.kind
+        image[entry + 5:entry + 0x15] = _pad(partition.name, 16)
+        image[entry + 0x15:entry + 0x18] = partition.start.to_bytes(3, 'big')
+        image[entry + 0x1d:entry + 0x20] = partition.blocks.to_bytes(3, 'big')
+        offset = partition.start * 0x200
+        image[offset:offset + len(partition.data)] = partition.data
+    return image

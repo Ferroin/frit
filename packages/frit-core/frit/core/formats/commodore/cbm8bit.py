@@ -8,7 +8,8 @@ import re
 from functools import partial
 from typing import TYPE_CHECKING
 
-from ._cbmdos import D64_35, D64_40, D64_42, D71, D80, D81, D81_81, D81_82, D81_83, D82, CBMDOSImage, Geometry, header_info, probe
+from . import _cmdfd
+from ._cbmdos import D64_35, D64_40, D64_42, D71, D80, D81, D81_81, D81_82, D81_83, D82, SECTOR_SIZE, CBMDOSImage, Geometry, header_info, probe
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
@@ -32,7 +33,7 @@ if TYPE_CHECKING:
     from ...rom.header.core import BaseHeader, VariableHeader
     from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
-    from ...types.info import InfoDict
+    from ...types.info import InfoDict, InfoProp
 
 PLATFORM: Final = Platform.COMMODORE_8BIT
 
@@ -407,6 +408,170 @@ class CBMD82(
     _layouts = frozendict({D82.size: (D82, 0)})
 
 
+class _CMDFDDisk(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    base=True,
+):
+    '''Base class for sector images of CMD FD-2000 and FD-4000 disks.
+
+       `_sectors` is the number of sectors on the disk. The sector data may be
+       followed by one error byte per sector. Images holding the signature of
+       the CMD FD system partition match heuristically.'''
+    __slots__ = ('_default_partition', '_errors', '_has_error_bytes', '_partitions', '_partition_info')
+
+    _sectors: ClassVar[int]
+    _default_partition: int | None
+    _partitions: tuple[_cmdfd.Partition, ...]
+
+    @classmethod
+    def _match_headerless(cls: type[_CMDFDDisk], file: ROBinary, size: int, extension: FormatMatch) -> FormatMatch:
+        if size not in (cls._sectors * SECTOR_SIZE, cls._sectors * (SECTOR_SIZE + 1)):
+            return FormatMatch.INVALID
+        return super()._match_headerless(file, size, extension)
+
+    @classmethod
+    def _heuristic_match(cls: type[_CMDFDDisk], file: ROBinary, size: int) -> bool:
+        with stream_lock(file):
+            return _cmdfd.probe(file, cls._sectors)
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        source = self._parts['patched']
+        data_size = self._sectors * SECTOR_SIZE
+        with stream_lock(source), preserve_stream_position(source):
+            size = file_size(source)
+            if size not in (data_size, data_size + self._sectors):
+                raise ValueError(f'{size} bytes is not a valid size for {self.META.name}')
+            self._errors = 0
+            self._has_error_bytes = size > data_size
+            if self._has_error_bytes:
+                source.seek(data_size)
+                self._errors = sum(1 for code in source.read(self._sectors) if code > 1)
+            table = _cmdfd.read_table(source, self._sectors) if _cmdfd.probe(source, self._sectors) else (None, ())
+            self._default_partition, self._partitions = table
+            self._partition_info = tuple(self._describe(source, partition) for partition in self._partitions)
+
+    @staticmethod
+    def _describe(source: ROBinary, partition: _cmdfd.Partition) -> frozendict[str | int, InfoProp]:
+        '''Describe a partition and the disk header of the Commodore DOS disk it holds.'''
+        info: InfoDict = {
+            'number': partition.number,
+            'name': partition.name,
+            'type': partition.type_name,
+            'offset': partition.offset,
+            'size': partition.size,
+        }
+        geometry = partition.geometry
+        if geometry is not None and probe(source, geometry, partition.offset):
+            info.update(header_info(source, geometry, partition.offset).items())
+        return frozendict(info)
+
+    @property
+    def has_error_bytes(self: Self) -> bool:
+        '''Whether the sector data is followed by one error byte per sector.'''
+        return self._has_error_bytes
+
+    @property
+    def partitions(self: Self) -> tuple[_cmdfd.Partition, ...]:
+        '''The partitions listed in the partition table, or nothing if the image has no system partition.'''
+        return self._partitions
+
+    @property
+    def info(self: Self) -> InfoDict:
+        info: InfoDict = {
+            'error_sectors': self._errors,
+            'partitions': self._partition_info,
+        }
+        if self._default_partition is not None:
+            info['default_partition'] = self._default_partition
+        return super().info | info
+
+
+class CBMD1M(
+    _CMDFDDisk,
+    meta=_MagneticROMMeta,
+    name='Commodore CMD FD-2000 / FD-4000 Double Density Disk Image in D1M Format',
+    id='commodore-8bit-d1m',
+    priority=PRIORITY_HEURISTIC,
+    file_extensions=frozenset({
+        '.d1m',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_35,),
+    file_size=FileSizeConstraint(
+        minimum=3240 * 0x100,
+        maximum=3240 * 0x101,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for sector images of double density CMD FD-2000 and FD-4000 disks in D1M format.
+
+       Images hold 3,240 sectors, the last 40 of which form the system
+       partition holding the partition table.'''
+    __slots__ = ()
+
+    _sectors = 3240
+
+
+class CBMD2M(
+    _CMDFDDisk,
+    meta=_MagneticROMMeta,
+    name='Commodore CMD FD-2000 / FD-4000 High Density Disk Image in D2M Format',
+    id='commodore-8bit-d2m',
+    priority=PRIORITY_HEURISTIC,
+    file_extensions=frozenset({
+        '.d2m',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_35,),
+    file_size=FileSizeConstraint(
+        minimum=6480 * 0x100,
+        maximum=6480 * 0x101,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for sector images of high density CMD FD-2000 and FD-4000 disks in D2M format.
+
+       Images hold 6,480 sectors, the last 80 of which form the system
+       partition holding the partition table.'''
+    __slots__ = ()
+
+    _sectors = 6480
+
+
+class CBMD4M(
+    _CMDFDDisk,
+    meta=_MagneticROMMeta,
+    name='Commodore CMD FD-4000 Extra Density Disk Image in D4M Format',
+    id='commodore-8bit-d4m',
+    priority=PRIORITY_HEURISTIC,
+    file_extensions=frozenset({
+        '.d4m',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_35,),
+    file_size=FileSizeConstraint(
+        minimum=12960 * 0x100,
+        maximum=12960 * 0x101,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for sector images of extra density CMD FD-4000 disks in D4M format.
+
+       Images hold 12,960 sectors, the last 160 of which form the system
+       partition holding the partition table.'''
+    __slots__ = ()
+
+    _sectors = 12960
+
+
 _X64_MAGIC: Final = b'C\x15Ad'
 _X64_HEADER_SIZE: Final = 0x40
 
@@ -568,5 +733,8 @@ FORMATS: Final = (
     CBMD80,
     CBMD81,
     CBMD82,
+    CBMD1M,
+    CBMD2M,
+    CBMD4M,
     CBMX64,
 )
