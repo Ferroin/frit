@@ -277,16 +277,6 @@ cartridge types are needed to establish and validate detection heuristics.
 
 [Atari800 CART format documentation](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/DOC/cart.txt)
 
-#### Atari 8-bit computer disk image in ATR format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.atr`
-
-Images start with a 16-byte header beginning with the little-endian `0x0296` signature, followed by image size in
-paragraphs, sector size (128 or 256 bytes), and flags.
-
-[Atari800 SIO disk reader](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/src/sio.c)
-
 #### Atari 8-bit computer disk image in XFD format
 
 - **Support Planned**: Actual ROMs Required
