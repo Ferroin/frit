@@ -151,6 +151,21 @@ Images start with a 16-byte header beginning with the little-endian `0x0296` sig
 VAPI disk images start with a 48-byte `AT8X` header specifying version 1, density (single, enhanced, or double), and
 track data offsets within the file.
 
+### Atari 8-bit computer disk image in DCM format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: DCM header and compressed pass stream structure
+- **File Extensions**: `.dcm`
+- **Format ID**: `atari-8bit-dcm`
+- **Converts From**: None
+
+DiskComm compressed disk archives start with a `0xF9` (multi-file) or `0xFA` (single-file) pass type byte followed by
+pass and density flags and compressed sector records.
+
 ## `atari_jaguar` plugin
 
 ### Atari Jaguar cartridge dumps in J64 format

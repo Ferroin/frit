@@ -5,7 +5,17 @@
 
 from typing import TYPE_CHECKING
 
-lazy from .a8bit import ATARI_8BIT, Atari8BitATR, Atari8BitATRHeader, Atari8BitATX, Atari8BitATXHeader, Atari8BitCAR, Atari8BitCARHeader
+lazy from .a8bit import (
+    ATARI_8BIT,
+    Atari8BitATR,
+    Atari8BitATRHeader,
+    Atari8BitATX,
+    Atari8BitATXHeader,
+    Atari8BitCAR,
+    Atari8BitCARHeader,
+    Atari8BitDCM,
+    Atari8BitDCMHeader,
+)
 lazy from .a2600 import Atari2600
 lazy from .a5200 import Atari5200
 lazy from .a7800 import A78Header, Atari7800, Atari7800Headered, Atari7800Headerless
@@ -40,6 +50,8 @@ __all__: Final = (
     'Atari8BitATXHeader',
     'Atari8BitCAR',
     'Atari8BitCARHeader',
+    'Atari8BitDCM',
+    'Atari8BitDCMHeader',
     'A78Header',
     'AtariJaguarCDCDI',
     'AtariJaguarCDCHD',

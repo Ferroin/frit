@@ -2824,7 +2824,8 @@
       "atari-8bit": [
         "atari-8bit-car",
         "atari-8bit-atr",
-        "atari-8bit-atx"
+        "atari-8bit-atx",
+        "atari-8bit-dcm"
       ],
       "atari-jaguar": [
         "atari-jaguar-j64",
@@ -3467,6 +3468,9 @@
       ],
       ".dck": [
         "timex-ts2068-dck"
+      ],
+      ".dcm": [
+        "atari-8bit-dcm"
       ],
       ".deh": [
         "doom-deh"
@@ -4443,6 +4447,7 @@
       "atari-8bit-atr",
       "atari-8bit-atx",
       "atari-8bit-car",
+      "atari-8bit-dcm",
       "atari-jaguar-cd-ccd",
       "atari-jaguar-cd-cdi",
       "atari-jaguar-cd-chd",

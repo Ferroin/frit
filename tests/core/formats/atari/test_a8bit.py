@@ -14,7 +14,7 @@ import pytest
 
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.atari.a8bit import ATARI_8BIT, Atari8BitATR, Atari8BitATX, Atari8BitCAR, Atari8BitCARHeader
+lazy from frit.core.formats.atari.a8bit import ATARI_8BIT, Atari8BitATR, Atari8BitATX, Atari8BitCAR, Atari8BitCARHeader, Atari8BitDCM
 lazy from frit.core.rom.magnetic import MagneticMedia
 
 if TYPE_CHECKING:
@@ -220,3 +220,57 @@ def test_atx_rejected(
     path = tmp_path / 'bad.atx'
     path.write_bytes(_atx(magic=magic, version=version, density=density, start=start, end=end))
     assert Atari8BitATX.file_match(path) == expected
+
+
+def _dcm_single_pass(
+    records: bytes,
+    *,
+    archive_type: int = 0xfa,
+    density: int = 0,
+    pass_num: int = 1,
+    final: bool = True,
+) -> bytes:
+    '''Build a synthetic single-pass DiskComm (DCM) archive.'''
+    flags = (0x80 if final else 0) | ((density & 0x03) << 5) | (pass_num & 0x1f)
+    return bytes([archive_type, flags]) + records
+
+
+@pytest.mark.parametrize('archive_type, expected_type, density, expected_density', (
+    (0xfa, 'Single-file', 0, 'Single'),
+    (0xf9, 'Multi-file', 2, 'Enhanced'),
+    (0xfa, 'Single-file', 1, 'Double'),
+))
+def test_dcm_valid(archive_type: int, expected_type: str, density: int, expected_density: str, tmp_path: Path) -> None:
+    '''Valid DCM archives MUST match and expose parsed header metadata.'''
+    sec_size = 256 if density == 1 else 128
+    # Sector 1 uncompressed (0x47), followed by pass terminator (0x45)
+    records = (1).to_bytes(2, 'little') + bytes([0x47]) + bytes(range(sec_size)) + (0).to_bytes(2, 'little') + bytes([0x45])
+    data = _dcm_single_pass(records, archive_type=archive_type, density=density)
+    path = tmp_path / 'disk.dcm'
+    path.write_bytes(data)
+
+    assert Atari8BitDCM.file_match(path) == FormatMatch.FULL_MATCH
+    assert ATARI_8BIT.file_match(path) == FormatMatch.FULL_MATCH
+
+    rom = Atari8BitDCM(path)
+    assert rom.media == MagneticMedia.FLOPPY_525
+    header = rom.headers['DCM Header']
+    assert header['Archive Type'].value == expected_type
+    assert header['Pass Number'].value == 1
+    assert header['Density'].value == expected_density
+    assert header['Final Pass'].value is True
+    check_ids(rom, data)
+
+
+@pytest.mark.parametrize('data, expected', (
+    (b'\x00\x81\x01\x00\x45', FormatMatch.BAD_STRUCTURE),                                   # wrong magic
+    (_dcm_single_pass(b'\x01\x00\x45', pass_num=2), FormatMatch.PARTIAL_STRUCTURE_MATCH),   # pass != 1
+    (_dcm_single_pass(b'\x01\x00\x45', density=3), FormatMatch.PARTIAL_STRUCTURE_MATCH),    # invalid density
+    (_dcm_single_pass(b'\x01\x00\x4f'), FormatMatch.PARTIAL_STRUCTURE_MATCH),               # invalid record type
+    (_dcm_single_pass(b'\x01\x00\x47\x00\x00'), FormatMatch.PARTIAL_STRUCTURE_MATCH),       # truncated record
+))
+def test_dcm_rejected(data: bytes, expected: FormatMatch, tmp_path: Path) -> None:
+    '''Malformed DCM archives MUST NOT match.'''
+    path = tmp_path / 'bad.dcm'
+    path.write_bytes(data)
+    assert Atari8BitDCM.file_match(path) == expected
