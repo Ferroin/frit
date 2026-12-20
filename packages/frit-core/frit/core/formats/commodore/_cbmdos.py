@@ -295,10 +295,3 @@ class CBMDOSImage(_Stream, ROMFSImage):
     @property
     def children(self: Self) -> Mapping[str, ROMFSDir | ROMFSFile]:
         return self._children
-
-
-def mount(source: ROBinary, geometry: Geometry, base: int = 0) -> CBMDOSImage | None:
-    '''Open the Commodore DOS filesystem of an image, or return None if its header or directory is unusable.'''
-    if not probe(source, geometry, base):
-        return None
-    return CBMDOSImage(source, geometry, base)

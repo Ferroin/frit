@@ -7,7 +7,7 @@ import re
 
 from typing import TYPE_CHECKING
 
-from ._cbmdos import D64_35, D64_40, D64_42, D71, D80, D81, D82, CBMDOSImage, Geometry, mount, probe
+from ._cbmdos import D64_35, D64_40, D64_42, D71, D80, D81, D82, CBMDOSImage, Geometry, header_info, probe
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
@@ -133,9 +133,10 @@ class _CBMDisk(
        `_layouts` maps each valid image size to the disk geometry and the
        offset of the sector data in the image. Sector data that does not run
        to the end of the image is followed by one error byte per sector.'''
-    __slots__ = ('_filesystem', '_geometry', '_errors', '_base', '_has_error_bytes')
+    __slots__ = ('_disk_info', '_filesystem', '_geometry', '_errors', '_base', '_has_error_bytes')
 
     _layouts: ClassVar[Mapping[int, tuple[Geometry, int]]]
+    _exposes_filesystem: ClassVar[bool] = True
 
     @classmethod
     def _layout(cls: type[_CBMDisk], file: ROBinary, size: int) -> tuple[Geometry, int] | None:
@@ -171,7 +172,9 @@ class _CBMDisk(
             if self._has_error_bytes:
                 source.seek(end)
                 self._errors = sum(1 for code in source.read(self._geometry.sectors) if code > 1)
-            self._filesystem = mount(source, self._geometry, base)
+            self._disk_info = header_info(source, self._geometry, base) if probe(source, self._geometry, base) else None
+            usable = self._disk_info is not None and self._exposes_filesystem
+            self._filesystem = CBMDOSImage(source, self._geometry, base) if usable else None
         if self._filesystem is not None:
             self._parts['data'] = self._filesystem
             self._parts['fs0'] = self._filesystem
@@ -204,8 +207,10 @@ class _CBMDisk(
             'tracks': len(self._geometry.tracks),
             'error_sectors': self._errors,
         }
+        if self._disk_info is not None:
+            info.update(self._disk_info.items())
         if self._filesystem is not None:
-            info.update(self._filesystem.disk_info.items())
+            info['filesystem'] = self._filesystem.disk_info['filesystem']
         return super().info | info
 
 

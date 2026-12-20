@@ -197,7 +197,6 @@ def test_truncated_sector_data() -> None:
     '''Sector data cut short MUST NOT be probed as a Commodore DOS disk.'''
     data = io.BytesIO(bytes(cbm_disk(_cbmdos.D64_35))[:_cbmdos.D64_35.offset(18, 1)])
     assert not _cbmdos.probe(data, _cbmdos.D64_35)
-    assert _cbmdos.mount(data, _cbmdos.D64_35) is None
 
 
 def test_d64_duplicate_names(tmp_path: Path) -> None:
