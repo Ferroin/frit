@@ -2485,19 +2485,6 @@ ZX Spectrum +3 disk images in DSK and extended DSK formats are shared with the A
 
 Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establish detection heuristics.
 
-### Sinclair ZX80 / ZX81
-
-#### Sinclair ZX80 / ZX81 cassette image in CSW format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.csw`
-
-Compressed Square Wave pulse-train container starting with the 23-byte `Compressed Square Wave\x1A` signature,
-followed by version (`1.01` or `2.00`), sample rate, compression type (`RLE` or `Z-RLE`), polarity flags, and encoded
-pulse durations.
-
-[MAME CSW cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/csw_cas.cpp)
-
 ### SnowFish
 
 #### SnowFish application in SFA format
