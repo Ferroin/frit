@@ -324,7 +324,8 @@ ID, and DOS type.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [Commodore T64](../filesystem.md#commodore-t64)
 - **Verified Against Real Dumps**: No
 - **Detection**: Header signature (`C64 tape image file`, `C64S tape file`, or `C64S tape image file`) and directory
   size

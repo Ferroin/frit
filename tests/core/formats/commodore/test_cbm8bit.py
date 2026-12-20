@@ -1459,3 +1459,64 @@ def test_t64_truncated(tmp_path: Path) -> None:
     assert CBMT64.file_match(path) == FormatMatch.INVALID
     with pytest.raises(ValueError, match='Truncated T64 header'):
         _t64.read_t64(io.BytesIO(b'C64S tape file'), 14)
+
+
+def _tape_files(rom: CBMT64) -> dict[str, bytes]:
+    files = {}
+    for filename, child in rom.filesystem.children.items():
+        assert isinstance(child, ROMFSFile)
+        files[filename] = child.read()
+    return files
+
+
+def test_t64_filesystem(tmp_path: Path) -> None:
+    '''T64 files MUST be named after their entries and types, with PRG files starting with their start address.'''
+    files = (
+        TapeFile(b'GAME', _PROGRAM[2:]),
+        TapeFile(b'NOTES', b'HELLO', start=0, file_type=0x81),
+        TapeFile(b'SNAPSHOT', b'\x01\x02\x03', start=0, end=0, file_type=0),
+        TapeFile(b'GAME', b'\x09' * 4, start=0xc000, end=0xc3c6),
+        TapeFile(b'A/B', b'', start=0x1000, end=0x1000),
+        TapeFile(b'ODD', b'\x07', file_type=0x87),
+        TapeFile(b'LOST', b'', offset=0x10000),
+    )
+    path = tmp_path / 'tape.t64'
+    path.write_bytes(t64(files))
+    rom = CBMT64(path)
+    assert rom['data'] is rom.filesystem
+    assert rom['fs0'] is rom.filesystem
+    assert rom.filesystem.name == 'TEST TAPE'
+    assert rom.filesystem.fs_image is rom.filesystem
+    assert rom.info['filesystem'] == 'Commodore T64'
+    assert _tape_files(rom) == {
+        'GAME.prg': _PROGRAM,
+        'NOTES.seq': b'HELLO',
+        'SNAPSHOT.frz': b'\x01\x02\x03',
+        'GAME.prg~2': b'\x00\xc0' + b'\x09' * 4,
+        'A%2FB.prg': b'\x00\x10',
+        'ODD.7': b'\x07',
+    }
+    game = rom.filesystem.children['GAME.prg~2']
+    assert game.metadata['file_type'] == 'PRG'
+    assert game.metadata['entry_type'] == 1
+    assert game.metadata['start_address'] == 0xc000
+    assert game.metadata['end_address'] == 0xc004
+
+
+def test_t64_filesystem_access(tmp_path: Path) -> None:
+    '''Files in T64 images MUST be reachable through the virtual root, with the raw image left intact.'''
+    data = t64((TapeFile(b'GAME', _PROGRAM[2:]), TapeFile(b'NOTES', b'HELLO', start=0, file_type=0x81)))
+    path = tmp_path / 'tape.t64'
+    path.write_bytes(data)
+    rom = CBMT64(path)
+
+    _, root = resolve_path(rom, 'fs0')
+    assert [entry['name'] for entry in list_entries('fs0', root)] == ['GAME.prg', 'NOTES.seq']
+    _, node = resolve_path(rom, 'fs0/GAME.prg')
+    assert isinstance(node, ROMFSFile)
+    assert node.read(4) == _PROGRAM[:4]
+    assert node.seek(300) == 300
+    assert node.read(4) == _PROGRAM[300:304]
+    assert stat_entry('GAME.prg', node)['size'] == len(_PROGRAM)
+    assert stat_entry('GAME.prg', node)['start_address'] == 0x0801
+    assert rom['raw'].read() == data

@@ -1283,14 +1283,21 @@ class CBMT64(
     lr_crc=LibRetroCRC,
     multi_image=True,
 ):
-    '''Class for tape images in T64 format, which hold files listed in a directory rather than tape data.'''
-    __slots__ = ('_entries',)
+    '''Class for tape images in T64 format, which hold files listed in a directory rather than tape data.
+
+       The files are exposed as the `data` and `fs0` parts.'''
+    __slots__ = ('_entries', '_filesystem')
 
     def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
         super().__init__(path, **kwargs)
         source = self._parts['patched']
         with stream_lock(source), preserve_stream_position(source):
-            self._entries = _t64.read_t64(source, file_size(source))
+            size = file_size(source)
+            self._entries = _t64.read_t64(source, size)
+        description = self.headers['T64 Header']['Description'].value
+        self._filesystem = _t64.T64Image(source, self._entries, size, str(description))
+        self._parts['data'] = self._filesystem
+        self._parts['fs0'] = self._filesystem
 
     @property
     def t64_entries(self: Self) -> tuple[_t64.T64Entry, ...]:
@@ -1298,10 +1305,16 @@ class CBMT64(
         return self._entries
 
     @property
+    def filesystem(self: Self) -> _t64.T64Image:
+        '''The files of the image.'''
+        return self._filesystem
+
+    @property
     def info(self: Self) -> InfoDict:
         return super().info | {
             'files': len(self._entries),
             'unreadable_files': sum(1 for entry in self._entries if entry.size is None),
+            'filesystem': _t64.T64Image.FORMAT,
         }
 
 
