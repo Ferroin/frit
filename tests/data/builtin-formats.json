@@ -2854,7 +2854,8 @@
       ],
       "atari-st": [
         "atari-st-cart-stc",
-        "atari-st-cart-raw"
+        "atari-st-cart-raw",
+        "atari-st-tos"
       ],
       "atari-st-cart": [
         "atari-st-cart-stc",
@@ -3672,6 +3673,7 @@
       ],
       ".img": [
         "atari-st-cart-raw",
+        "atari-st-tos",
         "sinclair-zx-spectrum-img",
         "sony-playstation-1-raw",
         "sony-playstation-2-raw2336",
@@ -4079,6 +4081,7 @@
       ],
       ".rom": [
         "atari-st-cart-raw",
+        "atari-st-tos",
         "mattel-intellivision-cuttle-cart-3",
         "mattel-intellivision-intellicart",
         "microsoft-msx-cartridge",
@@ -4273,6 +4276,9 @@
         "sony-playstation-1-toc",
         "sony-playstation-2-toc",
         "unknown-toc"
+      ],
+      ".tos": [
+        "atari-st-tos"
       ],
       ".trd": [
         "sinclair-zx-spectrum-trd"
@@ -4494,6 +4500,7 @@
       "atari-lynx-raw",
       "atari-st-cart-raw",
       "atari-st-cart-stc",
+      "atari-st-tos",
       "bandai-sufami-turbo-copier",
       "bandai-sufami-turbo-raw",
       "bandai-wonderswan",

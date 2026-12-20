@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.atari import ATARI_ST, ATARI_ST_CART, AtariSTCartRaw, AtariSTCartSTC
+from frit.core.formats.atari import ATARI_ST, ATARI_ST_CART, AtariSTCartRaw, AtariSTCartSTC, AtariSTTOS
 from frit.core.rom.base import ROMMedia
 from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.upstream_ids import check_ids
@@ -137,3 +137,91 @@ def test_st_cart_stc_to_raw_conversion(tmp_path: Path) -> None:
 
     assert dst.read_bytes() == payload
     assert AtariSTCartRaw.file_match(dst) is FormatMatch.FULL_MATCH
+
+
+def _make_tos(
+    *,
+    entry: int = 0x602e,
+    version: int = 0x0104,
+    base: int = 0x00fc_0000,
+    date: int = 0x0406_1989,
+    conf: int = 0x0001,
+    ext: bytes = b'\x00\x00\x00\x00',
+    size: int = 192 * 1024,
+) -> bytes:
+    '''Build a synthetic Atari ST TOS firmware ROM image.'''
+    hdr = (
+        entry.to_bytes(2, 'big')
+        + version.to_bytes(2, 'big')
+        + (base + 0x30).to_bytes(4, 'big')
+        + base.to_bytes(4, 'big')
+        + b'\x00\x01\x00\x00'
+        + b'\x00\x00\x00\x00'
+        + b'\x00\x00\x00\x00'
+        + date.to_bytes(4, 'big')
+        + conf.to_bytes(2, 'big')
+        + b'\x12\x86'
+        + b'\x00' * 12
+        + ext
+    )
+    assert len(hdr) == 48
+    return hdr + b'\x4e\x71' * ((size - 48) // 2)
+
+
+def test_st_tos_valid_fc_and_e0(tmp_path: Path) -> None:
+    '''Standard 192 KiB (0xFC0000) and 256 KiB EmuTOS (0xE00000) ROMs are parsed.'''
+    data = _make_tos(version=0x0104, base=0x00fc_0000, date=0x0406_1989, conf=(1 << 1) | 1, size=192 * 1024)
+    path = tmp_path / 'tos104de.img'
+    path.write_bytes(data)
+
+    assert AtariSTTOS.file_match(path) is FormatMatch.FULL_MATCH
+    assert ATARI_ST.file_match(path) is FormatMatch.FULL_MATCH
+    rom = AtariSTTOS(path)
+    assert rom.media == ROMMedia.FIRMWARE
+    hdr = rom.headers['Atari ST TOS Header']
+    assert hdr['TOS Version'].value == '1.04'
+    assert hdr['Base Address'].value == 0x00fc_0000
+    assert hdr['Build Date'].value == '1989-04-06'
+    assert hdr['Country'].value == 'Germany'
+    assert hdr['Video Standard'].value == 'PAL'
+    assert hdr['EmuTOS'].value is False
+    check_ids(rom, data)
+
+    emutos = _make_tos(version=0x0206, base=0x00e0_0000, date=0xabcd_ef01, conf=(99 << 1), ext=b'ETOS', size=256 * 1024)
+    epath = tmp_path / 'etos256k.rom'
+    epath.write_bytes(emutos)
+    assert AtariSTTOS.file_match(epath) is FormatMatch.FULL_MATCH
+    erom = AtariSTTOS(epath)
+    ehdr = erom.headers['Atari ST TOS Header']
+    assert ehdr['TOS Version'].value == '2.06'
+    assert ehdr['Build Date'].value == '0xabcdef01'
+    assert ehdr['Country'].value == 'Unknown (99)'
+    assert ehdr['Video Standard'].value == 'NTSC'
+    assert ehdr['EmuTOS'].value is True
+    check_ids(erom, emutos)
+
+
+def test_st_tos_000_boot_rom(tmp_path: Path) -> None:
+    '''16 KiB TOS 0.00 early boot ROM is accepted and out-of-range BCD dates fall back to hex.'''
+    data = _make_tos(version=0x0000, base=0x00fc_0000, date=0x9999_1989, size=16 * 1024)
+    path = tmp_path / 'tos000.tos'
+    path.write_bytes(data)
+    assert AtariSTTOS.file_match(path) is FormatMatch.FULL_MATCH
+    rom = AtariSTTOS(path)
+    assert rom.headers['Atari ST TOS Header']['Build Date'].value == '0x99991989'
+
+
+@pytest.mark.parametrize(('data', 'expected'), (
+    (_make_tos(entry=0x601a), FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (_make_tos(version=0x0099), FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (_make_tos(version=0x0700), FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (_make_tos(base=0x00fc_0000, size=256 * 1024), FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (_make_tos(base=0x0010_0000), FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (b'\x00' * 0x4000, FormatMatch.BAD_STRUCTURE),
+    (_make_tos(size=0x4000)[:-1], FormatMatch.INVALID),
+))
+def test_st_tos_rejects_invalid(tmp_path: Path, data: bytes, expected: FormatMatch) -> None:
+    '''Invalid TOS headers, entry points, versions, base addresses, and sizes are rejected.'''
+    path = tmp_path / 'bad.tos'
+    path.write_bytes(data)
+    assert AtariSTTOS.file_match(path) is expected

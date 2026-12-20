@@ -517,3 +517,19 @@ Filename structure and cartridge type are parsed.
 
 Application (`0xABCDEF42`) and diagnostic (`0xFA52235F`) cartridge ROM dumps between 40 bytes and 128 KiB in size.
 Filename structure and cartridge type are parsed.
+
+### Atari ST TOS firmware image
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 48-byte TOS `OSHEADER` structure
+- **File Extensions**: `.img`, `.rom`, `.tos`
+- **Format ID**: `atari-st-tos`
+- **Converts From**: None
+
+Images between 16 KiB and 1 MiB starting with a 68000 short branch (`0x60xx`, excluding `0x601A`), a valid TOS version,
+and a ROM base address of `0x00FC0000` (up to 224 KiB) or `0x00E00000` (or a 16 KiB TOS 0.00 boot ROM). Filename
+structure, TOS version, base address, build date, country code, video standard, and EmuTOS flag are parsed.
