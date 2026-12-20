@@ -44,7 +44,7 @@ all = [
     "frit-native-struct==0.2.0",
     "frit-native-zip==0.2.0",
     "niquests>=3.21.5,<4.0.0",
-    "rars~=0.13.1",
+    "rars~=0.13.4",
     "xxhash (>=4.1.0,<5.0.0)",
 ]
 dolphin = [
@@ -60,7 +60,7 @@ lha = [
     "frit-native-lhasa==0.2.0"
 ]
 rars = [
-    "rars~=0.13.1"
+    "rars~=0.13.4"
 ]
 7z = [
     "frit-native-7z==0.2.0"

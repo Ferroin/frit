@@ -624,8 +624,8 @@ requires-dist = [
     { name = "pycountry", specifier = ">=26.2.16,<27.0.0" },
     { name = "pyyaml", specifier = "~=6.0.3" },
     { name = "rarfile", specifier = "~=4.5" },
-    { name = "rars", marker = "extra == 'all'", specifier = "~=0.13.1" },
-    { name = "rars", marker = "extra == 'rars'", specifier = "~=0.13.1" },
+    { name = "rars", marker = "extra == 'all'", specifier = "~=0.13.4" },
+    { name = "rars", marker = "extra == 'rars'", specifier = "~=0.13.4" },
     { name = "xxhash", marker = "extra == 'all'", specifier = ">=4.1.0,<5.0.0" },
     { name = "xxhash", marker = "extra == 'xxhash'", specifier = ">=4.1.0,<5.0.0" },
 ]
@@ -1682,17 +1682,17 @@ wheels = [
 
 [[package]]
 name = "rars"
-version = "0.13.3"
+version = "0.13.4"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/0b/90/e643c15e04a967557be89c82b1286b97d299edaaf2da3e5ddcdecaa5f10c/rars-0.13.3.tar.gz", hash = "sha256:2093aa5268390487c8a7ab254b07bf93babfe0cd9707a25cdc2f720d36e4ffa1", size = 5679113, upload-time = "2026-12-07T06:10:35.842Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/30/91/abbf674b2f409cffc9501da7db6b4c3fbf3c2118c631be2d73561c63a7d8/rars-0.13.4.tar.gz", hash = "sha256:94f1420559a3b02e6634cbf904296c50884f8b48b614279555df472f71849466", size = 5692213, upload-time = "2026-12-11T18:04:32.718Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c3/c2/5fb3550a4c77d9daec7c0bc23c493d50b873380a5241a371d26bd047716c/rars-0.13.3-cp310-abi3-macosx_10_12_universal2.whl", hash = "sha256:d49bb45ff57e05583c0e2daf82536be3235962876c9f253f9a791f6e52d87dbf", size = 6798567, upload-time = "2026-12-07T06:10:25.127Z" },
-    { url = "https://files.pythonhosted.org/packages/85/fb/447f3cbf3912989a0423a36bfcb4f9fdd07d38b86b1f92af80244a5bda26/rars-0.13.3-cp310-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:f0871a0557ba3a301e677e2e63ce288131902b7f19e51e8f538644ad26d7bc15", size = 3404801, upload-time = "2026-12-07T06:10:26.68Z" },
-    { url = "https://files.pythonhosted.org/packages/ac/15/06bdc0679b68a46f625f98802ae10db707b73903f48ef0709b74ebe8f415/rars-0.13.3-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:00d7f8ec1b7b65a6a083067c60de16e026e166b420275b256b45bf9d87bb1adf", size = 3705077, upload-time = "2026-12-07T06:10:28.12Z" },
-    { url = "https://files.pythonhosted.org/packages/ba/a6/793d57070bd1fbb7f3bb3b353c2ab42d116fc6df2736414dc2ae5a5eae3f/rars-0.13.3-cp310-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:46c3681b0dd590684366f244a3244ee6437924be06d52d4a3d84a356bb6bbe4b", size = 3468804, upload-time = "2026-12-07T06:10:29.862Z" },
-    { url = "https://files.pythonhosted.org/packages/6b/a4/2e0a57a1cf2cba27296ef37809b8a500fdb2de6e537ac2087951e2fe4ec1/rars-0.13.3-cp310-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:67f1bc72089584ce79710a0346c9c70d0a1311ea938aa96a958d3c96e9e95ef8", size = 3736600, upload-time = "2026-12-07T06:10:31.23Z" },
-    { url = "https://files.pythonhosted.org/packages/a7/1b/e52536448dbdb78e7f90024f36f0f6494b5670d27338968383e20141432a/rars-0.13.3-cp310-abi3-win_amd64.whl", hash = "sha256:9489b646bd6f39403c164a10c3621a4779d45d3ea6e00d1d887b055b217f7450", size = 3759877, upload-time = "2026-12-07T06:10:32.628Z" },
-    { url = "https://files.pythonhosted.org/packages/7e/0e/93ff9f49ef8d3ceb02cef64fdf1bcdd660e86c82ef061338561a42e49178/rars-0.13.3-cp310-abi3-win_arm64.whl", hash = "sha256:1a8e29e768ffce07929eb23676bbcae3b57b6dc86b0c58684d3fc98f5441cba3", size = 3548248, upload-time = "2026-12-07T06:10:34.184Z" },
+    { url = "https://files.pythonhosted.org/packages/e3/62/781559d8e5389b0c0699d3d09e591548ff91c7883d941daf5e9419e4ef76/rars-0.13.4-cp310-abi3-macosx_10_12_universal2.whl", hash = "sha256:04bc42574cd74fbc3a9c6eb8badd40a974edb8e10ba62117ff4f90b7ee9b5266", size = 6842169, upload-time = "2026-12-11T18:04:20.351Z" },
+    { url = "https://files.pythonhosted.org/packages/bd/c3/a932f71f2eae1f6120288f3087dc9bc68155b7cb6ddd4502bbe11aab691d/rars-0.13.4-cp310-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:5a7cace547928d88f44bc8fc60d50baf78d927a2c59674aed21eaf00344a03f3", size = 3433240, upload-time = "2026-12-11T18:04:22.297Z" },
+    { url = "https://files.pythonhosted.org/packages/92/41/a9ec7fd6fa7e97b359ce9bbdf6d5a3c448462b30b9f78ff80c3c7295e38f/rars-0.13.4-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:a802d7da569b08956051123a8583ea55e66e5033f703cbf49058db710c1c96ac", size = 3726070, upload-time = "2026-12-11T18:04:23.836Z" },
+    { url = "https://files.pythonhosted.org/packages/0e/ee/14e4d28f2f1f4024fbda3d9e656ed15fdfb6d9ae55c2b38942b6c47e8e23/rars-0.13.4-cp310-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:d414870da5493447bc2a4eac7075886522f79a5b9e59e84dce4cfb5acd2a8190", size = 3501177, upload-time = "2026-12-11T18:04:25.614Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/82/05e4d5bbe8054cf412abe529dbc7d970eb7e656b60c2adb057417a5b567d/rars-0.13.4-cp310-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:96f791e228f0e2e4888eb3dd6d78cfd7d20d5034893ec8705e49abf78752eb18", size = 3772863, upload-time = "2026-12-11T18:04:27.618Z" },
+    { url = "https://files.pythonhosted.org/packages/41/07/da900c128de1741c60176b29c48b1e00b92be5d752332f75093fc01b7931/rars-0.13.4-cp310-abi3-win_amd64.whl", hash = "sha256:de4cc2b6e4bba3d02d7d2282f0944fc4097b6fe58243e7ee2023c2254e8ad115", size = 3795930, upload-time = "2026-12-11T18:04:29.18Z" },
+    { url = "https://files.pythonhosted.org/packages/a9/ec/356b0f77c7ab07f3a9d89a194072c35f323f34fa234f17d9da64e2111f46/rars-0.13.4-cp310-abi3-win_arm64.whl", hash = "sha256:91d08d650ea7201432fd5b53313a64e62e0657e74dffa97fca8bfff8ea336ac5", size = 3578942, upload-time = "2026-12-11T18:04:31.138Z" },
 ]
 
 [[package]]
