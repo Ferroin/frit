@@ -8,7 +8,7 @@ import zipfile
 from typing import TYPE_CHECKING
 
 from frit.core.formats import REGISTRY
-from frit.core.formats.dosbox.pure import DOSZ
+from frit.core.formats.dosbox.pure import DOSC, DOSZ
 from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 from frit.core.types.format import FormatMatch
 
@@ -65,3 +65,17 @@ def test_dosz_filesystem_members_and_range_reads(tmp_path: Path) -> None:
     assert child.seek(5) == 5
     assert child.read(5) == b'Hello'
     assert child.read() == b'\r\n'
+
+
+def test_dosc_detection_and_launch_configurations(tmp_path: Path) -> None:
+    path = tmp_path / 'game.dosc'
+    with zipfile.ZipFile(path, 'w') as archive:
+        archive.writestr('DOS.YML', b'run_path: GAME.EXE\n')
+        archive.writestr('[Sound Blaster]/DOS.YML', b'run_path: SETUP.EXE\n')
+        archive.writestr('[Sound Blaster]/AUDIO.CFG', b'')
+        archive.writestr('[AdLib]/', b'')
+        archive.writestr('[NOTICE]', b'')
+    assert (DOSC, FormatMatch.FULL_MATCH) in REGISTRY.detect_format(path)
+    assert DOSC.file_match(path, ignore_extensions=True) is FormatMatch.NO_MATCH
+    assert DOSZ.file_match(path) is FormatMatch.NO_MATCH
+    assert DOSC(path).info['launch_configurations'] == ('AdLib', 'Sound Blaster')

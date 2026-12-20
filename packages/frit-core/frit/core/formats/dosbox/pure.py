@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''DOSBox Pure game packages.'''
+'''DOSBox Pure game packages and configuration overlays.'''
 
 import re
 
@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 
     from ...rom.header.core import BaseHeader
     from ...types.file import ROBinary
+    from ...types.info import InfoDict
 
 _ZIP_SIGNATURE: Final = re.compile(rb'PK(?:\x03\x04|\x05\x06)')
 
@@ -80,4 +81,32 @@ class DOSZ(
         return False
 
 
-FORMATS: Final = (DOSZ,)
+class DOSC(
+    FlatROM,
+    name='DOSBox Pure Configuration Overlay (DOSC)',
+    id='dosbox-pure-dosc',
+    priority=PRIORITY_DIRECTORY,
+    file_extensions=frozenset({'.dosc'}),
+    platform=Platform.MS_DOS,
+    media_types=(ROMMedia.DIGITAL_ARCHIVE,),
+    headers=(DOSBoxZIPHeader,),
+    file_size=FileSizeConstraint(minimum=22),
+    ra_hash=RANotSupported,
+    lr_crc=RANotSupported,
+):
+    '''ZIP package containing an overlay for a DOSBox Pure game archive.'''
+    __slots__ = ()
+
+    @classmethod
+    def _probe_structure(cls: type[FlatROM], file: ROBinary, size: int) -> bool:
+        return False
+
+    @property
+    def info(self: Self) -> InfoDict:
+        directory = cast('DOSBoxZIPHeader', self.headers['DOSBox Pure ZIP directory'])
+        roots = (entry.filename.split('/', 1) for entry in directory.entries)
+        configurations = sorted({root[1:-1] for root, *tail in roots if tail and root.startswith('[') and root.endswith(']')})
+        return super().info | {'launch_configurations': tuple(configurations)}
+
+
+FORMATS: Final = (DOSC, DOSZ)
