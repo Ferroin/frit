@@ -259,7 +259,7 @@ class _DOSPlugin(
     def rom_info_cache_action(
         self: Self, format_id: str, previous_version: str, current_version: str,
     ) -> ROMInfoCacheAction:
-        if format_id == 'microsoft-dos-bat' and _crossed_release(previous_version, current_version, (0, 2, 0)):
+        if format_id in ('microsoft-dos-bat', 'microsoft-dos-com') and _crossed_release(previous_version, current_version, (0, 2, 0)):
             return ROMInfoCacheAction.REFRESH_ALL
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 

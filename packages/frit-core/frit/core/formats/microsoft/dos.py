@@ -15,7 +15,7 @@ from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
 from ...struct import FieldType
-from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, FormatMatch
+from ...types.format import PRIORITY_DEFAULT, PRIORITY_EXTENSION, PRIORITY_HEURISTIC, FormatMatch
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...rom.helpers.executable.mz import InvalidMZ, parse_mz
 lazy from ...util import stream_lock
@@ -144,4 +144,27 @@ class DOSBatchScript(
         return FormatMatch.HEURISTIC_MATCH
 
 
-FORMATS: Final = (DOSBatchScript, DOSMZExecutable)
+class DOSCOMProgram(
+    FlatROM,
+    name='MS-DOS Program (COM)',
+    id='microsoft-dos-com',
+    priority=PRIORITY_EXTENSION,
+    file_extensions=frozenset({'.com'}),
+    platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
+    headers=(),
+    file_size=FileSizeConstraint(minimum=1, maximum=0xff00),
+    ra_hash=RANotSupported,
+    lr_crc=RANotSupported,
+):
+    '''A headerless program loaded at offset 0x0100 by MS-DOS.'''
+    __slots__ = ()
+
+    @classmethod
+    def _match_headerless(cls: type[FlatROM], file: ROBinary, size: int, extension: FormatMatch) -> FormatMatch:
+        if extension == FormatMatch.EXTENSION_MATCH and file.read(2) in (b'MZ', b'ZM'):
+            return FormatMatch.BAD_STRUCTURE
+        return extension
+
+
+FORMATS: Final = (DOSBatchScript, DOSCOMProgram, DOSMZExecutable)

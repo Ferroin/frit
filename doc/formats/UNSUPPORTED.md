@@ -1261,18 +1261,6 @@ are resolved from its directory. FRIT has no selection path for this format.
 Microsoft Virtual Hard Disk images identified by the 512-byte VHD footer (giving disk type, geometry, and checksum);
 dynamic and differencing images add a dynamic disk header and block allocation table.
 
-#### MS-DOS program in COM format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.com`
-
-Flat, headerless x86 machine code (up to 65,280 bytes) loaded at offset `0x0100`; files with a `.com` extension that
-start with `MZ` are EXE programs instead.
-
-Freely licensed samples: [`BIN/MODE.COM` in the FreeDOS 1.3 MODE
-package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/base/mode.zip) (`GPL-2.0-only`,
-stated in `APPINFO/MODE.LSM`)
-
 #### IBM PCjr cartridge dump in JrRipCart JRC format
 
 - **Support Planned**: Yes
