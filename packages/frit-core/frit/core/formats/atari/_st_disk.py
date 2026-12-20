@@ -335,7 +335,7 @@ def extract_stx_sectors(source: ROBinary, output: BinaryIO | WRBinary) -> bool:
     return True
 
 
-def _byteswap_words(data: bytes) -> bytes:
+def byteswap_words(data: bytes) -> bytes:
     '''Swap adjacent bytes in every 16-bit word of *data*.'''
     out = bytearray(len(data))
     out[0::2] = data[1::2]
@@ -365,7 +365,7 @@ def parse_st_hdd_partitions(root: bytes, image_size: int) -> tuple[str, bool, tu
         raise ValueError('Invalid Atari ST hard disk image size')
     total_sectors = image_size // ST_SECTOR_SIZE
 
-    for swapped, sector in ((False, root), (True, _byteswap_words(root))):
+    for swapped, sector in ((False, root), (True, byteswap_words(root))):
         hd_size = int.from_bytes(sector[0x1c2:0x1c6], 'big')
         if 1 <= hd_size <= total_sectors:
             primary = _parse_ahdi_entries(sector, 0x1c6, 4, total_sectors)

@@ -14,6 +14,7 @@ from ._st_disk import (
     MSA_MAX_TRACK,
     ST_SECTOR_SIZE,
     STX_HEADER_SIZE,
+    byteswap_words,
     decode_dim,
     decode_msa,
     encode_st_to_msa,
@@ -32,7 +33,7 @@ from .._helpers.caps import (
 )
 from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader
 from .._platform import Platform
-from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMFile, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RANotSupported
@@ -1158,7 +1159,53 @@ class AtariSTHDD(
     lr_crc=LibRetroCRC,
 ):
     '''Class for raw Atari ST / TT / Falcon ACSI, SCSI, and IDE hard disk images.'''
-    __slots__ = ()
+    __slots__ = ('_decoded', '_filesystems')
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        hdr = cast(AtariSTHDDHeader, self.headers['Atari ST Hard Disk Partition Table'])
+        decoded: list[SpooledCompressedTempFile] = []
+        filesystems: list[FATImage | None] = []
+        src = self._parts['patched']
+        for index, (_kind, start, size) in enumerate(hdr.partitions, 1):
+            part_file = ROMFile(file=src, name=f'Partition {index}', start=start, size=size)
+            if hdr.byte_swapped:
+                buf = SpooledCompressedTempFile()
+                with stream_lock(src):
+                    src.seek(start)
+                    remaining = size
+                    while remaining > 0:
+                        chunk = src.read(min(remaining, 0x10000))
+                        buf.write(byteswap_words(chunk))
+                        remaining -= len(chunk)
+                buf.seek(0)
+                fs = _open_st_fat(buf)
+                if fs is not None:
+                    decoded.append(buf)
+                else:
+                    buf.close()
+            else:
+                fs = _open_st_fat(part_file)
+            filesystems.append(fs)
+            self._parts[f'partition{index:02}'] = fs or part_file
+        self._decoded = tuple(decoded)
+        self._filesystems = tuple(filesystems)
+        recognized = tuple(fs for fs in filesystems if fs is not None)
+        for idx, fs in enumerate(recognized):
+            self._parts[f'fs{idx}'] = fs
+        if recognized:
+            self._parts['data'] = recognized[0]
+
+    @property
+    def filesystems(self: Self) -> tuple[FATImage | None, ...]:
+        '''Recognized FAT filesystems for each partition, or None where unrecognized.'''
+        return self._filesystems
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | {
+            'filesystems': tuple(f'FAT{fs.fat_bits}' for fs in self._filesystems if fs is not None),
+        }
 
 
 ATARI_ST_CART: Final = CompoundROMFormat(
