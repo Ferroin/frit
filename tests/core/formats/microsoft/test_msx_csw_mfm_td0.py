@@ -12,12 +12,13 @@ import pytest
 
 from frit.core.formats._helpers.csw import CSW_MAGIC, CSWHeader
 from frit.core.formats._helpers.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_STRUCT
-from frit.core.formats.microsoft.msx import MSXCassetteCSW, MSXDiskMFM, MSXDiskMFMHeader
+from frit.core.formats._helpers.td0 import td0_crc
+from frit.core.formats.microsoft.msx import MSXCassetteCSW, MSXDiskMFM, MSXDiskMFMHeader, MSXDiskTD0, MSXDiskTD0Header
 from frit.core.rom.base import ROMFSFile
 from frit.core.types.format import FormatMatch
 from tests.core.formats.microsoft.helpers import Volume, dir_entry
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.fallback import GenericCSW, GenericMFM
+lazy from frit.core.formats.fallback import GenericCSW, GenericMFM, GenericTD0
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -186,3 +187,48 @@ def test_msx_mfm_fat_filesystem(tmp_path: Path) -> None:
     node = rom.filesystem.children['HELLO.TXT']
     assert isinstance(node, ROMFSFile)
     assert node.read() == payload
+
+
+def _msx_td0(tracks: list[tuple[int, int, list[tuple[int, bytes]]]], *, sig: bytes = b'TD', sides: int = 1) -> bytes:
+    body = pack('<2sBBBBBBBB', sig, 0, 0, 21, 0, 3, 0, 0, sides)
+    out = bytearray(body + pack('<H', td0_crc(body)))
+    if sig == b'td':
+        out.extend(b'\x01\x02\x03')
+        return bytes(out)
+    for cyl, head, sectors in tracks:
+        out.extend(bytes((len(sectors), cyl, head, 0)))
+        for sec_id, sec_data in sectors:
+            size_code = (len(sec_data) >> 7).bit_length() - 1
+            out.extend(bytes((cyl, head, sec_id, size_code, 0, 0)))
+            block = b'\x00' + sec_data
+            out.extend(pack('<H', len(block)) + block)
+    out.append(0xff)
+    return bytes(out)
+
+
+def test_msx_td0(tmp_path: Path) -> None:
+    boot = b'\xeb\xfe\x90MSX-DOS '.ljust(0x200, b'\0')
+    data = _msx_td0([(0, 0, [(1, boot)])])
+    path = tmp_path / 'disk.td0'
+    path.write_bytes(data)
+    assert GenericTD0.file_match(path) is FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.detect_format(path) == [(MSXDiskTD0, FormatMatch.FULL_MATCH)]
+    rom = MSXDiskTD0(path)
+    check_ids(rom, data)
+    header = rom.headers[MSXDiskTD0Header.META.name]
+    assert header['Version'].value == '2.1'
+    assert header['Sides'].value == 1
+
+    renamed = tmp_path / 'disk.dump'
+    renamed.write_bytes(data)
+    assert MSXDiskTD0.file_match(renamed) is FormatMatch.STRUCTURE_MATCH
+
+    other = tmp_path / 'other.td0'
+    other.write_bytes(_msx_td0([(0, 0, [(1, bytes(0x200))])]))
+    assert MSXDiskTD0.file_match(other) is FormatMatch.BAD_STRUCTURE
+    assert FORMAT_REGISTRY.detect_format(other) == [(GenericTD0, FormatMatch.FULL_MATCH)]
+
+    adv = tmp_path / 'adv.td0'
+    adv.write_bytes(_msx_td0([], sig=b'td'))
+    assert MSXDiskTD0.file_match(adv) is FormatMatch.BAD_STRUCTURE
+    assert FORMAT_REGISTRY.detect_format(adv) == [(GenericTD0, FormatMatch.FULL_MATCH)]

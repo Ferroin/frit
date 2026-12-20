@@ -12,6 +12,7 @@ lazy from io import BytesIO
 
 from .._helpers.csw import CSW_HEADER_MIN_SIZE, CSWHeader, read_csw_pulses
 from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
+from .._helpers.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
 from .._platform import Platform
 from ...file import open_file
 from ...file.patch import DEFAULT_LIMITS
@@ -917,6 +918,45 @@ class MSXDiskMFM(
         return super().info | _fat_info(self._filesystem)
 
 
+class MSXDiskTD0Header(
+    TD0Header,
+    name='TeleDisk floppy header',
+    regex=TD0Header.META.regex,
+    fields=TD0Header.META.fields,
+    data=TD0Header.META.data,
+):
+    '''12-byte Sydex TeleDisk (TD0) floppy image header for MSX disks.'''
+    __slots__ = ()
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        super()._init_header(file)
+        tracks = read_td0_sectors(file)
+        if tracks is not None:
+            track0 = tracks.get((0, 0))
+            boot = track0.get(1) if track0 is not None else None
+            if boot is not None and _is_msx_boot_sector(boot):
+                return
+        raise BadHeader('TeleDisk image does not identify as an MSX floppy disk')
+
+
+class MSXDiskTD0(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='MSX Floppy Disk Image (TeleDisk)',
+    id='microsoft-msx-td0',
+    file_extensions=frozenset({'.td0'}),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_35,),
+    headers=(MSXDiskTD0Header,),
+    file_size=FileSizeConstraint(minimum=TD0_MIN_SIZE),
+    multi_image=True,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''An MSX floppy disk image in Sydex TeleDisk (TD0) format.'''
+    __slots__ = ()
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     MSXCartridge,
@@ -926,6 +966,7 @@ FORMATS: Final = (
     MSXHardDisk,
     MSXDiskDMK,
     MSXDiskMFM,
+    MSXDiskTD0,
     MSXDiskXSA,
     MSXDiskFDI,
     MSXCassetteWAV,

@@ -158,6 +158,23 @@ Detection of raw `.dsk` images excludes CPCEMU DSK containers.
 Validates the 19-byte HxC MFM header and track offset table, reporting the track count, side count, and RPM. Decoded
 MFM sectors expose recognized FAT12/FAT16 filesystems.
 
+### MSX floppy disk image in TeleDisk (TD0) format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection and full sector reading require an ordinary single-volume (`TD`) image containing an
+  MSX-DOS boot sector in track 0, side 0, sector 1. Advanced LZSS-compressed (`td`) images fall back to the generic
+  TeleDisk format.
+- **Verified Against Real Dumps**: No
+- **Detection**: 12-byte `TD` header with valid CRC-16 and MSX-DOS boot sector
+- **File Extensions**: `.td0`
+- **Format ID**: `microsoft-msx-td0`
+- **Converts From**: None
+
+Validates the 12-byte Sydex TeleDisk header and CRC-16, reporting the version, side count, and compression flag.
+
 ### MSX floppy image in fMSX FDI format
 
 - **Detect Support**: Yes

@@ -1811,19 +1811,6 @@ Their hash tables and data blocks reconstruct the game filesystem.
 [Libretro core documentation](https://docs.libretro.com/library/xenia_edge/),
 [Format documentation](https://reverseengineering.wiki/index.php/Format%3ASTFS_%28Xbox_360_package%29)
 
-### MSX
-
-#### MSX floppy disk image in TeleDisk (TD0) format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.td0`
-
-Sydex TeleDisk container starting with a 12-byte header (`TD` for normal or `td` for LZSS-compressed images) with
-version, drive type, stepping, side count, and a 16-bit header CRC, followed by an optional comment block and
-track/sector records.
-
-[MAME TeleDisk (TD0) disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/td0_dsk.cpp)
-
 ### NEC PC-8000 / PC-8800
 
 #### NEC PC-8000 / PC-8800 floppy disk image in HxC MFM format
