@@ -91,6 +91,7 @@ _MODULES: Final = (
     ('atari', 'jaguar'),
     ('atari', 'jaguarcd'),
     ('atari', 'lynx'),
+    ('atari', 'st'),
     ('bandai', 'sufami_turbo'),
     ('bandai', 'wonderswan'),
     ('bizhawk', 'multidisk'),

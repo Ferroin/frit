@@ -341,13 +341,13 @@ track count, side count, RPM, bitrate, interface type, a track list offset, and 
 
 [MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
 
-#### Atari ST cartridge dump
+#### Atari ST cartridge dump in STC format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.img`, `.rom`, `.stc`
+- **File Extensions**: `.stc`
 
-Application and diagnostic cartridges up to 128 KiB start with the `0xABCDEF42` or `0xFA52235F` signature (`.stc` files
-of size `0x20004` prepend a 4-byte dummy header).
+Application and diagnostic cartridges of size `0x20004` prepending a 4-byte dummy header before the 128 KiB cartridge
+image starting with `0xABCDEF42` or `0xFA52235F`.
 
 [Hatari cartridge loader](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/cart.c)
 

@@ -89,7 +89,8 @@ verification status.
 | [Atari Lynx cartridge dumps with LNX2 header](./rom/atari.md#atari-lynx-cartridge-dumps-with-lnx2-header) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari Lynx cartridge dumps with LYNX emulator header](./rom/atari.md#atari-lynx-cartridge-dumps-with-lynx-emulator-header) | ✅ | ✅ | ❌ | — | ✅ |
 | [Atari Lynx raw cartridge dumps](./rom/atari.md#atari-lynx-raw-cartridge-dumps) | ✅ | ✅ | ✅ | — | ✅ |
-| [Atari ST cartridge dump](./UNSUPPORTED.md#atari-st-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
+| [Atari ST cartridge dump in STC format](./UNSUPPORTED.md#atari-st-cartridge-dump-in-stc-format) | ❌ | ❌ | ❌ | — | — |
+| [Atari ST raw cartridge dump](./rom/atari.md#atari-st-raw-cartridge-dump) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari VCS/2600 raw cartridge dumps](./rom/atari.md#atari-vcs2600-raw-cartridge-dumps) | ✅ | ✅ | ❌ | — | ✅ |
 | [Bandai / Benesse Pocket Challenge V2 cartridge dump](./UNSUPPORTED.md#bandai--benesse-pocket-challenge-v2-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Bandai Sufami Turbo cartridge dump with copier header](./rom/bandai.md#bandai-sufami-turbo-cartridge-dump-with-copier-header) | ✅ | ✅ | ❌ | — | ❌ |
