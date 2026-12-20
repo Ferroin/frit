@@ -97,12 +97,12 @@ _FILES: tuple[DiskFile, ...] = (
 )
 
 
-def _fs(rom: CBMD64) -> CBMDOSImage:
+def _fs(rom: CBMD64 | CBMX64) -> CBMDOSImage:
     assert rom.filesystem is not None
     return rom.filesystem
 
 
-def _files(rom: CBMD64) -> dict[str, bytes]:
+def _files(rom: CBMD64 | CBMX64) -> dict[str, bytes]:
     files = {}
     for filename, child in _fs(rom).children.items():
         assert isinstance(child, ROMFSFile)
@@ -320,6 +320,10 @@ def test_x64_valid(device: int, tracks: int, sides: int, geometry: str, name: st
     assert header['Description'].value == 'TEST IMAGE'
     assert rom.info['tracks'] == len(layout.tracks)
     assert rom.info['error_sectors'] == 0
+    assert rom.info['filesystem'] == f'CBM DOS ({layout.drive})'
+    assert rom.info['disk_name'] == 'TEST DISK'
+    assert rom['data'] is rom['fs0']
+    assert _files(rom) == {'GAME.prg': _PROGRAM, 'NOTES.seq': b'HELLO', 'EMPTY.usr': b''}
     check_ids(rom, data, ra_data=data)
 
 
@@ -395,3 +399,28 @@ def test_convert_requires_disk_source(function: str, tmp_path: Path) -> None:
     source.write_bytes(b'\x01\x08' + bytes(8))
     with pytest.raises(ValueError, match='not a Commodore DOS disk image'):
         getattr(cbm8bit, function)(CBMProgram(source), tmp_path / 'out')
+
+
+def test_x64_filesystem_access(tmp_path: Path) -> None:
+    '''Files of X64 images MUST be read from the sector data after the header.'''
+    data = _x64() + bytes(cbm_disk(_cbmdos.D64_35, _FILES))
+    path = tmp_path / 'disk.x64'
+    path.write_bytes(data)
+    rom = CBMX64(path)
+    _, node = resolve_path(rom, 'fs0/GAME.prg')
+    assert isinstance(node, ROMFSFile)
+    assert node.seek(254) == 254
+    assert node.read(4) == _PROGRAM[254:258]
+    assert rom['raw'].read() == data
+
+
+def test_x64_without_filesystem(tmp_path: Path) -> None:
+    '''X64 images without a usable directory MUST still load without a filesystem.'''
+    image = cbm_disk(_cbmdos.D64_35)
+    header = _cbmdos.D64_35.offset(18, 0)
+    image[header + 0xa5:header + 0xa7] = b'\0\0'
+    path = tmp_path / 'disk.x64'
+    path.write_bytes(_x64() + bytes(image))
+    rom = CBMX64(path)
+    assert rom.filesystem is None
+    assert 'fs0' not in rom
