@@ -585,6 +585,23 @@ Executables start with a 28-byte big-endian `0x601A` header giving text, data, B
 flags, and relocation flag, validated against the file size. Files carrying an Atari Jaguar Server `JAGR` signature at
 offset `0x1C` are rejected. Filename structure and GEMDOS header fields are parsed.
 
+### Atari ST floppy disk image in HxC MFM format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires an Atari ST HxC interface mode (`0x04` or `0x05`) or an Atari ST boot sector
+  (`0x1234` checksum or 68000 `0x60` branch with 512-byte FAT BPB) in decoded track 0, side 0, sector 1; other Atari ST
+  MFM images fall back to the generic HxC MFM format.
+- **Verified Against Real Dumps**: No
+- **Detection**: 19-byte `HXCMFM` header, validated track table, and Atari ST interface mode or boot sector
+- **File Extensions**: `.mfm`
+- **Format ID**: `atari-st-mfm`
+- **Converts From**: None
+
+Parses the HxC MFM header and track table, reporting track count, side count, and rotational speed in RPM.
+
 ### Atari ST raw cartridge dump
 
 - **Detect Support**: Yes
