@@ -182,7 +182,8 @@ matches. FRIT reports the track count, the number of sectors with error codes, a
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Conditional
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [Commodore DOS](../filesystem.md#commodore-dos)
 - **Conditions**: Conversion requires an X64 image holding an 8050 disk.
 - **Verified Against Real Dumps**: No
 - **Detection**: File size and heuristic (filesystem structures)
