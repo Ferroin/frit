@@ -4345,6 +4345,7 @@
         "nintendo-dsi-tad"
       ],
       ".tap": [
+        "commodore-8bit-tap",
         "sinclair-zx-spectrum-tap",
         "sinclair-zx-spectrum-warajevo-tap"
       ],
@@ -4660,6 +4661,7 @@
       "commodore-8bit-p64",
       "commodore-8bit-prg",
       "commodore-8bit-t64",
+      "commodore-8bit-tap",
       "commodore-8bit-x64",
       "commodore-amiga-hunk",
       "commodore-c128-crt",

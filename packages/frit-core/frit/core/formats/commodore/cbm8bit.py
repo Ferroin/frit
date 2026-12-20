@@ -8,7 +8,7 @@ import re
 from functools import partial
 from typing import TYPE_CHECKING
 
-from . import _cmdfd, _gcr, _lz77, _p64, _t64
+from . import _cmdfd, _gcr, _lz77, _p64, _t64, _tap
 from ._cbmdos import D64_35, D64_40, D64_42, D71, D80, D81, D81_81, D81_82, D81_83, D82, SECTOR_SIZE, CBMDOSImage, Geometry, header_info, probe
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
@@ -946,6 +946,57 @@ class CBMT64Header(
     __slots__ = ()
 
 
+def _validate_tap_version(version: int, _header: BaseHeader, _file: ROBinary) -> ValidationStatus:
+    if version <= _tap.LATEST_VERSION:
+        return (True, '')
+    return (False, f'Unknown TAP version {version}')
+
+
+def _validate_tap_size(size: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Check that the pulse data is not cut short of the size given in the header.'''
+    available = file_size(file) - _tap.HEADER_SIZE
+    if size <= available:
+        return (True, '')
+    return (False, f'TAP header gives {size} bytes of pulse data but the image holds {available}')
+
+
+def _parse_tap_signature(header: BaseHeader) -> str:
+    return header.fields.get_value(bytes, 'Signature').decode('ascii')
+
+
+def _parse_tap_platform(header: BaseHeader) -> str:
+    return _tap.name(_tap.PLATFORMS, header.fields.get_value(int, 'Platform'))
+
+
+def _parse_tap_video(header: BaseHeader) -> str:
+    return _tap.name(_tap.VIDEO_STANDARDS, header.fields.get_value(int, 'Video Standard'))
+
+
+class CBMTAPHeader(
+    FixedHeader,
+    name='TAP Header',
+    regex=re.compile(rb'C(?:64|16)-TAPE-RAW.{8}', re.DOTALL),
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Signature', type=FieldType.FIXED_STRING, size=12),
+        HeaderFieldMeta(name='Version', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Platform', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Video Standard', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Reserved', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Data Size', type=FieldType.INTEGER, size=4, little_endian=True),
+    ),
+    data=(
+        HeaderDataMeta(name='Signature', parser=_parse_tap_signature),
+        HeaderDataMeta(name='Version', type=int, validator=_validate_tap_version),
+        HeaderDataMeta(name='Platform', parser=_parse_tap_platform),
+        HeaderDataMeta(name='Video Standard', parser=_parse_tap_video),
+        HeaderDataMeta(name='Data Size', type=int, validator=_validate_tap_size),
+    ),
+):
+    '''Class for the 20-byte header of raw Commodore tape images in TAP format.'''
+    __slots__ = ()
+
+
 class _GCRDisk(
     MagneticROM,
     meta=_MagneticROMMeta,
@@ -1318,6 +1369,58 @@ class CBMT64(
         }
 
 
+class CBMTAP(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Commodore Raw Cassette Image in TAP Format',
+    id='commodore-8bit-tap',
+    file_extensions=frozenset({
+        '.tap',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.COMPACT_CASSETTE,),
+    headers=(CBMTAPHeader,),
+    file_size=FileSizeConstraint(
+        minimum=_tap.HEADER_SIZE + _tap.MINIMUM_DATA,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for raw Commodore tape images in TAP format, which hold the lengths of the pulses recorded on a tape.
+
+       The pulse data is not decoded into the files recorded on the tape.'''
+    __slots__ = ('_cycles', '_data_size', '_pulses')
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        source = self._parts['patched']
+        with stream_lock(source), preserve_stream_position(source):
+            source.seek(_tap.HEADER_SIZE)
+            data = source.read()
+        self._data_size = len(data)
+        self._pulses, self._cycles = _tap.pulses(data, self._header_value('Version'))
+
+    def _header_value(self: Self, name: str) -> int:
+        return self.headers['TAP Header'].fields.get_value(int, name)
+
+    @property
+    def clock_rate(self: Self) -> int | None:
+        '''The tape timer clock rate in Hz for the platform and video standard of the image, or None if unknown.'''
+        return _tap.CLOCK_RATES.get((self._header_value('Platform'), self._header_value('Video Standard')))
+
+    @property
+    def info(self: Self) -> InfoDict:
+        info: InfoDict = {
+            'data_size': self._data_size,
+            'half_waves' if self._header_value('Version') == _tap.LATEST_VERSION else 'pulses': self._pulses,
+        }
+        if (rate := self.clock_rate) is not None:
+            info['clock_rate'] = rate
+            info['duration'] = round(self._cycles / rate, 3)
+        return super().info | info
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     CBMProgram,
@@ -1335,5 +1438,6 @@ FORMATS: Final = (
     CBMNIB,
     CBMP64,
     CBMT64,
+    CBMTAP,
     CBMX64,
 )

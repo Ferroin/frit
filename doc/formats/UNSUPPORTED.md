@@ -543,16 +543,6 @@ pulse durations.
 Raw SCSI hard disk images lack a fixed header; real images are needed to verify CMD HD partition and HD DOS detection
 heuristics.
 
-#### Commodore raw cassette image in TAP format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.tap`
-
-Raw pulse-length tape image starting with a 20-byte header (`C64-TAPE-RAW` or `C16-TAPE-RAW` signature, version,
-platform, video standard, and payload size) followed by pulse timing bytes.
-
-[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
-
 #### Commodore PC64 file container in P00 / S00 / U00 / R00 format
 
 - **Support Planned**: Yes

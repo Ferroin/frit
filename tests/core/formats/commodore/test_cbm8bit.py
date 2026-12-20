@@ -35,9 +35,10 @@ from tests.core.formats.commodore.helpers import (
     p64_track,
     rotate_bits,
     t64,
+    tap,
 )
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.commodore import _cbmdos, _cmdfd, _gcr, _lz77, _p64, _t64, cbm8bit
+lazy from frit.core.formats.commodore import _cbmdos, _cmdfd, _gcr, _lz77, _p64, _t64, _tap, cbm8bit
 lazy from frit.core.formats.commodore._cbmdos import CBMDOSImage
 lazy from frit.core.formats.commodore.cbm8bit import (
     CBMD1M,
@@ -54,6 +55,7 @@ lazy from frit.core.formats.commodore.cbm8bit import (
     CBMNIB,
     CBMP64,
     CBMT64,
+    CBMTAP,
     CBMX64,
     CBMProgram,
 )
@@ -1520,3 +1522,94 @@ def test_t64_filesystem_access(tmp_path: Path) -> None:
     assert stat_entry('GAME.prg', node)['size'] == len(_PROGRAM)
     assert stat_entry('GAME.prg', node)['start_address'] == 0x0801
     assert rom['raw'].read() == data
+
+
+
+_TAP_PULSES = b'\x30' * 100 + b'\x00' + (3000).to_bytes(3, 'little') + b'\x40' * 10
+
+
+def test_tap_valid(tmp_path: Path) -> None:
+    '''TAP images MUST match by their header and report their pulses, clock rate, and duration.'''
+    data = tap(_TAP_PULSES)
+    path = tmp_path / 'tape.tap'
+    path.write_bytes(data)
+
+    assert CBMTAP.file_match(path) == FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.detect_format(path)[0] == (CBMTAP, FormatMatch.FULL_MATCH)
+    rom = CBMTAP(path)
+    header = rom.headers['TAP Header']
+    assert header['Signature'].value == 'C64-TAPE-RAW'
+    assert header['Version'].value == 1
+    assert header['Platform'].value == 'C64'
+    assert header['Video Standard'].value == 'PAL'
+    assert header['Data Size'].value == len(_TAP_PULSES)
+    assert rom.clock_rate == 985248
+    assert rom.info['data_size'] == len(_TAP_PULSES)
+    assert rom.info['pulses'] == 111
+    assert rom.info['clock_rate'] == 985248
+    assert rom.info['duration'] == round((0x30 * 8 * 100 + 3000 + 0x40 * 8 * 10) / 985248, 3)
+    assert 'half_waves' not in rom.info
+    check_ids(rom, data, ra_data=data)
+
+
+@pytest.mark.parametrize('pulses, version, count, cycles', (
+    (b'\x10\x00\x20', 0, 3, 0x30 * 8 + 0x800),
+    (b'\x10\x00\x01', 1, 1, 0x80),
+    (b'\x00\x01\x00\x00\x00\x02\x00\x00\x10', 1, 3, 1 + 2 + 0x80),
+))
+def test_tap_pulses(pulses: bytes, version: int, count: int, cycles: int) -> None:
+    '''Version 0 MUST count 0 bytes as overflow pulses, and later versions MUST read exact lengths, ignoring cut off ones.'''
+    assert _tap.pulses(pulses, version) == (count, cycles)
+
+
+def test_tap_half_waves(tmp_path: Path) -> None:
+    '''Version 2 TAP images of C16 tapes MUST report half-waves at the clock rate of the platform.'''
+    path = tmp_path / 'tape.tap'
+    path.write_bytes(tap(b'\x20' * 1000, version=2, platform=2, video=1, signature=b'C16-TAPE-RAW'))
+    rom = CBMTAP(path)
+    assert rom.headers['TAP Header']['Signature'].value == 'C16-TAPE-RAW'
+    assert rom.headers['TAP Header']['Platform'].value == 'C16 / Plus/4'
+    assert rom.headers['TAP Header']['Video Standard'].value == 'NTSC'
+    assert rom.info['half_waves'] == 1000
+    assert 'pulses' not in rom.info
+    assert rom.info['clock_rate'] == 894886
+    assert rom.info['duration'] == round(0x20 * 8 * 1000 / 894886, 3)
+
+
+def test_tap_unknown_clock(tmp_path: Path) -> None:
+    '''TAP images of unknown platforms or video standards MUST load without a clock rate or duration.'''
+    path = tmp_path / 'tape.tap'
+    path.write_bytes(tap(b'\x20' * 10, platform=9, video=7))
+    rom = CBMTAP(path)
+    assert rom.headers['TAP Header']['Platform'].value == 'Unknown (9)'
+    assert rom.headers['TAP Header']['Video Standard'].value == 'Unknown (7)'
+    assert rom.clock_rate is None
+    assert 'clock_rate' not in rom.info
+    assert 'duration' not in rom.info
+
+
+def test_tap_trailing_data(tmp_path: Path) -> None:
+    '''TAP pulse data MUST run to the end of the image even when the header gives a smaller size, as in VICE.'''
+    path = tmp_path / 'tape.tap'
+    path.write_bytes(tap(b'\x20' * 10, size=4))
+    assert CBMTAP.file_match(path) == FormatMatch.FULL_MATCH
+    assert CBMTAP(path).info['pulses'] == 10
+
+
+@pytest.mark.parametrize('data, message', (
+    (tap(b'\x20' * 10, version=3), 'Unknown TAP version 3'),
+    (tap(b'\x20' * 10, size=11), 'TAP header gives 11 bytes of pulse data but the image holds 10'),
+))
+def test_tap_rejected(data: bytes, message: str, tmp_path: Path) -> None:
+    '''TAP images with an unknown version or cut short of their header size MUST only partially match but still load.'''
+    path = tmp_path / 'tape.tap'
+    path.write_bytes(data)
+    assert CBMTAP.file_match(path) == FormatMatch.PARTIAL_STRUCTURE_MATCH
+    assert CBMTAP(path).info['data_size'] == 10
+
+
+def test_tap_too_short(tmp_path: Path) -> None:
+    '''TAP images holding less than 3 bytes of pulse data MUST NOT match, as in VICE.'''
+    path = tmp_path / 'tape.tap'
+    path.write_bytes(tap(b'\x20\x20'))
+    assert CBMTAP.file_match(path) == FormatMatch.INVALID
