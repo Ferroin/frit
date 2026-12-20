@@ -27,6 +27,22 @@ D88 images holding several disks are supported. Images are heuristic matches if 
 filesystem. Disk headers and sectors are parsed, and N88-BASIC filesystems on 2D, 1D, and 2HD disks are parsed.
 N88-BASIC filesystems on 1DD and 2DD disks are not parsed.
 
+### NEC PC-8000 / PC-8800 floppy disk image in HxC MFM format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Automatic detection requires a decoded 1D, 2D, or 2HD N88-BASIC directory track with matching FAT
+  copies; disks without a recognized N88-BASIC layout fall back to the generic HxC MFM format.
+- **Verified Against Real Dumps**: No
+- **Detection**: 19-byte `HXCMFM\0` header, validated track table, and N88-BASIC FAT track
+- **File Extensions**: `.mfm`
+- **Format ID**: `nec-pc-88-mfm`
+- **Converts From**: None
+
+Validates the 19-byte HxC MFM header and track offset table, reporting the track count, side count, and RPM.
+
 ## `nec_pce` plugin
 
 ### NEC PC Engine / TurboGrafx-16 raw card dump

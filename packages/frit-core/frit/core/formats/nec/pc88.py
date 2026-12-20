@@ -1,24 +1,28 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''ROM format class for NEC PC-8000 / PC-8800 floppy disk images in D88 format.'''
+'''ROM format classes for NEC PC-8000 / PC-8800 floppy disk images.'''
 
 from typing import TYPE_CHECKING
 
-from ._n88 import open_d88_n88
+from ._n88 import LAYOUT_1D, LAYOUT_2D, LAYOUT_2HD, has_n88_fat_track, open_d88_n88
 from .._helpers.d88 import D88ROM, MEDIA_1D, MEDIA_2D
+from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint
-from ...rom.hash import LibRetroCRC, RAFullMD5
-from ...rom.magnetic import MagneticMedia, _MagneticROMMeta
+from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
+from ...rom.header.exceptions import BadHeader
+from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.format import PRIORITY_HEURISTIC
 
 if TYPE_CHECKING:
-    from typing import Final
+    from typing import Final, Self
 
     from ._n88 import N88Image
     from .._helpers.d88 import D88Disk
     from ...types.file import ROBinary
+
+_N88_LAYOUTS: Final = (LAYOUT_2HD, LAYOUT_2D, LAYOUT_1D)
 
 
 class PC88D88(
@@ -58,7 +62,49 @@ class PC88D88(
         return disk.media in (MEDIA_2D, MEDIA_1D) or cls._open_filesystem(disk, source) is not None
 
 
+class PC88MFMHeader(
+    MFMHeader,
+    name='HxC MFM floppy header',
+    regex=MFMHeader.META.regex,
+    fields=MFMHeader.META.fields,
+    data=MFMHeader.META.data,
+):
+    '''19-byte HxC MFM floppy image header for NEC PC-8000 / PC-8800 disks.'''
+    __slots__ = ()
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        super()._init_header(file)
+        total_tracks = self.tracks * self.sides
+        for layout in _N88_LAYOUTS:
+            if layout.sides != self.sides:
+                continue
+            dir_cyl, dir_side = divmod(layout.directory_track, self.sides)
+            entry = self.track_table.get((dir_cyl, dir_side))
+            if entry is not None and has_n88_fat_track(read_mfm_track_sectors(file, entry[0], entry[1]), layout, total_tracks):
+                return
+        raise BadHeader('HxC MFM image does not contain a recognized N88-BASIC filesystem')
+
+
+class PC88MFM(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='NEC PC-8000 / PC-8800 Floppy Disk Image (HxC MFM)',
+    id='nec-pc-88-mfm',
+    file_extensions=frozenset({'.mfm'}),
+    platform=Platform.NEC_PC_8000_8800,
+    media_types=(MagneticMedia.FLOPPY_525,),
+    headers=(PC88MFMHeader,),
+    file_size=FileSizeConstraint(minimum=MFM_HEADER_SIZE),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''A NEC PC-8000 / PC-8800 floppy disk image in HxC MFM bitstream format.'''
+    __slots__ = ()
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     PC88D88,
+    PC88MFM,
 )

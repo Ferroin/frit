@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING
 from .._helpers.d88 import MEDIA_1D, MEDIA_2D, MEDIA_2HD, D88Disk
 from ...rom.base import ROMFSImage
 from ...rom.fs._filesystem import _Children, _Extent, _FilesystemFile, _Stream
+lazy from ...file.tempfile import SpooledCompressedTempFile
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -178,6 +179,56 @@ class N88Image(_Stream, ROMFSImage):
 
 
 _D88_LAYOUTS: Final = frozendict({MEDIA_2D: LAYOUT_2D, MEDIA_1D: LAYOUT_1D, MEDIA_2HD: LAYOUT_2HD})
+_CANDIDATE_LAYOUTS: Final = (LAYOUT_2HD, LAYOUT_2D, LAYOUT_1D)
+
+
+def has_n88_fat_track(sectors: Mapping[int, bytes], layout: N88Layout, total_tracks: int) -> bool:
+    '''Report whether a decoded directory track holds valid, matching N88-BASIC FAT copies.'''
+    total_size = total_tracks * layout.sectors * SECTOR_SIZE
+    track_size = layout.sectors * SECTOR_SIZE
+    dir_offset = layout.directory_track * track_size
+    if dir_offset + track_size > total_size:
+        return False
+    clusters = min(total_size // layout.cluster_size, layout.max_clusters)
+    copies: set[bytes] = set()
+    for sec_id in layout.fat_sectors:
+        raw = sectors.get(sec_id)
+        if raw is None or len(raw) != SECTOR_SIZE:
+            return False
+        copies.add(raw[:clusters])
+    if len(copies) != 1:
+        return False
+    fat = copies.pop()
+    first = dir_offset // layout.cluster_size
+    return all(fat[c] == _RESERVED for c in range(first, (dir_offset + track_size) // layout.cluster_size))
+
+
+def open_n88_from_sectors(
+    track_sectors: Mapping[tuple[int, int], Mapping[int, bytes]], tracks: int, sides: int,
+) -> tuple[SpooledCompressedTempFile, N88Image] | None:
+    '''Open an N88-BASIC filesystem from decoded (cylinder, side) -> {sector_id: data} sectors.'''
+    total_tracks = tracks * sides
+    for layout in _CANDIDATE_LAYOUTS:
+        if layout.sides != sides:
+            continue
+        dir_cyl, dir_side = divmod(layout.directory_track, sides)
+        dir_secs = track_sectors.get((dir_cyl, dir_side))
+        if dir_secs is None or not has_n88_fat_track(dir_secs, layout, total_tracks):
+            continue
+        buf = SpooledCompressedTempFile()
+        zero = bytes(SECTOR_SIZE)
+        for cyl in range(tracks):
+            for side in range(sides):
+                secs = track_sectors.get((cyl, side))
+                for sec_id in range(1, layout.sectors + 1):
+                    payload = secs.get(sec_id) if secs is not None else None
+                    buf.write(payload if payload is not None and len(payload) == SECTOR_SIZE else zero)
+        buf.seek(0)
+        try:
+            return buf, N88Image(buf, layout)
+        except ValueError:
+            buf.close()
+    return None
 
 
 def open_d88_n88(disk: D88Disk, source: ROBinary) -> N88Image | None:
