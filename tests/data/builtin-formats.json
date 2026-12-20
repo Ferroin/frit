@@ -3831,6 +3831,9 @@
       ".jar": [
         "j2me-jar"
       ],
+      ".jrc": [
+        "ibm-pcjr-jrc"
+      ],
       ".kcr": [
         "amstrad-cpc-kcr"
       ],
@@ -4700,6 +4703,7 @@
       "fujitsu-fm-towns-td0",
       "fujitsu-fm-towns-toc",
       "gce-vectrex",
+      "ibm-pcjr-jrc",
       "interton-vc4000",
       "j2me-jad",
       "j2me-jar",

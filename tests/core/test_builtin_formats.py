@@ -161,6 +161,7 @@ _BUILTIN_PLUGINS: Final = {
         'fallback_wav',
         'fujitsu_fmtowns',
         'gce_vectrex',
+        'ibm_pcjr',
         'interton_vc4000',
         'j2me_midp',
         'lowresnx_lowresnx',

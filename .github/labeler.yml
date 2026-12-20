@@ -337,6 +337,13 @@ component/formats/gce:
               - packages/frit-core/frit/core/formats/gce/**
               - tests/core/formats/gce/**
 
+component/formats/ibm:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/ibm/**
+              - tests/core/formats/ibm/**
+
 component/formats/magnavox:
   - any:
       - changed-files:

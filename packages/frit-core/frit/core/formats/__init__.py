@@ -43,6 +43,7 @@ lazy from . import (
     fallback,
     fujitsu,
     gce,
+    ibm,
     interton,
     j2me,
     lowresnx,
@@ -124,6 +125,7 @@ _MODULES: Final = (
     ('fallback', 'wav'),
     ('fujitsu', 'fmtowns'),
     ('gce', 'vectrex'),
+    ('ibm', 'pcjr'),
     ('interton', 'vc4000'),
     ('j2me', 'midp'),
     ('lowresnx', 'lowresnx'),
@@ -412,6 +414,17 @@ class _FMTownsPlugin(
     _CHANGED_FORMATS = ('fujitsu-fm-towns-d88', 'fujitsu-fm-towns-mfm', 'fujitsu-fm-towns-td0')
 
 
+class _PCjrPlugin(
+    _PlatformDetectionPlugin,
+    name='Built-in ibm pcjr ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.ibm.pcjr',),
+):
+    __slots__ = ()
+    _CHANGED_FORMATS = ('ibm-pcjr-jrc',)
+
+
 class _PC88Plugin(
     _PlatformDetectionPlugin,
     name='Built-in nec pc88 ROM formats',
@@ -462,6 +475,7 @@ _CONFIGURED_PLUGINS: Final = frozendict({
     ('amstrad', 'cpc'): _CPCPlugin,
     ('apple', 'apple2'): _AppleIIPlugin,
     ('fujitsu', 'fmtowns'): _FMTownsPlugin,
+    ('ibm', 'pcjr'): _PCjrPlugin,
     ('atari', 'a5200'): _Atari5200Plugin,
     ('microsoft', 'dos'): _DOSPlugin,
     ('microsoft', 'msx'): _MSXPlugin,
@@ -525,6 +539,7 @@ __all__: Final = (
     'fallback',
     'fujitsu',
     'gce',
+    'ibm',
     'interton',
     'j2me',
     'lowresnx',
