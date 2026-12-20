@@ -8,7 +8,7 @@ import re
 from functools import partial
 from typing import TYPE_CHECKING
 
-from ._cbmdos import D64_35, D64_40, D64_42, D71, D80, D81, D82, CBMDOSImage, Geometry, header_info, probe
+from ._cbmdos import D64_35, D64_40, D64_42, D71, D80, D81, D81_81, D81_82, D81_83, D82, CBMDOSImage, Geometry, header_info, probe
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
@@ -311,6 +311,37 @@ class CBMD71(
     _layouts = _with_errors(D71)
 
 
+class CBMD81(
+    _CBMDisk,
+    meta=_MagneticROMMeta,
+    name='Commodore 1581 Disk Image in D81 Format',
+    id='commodore-8bit-d81',
+    priority=PRIORITY_HEURISTIC,
+    file_extensions=frozenset({
+        '.d81',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_35,),
+    file_size=FileSizeConstraint(
+        minimum=D81.size,
+        maximum=D81_83.size + D81_83.sectors,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for sector images of 1581 disks in D81 format.
+
+       Images hold 80 tracks of 40 sectors, or the 81, 82, or 83 tracks
+       supported by VICE, and may be followed by one error byte per sector.
+       Images holding a CBM DOS header and a complete directory chain match
+       heuristically.'''
+    __slots__ = ()
+
+    _layouts = _with_errors(D81, D81_81, D81_82, D81_83)
+    _exposes_filesystem = False
+
+
 _X64_MAGIC: Final = b'C\x15Ad'
 _X64_HEADER_SIZE: Final = 0x40
 
@@ -469,5 +500,6 @@ FORMATS: Final = (
     CBMProgram,
     CBMD64,
     CBMD71,
+    CBMD81,
     CBMX64,
 )

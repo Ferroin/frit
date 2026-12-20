@@ -23,7 +23,7 @@ from frit.core.types.format import FormatMatch
 from tests.core.formats.commodore.helpers import DiskFile, cbm_disk
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats.commodore import _cbmdos, cbm8bit
-lazy from frit.core.formats.commodore.cbm8bit import CBMD64, CBMD71, CBMX64, CBMProgram
+lazy from frit.core.formats.commodore.cbm8bit import CBMD64, CBMD71, CBMD81, CBMX64, CBMProgram
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -484,3 +484,30 @@ def test_convert_x64_to_d71(tmp_path: Path) -> None:
     other.write_bytes(_x64() + bytes(cbm_disk(_cbmdos.D64_35)))
     with pytest.raises(ValueError, match='1541 disk rather than a 1571'):
         CBMD71.convert(CBMX64(other), tmp_path / 'other.d71')
+
+
+
+@pytest.mark.parametrize('geometry, errors', (('D81', False), ('D81', True), ('D81_81', False), ('D81_83', True)))
+def test_d81_valid(geometry: str, errors: bool, tmp_path: Path) -> None:
+    '''D81 images of 80 to 83 tracks, with or without error bytes, MUST match and report their header.'''
+    layout = getattr(_cbmdos, geometry)
+    data = bytes(cbm_disk(layout, _FILES)) + (b'\x01' * layout.sectors if errors else b'')
+    path = tmp_path / 'disk.d81'
+    path.write_bytes(data)
+
+    assert CBMD81.file_match(path) == FormatMatch.HEURISTIC_MATCH
+    assert FORMAT_REGISTRY.detect_format(path)[0] == (CBMD81, FormatMatch.HEURISTIC_MATCH)
+    rom = CBMD81(path)
+    assert rom.info['tracks'] == len(layout.tracks)
+    assert rom.has_error_bytes is errors
+    assert rom.info['disk_name'] == 'TEST DISK'
+    assert rom.info['dos_type'] == '3D'
+    check_ids(rom, data, ra_data=data)
+
+
+@pytest.mark.parametrize('size, expected', ((819200, FormatMatch.EXTENSION_MATCH), (819200 + 256, FormatMatch.INVALID)))
+def test_d81_rejected(size: int, expected: FormatMatch, tmp_path: Path) -> None:
+    '''D81 images without a CBM DOS header or of other sizes MUST NOT match heuristically.'''
+    path = tmp_path / 'disk.d81'
+    path.write_bytes(bytes(size))
+    assert CBMD81.file_match(path) == expected
