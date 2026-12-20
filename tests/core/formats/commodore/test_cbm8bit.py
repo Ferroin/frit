@@ -10,6 +10,7 @@
 import io
 import struct
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 import pytest
@@ -391,13 +392,16 @@ def test_convert_x64_to_d64_rejects_other_drives(tmp_path: Path) -> None:
     assert not target.exists()
 
 
-@pytest.mark.parametrize('function', ('_convert_to_x64', '_convert_to_d64'))
+@pytest.mark.parametrize('function', ('_convert_to_x64', '_strip_x64'))
 def test_convert_requires_disk_source(function: str, tmp_path: Path) -> None:
     '''Disk conversions MUST reject sources that are not Commodore DOS disk images.'''
     source = tmp_path / 'game.prg'
     source.write_bytes(b'\x01\x08' + bytes(8))
     with pytest.raises(ValueError, match='not a Commodore DOS disk image'):
-        getattr(cbm8bit, function)(CBMProgram(source), tmp_path / 'out')
+        convert = getattr(cbm8bit, function)
+        if function == '_strip_x64':
+            convert = partial(convert, geometries=(_cbmdos.D64_35,))
+        convert(CBMProgram(source), tmp_path / 'out')
 
 
 def test_x64_filesystem_access(tmp_path: Path) -> None:
@@ -449,3 +453,19 @@ def test_d71_rejected(size: int, expected: FormatMatch, tmp_path: Path) -> None:
     path = tmp_path / 'disk.d71'
     path.write_bytes(bytes(size))
     assert CBMD71.file_match(path) == expected
+
+
+
+def test_convert_x64_to_d71(tmp_path: Path) -> None:
+    '''X64 images of double-sided 1571 disks MUST convert to D71 images, and others MUST NOT.'''
+    data = bytes(cbm_disk(_cbmdos.D71, _FILES))
+    source = tmp_path / 'disk.x64'
+    source.write_bytes(_x64(device=0x05, tracks=35, sides=1) + data)
+    target = tmp_path / 'disk.d71'
+    CBMD71.convert(CBMX64(source), target)
+    assert target.read_bytes() == data
+
+    other = tmp_path / 'other.x64'
+    other.write_bytes(_x64() + bytes(cbm_disk(_cbmdos.D64_35)))
+    with pytest.raises(ValueError, match='1541 disk rather than a 1571'):
+        CBMD71.convert(CBMX64(other), tmp_path / 'other.d71')

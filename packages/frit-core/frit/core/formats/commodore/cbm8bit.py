@@ -5,6 +5,7 @@
 
 import re
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 from ._cbmdos import D64_35, D64_40, D64_42, D71, D80, D81, D82, CBMDOSImage, Geometry, header_info, probe
@@ -237,12 +238,12 @@ def _convert_to_x64(source: ROM, target: Path) -> None:
         out.write(source.read_disk())
 
 
-def _convert_to_d64(source: ROM, target: Path) -> None:
-    '''Strip the header of an X64 image holding a 1541 disk.'''
+def _strip_x64(source: ROM, target: Path, *, geometries: tuple[Geometry, ...]) -> None:
+    '''Strip the header of an X64 image holding a disk with one of `geometries`.'''
     if not isinstance(source, _CBMDisk):
         raise ValueError(f'{source.META.id} is not a Commodore DOS disk image')
-    if source.geometry not in _X64_D64_TRACKS.values():
-        raise ValueError(f'X64 image holds a {source.geometry.drive} disk rather than a 1541 disk')
+    if source.geometry not in geometries:
+        raise ValueError(f'X64 image holds a {source.geometry.drive} disk rather than a {geometries[0].drive} disk')
     with new_output(target) as out:
         out.write(source.read_disk())
 
@@ -266,7 +267,7 @@ class CBMD64(
     lr_crc=LibRetroCRC,
     multi_image=True,
     converter=ROMConverter({
-        'commodore-8bit-x64': _convert_to_d64,
+        'commodore-8bit-x64': partial(_strip_x64, geometries=(D64_35, D64_40, D64_42)),
     }),
 ):
     '''Class for sector images of 35, 40, and 42 track 1541 disks in D64 format.
@@ -296,6 +297,9 @@ class CBMD71(
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
     multi_image=True,
+    converter=ROMConverter({
+        'commodore-8bit-x64': partial(_strip_x64, geometries=(D71,)),
+    }),
 ):
     '''Class for sector images of double-sided 1571 disks in D71 format.
 

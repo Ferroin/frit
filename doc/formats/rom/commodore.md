@@ -143,13 +143,14 @@ sectors with error codes, and the disk name, ID, and DOS type.
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Conditional
 - **Filesystem Access**: No
+- **Conditions**: Conversion requires an X64 image holding a double-sided 1571 disk.
 - **Verified Against Real Dumps**: No
 - **Detection**: File size and heuristic (filesystem structures)
 - **File Extensions**: `.d71`
 - **Format ID**: `commodore-8bit-d71`
-- **Converts From**: None
+- **Converts From**: `commodore-8bit-x64`
 
 Headerless sector images of double-sided 1571 disks (349,696 bytes), storing both sides in sequence as 70 tracks and
 optionally followed by one error byte per sector. Images whose header sector at track 18 sector 0 holds a DOS type such
