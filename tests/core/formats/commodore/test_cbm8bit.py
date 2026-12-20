@@ -1060,6 +1060,13 @@ def test_g71_valid(tmp_path: Path) -> None:
     assert rom.read_disk() == image
     assert rom.info['undecoded_sectors'] == 0
     assert rom.info['disk_name'] == 'TEST DISK'
+    assert rom.info['filesystem'] == 'CBM DOS (1571)'
+    assert _files(rom) == {'GAME.prg': _PROGRAM, 'NOTES.seq': b'HELLO', 'EMPTY.usr': b''}
+    _, node = resolve_path(rom, 'fs0/NOTES.seq')
+    assert isinstance(node, ROMFSFile)
+    assert stat_entry('NOTES.seq', node)['file_type'] == 'SEQ'
+    assert node.seek(0) == 0
+    assert node.read() == b'HELLO'
     check_ids(rom, data, ra_data=data)
 
 
