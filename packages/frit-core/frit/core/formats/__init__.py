@@ -436,7 +436,7 @@ class _PCPlugin(
     modules=('frit.core.formats.ibm.pc',),
 ):
     __slots__ = ()
-    _CHANGED_FORMATS = ('ibm-pc-hd-raw', 'ibm-pc-qcow', 'ibm-pc-qcow2', 'ibm-pc-vhd')
+    _CHANGED_FORMATS = ('ibm-pc-floppy', 'ibm-pc-hd-raw', 'ibm-pc-qcow', 'ibm-pc-qcow2', 'ibm-pc-vhd')
 
 
 class _PCjrPlugin(

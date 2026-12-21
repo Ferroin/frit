@@ -7,6 +7,7 @@ import re
 
 from typing import TYPE_CHECKING, cast
 
+from ._floppy import MAX_FLOPPY, MIN_FLOPPY, bpb_geometry, floppy_geometry
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMFile
 from ...rom.convert import ROMConverter
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any, Final, Self
 
+    from ._floppy import FloppyGeometry
     from ._qcow import QCOWLayout
     from ._qcow2 import QCOW2Layout
     from ._vhd import VHDLayout
@@ -345,4 +347,57 @@ class VHD(
         }
 
 
-FORMATS: Final = (QCOW, QCOW2, RawHardDisk, VHD)
+class RawFloppy(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='IBM PC Raw Floppy Disk Image',
+    id='ibm-pc-floppy',
+    priority=PRIORITY_HEURISTIC,
+    file_extensions=frozenset({'.img', '.ima'}),
+    platform=Platform.IBM_PC,
+    media_types=(MagneticMedia.FLOPPY_525, MagneticMedia.FLOPPY_35),
+    headers=(),
+    file_size=FileSizeConstraint(minimum=MIN_FLOPPY, maximum=MAX_FLOPPY, alignment=_SECTOR_SIZE),
+    ra_hash=RANotSupported,
+    lr_crc=RANotSupported,
+):
+    '''An IBM PC diskette stored as consecutive 512-byte sectors.'''
+    __slots__ = ('_geometry',)
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        disk = self._parts['data']
+        geometry = floppy_geometry(disk, disk.size)
+        if geometry is None:
+            raise BadHeader('Unrecognized IBM PC raw floppy geometry')
+        self._geometry = geometry
+        self._parts['disk'] = disk
+
+    @classmethod
+    def _match_headerless(cls: type[RawFloppy], file: ROBinary, size: int, extension: FormatMatch) -> FormatMatch:
+        if extension != FormatMatch.EXTENSION_MATCH:
+            return FormatMatch.NO_MATCH
+        boot = file.read(_SECTOR_SIZE)
+        if bpb_geometry(boot, size) is not None:
+            return FormatMatch.HEURISTIC_MATCH
+        return extension if floppy_geometry(file, size) is not None else FormatMatch.NO_MATCH
+
+    @property
+    def geometry(self: Self) -> FloppyGeometry:
+        '''Cylinder, head, and sector layout of this diskette.'''
+        return self._geometry
+
+    @property
+    def media(self: Self) -> MagneticMedia:
+        return self._geometry.media
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | {
+            'cylinders': self._geometry.cylinders,
+            'heads': self._geometry.heads,
+            'sectors_per_track': self._geometry.sectors,
+        }
+
+
+FORMATS: Final = (QCOW, QCOW2, RawFloppy, RawHardDisk, VHD)

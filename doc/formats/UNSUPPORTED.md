@@ -1192,14 +1192,6 @@ track/sector records.
 
 [MAME TeleDisk (TD0) disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/td0_dsk.cpp)
 
-#### IBM PC raw floppy disk image
-
-- **Support Planned**: Yes
-- **File Extensions**: `.img`, `.ima`
-
-Headerless 512-byte sector images. Standard PC floppy sizes (160 KiB to 2.88 MiB) and FAT12 boot sector BIOS parameter
-blocks provide geometry and filesystem checks.
-
 ### Interton VC 4000
 
 #### Interton VC 4000 program in PGM format

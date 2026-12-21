@@ -3763,10 +3763,14 @@
       ".iie": [
         "apple-ii-iie"
       ],
+      ".ima": [
+        "ibm-pc-floppy"
+      ],
       ".img": [
         "atari-st-cart-raw",
         "atari-st-hdd",
         "atari-st-tos",
+        "ibm-pc-floppy",
         "ibm-pc-hd-raw",
         "sinclair-zx-spectrum-img",
         "sony-playstation-1-raw",
@@ -4725,6 +4729,7 @@
       "fujitsu-fm-towns-td0",
       "fujitsu-fm-towns-toc",
       "gce-vectrex",
+      "ibm-pc-floppy",
       "ibm-pc-hd-raw",
       "ibm-pc-qcow",
       "ibm-pc-qcow2",
