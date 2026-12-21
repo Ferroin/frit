@@ -276,3 +276,41 @@ def test_convert_checked_flags(dat_file: Path, tmp_path: Path) -> None:
 
     assert result.exit_code == 2
     assert 'must be one of' in result.stderr
+
+
+def test_convert_filtered(tmp_path: Path) -> None:
+    '''Only the entries passing the ROM filtering options MUST be written, electing a new parent for clones of one left out.'''
+    source = tmp_path / 'source.dat'
+    source.write_text(
+        '<?xml version="1.0"?>\n<datafile>\n  <header><name>Test</name></header>\n'
+        '  <game name="Game (Beta)"><description>b</description><rom name="b.bin" size="1" crc="00000000"/></game>\n'
+        '  <game name="Game (USA)" cloneof="Game (Beta)"><description>u</description>'
+        '<rom name="u.bin" size="1" crc="00000001" merge="b.bin"/></game>\n'
+        '  <game name="Game (Europe)" cloneof="Game (Beta)"><description>e</description><rom name="e.bin" size="1" crc="00000002"/></game>\n'
+        '</datafile>\n',
+        encoding='utf-8',
+    )
+    output = tmp_path / 'out.dat'
+    result = _invoke('--no-beta', str(source), 'logiqx', str(output))
+
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    data = json.loads(result.stdout)
+    assert (data['entries'], data['filtered']) == (2, 1)
+    assert [(loss['field'], loss['entry']) for loss in data['losses']] == [('extra.merge', 'Game (USA)')]
+    assert [(entry.name, entry.parent) for entry in LogiqxDAT(output)] == [('Game (USA)', None), ('Game (Europe)', 'Game (USA)')]
+
+    assert _invoke('--strict', '--no-beta', str(source), 'logiqx', str(tmp_path / 'strict.dat')).exit_code == ExitStatus.NOT_SUPPORTED
+
+
+def test_convert_managed_filtered(config: Path, tmp_path: Path) -> None:
+    '''The ROM filtering options MUST apply to every DAT of a managed database.'''
+    output = tmp_path / 'out'
+    result = _invoke('--db', '-X', 'Game [AB]', 'libretro', 'clrmamepro', str(output), config=config)
+
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert [(report['name'], report['entries'], report['filtered']) for report in json.loads(result.stdout)] == [('A', 0, 1), ('B', 1, 1)]
+
+    one = tmp_path / 'one.dat'
+    result = _invoke('--db', '--dat', 'B', '-x', 'Game B', 'libretro', 'clrmamepro', str(one), config=config)
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert (json.loads(result.stdout)['entries'], json.loads(result.stdout)['filtered']) == (1, 1)

@@ -59,7 +59,7 @@ def test_match_no_match(dat_file: Path, tmp_path: Path) -> None:
     result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', str(dat_file), str(other)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     data = yaml.safe_load(result.stdout)
-    assert data == {'matched': False, 'matches': [], 'errors': []}
+    assert data == {'matched': False, 'matches': [], 'filtered': 0, 'errors': []}
 
 
 @pytest.mark.parametrize('matched', (True, False))
@@ -275,3 +275,76 @@ def test_match_worker_pool(workers: int, dat_file: Path, sample_rom: Path, tmp_p
     assert [Path(error['path']).name for error in output['errors']] == ['bad.dat']
     # The DATs are checked in the worker processes when there are any, so these messages come from them.
     assert f'Checking {dats / "a.dat"} against format' in result.stderr
+
+
+def test_match_filtered(dat_file: Path, sample_rom: Path) -> None:
+    '''Matches of DAT entries left out by the ROM filtering options MUST be counted instead of listed.'''
+    args = ('--output-format', 'json', 'dat', 'match', '--format', 'a2600')
+    result = CliRunner().invoke(CLI, (*args, '-X', 'Sample', str(dat_file), str(sample_rom)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert json.loads(result.stdout) == {'matched': False, 'matches': [], 'filtered': 1, 'errors': []}
+
+    result = CliRunner().invoke(CLI, (*args, '-x', 'Sample', '--no-bios', str(dat_file), str(sample_rom)))
+    assert json.loads(result.stdout)['matches'][0]['entry'] == 'Sample Game'
+
+    result = CliRunner().invoke(CLI, (*args, '--quiet', '-X', 'Sample', str(dat_file), str(sample_rom)))
+    assert result.exit_code == ExitStatus.NO_MATCH
+
+
+@pytest.mark.parametrize('options, message', (
+    (('--no-bios', '--only-bios'), '--no-bios and --only-bios cannot be used together'),
+    (('-R', 'USA,XX'), 'Unknown region code XX'),
+    (('-L', 'XX'), 'Unknown language code XX'),
+    (('-x', '('), 'Invalid regular expression'),
+    (('--filter-category-regex', '/x/q'), 'Unknown regular expression flag'),
+))
+def test_match_filter_errors(options: tuple[str, ...], message: str, dat_file: Path, sample_rom: Path) -> None:
+    '''Invalid ROM filtering options MUST be usage errors.'''
+    result = CliRunner().invoke(CLI, ('dat', 'match', '--format', 'a2600', *options, str(dat_file), str(sample_rom)))
+    assert result.exit_code == 2
+    assert message in result.output
+
+
+def test_match_filter_unreadable_file(dat_file: Path, sample_rom: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A file of regular expressions that cannot be read MUST be a usage error.'''
+    import frit.frontend.cli.dat.util as util_module
+
+    def fail(path: str) -> str:
+        raise PermissionError(13, 'Permission denied', path)
+
+    monkeypatch.setattr(util_module, 'read_shared_text', fail)
+    result = CliRunner().invoke(CLI, ('dat', 'match', '--format', 'a2600', '-x', str(dat_file), str(dat_file), str(sample_rom)))
+    assert result.exit_code == 2
+    # Rich wraps the message in a box, so compare only its letters.
+    letters = ''.join(filter(str.isalpha, result.output))
+    assert f'Couldnotreadregularexpressionsfrom{"".join(filter(str.isalpha, str(dat_file)))}Permissiondenied' in letters
+
+
+def test_match_filter_regex_like_path(dat_file: Path, sample_rom: Path, tmp_path: Path) -> None:
+    '''A regular expression that looks like a path that cannot be checked MUST be used as a regular expression.'''
+    locked = tmp_path / 'locked'
+    locked.mkdir()
+    locked.chmod(0)
+
+    try:
+        pattern = f'/{locked.as_posix()}/inner/i'
+        args = ('--output-format', 'json', 'dat', 'match', '--format', 'a2600', '-X', pattern, str(dat_file), str(sample_rom))
+        result = CliRunner().invoke(CLI, args)
+    finally:
+        locked.chmod(0o700)
+
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert json.loads(result.stdout)['matched'] is True
+
+
+def test_match_filter_regex_file_lines(dat_file: Path, sample_rom: Path, tmp_path: Path) -> None:
+    '''Each line of a file of regular expressions MUST be one of them, and a value that is not a file MUST be one regular expression.'''
+    patterns = tmp_path / 'patterns.txt'
+    patterns.write_text('^Nothing\n\nSample\n', encoding='utf-8')
+    args = ('--output-format', 'json', 'dat', 'match', '--format', 'a2600')
+
+    result = CliRunner().invoke(CLI, (*args, '-X', str(patterns), str(dat_file), str(sample_rom)))
+    assert json.loads(result.stdout)['filtered'] == 1
+
+    result = CliRunner().invoke(CLI, (*args, '-X', '/Sample  # a comment\n | Nothing/x', str(dat_file), str(sample_rom)))
+    assert json.loads(result.stdout)['filtered'] == 1

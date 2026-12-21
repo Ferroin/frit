@@ -12,9 +12,10 @@ import rich_click as click
 
 from frit.core.dat.match import MatchKind
 lazy from frit.core.dat.collection import DatabaseCollection
+lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.types.exceptions import FRITException
 
-from .util import DAT_ID_TYPE, DATABASE_OPTION, EXCLUDE_DAT_FORMATS, dat_disk_cache, database_collections, resolve_dat_path
+from .util import DAT_ID_TYPE, DATABASE_OPTION, EXCLUDE_DAT_FORMATS, dat_disk_cache, dat_filter_options, database_collections, resolve_dat_path
 from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from typing import Final
 
+    from frit.core.dat.filter import EntryFilter
     from frit.core.rom.base import ROM
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -87,6 +89,7 @@ _MATCH_KIND_TYPE: Final = click.Choice(tuple(m.name for m in MatchKind), case_se
     help='Suppress normal output and exit with non-zero status if no match is found.',
 )
 @DATABASE_OPTION
+@dat_filter_options()
 @click.argument('ARGS', nargs=-1, required=True, metavar='[DATPATH] ROMFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
@@ -113,6 +116,7 @@ def match(
     strict: bool = False,
     quiet: bool = False,
     db_ids: Sequence[str] = (),
+    entry_filter: EntryFilter | None = None,
 ) -> None:
     '''Match a ROM against a DAT file or directory of DAT files.
 
@@ -124,6 +128,12 @@ def match(
 
        When several DAT entries match the ROM, the order in which the
        matches are listed is not guaranteed.
+
+       The ROM filtering options select the DAT entries to match against,
+       as the options of the same names of igir do; see
+       https://igir.io/roms/filtering/. Regular expressions use Python
+       syntax. The number of matches left out by them is reported as
+       `filtered`.
 
        This command supports softpatching of ROM images. Matching will
        use the ROM after it is modified by any patches that were either
@@ -155,7 +165,7 @@ def match(
         rom = get_rom(
             ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats, quiet=quiet,
         )
-        collection = database_collections(ctx, db_ids)
+        collection = database_collections(ctx, db_ids).with_filter(entry_filter)
         _emit_matches(ctx, collection, rom, min_match, quiet)
         return
 
@@ -184,20 +194,21 @@ def match(
         log_message(_LOGGER, logging.ERROR, f'Failed to load DATs from {datpath}: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)
 
-    _emit_matches(ctx, collection, rom, min_match, quiet)
+    _emit_matches(ctx, collection.with_filter(entry_filter), rom, min_match, quiet)
 
 
 def _emit_matches(ctx: click.Context, collection: DatabaseCollection, rom: ROM, min_match: str, quiet: bool) -> None:
     '''Match a ROM against a collection and report the matches, or exit with the status for `--quiet`.'''
     with processing_status('Hashing ROM', quiet=quiet):
-        matches = collection.match(rom, minimum=MatchKind[min_match.upper()])
+        result = collection.match_subject_filtered(MatchSubject(rom), minimum=MatchKind[min_match.upper()])
 
     if quiet:
-        ctx.exit(ExitStatus.SUCCESS if matches else ExitStatus.NO_MATCH)
+        ctx.exit(ExitStatus.SUCCESS if result.matches else ExitStatus.NO_MATCH)
 
     output = {
-        'matched': bool(matches),
-        'matches': [m.serializable_info for m in matches],
+        'matched': bool(result.matches),
+        'matches': [m.serializable_info for m in result.matches],
+        'filtered': len(result.filtered),
         'errors': [e.serializable_info for e in collection.errors],
     }
     emit_output(output)

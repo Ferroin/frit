@@ -179,7 +179,7 @@ def test_lookup_key_override(
     ))
     assert result.exit_code == 0, result.output
     if output_format == 'json':
-        assert json.loads(result.stdout) == {'matched': False, 'matches': [], 'errors': []}
+        assert json.loads(result.stdout) == {'matched': False, 'matches': [], 'filtered': 0, 'errors': []}
         assert result.stderr == ''
     else:
         hashing = result.stderr.index('Hashing ROM')
@@ -229,3 +229,24 @@ def test_softpatch(ra_config: Path, get_test_data: Callable[[str], Path]) -> Non
         result = runner.invoke(CLI, (*args, *options, str(base)))
         assert result.exit_code == 0, result.output
         assert json.loads(result.stdout)['matched'] is expected
+
+
+def test_lookup_filtered(ra_config: Path, get_test_data: Callable[[str], Path]) -> None:
+    '''Only the name filtering options MUST be offered, selecting the games looked up by their titles.'''
+    path = get_test_data('synthetic.sms')
+    rom = SMSModern(path, autopatch=False)
+    game = Game(id=42, title='Synthetic Game', console_id=11, achievements=3, hashes=(GameHash(md5=rom.hashes['retroachievements_hash']),))
+    seed_cache(ra_config.parent / 'state' / 'retroachievements' / 'dats', 11, game)
+    args = ('-c', str(ra_config), '--output-format', 'json', 'ra', 'lookup', '--no-autopatch')
+    runner = CliRunner()
+
+    result = runner.invoke(CLI, (*args, '-x', '/^synthetic/i', str(path)))
+    assert result.exit_code == 0, result.output
+    assert (json.loads(result.stdout)['matched'], json.loads(result.stdout)['filtered']) == (True, 0)
+
+    result = runner.invoke(CLI, (*args, '-X', 'Synthetic', str(path)))
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {'matched': False, 'matches': [], 'filtered': 1, 'errors': []}
+
+    for option in ('--no-bios', '-R', '-L', '--filter-category-regex', '--only-retail'):
+        assert runner.invoke(CLI, (*args, option, 'USA', str(path))).exit_code == 2

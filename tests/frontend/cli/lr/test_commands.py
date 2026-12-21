@@ -176,7 +176,7 @@ def test_report(
     runner = CliRunner()
     result = runner.invoke(CLI, (*args, *alternate, str(roms)))
     assert result.exit_code == 0, result.output
-    assert json.loads(result.stdout) == {'reported': 2, 'matched': 1, 'ignored': 1, 'errors': 0}
+    assert json.loads(result.stdout) == {'reported': 2, 'matched': 1, 'filtered': 0, 'ignored': 1, 'errors': 0}
 
     output = tmp / f'frit-lr-report.{report_format}'
     archive_path = os.path.join('archive.zip', 'game.sms')
@@ -381,10 +381,10 @@ def test_worker_collection(lr_config: Path, tmp_path: Path) -> None:
     database_plugin('libretro').populate()
     module._worker_collection.cache_clear()
     try:
-        parsed = module._worker_collection((None, (), 1, tmp_path / 'cache', 0))
+        parsed = module._worker_collection((None, (), 1, tmp_path / 'cache', 0, None))
         assert [db.name for db in parsed] == ['First']
         module._worker_collection.cache_clear()
-        scanned = module._worker_collection((root, (), 1, tmp_path / 'cache', 10))
+        scanned = module._worker_collection((root, (), 1, tmp_path / 'cache', 10, None))
         assert [db.name for db in scanned] == ['First']
         # Also exercise _describe with collection=None so it resolves via _worker_collection.
         from typing import Any, cast
@@ -401,7 +401,55 @@ def test_worker_collection(lr_config: Path, tmp_path: Path) -> None:
         )
         with pytest.raises(FRITException):
             module._describe(
-                rom_path, FormatMatch.NO_MATCH, (), options, (root, (), 1, tmp_path / 'cache', 10), None, chosen=None,
+                rom_path, FormatMatch.NO_MATCH, (), options, (root, (), 1, tmp_path / 'cache', 10, None), None, chosen=None,
             )
     finally:
         module._worker_collection.cache_clear()
+
+
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)))
+def test_filtered(workers: int, lr_config: Path, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The ROM filtering options MUST select the records ROMs are looked up in and matched against, and be counted.'''
+    tmp = lr_config.parent
+    monkeypatch.chdir(tmp)
+    config = json.loads(lr_config.read_text())
+    config['concurrency'] = {'workers': workers}
+    lr_config.write_text(json.dumps(config), encoding='utf-8')
+    path = get_test_data('synthetic.sms')
+    data = path.read_bytes()
+    crc = zlib.crc32(data).to_bytes(4, 'big')
+    databases = tmp / 'lr_db'
+    databases.mkdir()
+    (databases / 'Master System.rdb').write_bytes(_make_rdb((
+        {'name': 'Game (USA)', 'crc': crc, 'size': len(data)},
+        {'name': 'Game (Japan) (Beta)', 'crc': crc, 'size': len(data)},
+    )))
+    runner = CliRunner()
+    lookup = ('-c', str(lr_config), '--output-format', 'json', 'lr', 'lookup', '--no-autopatch')
+
+    result = runner.invoke(CLI, (*lookup, '--no-beta', '-R', 'usa', str(path)))
+    assert result.exit_code == 0, result.output
+    found = json.loads(result.stdout)
+    assert ([match['entry'] for match in found['matches']], found['filtered']) == (['Game (USA)'], 1)
+
+    result = runner.invoke(CLI, (*lookup, '-L', 'fr', str(path)))
+    assert json.loads(result.stdout) | {'errors': []} == {'matched': False, 'matches': [], 'filtered': 2, 'errors': []}
+
+    assert runner.invoke(CLI, (*lookup, '--no-device', str(path))).exit_code == 2
+    assert runner.invoke(CLI, (*lookup, '--filter-category-regex', 'x', str(path))).exit_code == 2
+
+    roms = tmp / 'roms'
+    roms.mkdir()
+    (roms / 'game.sms').write_bytes(data)
+    report = ('-c', str(lr_config), '--output-format', 'json', 'lr', 'report', '--report-format', 'json')
+    result = runner.invoke(CLI, (*report, '--only-beta', str(roms), str(tmp / 'beta.json')))
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {'reported': 1, 'matched': 1, 'filtered': 0, 'ignored': 0, 'errors': 0}
+    assert [row['name'] for row in json.loads((tmp / 'beta.json').read_text(encoding='utf-8'))] == ['Game (Japan) (Beta)']
+
+    result = runner.invoke(CLI, (*report, '-X', 'Game', str(roms), str(tmp / 'none.json')))
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {'reported': 1, 'matched': 0, 'filtered': 1, 'ignored': 0, 'errors': 0}
+    assert json.loads((tmp / 'none.json').read_text(encoding='utf-8')) == [
+        {'path': 'game.sms', 'libretro_id': f'{crc.hex().upper()}|crc', 'database': None, 'name': None, 'rom_name': None},
+    ]

@@ -34,7 +34,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from typing import Any, Final
 
-    from frit.core.dat.match import DatabaseMatch, MatchKind, MatchSubject
+    from frit.core.dat.collection import FilteredMatches
+    from frit.core.dat.match import MatchKind, MatchSubject
 
 FLAGS: Final = ('bios', 'retail', 'unlicensed', 'debug', 'demo', 'beta', 'sample', 'prototype', 'program', 'aftermarket', 'homebrew', 'bad')
 NO_FLAGS: Final = dict.fromkeys(FLAGS, 'False')
@@ -79,7 +80,8 @@ def _summary(result: Any) -> tuple[int, int, int, int]:
     '''Return the matched, ignored, missing, and error counts printed by a successful invocation.'''
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     data = json.loads(result.stdout)
-    assert tuple(data) == ('matched', 'ignored', 'missing', 'errors')
+    assert tuple(data) == ('matched', 'ignored', 'filtered', 'filtered_entries', 'missing', 'errors')
+    assert (data['filtered'], data['filtered_entries']) == (0, 0)
     return data['matched'], data['ignored'], data['missing'], data['errors']
 
 
@@ -323,25 +325,25 @@ def test_error_during_batch_match(
     dats, roms = library
     broken = roms / 'broken.nes'
     broken.write_bytes((roms / 'game.nes').read_bytes())
-    original = DatabaseCollection.match_subject
+    original = DatabaseCollection.match_subject_filtered
     sizes: list[int] = []
 
-    def match(self: DatabaseCollection, subject: MatchSubject, /, *, minimum: MatchKind) -> tuple[DatabaseMatch, ...]:
+    def match(self: DatabaseCollection, subject: MatchSubject, /, *, minimum: MatchKind) -> FilteredMatches:
         if subject.rom.path == broken:
             raise FRITException('broken hash')
         return original(self, subject, minimum=minimum)
 
-    original_batch = DatabaseCollection.match_subjects
+    original_batch = DatabaseCollection.match_subjects_filtered
 
-    def batch(self: DatabaseCollection, subjects: Sequence[MatchSubject], /, *, minimum: MatchKind) -> tuple[tuple[DatabaseMatch, ...], ...]:
+    def batch(self: DatabaseCollection, subjects: Sequence[MatchSubject], /, *, minimum: MatchKind) -> tuple[FilteredMatches, ...]:
         sizes.append(len(subjects))
         if any(subject.rom.path == broken for subject in subjects):
             raise FRITException('broken hash')
         return original_batch(self, subjects, minimum=minimum)
 
     messages: list[str] = []
-    monkeypatch.setattr(DatabaseCollection, 'match_subject', match)
-    monkeypatch.setattr(DatabaseCollection, 'match_subjects', batch)
+    monkeypatch.setattr(DatabaseCollection, 'match_subject_filtered', match)
+    monkeypatch.setattr(DatabaseCollection, 'match_subjects_filtered', batch)
     monkeypatch.setattr(shared_module, 'log_message', lambda log, level, msg: messages.append(msg))
     output = tmp_path / 'report.csv'
 
@@ -484,3 +486,38 @@ def test_default_dats_unconfigured(library: tuple[Path, Path], config_home: Path
     (config_home / 'config.yaml').write_text('version: 1\n', encoding='utf-8')
     result = _invoke(str(roms))
     assert result.exit_code == ExitStatus.BAD_ARGUMENTS
+
+
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)), indirect=True)
+def test_filtered(workers: int, library: tuple[Path, Path], tmp_path: Path) -> None:
+    '''The ROM filtering options MUST select the entries matched against and listed as missing, and be counted.'''
+    dats, roms = library
+    output = tmp_path / 'report.csv'
+    result = _invoke('--no-bios', '--min-match', 'missing', str(dats), str(roms), str(output))
+
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert json.loads(result.stdout) == {'matched': 2, 'ignored': 1, 'filtered': 0, 'filtered_entries': 1, 'missing': 1, 'errors': 0}
+    assert {(row['dat'], row['game'], row['status']) for row in _read_csv(output)} == {
+        ('Homebrew', 'Lost Game (World) (Proto)', 'MISSING'),
+        ('Homebrew', 'Test Game (World)', 'EXACT'),
+    }
+
+    output.unlink()
+    result = _invoke('-X', '/^test game/i', '--only-retail', '--min-match', 'missing', str(dats), str(roms), str(output))
+
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert json.loads(result.stdout) == {'matched': 0, 'ignored': 1, 'filtered': 2, 'filtered_entries': 3, 'missing': 0, 'errors': 0}
+    assert _read_csv(output) == []
+
+
+def test_filtered_regex_file(workers: int, library: tuple[Path, Path], tmp_path: Path) -> None:
+    '''A value of a regular expression option naming an existing file MUST be read as one pattern per line.'''
+    dats, roms = library
+    patterns = tmp_path / 'patterns.txt'
+    patterns.write_text('^Nothing\n\n/\\[bios\\]/i\n', encoding='utf-8')
+    output = tmp_path / 'report.csv'
+    result = _invoke('-x', str(patterns), str(dats), str(roms), str(output))
+
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert {row['dat'] for row in _read_csv(output)} == {'Other'}
+    assert json.loads(result.stdout)['filtered_entries'] == 2

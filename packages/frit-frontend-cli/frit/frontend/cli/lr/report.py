@@ -17,10 +17,11 @@ lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.dat.plugin import database_plugin
 lazy from frit.core.types.exceptions import FRITException
 
+from . import LIBRETRO_KINDS
 from .._paths import ArchivePath
 from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output, run_scan, scan_path, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-from ..dat.util import dat_disk_cache
+from ..dat.util import dat_disk_cache, dat_filter_options
 from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..rom.util import EXCLUDE_ROM_FORMATS
 from ..util import autopatch_option, emit_output, get_config, get_executor, progress_option
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
     from typing import Final
 
     from frit.core.dat.collection import DatabaseCollection
+    from frit.core.dat.filter import EntryFilter
     from frit.core.rom.base import ROM
 
     from .._report import Row
@@ -40,7 +42,7 @@ COLUMNS: Final = ('path', 'libretro_id', 'database', 'name', 'rom_name')
 DEFAULT_REPORT_NAME: Final = 'frit-lr-report'
 _MATCH_LEVEL_TYPE: Final = click.Choice(tuple(m.name for m in FormatMatch if m is not FormatMatch.UNDETECTABLE), case_sensitive=False)
 
-type _DatabaseOptions = tuple[Path | None, tuple[str, ...], int, Path, int]
+type _DatabaseOptions = tuple[Path | None, tuple[str, ...], int, Path, int, EntryFilter | None]
 
 
 @lru_cache(maxsize=1)
@@ -48,15 +50,15 @@ def _worker_collection(settings: _DatabaseOptions) -> DatabaseCollection:
     '''Load the libretro databases once in each scan worker of the current invocation.
 
        Without a database directory, this is the parsed libretro database, which the main process parsed first.'''
-    local_db, skip_containers, mem_entries, cache_dir, cache_entries = settings
+    local_db, skip_containers, mem_entries, cache_dir, cache_entries, entry_filter = settings
     if local_db is None:
-        return cast('DatabaseCollection', database_plugin('libretro').collection)
+        return cast('DatabaseCollection', database_plugin('libretro').collection).with_filter(entry_filter)
     return load_database(
         local_db=local_db,
         skip_container_formats=skip_containers,
         mem_entries=mem_entries,
         disk_cache=DiskCache(cache_dir, max_entries=cache_entries) if cache_entries else None,
-    )
+    ).with_filter(entry_filter)
 
 
 def _describe(
@@ -69,23 +71,29 @@ def _describe(
     *,
     chosen: str | None,
 ) -> tuple[Row, ...]:
-    '''Return one row per match, or a row with empty database fields.'''
+    '''Return one row per match, or a row with empty database fields.
+
+       Each row has one more field than the report, which is True for the
+       row of a ROM whose only matches were left out by the filter of the
+       collection.'''
     if collection is None:
         collection = _worker_collection(settings)
 
     subject = MatchSubject(load_rom(path, formats, options, chosen=chosen))
     relative = str(path.relative_to(options.root))
     identifier = subject.identifier('libretro_crc')
-    matches = collection.match_subject(subject)
+    result = collection.match_subject_filtered(subject)
+    matches = result.matches
 
     if not matches:
-        return ((relative, identifier, None, None, None),)
+        return ((relative, identifier, None, None, None, bool(result.filtered)),)
 
     return tuple(
         (
             relative, identifier, match.database.name,
             cast('str | None', match.entry.extra.get('name', match.entry.name)),
             cast('str | None', match.entry.extra.get('rom_name', match.entry.items[0].name if match.entry.items else None)),
+            False,
         )
         for match in matches
     )
@@ -106,6 +114,7 @@ def _describe(
     '--database-path', type=click.Path(exists=True, file_okay=False, readable=True, path_type=Path),
     help='Directory of libretro RDB files to match against instead of the libretro database that FRIT manages.',
 )
+@dat_filter_options(category=False, kinds=LIBRETRO_KINDS)
 @click.argument('DIRECTORY', type=ArchivePath(exists=True, file_okay=False, readable=True, path_type=Path))
 @click.argument('REPORTFILE', required=False, type=click.Path(dir_okay=False, path_type=Path))
 def report(
@@ -118,6 +127,7 @@ def report(
     exclude_patch_formats: Sequence[str] = (),
     exclude_container_formats: Sequence[str] = (),
     database_path: Path | None = None,
+    entry_filter: EntryFilter | None = None,
 ) -> None:
     '''Report libretro database matches for the ROMs found by recursively scanning DIRECTORY.
 
@@ -130,8 +140,17 @@ def report(
 
        The report is written to REPORTFILE, which must not exist, or to
        frit-lr-report in the current directory with the selected format
-       as its extension. The command prints the counts of ROMs reported,
-       ROMs matched, paths ignored, and errors.'''
+       as its extension.
+
+       The ROM filtering options select the database entries that ROMs are
+       matched against, as the options of the same names of igir do; see
+       https://igir.io/roms/filtering/. Regular expressions use Python
+       syntax. ROMs that only match entries they leave out are reported
+       with empty database fields.
+
+       The command prints the counts of ROMs reported, ROMs matched, ROMs
+       that only matched entries left out by the ROM filtering options,
+       paths ignored, and errors.'''
     report_format = report_format.lower()
     output = report_output(reportfile, DEFAULT_REPORT_NAME, report_format)
     config = get_config()
@@ -160,7 +179,8 @@ def report(
                     executor=executor,
                     progress=progress,
                 )
-        settings = (database_path, options.skip_container_formats, mem_entries, cache.directory, cache.max_entries)
+        collection = collection.with_filter(entry_filter)
+        settings = (database_path, options.skip_container_formats, mem_entries, cache.directory, cache.max_entries, entry_filter)
         describe = partial(_describe, options=options, settings=settings, collection=collection if executor is None else None)
         scan = partial(scan_path, options=options, minimum=FormatMatch[min_match.upper()], describe=describe)
         result = run_scan(directory, scan, executor)
@@ -170,6 +190,13 @@ def report(
     rows = sorted(result.items, key=lambda row: str(row[0]))
     paths = {row[0] for row in rows}
     matched = {row[0] for row in rows if row[2] is not None}
-    write_report(output, report_format, COLUMNS, rows)
-    summary = {'reported': len(paths), 'matched': len(matched), 'ignored': result.ignored, 'errors': result.errors + len(collection.errors)}
+    filtered = {row[0] for row in rows if row[-1]}
+    write_report(output, report_format, COLUMNS, [row[:-1] for row in rows])
+    summary = {
+        'reported': len(paths),
+        'matched': len(matched),
+        'filtered': len(filtered),
+        'ignored': result.ignored,
+        'errors': result.errors + len(collection.errors),
+    }
     emit_output(summary)
