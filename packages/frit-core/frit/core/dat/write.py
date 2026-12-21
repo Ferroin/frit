@@ -18,6 +18,11 @@
    A format MAY widen this check by overriding
    WritableDatabase._writable_entry().
 
+   The entries written can also be selected with a
+   frit.core.dat.filter.EntryFilter. When it rejects the parent of clones
+   that it passes, the first of those clones becomes their parent, as igir
+   does, as described for filter_entries().
+
    Data that the target format cannot hold, or can only hold in a changed
    form, is recorded as a WriteLoss in the WriteReport returned for each
    database written, so that callers can tell what a conversion lost. When
@@ -37,7 +42,7 @@ import os
 import re
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum, StrEnum, unique
 from typing import TYPE_CHECKING, cast
 lazy from pathlib import Path
@@ -59,6 +64,7 @@ if TYPE_CHECKING:
     from frit.core.types.info import InfoDict, InfoProp
 
     from .base import FileDatabase, ROMDatabase, _DatabaseMeta
+    from .filter import EntryFilter
     from .types import DatabaseEntry, DatabaseMetadata
 
 _UNSAFE_NAME: Final = re.compile(r'[\x00-\x1f<>:"/\\|?*]')
@@ -119,12 +125,14 @@ class WriteReport(ObjectInfo):
     '''The result of writing a ROM database.
 
        `format` is the ID of the format written, `name` the name of the
-       database, `entries` the number of entries written, and `losses` the
-       data lost or changed, in the order it was found. `path` is the file
+       database, `entries` the number of entries written, `filtered` the
+       number of entries left out by an entry filter, and `losses` the data
+       lost or changed, in the order it was found. `path` is the file
        written, if it was written to a file.'''
     format: str
     name: str
     entries: int
+    filtered: int = 0
     losses: tuple[WriteLoss, ...] = ()
     path: Path | None = None
 
@@ -135,8 +143,13 @@ class WriteReport(ObjectInfo):
             'name': self.name,
             'path': self.path,
             'entries': self.entries,
+            'filtered': self.filtered,
             'losses': tuple(loss.info for loss in self.losses),
         }
+
+    def to_file(self: Self, path: Path, /) -> WriteReport:
+        '''Return a copy of the report for a database written to the file `path`.'''
+        return replace(self, path=path)
 
 
 class DATConversionError(FRITException):
@@ -212,6 +225,97 @@ def writable_entry(entry: DatabaseEntry, /) -> bool:
     return any(item.size is not None or any(name in item.hashes for name in FILE_HASHES) for item in entry.items)
 
 
+def filter_entries(entries: Iterable[DatabaseEntry], entry_filter: EntryFilter, recorder: LossRecorder, /) -> tuple[list[DatabaseEntry], int]:
+    '''Return the entries that pass a filter, in order, and the number of entries it rejected.
+
+       The filter is applied once to each entry. When the filter rejects
+       the parent of clones that it passes, they get the nearest ancestor
+       that it passes as their parent, found by following the parents of
+       the rejected entries. If there is none, the first of the clones
+       descending from the same rejected entry becomes the parent of the
+       others, and has no parent itself, as igir does for a parent and its
+       clones. For each of these clones, the `merge` attributes of its
+       files are removed, as they name files of the parent; its `romof`
+       attribute, if it named the parent, names the new parent instead, or
+       for an entry that has no parent any more, what the rejected entry
+       it descends from named, if anything; and its `cloneofid` attribute
+       names the ID of the new parent, or is removed if the new parent has
+       no ID or the entry has no parent any more. Each of these changes is
+       recorded with `recorder`.'''
+    kept: list[DatabaseEntry] = []
+    rejected: dict[str, DatabaseEntry] = {}
+    count = 0
+
+    for entry in entries:
+        if entry_filter(entry):
+            kept.append(entry)
+        else:
+            rejected[entry.name] = entry
+            count += 1
+
+    names = {entry.name: entry for entry in kept}
+    roots: dict[str, DatabaseEntry] = {}
+
+    for position, entry in enumerate(kept):
+        old = rejected.get(entry.parent) if entry.parent is not None else None
+
+        if old is None:
+            continue
+
+        # Follow the parents of the rejected entries, stopping at an entry that is not rejected, or at a loop.
+        top = old
+        seen = {old.name}
+
+        while top.parent is not None and top.parent in rejected and top.parent not in seen:
+            top = rejected[top.parent]
+            seen.add(top.name)
+
+        if top.parent is not None and top.parent in names:
+            new: DatabaseEntry | None = names[top.parent]
+        else:
+            first = roots.setdefault(top.name, entry)
+            new = None if first is entry else first
+
+        kept[position] = _reparent(entry, old, top, new, recorder)
+
+    return kept, count
+
+
+def _reparent(
+    entry: DatabaseEntry, old: DatabaseEntry, top: DatabaseEntry, new: DatabaseEntry | None, recorder: LossRecorder, /,
+) -> DatabaseEntry:
+    '''Return a clone whose rejected parent `old`, descending from the rejected entry `top`, is replaced by `new`.
+
+       If `new` is None, the clone has no parent any more.'''
+    extra = dict(entry.extra)
+    why = f'the parent {old.name!r} was filtered out'
+
+    def change(field: str, value: InfoProp | None) -> None:
+        if value is None:
+            del extra[field]
+            recorder.record(LossKind.CHANGED_VALUE, f'extra.{field}', f'Removed because {why}', entry=entry.name)
+        else:
+            extra[field] = value
+            recorder.record(LossKind.CHANGED_VALUE, f'extra.{field}', f'Changed to {value!r} because {why}', entry=entry.name)
+
+    if extra.get('romof') == old.name:
+        change('romof', top.extra.get('romof') if new is None else new.name)
+
+    if 'cloneofid' in extra:
+        change('cloneofid', None if new is None else new.identifiers.get('id'))
+
+    items = []
+
+    for item in entry.items:
+        if 'merge' in item.extra:
+            recorder.record(LossKind.CHANGED_VALUE, 'extra.merge', f'Removed because {why}', entry=entry.name, item=item.name)
+            item = replace(item, extra=frozendict({k: v for k, v in item.extra.items() if k != 'merge'}))
+
+        items.append(item)
+
+    return replace(entry, parent=None if new is None else new.name, items=tuple(items), extra=frozendict(extra))
+
+
 class WritableDatabase(ABC):
     '''Mixin for DAT formats that can be written.
 
@@ -267,26 +371,30 @@ class WritableDatabase(ABC):
         flags: Mapping[str, CreateFlagValue] = frozendict(),
         *,
         strict: bool = False,
+        entry_filter: EntryFilter | None = None,
     ) -> WriteReport:
         '''Write a ROM database in the format to a binary stream.
 
-           Entries that cannot be written, as decided by
-           _writable_entry(), are left out. `flags` are checked with check_flags(). Raises
+           If `entry_filter` is given, only the entries that pass it are
+           written, as described for filter_entries(). Entries that cannot
+           be written, as decided by _writable_entry(), are left out.
+           `flags` are checked with check_flags(). Raises
            DATWriteLossError if `strict` is True and any data is lost, after
            the database has been written to `target`, and ValueError for
-           invalid flags.'''
+           invalid flags. Entries left out by the filter are not a loss.'''
         checked = cls.check_flags(flags)
         recorder = LossRecorder()
         entries = []
+        selected, filtered = (list(database), 0) if not entry_filter else filter_entries(database, entry_filter, recorder)
 
-        for entry in database:
+        for entry in selected:
             if cls._writable_entry(entry):
                 entries.append(entry)
             else:
                 recorder.record(LossKind.OMITTED_ENTRY, 'items', 'No file has a size or a hash of its data', entry=entry.name)
 
         cls._write(database.metadata, entries, target, checked, recorder)
-        report = WriteReport(format=cls._meta().id, name=database.name, entries=len(entries), losses=recorder.losses)
+        report = WriteReport(format=cls._meta().id, name=database.name, entries=len(entries), filtered=filtered, losses=recorder.losses)
 
         if strict and report.losses:
             raise DATWriteLossError(report)
@@ -349,6 +457,7 @@ def convert_database(
     flags: Mapping[str, CreateFlagValue] = frozendict(),
     *,
     strict: bool = False,
+    entry_filter: EntryFilter | None = None,
 ) -> WriteReport:
     '''Write a ROM database in a DAT format to a new file.
 
@@ -357,12 +466,14 @@ def convert_database(
        replacing an existing file, so that it is never seen partly
        written. Raises FileExistsError if `path` exists, and
        DATWriteLossError, without writing the file, if `strict` is True and
-       any data would be lost. The format of the database is not checked;
-       call check_source_format() with the format it was read from first.'''
+       any data would be lost. Only the entries that pass `entry_filter`
+       are written, as described for WritableDatabase.write(). The format
+       of the database is not checked; call check_source_format() with the
+       format it was read from first.'''
     with new_output(path) as target:
-        report = fmt.write(database, target, flags, strict=strict)
+        report = fmt.write(database, target, flags, strict=strict, entry_filter=entry_filter)
 
-    return WriteReport(format=report.format, name=report.name, entries=report.entries, losses=report.losses, path=path)
+    return report.to_file(path)
 
 
 def output_name(name: str, extension: str, used: set[str], /) -> str:
@@ -418,6 +529,7 @@ def convert_collection(
     flags: Mapping[str, CreateFlagValue] = frozendict(),
     *,
     strict: bool = False,
+    entry_filter: EntryFilter | None = None,
 ) -> tuple[WriteReport, ...]:
     '''Write each of a collection of ROM databases in a DAT format to its own new file in a directory.
 
@@ -430,7 +542,8 @@ def convert_collection(
        into place once all of them have been written, so that if any
        database fails, such as with DATWriteLossError when `strict` is
        True, none of the files is left in place. A directory created by
-       the call is then removed again.'''
+       the call is then removed again. Only the entries that pass
+       `entry_filter` are written.'''
     extension = output_extension(fmt)
     used: set[str] = set()
     targets = tuple((database, directory / output_name(database.name, extension, used)) for database in databases)
@@ -448,9 +561,9 @@ def convert_collection(
 
             for database, path in targets:
                 with (Path(staging) / path.name).open('xb') as target:
-                    report = fmt.write(database, target, flags, strict=strict)
+                    report = fmt.write(database, target, flags, strict=strict, entry_filter=entry_filter)
 
-                reports.append(WriteReport(format=report.format, name=report.name, entries=report.entries, losses=report.losses, path=path))
+                reports.append(report.to_file(path))
 
             for _, path in targets:
                 publish_new_output(Path(staging) / path.name, path)
@@ -480,6 +593,7 @@ __all__: Final = (
     'convert_collection',
     'convert_database',
     'fallback_text',
+    'filter_entries',
     'output_extension',
     'output_file',
     'output_name',
