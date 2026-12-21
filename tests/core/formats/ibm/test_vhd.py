@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.ibm.pc import VHD
+from frit.core.formats.ibm.pc import QCOW2, VHD, RawHardDisk
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
 
@@ -87,3 +87,27 @@ def test_vhd_differencing_parent_locator(tmp_path: Path) -> None:
     rom = VHD(path)
     assert rom.info['disk_type'] == 'differencing'
     assert rom['disk'].read() == b'C' * 512 + b'P' * 1536
+
+
+@pytest.mark.parametrize('layout', ('fixed', 'dynamic', 'differencing'))
+def test_vhd_converts_to_raw_and_qcow2(tmp_path: Path, layout: str) -> None:
+    source = tmp_path / 'source.vhd'
+    raw = tmp_path / 'target.raw'
+    target = tmp_path / 'target.qcow2'
+    base = b'P' * 2048
+    if layout == 'fixed':
+        source.write_bytes(base + _footer(2048, 2))
+        expected = base
+    elif layout == 'dynamic':
+        source.write_bytes(_sparse())
+        expected = b'C' * 512 + bytes(1536)
+    else:
+        (tmp_path / 'parent.vhd').write_bytes(base + _footer(2048, 2))
+        source.write_bytes(_sparse(parent='parent.vhd'))
+        expected = b'C' * 512 + base[512:]
+
+    rom = VHD(source)
+    assert RawHardDisk.convert(rom, raw) is None
+    assert QCOW2.convert(rom, target) is None
+    assert raw.read_bytes() == expected
+    assert QCOW2(target)['disk'].read() == expected
