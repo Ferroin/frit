@@ -70,3 +70,12 @@ def floppy_geometry(source: ROBinary, size: int) -> FloppyGeometry | None:
         source.seek(0)
         boot = source.read(SECTOR_SIZE)
     return bpb_geometry(boot, size) or _GEOMETRIES.get(size)
+
+
+def mfm_bitrate(geometry: FloppyGeometry) -> int:
+    '''Return the conventional IBM PC MFM data rate for this sector layout.'''
+    if geometry.sectors > 21:
+        return 1000
+    if geometry.sectors > 9:
+        return 500
+    return 250

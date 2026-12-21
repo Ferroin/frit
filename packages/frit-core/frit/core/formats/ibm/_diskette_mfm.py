@@ -6,7 +6,7 @@
 from binascii import crc_hqx
 from typing import TYPE_CHECKING, cast
 
-from ._floppy import MAX_FLOPPY, MIN_FLOPPY, SECTOR_SIZE, FloppyGeometry, bpb_geometry
+from ._floppy import MAX_FLOPPY, MIN_FLOPPY, SECTOR_SIZE, FloppyGeometry, bpb_geometry, mfm_bitrate
 from .._helpers.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_STRUCT
 lazy from .._helpers.mfm import read_mfm_track_sectors
 lazy from ...util import preserve_stream_position
@@ -88,7 +88,7 @@ def _mfm_word(value: int, previous: int) -> bytes:
 _WORDS: Final = tuple(tuple(_mfm_word(value, bit) for value in range(256)) for bit in (0, 1))
 
 
-def _encode_track(cylinder: int, head: int, data: bytes, length: int) -> bytes:
+def _encode_track(cylinder: int, head: int, data: bytes, length: int, *, data_gap: int) -> bytes:
     encoded = bytearray()
     previous = 0
 
@@ -114,7 +114,7 @@ def _encode_track(cylinder: int, head: int, data: bytes, length: int) -> bytes:
         address_mark(bytes((0xfe, cylinder, head, offset // SECTOR_SIZE + 1, 2)))
         put(b'\x4e' * 22)
         address_mark(b'\xfb' + data[offset:offset + SECTOR_SIZE])
-        put(b'\x4e' * 0x4e)
+        put(b'\x4e' * data_gap)
     if len(encoded) > length:
         raise ValueError('Floppy sectors do not fit in one HxC MFM track revolution')
     put(b'\x4e' * ((length - len(encoded)) // 2))
@@ -125,11 +125,8 @@ def encode_disk(geometry: FloppyGeometry, data: bytes) -> bytes:
     '''Encode complete IBM PC sectors into one standard MFM revolution per track.'''
     if len(data) != geometry.bytes:
         raise ValueError('Sector image size does not match its geometry')
-    rate = 250
-    if geometry.sectors > 18:
-        rate = 1000
-    elif geometry.sectors > 9:
-        rate = 500
+    rate = mfm_bitrate(geometry)
+    data_gap = 12 if rate == 500 and geometry.sectors > 18 else 0x4e
     rpm = 360 if geometry == FloppyGeometry(80, 2, 15) else 300
     length = 2 * (rate * 1000 * 60 // (rpm * 8))
     count = geometry.cylinders * geometry.heads
@@ -142,7 +139,7 @@ def encode_disk(geometry: FloppyGeometry, data: bytes) -> bytes:
     track_size = geometry.sectors * SECTOR_SIZE
     for index in range(count):
         cylinder, head = divmod(index, geometry.heads)
-        track = _encode_track(cylinder, head, data[index * track_size:(index + 1) * track_size], length)
+        track = _encode_track(cylinder, head, data[index * track_size:(index + 1) * track_size], length, data_gap=data_gap)
         table.extend(MFM_TRACK_ENTRY_STRUCT.pack(cylinder, head, len(track), start + len(tracks)))
         tracks.extend(track)
     return header + bytes(table) + bytes(tracks)
