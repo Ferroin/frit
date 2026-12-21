@@ -18,7 +18,7 @@ import pytest
 from frit.core.plugin import FormatPlugin, ROMInfoCacheAction
 lazy from frit.core.file import open_file
 lazy from frit.core.formats import FRIT_PLUGINS, REGISTRY
-lazy from frit.core.formats.microsoft import _msx_media
+lazy from frit.core.formats.microsoft import msx
 lazy from frit.core.formats.microsoft.msx import MSXCassetteWAV, MSXDiskFDI, MSXDiskXSA
 lazy from frit.core.rom.base import ROMFSFile
 lazy from frit.core.types.format import FormatMatch
@@ -247,7 +247,7 @@ def test_wav_binary_file(tmp_path: Path) -> None:
 def test_xsa_long_distance() -> None:
     '''An extended XSA copy MUST combine the low byte and high control bits of its distance.'''
     payload = bytes(range(256)) * 4
-    data, _ = _msx_media.xsa(BytesIO(_xsa(payload, distant_copy=True)))
+    data, _ = msx.xsa(BytesIO(_xsa(payload, distant_copy=True)))
     # The twelfth zero-based distance symbol starts at 515. Its extra value
     # here is 258, so this copy starts 773 bytes back in the literal data.
     assert data == payload + payload[-773:-768] + bytes(507)
@@ -267,7 +267,7 @@ def test_xsa_long_distance() -> None:
 def test_xsa_invalid(image: bytes, problem: str) -> None:
     '''XSA MUST reject invalid headers, lengths, filenames, and copy records.'''
     with pytest.raises(ValueError, match=problem):
-        _msx_media.xsa(BytesIO(image))
+        msx.xsa(BytesIO(image))
 
 
 @pytest.mark.parametrize(('offset', 'value', 'problem'), (
@@ -287,7 +287,7 @@ def test_fdi_invalid_directory(offset: int, value: int, problem: str) -> None:
     image = bytearray(_fdi(b'EMULib\0'))
     image[offset] = value
     with pytest.raises(ValueError, match=problem):
-        _msx_media.fdi(BytesIO(image), len(image))
+        msx.fdi(BytesIO(image), len(image))
 
 
 @pytest.mark.parametrize(('image', 'declared_size', 'problem'), (
@@ -297,7 +297,7 @@ def test_fdi_invalid_directory(offset: int, value: int, problem: str) -> None:
 def test_fdi_truncated_read(image: bytes, declared_size: int, problem: str) -> None:
     '''FDI MUST reject short reads even when its track offsets fit the measured stream length.'''
     with pytest.raises(ValueError, match=problem):
-        _msx_media.fdi(BytesIO(image), declared_size)
+        msx.fdi(BytesIO(image), declared_size)
 
 
 @pytest.mark.parametrize('frame', (
@@ -306,7 +306,7 @@ def test_fdi_truncated_read(image: bytes, declared_size: int, problem: str) -> N
 ))
 def test_wav_invalid_frame(frame: tuple[int, ...]) -> None:
     '''A bad start or stop bit MUST end the block without adding a byte.'''
-    data, _ = _msx_media.cassette(BytesIO(_wav(1200, b'A', bad_frame=frame)))
+    data, _ = msx.cassette(BytesIO(_wav(1200, b'A', bad_frame=frame)))
     assert data == b'\x1f\xa6\xde\xba\xcc\x13\x7d\x74A'
 
 
@@ -314,14 +314,14 @@ def test_wav_reacquires_leader() -> None:
     '''A decoder MUST accept the next leader after a broken initial frame.'''
     # Start the first block with a complete start bit followed by silence.
     image = _wav(2400, b'', b'A', bad_frame=(0,), different_leader=True)
-    data, info = _msx_media.cassette(BytesIO(image))
+    data, info = msx.cassette(BytesIO(image))
     assert data == b'\x1f\xa6\xde\xba\xcc\x13\x7d\x74A'
     assert info['baud_rates'] == (2400,)
 
 
 def test_wav_stereo_ends_in_signal() -> None:
     '''WAV MUST find a cassette in the second channel and flush the last frame at EOF.'''
-    data, info = _msx_media.cassette(BytesIO(_wav(1200, b'A', separator=False, stereo=True)))
+    data, info = msx.cassette(BytesIO(_wav(1200, b'A', separator=False, stereo=True)))
     assert data == b'\x1f\xa6\xde\xba\xcc\x13\x7d\x74A'
     assert info['channels'] == 2
 
@@ -329,18 +329,18 @@ def test_wav_stereo_ends_in_signal() -> None:
 def test_wav_invalid_container() -> None:
     '''Invalid RIFF or WAV metadata MUST fail with a format-specific error.'''
     with pytest.raises(ValueError, match='Invalid PCM WAV cassette'):
-        _msx_media.cassette(BytesIO(b'RIFF'))
+        msx.cassette(BytesIO(b'RIFF'))
     image = bytearray(_wav(1200, b'A'))
     pack_into('<II', image, 24, 8000, 8000)
     with pytest.raises(ValueError, match='sample rate is too low'):
-        _msx_media.cassette(BytesIO(image))
+        msx.cassette(BytesIO(image))
 
 
 def test_wav_truncated_frame() -> None:
     '''A WAV data chunk ending midway through a PCM sample MUST be rejected.'''
     image = _wav(2400, b'A', width=2)
     with pytest.raises(ValueError, match='Truncated WAV frame'):
-        _msx_media.cassette(BytesIO(image[:-1]))
+        msx.cassette(BytesIO(image[:-1]))
 
 
 def test_xsa_match_inputs(tmp_path: Path) -> None:

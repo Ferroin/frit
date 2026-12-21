@@ -18,8 +18,7 @@ lazy from io import BytesIO
 import pytest
 
 lazy from frit.core.file.patch.exceptions import InvalidSource
-lazy from frit.core.file.patch.rup import RUPPatch
-lazy from frit.core.file.patch.rup_rom import ROMImage, normalize
+lazy from frit.core.file.patch.rup import ROMImage, RUPPatch, normalize
 
 lazy from .helpers import rup_entry as entry, rup_header as header
 

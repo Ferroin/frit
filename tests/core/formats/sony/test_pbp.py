@@ -35,9 +35,8 @@ from frit.core.formats.sony import (
     PSPEbootPBP,
 )
 lazy from frit.core.file import open_file
-lazy from frit.core.formats.sony._lzrc import decompress_lzrc
 lazy from frit.core.formats.sony.ps1 import _convert_ps1_pbp
-lazy from frit.core.formats.sony.psp import _convert_psp_pbp
+lazy from frit.core.formats.sony.psp import _convert_psp_pbp, decompress_lzrc
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.helpers.sfo import build_sfo
 lazy from frit.core.rom.optical.base import DiscSource

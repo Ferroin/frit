@@ -18,7 +18,7 @@ from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 from frit.core.rom.fs.access import resolve_path
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
-lazy from frit.core.formats.nintendo._n64dd import _MAME_SIZE, _SDK_SIZE, _created, _Disk, _probe, open_mfs
+lazy from frit.core.formats.nintendo.n64 import _MAME_SIZE, _SDK_SIZE, _created, _Disk, _probe_dd_disk, open_mfs
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -254,16 +254,16 @@ def test_n64dd_edge_cases(tmp_path: Path) -> None:
     # _probe: load_address out of range
     sys_bad_addr = _system(rom_end=0, ram_first=0xffff, ram_last=0xffff)
     pack_into('>I', sys_bad_addr, 0x1c, 0x7000_0000)
-    assert _probe(BytesIO(bytes(sys_bad_addr))) is None
+    assert _probe_dd_disk(BytesIO(bytes(sys_bad_addr))) is None
 
     # _probe: compact D64 with rom_end < load_blocks
     sys_bad_rom = _system(rom_end=0, ram_first=0xffff, ram_last=0xffff)
     pack_into('>H', sys_bad_rom, 6, 5)
-    assert _probe(BytesIO(bytes(sys_bad_rom))) is None
+    assert _probe_dd_disk(BytesIO(bytes(sys_bad_rom))) is None
 
     # _probe: compact D64 with invalid ram range
     sys_bad_ram = _system(rom_end=0, ram_first=10, ram_last=20)
-    assert _probe(BytesIO(bytes(sys_bad_ram))) is None
+    assert _probe_dd_disk(BytesIO(bytes(sys_bad_ram))) is None
 
     # _probe: full SDK image with non-repeated system sector
     sdk_path = tmp_path / 'bad_sdk.ndd'
@@ -271,7 +271,7 @@ def test_n64dd_edge_cases(tmp_path: Path) -> None:
         stream.write(_system(rom_end=0, ram_first=0xffff, ram_last=0xffff))
         stream.truncate(_SDK_SIZE)
     with sdk_path.open('rb') as rstream:
-        assert _probe(rstream) is None
+        assert _probe_dd_disk(rstream) is None
 
     # _probe: full MAME image with invalid defect ends (unsorted / > 192)
     mame_path = tmp_path / 'bad_mame.ndd'
@@ -281,7 +281,7 @@ def test_n64dd_edge_cases(tmp_path: Path) -> None:
         stream.write(bytes(sys_mame) * 85)
         stream.truncate(_MAME_SIZE)
     with mame_path.open('rb') as rstream:
-        assert _probe(rstream) is None
+        assert _probe_dd_disk(rstream) is None
 
     # _Disk.blocks() track outside physical zone & open_mfs catching ValueError
     sys_defects = _system(rom_end=0, ram_first=0xffff, ram_last=0xffff)

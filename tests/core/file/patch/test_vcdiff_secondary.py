@@ -14,8 +14,7 @@ lazy from io import BytesIO
 import pytest
 
 lazy from frit.core.file.patch.exceptions import InvalidPatch
-lazy from frit.core.file.patch.vcdiff import _Section
-lazy from frit.core.file.patch.vcdiff_secondary import FGKDecoder, _Bits, _Huffman, _mtf_values, decompress_djw
+lazy from frit.core.file.patch.vcdiff import FGKDecoder, _Bits, _Huffman, _mtf_values, _Section, decompress_djw
 
 if TYPE_CHECKING:
     from frit.core.types.file import RWBinaryFile

@@ -95,7 +95,7 @@ def test_header_fields(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Every field of the first slot MUST be read from its offset, and the slots of the image MUST be counted.'''
     from unittest.mock import Mock
 
-    import frit.core.formats.arduboy.flashcart as implementation
+    import frit.core.formats.arduboy.arduboy as implementation
 
     source = BytesIO(_build_image(_SLOTS[1:]))
     source.seek(3)

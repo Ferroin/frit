@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.dat.databases import _datomatic, _logiqx
+from frit.core.dat.databases import _logiqx, nointro
 from frit.core.dat.databases.nointro import NoIntroDatabaseConfig, NoIntroDatabasePlugin, NoIntroFetchOptions
 from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, ProgressStep, ProgressUnit
 
@@ -43,7 +43,7 @@ def _form(name: str, value: str) -> str:
 
 @dataclass(slots=True, kw_only=True)
 class _Response:
-    url: str = _datomatic.DAILY_URL
+    url: str = nointro.DAILY_URL
     text: str = ''
     headers: dict[str, str] = field(default_factory=dict)
     content: bytes = b''
@@ -87,9 +87,9 @@ def test_official_download_and_terms(tmp_path: Path, monkeypatch: pytest.MonkeyP
             pass
 
         def get(self: Self, url: str, **kwargs: object) -> _Response:
-            if url == _datomatic.TERMS_URL:
+            if url == nointro.TERMS_URL:
                 return _Response(url=url, text=terms)
-            assert url == _datomatic.DAILY_URL
+            assert url == nointro.DAILY_URL
             return _Response(text=request_page)
 
         def post(self: Self, url: str, *, data: dict[str, str], **kwargs: object) -> _Response:
@@ -123,9 +123,9 @@ def test_official_download_and_terms(tmp_path: Path, monkeypatch: pytest.MonkeyP
     class RequestError(Exception):
         pass
 
-    monkeypatch.setattr(_datomatic, 'REMOTE_AVAILABLE', True)
-    monkeypatch.setitem(vars(_datomatic), 'Session', Session)
-    monkeypatch.setitem(vars(_datomatic), 'RequestException', RequestError)
+    monkeypatch.setattr(nointro, 'REMOTE_AVAILABLE', True)
+    monkeypatch.setitem(vars(nointro), 'Session', Session)
+    monkeypatch.setitem(vars(nointro), 'RequestException', RequestError)
     plugin = NoIntroDatabasePlugin(NoIntroDatabaseConfig(state_dir=tmp_path))
     with pytest.raises(DatabaseConfigError, match='require acceptance'):
         plugin.fetch()
@@ -135,7 +135,7 @@ def test_official_download_and_terms(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
     plugin.fetch(progress=progress, options=NoIntroFetchOptions(accept_terms=confirm))
     assert advanced == {ProgressUnit.BYTES: len(pack), ProgressUnit.ITEMS: 3}
-    assert prompts == [_datomatic.TERMS_URL]
+    assert prompts == [nointro.TERMS_URL]
     assert posted[1][1] == {
         'csrf_token': 'fixture', 'download_request': 'Request', 'dat_type': 'pc', 'include_standard': 'Ok',
         'set[1]': 'Ok', 'set[3]': 'Ok', 'set[4]': 'Ok',
@@ -208,7 +208,7 @@ def test_local_pack_and_discovery(tmp_path: Path) -> None:
 def test_official_regular_request() -> None:
     config = NoIntroDatabaseConfig(parent_clone=False, include_source_code=True, include_unofficial=False, include_non_redump=False,
                                    include_non_game=True)
-    assert _datomatic._request_data(config) == {
+    assert nointro._request_data(config) == {
         'dat_type': 'dat', 'set[1]': 'Ok', 'set[2]': 'Ok', 'set[5]': 'Ok', 'include_standard': 'Ok',
     }
 
@@ -259,22 +259,22 @@ def test_daily_pack_retry(
             raise (TemporaryError if transient else RequestError)('connection failure')
         return b'pack'
 
-    monkeypatch.setattr(_datomatic, 'REMOTE_AVAILABLE', True)
+    monkeypatch.setattr(nointro, 'REMOTE_AVAILABLE', True)
     for name in ('ConnectionError', 'Timeout', 'ChunkedEncodingError'):
-        monkeypatch.setitem(vars(_datomatic), name, TemporaryError)
-    monkeypatch.setitem(vars(_datomatic), 'RequestException', RequestError)
-    monkeypatch.setattr(_datomatic, '_daily_pack', daily_pack)
+        monkeypatch.setitem(vars(nointro), name, TemporaryError)
+    monkeypatch.setitem(vars(nointro), 'RequestException', RequestError)
+    monkeypatch.setattr(nointro, '_daily_pack', daily_pack)
     config = NoIntroDatabaseConfig()
     receipt = tmp_path / 'terms'
     if fails:
         with pytest.raises(DatabaseError, match='connection failure'):
-            _datomatic.download_daily_pack(config, receipt, None, 2, None)
+            nointro.download_daily_pack(config, receipt, None, 2, None)
     else:
-        assert _datomatic.download_daily_pack(config, receipt, None, 2, None) == b'pack'
+        assert nointro.download_daily_pack(config, receipt, None, 2, None) == b'pack'
     assert attempts == expected_calls
 
 
 def test_daily_pack_requires_remote_dependency(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(_datomatic, 'REMOTE_AVAILABLE', False)
+    monkeypatch.setattr(nointro, 'REMOTE_AVAILABLE', False)
     with pytest.raises(DatabaseConfigError, match='requires the niquests package'):
-        _datomatic.download_daily_pack(NoIntroDatabaseConfig(), tmp_path / 'terms', None, 0, None)
+        nointro.download_daily_pack(NoIntroDatabaseConfig(), tmp_path / 'terms', None, 0, None)

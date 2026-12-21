@@ -16,8 +16,7 @@ lazy from zipfile import BadZipFile, ZipFile
 
 import pytest
 
-lazy from frit.core.file.container._zip_volumes import open_volumes
-lazy from frit.core.file.container.zip import Zip
+lazy from frit.core.file.container.zip import Zip, open_volumes
 
 if TYPE_CHECKING:
     from pathlib import Path

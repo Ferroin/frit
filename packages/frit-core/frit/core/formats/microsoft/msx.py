@@ -8,13 +8,17 @@ import struct
 
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
+lazy import wave
+
 lazy from io import BytesIO
+lazy from struct import iter_unpack
 
 from ..platform import Platform
 from ...file import open_file
 from ...file.patch import DEFAULT_LIMITS
-from ...rom.base import FileSizeConstraint, ROMFile, ROMMedia
+from ...rom.base import FileSizeConstraint, ROMFile, ROMFSImage, ROMMedia
 from ...rom.flat import FlatROM
+from ...rom.fs.filesystem import _Extent, _FilesystemFile, _Stream
 from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
@@ -26,23 +30,443 @@ from ...rom.magnetic.disk.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
 from ...rom.magnetic.tape.csw import CSW_HEADER_MIN_SIZE, CSWHeader, read_csw_pulses
 from ...types.format import PRIORITY_HEURISTIC, PRIORITY_STEP, FormatMatch
 from ...util import file_size, preserve_stream_position, stream_lock
-lazy from . import _msx_media
-lazy from ._cas import CASImage
 lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...rom.fs.fat import FATImage
 lazy from ...rom.magnetic.disk.dsk import is_dsk_container
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping, Sequence
-    from typing import Any, ClassVar, Final, Self
+    from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+    from typing import Any, BinaryIO, ClassVar, Final, Self
 
     from ...file import FileObjectInfo
     from ...file.patch import Patch, PatchLimits
-    from ...rom.base import ROMFSImage
+    from ...rom.base import ROMFSDir, ROMFSFile
     from ...rom.header.core import BaseHeader, VariableHeader
     from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
     from ...types.info import InfoDict
+
+# Read-only access to the files on MSX cassette images in CAS format.
+#  A CAS image is a sequence of blocks, each of which starts with the 8-byte block
+# header 1F A6 DE BA CC 13 7D 74 at an offset that is a multiple of 8, standing in
+# for the leader tone and sync of a block on tape. A block holds everything up to
+# the next block header or the end of the image, including padding.
+#  A file header block holds 10 identical type bytes followed by a 6-character name:
+# D0 for a binary (BLOAD) file, D3 for a tokenized BASIC (CLOAD) file, and EA for an
+# ASCII (LOAD/OPEN) file. The file data follows in the next block. Binary files start
+# with their start, end, and execution addresses, and are truncated to the length
+# these give when it fits the block. ASCII files continue through as many blocks as
+# needed until one holds an end-of-file byte (1A), at which they are truncated.
+#  Files are named after their header, with trailing spaces removed. Names that are
+# empty or repeated get `~N` appended, where N is the number of the file. Blocks
+# that are not part of a file, such as those of custom loaders, are exposed as
+# files named `BLOCK~N`, where N is the number of the block.
+
+BLOCK_HEADER: Final = b'\x1f\xa6\xde\xba\xcc\x13\x7d\x74'
+
+FILE_TYPES: Final = frozendict({
+    0xd0: 'Binary',
+    0xd3: 'BASIC',
+    0xea: 'ASCII',
+})
+
+
+class CASFile(_FilesystemFile['CASImage']):
+    '''A file on a CAS image.'''
+    __slots__ = ('_file_type', '_addresses')
+
+    FORMAT: ClassVar[str] = 'CAS'
+
+    def __init__(self: Self, image: CASImage, extents: tuple[_Extent, ...], name: str, file_type: str,
+                 addresses: tuple[int, int, int] | None = None) -> None:
+        super().__init__(image._source, image, extents, name)
+        self._file_type = file_type
+        self._addresses = addresses
+        self._stat_metadata.update(file_type=file_type, addresses=None if addresses is None else list(addresses))
+
+    @property
+    def file_type(self: Self) -> str:
+        '''The file type: ‘Binary’, ‘BASIC’, ‘ASCII’, or ‘Block’ for blocks that are not part of a file.'''
+        return self._file_type
+
+    @property
+    def addresses(self: Self) -> tuple[int, int, int] | None:
+        '''The start, end, and execution addresses of a binary file, or None for other files.'''
+        return self._addresses
+
+
+class CASImage(_Stream, ROMFSImage):
+    '''The files on a CAS image, read from a seekable binary stream.
+
+       Raises ValueError if the stream does not start with a block header.'''
+    __slots__ = ('_blocks', '_children_map')
+
+    FORMAT: ClassVar[str] = 'CAS'
+
+    def __init__(self: Self, source: ROBinary) -> None:
+        size = source.seek(0, 2)
+        super().__init__(source, (_Extent(start=0, size=size),), '')
+        source.seek(0)
+        data = source.read(size)
+        if not data.startswith(BLOCK_HEADER):
+            raise ValueError('Missing CAS block header')
+        starts = []
+        position = 0
+        while position >= 0:
+            if position % 8 == 0:
+                starts.append(position)
+            position = data.find(BLOCK_HEADER, position + 1)
+        self._blocks = tuple(
+            (start + 8, end - start - 8) for start, end in zip(starts, (*starts[1:], size))
+        )
+        self._children_map = self._scan(data)
+
+    @property
+    def fs_image(self: Self) -> Self:
+        return self
+
+    @property
+    def children(self: Self) -> Mapping[str, ROMFSDir | ROMFSFile]:
+        return self._children_map
+
+    @property
+    def blocks(self: Self) -> tuple[tuple[int, int], ...]:
+        '''The offset and size of the contents of each block.'''
+        return self._blocks
+
+    def _scan(self: Self, data: bytes) -> frozendict[str, ROMFSDir | ROMFSFile]:
+        children: dict[str, ROMFSDir | ROMFSFile] = {}
+        index = 0
+        files = 0
+
+        def add(name: str, extents: tuple[_Extent, ...], file_type: str, addresses: tuple[int, int, int] | None = None) -> None:
+            if not name or name in children:
+                name = f'{name}~{files}'
+            children[name] = CASFile(self, extents, name, file_type, addresses)
+
+        while index < len(self._blocks):
+            start, size = self._blocks[index]
+            block = data[start:start + size]
+            marker = block[0] if block else None
+            if size >= 0x10 and marker in FILE_TYPES and block[:10] == bytes((marker,)) * 10 and index + 1 < len(self._blocks):
+                files += 1
+                name = block[10:0x10].decode('latin-1').rstrip(' \0')
+                file_type = FILE_TYPES[marker]
+                index += 1
+                if file_type == 'ASCII':
+                    extents = []
+                    while index < len(self._blocks):
+                        start, size = self._blocks[index]
+                        end = data.find(b'\x1a', start, start + size)
+                        extents.append(_Extent(start=start, size=size if end < 0 else end - start))
+                        index += 1
+                        if end >= 0:
+                            break
+                    add(name, tuple(extents), file_type)
+                    continue
+                start, size = self._blocks[index]
+                addresses = None
+                if file_type == 'Binary' and size >= 6:
+                    addresses = (
+                        int.from_bytes(data[start:start + 2], 'little'),
+                        int.from_bytes(data[start + 2:start + 4], 'little'),
+                        int.from_bytes(data[start + 4:start + 6], 'little'),
+                    )
+                    length = addresses[1] - addresses[0] + 7
+                    if 6 < length <= size:
+                        size = length
+                add(name, (_Extent(start=start, size=size),), file_type, addresses)
+            else:
+                children[f'BLOCK~{index}'] = CASFile(self, (_Extent(start=start, size=size),), f'BLOCK~{index}', 'Block')
+            index += 1
+        return frozendict(children)
+
+# Decoders for MSX XSA and FDI disks and PCM cassette recordings.
+
+XSA_MAGIC: Final = b'PCK\x08'
+_FDI_LENGTHS: Final = (128, 256, 512, 1024, 4096)
+_DISTANCE_BITS: Final[tuple[int, ...]] = (0, 0, 0, *range(13))
+_DISTANCE_BASES: Final[tuple[int, ...]] = tuple(1 + sum(1 << bits for bits in _DISTANCE_BITS[:i]) for i in range(16))
+
+
+class _XSAInput:
+    '''Read interleaved LSB-first control bytes and literal bytes from an XSA stream.'''
+
+    __slots__ = ('_source', '_control', '_remaining', '_counts', '_children', '_matches')
+
+    def __init__(self: Self, source: ROBinary) -> None:
+        self._source = source
+        self._control = 0
+        self._remaining = 0
+        self._counts = [0] * 16
+        self._children: list[tuple[int, int]] = []
+        self._matches = 0
+        self._rebuild_tree()
+
+    def byte(self: Self) -> int:
+        value = self._source.read(1)
+        if not value:
+            raise ValueError('Truncated XSA stream')
+        return value[0]
+
+    def bits(self: Self, count: int) -> int:
+        value = 0
+        for _ in range(count):
+            if not self._remaining:
+                self._control = self.byte()
+                self._remaining = 8
+            value = (value << 1) | (self._control & 1)
+            self._control >>= 1
+            self._remaining -= 1
+        return value
+
+    def length(self: Self) -> int:
+        for length in range(2, 5):
+            if not self.bits(1):
+                return length
+        width = 2
+        while width < 7 and self.bits(1):
+            width += 1
+        return (1 << width) + self.bits(width) + 1
+
+    def distance(self: Self) -> int:
+        symbol = 30
+        while symbol >= 16:
+            symbol = self._children[symbol - 16][self.bits(1)]
+        width = _DISTANCE_BITS[symbol]
+        if width >= 8:
+            low = self.byte()
+            extra = low + (self.bits(width - 8) << 8)
+        else:
+            extra = self.bits(width)
+        self._counts[symbol] += 1
+        self._matches += 1
+        if self._matches == 128:
+            self._rebuild_tree()
+        return _DISTANCE_BASES[symbol] + extra
+
+    def _rebuild_tree(self: Self) -> None:
+        # XSA resolves equal weights in node creation order, including internal nodes.
+        self._counts = [count // 2 for count in self._counts]
+        weights = {i: count + 1 for i, count in enumerate(self._counts)}
+        self._children.clear()
+        for node in range(16, 31):
+            first, second = sorted(weights, key=lambda index: (weights[index], index))[:2]
+            weights[node] = weights.pop(first) + weights.pop(second)
+            self._children.append((first, second))
+        self._matches = 0
+
+
+def xsa(source: ROBinary) -> tuple[bytes, InfoDict]:
+    '''Expand an XSA disk image, validating its declared output length.'''
+    header = source.read(12)
+    if len(header) != 12 or header[:4] != XSA_MAGIC:
+        raise ValueError('Invalid XSA header')
+    size = int.from_bytes(header[4:8], 'little')
+    if not 0 < size <= 0x200000:
+        raise ValueError('Invalid XSA disk size')
+    stream = _XSAInput(source)
+    name = bytearray()
+    while (character := stream.byte()) != 0:
+        if len(name) == 255:
+            raise ValueError('XSA filename is too long')
+        name.append(character)
+
+    disk = bytearray()
+    while True:
+        if not stream.bits(1):
+            if len(disk) == size:
+                raise ValueError('XSA stream exceeds its declared output length')
+            disk.append(stream.byte())
+            continue
+        length = stream.length()
+        if length == 255:
+            break
+        distance = stream.distance()
+        if distance > len(disk) or len(disk) + length > size:
+            raise ValueError('Invalid XSA back-reference')
+        for _ in range(length):
+            disk.append(disk[-distance])
+    if len(disk) != size:
+        raise ValueError('XSA stream ended before its declared output length')
+    disk.extend(bytes(-size % 512))
+    return bytes(disk), {'original_filename': name.decode('latin-1'), 'uncompressed_size': size}
+
+
+def fdi(source: ROBinary, size: int) -> tuple[bytes, InfoDict]:
+    '''Read fMSX FDI sectors in cylinder, side, and sector-ID order.'''
+    header = source.read(14)
+    if len(header) != 14 or header[:3] != b'FDI' or header[3] > 1:
+        raise ValueError('Invalid FDI header')
+    cylinders, sides, description, data_start, extra = (
+        int.from_bytes(header[offset:offset + 2], 'little') for offset in range(4, 14, 2)
+    )
+    directory = 14 + extra
+    end = description or data_start
+    if not cylinders or not sides or not directory + cylinders * sides * 7 <= end <= data_start <= size:
+        raise ValueError('Invalid FDI geometry or offsets')
+
+    source.seek(directory)
+    disk = bytearray()
+    sector_count = 0
+    for _ in range(cylinders * sides):
+        track = source.read(7)
+        if len(track) != 7 or source.tell() + track[6] * 7 > end:
+            raise ValueError('Truncated FDI track directory')
+        track_start = data_start + int.from_bytes(track[:4], 'little')
+        records = sorted(iter_unpack('<BBBBBH', source.read(track[6] * 7)), key=lambda record: record[2])
+        next_track = source.tell()
+        for _cylinder_id, _head_id, _sector_id, size_code, _flags, offset in records:
+            if size_code >= len(_FDI_LENGTHS):
+                raise ValueError('Unsupported fMSX FDI sector size code')
+            length = _FDI_LENGTHS[size_code]
+            sector_start = track_start + offset
+            if sector_start + length > size:
+                raise ValueError('FDI sector extends past the image')
+            source.seek(sector_start)
+            disk.extend(source.read(length))
+        source.seek(next_track)
+        sector_count += len(records)
+    if not sector_count:
+        raise ValueError('FDI image contains no sectors')
+
+    text = ''
+    if description:
+        source.seek(description)
+        text = source.read(data_start - description).split(b'\0', 1)[0].decode('latin-1')
+    return bytes(disk), {
+        'tracks': cylinders, 'sides': sides, 'sectors': sector_count, 'description': text,
+        'write_protected': bool(header[3]),
+    }
+
+
+def _pulses(audio: wave.Wave_read, channel: int) -> Iterator[int]:
+    '''Yield lengths between threshold crossings, ignoring low-level noise near zero.'''
+    width = audio.getsampwidth()
+    stride = width * audio.getnchannels()
+    threshold = 1 << (width * 8 - 6)
+    previous_sign = silence = length = 0
+    gap = audio.getframerate() // 1000
+    while frames := audio.readframes(16384):
+        if len(frames) % stride:
+            raise ValueError('Truncated WAV frame')
+        for offset in range(channel * width, len(frames), stride):
+            sample = frames[offset:offset + width]
+            value = sample[0] - 128 if width == 1 else int.from_bytes(sample, 'little', signed=True)
+            sign = (value > threshold) - (value < -threshold)
+            if not sign:
+                silence += 1
+                if silence == gap and previous_sign:
+                    yield length - silence + 1
+                    yield 0
+                    previous_sign = 0
+            else:
+                silence = 0
+            if sign and sign != previous_sign:
+                if previous_sign:
+                    yield length
+                previous_sign = sign
+                length = 0
+            length += 1
+    if previous_sign:
+        yield length
+
+
+def _bit(first: int, pulses: Iterator[int], short: float) -> int:
+    '''Decode two long or four short half-waves into one bit.'''
+    high = first < short * 1.5
+    target = short if high else short * 2
+    for length in (first, *(next(pulses, 0) for _ in range(3 if high else 1))):
+        if not target * 0.58 <= length <= target * 1.42:
+            raise ValueError('Invalid MSX cassette pulse')
+    return int(high)
+
+
+def _cassette_blocks_from_pulses(pulses: Iterator[int], rate: int) -> Iterator[tuple[int, bytes]]:
+    leader_count = leader_total = baud = 0
+    block = bytearray()
+    for pulse in pulses:
+        if not baud:
+            leader_baud = 2400 if pulse < rate / 6400 else 1200
+            expected = rate / (leader_baud * 4)
+            short = leader_total / leader_count if leader_count else 0
+            if leader_count >= 256 and short * 1.55 <= pulse <= short * 2.65:
+                baud = 2400 if short < rate / 6400 else 1200
+            elif expected * 0.66 <= pulse <= expected * 1.34:
+                if abs(pulse - short) > expected * 0.5:
+                    leader_count = leader_total = 0
+                leader_count += 1
+                leader_total += pulse
+                continue
+            else:
+                leader_count = leader_total = 0
+                continue
+
+        short = leader_total / leader_count
+        try:
+            if _bit(pulse, pulses, short):
+                raise ValueError('Invalid MSX cassette start bit')
+            value = sum(_bit(next(pulses, 0), pulses, short) << bit for bit in range(8))
+            stop = _bit(next(pulses, 0), pulses, short) + _bit(next(pulses, 0), pulses, short)
+            if stop != 2:
+                raise ValueError('Invalid MSX cassette stop bit')
+        except ValueError:
+            if block:
+                yield baud, bytes(block)
+            block.clear()
+            leader_count = leader_total = baud = 0
+        else:
+            block.append(value)
+    if block:
+        yield baud, bytes(block)
+
+
+def _cassette_blocks(audio: wave.Wave_read, channel: int) -> Iterator[tuple[int, bytes]]:
+    return _cassette_blocks_from_pulses(_pulses(audio, channel), audio.getframerate())
+
+
+def cassette_from_pulses(pulses: Iterable[int], rate: int) -> tuple[bytes, tuple[int, ...]]:
+    '''Decode standard 1200- and 2400-baud MSX BIOS cassette blocks from half-wave pulse lengths.'''
+    if rate < 16000:
+        raise ValueError('CSW sample rate is too low for MSX cassette detection')
+    output = bytearray()
+    rates: set[int] = set()
+    for baud, block in _cassette_blocks_from_pulses(iter(pulses), rate):
+        output.extend(bytes(-len(output) % 8))
+        output.extend(BLOCK_HEADER)
+        output.extend(block)
+        rates.add(baud)
+    if not output:
+        raise ValueError('No MSX cassette blocks found')
+    return bytes(output), tuple(sorted(rates))
+
+
+def cassette(source: ROBinary) -> tuple[bytes, InfoDict]:
+    '''Decode standard 1200- and 2400-baud BIOS cassette blocks from PCM WAV.'''
+    try:
+        # For a caller-owned stream, wave only uses the read/seek/tell protocol.
+        with wave.open(cast('BinaryIO', source), 'rb') as audio:
+            rate = audio.getframerate()
+            if rate < 16000:
+                raise ValueError('WAV sample rate is too low for MSX cassette detection')
+            for channel in range(audio.getnchannels()):
+                audio.rewind()
+                output = bytearray()
+                rates = set()
+                for baud, block in _cassette_blocks(audio, channel):
+                    output.extend(bytes(-len(output) % 8))
+                    output.extend(BLOCK_HEADER)
+                    output.extend(block)
+                    rates.add(baud)
+                if output:
+                    return bytes(output), {
+                        'sample_rate': rate, 'sample_width': audio.getsampwidth() * 8,
+                        'channels': audio.getnchannels(), 'baud_rates': tuple(sorted(rates)),
+                    }
+    except (wave.Error, EOFError) as exc:
+        raise ValueError('Invalid PCM WAV cassette') from exc
+    raise ValueError('No MSX cassette blocks found')
+
 
 PLATFORM: Final = Platform.MSX
 
@@ -542,15 +966,15 @@ class _DecodedMSXMedia(MagneticROM, meta=_MagneticROMMeta, base=True):
 
 
 def _read_xsa(source: ROBinary, _size: int) -> tuple[bytes, InfoDict]:
-    return _msx_media.xsa(source)
+    return xsa(source)
 
 
 def _read_wav(source: ROBinary, _size: int) -> tuple[bytes, InfoDict]:
-    return _msx_media.cassette(source)
+    return cassette(source)
 
 
 def _read_fdi(source: ROBinary, size: int) -> tuple[bytes, InfoDict]:
-    return _msx_media.fdi(source, size)
+    return fdi(source, size)
 
 
 class MSXDiskXSA(
@@ -774,7 +1198,7 @@ class MSXCassetteCSW(
         if pulses is None:
             return
         try:
-            cas_data, baud_rates = _msx_media.cassette_from_pulses(pulses, hdr.sample_rate)
+            cas_data, baud_rates = cassette_from_pulses(pulses, hdr.sample_rate)
         except ValueError:
             return
         self._baud_rates = baud_rates
@@ -806,7 +1230,7 @@ class MSXCassetteCSW(
         if pulses is None:
             return FormatMatch.BAD_STRUCTURE
         try:
-            _msx_media.cassette_from_pulses(pulses, header.sample_rate)
+            cassette_from_pulses(pulses, header.sample_rate)
         except ValueError:
             return FormatMatch.NO_MATCH
         return result

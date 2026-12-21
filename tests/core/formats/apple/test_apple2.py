@@ -9,7 +9,7 @@ lazy import hashlib
 
 import pytest
 
-from frit.core.formats.apple._filesystem import DOS13Image, DOS33Image, ProDOSFile, ProDOSImage
+from frit.core.formats.apple.apple2 import DOS13Image, DOS33Image, ProDOSFile, ProDOSImage
 from frit.core.plugin import FormatPlugin, ROMInfoCacheAction
 from frit.core.rom.base import ROMFSFile, ROMMedia
 from frit.core.rom.magnetic.base import MagneticMedia

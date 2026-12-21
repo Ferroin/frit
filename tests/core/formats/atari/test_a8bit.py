@@ -15,7 +15,6 @@ import pytest
 
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.atari._dcm import decode_dcm_to_atr
 lazy from frit.core.formats.atari.a8bit import (
     ATARI_8BIT,
     Atari8BitATR,
@@ -28,6 +27,7 @@ lazy from frit.core.formats.atari.a8bit import (
     Atari8BitXEX,
     _looks_like_atari_basic,
     _validate_xex_segments,
+    decode_dcm_to_atr,
 )
 lazy from frit.core.rom.magnetic.base import MagneticMedia
 

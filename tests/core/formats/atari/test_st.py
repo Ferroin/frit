@@ -8,14 +8,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats._helpers.caps import (
-    CAPS_DATA_BODY_STRUCT,
-    CAPS_INFO_BODY_STRUCT,
-    CAPS_MAGIC_RECORD,
-    CAPS_PLATFORM_ATARI_ST,
-    CAPS_RECORD_HEADER_STRUCT,
-    caps_record_crc,
-)
 from frit.core.formats.atari import (
     ATARI_ST,
     ATARI_ST_CART,
@@ -32,13 +24,19 @@ from frit.core.formats.atari import (
     AtariSTSTX,
     AtariSTTOS,
 )
-from frit.core.formats.atari._st_disk import (
+from frit.core.formats.atari.st import (
     AHDI_PART_STRUCT,
+    CAPS_DATA_BODY_STRUCT,
+    CAPS_INFO_BODY_STRUCT,
+    CAPS_MAGIC_RECORD,
+    CAPS_PLATFORM_ATARI_ST,
+    CAPS_RECORD_HEADER_STRUCT,
     DIM_HEADER_STRUCT,
     MBR_PART_STRUCT,
     STX_HEADER_STRUCT,
     STX_SECTOR_BLOCK_STRUCT,
     STX_TRACK_HEADER_STRUCT,
+    caps_record_crc,
     decode_dim,
     decode_msa,
     encode_st_to_msa,
@@ -829,7 +827,7 @@ def test_st_stx_rejects_invalid(tmp_path: Path) -> None:
 
 
 def _encode_mfm_bytes(data: bytes) -> bytes:
-    '''Encode data bytes into simple MFM bytes matching _helpers.mfm.decode_mfm_bytes.'''
+    '''Encode data bytes into simple MFM bytes matching frit.core.rom.magnetic.disk.mfm.decode_mfm_bytes.'''
     out = bytearray()
     for byte in data:
         hi = byte >> 4

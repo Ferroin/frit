@@ -10,6 +10,7 @@ lazy from .ds import (
     DSiEnhancedSuperCardHeader,
     DSiHeader,
     DSiSuperCardHeader,
+    DSiTMD,
     NDSHeader,
     NDSSuperCardHeader,
     NintendoDS,
@@ -65,7 +66,6 @@ lazy from .nes import NES2, NESNSF, TNES, UNIF, NESNSFe, NESRaw, NSFeHeader, NSF
 lazy from .pokemon_mini import MiniHeader, PokemonMini
 lazy from .satellaview import Satellaview, SatellaviewHeader, SatellaviewRaw, SatellaviewSWC
 lazy from .snes import SNES, SNESSNSF, SNESSPC, SNESCartHeader, SNESHeadered, SNESRaw, SNSFHeader, SPCHeader, SWCHeader
-lazy from .tad import DSiTMD
 lazy from .virtual_boy import VirtualBoy, VirtualBoyHeader
 lazy from .wad import WiiFooter, WiiTMD
 lazy from .wii import NINTENDO_WII, WiiCISO, WiiDisc, WiiGCZ, WiiISO, WiiISZ, WiiNFS, WiiNKitGCZ, WiiNKitISO, WiiRVZ, WiiWAD, WiiWBFS, WiiWIA
