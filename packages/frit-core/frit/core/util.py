@@ -289,6 +289,18 @@ def read_bounded(source: ROBinary, count: int) -> bytes:
     return data
 
 
+def read_bounded_at(source: ROBinary, offset: int, size: int, limit: int) -> bytes:
+    '''Read exactly one bounded extent and restore the stream position.'''
+    if offset < 0 or size < 0 or offset + size > limit:
+        raise ValueError('Disk extent exceeds its source')
+    with preserve_stream_position(source):
+        source.seek(offset)
+        data = source.read(size)
+    if len(data) != size:
+        raise ValueError('Truncated disk extent')
+    return data
+
+
 def skip_bounded(source: ROBinary, count: int, end: int) -> None:
     '''Skip `count` bytes of a record, raising ValueError if they extend past `end`.'''
     if source.tell() + count > end:

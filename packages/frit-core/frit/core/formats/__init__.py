@@ -15,6 +15,7 @@
 
 from typing import TYPE_CHECKING
 
+from ._plugin.cache import PlatformDetectionPlugin, crossed_release
 from ._plugin.chd import CHDCDPluginConfig, chd_plugin
 from ._plugin.ds import DSPlugin
 from ._plugin.neosd import NeoSDPlugin
@@ -76,7 +77,7 @@ lazy from . import (
 lazy from ..registry import FORMAT_REGISTRY as REGISTRY
 
 if TYPE_CHECKING:
-    from typing import ClassVar, Final, Self
+    from typing import Final, Self
 
 #: The manufacturer packages and platform modules providing the built-in ROM formats.
 _MODULES: Final = (
@@ -216,17 +217,6 @@ _CHD_PLUGINS: Final = frozendict({
 })
 
 
-def _crossed_release(previous: str, current: str, release: tuple[int, int, int]) -> bool:
-    if previous == current:
-        return False
-    try:
-        old = tuple(map(int, previous.split('.')))
-        new = tuple(map(int, current.split('.')))
-    except ValueError:
-        return True
-    return min(old, new) <= release < max(old, new)
-
-
 class _AppleIIPlugin(
     FormatPlugin,
     name='Built-in Apple II ROM formats',
@@ -241,12 +231,12 @@ class _AppleIIPlugin(
     ) -> ROMInfoCacheAction:
         if (
             format_id in ('apple-ii-2img', 'apple-ii-hdv', 'apple-ii-iie', 'apple-ii-mai')
-            and _crossed_release(previous_version, current_version, (0, 1, 0))
+            and crossed_release(previous_version, current_version, (0, 1, 0))
         ):
             return ROMInfoCacheAction.REFRESH_ALL
         if (
             format_id in ('apple-ii-d13', 'apple-ii-dos-order', 'apple-ii-prodos-order')
-            and _crossed_release(previous_version, current_version, (0, 2, 0))
+            and crossed_release(previous_version, current_version, (0, 2, 0))
         ):
             return ROMInfoCacheAction.REFRESH_ALL
         return super().rom_info_cache_action(format_id, previous_version, current_version)
@@ -264,7 +254,7 @@ class _DOSPlugin(
     def rom_info_cache_action(
         self: Self, format_id: str, previous_version: str, current_version: str,
     ) -> ROMInfoCacheAction:
-        if format_id in ('microsoft-dos-bat', 'microsoft-dos-com') and _crossed_release(previous_version, current_version, (0, 2, 0)):
+        if format_id in ('microsoft-dos-bat', 'microsoft-dos-com') and crossed_release(previous_version, current_version, (0, 2, 0)):
             return ROMInfoCacheAction.REFRESH_ALL
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
@@ -283,10 +273,10 @@ class _MSXPlugin(
     ) -> ROMInfoCacheAction:
         if (
             format_id in ('microsoft-msx-fdi', 'microsoft-msx-wav', 'microsoft-msx-xsa')
-            and _crossed_release(previous_version, current_version, (0, 1, 0))
+            and crossed_release(previous_version, current_version, (0, 1, 0))
         ):
             return ROMInfoCacheAction.REFRESH_ALL
-        if format_id in ('microsoft-msx-csw', 'microsoft-msx-disk', 'microsoft-msx-mfm', 'microsoft-msx-td0') and _crossed_release(
+        if format_id in ('microsoft-msx-csw', 'microsoft-msx-disk', 'microsoft-msx-mfm', 'microsoft-msx-td0') and crossed_release(
             previous_version, current_version, (0, 2, 0),
         ):
             return ROMInfoCacheAction.REFRESH_ALL
@@ -392,22 +382,8 @@ class _Atari5200Plugin(
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
-class _PlatformDetectionPlugin(FormatPlugin):
-    '''Refresh reports when upgrading past the release preceding a detection change.'''
-    __slots__ = ()
-
-    _CHANGED_FORMATS: ClassVar[tuple[str, ...]]
-
-    def rom_info_cache_action(
-        self: Self, format_id: str, previous_version: str, current_version: str,
-    ) -> ROMInfoCacheAction:
-        if format_id in self._CHANGED_FORMATS and _crossed_release(previous_version, current_version, (0, 2, 0)):
-            return ROMInfoCacheAction.REFRESH_ALL
-        return super().rom_info_cache_action(format_id, previous_version, current_version)
-
-
 class _DOSBoxPurePlugin(
-    _PlatformDetectionPlugin,
+    PlatformDetectionPlugin,
     name='Built-in dosbox pure ROM formats',
     kind=PluginKind.ROM,
     registry=lambda: REGISTRY,
@@ -418,7 +394,7 @@ class _DOSBoxPurePlugin(
 
 
 class _FMTownsPlugin(
-    _PlatformDetectionPlugin,
+    PlatformDetectionPlugin,
     name='Built-in fujitsu fmtowns ROM formats',
     kind=PluginKind.ROM,
     registry=lambda: REGISTRY,
@@ -429,7 +405,7 @@ class _FMTownsPlugin(
 
 
 class _PCPlugin(
-    _PlatformDetectionPlugin,
+    PlatformDetectionPlugin,
     name='Built-in ibm pc ROM formats',
     kind=PluginKind.ROM,
     registry=lambda: REGISTRY,
@@ -442,7 +418,7 @@ class _PCPlugin(
 
 
 class _PCjrPlugin(
-    _PlatformDetectionPlugin,
+    PlatformDetectionPlugin,
     name='Built-in ibm pcjr ROM formats',
     kind=PluginKind.ROM,
     registry=lambda: REGISTRY,
@@ -453,7 +429,7 @@ class _PCjrPlugin(
 
 
 class _PC88Plugin(
-    _PlatformDetectionPlugin,
+    PlatformDetectionPlugin,
     name='Built-in nec pc88 ROM formats',
     kind=PluginKind.ROM,
     registry=lambda: REGISTRY,
@@ -464,7 +440,7 @@ class _PC88Plugin(
 
 
 class _CPCPlugin(
-    _PlatformDetectionPlugin,
+    PlatformDetectionPlugin,
     name='Built-in amstrad cpc ROM formats',
     kind=PluginKind.ROM,
     registry=lambda: REGISTRY,
@@ -477,7 +453,7 @@ class _CPCPlugin(
 
 
 class _ZX81Plugin(
-    _PlatformDetectionPlugin,
+    PlatformDetectionPlugin,
     name='Built-in sinclair zx81 ROM formats',
     kind=PluginKind.ROM,
     registry=lambda: REGISTRY,
@@ -488,7 +464,7 @@ class _ZX81Plugin(
 
 
 class _SpectrumPlugin(
-    _PlatformDetectionPlugin,
+    PlatformDetectionPlugin,
     name='Built-in sinclair zx_spectrum ROM formats',
     kind=PluginKind.ROM,
     registry=lambda: REGISTRY,

@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats._helpers.td0 import td0_crc
 from frit.core.formats.ibm.pc import PCTeleDisk, RawFloppy
 from frit.core.rom.header.exceptions import BadHeader
+from frit.core.rom.magnetic.disk.td0 import td0_crc
 from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
