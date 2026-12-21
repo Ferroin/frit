@@ -8,7 +8,7 @@ import re
 from typing import TYPE_CHECKING, cast
 lazy from io import BytesIO
 
-from ._diskette_dsk import dsk_geometry, encode_dsk
+from ._diskette_dsk import MAX_DSK_SIZE, dsk_geometry, encode_dsk, transcode_dsk
 from ._floppy import MAX_FLOPPY, MIN_FLOPPY, bpb_geometry, floppy_geometry
 from .._platform import Platform
 from ..amstrad._dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader
@@ -355,7 +355,9 @@ class VHD(
         }
 
 
-def _part_bytes(part: ROMPart) -> bytes:
+def _part_bytes(part: ROMPart, *, limit: int = MAX_DSK_SIZE) -> bytes:
+    if part.size > limit:
+        raise ValueError('Floppy image exceeds the supported container size')
     with preserve_stream_position(part):
         part.seek(0)
         data = part.read()
@@ -369,7 +371,11 @@ def _sector_floppy(rom: ROM) -> tuple[FloppyGeometry, bytes]:
         return rom.geometry, _part_bytes(rom['disk'])
     if isinstance(rom, _PCDSK) and (geometry := rom.geometry) is not None:
         data = _part_bytes(rom['disk'])
-        if encode_dsk(geometry, data) == _part_bytes(rom['patched']):
+        canonical = encode_dsk(geometry, data)
+        if isinstance(rom, PCExtendedDSK):
+            canonical = transcode_dsk(canonical, extended=True)
+        source = rom['patched']
+        if source.size == len(canonical) and canonical == _part_bytes(source):
             return geometry, data
     raise ValueError('Conversion would discard floppy track or sector information')
 
@@ -383,8 +389,22 @@ def _convert_to_raw_floppy(rom: ROM, target: Path) -> None:
 
 
 def _convert_to_standard_dsk(rom: ROM, target: Path) -> None:
-    geometry, data = _sector_floppy(rom)
-    encoded = encode_dsk(geometry, data)
+    if isinstance(rom, PCExtendedDSK):
+        encoded = transcode_dsk(_part_bytes(rom['patched']), extended=False)
+    else:
+        geometry, data = _sector_floppy(rom)
+        encoded = encode_dsk(geometry, data)
+    with new_output(target) as output:
+        output.write(encoded)
+
+
+def _convert_to_extended_dsk(rom: ROM, target: Path) -> None:
+    if isinstance(rom, PCStandardDSK):
+        source = _part_bytes(rom['patched'])
+    else:
+        geometry, data = _sector_floppy(rom)
+        source = encode_dsk(geometry, data)
+    encoded = transcode_dsk(source, extended=True)
     with new_output(target) as output:
         output.write(encoded)
 
@@ -394,7 +414,7 @@ class RawFloppy(
     meta=_MagneticROMMeta,
     name='IBM PC Raw Floppy Disk Image',
     id='ibm-pc-floppy',
-    converter=ROMConverter({'ibm-pc-dsk': _convert_to_raw_floppy}),
+    converter=ROMConverter({'ibm-pc-dsk': _convert_to_raw_floppy, 'ibm-pc-edsk': _convert_to_raw_floppy}),
     priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.img', '.ima'}),
     platform=Platform.IBM_PC,
@@ -508,7 +528,7 @@ class PCStandardDSK(
     meta=_MagneticROMMeta,
     name='IBM PC Floppy Disk Image (DSK)',
     id='ibm-pc-dsk',
-    converter=ROMConverter({'ibm-pc-floppy': _convert_to_standard_dsk}),
+    converter=ROMConverter({'ibm-pc-edsk': _convert_to_standard_dsk, 'ibm-pc-floppy': _convert_to_standard_dsk}),
     priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.dsk'}),
     platform=Platform.IBM_PC,
@@ -531,6 +551,7 @@ class PCExtendedDSK(
     meta=_MagneticROMMeta,
     name='IBM PC Floppy Disk Image (Extended DSK)',
     id='ibm-pc-edsk',
+    converter=ROMConverter({'ibm-pc-dsk': _convert_to_extended_dsk, 'ibm-pc-floppy': _convert_to_extended_dsk}),
     priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.dsk'}),
     platform=Platform.IBM_PC,

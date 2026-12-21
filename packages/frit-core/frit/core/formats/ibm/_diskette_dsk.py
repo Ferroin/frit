@@ -8,7 +8,12 @@ from typing import TYPE_CHECKING
 from ._floppy import MAX_FLOPPY, MIN_FLOPPY, SECTOR_SIZE, FloppyGeometry
 
 if TYPE_CHECKING:
+    from typing import Final
+
     from ..amstrad._dsk import DSKImage
+
+
+MAX_DSK_SIZE: Final = 256 + 255 * 2 * 65535
 
 
 def dsk_geometry(dsk: DSKImage) -> FloppyGeometry | None:
@@ -48,4 +53,60 @@ def encode_dsk(geometry: FloppyGeometry, data: bytes) -> bytes:
         start = track * track_bytes
         image.extend(header)
         image.extend(data[start:start + track_bytes])
+    return bytes(image)
+
+
+def transcode_dsk(data: bytes, *, extended: bool) -> bytes:
+    '''Translate a validated DSK container without changing recorded sector contents or status.'''
+    header = bytearray(data[:256])
+    tracks = header[0x30] * header[0x31]
+    if tracks > 256 - 0x34:
+        raise ValueError('Track count cannot be represented as extended DSK')
+    if extended:
+        sizes = (int.from_bytes(header[0x32:0x34], 'little'),) * tracks
+        padded = -(-sizes[0] // 256) * 256
+        if padded > 255 * 256:
+            raise ValueError('Track allocation cannot be represented as extended DSK')
+        block_sizes = bytes((padded // 256,)) * tracks
+        if any(header[0x34:0x34 + tracks]) and header[0x34:0x34 + tracks] != block_sizes:
+            raise ValueError('Conversion would overwrite reserved DSK header data')
+        header[:34] = b'EXTENDED CPC DSK File\r\nDisk-Info\r\n'
+        header[0x32:0x34] = bytes(2)
+        header[0x34:0x34 + tracks] = block_sizes
+    else:
+        sizes = tuple(blocks * 256 for blocks in header[0x34:0x34 + tracks])
+        if not all(sizes):
+            raise ValueError('Standard DSK cannot represent an unformatted extended track')
+        padded = max(sizes)
+        track_size = padded.to_bytes(2, 'little')
+        if any(header[0x32:0x34]) and header[0x32:0x34] != track_size:
+            raise ValueError('Conversion would overwrite reserved extended DSK header data')
+        header[:34] = b'MV - CPCEMU Disk-File\r\nDisk-Info\r\n'
+        header[0x32:0x34] = track_size
+        header[0x34:0x34 + tracks] = bytes(tracks)
+
+    position = 256
+    image = bytearray(header)
+    for size in sizes:
+        track = bytearray(data[position:position + size])
+        count = track[0x15]
+        if track[0x14] > 6:
+            raise ValueError('Unsupported DSK track sector size')
+        expected = (128 << track[0x14]).to_bytes(2, 'little')
+        for index in range(count):
+            offset = 0x1e + 8 * index
+            recorded = track[offset:offset + 2]
+            if extended:
+                if any(recorded) and recorded != expected:
+                    raise ValueError('Conversion would overwrite reserved DSK sector data')
+                track[offset:offset + 2] = expected
+            else:
+                if recorded != expected:
+                    raise ValueError('Standard DSK cannot represent the extended sector lengths')
+                track[offset:offset + 2] = bytes(2)
+        image.extend(track.ljust(padded, b'\0'))
+        position += size
+    if any(data[position:]):
+        raise ValueError('Conversion would discard DSK trailing metadata')
+    image.extend(data[position:])
     return bytes(image)
