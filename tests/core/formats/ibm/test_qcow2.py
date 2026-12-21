@@ -8,9 +8,11 @@ import zlib
 
 from compression.zstd import compress as zstd_compress
 from typing import TYPE_CHECKING
+lazy from io import BytesIO
 
 import pytest
 
+from frit.core.formats.ibm import pc
 from frit.core.formats.ibm.pc import QCOW2, RawHardDisk
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
@@ -194,3 +196,93 @@ def test_qcow2_conversion_writes_empty_data_clusters_as_sparse(tmp_path: Path) -
     raw.write_bytes(bytes(1024))
     assert QCOW2.convert(RawHardDisk(raw), target) is None
     assert QCOW2(target)['disk'].read() == bytes(1024)
+
+
+@pytest.mark.parametrize(('offset', 'replacement', 'reason'), (
+    (0, b'XXXX', 'signature'),
+    (96, (7).to_bytes(4, 'big'), 'refcount order'),
+    (16, bytes(4), 'backing file name extent'),
+    (120, b'\0', 'file name'),
+    (108, (600).to_bytes(4, 'big'), 'header extension extent'),
+    (72, (16).to_bytes(8, 'big'), 'allocation table geometry'),
+))
+def test_qcow2_invalid_header_fields(offset: int, replacement: bytes, reason: str) -> None:
+    image, _ = _qcow2(backing=b'base.raw')
+    image[offset:offset + len(replacement)] = replacement
+    with pytest.raises(ValueError, match=reason):
+        pc.read_qcow2(BytesIO(image))
+
+
+def test_qcow2_unknown_extension_is_ignored() -> None:
+    image, _ = _qcow2(backing=b'base.raw')
+    struct.pack_into('>I', image, 104, 0x12345678)
+    layout = pc.read_qcow2(BytesIO(image))
+    assert layout.backing_name == 'base.raw'
+    assert layout.backing_format is None
+
+
+@pytest.mark.parametrize(('version', 'field', 'descriptor', 'reason'), (
+    (3, 512, 3, 'L2 table offset'),
+    (3, 1536, 2050, 'data cluster offset'),
+    (2, 1536, 1, 'zero descriptor'),
+    (3, 1536, 1 << 62, 'compressed QCOW2 cluster offset'),
+))
+def test_qcow2_invalid_cluster_descriptors(tmp_path: Path, version: int, field: int, descriptor: int, reason: str) -> None:
+    image, _ = _qcow2(version)
+    struct.pack_into('>Q', image, field, descriptor)
+    path = tmp_path / 'descriptor.qcow2'
+    path.write_bytes(image)
+    with pytest.raises(ValueError, match=reason):
+        QCOW2(path)['disk'].read(1)
+
+
+@pytest.mark.parametrize('valid_deflate', (False, True))
+def test_qcow2_invalid_deflate_data(tmp_path: Path, valid_deflate: bool) -> None:
+    image, _ = _qcow2(compression='deflate')
+    encoder = zlib.compressobj(wbits=-15)
+    data = encoder.compress(b'A') + encoder.flush() if valid_deflate else b'\xff' * 8
+    image[2048:2560] = data.ljust(512, b'\0')
+    path = tmp_path / 'invalid.qcow2'
+    path.write_bytes(image)
+    reason = 'expanded QCOW2 cluster size' if valid_deflate else 'Invalid compressed QCOW2 cluster$'
+    with pytest.raises(ValueError, match=reason):
+        QCOW2(path)['disk'].read(1)
+
+
+@pytest.mark.parametrize(('descriptor', 'reason'), (
+    ((1 << 62) | 2048, 'cannot be compressed'),
+    ((1 << 63) | 512, 'external data offset'),
+))
+def test_qcow2_inconsistent_external_data(tmp_path: Path, descriptor: int, reason: str) -> None:
+    image, _ = _qcow2()
+    struct.pack_into('>Q', image, 72, 4)
+    struct.pack_into('>II8s', image, 104, 0x44415441, 8, b'data.raw')
+    struct.pack_into('>Q', image, 1536, descriptor)
+    (tmp_path / 'data.raw').write_bytes(bytes(1536))
+    path = tmp_path / 'external.qcow2'
+    path.write_bytes(image)
+    with pytest.raises(ValueError, match=reason):
+        QCOW2(path)['disk'].read(1)
+
+
+@pytest.mark.parametrize(('encryption', 'incompatible', 'reason'), (
+    (1, 0, 'Encrypted'),
+    (0, 1, 'incompatible features'),
+    (0, 8, 'compression type'),
+))
+def test_qcow2_payload_opener_checks_layout(tmp_path: Path, encryption: int, incompatible: int, reason: str) -> None:
+    image, _ = _qcow2(encryption=encryption)
+    struct.pack_into('>Q', image, 72, incompatible)
+    source = BytesIO(image)
+    with pytest.raises(ValueError, match=reason):
+        pc.open_qcow2(source, pc.read_qcow2(source), tmp_path / 'image.qcow2')
+
+
+def test_qcow2_unknown_backing_type(tmp_path: Path) -> None:
+    image, _ = _qcow2(backing=b'base.raw')
+    image[112:115] = b'xyz'
+    (tmp_path / 'base.raw').write_bytes(b'B' * 512)
+    path = tmp_path / 'unknown-backing.qcow2'
+    path.write_bytes(image)
+    with pytest.raises(BadHeader, match='Unsupported QCOW backing format'):
+        QCOW2(path)

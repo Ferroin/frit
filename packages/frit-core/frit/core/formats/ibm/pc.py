@@ -427,15 +427,17 @@ class _HuffmanTree:
 
 
 def _read_position(bits: Iterator[int]) -> int:
+    # Every eight-bit prefix has a position code. An incomplete code ends at EOF.
     code = 0
-    for width in range(1, 9):
+    width = 0
+    while True:
+        width += 1
         code = (code << 1) | next(bits)
         prefix = _POSITION_CODES.get((width, code))
         if prefix is not None:
             for _ in range(6):
                 prefix = (prefix << 1) | next(bits)
             return prefix
-    raise ValueError('Invalid TeleDisk LZHUF position')
 
 
 def _decompress_td0(data: bytes) -> Iterator[int]:
@@ -1812,10 +1814,6 @@ class _PCDSK(DSKROM['FATImage'], meta=_MagneticROMMeta, base=True):
         if self._geometry is not None:
             return self._geometry.media
         return 'Unknown'
-
-    @classmethod
-    def _open_filesystem(cls: type[_PCDSK], disk: DSKImage, source: ROBinary) -> FATImage | None:
-        return None
 
     @classmethod
     def _extra_match_checks(
