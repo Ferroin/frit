@@ -7,8 +7,8 @@ from functools import reduce
 from operator import xor
 from typing import TYPE_CHECKING
 
-from ._image import chunks, le, read, skip
 from .._helpers.csw import CSW_INSPECT_LIMIT, CSW_MAGIC, read_csw_pulses
+from ...util import iter_chunks, le_int, read_bounded, skip_bounded
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator
@@ -24,12 +24,12 @@ Z80EM_MAGIC: Final = b'\0' * 48 + b'Raw tape sample\0'
 def tap_blocks(source: ROBinary, size: int, variant: str) -> Iterator[bytes]:
     '''Yield standard TAP blocks, restoring the flag to derived parity where needed.'''
     while source.tell() < size:
-        length = le(read(source, 2), 0)
+        length = le_int(read_bounded(source, 2), 0)
         if variant != 'tap':
             length += 1 if variant == 'sta' else 2
         if length < (1 if variant == 'sta' else 2):
             raise ValueError('Invalid Spectrum tape block length')
-        block = read(source, length)
+        block = read_bounded(source, length)
         if variant == 'sta':
             block += bytes((reduce(xor, block, 0),))
         elif variant == 'spc':
@@ -77,10 +77,10 @@ def ltp(source: ROBinary, size: int) -> InfoDict:
 def warajevo(source: ROBinary, size: int) -> InfoDict:
     '''Follow the Warajevo record chain, including its terminal link record.'''
     end = 0xffffffff
-    header = read(source, 12)
-    if le(header, 8, 4) != end:
+    header = read_bounded(source, 12)
+    if le_int(header, 8, 4) != end:
         raise ValueError('Invalid Warajevo signature')
-    offset = le(header, 0, 4)
+    offset = le_int(header, 0, 4)
     if offset == end and size != 12:
         raise ValueError('Unexpected data after empty Warajevo header')
     visited: set[int] = set()
@@ -90,13 +90,13 @@ def warajevo(source: ROBinary, size: int) -> InfoDict:
             raise ValueError('Invalid Warajevo block pointer')
         visited.add(offset)
         source.seek(offset + 4)
-        following = le(read(source, 4), 0, 4)
+        following = le_int(read_bounded(source, 4), 0, 4)
         if following != end:
-            length = le(read(source, 2), 0)
+            length = le_int(read_bounded(source, 2), 0)
             if length < 0xfffe:
-                skip(source, length + 1, size)
+                skip_bounded(source, length + 1, size)
             else:
-                read(source, 1)
+                read_bounded(source, 1)
             blocks += 1
         offset = following
     return {'blocks': blocks}
@@ -116,7 +116,7 @@ _TZX_COUNTED_RECORDS: Final = {0x13: (1, 2), 0x26: (2, 2), 0x33: (1, 3)}
 
 def tzx_header(source: ROBinary) -> str:
     '''Read the TZX signature and version.'''
-    header = read(source, 10)
+    header = read_bounded(source, 10)
     if header[:8] != TZX_MAGIC or header[8] != 1:
         raise ValueError('Unsupported TZX header')
     return f'{header[8]}.{header[9]:02}'
@@ -125,15 +125,15 @@ def tzx_header(source: ROBinary) -> str:
 def tzx_blocks(source: ROBinary, size: int) -> Iterator[tuple[int, bytes, int]]:
     '''Yield each framed block with the stream positioned at its payload.'''
     while source.tell() < size:
-        tag = read(source, 1)[0]
+        tag = read_bounded(source, 1)[0]
         if tag in _TZX_COUNTED_RECORDS:
             width, element_size = _TZX_COUNTED_RECORDS[tag]
-            fields = read(source, width)
-            length = le(fields, 0, width) * element_size
+            fields = read_bounded(source, width)
+            length = le_int(fields, 0, width) * element_size
         else:
             prefix, offset, width = _TZX_RECORDS.get(tag, (4, 0, 4))
-            fields = read(source, prefix)
-            length = le(fields, offset, width)
+            fields = read_bounded(source, prefix)
+            length = le_int(fields, offset, width)
         end = source.tell() + length
         if end > size:
             raise ValueError('Truncated TZX block')
@@ -143,7 +143,7 @@ def tzx_blocks(source: ROBinary, size: int) -> Iterator[tuple[int, bytes, int]]:
 
 def tzx_compatible_computer(source: ROBinary, length: int, computers: Collection[int]) -> bool:
     '''Check a TZX hardware block for a compatible computer from the supplied IDs.'''
-    hardware = read(source, length)
+    hardware = read_bounded(source, length)
     return any(
         hardware[offset] == 0 and hardware[offset + 1] in computers and hardware[offset + 2] < 3
         for offset in range(0, length, 3)
@@ -165,7 +165,7 @@ def inspect_tzx(source: ROBinary, size: int) -> tuple[InfoDict, bool]:
         if (tag == 0x10 and length >= 2) or tag == 0x2a:
             spectrum = True
         if tag in (0x10, 0x11, 0x14) and length == 19:
-            title = _title(read(source, length))
+            title = _title(read_bounded(source, length))
             spectrum |= title is not None
             if title:
                 titles.append(title)
@@ -181,24 +181,24 @@ def tzx(source: ROBinary, size: int) -> InfoDict:
 
 def pzx(source: ROBinary, size: int) -> InfoDict:
     '''Read the PZX version and title and check declared chunk boundaries.'''
-    records = chunks(source, size)
+    records = iter_chunks(source, size)
     first = next(records, None)
     if first is None or first[0] != b'PZXT' or first[1] < 2:
         raise ValueError('Missing PZX header chunk')
-    version = read(source, 2)
+    version = read_bounded(source, 2)
     if version[0] != 1:
         raise ValueError('Unsupported PZX major version')
     title = ''
     if first[1] > 2:
-        title = read(source, min(first[1] - 2, 4096)).split(b'\0', 1)[0].decode('latin-1')
+        title = read_bounded(source, min(first[1] - 2, 4096)).split(b'\0', 1)[0].decode('latin-1')
     blocks = 0
     for tag, length in records:
         blocks += 1
         if tag == b'DATA':
             if length < 8:
                 raise ValueError('Truncated PZX data block')
-            header = read(source, 8)
-            bits = le(header, 0, 4) & 0x7fffffff
+            header = read_bounded(source, 8)
+            bits = le_int(header, 0, 4) & 0x7fffffff
             if 8 + 2 * (header[6] + header[7]) + (bits + 7) // 8 > length:
                 raise ValueError('Invalid PZX data block length')
         elif (tag == b'PULS' and length % 2) or (tag == b'PAUS' and length < 4) or (tag == b'STOP' and length < 2):
@@ -254,24 +254,24 @@ def read_csw(source: ROBinary, size: int) -> tuple[InfoDict, int, tuple[int, ...
     '''Read CSW v1/v2 metadata, the sample rate, and the pulse lengths in samples from the start of the pulse stream.
 
        The pulse lengths are empty if Z-RLE data cannot be decompressed.'''
-    if read(source, len(CSW_MAGIC)) != CSW_MAGIC:
+    if read_bounded(source, len(CSW_MAGIC)) != CSW_MAGIC:
         raise ValueError('Missing CSW signature')
-    major, minor = read(source, 2)
+    major, minor = read_bounded(source, 2)
     metadata: InfoDict = {'version': f'{major}.{minor}'}
     if major == 1:
-        header = read(source, 7)
-        sample_rate = le(header, 0)
+        header = read_bounded(source, 7)
+        sample_rate = le_int(header, 0)
         compression = header[2]
         flags = header[3]
         if compression != 1:
             raise ValueError('Unsupported CSW v1 compression')
     elif major == 2:
-        header = read(source, 27)
-        sample_rate = le(header, 0, 4)
-        metadata['pulse_count'] = le(header, 4, 4)
+        header = read_bounded(source, 27)
+        sample_rate = le_int(header, 0, 4)
+        metadata['pulse_count'] = le_int(header, 4, 4)
         compression = header[8]
         flags = header[9]
-        skip(source, header[10], size)
+        skip_bounded(source, header[10], size)
     else:
         raise ValueError('Unsupported CSW version')
     if not sample_rate or compression not in (1, 2):
@@ -300,6 +300,6 @@ def csw(source: ROBinary, size: int) -> InfoDict:
 
 def z80em(source: ROBinary, size: int) -> InfoDict:
     '''Read the Z80Em raw pulse recording header.'''
-    if read(source, 64) != Z80EM_MAGIC:
+    if read_bounded(source, 64) != Z80EM_MAGIC:
         raise ValueError('Missing Z80Em raw tape signature')
     return {'pulse_bytes': size - 64}

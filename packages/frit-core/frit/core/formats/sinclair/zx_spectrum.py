@@ -8,8 +8,6 @@ from operator import xor
 from typing import TYPE_CHECKING
 
 from . import _disks, _filesystems, _idedos, _sectors, _snapshots, _tapes
-from ._image import read
-from ._validated import ValidatedImage
 from .._helpers.mfm import MFM_HEADER_SIZE
 from ..platform import Platform
 from ...rom.base import ROM, FileSizeConstraint, ROMMedia
@@ -17,8 +15,9 @@ from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.magnetic.base import MagneticMedia
+from ...rom.validated import ValidatedImage
 from ...types.format import PRIORITY_EXTENSION, PRIORITY_HEURISTIC
-from ...util import new_output, preserve_stream_position
+from ...util import new_output, preserve_stream_position, read_bounded
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -80,7 +79,7 @@ def _reorder_tracks(source: ROM, target: Path) -> None:
             else:
                 track = 80 * (index % 2) + index // 2
             data.seek(track * 5120)
-            output.write(read(data, 5120))
+            output.write(read_bounded(data, 5120))
 
 
 class SCL(

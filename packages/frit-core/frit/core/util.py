@@ -281,6 +281,42 @@ def read_exact(file: ROBinary, size: int) -> bytes:
     return bytes(result)
 
 
+def read_bounded(source: ROBinary, count: int) -> bytes:
+    '''Read precisely `count` bytes of a record, raising ValueError if the record is truncated.'''
+    data = source.read(count)
+    if len(data) != count:
+        raise ValueError('Truncated record')
+    return data
+
+
+def skip_bounded(source: ROBinary, count: int, end: int) -> None:
+    '''Skip `count` bytes of a record, raising ValueError if they extend past `end`.'''
+    if source.tell() + count > end:
+        raise ValueError('Record extends past the end of its image')
+    source.seek(count, 1)
+
+
+def le_int(data: bytes, offset: int, width: int = 2) -> int:
+    '''Read a little-endian unsigned integer of `width` bytes at `offset` in an already validated record.'''
+    return int.from_bytes(data[offset:offset + width], 'little')
+
+
+def iter_chunks(source: ROBinary, end: int, *, aligned: bool = False) -> Iterator[tuple[bytes, int]]:
+    '''Yield the tag and size of each chunk with a 4-byte tag and a 32-bit little-endian size up to `end`.
+
+       After each chunk is yielded, `source` is positioned at the start of the next one, which follows the data of the
+       chunk, and a padding byte after data of odd size if `aligned` is true. ValueError is raised if a chunk extends
+       past `end`.'''
+    while source.tell() < end:
+        header = read_bounded(source, 8)
+        size = le_int(header, 4, 4)
+        following = source.tell() + size + (size % 2 if aligned else 0)
+        if following > end:
+            raise ValueError('Chunk extends past the end of its image')
+        yield header[:4], size
+        source.seek(following)
+
+
 def write_all(file: WRBinary, data: bytes, /, *, buffer_size: int = 65536) -> None:
     '''Write every byte, rejecting stalled or invalid writes.
 
@@ -778,6 +814,8 @@ __all__: Final = (
     'is_3_adic',
     'is_n_adic',
     'is_power_of_two',
+    'iter_chunks',
+    'le_int',
     'open_shared',
     'path_dependencies_unchanged',
     'refuse_existing_path',
@@ -788,10 +826,12 @@ __all__: Final = (
     'publish_new_output',
     'PathDependency',
     'PathFingerprint',
+    'read_bounded',
     'read_exact',
     'read_shared_bytes',
     'read_shared_text',
     'record_path_dependency',
+    'skip_bounded',
     'stream_lock',
     'track_path_dependencies',
     'write_all',

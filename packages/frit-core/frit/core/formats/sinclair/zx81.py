@@ -6,16 +6,16 @@
 from typing import TYPE_CHECKING
 lazy from io import BytesIO
 
-from ._image import le, read, skip
 from ._tapes import TZX_MAGIC, tzx_blocks, tzx_compatible_computer, tzx_header
-from ._validated import ValidatedImage
 from .._helpers.csw import CSW_HEADER_MIN_SIZE, CSW_MAGIC, CSWHeader, read_csw_pulses
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.exceptions import BadHeader
 from ...rom.magnetic.base import MagneticMedia
+from ...rom.validated import ValidatedImage
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, PRIORITY_STEP
+from ...util import le_int, read_bounded, skip_bounded
 
 if TYPE_CHECKING:
     from typing import Final
@@ -45,8 +45,8 @@ def _name(data: bytes) -> tuple[int, str]:
 def _program(source: ROBinary, size: int) -> InfoDict:
     if size <= _P_SYSTEM_SIZE:
         raise ValueError('Truncated ZX81 program')
-    header = read(source, _P_SYSTEM_SIZE)
-    display, variables, end = le(header, 3), le(header, 7), le(header, 11)
+    header = read_bounded(source, _P_SYSTEM_SIZE)
+    display, variables, end = le_int(header, 3), le_int(header, 7), le_int(header, 11)
     if not _P_START + _P_SYSTEM_SIZE <= display <= variables < end <= _P_START + size:
         raise ValueError('Invalid ZX81 program memory bounds')
     return {
@@ -58,18 +58,18 @@ def _program(source: ROBinary, size: int) -> InfoDict:
 
 
 def _named_program(source: ROBinary, size: int) -> InfoDict:
-    offset, title = _name(read(source, min(_MAX_NAME_LENGTH, size)))
+    offset, title = _name(read_bounded(source, min(_MAX_NAME_LENGTH, size)))
     source.seek(offset)
     return _program(source, size - offset) | {'title': title}
 
 
 def _t81(source: ROBinary, size: int) -> InfoDict:
-    if read(source, 4) != _T81_MAGIC:
+    if read_bounded(source, 4) != _T81_MAGIC:
         raise ValueError('Invalid ZX81 T81 signature')
     program_names = []
     pauses = []
     while source.tell() < size:
-        fields = read(source, 48)
+        fields = read_bounded(source, 48)
         name = fields[:32].partition(b'\0')[0]
         length = fields[32:].partition(b'\0')[0].strip()
         if not length.isdigit():
@@ -80,7 +80,7 @@ def _t81(source: ROBinary, size: int) -> InfoDict:
         else:
             if count == 0:
                 raise ValueError('Empty T81 program block')
-            skip(source, count, size)
+            skip_bounded(source, count, size)
             program_names.append(name.decode('latin-1'))
     return {'blocks': len(program_names) + len(pauses), 'program_names': tuple(program_names), 'pauses_ms': tuple(pauses)}
 
@@ -89,17 +89,17 @@ def _zx_data_block(source: ROBinary, length: int) -> tuple[bool, str]:
     '''Recognize two-symbol ZX80/ZX81 encoding with four and nine pulses.'''
     if length < 14:
         return False, ''
-    header = read(source, 14)
-    bit_count = le(header, 8, 4)
+    header = read_bounded(source, 14)
+    bit_count = le_int(header, 8, 4)
     pulse_count = header[12]
-    if le(header, 2, 4) or header[13] != 2 or pulse_count < 18 or not bit_count or bit_count % 8:
+    if le_int(header, 2, 4) or header[13] != 2 or pulse_count < 18 or not bit_count or bit_count % 8:
         return False, ''
     symbol_size = 1 + 2 * pulse_count
     if 14 + 2 * symbol_size + bit_count // 8 != length:
         return False, ''
     for expected in (8, 18):
-        symbol = read(source, symbol_size)
-        pulses = [le(symbol, offset) for offset in range(1, symbol_size, 2)]
+        symbol = read_bounded(source, symbol_size)
+        pulses = [le_int(symbol, offset) for offset in range(1, symbol_size, 2)]
         if any(pulses[expected:]) or not all(350 <= pulse <= 750 for pulse in pulses[:expected - 1]):
             return False, ''
         if not 3500 <= pulses[expected - 1] <= 6500:
@@ -107,7 +107,7 @@ def _zx_data_block(source: ROBinary, length: int) -> tuple[bool, str]:
     payload_size = bit_count // 8
     start = source.tell()
     try:
-        offset, title = _name(read(source, min(_MAX_NAME_LENGTH, payload_size)))
+        offset, title = _name(read_bounded(source, min(_MAX_NAME_LENGTH, payload_size)))
         source.seek(start + offset)
         _program(source, payload_size - offset)
     except ValueError:

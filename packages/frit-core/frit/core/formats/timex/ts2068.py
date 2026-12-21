@@ -6,11 +6,11 @@
 from typing import TYPE_CHECKING
 
 from ..platform import Platform
-from ..sinclair._image import read, skip
-from ..sinclair._validated import ValidatedImage
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.hash import LibRetroCRC, RANotSupported
+from ...rom.validated import ValidatedImage
 from ...types.format import PRIORITY_HEURISTIC
+from ...util import read_bounded, skip_bounded
 
 if TYPE_CHECKING:
     from typing import Final
@@ -26,10 +26,10 @@ _PAGE_SIZE: Final = 8192
 def _dck(source: ROBinary, size: int) -> InfoDict:
     banks: list[InfoProp] = []
     while source.tell() < size:
-        bank, *pages = read(source, 9)
+        bank, *pages = read_bounded(source, 9)
         if bank not in _BANK_TYPES or any(page >= len(_PAGE_TYPES) for page in pages):
             raise ValueError('Invalid DCK bank or page type')
-        skip(source, sum(page in (2, 3) for page in pages) * _PAGE_SIZE, size)
+        skip_bounded(source, sum(page in (2, 3) for page in pages) * _PAGE_SIZE, size)
         banks.append({'type': _BANK_TYPES[bank], 'pages': tuple(_PAGE_TYPES[page] for page in pages)})
     return {'banks': banks}
 

@@ -7,10 +7,10 @@ from typing import TYPE_CHECKING
 
 from .._helpers.voc import VOC_HEADER_SIZE, VOCHeader, voc_blocks
 from ..platform import Platform
-from ..sinclair._validated import ValidatedImage
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.hash import RANotSupported
 from ...rom.header.exceptions import BadHeader
+from ...rom.validated import ValidatedImage
 from ...types.format import PRIORITY_FALLBACK
 
 if TYPE_CHECKING:

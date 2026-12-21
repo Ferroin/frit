@@ -7,10 +7,10 @@ from typing import TYPE_CHECKING
 from zlib import decompressobj, error as ZlibError
 
 from . import _filesystems as fs
-from ._image import le, read
 from .._helpers.mfm import MFMHeader, read_mfm_track_sectors
 from ...rom.fs.filesystem import _Extent, _Stream
 from ...rom.header.exceptions import BadHeader
+from ...util import le_int, read_bounded
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -59,17 +59,17 @@ def _mount(source: ROBinary, sectors: _SectorMap) -> ROMFSImage:
 def fdi(source: ROBinary) -> ROMFSImage:
     '''Mount a standard filesystem from the FDI track and sector table.'''
     source.seek(0)
-    header = read(source, 14)
-    cylinders, sides, data_start = le(header, 4), le(header, 6), le(header, 10)
-    source.seek(14 + le(header, 12))
+    header = read_bounded(source, 14)
+    cylinders, sides, data_start = le_int(header, 4), le_int(header, 6), le_int(header, 10)
+    source.seek(14 + le_int(header, 12))
     sectors: _SectorMap = {}
     for cylinder in range(cylinders):
         for side in range(sides):
-            track = read(source, 7)
-            start = data_start + le(track, 0, 4)
+            track = read_bounded(source, 7)
+            start = data_start + le_int(track, 0, 4)
             for _ in range(track[6]):
-                record = read(source, 7)
-                sectors.setdefault((cylinder, side, record[2]), _Extent(start=start + le(record, 5), size=128 << record[3]))
+                record = read_bounded(source, 7)
+                sectors.setdefault((cylinder, side, record[2]), _Extent(start=start + le_int(record, 5), size=128 << record[3]))
     return _mount(source, sectors)
 
 
@@ -78,9 +78,9 @@ def _td0_sector(data: bytes, expected: int) -> bytes:
         case 0:
             result = data[1:]
         case 1:
-            if len(data) != 5 or le(data, 1) * 2 != expected:
+            if len(data) != 5 or le_int(data, 1) * 2 != expected:
                 raise ValueError('Invalid TeleDisk repeated sector')
-            result = data[3:5] * le(data, 1)
+            result = data[3:5] * le_int(data, 1)
         case 2:
             output = bytearray()
             pos = 1
@@ -109,23 +109,23 @@ def _td0_sector(data: bytes, expected: int) -> bytes:
 def td0(source: ROBinary) -> ROMFSImage:
     '''Mount a filesystem from an ordinary, single-volume TeleDisk image.'''
     source.seek(0)
-    header = read(source, 12)
+    header = read_bounded(source, 12)
     if header[:2] != b'TD' or header[2]:
         raise ValueError('Unsupported TeleDisk compression or volume')
     if header[7] & 0x80:
-        comment = read(source, 10)
-        source.seek(le(comment, 2), 1)
+        comment = read_bounded(source, 10)
+        source.seek(le_int(comment, 2), 1)
     sectors: _SectorMap = {}
-    while (count := read(source, 1)[0]) != 255:
-        cylinder, head, _ = read(source, 3)
+    while (count := read_bounded(source, 1)[0]) != 255:
+        cylinder, head, _ = read_bounded(source, 3)
         side = head & 1
         for _ in range(count):
-            record = read(source, 6)
+            record = read_bounded(source, 6)
             if record[3] > 6 or record[4] & 0x30:
                 continue
-            length = le(read(source, 2), 0)
+            length = le_int(read_bounded(source, 2), 0)
             offset = source.tell()
-            encoded = read(source, length)
+            encoded = read_bounded(source, length)
             key = cylinder, side, record[2]
             size = 128 << record[3]
             if key in sectors or record[4] & 2:
@@ -162,34 +162,34 @@ def _mfm_sectors(track: bytes, clocks: bytes) -> Iterator[tuple[int, int, int]]:
 def udi(source: ROBinary) -> ROMFSImage:
     '''Mount a filesystem from UDI tracks with standard MFM sector address marks.'''
     source.seek(0)
-    header = read(source, 16)
-    source.seek(le(header, 12, 4), 1)
+    header = read_bounded(source, 16)
+    source.seek(le_int(header, 12, 4), 1)
     sectors: _SectorMap = {}
     for cylinder in range(header[9] + 1):
         for side in range(header[10] + 1):
-            kind = read(source, 1)[0]
-            length = le(read(source, 2), 0)
+            kind = read_bounded(source, 1)[0]
+            length = le_int(read_bounded(source, 2), 0)
             offset = source.tell()
             compressed = kind == 0xf0
             if compressed:
-                kind = read(source, 1)[0]
+                kind = read_bounded(source, 1)[0]
                 encoded_length = length + 1
-                length = le(read(source, 2), 0)
+                length = le_int(read_bounded(source, 2), 0)
             if kind != 0:
                 raise ValueError('Unsupported UDI track encoding for filesystem access')
             clock_bytes = (length + 7) // 8
             if compressed:
                 decoder = decompressobj()
                 try:
-                    decoded = decoder.decompress(read(source, encoded_length), length + clock_bytes + 1)
+                    decoded = decoder.decompress(read_bounded(source, encoded_length), length + clock_bytes + 1)
                 except ZlibError as error:
                     raise ValueError('Invalid UDI compressed track') from error
                 if not decoder.eof or len(decoded) != length + clock_bytes:
                     raise ValueError('Wrong UDI decompressed track length')
                 track, clocks = decoded[:length], decoded[length:]
             else:
-                track = read(source, length)
-                clocks = read(source, clock_bytes)
+                track = read_bounded(source, length)
+                clocks = read_bounded(source, clock_bytes)
             for sector, start, size in _mfm_sectors(track, clocks):
                 extent = (_Extent(start=None, size=size, data=track[start:start + size]) if compressed
                           else _Extent(start=offset + start, size=size))
