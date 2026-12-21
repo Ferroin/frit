@@ -36,6 +36,20 @@ if TYPE_CHECKING:
 TESTDATA: Final = Path(__file__).parent / 'data'
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config: pytest.Config) -> None:
+    '''Set platform and CI defaults before pytest-timeout reads its options.'''
+    windows = sys.platform == 'win32'
+    if config.getoption('timeout') is None and 'PYTEST_TIMEOUT' not in os.environ and not config.getini('timeout'):
+        if os.environ.get('GITHUB_ACTIONS') == 'true':
+            config.option.timeout = 300 if windows else 150
+        else:
+            config.option.timeout = 60 if windows else 30
+
+    if config.getoption('timeout_method') is None and not config.getini('timeout_method'):
+        config.option.timeout_method = 'thread' if windows else 'signal'
+
+
 @pytest.fixture
 def stub_ra_transport(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Allow clients whose requests are stubbed to initialize without the remote extra.'''
