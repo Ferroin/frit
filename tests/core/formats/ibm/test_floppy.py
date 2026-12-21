@@ -19,6 +19,8 @@ from frit.core.types.format import FormatMatch
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from frit.core.rom.base import ROM
+
 
 def _floppy(*, cylinders: int = 40, heads: int = 1, sectors: int = 8) -> bytes:
     count = cylinders * heads * sectors
@@ -279,3 +281,29 @@ def test_pc_mfm_detection_and_decoded_sectors(tmp_path: Path) -> None:
     other = tmp_path / 'other-interface.mfm'
     other.write_bytes(_mfm_fixture(data, interface=9))
     assert PCMFMDisk.file_match(other) is FormatMatch.NO_MATCH
+
+
+@pytest.mark.parametrize(('target', 'suffix'), ((RawFloppy, '.ima'), (PCStandardDSK, '.dsk'), (PCExtendedDSK, '.dsk')))
+def test_pc_mfm_sector_container_round_trips(tmp_path: Path, target: type[ROM], suffix: str) -> None:
+    data = _floppy()
+    source = tmp_path / ('source' + suffix)
+    output = tmp_path / 'track-image.mfm'
+    exported = tmp_path / ('exported' + suffix)
+    content = data if target is RawFloppy else (_dsk if target is PCStandardDSK else _edsk)(data)
+    source.write_bytes(content)
+    assert PCMFMDisk.convert(target(source), output) is None
+    assert PCMFMDisk.file_match(output) is FormatMatch.HEURISTIC_MATCH
+    image = PCMFMDisk(output)
+    assert image['disk'].read() == data
+    assert target.convert(image, exported) is None
+    assert exported.read_bytes() == content
+
+
+def test_pc_mfm_export_rejects_unrepresentable_track_signal(tmp_path: Path) -> None:
+    path = tmp_path / 'capture.mfm'
+    image = _mfm_fixture(_floppy())
+    path.write_bytes(image)
+    destination = tmp_path / 'export.ima'
+    with pytest.raises(ValueError, match='discard floppy track or sector'):
+        RawFloppy.convert(PCMFMDisk(path), destination)
+    assert not destination.exists()

@@ -17,7 +17,7 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **Detection**: CPCEMU disk and track headers plus a recognized IBM PC sector layout
 - **File Extensions**: `.dsk`
 - **Format ID**: `ibm-pc-dsk`
-- **Converts From**: `ibm-pc-edsk`, `ibm-pc-floppy`
+- **Converts From**: `ibm-pc-edsk`, `ibm-pc-floppy`, `ibm-pc-mfm`
 
 The standard DSK container holds fixed-size track allocations and sector descriptors. A complete 512-byte sector layout
 is exposed in logical order as `disk`. A standard track header can hold at most 29 sector records.
@@ -30,7 +30,7 @@ Select this format explicitly for images without IBM PC boot-sector evidence.
 
 - **Detect Support**: Conditional
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: No
 - **Conditions**: Detection requires a PC-style 512-byte sector layout and an IBM PC interface mode or a matching BIOS parameter
   block in a generic interface mode.
@@ -38,10 +38,11 @@ Select this format explicitly for images without IBM PC boot-sector evidence.
 - **Detection**: HxC MFM signature, track table, and PC interface or boot-sector evidence
 - **File Extensions**: `.mfm`
 - **Format ID**: `ibm-pc-mfm`
-- **Converts From**: None
+- **Converts From**: `ibm-pc-dsk`, `ibm-pc-edsk`, `ibm-pc-floppy`
 
 The header reports track count, sides, rotational speed, bitrate, and interface. Complete 512-byte layouts expose decoded
-sectors in logical order as `disk`. The original encoded track bytes remain available in the image.
+sectors in logical order as `disk`. Output uses standard IBM MFM address marks, gaps, and one revolution per track.
+Sector-format export requires the recorded signal and timing to be reconstructible from the sector data.
 
 [MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
 
@@ -58,7 +59,7 @@ sectors in logical order as `disk`. The original encoded track bytes remain avai
 - **Detection**: Extended CPCEMU disk and track headers plus a recognized IBM PC sector layout
 - **File Extensions**: `.dsk`
 - **Format ID**: `ibm-pc-edsk`
-- **Converts From**: `ibm-pc-dsk`, `ibm-pc-floppy`
+- **Converts From**: `ibm-pc-dsk`, `ibm-pc-floppy`, `ibm-pc-mfm`
 
 The disk header records per-track allocation sizes. Sector descriptors record each stored data length and status.
 A complete 512-byte sector layout is exposed as `disk` and recognized FAT volumes as `fs0`.
@@ -79,7 +80,7 @@ IBM PC boot-sector evidence. Standard DSK requires formatted tracks whose sector
 - **Detection**: File extension, a standard diskette size, or matching BIOS parameter block geometry
 - **File Extensions**: `.ima`, `.img`
 - **Format ID**: `ibm-pc-floppy`
-- **Converts From**: `ibm-pc-dsk`, `ibm-pc-edsk`
+- **Converts From**: `ibm-pc-dsk`, `ibm-pc-edsk`, `ibm-pc-mfm`
 
 The `disk` part exposes 512-byte sectors in cylinder, head, and sector order. Standard capacities range from
 160 KiB to 2.88 MiB. A BIOS parameter block can describe other geometries within that capacity range. Recognized FAT

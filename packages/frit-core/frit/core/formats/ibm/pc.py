@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, cast
 lazy from io import BytesIO
 
 from ._diskette_dsk import MAX_DSK_SIZE, dsk_geometry, encode_dsk, transcode_dsk
-from ._diskette_mfm import decode_disk as decode_mfm_disk, matches_pc as matches_pc_mfm, timing as mfm_timing
+from ._diskette_mfm import decode_disk as decode_mfm_disk, encode_disk as encode_mfm_disk, matches_pc as matches_pc_mfm, timing as mfm_timing
 from ._floppy import MAX_FLOPPY, MIN_FLOPPY, bpb_geometry, floppy_geometry
 from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader
 from .._platform import Platform
@@ -379,6 +379,12 @@ def _sector_floppy(rom: ROM) -> tuple[FloppyGeometry, bytes]:
         source = rom['patched']
         if source.size == len(canonical) and canonical == _part_bytes(source):
             return geometry, data
+    if isinstance(rom, PCMFMDisk) and (geometry := rom.geometry) is not None:
+        data = _part_bytes(rom['disk'])
+        canonical = encode_mfm_disk(geometry, data)
+        source = rom['patched']
+        if source.size == len(canonical) and canonical == _part_bytes(source):
+            return geometry, data
     raise ValueError('Conversion would discard floppy track or sector information')
 
 
@@ -411,12 +417,19 @@ def _convert_to_extended_dsk(rom: ROM, target: Path) -> None:
         output.write(encoded)
 
 
+def _convert_to_mfm(rom: ROM, target: Path) -> None:
+    geometry, data = _sector_floppy(rom)
+    encoded = encode_mfm_disk(geometry, data)
+    with new_output(target) as output:
+        output.write(encoded)
+
+
 class RawFloppy(
     MagneticROM,
     meta=_MagneticROMMeta,
     name='IBM PC Raw Floppy Disk Image',
     id='ibm-pc-floppy',
-    converter=ROMConverter({'ibm-pc-dsk': _convert_to_raw_floppy, 'ibm-pc-edsk': _convert_to_raw_floppy}),
+    converter=ROMConverter({'ibm-pc-dsk': _convert_to_raw_floppy, 'ibm-pc-edsk': _convert_to_raw_floppy, 'ibm-pc-mfm': _convert_to_raw_floppy}),
     priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.img', '.ima'}),
     platform=Platform.IBM_PC,
@@ -530,7 +543,11 @@ class PCStandardDSK(
     meta=_MagneticROMMeta,
     name='IBM PC Floppy Disk Image (DSK)',
     id='ibm-pc-dsk',
-    converter=ROMConverter({'ibm-pc-edsk': _convert_to_standard_dsk, 'ibm-pc-floppy': _convert_to_standard_dsk}),
+    converter=ROMConverter({
+        'ibm-pc-edsk': _convert_to_standard_dsk,
+        'ibm-pc-floppy': _convert_to_standard_dsk,
+        'ibm-pc-mfm': _convert_to_standard_dsk,
+    }),
     priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.dsk'}),
     platform=Platform.IBM_PC,
@@ -553,7 +570,11 @@ class PCExtendedDSK(
     meta=_MagneticROMMeta,
     name='IBM PC Floppy Disk Image (Extended DSK)',
     id='ibm-pc-edsk',
-    converter=ROMConverter({'ibm-pc-dsk': _convert_to_extended_dsk, 'ibm-pc-floppy': _convert_to_extended_dsk}),
+    converter=ROMConverter({
+        'ibm-pc-dsk': _convert_to_extended_dsk,
+        'ibm-pc-floppy': _convert_to_extended_dsk,
+        'ibm-pc-mfm': _convert_to_extended_dsk,
+    }),
     priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.dsk'}),
     platform=Platform.IBM_PC,
@@ -577,6 +598,7 @@ class PCMFMDisk(
     meta=_MagneticROMMeta,
     name='IBM PC Floppy Disk Image (HxC MFM)',
     id='ibm-pc-mfm',
+    converter=ROMConverter({'ibm-pc-dsk': _convert_to_mfm, 'ibm-pc-edsk': _convert_to_mfm, 'ibm-pc-floppy': _convert_to_mfm}),
     priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.mfm'}),
     platform=Platform.IBM_PC,
