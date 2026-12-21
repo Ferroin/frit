@@ -16,6 +16,7 @@ name = "_dat"
 crate-type = ["cdylib"]
 
 [dependencies]
+bufjson = { version = "1.3.0", default-features = false, features = ["simd", "simd_dyn", "std"] }
 pyo3 = { version = "0.29", features = ["abi3t-py315"] }
 quick-xml = "0.39.4"
 
