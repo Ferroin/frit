@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING
 from frit.core.formats import REGISTRY as FORMAT_REGISTRY
 from frit.core.formats.fallback.td0 import GenericTD0
 from frit.core.formats.platform import Platform
-from frit.core.formats.sinclair import _disks
 from frit.core.formats.sinclair.zx_spectrum import TD0 as SpectrumTD0
 from frit.core.rom.base import ROMMedia
+from frit.core.rom.magnetic.disk.td0 import td0_crc
 from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 def _td0_header(signature: bytes = b'TD', *, sides: int = 1, stepping: int = 0) -> bytes:
     body = signature + bytes((0, 0, 21, 0, 3, stepping, 0, sides))
-    return body + _disks._td_crc(body).to_bytes(2, 'little')
+    return body + td0_crc(body).to_bytes(2, 'little')
 
 
 def _build_trd_td0() -> bytes:

@@ -5,24 +5,24 @@
 
 from typing import TYPE_CHECKING, cast
 
-from ._n88 import LAYOUT_1D, LAYOUT_2D, LAYOUT_2HD, has_n88_fat_track, open_d88_n88, open_n88_from_sectors
-from .._helpers.d88 import D88ROM, MEDIA_1D, MEDIA_2D
-from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
-from .._helpers.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint
+from ...rom.fs.n88 import LAYOUT_1D, LAYOUT_2D, LAYOUT_2HD, has_n88_fat_track, open_d88_n88, open_n88_from_sectors
 from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
 from ...rom.header.exceptions import BadHeader
 from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...rom.magnetic.disk.d88 import D88ROM, MEDIA_1D, MEDIA_2D
+from ...rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
+from ...rom.magnetic.disk.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
 from ...types.format import PRIORITY_HEURISTIC
 
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any, Final, Self
 
-    from ._n88 import N88Image
-    from .._helpers.d88 import D88Disk
     from ...file.tempfile import SpooledCompressedTempFile
+    from ...rom.fs.n88 import N88Image
+    from ...rom.magnetic.disk.d88 import D88Disk
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 

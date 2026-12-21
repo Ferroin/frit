@@ -5,18 +5,18 @@
 
 from typing import TYPE_CHECKING
 
-from ..amstrad._dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader, open_cpm
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMFSImage, ROMMedia
 from ...rom.hash import RANotSupported
 from ...rom.magnetic.base import MagneticMedia, _MagneticROMMeta
+from ...rom.magnetic.disk.dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader, open_cpm
 from ...types.format import PRIORITY_FALLBACK
 lazy from ...rom.fs.fat import FATImage
 
 if TYPE_CHECKING:
     from typing import Final, Self
 
-    from ..amstrad._dsk import DSKImage
+    from ...rom.magnetic.disk.dsk import DSKImage
     from ...types.file import ROBinary
 
 _MEDIA: Final = (MagneticMedia.FLOPPY_3, MagneticMedia.FLOPPY_35, MagneticMedia.FLOPPY_525)

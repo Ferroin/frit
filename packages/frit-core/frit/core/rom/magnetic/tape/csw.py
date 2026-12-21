@@ -6,20 +6,24 @@
 import re
 import struct
 
+from functools import reduce
+from operator import xor
 from typing import TYPE_CHECKING, cast
 lazy import zlib
 
-from ...rom.header.core import FixedHeader
-from ...rom.header.data import HeaderDataMeta
-from ...rom.header.exceptions import BadHeader
-from ...rom.header.fields import FieldType, HeaderFieldMeta
-lazy from ...util import file_size, stream_lock
+from ...header.core import FixedHeader
+from ...header.data import HeaderDataMeta
+from ...header.exceptions import BadHeader
+from ...header.fields import FieldType, HeaderFieldMeta
+from ....util import le_int, read_bounded, skip_bounded
+lazy from ....util import file_size, stream_lock
 
 if TYPE_CHECKING:
     from typing import Final, Self
 
-    from ...rom.header.core import BaseHeader
-    from ...types.file import ROBinary
+    from ...header.core import BaseHeader
+    from ....types.file import ROBinary
+    from ....types.info import InfoDict
 
 #: 23-byte Compressed Square Wave file signature.
 CSW_MAGIC: Final = b'Compressed Square Wave\x1a'
@@ -199,3 +203,92 @@ class CSWHeader(
         self._pulse_count = pulse_count
         self._data_offset = data_offset
         self._encoded_bytes = total - data_offset
+
+
+def _has_spectrum_csw_block(pulses: tuple[int, ...], sample_rate: int) -> bool:
+    '''Report whether a CSW pulse stream contains a standard ZX Spectrum ROM tape block.'''
+    scale = 3_500_000 / sample_rate
+    total = len(pulses)
+    pos = 0
+    while pos < total:
+        pilot_start = pos
+        while pos < total and 1500 <= pulses[pos] * scale <= 2900:
+            pos += 1
+        if pos - pilot_start < 64 or pos + 2 > total:
+            pos = max(pos, pilot_start + 1)
+            continue
+        if not (400 <= pulses[pos] * scale <= 1100 and 400 <= pulses[pos + 1] * scale <= 1100):
+            continue
+        pos += 2
+        block = bytearray()
+        byte = 0
+        bits = 0
+        while pos + 1 < total:
+            first = pulses[pos] * scale
+            second = pulses[pos + 1] * scale
+            if 500 <= first <= 1280 and 500 <= second <= 1280:
+                bit = 0
+            elif 1280 < first <= 2400 and 1280 < second <= 2400:
+                bit = 1
+            else:
+                break
+            byte = (byte << 1) | bit
+            bits += 1
+            if bits == 8:
+                block.append(byte)
+                byte = 0
+                bits = 0
+            pos += 2
+        if len(block) == 19 and block[0] == 0 and block[1] <= 3 and not reduce(xor, block, 0):
+            return True
+        if len(block) >= 3 and block[0] == 0xff and not reduce(xor, block, 0):
+            return True
+    return False
+
+
+def read_csw(source: ROBinary, size: int) -> tuple[InfoDict, int, tuple[int, ...]]:
+    '''Read CSW v1/v2 metadata, the sample rate, and the pulse lengths in samples from the start of the pulse stream.
+
+       The pulse lengths are empty if Z-RLE data cannot be decompressed.'''
+    if read_bounded(source, len(CSW_MAGIC)) != CSW_MAGIC:
+        raise ValueError('Missing CSW signature')
+    major, minor = read_bounded(source, 2)
+    metadata: InfoDict = {'version': f'{major}.{minor}'}
+    if major == 1:
+        header = read_bounded(source, 7)
+        sample_rate = le_int(header, 0)
+        compression = header[2]
+        flags = header[3]
+        if compression != 1:
+            raise ValueError('Unsupported CSW v1 compression')
+    elif major == 2:
+        header = read_bounded(source, 27)
+        sample_rate = le_int(header, 0, 4)
+        metadata['pulse_count'] = le_int(header, 4, 4)
+        compression = header[8]
+        flags = header[9]
+        skip_bounded(source, header[10], size)
+    else:
+        raise ValueError('Unsupported CSW version')
+    if not sample_rate or compression not in (1, 2):
+        raise ValueError('Invalid CSW sample rate or compression')
+    encoded_bytes = size - source.tell()
+    info = metadata | {
+        'sample_rate': sample_rate,
+        'compression': 'RLE' if compression == 1 else 'Z-RLE',
+        'initial_high': bool(flags & 1),
+        'encoded_bytes': encoded_bytes,
+    }
+    pulses = read_csw_pulses(source, source.tell(), encoded_bytes, compression, limit=CSW_INSPECT_LIMIT)
+    return info, sample_rate, () if pulses is None else pulses
+
+
+def inspect_csw(source: ROBinary, size: int) -> tuple[InfoDict, bool]:
+    '''Read CSW v1/v2 metadata and report whether the pulse stream holds a ZX Spectrum tape block.'''
+    info, sample_rate, pulses = read_csw(source, size)
+    return info, _has_spectrum_csw_block(pulses, sample_rate)
+
+
+def csw(source: ROBinary, size: int) -> InfoDict:
+    '''Read CSW v1 RLE or v2 RLE/Z-RLE pulse metadata.'''
+    return inspect_csw(source, size)[0]

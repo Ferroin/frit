@@ -167,6 +167,20 @@ component/rom/magnetic:
               - packages/frit-core/frit/core/rom/magnetic/**
               - tests/core/rom/magnetic/**
 
+component/rom/magnetic/disk:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/rom/magnetic/disk/**
+              - tests/core/rom/magnetic/disk/**
+
+component/rom/magnetic/tape:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/rom/magnetic/tape/**
+              - tests/core/rom/magnetic/tape/**
+
 component/rom/optical:
   - any:
       - changed-files:

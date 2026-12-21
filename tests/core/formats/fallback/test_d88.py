@@ -10,7 +10,7 @@ from frit.core.formats.fallback import GenericD88
 from frit.core.rom.base import ROMMedia
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import FormatMatch
-lazy from tests.core.formats._helpers.d88image import d88, sector
+lazy from tests.core.rom.magnetic.disk.d88image import d88, sector
 
 if TYPE_CHECKING:
     from pathlib import Path

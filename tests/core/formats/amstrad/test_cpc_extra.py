@@ -13,9 +13,6 @@ lazy from struct import pack
 
 import pytest
 
-from frit.core.formats._helpers.csw import CSW_MAGIC, CSWHeader
-from frit.core.formats._helpers.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_STRUCT
-from frit.core.formats._helpers.td0 import TD0Header, td0_crc
 from frit.core.formats.amstrad.cpc import (
     CPCCDT,
     CPCCSW,
@@ -32,6 +29,9 @@ from frit.core.formats.amstrad.cpc import (
     CPCVOCHeader,
 )
 from frit.core.rom.base import ROMFSFile
+from frit.core.rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_STRUCT
+from frit.core.rom.magnetic.disk.td0 import TD0Header, td0_crc
+from frit.core.rom.magnetic.tape.csw import CSW_MAGIC, CSWHeader
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats.fallback import GenericCSW, GenericMFM, GenericTD0, GenericVOC

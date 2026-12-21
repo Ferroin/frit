@@ -23,12 +23,12 @@ import pytest
 from frit.core.formats.amstrad.cpc import CPCDSK, CPCExtendedDSK
 from frit.core.formats.fallback import GenericDSK, GenericExtendedDSK
 lazy from frit.core.formats import REGISTRY
-lazy from frit.core.formats.amstrad._cpm import CPMFile, CPMGeometry, CPMImage
-lazy from frit.core.formats.amstrad._dsk import read_dsk
 lazy from frit.core.formats.apple.apple2 import AppleIIProDOSOrder
 lazy from frit.core.formats.microsoft.msx import MSXDisk
 lazy from frit.core.rom.base import ROMFSFile, ROMMedia
+lazy from frit.core.rom.fs.cpm import CPMFile, CPMGeometry, CPMImage
 lazy from frit.core.rom.magnetic.base import MagneticMedia
+lazy from frit.core.rom.magnetic.disk.dsk import read_dsk
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.formats.microsoft.helpers import Volume, floppy
 

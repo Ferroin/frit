@@ -19,26 +19,26 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
-from ...file.patch import DEFAULT_LIMITS
-from ...rom.flat import FlatROM
-from ...rom.fs.fat import MEDIA_GEOMETRY, PC98_2HD_GEOMETRY
-from ...rom.magnetic.base import MagneticROM, _MagneticROMMeta
-lazy from ...file import open_file
-lazy from ...rom.base import ROMFile
-lazy from ...rom.fs.fat import FATImage
-lazy from ...rom.fs.filesystem import _Extent, _Stream
-lazy from ...types.format import FormatMatch, InvalidFormat
-lazy from ...util import preserve_stream_position
+from ..base import MagneticROM, _MagneticROMMeta
+from ...flat import FlatROM
+from ...fs.fat import MEDIA_GEOMETRY, PC98_2HD_GEOMETRY
+from ....file.patch import DEFAULT_LIMITS
+lazy from ...base import ROMFile
+lazy from ...fs.fat import FATImage
+lazy from ...fs.filesystem import _Extent, _Stream
+lazy from ....file import open_file
+lazy from ....types.format import FormatMatch, InvalidFormat
+lazy from ....util import preserve_stream_position
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
     from typing import Any, Final, Self
 
-    from ...file import FileObjectInfo
-    from ...file.patch import Patch, PatchLimits
-    from ...rom.base import ROMFSImage
-    from ...types.file import ROBinary
-    from ...types.info import InfoDict
+    from ...base import ROMFSImage
+    from ....file import FileObjectInfo
+    from ....file.patch import Patch, PatchLimits
+    from ....types.file import ROBinary
+    from ....types.info import InfoDict
 
 HEADER_SIZE: Final = 0x2b0
 _MAX_TRACKS: Final = 164

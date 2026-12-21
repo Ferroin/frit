@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 lazy from binascii import crc_hqx
 lazy from struct import unpack
 
-from .._helpers.voc import voc_blocks
+from ...rom.magnetic.tape.voc import voc_blocks
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator

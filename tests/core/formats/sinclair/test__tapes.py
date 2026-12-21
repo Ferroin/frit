@@ -8,7 +8,7 @@ lazy from struct import pack
 
 import pytest
 
-lazy from frit.core.formats.sinclair._tapes import csw, pzx, tap, tzx_header, warajevo, z80em
+lazy from frit.core.formats.sinclair._tapes import pzx, tap, warajevo, z80em
 
 
 def test_tap_invalid_and_empty() -> None:
@@ -31,11 +31,7 @@ def test_warajevo_edge_cases() -> None:
 
 
 def test_other_tape_signatures() -> None:
-    with pytest.raises(ValueError, match='Unsupported TZX header'):
-        tzx_header(BytesIO(b'NOTATZX!\x01\x00'))
     with pytest.raises(ValueError, match='Missing PZX header chunk'):
         pzx(BytesIO(b''), 0)
-    with pytest.raises(ValueError, match='Missing CSW signature'):
-        csw(BytesIO(b'X' * 23), 23)
     with pytest.raises(ValueError, match='Missing Z80Em raw tape signature'):
         z80em(BytesIO(b'X' * 64), 64)

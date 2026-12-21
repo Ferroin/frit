@@ -9,23 +9,23 @@ import struct
 from typing import TYPE_CHECKING, cast
 lazy import zipfile
 
-from ._cpm import CPMImage
-from ._dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader, cpm_geometry as _cpm_geometry, open_cpm, open_cpm_from_sectors
-from .._helpers.csw import CSW_HEADER_MIN_SIZE, CSWHeader, read_csw_pulses
-from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
-from .._helpers.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
-from .._helpers.voc import VOC_HEADER_SIZE, VOCHeader as CPCVOCHeader
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
+from ...rom.fs.cpm import CPMImage
 from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.exceptions import BadHeader
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...rom.magnetic.disk.dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader, cpm_geometry as _cpm_geometry, open_cpm, open_cpm_from_sectors
+from ...rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
+from ...rom.magnetic.disk.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
+from ...rom.magnetic.tape.csw import CSW_HEADER_MIN_SIZE, CSWHeader, read_csw_pulses
+from ...rom.magnetic.tape.voc import VOC_HEADER_SIZE, VOCHeader as CPCVOCHeader
 lazy from ._voc import has_cpc_pulses, has_cpc_record
-lazy from ..sinclair._tapes import tzx_blocks, tzx_compatible_computer, tzx_header
+lazy from ...rom.magnetic.tape.tzx import tzx_blocks, tzx_compatible_computer, tzx_header
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, stream_lock
 
@@ -34,10 +34,10 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any, Final, Self
 
-    from ._dsk import DSKImage
     from ...file import FileObjectInfo
     from ...file.tempfile import SpooledCompressedTempFile
     from ...rom.header.core import BaseHeader, VariableHeader
+    from ...rom.magnetic.disk.dsk import DSKImage
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 

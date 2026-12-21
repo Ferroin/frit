@@ -31,7 +31,6 @@ from .._helpers.caps import (
     CAPSInfo,
     parse_caps_container,
 )
-from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader
 from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMFile, ROMMedia
 from ...rom.convert import ROMConverter
@@ -42,10 +41,11 @@ from ...rom.header.data import HeaderDataMeta, ValidationStatus
 from ...rom.header.exceptions import BadHeader
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFMHeader
 from ...types.format import PRIORITY_HEURISTIC
-lazy from .._helpers.mfm import read_mfm_track_sectors
 lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...rom.fs.fat import FATImage
+lazy from ...rom.magnetic.disk.mfm import read_mfm_track_sectors
 lazy from ...util import file_size, new_output, stream_lock
 
 if TYPE_CHECKING:

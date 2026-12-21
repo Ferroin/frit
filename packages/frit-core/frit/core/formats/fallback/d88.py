@@ -5,20 +5,20 @@
 
 from typing import TYPE_CHECKING
 
-from .._helpers.d88 import D88ROM, HEADER_SIZE
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.hash import RANotSupported
 from ...rom.magnetic.base import MagneticMedia, _MagneticROMMeta
+from ...rom.magnetic.disk.d88 import D88ROM, HEADER_SIZE
 from ...types.format import PRIORITY_FALLBACK
-lazy from .._helpers.d88 import open_d88_fat
-lazy from ..nec._n88 import open_d88_n88
+lazy from ...rom.fs.n88 import open_d88_n88
+lazy from ...rom.magnetic.disk.d88 import open_d88_fat
 
 if TYPE_CHECKING:
     from typing import Final, Self
 
-    from .._helpers.d88 import D88Disk
     from ...rom.base import ROMFSImage
+    from ...rom.magnetic.disk.d88 import D88Disk
     from ...types.file import ROBinary
 
 

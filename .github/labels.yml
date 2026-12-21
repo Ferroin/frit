@@ -122,6 +122,12 @@
 - name: component/rom/magnetic
   description: Issues and PRs involving magnetic-media ROM handling and disk and tape image helpers.
   color: *component
+- name: component/rom/magnetic/disk
+  description: Issues and PRs involving shared magnetic disk image helpers.
+  color: *component
+- name: component/rom/magnetic/tape
+  description: Issues and PRs involving shared magnetic tape image helpers.
+  color: *component
 - name: component/rom/optical
   description: Issues and PRs involving optical-media ROM handling and disc image helpers.
   color: *component

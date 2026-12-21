@@ -29,7 +29,6 @@ if TYPE_CHECKING:
     (_disks.udi, bytes(20), 'Invalid UDI header'),
     (_disks.udi, pack('<4sIBBBBI', b'UDI!', 16, 0, 0, 0, 0, 0) + bytes(4), 'UDI track count does not match'),
     (_disks.sad, b"Aley's disk backup" + b'\x01\x01\x01\x02' + bytes(127), 'Invalid SAD header or disk geometry'),
-    (_disks.td0, bytes.fromhex('54440000150003000001912c'), 'Invalid TeleDisk header'),
     (_disks.hdf, b'RS-IDE\x1a\x12' + bytes(120), 'Invalid HDF signature or revision'),
     (_disks.hdf, b'RS-IDE\x1a\x10\x01\x7f\0' + bytes(117), 'Invalid HDF data offset or sector count'),
     (_disks.mdr, bytes(543 * 9), 'Invalid MDR cartridge length'),
@@ -80,37 +79,6 @@ def test_udi_weak_data_does_not_count_as_a_physical_track() -> None:
     image += pack('<I', crc32(image, 0xffffffff))
     metadata = _disks.udi(BytesIO(image), len(image))
     assert metadata == {'version': '1.1', 'tracks': 1, 'sides': 1, 'track_types': (0, 0x83), 'checksum_valid': True}
-
-
-def test_teledisk_comment_and_sector_without_data() -> None:
-    # A comment flag in the file header and a no-data flag in the sector header.
-    header = bytes.fromhex('54440000150003800001be27')
-    comment = b'Label\0Second line\0'
-    comment_record = pack('<HH6B', 0, len(comment), 126, 1, 12, 0, 0, 0) + comment
-    track = b'\x01\0\0\0' + b'\0\0\x01\0\x20\0'
-    image = header + comment_record + track + b'\xff'
-    metadata = _disks.td0(BytesIO(image), len(image))
-    assert metadata['comment'] == 'Label\nSecond line'
-    assert metadata['tracks'] == metadata['sectors'] == 1
-    assert metadata['advanced_compression'] is False
-
-
-@pytest.mark.parametrize('payload', (b'\0\0', b'\x01\0\x03'))
-def test_teledisk_rejects_invalid_sector_encoding(payload: bytes) -> None:
-    image = bytes.fromhex('54440000150003000001902c01000000000001000000') + payload + b'\xff'
-    with pytest.raises(ValueError, match='Invalid TeleDisk sector encoding'):
-        _disks.td0(BytesIO(image), len(image))
-
-
-def test_teledisk_advanced_compression_metadata() -> None:
-    header = bytes.fromhex('74640000150003000001a84b')
-    with pytest.raises(ValueError, match='Empty TeleDisk compressed stream'):
-        _disks.td0(BytesIO(header), len(header))
-    # The metadata reader leaves the compressed stream opaque.
-    image = header + b'\xaa'
-    metadata = _disks.td0(BytesIO(image), len(image))
-    assert metadata['advanced_compression'] is True
-    assert 'sectors' not in metadata
 
 
 @pytest.mark.parametrize(('trailer', 'protected'), ((b'', False), (b'\x01\0', True)))

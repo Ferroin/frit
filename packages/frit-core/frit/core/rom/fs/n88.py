@@ -30,16 +30,16 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .._helpers.d88 import MEDIA_1D, MEDIA_2D, MEDIA_2HD, D88Disk
-from ...rom.base import ROMFSImage
-from ...rom.fs.filesystem import _Children, _Extent, _FilesystemFile, _Stream
+from .filesystem import _Children, _Extent, _FilesystemFile, _Stream
+from ..base import ROMFSImage
+from ..magnetic.disk.d88 import MEDIA_1D, MEDIA_2D, MEDIA_2HD, D88Disk
 lazy from ...file.tempfile import SpooledCompressedTempFile
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
     from typing import ClassVar, Final, Self
 
-    from ...rom.base import ROMFSDir, ROMFSFile
+    from ..base import ROMFSDir, ROMFSFile
     from ...types.file import ROBinary
 
 SECTOR_SIZE: Final = 0x100

@@ -6,8 +6,8 @@
 from typing import TYPE_CHECKING
 from zlib import crc32
 
-from .._helpers.mfm import MFMHeader
 from ...rom.header.exceptions import BadHeader
+from ...rom.magnetic.disk.mfm import MFMHeader
 from ...util import le_int, read_bounded, skip_bounded
 
 if TYPE_CHECKING:
@@ -195,46 +195,6 @@ def sad(source: ROBinary, size: int) -> InfoDict:
     if header[:18] != SAD_MAGIC or not all((sides, tracks, sectors, units)) or size != 22 + sides * tracks * sectors * sector_size:
         raise ValueError('Invalid SAD header or disk geometry')
     return _geometry(tracks, sides, sectors, sector_size)
-
-
-def _td_crc(data: bytes) -> int:
-    crc = 0
-    for value in data:
-        crc ^= value << 8
-        for _ in range(8):
-            crc = ((crc << 1) ^ (0xa097 if crc & 0x8000 else 0)) & 0xffff
-    return crc
-
-
-def td0(source: ROBinary, size: int) -> InfoDict:
-    '''Read a TeleDisk header and the record structure of normal-compression images.'''
-    header = read_bounded(source, 12)
-    if header[:2] not in (b'TD', b'td') or not header[9] or _td_crc(header[:10]) != le_int(header, 10):
-        raise ValueError('Invalid TeleDisk header')
-    major, minor = divmod(header[4], 10)
-    advanced = header[:2] == b'td'
-    metadata: InfoDict = {'version': f'{major}.{minor}', 'volume': header[2], 'data_rate_code': header[5],
-                          'drive_type': header[6], 'sides': header[9], 'advanced_compression': advanced}
-    if advanced:
-        if size <= 12:
-            raise ValueError('Empty TeleDisk compressed stream')
-        return metadata
-    if header[7] & 0x80:
-        comment = read_bounded(source, 10)
-        metadata['comment'] = read_bounded(source, le_int(comment, 2)).rstrip(b'\0').replace(b'\0', b'\n').decode('cp437')
-    tracks = sectors = 0
-    while (count := read_bounded(source, 1)[0]) != 0xff:
-        read_bounded(source, 3)
-        tracks += 1
-        sectors += count
-        for _ in range(count):
-            sector = read_bounded(source, 6)
-            if sector[3] <= 6 and not sector[4] & 0x30:
-                length = le_int(read_bounded(source, 2), 0)
-                if not length or read_bounded(source, 1)[0] > 2:
-                    raise ValueError('Invalid TeleDisk sector encoding')
-                skip_bounded(source, length - 1, size)
-    return metadata | {'tracks': tracks, 'sectors': sectors}
 
 
 def mfm(source: ROBinary, size: int) -> InfoDict:

@@ -42,7 +42,7 @@ from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.format import PRIORITY_HEURISTIC, PRIORITY_STEP, FormatMatch
 from ...util import preserve_stream_position
 lazy from ._gcr import _LOGICAL, bits_to_nibbles, decode_disk
-lazy from ..amstrad._dsk import is_dsk_container
+lazy from ...rom.magnetic.disk.dsk import is_dsk_container
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -8,17 +8,17 @@ import struct
 
 from typing import TYPE_CHECKING, cast
 
-from ...rom.header.core import FixedHeader
-from ...rom.header.data import HeaderDataMeta
-from ...rom.header.exceptions import BadHeader
-from ...rom.header.fields import FieldType, HeaderFieldMeta
-lazy from ...util import file_size, stream_lock
+from ...header.core import FixedHeader
+from ...header.data import HeaderDataMeta
+from ...header.exceptions import BadHeader
+from ...header.fields import FieldType, HeaderFieldMeta
+lazy from ....util import file_size, stream_lock
 
 if TYPE_CHECKING:
     from typing import Final, Self
 
-    from ...rom.header.core import BaseHeader
-    from ...types.file import ROBinary
+    from ...header.core import BaseHeader
+    from ....types.file import ROBinary
 
 #: Size in bytes of the HxC MFM file header.
 MFM_HEADER_SIZE: Final = 19
