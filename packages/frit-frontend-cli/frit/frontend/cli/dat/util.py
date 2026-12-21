@@ -3,22 +3,29 @@
 
 '''Utility functions for DAT commands for the frit CLI.'''
 
+import functools
 import logging
 
 from contextlib import contextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 lazy import os
 lazy import sys
+
+lazy from pathlib import Path
 
 import rich_click as click
 
 lazy from rich.progress import MofNCompleteColumn
 
+from frit.core.dat.intl import LANGUAGE_CODES, REGION_CODES
 from frit.core.dat.registry import DATABASE_REGISTRY
+from frit.frontend._common.dat_filter import KINDS
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.threads import map_parallel
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.core.util import read_shared_text
+lazy from frit.frontend._common.dat_filter import build_filter
 
 from .._databases import split_database_ids
 from ..format_id import FormatIDType
@@ -29,10 +36,11 @@ lazy from ..util import make_progress, show_progress
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
-    from pathlib import Path
-    from typing import Final
+    from typing import Any, Final, TypeVar
 
     from frit.core.dat.base import FileDatabase
+
+    _F = TypeVar('_F', bound=Callable[..., Any])
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -93,6 +101,142 @@ def resolve_dat_path(ctx: click.Context, datpath: Path | None) -> Path:
         ctx.exit(ExitStatus.BAD_CONFIGURATION)
 
     return configured_dats
+
+
+#: Name of the panel of the help output listing the ROM filtering options.
+DAT_FILTER_PANEL: Final = 'ROM Filtering'
+
+_REGEX_HELP: Final = (
+    'Patterns use Python regular expression syntax, and may be written as /PATTERN/FLAGS with the flags i, m, s, and x. '
+    'If the value names an existing file, each line of the file is a pattern. May be given more than once.'
+)
+
+
+def _name_options() -> tuple[Callable[[_F], _F], ...]:
+    return (
+        click.option(
+            '-x', '--filter-regex', 'filter_regex', multiple=True, metavar='PATTERN|FILE', panel=DAT_FILTER_PANEL,
+            help=f'Only use DAT entries whose names match any of these regular expressions. {_REGEX_HELP}',
+        ),
+        click.option(
+            '-X', '--filter-regex-exclude', 'filter_regex_exclude', multiple=True, metavar='PATTERN|FILE', panel=DAT_FILTER_PANEL,
+            help=f'Leave out DAT entries whose names match any of these regular expressions. {_REGEX_HELP}',
+        ),
+    )
+
+
+def _other_options(category: bool, kinds: Sequence[str]) -> tuple[Callable[[_F], _F], ...]:
+    options = [
+        click.option(
+            '-L', '--filter-language', 'filter_language', multiple=True, metavar='LANGUAGES', panel=DAT_FILTER_PANEL,
+            help='Only use DAT entries in any of these comma-separated languages, compared without regard to case. Languages '
+                 'are found as igir finds them, from the language codes in the entry name, or else from its regions. '
+                 f'Supported: {", ".join(LANGUAGE_CODES)}. May be given more than once.',
+        ),
+        click.option(
+            '-R', '--filter-region', 'filter_region', multiple=True, metavar='REGIONS', panel=DAT_FILTER_PANEL,
+            help='Only use DAT entries for any of these comma-separated regions, compared without regard to case. Regions are '
+                 'found as igir finds them, from the region names or codes in the entry name, or else from its releases. '
+                 f'Supported: {", ".join(REGION_CODES)}. May be given more than once.',
+        ),
+        click.option(
+            '--only-retail', 'only_retail', is_flag=True, default=False, panel=DAT_FILTER_PANEL,
+            help='Only use DAT entries for retail releases, leaving out debug, demo, beta, sample, prototype, program, '
+                 'aftermarket, homebrew, and bad releases, and alphas, bootlegs, cracked, fixed, missing, overdumped, '
+                 'pending, pirated, translated, hacked, and trained releases, as igir does.',
+        ),
+    ]
+    descriptions = {
+        'bios': 'BIOS files', 'device': 'MAME devices', 'unlicensed': 'unlicensed releases', 'debug': 'debug releases',
+        'demo': 'demos', 'beta': 'betas', 'sample': 'samples', 'prototype': 'prototypes', 'program': 'program and application ROMs',
+        'aftermarket': 'aftermarket releases', 'homebrew': 'homebrew releases', 'unverified': 'dumps not verified with [!]',
+        'bad': 'bad dumps',
+    }
+
+    if category:
+        options.insert(2, click.option(
+            '--filter-category-regex', 'filter_category_regex', multiple=True, metavar='PATTERN|FILE', panel=DAT_FILTER_PANEL,
+            help=f'Only use DAT entries with a category matching any of these regular expressions. {_REGEX_HELP}',
+        ))
+
+    for kind in kinds:
+        options.append(click.option(
+            f'--no-{kind}', f'no_{kind}', is_flag=True, default=False, panel=DAT_FILTER_PANEL,
+            help=f'Leave out DAT entries for {descriptions[kind]}.',
+        ))
+        options.append(click.option(
+            f'--only-{kind}', f'only_{kind}', is_flag=True, default=False, panel=DAT_FILTER_PANEL,
+            help=f'Only use DAT entries for {descriptions[kind]}.',
+        ))
+
+    return tuple(options)
+
+
+def dat_filter_options(*, name_only: bool = False, category: bool = True, kinds: Sequence[str] = KINDS) -> Callable[[_F], _F]:
+    '''Return a decorator adding the ROM filtering options of igir to a command.
+
+       The options are those described at https://igir.io/roms/filtering/,
+       using Python regular expression syntax. With `name_only`, only the
+       options filtering on the names of entries are added. Otherwise,
+       `--filter-category-regex` is only added if `category` is True, and
+       the `--no-<kind>` and `--only-<kind>` options only for the kinds of
+       releases in `kinds`, for databases that do not record the data the
+       others need. The command is passed the filter they build as the
+       `entry_filter` parameter, which is None if no option selects any
+       entries. Invalid values are usage errors.'''
+    options = _name_options() if name_only else (*_name_options(), *_other_options(category, kinds))
+
+    def decorator(function: _F) -> _F:
+        @functools.wraps(function)
+        def wrapper(*args: object, **kwargs: object) -> object:
+            def values(name: str) -> tuple[str, ...]:
+                return cast('tuple[str, ...]', kwargs.pop(name, ()))
+
+            def regexes(name: str) -> tuple[str, ...]:
+                # A value naming a file holds one regular expression on each line, as for igir; any other value is one.
+                # Path.is_file() is False for paths that cannot be checked, so such values are regular expressions.
+                patterns: list[str] = []
+
+                for value in values(name):
+                    if Path(value).is_file():
+                        patterns.extend(line for line in read_shared_text(value).splitlines() if line)
+                    else:
+                        patterns.append(value)
+
+                return tuple(patterns)
+
+            no = [kind for kind in KINDS if kwargs.pop(f'no_{kind}', False)]
+            only = [kind for kind in KINDS if kwargs.pop(f'only_{kind}', False)]
+
+            if conflicting := [kind for kind in no if kind in only]:
+                raise click.UsageError(f'--no-{conflicting[0]} and --only-{conflicting[0]} cannot be used together')
+
+            try:
+                entry_filter = build_filter(
+                    filter_regex=regexes('filter_regex'),
+                    filter_regex_exclude=regexes('filter_regex_exclude'),
+                    filter_language=values('filter_language'),
+                    filter_region=values('filter_region'),
+                    filter_category_regex=regexes('filter_category_regex'),
+                    no=no,
+                    only=only,
+                    only_retail=bool(kwargs.pop('only_retail', False)),
+                )
+            except OSError as exc:
+                raise click.UsageError(f'Could not read regular expressions from {exc.filename}: {exc.strerror}') from exc
+            except ValueError as exc:
+                raise click.UsageError(str(exc)) from exc
+
+            return function(*args, **kwargs, entry_filter=entry_filter if entry_filter else None)
+
+        decorated = cast('_F', wrapper)
+
+        for option in reversed(options):
+            decorated = option(decorated)
+
+        return decorated
+
+    return decorator
 
 
 #: Decorator adding the `--db` option to a command, which selects databases managed by database plugins to match against.

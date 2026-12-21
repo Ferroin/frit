@@ -93,7 +93,7 @@ def test_local(
 
     assert result.exit_code == 0, result.output
     if output_format == 'json':
-        assert json.loads(result.stdout) == {'reported': 5, 'matched': 3, 'ignored': 1, 'errors': 0}
+        assert json.loads(result.stdout) == {'reported': 5, 'matched': 3, 'filtered': 0, 'ignored': 1, 'errors': 0}
 
     assert 'Querying RetroAchievements database' not in result.stdout
     frames = unstyle(result.stderr).splitlines()
@@ -182,6 +182,8 @@ def test_remote(tmp_path: Path, get_test_data: Callable[[str], Path], monkeypatc
 
 def test_describe_without_ra_target_and_rows_filtering(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''_describe MUST return None hash when no RA target exists, and _rows MUST skip filtered or missing consoles.'''
+    import re
+
     from types import SimpleNamespace
     from typing import Any, cast
 
@@ -204,6 +206,23 @@ def test_describe_without_ra_target_and_rows_filtering(tmp_path: Path, monkeypat
 
     monkeypatch.setattr(ra_report, 'console_ids', lambda _platform, format_id=None: (1, 2))
     monkeypatch.setattr(ra_report, 'console_database', lambda _cache, _console, _platform: None)
-    rows, matched = ra_report._rows((('game.bin', 'Generic', 'raw', 'abc123'),), SimpleNamespace(), (2,))  # type: ignore[arg-type]
-    assert matched == 0
+    rows, matched, filtered = ra_report._rows((('game.bin', 'Generic', 'raw', 'abc123'),), SimpleNamespace(), (2,))  # type: ignore[arg-type]
+    assert (matched, filtered) == (0, 0)
     assert rows == [('game.bin', 'abc123', 'unverified', None, None)]
+
+    from frit.core.dat.filter import EntryFilter
+
+    games = {1: 'Kept Game', 2: 'Other Game'}
+    monkeypatch.setattr(ra_report, 'console_database', lambda _cache, console, _platform: SimpleNamespace(
+        console=SimpleNamespace(id=console),
+        match_hash=lambda md5: (SimpleNamespace(
+            entry=SimpleNamespace(name=games[console]), support=SimpleNamespace(value='supported'),
+            details={'game_id': console, 'patch_required': False},
+        ),),
+    ))
+    entry_filter = EntryFilter(include=(re.compile('Kept'),))
+    roms = (('a.bin', 'Generic', 'raw', 'abc123'),)
+    rows, matched, filtered = ra_report._rows(roms, cast('Any', SimpleNamespace()), (2,), entry_filter)
+    assert (rows, matched, filtered) == ([('a.bin', 'abc123', 'unverified', None, None)], 0, 1)
+    rows, matched, filtered = ra_report._rows(roms, cast('Any', SimpleNamespace()), None, entry_filter)
+    assert (rows, matched, filtered) == ([('a.bin', 'abc123', 'supported', 1, False)], 1, 0)

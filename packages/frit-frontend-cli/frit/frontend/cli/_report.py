@@ -109,9 +109,10 @@ class ScanOptions:
 class ScanResult[T]:
     '''The result of scanning a path with scan_path().
 
-       At most one of `items`, `ignored`, `error`, and `tied` is set. If
-       none are, the path is a directory or archive that did not match as
-       a ROM, `children` lists the paths in it to scan, and `directory`
+       At most one of `items`, `ignored`, `filtered`, `error`, and `tied`
+       is set. `filtered` marks a ROM that matched only DAT entries left
+       out by a filter, which is otherwise ignored. If none are, the path
+       is a directory or archive that did not match as a ROM, `children` lists the paths in it to scan, and `directory`
        identifies it by its device and inode numbers if it is a
        directory on the filesystem. `tied` holds the IDs of the formats
        that the path is a ROM in, as given by FormatChoiceRequired, when
@@ -123,6 +124,7 @@ class ScanResult[T]:
        ROMs, so they are not ROMs of their own and are not reported.'''
     items: tuple[T, ...] = ()
     ignored: bool = False
+    filtered: bool = False
     error: str | None = None
     tied: tuple[str, ...] = ()
     children: tuple[Path, ...] = ()
@@ -279,7 +281,7 @@ class ScanReport[T]:
 
        Paths claimed by the ROMs found, as given by ScanResult.claims, are
        files of those ROMs, so their results are left out of `items`,
-       `ignored`, and `errors`, whether they were scanned before or after
+       `ignored`, `filtered`, and `errors`, whether they were scanned before or after
        the ROM claiming them. Errors are still logged as they are added.
 
        Instances are not meant to be used from several threads at once.'''
@@ -308,6 +310,11 @@ class ScanReport[T]:
         return sum(1 for result in self.__counted() if result.ignored)
 
     @property
+    def filtered(self: Self) -> int:
+        '''The number of paths whose ROMs matched only DAT entries left out by a filter.'''
+        return sum(1 for result in self.__counted() if result.filtered)
+
+    @property
     def errors(self: Self) -> int:
         '''The number of paths that could not be scanned.'''
         return sum(1 for result in self.__counted() if result.error is not None)
@@ -326,7 +333,7 @@ class ScanReport[T]:
         if result.error is not None:
             log_message(_LOGGER, logging.ERROR, result.error)
 
-        if result.error is not None or result.items or result.ignored:
+        if result.error is not None or result.items or result.ignored or result.filtered:
             self.__results[path] = result
         elif result.directory in self.__seen:
             _LOGGER.info(f'Skipping directory already scanned: {result.directory}')

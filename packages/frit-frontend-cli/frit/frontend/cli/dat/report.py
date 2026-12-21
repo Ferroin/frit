@@ -24,7 +24,7 @@ lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 
-from .util import DAT_ID_TYPE, DATABASE_OPTION, EXCLUDE_DAT_FORMATS, dat_disk_cache, database_collections, resolve_dat_path
+from .util import DAT_ID_TYPE, DATABASE_OPTION, EXCLUDE_DAT_FORMATS, dat_disk_cache, dat_filter_options, database_collections, resolve_dat_path
 from .._paths import ArchivePath
 from .._report import REPORT_FORMAT_OPTION, ScanOptions, ScanResult, load_rom, report_output, run_scan, scan_path, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
@@ -38,7 +38,8 @@ if TYPE_CHECKING:
     from typing import Final
 
     from frit.core.dat.base import FileDatabase
-    from frit.core.dat.match import DatabaseMatch
+    from frit.core.dat.collection import FilteredMatches
+    from frit.core.dat.filter import EntryFilter
     from frit.core.dat.types import DatabaseEntry
     from frit.core.rom.base import ROM
 
@@ -69,11 +70,13 @@ class _Sources:
        `databases` lists the path and format ID of each DAT, in the order
        of the collection they were loaded into. `disk_cache` is the
        directory and largest number of entries of the DAT disk cache, or
-       None if the DATs are loaded directly.'''
+       None if the DATs are loaded directly. `entry_filter` is the filter
+       of the collection, if any.'''
     databases: tuple[tuple[Path, str], ...]
     skip_container_formats: tuple[str, ...]
     mem_entries: int | None
     disk_cache: tuple[Path, int] | None
+    entry_filter: EntryFilter | None = None
 
 
 _WORKER_LOCK: Final = Lock()
@@ -101,7 +104,7 @@ def _load_collection(sources: _Sources) -> DatabaseCollection:
         except OSError as exc:
             _LOGGER.warning(f'Could not update the DAT cache in {cache.directory}: {exc}')
 
-    return DatabaseCollection(databases)
+    return DatabaseCollection(databases, entry_filter=sources.entry_filter)
 
 
 def _worker_collection(sources: _Sources) -> DatabaseCollection:
@@ -144,7 +147,7 @@ def _scan_batch(
     subjects = tuple(result.items[0] for result in scanned if result.items)
     positions: dict[int, int] = {}
 
-    def match_batch() -> tuple[tuple[DatabaseMatch, ...] | Exception, ...]:
+    def match_batch() -> tuple[FilteredMatches | Exception, ...]:
         if not subjects:
             return ()
         try:
@@ -154,13 +157,13 @@ def _scan_batch(
 
         positions.update((id(database), index) for index, database in enumerate(databases))
         try:
-            return databases.match_subjects(subjects, minimum=minimum)
+            return databases.match_subjects_filtered(subjects, minimum=minimum)
         except (FRITException, OSError, ValueError):
             # A bad ROM or DAT chunk must not suppress the other results in its batch.
-            matches: list[tuple[DatabaseMatch, ...] | Exception] = []
+            matches: list[FilteredMatches | Exception] = []
             for subject in subjects:
                 try:
-                    matches.append(databases.match_subject(subject, minimum=minimum))
+                    matches.append(databases.match_subject_filtered(subject, minimum=minimum))
                 except (FRITException, OSError, ValueError) as exc:
                     matches.append(exc)
             return tuple(matches)
@@ -179,14 +182,15 @@ def _scan_batch(
         claims = scanned_path.claims
         if isinstance(result, Exception):
             results.append(ScanResult(error=f'Failed to process {path}: {result}', claims=claims))
-        elif not result:
-            results.append(ScanResult(ignored=True, claims=claims))
+        elif not result.matches:
+            results.append(ScanResult(filtered=True, claims=claims) if result.filtered else ScanResult(ignored=True, claims=claims))
         else:
+            found = result.matches
             try:
                 relative = str(path.relative_to(options.root))
                 items = tuple(
                     ((positions[id(m.database)], m.index), _row(m.database.name, m.entry, m.kind.name, relative))
-                    for m in result if m.kind == result[0].kind
+                    for m in found if m.kind == found[0].kind
                 )
             except (FRITException, OSError, ValueError) as exc:
                 results.append(ScanResult(error=f'Failed to process {path}: {exc}', claims=claims))
@@ -195,14 +199,25 @@ def _scan_batch(
     return tuple(results)
 
 
-def _missing(collection: DatabaseCollection, found: set[tuple[int, int]]) -> list[Row]:
-    '''Return the rows of the report for the entries of the DATs that are not in `found`.'''
-    return [
-        _row(database.name, entry, MISSING, '')
-        for position, database in enumerate(collection)
-        for index, entry in enumerate(database)
-        if (position, index) not in found
-    ]
+def _missing(collection: DatabaseCollection, found: set[tuple[int, int]] | None) -> tuple[list[Row], int]:
+    '''Return the rows of the report for the entries of the DATs that are missing, and the number of entries the filter rejects.
+
+       The missing entries are those that pass the filter and are not in
+       `found`, and are only listed if `found` is not None. The entries are
+       only checked if they are listed or there is a filter.'''
+    rows: list[Row] = []
+    rejected = 0
+
+    if found is None and collection.entry_filter is None:
+        return rows, rejected
+
+    for position, index, entry, passed in collection.entries():
+        if not passed:
+            rejected += 1
+        elif found is not None and (position, index) not in found:
+            rows.append(_row(collection[position].name, entry, MISSING, ''))
+
+    return rows, rejected
 
 
 _DATPATH_TYPE: Final = ArchivePath(exists=True, file_okay=True, dir_okay=True, readable=True, allow_dash=False, path_type=Path)
@@ -254,6 +269,7 @@ def _paths(
 )
 @EXCLUDE_DAT_FORMATS
 @DATABASE_OPTION
+@dat_filter_options()
 @click.option(
     '--default-dats', 'default_dats', is_flag=True, default=False,
     help='Match against the DATs at the configured `dats` path, and omit DATPATH. This is the default when DIRECTORY is '
@@ -274,6 +290,7 @@ def report(
     exclude_dat_formats: Sequence[str] = (),
     db_ids: Sequence[str] = (),
     default_dats: bool = False,
+    entry_filter: EntryFilter | None = None,
 ) -> None:
     '''Write a report of the ROMs under a directory that match a DAT file or directory of DAT files.
 
@@ -313,10 +330,17 @@ def report(
        `frit-dat-report.yaml`, or `frit-dat-report.json` in the current
        directory, depending on the report format.
 
+       The ROM filtering options select the DAT entries that ROMs are
+       matched against and that are listed as missing, as the options of
+       the same names of igir do; see https://igir.io/roms/filtering/.
+       Regular expressions use Python syntax.
+
        The command prints the number of ROMs listed in the report, the
        number of files ignored because they did not match well enough,
-       the number of DAT entries listed as missing, and the number of
-       files that could not be processed.
+       the number of files ignored because they only matched DAT entries
+       left out by the ROM filtering options, the number of DAT entries
+       left out by them, the number of DAT entries listed as missing, and
+       the number of files that could not be processed.
 
        DATs in a directory and the files under DIRECTORY are processed by
        the worker processes configured by the `concurrency.workers`
@@ -356,6 +380,8 @@ def report(
     if not collection:
         log_message(_LOGGER, logging.WARNING, f'No DATs found in {datpath}' if datpath is not None else 'No databases found')
 
+    collection = collection.with_filter(entry_filter)
+
     options = ScanOptions(
         root=directory,
         autopatch=autopatch,
@@ -370,6 +396,7 @@ def report(
         mem_entries=config.cache.dat.mem_entries,
         # The parsed data of managed databases is loaded directly, since it is already in the frit DAT cache format.
         disk_cache=(disk_cache.directory, disk_cache.max_entries) if disk_cache.max_entries > 0 and datpath is not None else None,
+        entry_filter=collection.entry_filter,
     )
     min_match = min_match.upper()
     minimum = MatchKind.NAME if min_match == MISSING else MatchKind[min_match]
@@ -381,9 +408,16 @@ def report(
     )
     rows = [row for _, row in result.items]
     matched = len({row[3] for row in rows})
-    missing = _missing(collection, {key for key, _ in result.items}) if min_match == MISSING else []
+    missing, filtered_entries = _missing(collection, {key for key, _ in result.items} if min_match == MISSING else None)
     rows.extend(missing)
     rows.sort(key=lambda x: (str(x[0]), str(x[1]), str(x[3])))
     write_report(output, report_format, COLUMNS, rows)
-    summary = {'matched': matched, 'ignored': result.ignored, 'missing': len(missing), 'errors': result.errors}
+    summary = {
+        'matched': matched,
+        'ignored': result.ignored,
+        'filtered': result.filtered,
+        'filtered_entries': filtered_entries,
+        'missing': len(missing),
+        'errors': result.errors,
+    }
     emit_output(summary)

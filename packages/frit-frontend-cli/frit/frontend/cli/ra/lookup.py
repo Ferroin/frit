@@ -15,6 +15,7 @@ lazy from frit.core.types.exceptions import FRITException
 
 from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
+from ..dat.util import dat_filter_options
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from ..util import ExitStatus, autopatch_option, emit_output, log_message, processing_status
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
     from typing import Final
 
     from frit.core.dat.databases.retroachievements import RetroAchievementsDatabasePlugin
+    from frit.core.dat.filter import EntryFilter
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -57,6 +59,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
+@dat_filter_options(name_only=True)
 @click.argument('ROMFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
@@ -80,11 +83,19 @@ def lookup(
     exclude_container_formats: Sequence[str] = (),
     api_key: str | None = None,
     console: int | None = None,
+    entry_filter: EntryFilter | None = None,
 ) -> None:
     '''Look up a ROM by its RetroAchievements hash.
 
        Supports the same softpatching and format options as rom info.
-       The cache is refreshed on demand using --api-key or the configured Web API key.'''
+       The cache is refreshed on demand using --api-key or the configured Web API key.
+
+       --filter-regex and --filter-regex-exclude select the games to look
+       the ROM up in by their titles, as the options of the same names of
+       igir select DAT entries by their names; see
+       https://igir.io/roms/filtering/. Regular expressions use Python
+       syntax. The number of matches left out by them is reported as
+       `filtered`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
     try:
         plugin = cast('RetroAchievementsDatabasePlugin', get_database('retroachievements'))
@@ -101,5 +112,11 @@ def lookup(
     except (FRITException, OSError, ValueError) as exc:
         log_message(_LOGGER, logging.ERROR, f'RetroAchievements lookup failed: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)
-    output = {'matched': bool(matches), 'matches': [m.serializable_info for m in matches], 'errors': []}
+    kept = [m for m in matches if entry_filter is None or entry_filter(m.entry)]
+    output = {
+        'matched': bool(kept),
+        'matches': [m.serializable_info for m in kept],
+        'filtered': len(matches) - len(kept),
+        'errors': [],
+    }
     emit_output(output)

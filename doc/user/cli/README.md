@@ -145,14 +145,69 @@ retail releases.
 
 The report is written to `REPORTFILE`, or to `frit-dat-report.csv`, `.yaml`, or `.json` in the current directory when it
 is omitted, and must not already exist. The command then prints the number of ROMs listed (`matched`), the number of
-files left out because they did not match a ROM format or a DAT entry well enough (`ignored`), the number of entries
-listed as missing (`missing`), and the number of files that could not be processed (`errors`), which are reported on
-stderr and left out of the report. DATs that cannot be loaded are reported on stderr and skipped. The DATs are loaded
-through the [DAT cache](#dat-cache), and the files under `DIRECTORY` are processed in parallel by
+files left out because they did not match a ROM format or a DAT entry well enough (`ignored`), the number of ROMs left
+out because they only matched entries rejected by the [ROM filtering options](#filter-dat-entries) (`filtered`), the
+number of entries those options rejected (`filtered_entries`), the number of entries listed as missing (`missing`), and
+the number of files that could not be processed (`errors`), which are reported on stderr and left out of the report.
+DATs that cannot be loaded are reported on stderr and skipped. The DATs are loaded through the [DAT cache](#dat-cache),
+and the files under `DIRECTORY` are processed in parallel by
 [`concurrency.workers`](../CONFIG.md#concurrency) worker processes, each of which loads the DATs from the cache, or
 parses them itself when [`cache.dat.disk-entries`](../CONFIG.md#cache) is `0`. The command accepts
 `--autopatch/--no-autopatch`, the ROM, patch, container, and DAT format exclusion options, and `--dat-format` as
 `dat match` does.
+
+## Filter DAT entries
+
+`dat match`, `dat report`, `dat convert`, `lr lookup`, and `lr report` accept the
+[ROM filtering options of igir](https://igir.io/roms/filtering/), which select the DAT entries that ROMs are matched
+against, listed as missing, or written. `ra lookup` and `ra report` accept only `--filter-regex` and
+`--filter-regex-exclude`, which select RetroAchievements games by title, since their titles do not follow the naming
+conventions the other options rely on. An entry is used only if every option given accepts it:
+
+```sh
+frit dat report --filter-region USA,EUR --no-bios --no-beta /path/to/dats /path/to/roms
+frit dat match -L en -X '/\(proto\)/i' /path/to/dats game.nes
+frit dat convert --only-retail --filter-regex-exclude patterns.txt nointro.dat logiqx retail.xml
+frit ra lookup --filter-regex-exclude '\[Subset' game.nes
+```
+
+| Option | Entries used |
+| --- | --- |
+| `-x`, `--filter-regex PATTERN\|FILE` | Those whose names match at least one of the regular expressions. |
+| `-X`, `--filter-regex-exclude PATTERN\|FILE` | Those whose names match none of the regular expressions. |
+| `-L`, `--filter-language CODES` | Those for at least one of the comma-separated two-letter language codes, such as `EN,FR`. |
+| `-R`, `--filter-region CODES` | Those for at least one of the comma-separated region codes, such as `USA,EUR`. |
+| `--filter-category-regex PATTERN\|FILE` | Those with a category matching at least one of the regular expressions. |
+| `--only-retail` | Retail releases, as described for the `retail` column of `dat report`. |
+| `--no-KIND` | Those that are not of the kind. |
+| `--only-KIND` | Only those of the kind. |
+
+`KIND` is one of `bios`, `device`, `unlicensed`, `debug`, `demo`, `beta`, `sample`, `prototype`, `program`,
+`aftermarket`, `homebrew`, `unverified`, or `bad`. The kinds are determined as for the columns of `dat report`. `device`
+entries are MAME devices, with the `isdevice` attribute set, and `unverified` entries are those not marked as verified
+dumps with `[!]`. `--no-KIND` and `--only-KIND` cannot both be given for the same kind. As in igir, `--only-retail`
+does not leave out unverified dumps. `lr lookup` and `lr report` do not accept `--filter-category-regex`, `--no-device`,
+or `--only-device`, as libretro databases do not record categories or devices.
+
+The regular expression options may be given more than once. Each value is either a regular expression or the path of a
+file holding one regular expression on each line, with empty lines ignored. Regular expressions use
+[Python syntax](https://docs.python.org/3/library/re.html), not the JavaScript syntax igir uses, and may be written as
+`/PATTERN/FLAGS`, where `FLAGS` are any of the Python flags `i`, `m`, `s`, and `x`, and the JavaScript flags `g` and `u`,
+which have no effect. They are case-sensitive unless the `i` flag is given, and match anywhere in the name or category.
+
+The language and region options may also be given more than once. Their codes are compared without regard to case, and
+are those igir supports; an unknown code is an error that lists them. As in igir, the regions of an entry are found
+from the first group of region names in its name, such as `(USA, Europe)`, or else from the first region tag in its
+name, such as `(U)`, or else from the `release` elements of the entry. Its languages are found from the first group of
+two-letter language codes in its name, such as `(En,Fr)`, or else from the first group of three-letter codes, such as
+`(Fre)`, or else from the `release` elements of the entry, or else from the main languages of its regions.
+
+`dat match`, `lr lookup`, and `ra lookup` list only the matches of entries that pass the filters, and report the number
+of the other matches as `filtered`. The report commands leave out the matches of the other entries, and count the ROMs
+that only matched such entries as `filtered`; `lr report` and `ra report` still list them as unmatched. `dat convert`
+reports the number of entries left out as `filtered`. When it leaves out an entry whose clones it writes, the first clone
+written becomes the parent of the others, and the `merge` attributes of their files, which named files of the entry left
+out, are removed, which is reported and logged as a loss.
 
 ## Convert Neo Geo cartridges
 
@@ -352,7 +407,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `dat info DATFILE` | Dump DAT metadata. |
 | `dat convert SOURCE OUTPUTFORMAT OUTPUT` | Convert a DAT file, or a managed database with `--db`, to a Logiqx XML, ClrMamePro, or FDAT file. |
 | `dat cache [DATPATH]` | Pre-populate the DAT cache with a DAT file or directory of DAT files. |
-| `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files, or against managed databases with `--db`. When several entries match the ROM, the order of the matches is not guaranteed. |
+| `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files, or against managed databases with `--db`, optionally [filtering the entries](#filter-dat-entries). When several entries match the ROM, the order of the matches is not guaranteed. |
 | `dat report [DATPATH] DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DATs, the configured `dats` with `--default-dats` or without `DATPATH`, or managed databases with `--db`. |
 | `config check` | Load and validate the configuration file, including its plugin settings. |
 | `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
@@ -610,8 +665,9 @@ frit dat convert --db nointro logiqx ~/nointro-xml
 frit dat convert --db --dat "Nintendo - Game Boy" nointro clrmamepro gb.dat
 ```
 
-The command prints where each DAT was written, how many entries it holds, and what the conversion lost or changed, and
-logs each loss as a warning. With `--strict`, it fails with exit status 10 instead of losing data, without writing any
+The [ROM filtering options](#filter-dat-entries) select the entries written. The command prints where each DAT was
+written, how many entries it holds, how many entries the filtering options left out, and what the conversion lost or
+changed, and logs each loss as a warning. With `--strict`, it fails with exit status 10 instead of losing data, without writing any
 DAT, even when only one of the DATs of a database would lose data. [Converting DAT files](../dat-conversion.md)
 describes what conversions keep and lose, which DAT files cannot be converted, and where to find conversions that FRIT
 does not support.
@@ -755,8 +811,9 @@ frit ra lookup game.nes
 frit ra report --report-format json /path/to/roms report.json
 ```
 
-`ra lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info`. It returns the
-`dat match` structure: `matched`, `matches`, and `errors`. Match records include game ID, achievements, leaderboards,
+`ra lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info`, and the name
+[filtering options](#filter-dat-entries). It returns the `dat match` structure: `matched`, `matches`, `filtered`, and
+`errors`. Match records include game ID, achievements, leaderboards,
 points, hash details, and support status. No match returns `matched: false` with a successful exit status. Lookup
 failures return a nonzero status. With human output on a terminal, a spinner on stderr shows when the command hashes
 the ROM and when it queries the database.
@@ -770,7 +827,8 @@ game ID and patch field. If a hash matches multiple games, each match gets a row
 
 Use `--report-format` to choose CSV (the default), YAML, or JSON. Empty fields are null in YAML and JSON. If
 REPORTFILE is omitted, the command writes `frit-ra-report.csv`, `frit-ra-report.yaml`, or `frit-ra-report.json`
-in the current directory. It prints counts of ROMs reported, ROMs with matches, paths ignored, and scan errors.
+in the current directory. It prints counts of ROMs reported, ROMs with matches, ROMs whose only matches were left out
+by the name [filtering options](#filter-dat-entries), paths ignored, and scan errors.
 With human output on a terminal, one progress bar counts paths scanned while hashing ROMs. A second counts
 ROMs processed while querying the database.
 
@@ -798,7 +856,8 @@ frit lr report --database-path /path/to/lr_db /path/to/roms
 `lr lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info`. It matches against the
 `libretro` database, as fetched by `db update libretro`, or kept by RetroArch if it has not been fetched, parsing its
 files first if they changed since they were last parsed, and returns the `dat match` structure: `matched`, `matches`,
-and `errors`. It fails if there is no copy of the database.
+`filtered`, and `errors`. It fails if there is no copy of the database. Both `lr lookup` and `lr report` accept the
+[ROM filtering options](#filter-dat-entries), except those for categories and devices.
 
 For human output on a terminal, `lr lookup` and `lr report` show a progress bar on stderr while parsing the database
 files. In `lr report`, this bar appears before the ROM scan progress bar.
@@ -811,7 +870,8 @@ are empty. An unavailable ID or an absent record field is also empty.
 
 Use `--report-format` to select CSV (the default), YAML, or JSON. Empty fields are null in YAML and JSON.
 If REPORTFILE is omitted, the command writes `frit-lr-report` with the selected format as its extension in the
-current directory. It prints counts of ROMs reported, ROMs with matches, paths ignored, and errors.
+current directory. It prints counts of ROMs reported, ROMs with matches, ROMs whose only matches were left out by the
+filtering options, paths ignored, and errors.
 
 `db update libretro` downloads the database archive from the `source_url` of the
 `libretro` [database plugin](../CONFIG.md#database-options), or from RetroArch's default URL, extracts the files that

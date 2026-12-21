@@ -22,7 +22,7 @@ lazy from frit.core.dat.write import (
 )
 lazy from frit.core.types.exceptions import FRITException
 
-from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, get_dat
+from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_filter_options, get_dat
 from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..util import progress_option
@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from typing import Final
 
     from frit.core.dat.base import ROMDatabase
+    from frit.core.dat.filter import EntryFilter
     from frit.core.dat.write import WritableDatabase, WriteReport
     from frit.core.file.node import CreateFlagValue
 
@@ -118,6 +119,7 @@ def _managed_databases(ctx: click.Context, db_id: str, dat_name: str | None) -> 
 )
 @EXCLUDE_DAT_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
+@dat_filter_options()
 @click.argument('SOURCE')
 @click.argument('OUTPUTFORMAT', metavar='OUTPUTFORMAT', type=DAT_ID_TYPE)
 @click.argument('OUTPUT', type=click.Path(path_type=Path))
@@ -134,6 +136,7 @@ def convert(
     strict: bool = False,
     exclude_dat_formats: Sequence[str] = (),
     exclude_container_formats: Sequence[str] = (),
+    entry_filter: EntryFilter | None = None,
 ) -> None:
     '''Convert the DAT file SOURCE to OUTPUTFORMAT, writing it to OUTPUT.
 
@@ -152,6 +155,15 @@ def convert(
        it was read from, are logged as warnings and listed in the output.
        With --strict, the conversion fails instead.
 
+       The ROM filtering options select the entries that are written, as
+       the options of the same names of igir do; see
+       https://igir.io/roms/filtering/. Regular expressions use Python
+       syntax. The number of entries left out by them is listed in the
+       output as `filtered`. When they leave out the parent of clones that
+       are written, the first of those clones becomes the parent of the
+       others, and the references of the clones to the old parent are
+       changed, which is listed in the output and is a loss for --strict.
+
        DAT files internal to FRIT cannot be converted. Use SabreTools for
        conversions that FRIT does not support.
 
@@ -169,15 +181,16 @@ def convert(
             databases = _managed_databases(ctx, source, dat_name)
 
             if dat_name is None:
-                reports = convert_collection(databases, cls, output, options, strict=strict)
+                reports = convert_collection(databases, cls, output, options, strict=strict, entry_filter=entry_filter)
             else:
-                reports = (convert_database(databases[0], cls, output_file(output, databases[0].name, cls), options, strict=strict),)
+                target = output_file(output, databases[0].name, cls)
+                reports = (convert_database(databases[0], cls, target, options, strict=strict, entry_filter=entry_filter),)
         else:
             path = ArchivePath(exists=True, dir_okay=False, readable=True, path_type=Path).convert(source, None, ctx)
             # The disk cache would return a copy in the internal frit DAT cache format, which cannot be converted.
             dat = get_dat(ctx, path, fmt, exclude_dat_formats, exclude_container_formats, cached=False)
             check_source_format(dat.META.id)
-            reports = (convert_database(dat, cls, output_file(output, dat.name, cls), options, strict=strict),)
+            reports = (convert_database(dat, cls, output_file(output, dat.name, cls), options, strict=strict, entry_filter=entry_filter),)
     except DATWriteLossError as error:
         _log_losses((error.report,))
         log_message(_LOGGER, logging.ERROR, f'{error}; nothing was written for it')

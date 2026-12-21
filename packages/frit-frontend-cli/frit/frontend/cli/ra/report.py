@@ -25,6 +25,7 @@ lazy from frit.core.types.exceptions import FRITException
 from .._paths import ArchivePath
 from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output, run_scan, scan_path, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
+from ..dat.util import dat_filter_options
 from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..rom.util import EXCLUDE_ROM_FORMATS
 from ..util import autopatch_option, emit_output, get_config, get_executor, progress_option
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
     from typing import Final
 
     from frit.core.dat.databases.retroachievements import RetroAchievementsDatabasePlugin
+    from frit.core.dat.filter import EntryFilter
     from frit.core.dat.match import DatabaseMatch
     from frit.core.dat.retroachievements.cache import RetroAchievementsCache
     from frit.core.dat.retroachievements.database import RetroAchievementsDatabase
@@ -78,12 +80,16 @@ def _query_progress(roms: Sequence[_HashedROM]) -> Iterator[Iterable[_HashedROM]
 
 
 def _rows(
-    roms: Iterable[_HashedROM], cache: RetroAchievementsCache, consoles: tuple[int, ...] | None,
-) -> tuple[list[Row], int]:
-    '''Match the scanned hashes with one database per console and count the ROMs with matches.'''
+    roms: Iterable[_HashedROM], cache: RetroAchievementsCache, consoles: tuple[int, ...] | None, entry_filter: EntryFilter | None = None,
+) -> tuple[list[Row], int, int]:
+    '''Match the scanned hashes with one database per console, and count the ROMs with matches.
+
+       Matches of games that `entry_filter` rejects are left out, and the
+       ROMs that only matched such games are counted as well.'''
     databases: dict[int, RetroAchievementsDatabase | None] = {}
     rows: list[Row] = []
     matched = 0
+    filtered = 0
 
     for path, platform, format_id, md5 in roms:
         matches: list[DatabaseMatch] = []
@@ -99,6 +105,12 @@ def _rows(
                 if database is not None and database.console.id == console:
                     matches.extend(database.match_hash(md5))
 
+        if entry_filter is not None and matches:
+            matches = [match for match in matches if entry_filter(match.entry)]
+
+            if not matches:
+                filtered += 1
+
         if matches:
             matched += 1
             rows.extend(
@@ -108,7 +120,7 @@ def _rows(
         else:
             rows.append((path, md5, SupportStatus.UNVERIFIED.value, None, None))
 
-    return rows, matched
+    return rows, matched, filtered
 
 
 @click.command()
@@ -124,6 +136,7 @@ def _rows(
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
 @click.option('--api-key', default=None, help='RetroAchievements web API key. Overrides configuration.')
+@dat_filter_options(name_only=True)
 @click.argument('DIRECTORY', type=ArchivePath(exists=True, file_okay=False, readable=True, path_type=Path))
 @click.argument('REPORTFILE', required=False, type=click.Path(dir_okay=False, path_type=Path))
 def report(
@@ -136,6 +149,7 @@ def report(
     exclude_patch_formats: Sequence[str] = (),
     exclude_container_formats: Sequence[str] = (),
     api_key: str | None = None,
+    entry_filter: EntryFilter | None = None,
 ) -> None:
     '''Report RetroAchievements support for the ROMs found by recursively scanning DIRECTORY.
 
@@ -150,10 +164,18 @@ def report(
        frit-ra-report in the current directory with the selected format
        as its extension.
 
+       --filter-regex and --filter-regex-exclude select the games that
+       ROMs are matched against by their titles, as the options of the
+       same names of igir select DAT entries by their names; see
+       https://igir.io/roms/filtering/. Regular expressions use Python
+       syntax. ROMs that only match games they leave out are listed as
+       unverified.
+
        The cache and credentials work as in ra lookup. ROMs are
        scanned by the configured worker processes, and the main process
        handles database requests. The command prints the counts of ROMs
-       listed, ROMs with matches, paths ignored, and scan errors.'''
+       listed, ROMs with matches, ROMs that only matched games left out by
+       the filtering options, paths ignored, and scan errors.'''
     report_format = report_format.lower()
     output = report_output(reportfile, DEFAULT_REPORT_NAME, report_format)
     config = get_config()
@@ -173,10 +195,10 @@ def report(
         cache = plugin.cache(api_key=api_key)
         result = run_scan(directory, scan, get_executor(), description='Scanning paths and hashing ROMs')
         with _query_progress(sorted(result.items, key=lambda rom: rom[0])) as roms:
-            rows, matched = _rows(roms, cache, plugin.config.consoles)
+            rows, matched, filtered = _rows(roms, cache, plugin.config.consoles, entry_filter)
     except (FRITException, OSError, ValueError) as exc:
         raise click.ClickException(f'RetroAchievements report failed: {exc}') from exc
 
     write_report(output, report_format, COLUMNS, rows)
-    summary = {'reported': len(result.items), 'matched': matched, 'ignored': result.ignored, 'errors': result.errors}
+    summary = {'reported': len(result.items), 'matched': matched, 'filtered': filtered, 'ignored': result.ignored, 'errors': result.errors}
     emit_output(summary)

@@ -5,10 +5,15 @@
 
 from typing import TYPE_CHECKING
 
+from frit.frontend._common.dat_filter import KINDS
+
 from .._group import Group
 
 if TYPE_CHECKING:
     from typing import Final
+
+#: Kinds of releases that can be filtered on in the libretro database, which does not record which entries are MAME devices.
+LIBRETRO_KINDS: Final = tuple(kind for kind in KINDS if kind != 'device')
 
 LR: Final = Group(
     name='lr',

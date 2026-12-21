@@ -295,7 +295,7 @@ def test_dat_report_db(config: Path, get_test_data: Callable[[str], Path], monke
 
     result = runner.invoke(CLI, (*args, '--db', 'libretro', str(roms)))
     assert result.exit_code == 0, result.output
-    assert json.loads(result.stdout) == {'matched': 1, 'ignored': 0, 'missing': 0, 'errors': 0}
+    assert json.loads(result.stdout) == {'matched': 1, 'ignored': 0, 'filtered': 0, 'filtered_entries': 0, 'missing': 0, 'errors': 0}
     rows = json.loads((config.parent / 'frit-dat-report.json').read_text())
     assert [(row['dat'], row['game'], row['path']) for row in rows] == [('Sega - Master System', 'Synthetic Game', 'game.sms')]
 

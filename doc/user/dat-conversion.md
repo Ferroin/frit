@@ -24,14 +24,16 @@ XML and ClrMamePro DAT files. FDAT files keep such data in the reserved namespac
 [FDAT specification](../specs/fdat/v1.0.md), so it is written back in place when an FDAT file is converted to another
 format. Converting a Logiqx XML, ClrMamePro, or FDAT file to its own format reads back the same data.
 
-Each conversion reports the data it lost or changed, and the command or tool can be told to fail instead. The kinds of
+Entries left out with the [ROM filtering options](cli/README.md#filter-dat-entries) are counted, but are not
+reported as lost. Each conversion reports the data it lost or changed, and the command or tool can be told to fail
+instead. The kinds of
 loss reported are:
 
 | Kind | Meaning |
 |:--- |:--- |
 | `omitted-entry` | An entry was left out, as none of its files has a size or a hash of its data. |
 | `dropped-field` | Data the output format cannot hold was left out. |
-| `changed-value` | A value was written in a changed form, such as with characters replaced. |
+| `changed-value` | A value was written in a changed form, such as with characters replaced, or removed, as are the `merge` attributes naming files of a parent left out by the ROM filtering options. |
 | `moved-field` | Data was written somewhere else than it was read from, so it is read back as extra data. |
 
 ## Differences between the formats
