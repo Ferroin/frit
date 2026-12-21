@@ -182,3 +182,57 @@ def test_pc_extended_dsk_sector_lengths_and_detection(tmp_path: Path) -> None:
     assert reopened.dsk is not None
     assert reopened.dsk.track_map[(0, 0)][0].size == 256
     assert 'disk' not in reopened
+
+
+def test_pc_extended_dsk_to_and_from_raw(tmp_path: Path) -> None:
+    data = _floppy()
+    source = tmp_path / 'raw.ima'
+    extended = tmp_path / 'extended.dsk'
+    raw = tmp_path / 'roundtrip.img'
+    source.write_bytes(data)
+    assert PCExtendedDSK.convert(RawFloppy(source), extended) is None
+    assert extended.read_bytes() == _edsk(data)
+    assert RawFloppy.convert(PCExtendedDSK(extended), raw) is None
+    assert raw.read_bytes() == data
+
+
+def test_pc_dsk_container_conversion_preserves_sector_status_and_creator(tmp_path: Path) -> None:
+    source = tmp_path / 'source.dsk'
+    extended = tmp_path / 'extended.dsk'
+    destination = tmp_path / 'destination.dsk'
+    image = bytearray(_dsk(_floppy(), status=0x20))
+    image[0x22:0x2a] = b'FRITTEST'
+    source.write_bytes(image)
+    assert PCExtendedDSK.convert(PCStandardDSK(source), extended) is None
+    result = PCExtendedDSK(extended).dsk
+    assert result is not None
+    assert result.creator.rstrip('\0 ') == 'FRITTEST'
+    assert result.track_map[(0, 0)][0].status1 == 0x20
+    assert PCStandardDSK.convert(PCExtendedDSK(extended), destination) is None
+    assert destination.read_bytes() == image
+    with pytest.raises(ValueError, match='discard floppy track or sector'):
+        RawFloppy.convert(PCExtendedDSK(extended), tmp_path / 'unsupported.img')
+
+
+def test_pc_extended_dsk_incompatible_sector_length_is_rejected(tmp_path: Path) -> None:
+    source = tmp_path / 'short-sector.dsk'
+    destination = tmp_path / 'standard.dsk'
+    image = bytearray(_edsk(_floppy()))
+    struct.pack_into('<H', image, 256 + 0x1e, 256)
+    source.write_bytes(image)
+    with pytest.raises(ValueError, match='cannot represent the extended sector lengths'):
+        PCStandardDSK.convert(PCExtendedDSK(source), destination)
+    assert not destination.exists()
+
+
+def test_pc_extended_dsk_variable_allocations_keep_track_padding(tmp_path: Path) -> None:
+    source = tmp_path / 'extended-padding.dsk'
+    destination = tmp_path / 'standard-padding.dsk'
+    data = _floppy()
+    image = bytearray(_edsk(data))
+    image[0x34] = 18
+    image[256 + 4352:256 + 4352] = b'P' * 256
+    source.write_bytes(image)
+    assert PCStandardDSK.convert(PCExtendedDSK(source), destination) is None
+    assert destination.read_bytes()[256 + 4352:256 + 4608] == b'P' * 256
+    assert PCStandardDSK(destination)['disk'].read() == data
