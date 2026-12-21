@@ -11,7 +11,7 @@ lazy from io import BytesIO
 
 import pytest
 
-lazy from frit.core.rom.executable.elf import InvalidELF, parse_elf
+lazy from frit.core.rom.helpers.executable.elf import InvalidELF, parse_elf
 
 if TYPE_CHECKING:
     from typing import Final

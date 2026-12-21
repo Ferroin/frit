@@ -26,12 +26,12 @@ lazy from pathlib import Path
 from .._helpers.retroarch import LibRetroBareImage
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSFile, ROMMedia, ROMTuning
-from ...rom.executable.elf import ELF_MAGIC
 from ...rom.flat import FlatROM
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
+from ...rom.helpers.executable.elf import ELF_MAGIC
 from ...rom.optical.base import (
     CD_USER_DATA_SIZE,
     OPTICAL_MEDIA_TYPES,
@@ -62,9 +62,9 @@ lazy from ._pbp import BlockImage
 lazy from .ps1 import _lookup, parse_boot_path, parse_system_config, serial_from_executable
 lazy from .._isz import isz_capacity, load_isz
 lazy from ...file import open_file, retain_opened_file
-lazy from ...rom.executable.elf import EM_MIPS, ET_EXEC, PT_LOAD, InvalidELF, parse_elf
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.header.exceptions import BadHeader
+lazy from ...rom.helpers.executable.elf import EM_MIPS, ET_EXEC, PT_LOAD, InvalidELF, parse_elf
 lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.chd.content import open_chd_file
 lazy from ...rom.optical.chd.dvd import CHDDVD
@@ -79,8 +79,8 @@ if TYPE_CHECKING:
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROM, ROMPart
-    from ...rom.executable.elf import ELFHeader, ELFSegment
     from ...rom.header.core import BaseHeader
+    from ...rom.helpers.executable.elf import ELFHeader, ELFSegment
     from ...types.file import ROBinary
     from ...types.info import InfoDict, InfoProp
 

@@ -6,7 +6,8 @@
 from typing import TYPE_CHECKING
 lazy from struct import pack
 
-from frit.core.formats.nintendo.gamecube import GameCubeDOL, GameCubeDOLHeader
+from frit.core.formats.nintendo.gamecube import GameCubeDOL
+from frit.core.rom.helpers.executable.dol import GameCubeDOLHeader
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
 lazy from frit.core.registry import FORMAT_REGISTRY

@@ -17,11 +17,11 @@ def test_rom_file_exception() -> None:
 
 def test_format_errors_are_frit_and_value_errors() -> None:
     '''Format errors remain catchable as ValueError and enter FRIT's common error handling.'''
-    from frit.core.rom.executable.elf import InvalidELF
+    from frit.core.rom.helpers.executable.elf import InvalidELF
+    from frit.core.rom.helpers.riff import NotRIFF
     from frit.core.rom.optical.chd.content import CHDParentError
     from frit.core.rom.optical.gcwii import DiscImageError
     from frit.core.rom.optical.rvz import RVZError
-    from frit.core.rom.riff import NotRIFF
     from frit.core.types.exceptions import FRITException
 
     for error in (NotRIFF, InvalidELF, DiscImageError, RVZError, CHDParentError):

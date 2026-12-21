@@ -7,11 +7,11 @@ from dataclasses import dataclass
 from struct import Struct
 from typing import TYPE_CHECKING, Final
 
-from ...types.exceptions import FRITException
-lazy from ...util import read_exact, stream_lock
+from ....types.exceptions import FRITException
+lazy from ....util import read_exact, stream_lock
 
 if TYPE_CHECKING:
-    from ...types.file import ROBinary
+    from ....types.file import ROBinary
 
 _MZ_HDR: Final = Struct('<2s13H')
 _NE_HDR: Final = Struct('<2sBBHHIBBHHHHHHIIIHHHHHHBBHH')

@@ -7,11 +7,11 @@ from dataclasses import dataclass
 from struct import Struct
 from typing import TYPE_CHECKING, Final, Self
 
-from ...types.exceptions import FRITException
-lazy from ...util import read_exact, stream_lock
+from ....types.exceptions import FRITException
+lazy from ....util import read_exact, stream_lock
 
 if TYPE_CHECKING:
-    from ...types.file import ROBinary
+    from ....types.file import ROBinary
 
 #: The four-byte ELF signature at the start of the identification block.
 ELF_MAGIC: Final = b'\x7fELF'

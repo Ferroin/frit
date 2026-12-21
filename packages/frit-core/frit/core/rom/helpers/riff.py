@@ -20,13 +20,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 lazy import os
 
-from ..types.exceptions import FRITException
-lazy from ..util import stream_lock
+from ...types.exceptions import FRITException
+lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
     from typing import Final, Self
 
-    from ..types.file import ROBinary
+    from ...types.file import ROBinary
 
 #: The size of the header at the start of a RIFF file: the `RIFF` ID, the data size, and the form type.
 RIFF_HEADER_SIZE: Final = 0xc

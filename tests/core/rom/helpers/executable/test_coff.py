@@ -10,7 +10,7 @@ lazy from io import BytesIO
 
 import pytest
 
-lazy from frit.core.rom.executable.coff import InvalidCOFF, parse_coff
+lazy from frit.core.rom.helpers.executable.coff import InvalidCOFF, parse_coff
 
 
 def _build_coff32(

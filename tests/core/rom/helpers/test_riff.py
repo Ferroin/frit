@@ -13,7 +13,7 @@ lazy from threading import Thread
 
 import pytest
 
-lazy from frit.core.rom.riff import NotRIFF, RIFFChunk, read_list, read_riff
+lazy from frit.core.rom.helpers.riff import NotRIFF, RIFFChunk, read_list, read_riff
 lazy from frit.core.util import stream_lock
 
 

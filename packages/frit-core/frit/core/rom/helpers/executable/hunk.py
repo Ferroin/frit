@@ -7,11 +7,11 @@ from dataclasses import dataclass
 from struct import Struct
 from typing import TYPE_CHECKING, Final
 
-from ...types.exceptions import FRITException
-lazy from ...util import read_exact, stream_lock
+from ....types.exceptions import FRITException
+lazy from ....util import read_exact, stream_lock
 
 if TYPE_CHECKING:
-    from ...types.file import ROBinary
+    from ....types.file import ROBinary
 
 #: Big-endian `HUNK_HEADER` magic word (`0x000003F3`).
 HUNK_HEADER_MAGIC: Final = b'\x00\x00\x03\xf3'

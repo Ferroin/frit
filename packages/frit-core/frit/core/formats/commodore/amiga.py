@@ -9,23 +9,23 @@ from typing import TYPE_CHECKING, Self, cast
 
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
-from ...rom.executable.hunk import HUNK_HEADER_MAGIC
 from ...rom.flat import FlatROM
 from ...rom.hash import RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
+from ...rom.helpers.executable.hunk import HUNK_HEADER_MAGIC
 from ...struct import FieldType
 from ...types.format import PRIORITY_DEFAULT
-lazy from ...rom.executable.hunk import InvalidHunk, parse_hunk
 lazy from ...rom.header.exceptions import BadHeader
+lazy from ...rom.helpers.executable.hunk import InvalidHunk, parse_hunk
 lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
     from typing import Final
 
-    from ...rom.executable.hunk import HunkEntry, HunkHeader
     from ...rom.header.core import BaseHeader
+    from ...rom.helpers.executable.hunk import HunkEntry, HunkHeader
     from ...types.file import ROBinary
 
 PLATFORM: Final = Platform.COMMODORE_AMIGA
