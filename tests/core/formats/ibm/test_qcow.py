@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.ibm.pc import QCOW, QCOW2
+from frit.core.formats.ibm.pc import QCOW, QCOW2, RawHardDisk
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
 
@@ -74,3 +74,18 @@ def test_qcow_rejects_outside_l1_table(tmp_path: Path) -> None:
     struct.pack_into('>Q', image, 40, 2048)
     path.write_bytes(image)
     assert QCOW.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+
+def test_qcow_converts_active_disk_to_raw_and_qcow2(tmp_path: Path) -> None:
+    source = tmp_path / 'disk.qcow'
+    raw = tmp_path / 'target.raw'
+    target = tmp_path / 'target.qcow2'
+    image, data = _qcow(compressed=True, backing=b'base.raw')
+    source.write_bytes(image)
+    (tmp_path / 'base.raw').write_bytes(b'P' * 1024)
+    rom = QCOW(source)
+    expected = data + b'P' * 512
+    assert RawHardDisk.convert(rom, raw) is None
+    assert QCOW2.convert(rom, target) is None
+    assert raw.read_bytes() == expected
+    assert QCOW2(target)['disk'].read() == expected
