@@ -5,13 +5,13 @@
 
 from typing import TYPE_CHECKING
 
-from ._image import le, read
-from ._validated import ValidatedImage
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.magnetic.base import MagneticMedia
+from ...rom.validated import ValidatedImage
 from ...types.format import PRIORITY_HEURISTIC
+from ...util import le_int, read_bounded
 
 if TYPE_CHECKING:
     from typing import Final
@@ -24,8 +24,8 @@ _SYSTEM_SIZE: Final = 0x28
 
 
 def _program(source: ROBinary, size: int) -> InfoDict:
-    system = read(source, _SYSTEM_SIZE)
-    display, variables, end = le(system, 4), le(system, 8), le(system, 0x0a)
+    system = read_bounded(source, _SYSTEM_SIZE)
+    display, variables, end = le_int(system, 4), le_int(system, 8), le_int(system, 0x0a)
     program_start = _LOAD_ADDRESS + _SYSTEM_SIZE
     file_end = _LOAD_ADDRESS + size
     if not program_start <= variables < end <= file_end:

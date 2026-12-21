@@ -31,11 +31,15 @@ lazy from frit.core.util import (
     is_3_adic,
     is_n_adic,
     is_power_of_two,
+    iter_chunks,
+    le_int,
     path_dependencies_unchanged,
     path_fingerprint,
     raise_open_file_limit,
+    read_bounded,
     read_exact,
     record_path_dependency,
+    skip_bounded,
     stream_lock,
     track_path_dependencies,
     write_all,
@@ -352,6 +356,33 @@ def test_partial_transfers() -> None:
     write_all(output, b'abc')
     assert output.getvalue() == b'abc'
     write_all(output, b'')
+
+
+def test_bounded_reads() -> None:
+    '''Bounded reads MUST return complete records and reject truncated ones with ValueError.'''
+    source = BytesIO(b'abcdef')
+    assert read_bounded(source, 2) == b'ab'
+    skip_bounded(source, 2, 6)
+    assert source.tell() == 4
+    with pytest.raises(ValueError, match='past the end'):
+        skip_bounded(source, 3, 6)
+    with pytest.raises(ValueError, match='Truncated'):
+        read_bounded(source, 3)
+    assert le_int(b'\x00\x34\x12', 1) == 0x1234
+    assert le_int(b'\x01\x02\x03\x04', 0, 4) == 0x0403_0201
+
+
+@pytest.mark.parametrize('aligned', (False, True))
+def test_iter_chunks(aligned: bool) -> None:
+    '''Chunks MUST be yielded with their tags and sizes, honoring padding after odd sizes when aligned.'''
+    pad = b'\x00' if aligned else b''
+    data = b'AAAA' + (3).to_bytes(4, 'little') + b'xyz' + pad + b'BBBB' + (0).to_bytes(4, 'little')
+    source = BytesIO(data)
+    assert list(iter_chunks(source, len(data), aligned=aligned)) == [(b'AAAA', 3), (b'BBBB', 0)]
+    assert source.tell() == len(data)
+
+    with pytest.raises(ValueError, match='past the end'):
+        list(iter_chunks(BytesIO(data), 10, aligned=aligned))
 
 
 @pytest.mark.parametrize('count', (0, -1, 4))

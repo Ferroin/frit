@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 lazy from struct import unpack
 
 from ..platform import Platform
-from ..sinclair._validated import ValidatedImage
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.hash import RANotSupported
+from ...rom.validated import ValidatedImage
 from ...types.format import PRIORITY_FALLBACK
 
 if TYPE_CHECKING:

@@ -1,26 +1,26 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Flat Sinclair images with bounded layout validation.'''
+'''Flat ROM images whose layout is validated within bounds, such as Sinclair and Commodore tape and disk images.'''
 
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
-from ...file import open_file
-from ...file.patch import DEFAULT_LIMITS
-from ...rom.flat import FlatROM
-from ...types.format import FormatMatch
-from ...util import preserve_stream_position
+from .flat import FlatROM
+from ..file import open_file
+from ..file.patch import DEFAULT_LIMITS
+from ..types.format import FormatMatch
+from ..util import preserve_stream_position
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
     from typing import Any, ClassVar, Self
 
-    from ...file import FileObjectInfo
-    from ...file.patch import Patch, PatchLimits
-    from ...rom.base import ROMFSImage
-    from ...types.file import ROBinary
-    from ...types.info import InfoDict
+    from .base import ROMFSImage
+    from ..file import FileObjectInfo
+    from ..file.patch import Patch, PatchLimits
+    from ..types.file import ROBinary
+    from ..types.info import InfoDict
 
 
 class _ImageReader(Protocol):
@@ -32,7 +32,7 @@ class _FilesystemReader(Protocol):
 
 
 class ValidatedImage(FlatROM, base=True):
-    '''Read Sinclair image metadata while preserving the original dump as its hash input.'''
+    '''Read image metadata while preserving the original dump as its hash input.'''
 
     __slots__ = ('_image_info',)
 
@@ -46,7 +46,7 @@ class ValidatedImage(FlatROM, base=True):
     def _inspect(cls: type[ValidatedImage], source: ROBinary) -> InfoDict:
         size = source.seek(0, 2)
         if size not in cls.META.file_size:
-            raise ValueError('Invalid Sinclair image size')
+            raise ValueError('Invalid image size')
         source.seek(0)
         return cls._reader(source, size)
 

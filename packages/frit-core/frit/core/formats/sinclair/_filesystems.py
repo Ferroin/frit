@@ -7,9 +7,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ._image import le, read
 from ...rom.base import ROMFSImage
 from ...rom.fs.filesystem import _Extent, _FilesystemFile, _Stream
+from ...util import le_int, read_bounded
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
@@ -73,7 +73,7 @@ class _SpectrumFS(_Stream, ROMFSImage):
 
 def _at(source: ROBinary, offset: int, size: int) -> bytes:
     source.seek(offset)
-    return read(source, size)
+    return read_bounded(source, size)
 
 
 def _trim(extents: list[_Extent], start: int, size: int) -> tuple[_Extent, ...]:
@@ -103,18 +103,18 @@ def _trdos_file(entry: bytes, start: int, available: int) -> _Entry | None:
     capacity = sectors * 256
     if start > available or capacity > available - start:
         return None
-    length = le(entry, 11) if kind in (b'C', b'D', b'#') else capacity
+    length = le_int(entry, 11) if kind in (b'C', b'D', b'#') else capacity
     if length > capacity:
         return None
     return _Entry(name=entry[:8].rstrip(b' \0') + b'.' + kind, extents=(_Extent(start=start, size=length),),
-                  metadata={'file_type': kind.decode('latin-1'), 'directory_parameter': le(entry, 9),
+                  metadata={'file_type': kind.decode('latin-1'), 'directory_parameter': le_int(entry, 9),
                             'allocated_sectors': sectors})
 
 
 def scl(source: ROBinary) -> ROMFSImage:
     '''Expose the entries and contiguous data of an SCL file catalog.'''
     count = _at(source, 8, 1)[0]
-    catalog = read(source, count * 14)
+    catalog = read_bounded(source, count * 14)
     start = 9 + len(catalog)
     end = source.seek(0, 2) - 4
     entries = []
@@ -182,14 +182,14 @@ def _mgt_entries(source: ROBinary, address: Callable[[int, int], int], slots: in
 
 def _mgt_length(record: bytes, kind: int, count: int) -> tuple[int, int]:
     if kind in (1, 2, 3, 4, 7, 10, 13):
-        size = le(record, 212)
+        size = le_int(record, 212)
         if kind in (10, 13):
             size += record[210] * 65536
         return size, 9
     if kind in (5, 9):
         return (49152 if kind == 5 else 131073), 0
     if kind in (16, 17, 18, 19, 20):
-        return (record[239] & 31) * 16384 + (le(record, 240) & 0x7fff), 9
+        return (record[239] & 31) * 16384 + (le_int(record, 240) & 0x7fff), 9
     return count * 510, 0
 
 
@@ -218,7 +218,7 @@ def sad(source: ROBinary) -> ROMFSImage:
 def _mdos_link(fat: bytes, sector: int) -> int:
     page, index = divmod(sector, 341)
     offset = page * 512 + index * 3 // 2
-    word = le(fat, offset)
+    word = le_int(fat, offset)
     return word >> 4 if index % 2 else word & 0xfff
 
 
@@ -228,15 +228,15 @@ def mdos(source: ROBinary) -> ROMFSImage:
     boot = _at(source, 0, 512)
     if boot[204:208] != b'SDOS':
         raise ValueError('No MDOS volume signature')
-    fat = read(source, 5 * 512)
+    fat = read_bounded(source, 5 * 512)
     directory = _at(source, 7 * 512, 8 * 512)
     entries = []
     for offset in range(0, len(directory), 32):
         record = directory[offset:offset + 32]
         if record[:1] not in (b'P', b'B', b'N', b'C', b'S', b'Q'):
             continue
-        length = le(record, 11) + record[21] * 65536
-        sector = le(record, 17)
+        length = le_int(record, 11) + record[21] * 65536
+        sector = le_int(record, 17)
         extents: list[_Extent] = []
         visited = set()
         remaining = length
@@ -251,7 +251,7 @@ def mdos(source: ROBinary) -> ROMFSImage:
         else:
             if not remaining:
                 entries.append(_Entry(name=record[1:11].rstrip(b' \0') + b'.' + record[:1], extents=tuple(extents),
-                                      metadata={'attributes': record[20], 'directory_parameter': le(record, 13)}))
+                                      metadata={'attributes': record[20], 'directory_parameter': le_int(record, 13)}))
     return _SpectrumFS(source, 'MDOS', entries, label=boot[192:202])
 
 
@@ -267,18 +267,18 @@ def opus(source: ROBinary, *, fallback: bool = True) -> ROMFSImage:
         sector_size = 256
     blocks = size // sector_size - 1
     first = _at(source, sector_size, 16)
-    catalog_size = le(first, 4) + 1
-    if (not 0 < catalog_size < blocks or le(first, 2) & 0xfff or
-            (le(first, 0) & 0xfff) + 1 != sector_size or not _name(first[6:16])):
+    catalog_size = le_int(first, 4) + 1
+    if (not 0 < catalog_size < blocks or le_int(first, 2) & 0xfff or
+            (le_int(first, 0) & 0xfff) + 1 != sector_size or not _name(first[6:16])):
         raise ValueError('Invalid Opus catalog descriptor')
     catalog = _at(source, sector_size, catalog_size * sector_size)
     entries = []
     for offset in range(16, len(catalog), 16):
         record = catalog[offset:offset + 16]
-        start, end = le(record, 2) & 0xfff, le(record, 4)
+        start, end = le_int(record, 2) & 0xfff, le_int(record, 4)
         if end == 0xffff:
             break
-        last_bytes = (le(record, 0) & 0xfff) + 1
+        last_bytes = (le_int(record, 0) & 0xfff) + 1
         if not catalog_size <= start <= end < blocks or last_bytes > sector_size:
             continue
         length = (end - start) * sector_size + last_bytes
@@ -297,7 +297,7 @@ def mdr(source: ROBinary) -> ROMFSImage:
         if header[0] & 1 and 1 <= header[1] <= 254:
             label = label or header[4:14]
         flags = header[15]
-        length = le(header, 17)
+        length = le_int(header, 17)
         if flags & 1 or (not flags & 2 and length != 512) or length > 512 or not _name(header[19:29]):
             continue
         name = header[19:29]

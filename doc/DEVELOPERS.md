@@ -85,6 +85,7 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
     WIA, ISO, BIN/CUE, GDI, CDI, MDS/MDF, NRG, TOC, CloneCD, and ECM), magnetic disk images, executables, and RIFF
     containers.
   - `frit.core.rom.header`: header parsing primitives and validation exceptions.
+  - `frit.core.rom.validated`: `ValidatedImage`, the base class for flat images whose layout is validated within bounds.
   - `frit.core.rom.fs`: embedded filesystem implementations (ISO 9660, UDF, FAT, Nitro, CTR, XDVDFS, OperaFS, CD-RTOS)
     and virtual-root path resolution (`frit.core.rom.fs.access`).
   - `frit.core.rom.hash`: `Hashes`, `FullHash`, `DeferredHash`, `select_hashes()`, and `available_hashes()`.
@@ -108,7 +109,8 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
   `FormatBase`, `FormatMatch`, `AutodetectionRegistry`, and `PRIORITY_*` constants (`frit.core.types.format`), and
   `ObjectInfo` (`frit.core.types.info`).
 - `frit.core.filelock` and `frit.core.util`: cross-process advisory `FileLock`, stream locking (`stream_lock()`), atomic
-  output helpers, and `raise_open_file_limit()`.
+  output helpers, bounded reads of binary records (`read_bounded()`, `skip_bounded()`, `le_int()`, and `iter_chunks()`), and
+  `raise_open_file_limit()`.
 
 ### `frit.config`
 

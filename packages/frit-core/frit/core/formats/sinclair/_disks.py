@@ -6,9 +6,9 @@
 from typing import TYPE_CHECKING
 from zlib import crc32
 
-from ._image import le, read, skip
 from .._helpers.mfm import MFMHeader
 from ...rom.header.exceptions import BadHeader
+from ...util import le_int, read_bounded, skip_bounded
 
 if TYPE_CHECKING:
     from typing import Final
@@ -29,19 +29,19 @@ def _geometry(tracks: int, sides: int, sectors: int, sector_size: int) -> InfoDi
 
 def scl(source: ROBinary, size: int) -> InfoDict:
     '''Read the SCL catalog and validate its additive checksum.'''
-    header = read(source, 9)
+    header = read_bounded(source, 9)
     if header[:8] != b'SINCLAIR' or header[8] > 128:
         raise ValueError('Invalid SCL header')
-    entries = [read(source, 14) for _ in range(header[8])]
+    entries = [read_bounded(source, 14) for _ in range(header[8])]
     remaining = sum(entry[13] for entry in entries) * 256
     if source.tell() + remaining + 4 != size:
         raise ValueError('SCL catalog and image size disagree')
     checksum = sum(header) + sum(map(sum, entries))
     while remaining:
         count = min(65536, remaining)
-        checksum += sum(read(source, count))
+        checksum += sum(read_bounded(source, count))
         remaining -= count
-    if checksum & 0xffffffff != le(read(source, 4), 0, 4):
+    if checksum & 0xffffffff != le_int(read_bounded(source, 4), 0, 4):
         raise ValueError('Invalid SCL checksum')
     return {'file_count': len(entries), 'file_names': tuple(_trdos_name(entry) for entry in entries)}
 
@@ -52,8 +52,8 @@ def _trdos_name(entry: bytes) -> str:
 
 def trd(source: ROBinary, size: int) -> InfoDict:
     '''Read the TR-DOS directory and disk information sector.'''
-    directory = read(source, 0x800)
-    volume = read(source, 0x100)
+    directory = read_bounded(source, 0x800)
+    volume = read_bounded(source, 0x100)
     geometry = _TRD_GEOMETRY.get(volume[0xe3])
     if geometry is None or volume[0xe7] != 0x10:
         raise ValueError('Missing TR-DOS volume descriptor')
@@ -68,7 +68,7 @@ def trd(source: ROBinary, size: int) -> InfoDict:
         if entry[0] != 1:
             entries.append(_trdos_name(entry))
     return _geometry(tracks, sides, 16, 256) | {'volume_name': volume[0xf5:0xfd].decode('latin-1').rstrip(' \0'),
-                                               'file_names': tuple(entries), 'free_sectors': le(volume, 0xe5)}
+                                               'file_names': tuple(entries), 'free_sectors': le_int(volume, 0xe5)}
 
 
 def mgt(source: ROBinary, size: int) -> InfoDict:
@@ -95,7 +95,7 @@ def opd(source: ROBinary, size: int) -> InfoDict:
 def _didaktik(source: ROBinary, size: int, tracks: int) -> InfoDict:
     if size != tracks * 2 * 9 * 512:
         raise ValueError('Invalid Didaktik disk size')
-    boot_sector = read(source, 512)
+    boot_sector = read_bounded(source, 512)
     metadata = _geometry(tracks, 2, 9, 512)
     if boot_sector[204:208] == b'SDOS':
         metadata['volume_name'] = boot_sector[192:202].decode('latin-1').rstrip(' \0')
@@ -114,8 +114,8 @@ def d80(source: ROBinary, size: int) -> InfoDict:
 
 def fdi(source: ROBinary, size: int) -> InfoDict:
     '''Read the FDI variable-length track and sector tables.'''
-    header = read(source, 14)
-    tracks, sides, description, data_start, extra = (le(header, offset) for offset in range(4, 14, 2))
+    header = read_bounded(source, 14)
+    tracks, sides, description, data_start, extra = (le_int(header, offset) for offset in range(4, 14, 2))
     table_start = 14 + extra
     table_end = description or data_start
     if header[:3] != b'FDI' or header[3] > 1 or not tracks or not sides or not table_start <= table_end <= data_start <= size:
@@ -125,20 +125,20 @@ def fdi(source: ROBinary, size: int) -> InfoDict:
     source.seek(table_start)
     sector_count = 0
     for _ in range(tracks * sides):
-        track = read(source, 7)
+        track = read_bounded(source, 7)
         count = track[6]
         if source.tell() + count * 7 > table_end:
             raise ValueError('Truncated FDI sector table')
-        track_start = data_start + le(track, 0, 4)
+        track_start = data_start + le_int(track, 0, 4)
         for _ in range(count):
-            sector = read(source, 7)
-            if sector[3] > 7 or track_start + le(sector, 5) + (128 << sector[3]) > size:
+            sector = read_bounded(source, 7)
+            if sector[3] > 7 or track_start + le_int(sector, 5) + (128 << sector[3]) > size:
                 raise ValueError('FDI sector extends past the image')
         sector_count += count
     text = ''
     if description:
         source.seek(description)
-        text = read(source, data_start - description).split(b'\0', 1)[0].decode('latin-1')
+        text = read_bounded(source, data_start - description).split(b'\0', 1)[0].decode('latin-1')
     return {'tracks': tracks, 'sides': sides, 'sectors': sector_count, 'description': text, 'write_protected': bool(header[3])}
 
 
@@ -147,17 +147,17 @@ _UDI_MASKS: Final = {0: 1, 1: 1, 2: 2, 0x80: 2, 0x81: 2, 0x82: 3}
 
 def udi(source: ROBinary, size: int) -> InfoDict:
     '''Read UDI geometry, track framing and trailing CRC.'''
-    header = read(source, 16)
+    header = read_bounded(source, 16)
     end = size - 4
-    if header[:4] != b'UDI!' or le(header, 4, 4) != end or header[8] not in (0, 1) or header[10] > 1:
+    if header[:4] != b'UDI!' or le_int(header, 4, 4) != end or header[8] not in (0, 1) or header[10] > 1:
         raise ValueError('Invalid UDI header')
-    skip(source, le(header, 12, 4), end)
+    skip_bounded(source, le_int(header, 12, 4), end)
     tracks, sides = header[9] + 1, header[10] + 1
     track_types = set()
     physical_tracks = 0
     while source.tell() < end:
-        kind = read(source, 1)[0]
-        length = le(read(source, 2), 0)
+        kind = read_bounded(source, 1)[0]
+        length = le_int(read_bounded(source, 2), 0)
         track_types.add(kind)
         if kind in _UDI_MASKS:
             payload = length + _UDI_MASKS[kind] * ((length + 7) // 8)
@@ -170,18 +170,18 @@ def udi(source: ROBinary, size: int) -> InfoDict:
             payload = 4 + length
         else:
             raise ValueError('Unknown UDI track type')
-        skip(source, payload, end)
+        skip_bounded(source, payload, end)
         if kind != 0x83:
             physical_tracks += 1
     if physical_tracks != tracks * sides:
         raise ValueError('UDI track count does not match its geometry')
-    checksum = le(read(source, 4), 0, 4)
+    checksum = le_int(read_bounded(source, 4), 0, 4)
     source.seek(0)
     calculated = 0xffffffff
     remaining = end
     while remaining:
         count = min(65536, remaining)
-        calculated = crc32(read(source, count), calculated)
+        calculated = crc32(read_bounded(source, count), calculated)
         remaining -= count
     return {'version': f'1.{header[8]}', 'tracks': tracks, 'sides': sides, 'track_types': tuple(sorted(track_types)),
             'checksum_valid': checksum == calculated}
@@ -189,7 +189,7 @@ def udi(source: ROBinary, size: int) -> InfoDict:
 
 def sad(source: ROBinary, size: int) -> InfoDict:
     '''Read Aley Keprt’s SAD header and check its raw sector geometry.'''
-    header = read(source, 22)
+    header = read_bounded(source, 22)
     sides, tracks, sectors, units = header[18:]
     sector_size = units * 64
     if header[:18] != SAD_MAGIC or not all((sides, tracks, sectors, units)) or size != 22 + sides * tracks * sectors * sector_size:
@@ -208,8 +208,8 @@ def _td_crc(data: bytes) -> int:
 
 def td0(source: ROBinary, size: int) -> InfoDict:
     '''Read a TeleDisk header and the record structure of normal-compression images.'''
-    header = read(source, 12)
-    if header[:2] not in (b'TD', b'td') or not header[9] or _td_crc(header[:10]) != le(header, 10):
+    header = read_bounded(source, 12)
+    if header[:2] not in (b'TD', b'td') or not header[9] or _td_crc(header[:10]) != le_int(header, 10):
         raise ValueError('Invalid TeleDisk header')
     major, minor = divmod(header[4], 10)
     advanced = header[:2] == b'td'
@@ -220,20 +220,20 @@ def td0(source: ROBinary, size: int) -> InfoDict:
             raise ValueError('Empty TeleDisk compressed stream')
         return metadata
     if header[7] & 0x80:
-        comment = read(source, 10)
-        metadata['comment'] = read(source, le(comment, 2)).rstrip(b'\0').replace(b'\0', b'\n').decode('cp437')
+        comment = read_bounded(source, 10)
+        metadata['comment'] = read_bounded(source, le_int(comment, 2)).rstrip(b'\0').replace(b'\0', b'\n').decode('cp437')
     tracks = sectors = 0
-    while (count := read(source, 1)[0]) != 0xff:
-        read(source, 3)
+    while (count := read_bounded(source, 1)[0]) != 0xff:
+        read_bounded(source, 3)
         tracks += 1
         sectors += count
         for _ in range(count):
-            sector = read(source, 6)
+            sector = read_bounded(source, 6)
             if sector[3] <= 6 and not sector[4] & 0x30:
-                length = le(read(source, 2), 0)
-                if not length or read(source, 1)[0] > 2:
+                length = le_int(read_bounded(source, 2), 0)
+                if not length or read_bounded(source, 1)[0] > 2:
                     raise ValueError('Invalid TeleDisk sector encoding')
-                skip(source, length - 1, size)
+                skip_bounded(source, length - 1, size)
     return metadata | {'tracks': tracks, 'sectors': sectors}
 
 
@@ -249,9 +249,9 @@ def mfm(source: ROBinary, size: int) -> InfoDict:
 
 def hdf(source: ROBinary, size: int) -> InfoDict:
     '''Read the Ramsoft IDE header and stored sector geometry.'''
-    header = read(source, 128)
+    header = read_bounded(source, 128)
     revision = header[7]
-    offset = le(header, 9)
+    offset = le_int(header, 9)
     sector_size = 256 if header[8] & 1 else 512
     if header[:7] != HDF_MAGIC or revision not in (0x10, 0x11):
         raise ValueError('Invalid HDF signature or revision')
@@ -259,8 +259,8 @@ def hdf(source: ROBinary, size: int) -> InfoDict:
     if not minimum_offset <= offset <= size or (size - offset) % sector_size:
         raise ValueError('Invalid HDF data offset or sector count')
     return {'version': f'1.{revision & 15}', 'data_offset': offset, 'sector_size': sector_size,
-            'sectors': (size - offset) // sector_size, 'cylinders': le(header, 24),
-            'heads': le(header, 28), 'sectors_per_track': le(header, 34)}
+            'sectors': (size - offset) // sector_size, 'cylinders': le_int(header, 24),
+            'heads': le_int(header, 28), 'sectors_per_track': le_int(header, 34)}
 
 
 def mdr(source: ROBinary, size: int) -> InfoDict:
@@ -268,16 +268,16 @@ def mdr(source: ROBinary, size: int) -> InfoDict:
     sectors, remainder = divmod(size, MDR_SECTOR_SIZE)
     if remainder == 2:
         source.seek(size - 1)
-        if read(source, 1) == b'\0':
+        if read_bounded(source, 1) == b'\0':
             remainder = 1
         source.seek(0)
     if not 10 <= sectors <= 254 or remainder > 1:
         raise ValueError('Invalid MDR cartridge length')
     labels = set()
     for _ in range(sectors):
-        header = read(source, 15)
+        header = read_bounded(source, 15)
         if header[0] & 1 and 1 <= header[1] <= 254:
             labels.add(header[4:14].decode('latin-1').rstrip(' \0'))
-        skip(source, MDR_SECTOR_SIZE - 15, size)
-    protected = bool(read(source, 1)[0]) if remainder else False
+        skip_bounded(source, MDR_SECTOR_SIZE - 15, size)
+    protected = bool(read_bounded(source, 1)[0]) if remainder else False
     return {'sectors': sectors, 'write_protected': protected, 'cartridge_labels': tuple(sorted(labels - {''}))}

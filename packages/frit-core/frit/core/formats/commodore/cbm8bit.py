@@ -12,7 +12,6 @@ from . import _cmdfd, _csw, _gcr, _lz77, _p64, _t64, _tap
 from ._cbmdos import D64_35, D64_40, D64_42, D71, D80, D81, D81_81, D81_82, D81_83, D82, SECTOR_SIZE, CBMDOSImage, Geometry, header_info, probe
 from ..platform import Platform
 from ..sinclair._tapes import CSW_MAGIC
-from ..sinclair._validated import ValidatedImage
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM
@@ -21,6 +20,7 @@ from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...rom.validated import ValidatedImage
 from ...types.format import PRIORITY_HEURISTIC
 lazy from ..sinclair._tapes import read_csw
 lazy from ...file.tempfile import SpooledCompressedTempFile
