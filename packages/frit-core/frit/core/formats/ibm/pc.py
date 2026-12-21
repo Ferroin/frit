@@ -12,6 +12,7 @@ from ._diskette_dsk import MAX_DSK_SIZE, dsk_geometry, encode_dsk, transcode_dsk
 from ._diskette_mfm import decode_disk as decode_mfm_disk, encode_disk as encode_mfm_disk, matches_pc as matches_pc_mfm, timing as mfm_timing
 from ._floppy import MAX_FLOPPY, MIN_FLOPPY, bpb_geometry, floppy_geometry
 from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader
+from .._helpers.td0 import TD0_MIN_SIZE, TD0Header
 from .._platform import Platform
 from ..amstrad._dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader
 from ...rom.base import FileSizeConstraint, ROMFile
@@ -24,6 +25,7 @@ from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...struct import FieldType
 from ...types.exceptions import InvalidPath
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, FormatMatch
+lazy from ._diskette_td0 import read_disk as read_td0_disk
 lazy from ._qcow import open_disk as open_qcow, read_layout as read_qcow
 lazy from ._qcow2 import QCOW_MAGIC, open_disk as open_qcow2, read_layout as read_qcow2, write_disk as write_qcow2
 lazy from ._vhd import VHD_MAGIC, open_disk as open_vhd, read_layout as read_vhd
@@ -646,4 +648,58 @@ class PCMFMDisk(
         return super().info | {'bitrate': bitrate, 'interface_type': interface}
 
 
-FORMATS: Final = (PCExtendedDSK, PCMFMDisk, PCStandardDSK, QCOW, QCOW2, RawFloppy, RawHardDisk, VHD)
+class PCTeleDisk(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='IBM PC Floppy Disk Image (TeleDisk)',
+    id='ibm-pc-td0',
+    priority=PRIORITY_HEURISTIC,
+    file_extensions=frozenset({'.td0'}),
+    platform=Platform.IBM_PC,
+    media_types=(MagneticMedia.FLOPPY_525, MagneticMedia.FLOPPY_35),
+    headers=(TD0Header,),
+    file_size=FileSizeConstraint(minimum=TD0_MIN_SIZE),
+    ra_hash=RANotSupported,
+    lr_crc=RANotSupported,
+):
+    '''IBM PC Sydex TeleDisk track and sector records.'''
+    __slots__ = ('_td0', '_geometry')
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        header = cast(TD0Header, self.headers[TD0Header.META.name])
+        self._td0 = read_td0_disk(self._parts['patched'], header)
+        self._geometry: FloppyGeometry | None = None
+        if (disk := self._td0.logical_disk()) is not None:
+            self._geometry, data = disk
+            self._parts['disk'] = ROMFile(file=BytesIO(data), name='Logical floppy sectors')
+
+    @classmethod
+    def _extra_match_checks(
+        cls: type[PCTeleDisk], headers: Mapping[str, FixedHeader | VariableHeader], file: FileObjectInfo, result: FormatMatch,
+    ) -> FormatMatch:
+        header = cast(TD0Header, headers[TD0Header.META.name])
+        try:
+            disk = read_td0_disk(file.file, header)
+        except BadHeader:
+            return FormatMatch.NO_MATCH
+        return FormatMatch.HEURISTIC_MATCH if disk.matches_pc() else FormatMatch.NO_MATCH
+
+    @property
+    def geometry(self: Self) -> FloppyGeometry | None:
+        '''Geometry when the image exposes a complete rectangular sector layout.'''
+        return self._geometry
+
+    @property
+    def media(self: Self) -> str:
+        return self._geometry.media if self._geometry is not None else 'Unknown'
+
+    @property
+    def info(self: Self) -> InfoDict:
+        info = super().info | {'data_rate_code': self._td0.rate, 'drive_type': self._td0.drive}
+        if self._td0.comment is not None:
+            info['comment'] = self._td0.comment
+        return info
+
+
+FORMATS: Final = (PCExtendedDSK, PCMFMDisk, PCStandardDSK, PCTeleDisk, QCOW, QCOW2, RawFloppy, RawHardDisk, VHD)

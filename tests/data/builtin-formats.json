@@ -4384,6 +4384,7 @@
       ".td0": [
         "amstrad-cpc-td0",
         "fujitsu-fm-towns-td0",
+        "ibm-pc-td0",
         "microsoft-msx-td0",
         "nec-pc-88-td0",
         "sinclair-zx-spectrum-td0",
@@ -4739,6 +4740,7 @@
       "ibm-pc-mfm",
       "ibm-pc-qcow",
       "ibm-pc-qcow2",
+      "ibm-pc-td0",
       "ibm-pc-vhd",
       "ibm-pcjr-jrc",
       "interton-vc4000",

@@ -48,6 +48,27 @@ Sector-format export requires the recorded signal and timing to be reconstructib
 
 [MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
 
+### IBM PC floppy disk image in TeleDisk (TD0) format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: Detection requires PC drive or boot-sector evidence. Single-volume images support normal compression
+  and TeleDisk 2.x advanced compression.
+- **Verified Against Real Dumps**: No
+- **Detection**: TeleDisk header, track and sector records, and IBM PC evidence
+- **File Extensions**: `.td0`
+- **Format ID**: `ibm-pc-td0`
+- **Converts From**: None
+
+TeleDisk stores track and sector headers, status flags, and an optional comment. Complete rectangular 512-byte
+layouts are exposed in logical order as `disk`. Select this format explicitly if the image lacks PC drive or boot-sector
+evidence. TeleDisk 1.x advanced compression and split volumes are unsupported.
+
+[TeleDisk format documentation](https://old-file-viewer.bobpritchett.com/docs/teledisk-format/),
+[MAME TeleDisk reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/td0_dsk.cpp)
+
 ### IBM PC floppy disk image in extended DSK format
 
 - **Detect Support**: Conditional
