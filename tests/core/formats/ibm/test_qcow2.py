@@ -117,8 +117,9 @@ def test_qcow2_external_data_at_offset_zero(tmp_path: Path) -> None:
     name = b'external.raw'
     struct.pack_into('>II', image, 104, 0x44415441, len(name))
     image[112:112 + len(name)] = name
-    path.write_bytes(image)
-    assert QCOW2(path)['disk'].read() == payload + bytes(1024)
+    named = tmp_path / 'named-external.qcow2'
+    named.write_bytes(image)
+    assert QCOW2(named)['disk'].read() == payload + bytes(1024)
 
 
 def test_qcow2_extended_l2_subclusters(tmp_path: Path) -> None:
@@ -138,9 +139,10 @@ def test_qcow2_extended_l2_subclusters(tmp_path: Path) -> None:
     assert QCOW2(path)['disk'].read() == b'Q' * 512 + bytes(cluster - 512)
 
     struct.pack_into('>Q', image, cluster * 3 + 8, (1 << 32) | 1)
-    path.write_bytes(image)
+    invalid = tmp_path / 'invalid-subcluster.qcow2'
+    invalid.write_bytes(image)
     with pytest.raises(ValueError, match='subcluster allocation'):
-        QCOW2(path)['disk'].read(1)
+        QCOW2(invalid)['disk'].read(1)
 
 
 def test_qcow2_backing_chain_and_cycle(tmp_path: Path) -> None:
@@ -154,11 +156,12 @@ def test_qcow2_backing_chain_and_cycle(tmp_path: Path) -> None:
     parent.write_bytes(parent_image)
     assert QCOW2(path)['disk'].read(512) == payload
 
-    image, _ = _qcow2(backing=b'child.qcow2')
-    struct.pack_into('>II5s', image, 104, 0xe2792aca, 5, b'qcow2')
-    parent.write_bytes(image)
+    for name, backing in (('first.qcow2', b'second.qcow2'), ('second.qcow2', b'first.qcow2')):
+        image, _ = _qcow2(backing=backing)
+        struct.pack_into('>II5s', image, 104, 0xe2792aca, 5, b'qcow2')
+        (tmp_path / name).write_bytes(image)
     with pytest.raises(BadHeader, match='cyclic'):
-        QCOW2(path)
+        QCOW2(tmp_path / 'first.qcow2')
 
 
 def test_raw_qcow2_round_trip_and_sparse_output(tmp_path: Path) -> None:
