@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, NoReturn, cast
 lazy import gzip
 lazy import json
 lazy import os
+lazy import re
 lazy import threading
 
 lazy from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
@@ -18,6 +19,7 @@ import pytest
 from frit.core.dat import collection
 lazy from frit.core.dat.collection import DatabaseCollection, ScanError, populate_cache
 lazy from frit.core.dat.diskcache import INDEX_FILE, DiskCache
+lazy from frit.core.dat.filter import EntryFilter
 lazy from frit.core.dat.formats.frit_cache import HEADER, DATCache, write_cache
 lazy from frit.core.dat.formats.logiqx import LogiqxDAT
 lazy from frit.core.dat.match import MatchKind, MatchSubject
@@ -148,6 +150,50 @@ def test_match(test_format: type[FileDatabase], tmp_path: Path) -> None:
         ('A', MatchKind.NAME),
         ('C', MatchKind.NAME),
     ]
+
+
+def test_filtered_match(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Matches of entries rejected by the filter MUST be left out, and found separately in their order.'''
+    root = tmp_path / 'dats'
+    root.mkdir()
+    (root / 'a.testdb').write_bytes(_db('A', 'entry|Game (USA)|||', 'item|game.bin|1|crc32=00000000|||'))
+    (root / 'b.testdb').write_bytes(_db('B', 'entry|Game (Japan)||SER-1|', 'item|x.bin|1|crc32=00000000|||'))
+    (root / 'c.testdb').write_bytes(_db('C', 'entry|Game (Europe)|||', 'item|game (europe).bin|1|crc32=00000000|||'))
+    usa = EntryFilter(exclude=(re.compile('Japan'),))
+    found = DatabaseCollection.scan(root).with_filter(usa)
+
+    class FakeROM:
+        __slots__ = ()
+
+        path = root / 'game.bin'
+        serial = 'SER-1'
+        hashes = {'retroachievements_hash': '', 'libretro_crc': ''}
+        match_views = ()
+        match_unreproducible: frozenset[str] = frozenset()
+
+    subject = MatchSubject(cast('ROM', FakeROM()))
+    assert found.entry_filter == usa
+    assert found.match_subject(subject) == ()
+    assert [match.database.name for match in found.match_subject(subject, minimum=MatchKind.NAME)] == ['A']
+    result = found.match_subject_filtered(subject, minimum=MatchKind.NAME)
+    assert [match.database.name for match in result.matches] == ['A']
+    assert [match.database.name for match in result.filtered] == ['B']
+    batch = found.match_subjects_filtered((subject, subject))
+    assert [[match.database.name for match in r.filtered] for r in batch] == [['B'], ['B']]
+    assert found.match_subjects((subject,)) == ((),)
+    assert [(position, index, entry.name, passed) for position, index, entry, passed in found.entries()] == [
+        (0, 0, 'Game (USA)', True), (1, 0, 'Game (Japan)', False), (2, 0, 'Game (Europe)', True),
+    ]
+
+    unfiltered = found.with_filter(EntryFilter())
+    assert unfiltered.entry_filter is None
+    assert unfiltered.match_subject_filtered(subject).filtered == ()
+    assert [passed for *_, passed in unfiltered.entries()] == [True, True, True]
+    assert [database.name for database in found + found] == ['A', 'B', 'C', 'A', 'B', 'C']
+    assert (found + found).entry_filter == usa
+
+    with pytest.raises(ValueError, match='different entry filters'):
+        found + unfiltered
 
 
 def test_populate_cache(test_format: type[FileDatabase], tmp_path: Path, executor: Executor | None) -> None:

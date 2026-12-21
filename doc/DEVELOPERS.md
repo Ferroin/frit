@@ -117,7 +117,8 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
     writing ROM databases as DAT files and converting them between DAT formats.
   - `frit.core.dat.match`: `MatchSubject`, `ROMMatcher`, `DatabaseMatch`, and `MatchKind`.
   - `frit.core.dat.collection` and `frit.core.dat.diskcache`: `DatabaseCollection` (scanning directories or archives of
-    DATs and matching against them together) and `DiskCache` (persistent `frit-dat-cache-v0` cache).
+    DATs and matching against them together, optionally only against the entries an `EntryFilter` selects, with
+    `FilteredMatches` holding the matches it leaves out) and `DiskCache` (persistent `frit-dat-cache-v0` cache).
   - `frit.core.dat.plugin`: `DatabasePlugin` and `database_plugins()` for managed databases.
   - `frit.core.dat.formats` and `frit.core.dat.databases`: built-in DAT format plugins and managed database plugins.
   - `frit.core.dat.retroachievements` and `frit.core.dat.libretro`: RetroAchievements lookup/SQLite cache support and

@@ -43,6 +43,7 @@ if TYPE_CHECKING:
 
     from .base import FileDatabase, ROMDatabase
     from .diskcache import StoreResult
+    from .filter import EntryFilter
     from .types import DatabaseEntry
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -89,6 +90,17 @@ class ScanError(ObjectInfo):
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
+class FilteredMatches:
+    '''The matches of a ROM against a DatabaseCollection, split by its filter.
+
+       `matches` holds the matches of entries that pass the filter, and
+       `filtered` those of entries that it rejects. Both are ordered as
+       described for DatabaseCollection.match_subject().'''
+    matches: tuple[DatabaseMatch, ...]
+    filtered: tuple[DatabaseMatch, ...] = ()
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
 class CachePopulateResult:
     '''The result of pre-populating a DAT disk cache.'''
     added: int
@@ -103,15 +115,31 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
     '''An immutable collection of ROM databases that are matched against together.
 
        `errors` holds the files that could not be loaded when the
-       collection was created by scan().'''
+       collection was created by scan().
+
+       `entry_filter`, if given, selects the entries of the databases that
+       are matched against: matches of the entries it rejects are left out
+       of the results of match_subject() and match_subjects(), and can be
+       found with match_subject_filtered() and match_subjects_filtered()
+       instead. Iterating over the databases themselves still yields all
+       of their entries; entries() also yields whether each passes the
+       filter. An empty filter is the same as none.'''
     __slots__ = (
         '__databases',
         '__errors',
+        '__filter',
     )
 
-    def __init__(self: Self, databases: Iterable[ROMDatabase] = (), /, *, errors: Iterable[ScanError] = ()) -> None:
+    def __init__(
+        self: Self,
+        databases: Iterable[ROMDatabase] = (),
+        /, *,
+        errors: Iterable[ScanError] = (),
+        entry_filter: EntryFilter | None = None,
+    ) -> None:
         self.__databases = tuple(databases)
         self.__errors = tuple(errors)
+        self.__filter = entry_filter if entry_filter else None
 
     @classmethod
     def scan(
@@ -282,6 +310,15 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
     def errors(self: Self) -> tuple[ScanError, ...]:
         return self.__errors
 
+    @property
+    def entry_filter(self: Self) -> EntryFilter | None:
+        '''The filter selecting the entries that are matched against, or None if every entry is.'''
+        return self.__filter
+
+    def with_filter(self: Self, entry_filter: EntryFilter | None, /) -> DatabaseCollection:
+        '''Return a collection of the same databases and errors that is filtered by `entry_filter` instead.'''
+        return DatabaseCollection(self.__databases, errors=self.__errors, entry_filter=entry_filter)
+
     def __len__(self: Self) -> int:
         return len(self.__databases)
 
@@ -298,34 +335,80 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         return iter(self.__databases)
 
     def __add__(self: Self, other: object) -> DatabaseCollection:
+        '''Return a collection of the databases and errors of both collections, which MUST have the same filter.
+
+           Raises ValueError if their filters differ.'''
         if not isinstance(other, DatabaseCollection):
             return NotImplemented
 
-        return DatabaseCollection((*self, *other), errors=(*self.errors, *other.errors))
+        if self.entry_filter != other.entry_filter:
+            raise ValueError('Collections with different entry filters cannot be combined')
+
+        return DatabaseCollection((*self, *other), errors=(*self.errors, *other.errors), entry_filter=self.entry_filter)
 
     def by_name(self: Self, name: str) -> tuple[ROMDatabase, ...]:
         '''Return the databases with the given name, in order.'''
         return tuple(database for database in self.__databases if database.name == name)
 
     def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
-        '''Match a prepared ROM against every database in the collection.
+        '''Match a prepared ROM against the entries of every database in the collection that pass its filter.
 
            Matches are returned strongest first, and in the order of the
            databases when equally strong.'''
-        matches = [match for database in self.__databases for match in database.match_subject(subject, minimum=minimum)]
-        return tuple(sorted(matches, key=lambda match: -match.kind))
+        return self.match_subject_filtered(subject, minimum=minimum).matches
 
     def match_subjects(
         self: Self, subjects: Sequence[MatchSubject], /, *, minimum: MatchKind = MatchKind.IDENTIFIER,
     ) -> tuple[tuple[DatabaseMatch, ...], ...]:
         '''Match a bounded batch against every database and return one result per subject in input order.
 
-           Each subject's matches have the ordering described for match_subject().'''
+           Each subject's matches are those described for match_subject().'''
+        return tuple(result.matches for result in self.match_subjects_filtered(subjects, minimum=minimum))
+
+    def match_subject_filtered(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> FilteredMatches:
+        '''Match a prepared ROM against every database in the collection, splitting the matches by the filter.
+
+           Since every match at least as strong as `minimum` is found, the
+           matches of the entries that pass the filter are the same as if
+           the other entries were not in the databases at all.'''
+        return self.__split([match for database in self.__databases for match in database.match_subject(subject, minimum=minimum)])
+
+    def match_subjects_filtered(
+        self: Self, subjects: Sequence[MatchSubject], /, *, minimum: MatchKind = MatchKind.IDENTIFIER,
+    ) -> tuple[FilteredMatches, ...]:
+        '''Match a bounded batch against every database, returning the results of match_subject_filtered() in input order.'''
         matches: list[list[DatabaseMatch]] = [[] for _ in subjects]
         for database in self.__databases:
             for combined, result in zip(matches, database.match_subjects(subjects, minimum=minimum), strict=True):
                 combined.extend(result)
-        return tuple(tuple(sorted(result, key=lambda match: -match.kind)) for result in matches)
+        return tuple(map(self.__split, matches))
+
+    def __split(self: Self, matches: list[DatabaseMatch], /) -> FilteredMatches:
+        '''Sort matches strongest first, keeping the order of equally strong ones, and split them by the filter.'''
+        ordered = sorted(matches, key=lambda match: -match.kind)
+        entry_filter = self.__filter
+
+        if entry_filter is None:
+            return FilteredMatches(matches=tuple(ordered))
+
+        kept: list[DatabaseMatch] = []
+        rejected: list[DatabaseMatch] = []
+
+        for match in ordered:
+            (kept if entry_filter(match.entry) else rejected).append(match)
+
+        return FilteredMatches(matches=tuple(kept), filtered=tuple(rejected))
+
+    def entries(self: Self) -> Iterator[tuple[int, int, DatabaseEntry, bool]]:
+        '''Yield every entry of the databases with the position of its database, its index, and whether it passes the filter.
+
+           The filter is applied once to each entry, so the entries that
+           pass it and those it rejects can be handled in one pass.'''
+        entry_filter = self.__filter
+
+        for position, database in enumerate(self.__databases):
+            for index, entry in enumerate(database):
+                yield position, index, entry, entry_filter is None or entry_filter(entry)
 
     @property
     def info(self: Self) -> InfoDict:
@@ -966,6 +1049,7 @@ def populate_cache(
 __all__: Final = (
     'CachePopulateResult',
     'DatabaseCollection',
+    'FilteredMatches',
     'ScanError',
     'populate_cache',
 )
