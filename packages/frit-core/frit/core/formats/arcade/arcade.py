@@ -15,7 +15,7 @@ lazy from pathlib import Path
 lazy from tempfile import TemporaryDirectory
 
 from .._neogeo import unpack
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import ROM, ROMMedia, ROMPart
 from ...rom.convert import ROMConverter
 from ...rom.hash import DeferredHash

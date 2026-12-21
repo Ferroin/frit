@@ -18,9 +18,9 @@ from frit.core.formats._helpers.mfm import (
     decode_mfm_bytes,
     read_mfm_track_sectors,
 )
-from frit.core.formats._platform import Platform
 from frit.core.formats.fallback.mfm import GenericMFM
 from frit.core.formats.fujitsu.fmtowns import FMTownsMFM
+from frit.core.formats.platform import Platform
 from frit.core.rom.base import ROMMedia
 from frit.core.types.format import FormatMatch
 

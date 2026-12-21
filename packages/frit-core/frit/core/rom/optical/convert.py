@@ -24,9 +24,9 @@ lazy from .subchannel import CONTROL_4CH, CONTROL_DCP, CONTROL_PRE, q_difference
 lazy from ..fs.iso9660 import ISO9660Image
 lazy from ..fs.udf import UDFImage
 lazy from ...formats._helpers.chd_plugin import get_cd_options, get_dvd_options
-lazy from ...formats._platform import Platform
 lazy from ...formats.nintendo._rvz_plugin import get_rvz_options
 lazy from ...formats.nintendo._wii_plugin import wii_keys
+lazy from ...formats.platform import Platform
 lazy from ...types.format import InvalidFormat
 lazy from ...util import copy_file_data, new_output
 

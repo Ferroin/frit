@@ -11,7 +11,7 @@ lazy import os
 
 lazy from datetime import datetime
 
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5

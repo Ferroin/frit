@@ -9,7 +9,7 @@
 
 from typing import TYPE_CHECKING
 
-from frit.core.formats._platform import Platform
+from frit.core.formats.platform import Platform
 
 if TYPE_CHECKING:
     from typing import Final

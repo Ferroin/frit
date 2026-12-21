@@ -10,7 +10,7 @@ lazy from dataclasses import replace
 lazy from pathlib import Path
 
 from ._common import DATA_TRACK_TYPES, ERRORS, MODE2_TRACK_TYPES, PRIORITY, fs_file, open_filesystem
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.hash import RANotSupported
 from ...rom.optical.base import (

@@ -6,7 +6,7 @@
 from typing import TYPE_CHECKING
 
 from ._crt import CBM2_SIGNATURE, CHIP_HEADER_SIZE, HEADER_SIZE, CRTCartridge, header_data, header_fields, header_regex
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader

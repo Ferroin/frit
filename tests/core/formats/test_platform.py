@@ -1,11 +1,11 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for frit.core.formats._platform.'''
+'''Tests for frit.core.formats.platform.'''
 
 
 lazy from frit.core.formats import REGISTRY
-lazy from frit.core.formats._platform import Platform
+lazy from frit.core.formats.platform import Platform
 
 
 def test_formats_use_platform_enum() -> None:

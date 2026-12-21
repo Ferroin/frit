@@ -12,7 +12,7 @@
 from typing import TYPE_CHECKING
 
 from .._helpers._bootable_cd import BootableCD
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import CompoundROMFormat
 from ...rom.hash import RANotSupported
 from ...rom.optical.base import LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, _OpticalROMMeta

@@ -33,7 +33,7 @@ lazy from pathlib import Path
 from ._pbp import LibRetroPBP
 from .._helpers.retroarch import LibRetroBareImage
 from .._helpers.sound import PSFHeader, SoundRip
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMConverter, ROMFile, ROMFSDir, ROMFSFile, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported

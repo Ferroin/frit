@@ -30,7 +30,7 @@ from ._filesystem import (
     probe_prodos,
     reorder,
 )
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMFile, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.fs.filesystem import _Extent, _Stream

@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .._platform import Platform
+from ..platform import Platform
 from ..sinclair._tapes import TZX_MAGIC, tzx
 from ..sinclair._validated import ValidatedImage
 from ...rom.base import FileSizeConstraint

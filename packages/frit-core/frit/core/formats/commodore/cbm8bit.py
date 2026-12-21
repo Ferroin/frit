@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from . import _cmdfd, _csw, _gcr, _lz77, _p64, _t64, _tap
 from ._cbmdos import D64_35, D64_40, D64_42, D71, D80, D81, D81_81, D81_82, D81_83, D82, SECTOR_SIZE, CBMDOSImage, Geometry, header_info, probe
-from .._platform import Platform
+from ..platform import Platform
 from ..sinclair._tapes import CSW_MAGIC
 from ..sinclair._validated import ValidatedImage
 from ...rom.base import FileSizeConstraint, ROMMedia

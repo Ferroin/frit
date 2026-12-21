@@ -29,7 +29,7 @@ lazy import hashlib
 lazy from pathlib import Path
 
 from .._helpers.sound import PSFHeader, SoundRip
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMFile
 from ...rom.hash import DeferredHash
 from ...rom.optical.base import (

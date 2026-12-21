@@ -6,7 +6,7 @@
 from typing import TYPE_CHECKING
 
 from .._helpers.d88 import D88ROM, HEADER_SIZE
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.hash import RANotSupported
 from ...rom.magnetic.base import MagneticMedia, _MagneticROMMeta

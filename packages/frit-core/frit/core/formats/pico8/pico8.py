@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, cast
 lazy import os
 lazy import zlib
 
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RANotSupported

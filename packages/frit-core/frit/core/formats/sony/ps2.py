@@ -24,7 +24,7 @@ lazy import hashlib
 lazy from pathlib import Path
 
 from .._helpers.retroarch import LibRetroBareImage
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSFile, ROMMedia, ROMTuning
 from ...rom.flat import FlatROM
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported

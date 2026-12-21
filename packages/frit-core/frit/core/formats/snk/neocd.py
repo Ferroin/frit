@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 lazy import hashlib
 
 from .._helpers._bootable_cd import BootableCD, BootableCDHash
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import CompoundROMFormat
 from ...rom.optical.base import LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter

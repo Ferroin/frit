@@ -19,7 +19,7 @@ lazy import hashlib
 lazy from pathlib import Path
 
 from ._pbp import LibRetroPBP, RAPSPPBPHash
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import ROM, CompoundROMFormat, ROMConverter, ROMFile, ROMFSDir, ROMFSFile, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported

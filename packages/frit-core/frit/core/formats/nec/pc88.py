@@ -9,7 +9,7 @@ from ._n88 import LAYOUT_1D, LAYOUT_2D, LAYOUT_2HD, has_n88_fat_track, open_d88_
 from .._helpers.d88 import D88ROM, MEDIA_1D, MEDIA_2D
 from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
 from .._helpers.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
 from ...rom.header.exceptions import BadHeader

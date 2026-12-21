@@ -43,7 +43,7 @@ lazy from dataclasses import replace
 
 from .._helpers.mos6502 import ABS_STORE, ENTRY_OPCODES, has_matches
 from .._helpers.sound import METADATA_LIMIT, SoundHeader, SoundRip
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia, ROMPart
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
