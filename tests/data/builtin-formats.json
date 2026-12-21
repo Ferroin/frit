@@ -4466,6 +4466,9 @@
       ".vec": [
         "gce-vectrex"
       ],
+      ".vhd": [
+        "ibm-pc-vhd"
+      ],
       ".voc": [
         "amstrad-cpc-voc",
         "unknown-voc"
@@ -4725,6 +4728,7 @@
       "ibm-pc-hd-raw",
       "ibm-pc-qcow",
       "ibm-pc-qcow2",
+      "ibm-pc-vhd",
       "ibm-pcjr-jrc",
       "interton-vc4000",
       "j2me-jad",

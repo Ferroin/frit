@@ -14,6 +14,7 @@ lazy from compression.zstd import ZstdDecompressor, ZstdError
 from ...rom.base import ROMFile
 from ...rom.fs._filesystem import _Extent, _Stream
 lazy from ._qcow import open_disk as open_qcow, read_layout as read_qcow
+lazy from ._vhd import VHD_MAGIC, open_disk as open_vhd, read_layout as read_vhd
 lazy from ...file import open_file
 lazy from ...util import file_size, preserve_stream_position
 
@@ -251,13 +252,17 @@ def _open_backing(path: Path, format_id: str | None, ancestors: frozenset[Path])
         if signature[:4] == QCOW_MAGIC:
             format_id = 'qcow' if signature[4:] == b'\0\0\0\x01' else 'qcow2'
         else:
-            format_id = 'raw'
+            footer_offset = part.size - (511 if part.size % 512 == 511 else 512)
+            footer = _at(part, footer_offset, 8, part.size) if footer_offset >= 0 else b''
+            format_id = 'vpc' if footer == VHD_MAGIC else 'raw'
     if format_id == 'raw':
         return part
     if format_id == 'qcow':
         return open_qcow(part, read_qcow(part), path, ancestors=ancestors)
     if format_id == 'qcow2':
         return open_disk(part, read_layout(part), path, ancestors=ancestors)
+    if format_id in ('vpc', 'vhd'):
+        return open_vhd(part, read_vhd(part), path, ancestors=ancestors)
     raise ValueError(f'Unsupported QCOW backing format {format_id!r}')
 
 

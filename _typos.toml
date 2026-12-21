@@ -20,6 +20,7 @@ extend-exclude = [
 
 # ROM format names, the PNG filter algorithm, and Commodore product names.
 [default.extend-words]
+conectix = "conectix" # VHD footer cookie
 dinamic = "dinamic"
 ines = "ines"
 kernal = "kernal"

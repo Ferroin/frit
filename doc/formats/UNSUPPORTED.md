@@ -1200,14 +1200,6 @@ track/sector records.
 Headerless 512-byte sector images. Standard PC floppy sizes (160 KiB to 2.88 MiB) and FAT12 boot sector BIOS parameter
 blocks provide geometry and filesystem checks.
 
-#### IBM PC virtual hard disk image in VHD format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.vhd`
-
-Microsoft Virtual Hard Disk images identified by the 512-byte VHD footer (giving disk type, geometry, and checksum);
-dynamic and differencing images add a dynamic disk header and block allocation table.
-
 ### Interton VC 4000
 
 #### Interton VC 4000 program in PGM format

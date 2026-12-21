@@ -41,7 +41,7 @@ explicitly to open an unpartitioned disk.
 
 Select the QCOW image to read its guest sectors as `disk` and recognized FAT volumes as `fs0`, `fs1`, and so on.
 Relative backing names resolve from the image directory.
-Supports sparse and deflate-compressed clusters and raw, QCOW, or QCOW2 backing files.
+Supports sparse and deflate-compressed clusters and raw, QCOW, QCOW2, or VHD backing files.
 
 [libqcow format specification](https://github.com/libyal/libqcow/blob/main/documentation/QEMU%20Copy-On-Write%20file%20format.asciidoc)
 
@@ -61,10 +61,29 @@ Supports sparse and deflate-compressed clusters and raw, QCOW, or QCOW2 backing 
 
 Select the QCOW2 image to read its active guest sectors as `disk` and recognized FAT volumes as `fs0`, `fs1`, and so on.
 Relative backing and external data names are resolved
-from the image directory. Supported backing formats are raw, QCOW, and QCOW2. The active disk supports sparse, zero, deflate,
+from the image directory. Supported backing formats are raw, QCOW, QCOW2, and VHD. The active disk supports sparse, zero, deflate,
 Zstandard, extended L2, and external data clusters. Internal snapshots are reported by count. Output uses the standalone v3 layout with 64 KiB clusters.
 
 [QEMU QCOW2 specification](https://www.qemu.org/docs/master/interop/qcow2.html)
+
+### IBM PC virtual hard disk image in VHD format
+
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: A differencing image requires its parent with the recorded disk identifier and size.
+- **Verified Against Real Dumps**: No
+- **Detection**: VHD footer signature, checksum, and disk geometry
+- **File Extensions**: `.vhd` image and parent VHD files
+- **Format ID**: `ibm-pc-vhd`
+- **Converts From**: None
+
+Select the leaf VHD. Fixed images expose the stored sectors as `disk`. Dynamic and differencing images use the
+block allocation table and sector bitmaps. Differencing parents are resolved through Unicode Windows locators,
+local file URLs, or the recorded filename in the image directory.
+
+[Microsoft VHD documentation](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd)
 
 ## `ibm_pcjr` plugin
 

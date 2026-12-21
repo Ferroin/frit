@@ -20,6 +20,7 @@ from ...types.exceptions import InvalidPath
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, FormatMatch
 lazy from ._qcow import open_disk as open_qcow, read_layout as read_qcow
 lazy from ._qcow2 import QCOW_MAGIC, open_disk as open_qcow2, read_layout as read_qcow2, write_disk as write_qcow2
+lazy from ._vhd import VHD_MAGIC, open_disk as open_vhd, read_layout as read_vhd
 lazy from ..microsoft.msx import partitions as mbr_partitions
 lazy from ...rom.fs.fat import FATImage
 lazy from ...rom.header.exceptions import BadHeader
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
 
     from ._qcow import QCOWLayout
     from ._qcow2 import QCOW2Layout
+    from ._vhd import VHDLayout
     from ...rom.base import ROM, ROMPart
     from ...types.file import ROBinary
     from ...types.info import InfoDict
@@ -282,4 +284,65 @@ class QCOW(
         }
 
 
-FORMATS: Final = (QCOW, QCOW2, RawHardDisk)
+class VHDFooter(
+    FixedHeader,
+    name='VHD footer',
+    regex=re.compile(rb'conectix'),
+    offset=(-512, -511),
+    fields=(HeaderFieldMeta(name='Signature', type=FieldType.FIXED_STRING, size=8),),
+    data=(HeaderDataMeta(name='Signature', type=bytes),),
+):
+    '''Validated VHD footer and optional sparse disk layout.'''
+    __slots__ = ('layout',)
+    layout: VHDLayout
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        super()._init_header(file)
+        try:
+            self.layout = read_vhd(file)
+        except ValueError as error:
+            raise BadHeader(str(error)) from error
+
+
+class VHD(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='IBM PC Virtual Hard Disk Image (VHD)',
+    id='ibm-pc-vhd',
+    priority=PRIORITY_DEFAULT,
+    file_extensions=frozenset({'.vhd'}),
+    platform=Platform.IBM_PC,
+    media_types=(MagneticMedia.HARD_DISK,),
+    headers=(VHDFooter,),
+    file_size=FileSizeConstraint(minimum=1023),
+    supports_softpatching=False,
+    ra_hash=RANotSupported,
+    lr_crc=RANotSupported,
+):
+    '''Fixed, dynamic, or differencing Microsoft VHD disk image.'''
+    __slots__ = ('_layout',)
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self._layout = cast('VHDFooter', self.headers['VHD footer']).layout
+        try:
+            disk = open_vhd(self._parts['data'], self._layout, path)
+        except (InvalidPath, OSError, ValueError) as error:
+            raise BadHeader(str(error) or 'Cannot open a VHD parent file') from error
+        self._parts['disk'] = self._parts['data'] = disk
+
+    @classmethod
+    def _probe_structure(cls: type[VHD], file: ROBinary, size: int) -> bool:
+        file.seek(size - (511 if size % 512 == 511 else 512))
+        return file.read(8) == VHD_MAGIC
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | {
+            'virtual_size': self._layout.guest_size,
+            'disk_type': {2: 'fixed', 3: 'dynamic', 4: 'differencing'}[self._layout.disk_type],
+            'disk_id': self._layout.identifier.hex(),
+        }
+
+
+FORMATS: Final = (QCOW, QCOW2, RawHardDisk, VHD)
