@@ -140,10 +140,11 @@ def test_pc_dsk_lossy_conversion_is_rejected(tmp_path: Path) -> None:
         PCStandardDSK.convert(RawFloppy(ed), tmp_path / 'large.dsk')
 
 
-def test_pc_dsk_fat_filesystem(tmp_path: Path) -> None:
+@pytest.mark.parametrize('extended', (False, True))
+def test_pc_dsk_fat_filesystem(tmp_path: Path, extended: bool) -> None:
     path = tmp_path / 'fat.dsk'
-    path.write_bytes(_dsk(_floppy()))
-    rom = PCStandardDSK(path)
+    path.write_bytes((_edsk if extended else _dsk)(_floppy()))
+    rom = (PCExtendedDSK if extended else PCStandardDSK)(path)
     fs = rom['fs0']
     assert isinstance(fs, ROMFSImage)
     assert rom['data'] is fs

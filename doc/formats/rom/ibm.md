@@ -21,7 +21,8 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 
 The standard DSK container holds fixed-size track allocations and sector descriptors. A complete 512-byte sector layout
 is exposed in logical order as `disk`. A standard track header can hold at most 29 sector records.
-Recognized FAT volumes are exposed as `fs0`. Select this format explicitly for images without IBM PC boot-sector evidence.
+Recognized FAT volumes are exposed as `fs0`.
+Select this format explicitly for images without IBM PC boot-sector evidence.
 
 [MAME DSK disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/dsk_dsk.cpp)
 
@@ -30,8 +31,10 @@ Recognized FAT volumes are exposed as `fs0`. Select this format explicitly for i
 - **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: No
-- **Conditions**: Automatic IBM PC detection requires matching BIOS parameter block and sector geometry.
+- **Filesystem Access**: Conditional
+- **Conditions**: Automatic IBM PC detection requires matching BIOS parameter block and sector geometry. FAT access requires
+  a complete rectangular sector layout.
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: Extended CPCEMU disk and track headers plus a recognized IBM PC sector layout
 - **File Extensions**: `.dsk`
@@ -39,7 +42,8 @@ Recognized FAT volumes are exposed as `fs0`. Select this format explicitly for i
 - **Converts From**: `ibm-pc-dsk`, `ibm-pc-floppy`
 
 The disk header records per-track allocation sizes. Sector descriptors record each stored data length and status.
-A complete 512-byte sector layout is exposed in logical order as `disk`. Select this format explicitly for images without
+A complete 512-byte sector layout is exposed as `disk` and recognized FAT volumes as `fs0`.
+Select this format explicitly for images without
 IBM PC boot-sector evidence. Standard DSK requires formatted tracks whose sector data lengths agree with their track size codes.
 
 [MAME DSK disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/dsk_dsk.cpp)
