@@ -138,3 +138,16 @@ def test_pc_dsk_lossy_conversion_is_rejected(tmp_path: Path) -> None:
     ed.write_bytes(_floppy(cylinders=80, heads=2, sectors=36))
     with pytest.raises(ValueError, match='cannot be represented'):
         PCStandardDSK.convert(RawFloppy(ed), tmp_path / 'large.dsk')
+
+
+def test_pc_dsk_fat_filesystem(tmp_path: Path) -> None:
+    path = tmp_path / 'fat.dsk'
+    path.write_bytes(_dsk(_floppy()))
+    rom = PCStandardDSK(path)
+    fs = rom['fs0']
+    assert isinstance(fs, ROMFSImage)
+    assert rom['data'] is fs
+    member = fs.children['TEST.TXT']
+    assert isinstance(member, ROMFSFile)
+    assert member.read() == b'TEST'
+    assert rom['disk'].read() == _floppy()

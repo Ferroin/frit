@@ -9,8 +9,10 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: No
-- **Conditions**: Automatic IBM PC detection requires matching BIOS parameter block and sector geometry.
+- **Filesystem Access**: Conditional
+- **Conditions**: Automatic IBM PC detection requires matching BIOS parameter block and sector geometry. FAT access requires
+  a complete rectangular sector layout.
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: CPCEMU disk and track headers plus a recognized IBM PC sector layout
 - **File Extensions**: `.dsk`
@@ -19,7 +21,7 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 
 The standard DSK container holds fixed-size track allocations and sector descriptors. A complete 512-byte sector layout
 is exposed in logical order as `disk`. A standard track header can hold at most 29 sector records.
-Select this format explicitly for images without IBM PC boot-sector evidence.
+Recognized FAT volumes are exposed as `fs0`. Select this format explicitly for images without IBM PC boot-sector evidence.
 
 [MAME DSK disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/dsk_dsk.cpp)
 
