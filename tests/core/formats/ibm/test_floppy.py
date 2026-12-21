@@ -397,3 +397,19 @@ def test_teledisk_rejects_extended_density(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match='1000 kbit/s'):
         PCTeleDisk.convert(RawFloppy(raw), target)
     assert not target.exists()
+
+
+@pytest.mark.parametrize('bpb', (True, False))
+def test_teledisk_fat_view(tmp_path: Path, bpb: bool) -> None:
+    raw = tmp_path / 'floppy.ima'
+    data = _floppy()
+    raw.write_bytes(data if bpb else bytes(512) + data[512:])
+    target = tmp_path / 'filesystem.td0'
+    assert PCTeleDisk.convert(RawFloppy(raw), target) is None
+    disk = PCTeleDisk(target)
+    fs = disk['fs0']
+    assert isinstance(fs, ROMFSImage)
+    assert disk['data'] is fs
+    member = fs.children['TEST.TXT']
+    assert isinstance(member, ROMFSFile)
+    assert member.read() == b'TEST'

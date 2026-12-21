@@ -53,9 +53,10 @@ Sector-format export requires the recorded signal and timing to be reconstructib
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: Yes
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
 - **Conditions**: Detection requires PC drive or boot-sector evidence. Single-volume images support normal compression
-  and TeleDisk 2.x advanced compression.
+  and TeleDisk 2.x advanced compression. FAT access requires complete 512-byte sectors.
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: TeleDisk header, track and sector records, and IBM PC evidence
 - **File Extensions**: `.td0`
@@ -63,7 +64,8 @@ Sector-format export requires the recorded signal and timing to be reconstructib
 - **Converts From**: `ibm-pc-dsk`, `ibm-pc-edsk`, `ibm-pc-floppy`, `ibm-pc-mfm`
 
 TeleDisk stores track and sector headers, status flags, and an optional comment. Complete rectangular 512-byte
-layouts are exposed in logical order as `disk`. Select this format explicitly if the image lacks PC drive or boot-sector
+layouts are exposed in logical order as `disk`, with recognized FAT volumes available as `fs0`.
+Select this format explicitly if the image lacks PC drive or boot-sector
 evidence. TeleDisk 1.x advanced compression and split volumes are unsupported.
 
 Conversion writes ordinary TeleDisk 2.1 records. Standard and extended DSK conversions can preserve sector interleave,
