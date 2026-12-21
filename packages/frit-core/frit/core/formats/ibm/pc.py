@@ -495,6 +495,14 @@ class _PCDSK(DSKROM['FATImage'], meta=_MagneticROMMeta, base=True):
         return FormatMatch.NO_MATCH
 
 
+def _fat_from_dsk(disk: DSKImage, source: ROBinary) -> FATImage | None:
+    geometry = dsk_geometry(disk)
+    if geometry is None:
+        return None
+    stream = disk.stream(source, sidedness=disk.sides - 1, first=1, sectors=geometry.sectors, sector_size=_SECTOR_SIZE)
+    return _read_fat(stream, media_fallback=True)
+
+
 class PCStandardDSK(
     _PCDSK,
     meta=_MagneticROMMeta,
@@ -512,6 +520,10 @@ class PCStandardDSK(
 ):
     '''Standard CPCEMU DSK holding an IBM PC floppy diskette.'''
     __slots__ = ()
+
+    @classmethod
+    def _open_filesystem(cls: type[PCStandardDSK], disk: DSKImage, source: ROBinary) -> FATImage | None:
+        return _fat_from_dsk(disk, source)
 
 
 FORMATS: Final = (PCStandardDSK, QCOW, QCOW2, RawFloppy, RawHardDisk, VHD)
