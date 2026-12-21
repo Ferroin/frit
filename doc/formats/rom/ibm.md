@@ -30,15 +30,17 @@ explicitly to open an unpartitioned disk.
 - **Detect Support**: Yes
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Conditions**: Guest disk access requires an unencrypted image and any referenced backing image.
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: QCOW header magic and version 1, including images declaring encryption
 - **File Extensions**: `.qcow` image, backing image with a variable extension or no extension
 - **Format ID**: `ibm-pc-qcow`
 - **Converts From**: None
 
-Select the QCOW image to read its guest sectors as `disk`. Relative backing names resolve from the image directory.
+Select the QCOW image to read its guest sectors as `disk` and recognized FAT volumes as `fs0`, `fs1`, and so on.
+Relative backing names resolve from the image directory.
 Supports sparse and deflate-compressed clusters and raw, QCOW, or QCOW2 backing files.
 
 [libqcow format specification](https://github.com/libyal/libqcow/blob/main/documentation/QEMU%20Copy-On-Write%20file%20format.asciidoc)
