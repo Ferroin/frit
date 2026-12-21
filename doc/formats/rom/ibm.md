@@ -4,6 +4,24 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 
 ## `ibm_pc` plugin
 
+### IBM PC floppy disk image in DSK format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: Automatic IBM PC detection requires matching BIOS parameter block and sector geometry.
+- **Verified Against Real Dumps**: No
+- **Detection**: CPCEMU disk and track headers plus a recognized IBM PC sector layout
+- **File Extensions**: `.dsk`
+- **Format ID**: `ibm-pc-dsk`
+- **Converts From**: None
+
+The standard DSK container holds fixed-size track allocations and sector descriptors. A complete 512-byte sector layout
+is exposed in logical order as `disk`. Select this format explicitly for images without IBM PC boot-sector evidence.
+
+[MAME DSK disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/dsk_dsk.cpp)
+
 ### IBM PC raw floppy disk image
 
 - **Detect Support**: Conditional

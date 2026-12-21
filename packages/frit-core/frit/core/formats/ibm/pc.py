@@ -7,8 +7,10 @@ import re
 
 from typing import TYPE_CHECKING, cast
 
+from ._diskette_dsk import dsk_geometry
 from ._floppy import MAX_FLOPPY, MIN_FLOPPY, bpb_geometry, floppy_geometry
 from .._platform import Platform
+from ..amstrad._dsk_rom import DSKROM, CPCDSKHeader
 from ...rom.base import FileSizeConstraint, ROMFile
 from ...rom.convert import ROMConverter
 from ...rom.hash import RANotSupported
@@ -22,12 +24,14 @@ from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, FormatMatch
 lazy from ._qcow import open_disk as open_qcow, read_layout as read_qcow
 lazy from ._qcow2 import QCOW_MAGIC, open_disk as open_qcow2, read_layout as read_qcow2, write_disk as write_qcow2
 lazy from ._vhd import VHD_MAGIC, open_disk as open_vhd, read_layout as read_vhd
+lazy from ..amstrad._dsk import read_dsk
 lazy from ..microsoft.msx import partitions as mbr_partitions
 lazy from ...rom.fs.fat import FATImage
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...util import copy_file_data, new_output, preserve_stream_position
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
     from typing import Any, Final, Self
 
@@ -35,7 +39,10 @@ if TYPE_CHECKING:
     from ._qcow import QCOWLayout
     from ._qcow2 import QCOW2Layout
     from ._vhd import VHDLayout
+    from ..amstrad._dsk import DSKImage
+    from ...file import FileObjectInfo
     from ...rom.base import ROM, ROMPart
+    from ...rom.header.core import VariableHeader
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
@@ -403,4 +410,66 @@ class RawFloppy(
         }
 
 
-FORMATS: Final = (QCOW, QCOW2, RawFloppy, RawHardDisk, VHD)
+class _PCDSK(DSKROM['FATImage'], meta=_MagneticROMMeta, base=True):
+    '''IBM PC DSK track structure and logical sector view.'''
+    __slots__ = ('_geometry',)
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        dsk = self.dsk
+        if dsk is None:
+            raise BadHeader('Invalid DSK track layout')
+        self._geometry = dsk_geometry(dsk)
+        if self._geometry is not None:
+            source = self._parts['patched']
+            self._parts['disk'] = dsk.stream(
+                source, sidedness=dsk.sides - 1, first=1, sectors=self._geometry.sectors, sector_size=_SECTOR_SIZE,
+            )
+
+    @property
+    def media(self: Self) -> str:
+        if self._geometry is not None:
+            return self._geometry.media
+        return 'Unknown'
+
+    @classmethod
+    def _open_filesystem(cls: type[_PCDSK], disk: DSKImage, source: ROBinary) -> FATImage | None:
+        return None
+
+    @classmethod
+    def _extra_match_checks(
+        cls: type[_PCDSK], headers: Mapping[str, FixedHeader | VariableHeader], file: FileObjectInfo, result: FormatMatch,
+    ) -> FormatMatch:
+        try:
+            dsk = read_dsk(file.file)
+        except ValueError:
+            return FormatMatch.BAD_STRUCTURE
+        geometry = dsk_geometry(dsk)
+        if geometry is None:
+            return FormatMatch.NO_MATCH
+        first_sector = next(sector for sector in dsk.track_map[(0, 0)] if sector.record == 1)
+        file.file.seek(first_sector.offset)
+        if bpb_geometry(file.file.read(_SECTOR_SIZE), geometry.bytes) == geometry:
+            return FormatMatch.HEURISTIC_MATCH
+        return FormatMatch.NO_MATCH
+
+
+class PCStandardDSK(
+    _PCDSK,
+    meta=_MagneticROMMeta,
+    name='IBM PC Floppy Disk Image (DSK)',
+    id='ibm-pc-dsk',
+    priority=PRIORITY_HEURISTIC,
+    file_extensions=frozenset({'.dsk'}),
+    platform=Platform.IBM_PC,
+    media_types=(MagneticMedia.FLOPPY_525, MagneticMedia.FLOPPY_35),
+    headers=(CPCDSKHeader,),
+    file_size=FileSizeConstraint(minimum=0x100),
+    ra_hash=RANotSupported,
+    lr_crc=RANotSupported,
+):
+    '''Standard CPCEMU DSK holding an IBM PC floppy diskette.'''
+    __slots__ = ()
+
+
+FORMATS: Final = (PCStandardDSK, QCOW, QCOW2, RawFloppy, RawHardDisk, VHD)
