@@ -708,7 +708,11 @@ class PCTeleDisk(
         self._geometry: FloppyGeometry | None = None
         if (disk := self._td0.logical_disk()) is not None:
             self._geometry, data = disk
-            self._parts['disk'] = ROMFile(file=BytesIO(data), name='Logical floppy sectors')
+            sector_disk = ROMFile(file=BytesIO(data), name='Logical floppy sectors')
+            self._parts['disk'] = sector_disk
+            filesystem = _read_fat(sector_disk, media_fallback=True)
+            if filesystem is not None:
+                self._parts['fs0'] = self._parts['data'] = filesystem
 
     @classmethod
     def _extra_match_checks(
