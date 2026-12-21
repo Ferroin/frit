@@ -53,5 +53,10 @@ extend-ignore-re = [
     '(?i)caf(?:\\+xe9|\\xc3\\xa9|�)',
 ]
 
+[type.md]
+extend-ignore-re = [
+    '--inh-caps\b',  # setpriv option for inheritable capabilities.
+]
+
 [type.md.extend-words]
 gam = "gam"  # BBK electronic dictionary game package.

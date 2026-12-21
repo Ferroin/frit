@@ -45,7 +45,8 @@ def test_xml_entry_parity(tmp_path: Path, root: str) -> None:
         f'<?xml version="1.0"?>\n{doctype}\n<{root}>{_BODY}</{root}>',
         encoding='utf-8-sig',
     )
-    with patch.dict(sys.modules, {'frit.native.dat': None}):
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setitem(sys.modules, 'frit.native.dat', None)
         pure = tuple(database_type(path))
 
     database = database_type(path)
@@ -64,7 +65,8 @@ def test_xml_entry_parity(tmp_path: Path, root: str) -> None:
     b'<datafile><game xmlns:x="urn:test" x:extra="attribute"/></datafile>',
 ))
 def test_xml_fallback_matches_python(payload: bytes) -> None:
-    with patch.dict(sys.modules, {'frit.native.dat': None}):
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setitem(sys.modules, 'frit.native.dat', None)
         expected = _logiqx._load_xml_entries(BytesIO(payload), 'datafile', logiqx._entry)
     assert _logiqx._load_xml_entries(BytesIO(payload), 'datafile', logiqx._entry) == expected
 
@@ -76,8 +78,10 @@ def test_xml_fallback_matches_python(payload: bytes) -> None:
     b'<!DOCTYPE datafile [<!ENTITY custom "text">]><datafile><game>&custom;</game></datafile>',
 ))
 def test_xml_error_matches_python(payload: bytes) -> None:
-    with patch.dict(sys.modules, {'frit.native.dat': None}), pytest.raises(InvalidFormat) as expected:
-        _logiqx._load_xml_entries(BytesIO(payload), 'datafile', logiqx._entry)
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setitem(sys.modules, 'frit.native.dat', None)
+        with pytest.raises(InvalidFormat) as expected:
+            _logiqx._load_xml_entries(BytesIO(payload), 'datafile', logiqx._entry)
     with pytest.raises(InvalidFormat) as actual:
         _logiqx._load_xml_entries(BytesIO(payload), 'datafile', logiqx._entry)
     assert str(actual.value) == str(expected.value)

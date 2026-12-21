@@ -183,7 +183,8 @@ repeats of one configuration by `analyze.py`, so a label MUST name exactly one c
 9. **Network isolation** (Linux only): `tests/AGENTS.md` requires the suite to pass without network access.
 
    ```sh
-   loopback_command='ip link set lo up && exec setpriv --ambient-caps=-all --bounding-set=-all --no-new-privs "$@"'
+   loopback_command='ip link set lo up &&
+       exec setpriv --inh-caps=-all --ambient-caps=-all --bounding-set=-all --no-new-privs "$@"'
    namespace_wrapper="unshare -n --map-current-user --keep-caps sh -c '$loopback_command' sh"
    stress run.py --wrapper="$namespace_wrapper" --uv-args='--offline' "$RESULTS" no-network
    ```
@@ -194,10 +195,10 @@ repeats of one configuration by `analyze.py`, so a label MUST name exactly one c
 
    ```sh
    unshare -n --map-current-user --keep-caps sh -c "$loopback_command" sh \
-       sh -c 'id -u; ip -brief address; sed -n "/^CapEff:/p" /proc/self/status'
+       sh -c 'id -u; ip -brief address; sed -n "/^Cap[A-Z]/p" /proc/self/status'
    ```
 
-   Expect the usual user ID, only loopback with a local address, and a zero effective capability mask. Tests marked
+   Expect the usual user ID, only loopback with a local address, and zero capability masks. Tests marked
    `network` are expected to be skipped here. A test that fails here but passes elsewhere is a finding. If the host
    cannot create the namespace, configure loopback, or drop capabilities, report the stage as not run and give the reason.
    On other platforms this stage MUST be reported as not run.
