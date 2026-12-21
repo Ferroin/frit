@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 lazy from frit.config import Config
 lazy from frit.core.dat.databases.retroachievements import RetroAchievementsDatabaseConfig
-lazy from frit.core.formats.nintendo._wii_plugin import WiiPluginConfig
+lazy from frit.core.formats._plugin.wii import WiiPluginConfig
 lazy from frit.frontend.cli.config.setup import _document as document
 
 if TYPE_CHECKING:

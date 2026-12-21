@@ -8,7 +8,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ._rvz_plugin import RVZPluginConfig
+from .rvz import RVZPluginConfig
 from ...plugin import FormatPlugin, PluginKind, ROMInfoCacheAction, active_plugin_config
 lazy from ...registry import FORMAT_REGISTRY
 

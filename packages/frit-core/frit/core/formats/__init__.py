@@ -15,12 +15,12 @@
 
 from typing import TYPE_CHECKING
 
-from ._helpers.chd_plugin import CHDCDPluginConfig, chd_plugin
-from .nintendo._ds_plugin import DSPlugin
-from .nintendo._rvz_plugin import GameCubePlugin
-from .nintendo._wii_plugin import WiiPlugin
-from .snk._neosd_plugin import NeoSDPlugin
-from .sony._psp_plugin import PSPPlugin
+from ._plugin.chd import CHDCDPluginConfig, chd_plugin
+from ._plugin.ds import DSPlugin
+from ._plugin.neosd import NeoSDPlugin
+from ._plugin.psp import PSPPlugin
+from ._plugin.rvz import GameCubePlugin
+from ._plugin.wii import WiiPlugin
 from ..plugin import FormatPlugin, PluginKind, ROMInfoCacheAction, format_plugin
 from ..version import VERSION
 lazy from . import (

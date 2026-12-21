@@ -11,8 +11,7 @@ lazy from cryptography.hazmat.primitives.cmac import CMAC
 if TYPE_CHECKING:
     from typing import Self
 
-type NPDRMKeys = tuple[bytes, bytes, bytes, bytes, bytes, bytes]
-
+    from .._plugin.psp import NPDRMKeys
 
 def _xor(left: bytes, right: bytes) -> bytes:
     return (int.from_bytes(left) ^ int.from_bytes(right)).to_bytes(len(left))
