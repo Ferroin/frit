@@ -6,6 +6,7 @@
 import struct
 
 from typing import TYPE_CHECKING
+lazy from gzip import compress as gzip_compress
 lazy from io import BytesIO
 
 import pytest
@@ -206,3 +207,13 @@ def test_vhd_reads_adjacent_allocated_sectors_and_rejects_overlap(tmp_path: Path
     overlap.write_bytes(image)
     with pytest.raises(ValueError, match='Invalid VHD block extent'):
         VHD(overlap)['disk'].read(1)
+
+
+def test_vhd_parent_honors_excluded_container_formats(tmp_path: Path) -> None:
+    child = tmp_path / 'disk.vhd'
+    child.write_bytes(_sparse(parent='parent.vhd.gz'))
+    parent = tmp_path / 'parent.vhd.gz'
+    parent.write_bytes(gzip_compress(b'P' * 2048 + _footer(2048, 2), mtime=0))
+    assert VHD(child)['disk'].read() == b'C' * 512 + b'P' * 1536
+    with pytest.raises(BadHeader, match='Cannot find a VHD parent'):
+        VHD(child, skip_container_formats={'gzip'})

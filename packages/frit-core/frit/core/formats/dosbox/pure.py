@@ -92,6 +92,11 @@ class _ZIPDirectory(ROMFSDir):
             self._entries[name] = _ZIPMember(self._image, source, entry, name)
 
 
+def _zip_entry_is_dir(entry: ZipInfo) -> bool:
+    '''Recognize directory markers written with either ZIP path separator.'''
+    return entry.is_dir() or entry.orig_filename.endswith('\\')
+
+
 class ZIPFilesystem(_Stream, ROMFSImage):
     '''The ZIP directory as a filesystem and the archive as its byte stream.'''
     __slots__ = ('_root',)
@@ -106,14 +111,15 @@ class ZIPFilesystem(_Stream, ROMFSImage):
             if any(part in ('', '.', '..') or ':' in part or '\x00' in part for part in path):
                 continue
             directory = self._root
-            parents = path if entry.is_dir() else path[:-1]
+            is_directory = _zip_entry_is_dir(entry)
+            parents = path if is_directory else path[:-1]
             for name in parents:
                 child = directory.add_directory(name)
                 if child is None:
                     break
                 directory = child
             else:
-                if not entry.is_dir():
+                if not is_directory:
                     directory.add_member(source, entry, path[-1])
 
     @property
@@ -129,7 +135,7 @@ _ZIP_SIGNATURE: Final = re.compile(rb'PK(?:\x03\x04|\x05\x06)')
 
 
 def _members(header: BaseHeader) -> list[str]:
-    return [entry.filename for entry in cast('DOSBoxZIPHeader', header).entries if not entry.is_dir()]
+    return [entry.filename for entry in cast('DOSBoxZIPHeader', header).entries if not _zip_entry_is_dir(entry)]
 
 
 class DOSBoxZIPHeader(
@@ -222,8 +228,8 @@ class DOSC(
     @property
     def info(self: Self) -> InfoDict:
         directory = cast('DOSBoxZIPHeader', self.headers['DOSBox Pure ZIP directory'])
-        roots = (entry.filename.split('/', 1) for entry in directory.entries)
-        configurations = sorted({root[1:-1] for root, *tail in roots if tail and root.startswith('[') and root.endswith(']')})
+        roots = (entry.filename.replace('\\', '/').split('/', 1) for entry in directory.entries)
+        configurations = sorted({root[1:-1] for root, *tail in roots if tail and len(root) > 2 and root[0] == '[' and root[-1] == ']'})
         return super().info | {'launch_configurations': tuple(configurations)}
 
 

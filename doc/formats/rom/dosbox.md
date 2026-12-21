@@ -21,7 +21,7 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 
 Select the `.dosc` file to inspect its members and named launch configurations. The overlay shares its filename stem with
 the DOSZ game package and can contain replacement files, binary patches, and `DOS.YML` settings. The files stored in the
-selected overlay are exposed as `fs0`.
+selected overlay are exposed as `fs0`. ZIP entries may use forward slashes or backslashes as path separators.
 
 [PureDOS DOSZ and DOSC specification](https://github.com/PureDOS/Specs/blob/8833d76c2f532f570bac7f290c6fddd1d5a07a2c/DOSZ-and-DOSC.md#dosc-files)
 

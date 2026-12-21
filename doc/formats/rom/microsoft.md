@@ -25,10 +25,6 @@ attributes and the volume timestamp are parsed.
 
 Detection accepts OEM text, BEL, ANSI.SYS escape characters, and a DOS end-of-file marker.
 
-Freely licensed samples: [`BIN/HELP.BAT`, `BIN/SETLANG.BAT`, and `BIN/WELCOME.BAT` in the FreeDOS 1.3 FDHELPER
-package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/base/fdhelper.zip)
-(`GPL-2.0-or-later`, stated in `APPINFO/FDHELPER.LSM`)
-
 ### MS-DOS executable in MZ format
 
 - **Detect Support**: Yes
@@ -61,10 +57,6 @@ corresponding extended executable format matches exclusively. Standard hashes co
 
 COM programs contain 1 to 65,280 bytes of flat x86 code and data loaded at offset `0x0100`.
 Files starting with `MZ` or `ZM` are excluded from COM detection. Standard hashes cover the entire file.
-
-Freely licensed samples: [`BIN/MODE.COM` in the FreeDOS 1.3 MODE
-package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/base/mode.zip) (`GPL-2.0-only`,
-stated in `APPINFO/MODE.LSM`)
 
 ## `microsoft_msx` plugin
 

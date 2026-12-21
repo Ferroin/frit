@@ -165,6 +165,8 @@ def transcode_dsk(data: bytes, *, extended: bool) -> bytes:
     '''Translate a validated DSK container without changing recorded sector contents or status.'''
     header = bytearray(data[:256])
     tracks = header[0x30] * header[0x31]
+    if not tracks:
+        raise ValueError('DSK image has no tracks')
     if tracks > 256 - 0x34:
         raise ValueError('Track count cannot be represented as extended DSK')
     if extended:
@@ -952,14 +954,15 @@ def _backing_data(backing: ROMPart | None, offset: int, count: int) -> bytes:
     return read_bounded_at(backing, offset, occupied, backing.size) + bytes(count - occupied)
 
 
-def _open_part(path: Path) -> ROMFile:
-    return ROMFile(file=open_file(path).file, name=path.name)
+def _open_part(path: Path, *, skip_container_formats: frozenset[str]) -> ROMFile:
+    return ROMFile(file=open_file(path, skip_container_formats=skip_container_formats).file, name=path.name)
 
 
 def _open_backing(
-    path: Path, format_id: str | None, ancestors: frozenset[Path], *, required_paths: list[Path],
+    path: Path, format_id: str | None, ancestors: frozenset[Path], *,
+    required_paths: list[Path], skip_container_formats: frozenset[str] = frozenset(),
 ) -> ROMPart:
-    part = _open_part(path)
+    part = _open_part(path, skip_container_formats=skip_container_formats)
     required_paths.append(path)
     if format_id is None:
         signature = read_bounded_at(part, 0, min(part.size, 8), part.size)
@@ -972,17 +975,27 @@ def _open_backing(
     if format_id == 'raw':
         return part
     if format_id == 'qcow':
-        return open_qcow(part, read_qcow(part), path, ancestors=ancestors, required_paths=required_paths)
+        return open_qcow(
+            part, read_qcow(part), path, ancestors=ancestors, required_paths=required_paths,
+            skip_container_formats=skip_container_formats,
+        )
     if format_id == 'qcow2':
-        return open_qcow2(part, read_qcow2(part), path, ancestors=ancestors, required_paths=required_paths)
+        return open_qcow2(
+            part, read_qcow2(part), path, ancestors=ancestors, required_paths=required_paths,
+            skip_container_formats=skip_container_formats,
+        )
     if format_id in ('vpc', 'vhd'):
-        return open_vhd(part, read_vhd(part), path, ancestors=ancestors, required_paths=required_paths)
+        return open_vhd(
+            part, read_vhd(part), path, ancestors=ancestors, required_paths=required_paths,
+            skip_container_formats=skip_container_formats,
+        )
     raise ValueError(f'Unsupported QCOW backing format {format_id!r}')
 
 
 def open_qcow2(
     source: ROBinary, layout: QCOW2Layout, path: Path, *,
     data_file: Path | None = None, ancestors: frozenset[Path] = frozenset(), required_paths: list[Path],
+    skip_container_formats: frozenset[str] = frozenset(),
 ) -> QCOW2Disk:
     '''Open a QCOW2 disk and the local files named by its header.'''
     if layout.encryption:
@@ -1003,12 +1016,15 @@ def open_qcow2(
         if data_file is None and layout.data_name is None:
             raise ValueError('QCOW2 external data file is required')
         external_path = path.parent / (data_file or layout.data_name or '')
-        external = _open_part(external_path)
+        external = _open_part(external_path, skip_container_formats=skip_container_formats)
         required_paths.append(external_path)
 
     backing = None
     if layout.backing_name is not None:
-        backing = _open_backing(path.parent / layout.backing_name, layout.backing_format, ancestors, required_paths=required_paths)
+        backing = _open_backing(
+            path.parent / layout.backing_name, layout.backing_format, ancestors,
+            required_paths=required_paths, skip_container_formats=skip_container_formats,
+        )
 
     return QCOW2Disk(source, layout, backing, external)
 
@@ -1179,7 +1195,8 @@ class QCOWDisk(_Stream):
 
 
 def open_qcow(
-    source: ROBinary, layout: QCOWLayout, path: Path, *, ancestors: frozenset[Path] = frozenset(), required_paths: list[Path],
+    source: ROBinary, layout: QCOWLayout, path: Path, *,
+    ancestors: frozenset[Path] = frozenset(), required_paths: list[Path], skip_container_formats: frozenset[str] = frozenset(),
 ) -> QCOWDisk:
     '''Open the guest disk, following local backing images when present.'''
     if layout.encryption:
@@ -1189,7 +1206,10 @@ def open_qcow(
         raise ValueError('QCOW backing chain is cyclic or too deep')
     parent = None
     if layout.backing_name is not None:
-        parent = _open_backing(path.parent / layout.backing_name, None, ancestors | {resolved}, required_paths=required_paths)
+        parent = _open_backing(
+            path.parent / layout.backing_name, None, ancestors | {resolved},
+            required_paths=required_paths, skip_container_formats=skip_container_formats,
+        )
     return QCOWDisk(source, layout, parent)
 
 
@@ -1332,7 +1352,8 @@ class _SparseDisk(_Stream):
 
 
 def open_vhd(
-    source: ROBinary, layout: VHDLayout, path: Path, *, ancestors: frozenset[Path] = frozenset(), required_paths: list[Path],
+    source: ROBinary, layout: VHDLayout, path: Path, *,
+    ancestors: frozenset[Path] = frozenset(), required_paths: list[Path], skip_container_formats: frozenset[str] = frozenset(),
 ) -> ROMPart:
     '''Open VHD guest sectors, validating any required differencing parent.'''
     resolved = path.resolve()
@@ -1346,13 +1367,16 @@ def open_vhd(
         for name in sparse.parent_paths:
             parent_path = path.parent / name
             try:
-                part = _open_part(parent_path)
+                part = _open_part(parent_path, skip_container_formats=skip_container_formats)
                 parent_layout = read_vhd(part)
             except (InvalidPath, OSError, ValueError):
                 continue
             if parent_layout.identifier == sparse.parent_id and parent_layout.guest_size == layout.guest_size:
                 required_paths.append(parent_path)
-                parent = open_vhd(part, parent_layout, parent_path, ancestors=ancestors | {resolved}, required_paths=required_paths)
+                parent = open_vhd(
+                    part, parent_layout, parent_path, ancestors=ancestors | {resolved},
+                    required_paths=required_paths, skip_container_formats=skip_container_formats,
+                )
                 break
         if parent is None:
             raise ValueError('Cannot find a VHD parent with the recorded identifier and size')
@@ -1530,7 +1554,10 @@ class QCOW2(
         self._layout = cast('QCOW2Header', self.headers['QCOW2 header']).layout
         required_paths: list[Path] = []
         try:
-            disk = open_qcow2(self._parts['data'], self._layout, path, data_file=data_file, required_paths=required_paths)
+            disk = open_qcow2(
+                self._parts['data'], self._layout, path, data_file=data_file, required_paths=required_paths,
+                skip_container_formats=self.skip_container_formats,
+            )
         except (InvalidPath, OSError, ValueError) as error:
             raise BadHeader(str(error) or 'Cannot open a QCOW2 companion file') from error
         self._set_disk(disk, required_paths=required_paths)
@@ -1596,7 +1623,10 @@ class QCOW(
         self._layout = cast('QCOWHeader', self.headers['QCOW header']).layout
         required_paths: list[Path] = []
         try:
-            disk = open_qcow(self._parts['data'], self._layout, path, required_paths=required_paths)
+            disk = open_qcow(
+                self._parts['data'], self._layout, path, required_paths=required_paths,
+                skip_container_formats=self.skip_container_formats,
+            )
         except (InvalidPath, OSError, ValueError) as error:
             raise BadHeader(str(error) or 'Cannot open a QCOW backing file') from error
         self._set_disk(disk, required_paths=required_paths)
@@ -1657,7 +1687,10 @@ class VHD(
         self._layout = cast('VHDFooter', self.headers['VHD footer']).layout
         required_paths: list[Path] = []
         try:
-            disk = open_vhd(self._parts['data'], self._layout, path, required_paths=required_paths)
+            disk = open_vhd(
+                self._parts['data'], self._layout, path, required_paths=required_paths,
+                skip_container_formats=self.skip_container_formats,
+            )
         except (InvalidPath, OSError, ValueError) as error:
             raise BadHeader(str(error) or 'Cannot open a VHD parent file') from error
         self._set_disk(disk, required_paths=required_paths)
@@ -1791,7 +1824,7 @@ class RawFloppy(
         if geometry is None:
             raise BadHeader('Unrecognized IBM PC raw floppy geometry')
         self._geometry = geometry
-        self._parts['disk'] = disk
+        self._parts['disk'] = self._parts['data'] = ROMFile(file=disk, name=disk.name)
         filesystem = _read_fat(disk, media_fallback=True)
         if filesystem is not None:
             self._parts['fs0'] = self._parts['data'] = filesystem
@@ -1965,7 +1998,7 @@ class PCMFMDisk(
         if result is not None:
             self._geometry, data = result
             disk = ROMFile(file=BytesIO(data), name='Logical floppy sectors')
-            self._parts['disk'] = disk
+            self._parts['disk'] = ROMFile(file=disk, name=disk.name)
             filesystem = _read_fat(disk, media_fallback=True)
             if filesystem is not None:
                 self._parts['fs0'] = self._parts['data'] = filesystem
@@ -2023,7 +2056,7 @@ class PCTeleDisk(
         if (disk := self._td0.logical_disk()) is not None:
             self._geometry, data = disk
             sector_disk = ROMFile(file=BytesIO(data), name='Logical floppy sectors')
-            self._parts['disk'] = sector_disk
+            self._parts['disk'] = ROMFile(file=sector_disk, name=sector_disk.name)
             filesystem = _read_fat(sector_disk, media_fallback=True)
             if filesystem is not None:
                 self._parts['fs0'] = self._parts['data'] = filesystem

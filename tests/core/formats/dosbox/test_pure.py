@@ -162,3 +162,31 @@ def test_dosz_ignores_unreadable_overlay(tmp_path: Path, monkeypatch: pytest.Mon
     assert rom.auxiliary_paths == ()
     assert 'fs0' in rom
     assert 'fs1' not in rom
+
+
+def test_dosc_windows_paths_and_configuration_names(tmp_path: Path) -> None:
+    path = tmp_path / 'windows.dosc'
+    with zipfile.ZipFile(path, 'w') as archive:
+        archive.writestr('EMPTY/', b'')
+        archive.writestr('[Setup]/', b'')
+        archive.writestr('[Setup]/DOS.YML', b'run_path: SETUP.EXE\n')
+        archive.writestr('[]/DOS.YML', b'run_path: GAME.EXE\n')
+    # Write the same backslashes to both ZIP headers, independent of host path normalization.
+    stored = path.read_bytes()
+    for prefix in (b'EMPTY', b'[Setup]', b'[]'):
+        stored = stored.replace(prefix + b'/', prefix + b'\\')
+    path.write_bytes(stored)
+    rom = DOSC(path)
+    fs = rom['fs0']
+    assert isinstance(fs, ROMFSImage)
+    empty = fs.children['EMPTY']
+    assert isinstance(empty, ROMFSDir)
+    assert not empty.children
+    setup = fs.children['[Setup]']
+    assert isinstance(setup, ROMFSDir)
+    config = setup.children['DOS.YML']
+    assert isinstance(config, ROMFSFile)
+    assert config.read() == b'run_path: SETUP.EXE\n'
+    assert rom.info['launch_configurations'] == ('Setup',)
+    names = rom.headers['DOSBox Pure ZIP directory']['Members'].value
+    assert names in (['[Setup]\\DOS.YML', '[]\\DOS.YML'], ['[Setup]/DOS.YML', '[]/DOS.YML'])

@@ -79,7 +79,13 @@ def test_raw_floppy_fat_view(tmp_path: Path, bpb: bool) -> None:
     assert rom['data'] is fs
     member = fs.children['TEST.TXT']
     assert isinstance(member, ROMFSFile)
+    logical_disk = rom['disk']
+    expected = data if bpb else bytes(512) + data[512:]
+    assert logical_disk.read(9) == expected[:9]
+    assert fs.read(32) == expected[:32]
     assert member.read() == b'TEST'
+    assert logical_disk.tell() == 9
+    assert logical_disk.read(5) == expected[9:14]
     assert rom['disk'].size == len(data)
 
 
@@ -320,7 +326,13 @@ def test_pc_mfm_fat_filesystem(tmp_path: Path) -> None:
     assert rom['data'] is fs
     member = fs.children['TEST.TXT']
     assert isinstance(member, ROMFSFile)
+    logical_disk = rom['disk']
+    expected = _floppy()
+    assert logical_disk.read(9) == expected[:9]
+    assert fs.read(32) == expected[:32]
     assert member.read() == b'TEST'
+    assert logical_disk.tell() == 9
+    assert logical_disk.read(5) == expected[9:14]
 
 
 @pytest.mark.parametrize(('format_class', 'ext'), (
@@ -414,7 +426,13 @@ def test_teledisk_fat_view(tmp_path: Path, bpb: bool) -> None:
     assert disk['data'] is fs
     member = fs.children['TEST.TXT']
     assert isinstance(member, ROMFSFile)
+    logical_disk = disk['disk']
+    expected = raw.read_bytes()
+    assert logical_disk.read(9) == expected[:9]
+    assert fs.read(32) == expected[:32]
     assert member.read() == b'TEST'
+    assert logical_disk.tell() == 9
+    assert logical_disk.read(5) == expected[9:14]
 
 
 @pytest.mark.parametrize(('extended', 'offset', 'replacement', 'reason'), (
@@ -498,3 +516,11 @@ def test_dsk_probe_restores_position(tmp_path: Path, malformed: bool) -> None:
     expected = FormatMatch.BAD_STRUCTURE if malformed else FormatMatch.HEURISTIC_MATCH
     assert PCStandardDSK._extra_match_checks({}, source, FormatMatch.FULL_MATCH) is expected
     assert source.file.tell() == 19
+
+
+@pytest.mark.parametrize('extended', (False, True))
+def test_dsk_transcode_rejects_zero_tracks(extended: bool) -> None:
+    image = bytearray((_dsk if extended else _edsk)(_floppy()))
+    image[0x30] = 0
+    with pytest.raises(ValueError, match='no tracks'):
+        pc.transcode_dsk(bytes(image), extended=extended)
