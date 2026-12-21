@@ -81,12 +81,12 @@ def _with_includes(entry: Path, /) -> Iterator[Path]:
        directory holding `entry`. An included file read from an archive is
        given as the archive, and included files that are missing are left
        out. Files are hard linked where possible, and copied otherwise.'''
-    from frit.core.dat.formats.bizhawk_gamedb import BizHawkGameDB
+    from frit.core.dat.formats._bizhawk import included_files
 
     root = entry.parent.absolute()
     files = {Path(entry.name): entry}
 
-    for _, fingerprint in BizHawkGameDB(entry).dependencies:
+    for _, fingerprint in included_files(entry):
         # A missing file is given with the fingerprint of the nearest directory that exists, which is not exported.
         if fingerprint is None or not fingerprint[0].is_file():
             continue

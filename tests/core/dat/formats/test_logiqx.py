@@ -29,7 +29,8 @@ import pytest
 
 from frit.core.dat.registry import DATABASE_REGISTRY
 from frit.core.types.format import FormatMatch, InvalidFormat
-lazy from frit.core.dat.formats.logiqx import LogiqxDAT, _elements
+lazy from frit.core.dat.formats._logiqx import _elements
+lazy from frit.core.dat.formats.logiqx import LogiqxDAT
 lazy from frit.core.dat.match import MatchKind
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus
 lazy from frit.core.dat.write import LossKind

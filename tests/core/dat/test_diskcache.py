@@ -21,7 +21,7 @@ lazy from frit.core.dat import diskcache
 lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.diskcache import DIR_LOCK_SUFFIX, INDEX_FILE, CacheStats, DiskCache, PruneResult, source_file
-lazy from frit.core.dat.formats import bizhawk_gamedb
+lazy from frit.core.dat.formats import _bizhawk
 lazy from frit.core.dat.formats.bizhawk_gamedb import BizHawkGameDB
 lazy from frit.core.dat.formats.frit_cache import HEADER, INDEX, DATCache
 lazy from frit.core.util import replace_file
@@ -230,7 +230,7 @@ def test_dependency_without_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         return fingerprint(path) if path == dat else None
 
     monkeypatch.setattr(diskcache, 'path_fingerprint', dependency_fingerprint)
-    monkeypatch.setattr(bizhawk_gamedb, 'path_fingerprint', dependency_fingerprint)
+    monkeypatch.setattr(_bizhawk, 'path_fingerprint', dependency_fingerprint)
     cache = DiskCache(tmp_path / 'cache')
     cache.load(dat, BizHawkGameDB)
 

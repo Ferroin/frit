@@ -300,7 +300,7 @@ def test_missing_includes(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> N
         f'{MD5}\t\tRoot\tSYS\n'
     )))
 
-    with caplog.at_level(logging.DEBUG, logger='frit.core.dat.formats.bizhawk_gamedb'):
+    with caplog.at_level(logging.DEBUG, logger='frit.core.dat.formats._bizhawk'):
         assert [entry.name for entry in database] == ['User', 'Root']
 
     warnings = [record.getMessage() for record in caplog.records if record.levelno == logging.WARNING]

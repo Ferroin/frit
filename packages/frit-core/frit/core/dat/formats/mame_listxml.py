@@ -30,14 +30,14 @@ from typing import TYPE_CHECKING
 from frit.core.dat.base import FileDatabase
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata
 
-lazy from .logiqx import _children, _elements, _item, _load_xml_entries
+lazy from ._logiqx import _children, _elements, _item, _load_xml_entries
 
 if TYPE_CHECKING:
     from typing import Final, Self
 
     from frit.core.types.file import ROBinary
 
-    from .logiqx import _Element
+    from ._logiqx import _Element
 
 _ROOT: Final = 'mame'
 _FILES: Final = ('rom', 'disk', 'sample')

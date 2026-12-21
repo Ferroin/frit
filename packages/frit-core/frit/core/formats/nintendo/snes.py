@@ -34,7 +34,7 @@ from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType
 from ...rom.helpers.sound import PSFHeader, SoundHeader, SoundRip
 from ...rom.systems.snes import SNESRAHash
 from ...types.format import PRIORITY_DIRECTORY
-lazy from ...dat.formats.ares_bml import _blocks
+lazy from ...dat.formats._bml import parse_blocks
 lazy from ...file import open_file
 lazy from ...file.node import Archive, DirectoryBase, FileBase, get_node
 lazy from ...rom.base import ROMFile
@@ -1285,7 +1285,7 @@ def _snes_bml_components(path: Path, skip_container_formats: Collection[str]) ->
         raw = source.read(_BML_LIMIT + 1)
     if len(raw) > _BML_LIMIT:
         raise InvalidFormat('Super Famicom manifest is too large')
-    roots = tuple(_blocks(raw))
+    roots = tuple(parse_blocks(raw))
     if not roots or (
         roots[0].name == 'game' and len(roots) != 1
         or roots[0].name == 'cartridge' and tuple(node.name for node in roots[1:]) not in ((), ('information',))

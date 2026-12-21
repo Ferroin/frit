@@ -207,7 +207,7 @@ def test_generate_indexes_seeds_across_batch_boundary(short_reads: bool) -> None
 ))
 def test_generate_prunes_candidates_without_changing_patch(original: bytes, modified: bytes) -> None:
     '''Pruning MUST preserve action order, offsets, and checksums.'''
-    with patch.object(bps, '_match_length', wraps=bps._match_length) as match_length:
+    with patch.object(bps, 'match_length', wraps=bps.match_length) as match_length:
         expected = BPSPatch.generate(BytesIO(original), BytesIO(modified))
         default_calls = match_length.call_count
         match_length.reset_mock()

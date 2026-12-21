@@ -19,8 +19,8 @@ lazy from io import BytesIO
 lazy from pathlib import Path
 
 from .base import CreatablePatch, GenerateFlag, _Snapshot, check_limit, generation_observer
-lazy from .bps import _match_length, _PatchReadBuffer, _read_at
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
+lazy from .util import PatchReadBuffer, match_length, read_at_most
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, open_shared
@@ -288,11 +288,11 @@ class _Section:
             start = self.offset - self._buffer_offset
             if start < 0 or start + size > len(self._buffer):
                 self._buffer_offset = self.offset
-                self._buffer = _read_at(self.file, self.offset, min(4096, self.end - self.offset))
+                self._buffer = read_at_most(self.file, self.offset, min(4096, self.end - self.offset))
                 start = 0
             data = self._buffer[start:start + size]
         else:
-            data = _read_at(self.file, self.offset, size)
+            data = read_at_most(self.file, self.offset, size)
         if len(data) != size:
             raise InvalidPatch('Truncated patch')
         self.offset += size
@@ -398,7 +398,7 @@ class VCDIFFPatch(
             for offset, size in window.sections:
                 digest.update(_integer(size))
                 for consumed in range(0, size, 65536):
-                    digest.update(_read_at(self.storage, offset + consumed, min(65536, size - consumed)))
+                    digest.update(read_at_most(self.storage, offset + consumed, min(65536, size - consumed)))
         self._digest = digest.digest()
 
     def _attach(self: Self) -> None:
@@ -414,7 +414,7 @@ class VCDIFFPatch(
     @property
     def application_header(self: Self) -> bytes:
         '''Return the optional xdelta3 application header.'''
-        return _read_at(self.storage, *self._application_header)
+        return read_at_most(self.storage, *self._application_header)
 
     @classmethod
     def _match_format(
@@ -429,7 +429,7 @@ class VCDIFFPatch(
         else:
             position = file.file.tell()
             try:
-                magic = _read_at(file.file, 0, 4)
+                magic = read_at_most(file.file, 0, 4)
             finally:
                 file.file.seek(position)
         if magic != b'\xd6\xc3\xc4\x00':
@@ -521,11 +521,11 @@ class VCDIFFPatch(
                     elif address < window.source_size:
                         count = min(count, window.source_size - address)
                         file = source if window.indicator & 1 else target
-                        chunk = _read_at(file, window.source_offset + address, count)
+                        chunk = read_at_most(file, window.source_offset + address, count)
                     else:
                         start = window.output_offset + address - window.source_size
                         count = min(count, window.output_offset + produced - start)
-                        chunk = _read_at(target, start, count)
+                        chunk = read_at_most(target, start, count)
                         # Repeat the available period to avoid one-byte IO for runs.
                         if count < min(65536, remaining) and chunk:
                             count = min(65536, remaining)
@@ -564,7 +564,7 @@ def _generate(source: ROBinary, target: ROBinary, extensions: bool) -> bytes:
     buckets = 65536
     index = [-1] * buckets
     source_size, target_size = file_size(source), file_size(target)
-    source_read = _PatchReadBuffer(source, source_size).read
+    source_read = PatchReadBuffer(source, source_size).read
 
     def source_copy(start: int, size: int) -> bytes:
         return source_read(start, size, read_ahead=False)
@@ -577,7 +577,7 @@ def _generate(source: ROBinary, target: ROBinary, extensions: bool) -> bytes:
     observer = generation_observer()
     for base in range(0, target_size, 1048576):
         end = min(target_size, base + 1048576)
-        window = _read_at(target, base, end - base)
+        window = read_at_most(target, base, end - base)
 
         def target_read(start: int, size: int) -> bytes:
             return window[start - base:start - base + size]
@@ -594,7 +594,7 @@ def _generate(source: ROBinary, target: ROBinary, extensions: bool) -> bytes:
             ):
                 if len(seed) < 8 or start < 0 or start + 8 > limit or read(start, 8) != seed:
                     continue
-                length = _match_length(read, target_read, start, offset, min(limit - start, end - offset))
+                length = match_length(read, target_read, start, offset, min(limit - start, end - offset))
                 if length > best_length:
                     best_length = length
                     best_address = source_size + start - base if read is target_read else start
@@ -702,7 +702,7 @@ def _read_table(
         reader.offset += size - 2
         header = b'\xd6\xc3\xc4\x00' + (bytes((1, secondary)) if secondary else b'\x00')
         prefix = header + b'\x01' + _integer(1536) + b'\x00'
-        if reader.offset - start >= 4 and _read_at(reader.file, start, 4) == b'\xd6\xc3\xc4\x00':
+        if reader.offset - start >= 4 and read_at_most(reader.file, start, 4) == b'\xd6\xc3\xc4\x00':
             embedded_reader = _Section(reader.file, start, reader.offset - start)
             _embedded_table_end(embedded_reader)
             if embedded_reader.offset != reader.offset:
@@ -713,7 +713,7 @@ def _read_table(
     with SpooledCompressedTempFile() as encoded:
         encoded.write(prefix)
         for offset in range(start, reader.offset, 65536):
-            encoded.write(_read_at(reader.file, offset, min(65536, reader.offset - offset)))
+            encoded.write(read_at_most(reader.file, offset, min(65536, reader.offset - offset)))
         name = Path('<VCDIFF custom code table>')
         snapshot = _Snapshot(stream=encoded, size=encoded.tell(), name=name, path=name)
         with VCDIFFPatch(snapshot, BytesIO(_default_table_bytes()), limits=limits) as patch:
