@@ -3,12 +3,14 @@
 
 '''Tests for IBM PC disk formats.'''
 
+import struct
+
 from typing import TYPE_CHECKING
 
 import pytest
 
 from frit.core.formats import REGISTRY
-from frit.core.formats.ibm.pc import QCOW2, RawHardDisk
+from frit.core.formats.ibm.pc import QCOW, QCOW2, RawHardDisk
 from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
@@ -115,3 +117,18 @@ def test_qcow2_exposes_guest_filesystem(tmp_path: Path) -> None:
     assert member.read() == b'TEST'
     rom['disk'].seek(0)
     assert rom['disk'].read() == disk
+
+
+def test_qcow_exposes_guest_filesystem(tmp_path: Path) -> None:
+    volume = _fat12_volume()
+    image = bytearray(1024) + volume
+    struct.pack_into('>4sIQIIQBBHIQQ', image, 0, b'QFI\xfb', 1, 0, 0, 0, len(volume), 9, 6, 0, 0, 48, 512)
+    for index in range(len(volume) // 512):
+        struct.pack_into('>Q', image, 512 + 8 * index, 1024 + 512 * index)
+    target = tmp_path / 'volume.qcow'
+    target.write_bytes(image)
+    fs = QCOW(target)['fs0']
+    assert isinstance(fs, ROMFSImage)
+    member = fs.children['TEST.TXT']
+    assert isinstance(member, ROMFSFile)
+    assert member.read() == b'TEST'

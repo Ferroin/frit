@@ -243,7 +243,7 @@ class QCOWHeader(
 
 
 class QCOW(
-    MagneticROM,
+    _PCHardDisk,
     meta=_MagneticROMMeta,
     name='IBM PC Virtual Hard Disk Image (QCOW)',
     id='ibm-pc-qcow',
@@ -267,7 +267,7 @@ class QCOW(
             disk = open_qcow(self._parts['data'], self._layout, path)
         except (InvalidPath, OSError, ValueError) as error:
             raise BadHeader(str(error) or 'Cannot open a QCOW backing file') from error
-        self._parts['disk'] = self._parts['data'] = disk
+        self._set_disk(disk)
 
     @classmethod
     def _probe_structure(cls: type[QCOW], file: ROBinary, size: int) -> bool:
