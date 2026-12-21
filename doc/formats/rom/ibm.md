@@ -16,7 +16,7 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **Detection**: File extension, 512-byte sector alignment, and primary MBR entries within the disk
 - **File Extensions**: `.hdd`, `.img`, `.raw`
 - **Format ID**: `ibm-pc-hd-raw`
-- **Converts From**: `ibm-pc-qcow`, `ibm-pc-qcow2`
+- **Converts From**: `ibm-pc-qcow`, `ibm-pc-qcow2`, `ibm-pc-vhd`
 
 The `disk` part contains the complete logical disk. Primary and logical MBR partitions are exposed as `partition01`,
 `partition02`, and so on. FAT12 and FAT16 volumes are also available as `fs0`, `fs1`, and so on. Select the format
@@ -57,7 +57,7 @@ Supports sparse and deflate-compressed clusters and raw, QCOW, QCOW2, or VHD bac
 - **Detection**: QCOW header magic and version 2 or 3, including images declaring encryption
 - **File Extensions**: `.qcow2` image, backing image and external data file with variable or no extensions
 - **Format ID**: `ibm-pc-qcow2`
-- **Converts From**: `ibm-pc-hd-raw`, `ibm-pc-qcow`
+- **Converts From**: `ibm-pc-hd-raw`, `ibm-pc-qcow`, `ibm-pc-vhd`
 
 Select the QCOW2 image to read its active guest sectors as `disk` and recognized FAT volumes as `fs0`, `fs1`, and so on.
 Relative backing and external data names are resolved
