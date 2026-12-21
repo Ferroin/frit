@@ -402,3 +402,30 @@ def test_config_setup_requires_local_files(tmp_path: Path) -> None:
             await config_setup(_DisablingCtx())
 
     anyio.run(_test)
+
+
+def test_filter_schemas() -> None:
+    '''The tools matching ROMs against databases MUST publish the schema of the filters they accept.'''
+    tools = {tool.name: tool.parameters for tool in create_server(Config.model_validate({
+        'version': 1, 'mcp': {'local-files': True},
+    }))._tool_manager.list_tools()}
+
+    def keys(name: str) -> set[str]:
+        schema = tools[name]
+        options = schema['properties']['filters']['anyOf']
+        reference, = (option['$ref'] for option in options if '$ref' in option)
+        definition = schema['$defs'][reference.rsplit('/', 1)[1]]
+        assert definition['additionalProperties'] is False
+        assert 'Python syntax' in definition['description']
+        return set(definition['properties'])
+
+    for name in ('dat_match', 'dat_report', 'dat_convert'):
+        assert len(keys(name)) == 32
+        assert {'filter_category_regex', 'no_device', 'only_device'} <= keys(name)
+
+    for name in ('lr_lookup', 'lr_report'):
+        assert len(keys(name)) == 29
+        assert not {'filter_category_regex', 'no_device', 'only_device'} & keys(name)
+
+    for name in ('ra_lookup', 'ra_report'):
+        assert keys(name) == {'filter_regex', 'filter_regex_exclude'}

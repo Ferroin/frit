@@ -6,6 +6,7 @@
 from typing import TYPE_CHECKING, Any, cast
 
 lazy from ._context import _database, _database_collection
+lazy from ._filter import LibretroFilters, NameFilters, entry_filter
 lazy from .. import _worker
 
 if TYPE_CHECKING:
@@ -29,6 +30,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         *,
         file_path: str | None = None,
         files: dict[str, str] | None = None,
+        filters: LibretroFilters | None = None,
     ) -> dict[str, Any]:
         '''Look up submitted ROM bytes in the libretro database.
 
@@ -37,12 +39,19 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         parsed first if it changed. Automatic patch discovery is disabled, as for rom_info.
         For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
         its Base64 data instead of data, with filename naming the primary file.
+        filters selects the database records to look the ROM up in, with the ROM filtering options of igir
+        (https://igir.io/roms/filtering/) as keys, except those for MAME devices and categories, which libretro
+        databases do not record. Matches of the other records are counted in filtered. Regular expressions in filters
+        use Python syntax (https://docs.python.org/3/library/re.html), not the JavaScript syntax of igir.
         '''
+        selected = entry_filter(filters, LibretroFilters)
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
         collection = _database_collection('libretro')
 
         with submitted_source(data, filename, file_path, files) as (path, name):
-            return _worker.database_match(state.roms, path, name, options, collection, 'libretro database')
+            return _worker.database_match(
+                state.roms, path, name, options, collection, 'libretro database', entry_filter=selected,
+            )
 
     def ra_lookup(
         data: str | None = None,
@@ -55,6 +64,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         *,
         file_path: str | None = None,
         files: dict[str, str] | None = None,
+        filters: NameFilters | None = None,
     ) -> dict[str, Any]:
         '''Look up submitted ROM bytes in RetroAchievements.
 
@@ -65,7 +75,12 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         Automatic patch discovery is disabled, as for rom_info.
         For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
         its Base64 data instead of data, with filename naming the primary file.
+        filters selects the games to look the ROM up in by their titles, with filter_regex and filter_regex_exclude, the
+        name filtering options of igir (https://igir.io/roms/filtering/), as keys. Matches of the other games are
+        counted in filtered. Regular expressions in filters use Python syntax
+        (https://docs.python.org/3/library/re.html), not the JavaScript syntax of igir.
         '''
+        selected = entry_filter(filters, NameFilters)
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
         plugin = cast('RetroAchievementsDatabasePlugin', _database('retroachievements'))
 
@@ -73,7 +88,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             return _worker.ra_lookup(
                 state.roms, path, name, options, plugin.cache(api_key=api_key), console, plugin.config.consoles,
                 # Only server-local playlists may open the files they name.
-                follow_playlists=file_path is not None,
+                follow_playlists=file_path is not None, entry_filter=selected,
             )
 
     return {

@@ -68,7 +68,7 @@ def test_lookup_without_database_or_key(get_test_data: Callable[[str], Path], tm
     with pytest.raises(ToolError, match='A RetroAchievements API key is required'):
         tools['ra_lookup'](data=data, filename='game.sms')
     seed_cache(tmp_path / 'state' / 'retroachievements' / 'dats', 11)
-    assert tools['ra_lookup'](data=data, filename='game.sms') == {'result': {'matched': False, 'matches': [], 'errors': []}}
+    assert tools['ra_lookup'](data=data, filename='game.sms') == {'result': {'matched': False, 'matches': [], 'filtered': 0, 'errors': []}}
 
 
 @pytest.mark.parametrize('override', (True, False))
@@ -90,7 +90,7 @@ def test_key_override(override: bool, get_test_data: Callable[[str], Path], monk
     tools = create_tools(_config(tmp_path, api_key='config-key', source_url='https://ra.invalid'))
     data = base64.b64encode(get_test_data('synthetic.sms').read_bytes()).decode()
     result = tools['ra_lookup'](data=data, filename='game.sms', api_key='override-key' if override else None, console=11)
-    assert result == {'result': {'matched': False, 'matches': [], 'errors': []}}
+    assert result == {'result': {'matched': False, 'matches': [], 'filtered': 0, 'errors': []}}
     assert recorded == [{'cache': 'override-key' if override else 'config-key', 'console': 11, 'consoles': None}]
 
 

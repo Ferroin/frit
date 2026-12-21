@@ -21,6 +21,7 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from ._context import _database, _database_collections, _for_databases
+lazy from ._filter import DatFilters, entry_filter
 lazy from .. import _worker
 lazy from .._io import excluded
 
@@ -124,6 +125,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         file_path: str | None = None,
         files: dict[str, str] | None = None,
         dat_path: str | None = None,
+        filters: DatFilters | None = None,
     ) -> dict[str, Any]:
         '''Match a ROM from submitted file data against a submitted DAT file, managed databases, or the configured dats path.
 
@@ -137,7 +139,13 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         When several DAT entries match the ROM, the order of the entries in matches is not guaranteed.
         For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
         its Base64 data instead of data, with filename naming the primary file.
+        filters selects the DAT entries to match against, with the ROM filtering options of igir
+        (https://igir.io/roms/filtering/) as keys. Matches of the other entries are counted in filtered. Regular
+        expressions in filters use Python syntax (https://docs.python.org/3/library/re.html), not the JavaScript syntax
+        of igir.
         '''
+        selected = entry_filter(filters)
+
         if (dat_data is None) != (dat_filename is None):
             raise ToolError('Both dat_data and dat_filename must be specified when providing a custom DAT file')
 
@@ -160,7 +168,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
             with submitted_source(data, filename, file_path, files) as (path, name):
                 return _worker.database_match(
-                    state.roms, path, name, db_options, collection, 'managed databases', normalized_min,
+                    state.roms, path, name, db_options, collection, 'managed databases', normalized_min, selected,
                 )
 
         snap = state.snapshot
@@ -199,7 +207,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             path, name = stack.enter_context(submitted_source(data, filename, file_path, files))
             return _worker.dat_match(
                 state.roms, path, name, options, dat_file, dat_label, dat_filename, scan, disk_cache, normalized_min,
-                hide_root=dat_filename is None and not snap.local_files,
+                hide_root=dat_filename is None and not snap.local_files, entry_filter=selected,
             )
 
     def dat_cache(
@@ -414,6 +422,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         db_id: str | None = None, dat_name: str | None = None, format: str | None = None,
         exclude_dat_formats: list[str] | None = None, exclude_container_formats: list[str] | None = None,
         flags: dict[str, str | int | bool] | None = None, strict: bool = False, output_path: str | None = None,
+        filters: DatFilters | None = None,
     ) -> dict[str, Any]:
         '''Convert a DAT file, or a database that FRIT manages, to a Logiqx XML (logiqx-xml), ClrMamePro
         (clrmamepro-txt), or FRIT FDAT (fdat) DAT file.
@@ -431,6 +440,11 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         Return the Base64 output as data, or write to a new server-local output_path and return its path and size; if
         output_path is an existing directory, the file is written inside it, named after the DAT. The result includes the
         format, name, entries, and losses of each DAT.
+        filters selects the entries to write, with the ROM filtering options of igir (https://igir.io/roms/filtering/)
+        as keys, and the number of entries left out is reported as filtered. Clones of a parent that is left out get the
+        first of them as their new parent, and the merge attributes of their files that named files of the old parent
+        are removed, which is listed in losses. Regular expressions in filters use Python syntax
+        (https://docs.python.org/3/library/re.html), not the JavaScript syntax of igir.
         '''
         from frit.core.dat.write import (
             DATConversionError,
@@ -442,6 +456,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             output_file as write_output_file,
             writable_format,
         )
+
+        selected = entry_filter(filters)
 
         if db_id is None:
             if dat_name is not None:
@@ -473,7 +489,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                     if dat_name is None:
                         if output_path is None:
                             raise ToolError('Specify output_path to convert every DAT of a managed database')
-                        reports = convert_collection(databases, cls, local_path(output_path), options, strict=strict)
+                        reports = convert_collection(
+                            databases, cls, local_path(output_path), options, strict=strict, entry_filter=selected,
+                        )
                         return {'result': [report.serializable_info for report in reports]}
 
                     match tuple(database for database in databases if database.name == dat_name):
@@ -488,7 +506,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                     output_path = str(write_output_file(local_path(output_path), dat.name, cls))
 
                 output = stack.enter_context(output_file(output_path, 'output' + output_extension(cls)))
-                report = convert_database(dat, cls, output, options, strict=strict)
+                report = convert_database(dat, cls, output, options, strict=strict, entry_filter=selected)
                 info = cast('dict[str, Any]', report.serializable_info)
                 info['path'] = output_path
                 written = file_result(output, output_path)['result']
