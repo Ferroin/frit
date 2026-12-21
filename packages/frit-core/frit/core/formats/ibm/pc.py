@@ -4,55 +4,1335 @@
 '''Disk images for IBM PC compatibles.'''
 
 import re
+import struct
 
-from typing import TYPE_CHECKING, cast
+from binascii import crc_hqx
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, BinaryIO, ClassVar, Final, Self, cast
+lazy import zlib
+
+lazy from bisect import bisect_right
+lazy from compression.zstd import ZstdDecompressor, ZstdError
 lazy from io import BytesIO
+lazy from itertools import islice
+lazy from urllib.parse import unquote, urlsplit
 
-from ._diskette_dsk import MAX_DSK_SIZE, dsk_geometry, encode_dsk, transcode_dsk
-from ._diskette_mfm import decode_disk as decode_mfm_disk, encode_disk as encode_mfm_disk, matches_pc as matches_pc_mfm, timing as mfm_timing
-from ._floppy import MAX_FLOPPY, MIN_FLOPPY, bpb_geometry, floppy_geometry
-from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader
-from .._helpers.td0 import TD0_MIN_SIZE, TD0Header
-from .._platform import Platform
-from ..amstrad._dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader
-from ...rom.base import FileSizeConstraint, ROMFile
+from ..platform import Platform
+from ...rom.base import ROM, FileSizeConstraint, ROMFile, ROMPart
 from ...rom.convert import ROMConverter
+from ...rom.fs.filesystem import _Extent, _Stream
 from ...rom.hash import RANotSupported
-from ...rom.header.core import FixedHeader
+from ...rom.header.core import FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
-from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...rom.magnetic.disk.dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader
+from ...rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFMHeader
+from ...rom.magnetic.disk.td0 import TD0_MIN_SIZE, TD0Header
 from ...struct import FieldType
-from ...types.exceptions import InvalidPath
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, FormatMatch
-lazy from . import _diskette_td0
-lazy from ._qcow import open_disk as open_qcow, read_layout as read_qcow
-lazy from ._qcow2 import QCOW_MAGIC, open_disk as open_qcow2, read_layout as read_qcow2, write_disk as write_qcow2
-lazy from ._vhd import VHD_MAGIC, open_disk as open_vhd, read_layout as read_vhd
-lazy from ..amstrad._dsk import read_dsk
-lazy from ..microsoft.msx import partitions as mbr_partitions
+lazy from ...file import FileObjectInfo, open_file
 lazy from ...rom.fs.fat import FATImage
 lazy from ...rom.header.exceptions import BadHeader
-lazy from ...util import copy_file_data, new_output, preserve_stream_position
+lazy from ...rom.magnetic.disk.dsk import DSKImage, read_dsk
+lazy from ...rom.magnetic.disk.mbr import partitions as mbr_partitions
+lazy from ...rom.magnetic.disk.mfm import MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_STRUCT, read_mfm_track_sectors
+lazy from ...rom.magnetic.disk.td0 import TD0_HEADER_SIZE, decode_td0_sector, td0_crc
+lazy from ...types.exceptions import InvalidPath
+lazy from ...util import copy_file_data, file_size, new_output, preserve_stream_position, read_bounded_at
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Iterator, Mapping
     from pathlib import Path
-    from typing import Any, Final, Self
 
-    from ._floppy import FloppyGeometry
-    from ._qcow import QCOWLayout
-    from ._qcow2 import QCOW2Layout
-    from ._vhd import VHDLayout
-    from ..amstrad._dsk import DSKImage
-    from ...file import FileObjectInfo
-    from ...rom.base import ROM, ROMPart
-    from ...rom.header.core import VariableHeader
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
-_SECTOR_SIZE: Final = 0x200
-_RAW_SIZE: Final = FileSizeConstraint(minimum=_SECTOR_SIZE, alignment=_SECTOR_SIZE)
+
+SECTOR_SIZE: Final = 512
+MIN_FLOPPY: Final = 160 * 1024
+MAX_FLOPPY: Final = 2880 * 1024
+
+
+@dataclass(frozen=True, slots=True)
+class FloppyGeometry:
+    cylinders: int
+    heads: int
+    sectors: int
+
+    @property
+    def bytes(self: Self) -> int:
+        return self.cylinders * self.heads * self.sectors * SECTOR_SIZE
+
+    @property
+    def media(self: Self) -> MagneticMedia:
+        if self.cylinders <= 42 or self == _HD_525:
+            return MagneticMedia.FLOPPY_525
+        return MagneticMedia.FLOPPY_35
+
+
+_HD_525: Final = FloppyGeometry(80, 2, 15)
+_GEOMETRIES: Final = frozendict({
+    geometry.bytes: geometry
+    for geometry in (
+        FloppyGeometry(40, 1, 8), FloppyGeometry(40, 1, 9),
+        FloppyGeometry(40, 2, 8), FloppyGeometry(40, 2, 9),
+        FloppyGeometry(80, 2, 9), _HD_525, FloppyGeometry(80, 2, 18), FloppyGeometry(80, 2, 36),
+    )
+})
+
+
+def bpb_geometry(boot: bytes, size: int) -> FloppyGeometry | None:
+    '''Use the BPB geometry when it describes this complete floppy image.'''
+    if len(boot) < SECTOR_SIZE or boot[0] not in (0xe9, 0xeb) or boot[0xb:0xd] != b'\x00\x02':
+        return None
+    sectors = int.from_bytes(boot[0x18:0x1a], 'little')
+    heads = int.from_bytes(boot[0x1a:0x1c], 'little')
+    total = int.from_bytes(boot[0x13:0x15], 'little') or int.from_bytes(boot[0x20:0x24], 'little')
+    if not 1 <= sectors <= 63 or heads not in (1, 2) or total * SECTOR_SIZE != size:
+        return None
+    cylinders, remainder = divmod(total, heads * sectors)
+    if remainder or not 1 <= cylinders <= 128:
+        return None
+    return FloppyGeometry(cylinders, heads, sectors)
+
+
+def floppy_geometry(source: ROBinary, size: int) -> FloppyGeometry | None:
+    '''Determine the geometry of a raw floppy by its BPB or a standard capacity.'''
+    if not MIN_FLOPPY <= size <= MAX_FLOPPY or size % SECTOR_SIZE:
+        return None
+    with preserve_stream_position(source):
+        source.seek(0)
+        boot = source.read(SECTOR_SIZE)
+    return bpb_geometry(boot, size) or _GEOMETRIES.get(size)
+
+
+def mfm_bitrate(geometry: FloppyGeometry) -> int:
+    '''Return the conventional IBM PC MFM data rate for this sector layout.'''
+    if geometry.sectors > 21:
+        return 1000
+    if geometry.sectors > 9:
+        return 500
+    return 250
+
+
+MAX_DSK_SIZE: Final = 256 + 255 * 2 * 65535
+
+
+def dsk_geometry(dsk: DSKImage) -> FloppyGeometry | None:
+    '''Identify a rectangular disk that can be presented in logical order.'''
+    track = dsk.track_map.get((0, 0), ())
+    if not 1 <= len(track) <= 63 or len(dsk.track_map) != dsk.tracks * dsk.sides:
+        return None
+    geometry = FloppyGeometry(dsk.tracks, dsk.sides, len(track))
+    if not MIN_FLOPPY <= geometry.bytes <= MAX_FLOPPY:
+        return None
+    records = set(range(1, geometry.sectors + 1))
+    for (cylinder, head), sectors in dsk.track_map.items():
+        if len(sectors) != geometry.sectors or {sector.record for sector in sectors} != records:
+            return None
+        if any((sector.cylinder, sector.head, sector.size_code, sector.size) != (cylinder, head, 2, SECTOR_SIZE) for sector in sectors):
+            return None
+    return geometry
+
+
+def encode_dsk(geometry: FloppyGeometry, data: bytes) -> bytes:
+    '''Encode a regular PC sector image in standard CPCEMU DSK.'''
+    cylinders, heads, sectors = geometry.cylinders, geometry.heads, geometry.sectors
+    if not 1 <= sectors <= 29 or len(data) != geometry.bytes:
+        raise ValueError('Floppy geometry cannot be represented as standard DSK')
+    track_bytes = sectors * SECTOR_SIZE
+    image = bytearray(256)
+    image[:34] = b'MV - CPCEMU Disk-File\r\nDisk-Info\r\n'
+    image[0x30:0x34] = bytes((cylinders, heads)) + (256 + track_bytes).to_bytes(2, 'little')
+    for track in range(cylinders * heads):
+        cylinder, head = divmod(track, heads)
+        header = bytearray(256)
+        header[:12] = b'Track-Info\r\n'
+        header[0x10:0x18] = bytes((cylinder, head, 0, 0, 2, sectors, 0x4e, 0xe5))
+        for index in range(sectors):
+            offset = 0x18 + index * 8
+            header[offset:offset + 8] = bytes((cylinder, head, index + 1, 2, 0, 0, 0, 0))
+        start = track * track_bytes
+        image.extend(header)
+        image.extend(data[start:start + track_bytes])
+    return bytes(image)
+
+
+def transcode_dsk(data: bytes, *, extended: bool) -> bytes:
+    '''Translate a validated DSK container without changing recorded sector contents or status.'''
+    header = bytearray(data[:256])
+    tracks = header[0x30] * header[0x31]
+    if tracks > 256 - 0x34:
+        raise ValueError('Track count cannot be represented as extended DSK')
+    if extended:
+        sizes = (int.from_bytes(header[0x32:0x34], 'little'),) * tracks
+        padded = -(-sizes[0] // 256) * 256
+        if padded > 255 * 256:
+            raise ValueError('Track allocation cannot be represented as extended DSK')
+        block_sizes = bytes((padded // 256,)) * tracks
+        if any(header[0x34:0x34 + tracks]) and header[0x34:0x34 + tracks] != block_sizes:
+            raise ValueError('Conversion would overwrite reserved DSK header data')
+        header[:34] = b'EXTENDED CPC DSK File\r\nDisk-Info\r\n'
+        header[0x32:0x34] = bytes(2)
+        header[0x34:0x34 + tracks] = block_sizes
+    else:
+        sizes = tuple(blocks * 256 for blocks in header[0x34:0x34 + tracks])
+        if not all(sizes):
+            raise ValueError('Standard DSK cannot represent an unformatted extended track')
+        padded = max(sizes)
+        track_size = padded.to_bytes(2, 'little')
+        if any(header[0x32:0x34]) and header[0x32:0x34] != track_size:
+            raise ValueError('Conversion would overwrite reserved extended DSK header data')
+        header[:34] = b'MV - CPCEMU Disk-File\r\nDisk-Info\r\n'
+        header[0x32:0x34] = track_size
+        header[0x34:0x34 + tracks] = bytes(tracks)
+
+    position = 256
+    image = bytearray(header)
+    for size in sizes:
+        track = bytearray(data[position:position + size])
+        count = track[0x15]
+        if track[0x14] > 6:
+            raise ValueError('Unsupported DSK track sector size')
+        expected = (128 << track[0x14]).to_bytes(2, 'little')
+        for index in range(count):
+            offset = 0x1e + 8 * index
+            recorded = track[offset:offset + 2]
+            if extended:
+                if any(recorded) and recorded != expected:
+                    raise ValueError('Conversion would overwrite reserved DSK sector data')
+                track[offset:offset + 2] = expected
+            else:
+                if recorded != expected:
+                    raise ValueError('Standard DSK cannot represent the extended sector lengths')
+                track[offset:offset + 2] = bytes(2)
+        image.extend(track.ljust(padded, b'\0'))
+        position += size
+    if any(data[position:]):
+        raise ValueError('Conversion would discard DSK trailing metadata')
+    image.extend(data[position:])
+    return bytes(image)
+
+
+def mfm_timing(header: MFMHeader) -> tuple[int, int, int]:
+    '''Return revolution speed, bitrate in kbit/s, and interface type.'''
+    _magic, _tracks, _sides, rpm, rate, interface, _table = MFM_HEADER_STRUCT.unpack(cast(bytes, header.fields['MFM header']))
+    return rpm, rate, interface
+
+
+def _track(source: ROBinary, header: MFMHeader, cylinder: int, head: int) -> frozendict[int, bytes]:
+    offset, size = header.track_table.get((cylinder, head), (0, 0))
+    if not 0 < size <= 0x20000:
+        return frozendict()
+    return read_mfm_track_sectors(source, offset, size)
+
+
+def _regular_track(sectors: frozendict[int, bytes], count: int) -> bool:
+    return set(sectors) == set(range(1, count + 1)) and all(len(data) == SECTOR_SIZE for data in sectors.values())
+
+
+def _geometry(header: MFMHeader, first: frozendict[int, bytes]) -> FloppyGeometry | None:
+    geometry = FloppyGeometry(header.tracks, header.sides, len(first))
+    if not 1 <= header.tracks <= 128 or not MIN_FLOPPY <= geometry.bytes <= MAX_FLOPPY:
+        return None
+    if not 1 <= geometry.sectors <= 63 or not _regular_track(first, geometry.sectors):
+        return None
+    return geometry
+
+
+def matches_pc_mfm(source: ROBinary, header: MFMHeader) -> bool:
+    '''Identify PC sector geometry and compatible HxC interface settings.'''
+    _rpm, _rate, interface = mfm_timing(header)
+    if interface not in (0, 1, 7, 0xff):
+        return False
+    with preserve_stream_position(source):
+        first = _track(source, header, 0, 0)
+    geometry = _geometry(header, first)
+    if geometry is None:
+        return False
+    return interface in (0, 1) or bpb_geometry(first[1], geometry.bytes) == geometry
+
+
+def decode_mfm_disk(source: ROBinary, header: MFMHeader) -> tuple[FloppyGeometry, bytes] | None:
+    '''Decode a complete rectangular 512-byte layout when one is present.'''
+    with preserve_stream_position(source):
+        first = _track(source, header, 0, 0)
+        geometry = _geometry(header, first)
+        if geometry is None or len(header.track_table) != header.tracks * header.sides:
+            return None
+        data = bytearray()
+        for cylinder in range(geometry.cylinders):
+            for head in range(geometry.heads):
+                sectors = first if (cylinder, head) == (0, 0) else _track(source, header, cylinder, head)
+                if not _regular_track(sectors, geometry.sectors):
+                    return None
+                for record in range(1, geometry.sectors + 1):
+                    data.extend(sectors[record])
+    return geometry, bytes(data)
+
+
+def _mfm_word(value: int, previous: int) -> bytes:
+    word = 0
+    for index in range(7, -1, -1):
+        bit = (value >> index) & 1
+        clock = 1 - (bit | previous)
+        word = (word << 2) | (clock << 1) | bit
+        previous = bit
+    return word.to_bytes(2, 'big')
+
+
+_WORDS: Final = tuple(tuple(_mfm_word(value, bit) for value in range(256)) for bit in (0, 1))
+
+
+def _encode_track(cylinder: int, head: int, data: bytes, length: int, *, data_gap: int) -> bytes:
+    encoded = bytearray()
+    previous = 0
+
+    def put(values: bytes) -> None:
+        nonlocal previous
+        for value in values:
+            encoded.extend(_WORDS[previous][value])
+            previous = value & 1
+
+    def address_mark(value: bytes) -> None:
+        nonlocal previous
+        put(bytes(12))
+        encoded.extend(b'\x44\x89' * 3)
+        previous = 1
+        checksum = crc_hqx(b'\xa1' * 3 + value, 0xffff).to_bytes(2, 'big')
+        put(value + checksum)
+
+    put(b'\x4e' * 80 + bytes(12))
+    encoded.extend(b'\x52\x24' * 3)
+    previous = 0
+    put(b'\xfc' + b'\x4e' * 50)
+    for offset in range(0, len(data), SECTOR_SIZE):
+        address_mark(bytes((0xfe, cylinder, head, offset // SECTOR_SIZE + 1, 2)))
+        put(b'\x4e' * 22)
+        address_mark(b'\xfb' + data[offset:offset + SECTOR_SIZE])
+        put(b'\x4e' * data_gap)
+    if len(encoded) > length:
+        raise ValueError('Floppy sectors do not fit in one HxC MFM track revolution')
+    put(b'\x4e' * ((length - len(encoded)) // 2))
+    return bytes(encoded)
+
+
+def encode_mfm_disk(geometry: FloppyGeometry, data: bytes) -> bytes:
+    '''Encode complete IBM PC sectors into one standard MFM revolution per track.'''
+    if len(data) != geometry.bytes:
+        raise ValueError('Sector image size does not match its geometry')
+    rate = mfm_bitrate(geometry)
+    data_gap = 12 if rate == 500 and geometry.sectors > 18 else 0x4e
+    rpm = 360 if geometry == FloppyGeometry(80, 2, 15) else 300
+    length = 2 * (rate * 1000 * 60 // (rpm * 8))
+    count = geometry.cylinders * geometry.heads
+    header = MFM_HEADER_STRUCT.pack(
+        b'HXCMFM\0', geometry.cylinders, geometry.heads, rpm, rate, int(rate >= 500), MFM_HEADER_SIZE,
+    )
+    table = bytearray()
+    tracks = bytearray()
+    start = len(header) + count * MFM_TRACK_ENTRY_STRUCT.size
+    track_size = geometry.sectors * SECTOR_SIZE
+    for index in range(count):
+        cylinder, head = divmod(index, geometry.heads)
+        track = _encode_track(cylinder, head, data[index * track_size:(index + 1) * track_size], length, data_gap=data_gap)
+        table.extend(MFM_TRACK_ENTRY_STRUCT.pack(cylinder, head, len(track), start + len(tracks)))
+        tracks.extend(track)
+    return header + bytes(table) + bytes(tracks)
+
+
+_WINDOW: Final = 4096
+_LOOKAHEAD: Final = 60
+_SYMBOLS: Final = 256 + _LOOKAHEAD - 2
+_NODES: Final = _SYMBOLS * 2 - 1
+_ROOT: Final = _NODES - 1
+_FREQUENCY_LIMIT: Final = 0x8000
+
+
+def _position_codes() -> frozendict[tuple[int, int], int]:
+    codes = {}
+    code = 0
+    symbol = 0
+    for width, count in enumerate((1, 3, 8, 12, 24, 16), start=3):
+        for _ in range(count):
+            codes[width, code] = symbol
+            code += 1
+            symbol += 1
+        code <<= 1
+    return frozendict(codes)
+
+
+_POSITION_CODES: Final = _position_codes()
+
+
+class _HuffmanTree:
+    '''Frequency-ordered nodes, with siblings stored in adjacent slots.'''
+    __slots__ = ('frequencies', 'children', 'parents')
+
+    def __init__(self: Self) -> None:
+        self.frequencies = [1] * _SYMBOLS + [0] * (_SYMBOLS - 1) + [0xffff]
+        self.children = list(range(_NODES, _NODES + _SYMBOLS)) + list(range(0, _ROOT, 2))
+        self.parents = [0] * (_NODES + _SYMBOLS)
+        for node in range(_SYMBOLS, _NODES):
+            left = self.children[node]
+            self.frequencies[node] = self.frequencies[left] + self.frequencies[left + 1]
+        for node in range(_NODES):
+            self._link_children(node)
+
+    def _link_children(self: Self, node: int) -> None:
+        left = self.children[node]
+        self.parents[left] = node
+        if left < _NODES:
+            self.parents[left + 1] = node
+
+    def _rescale(self: Self) -> None:
+        frequencies = self.frequencies
+        children = self.children
+        leaves = [((frequencies[node] + 1) // 2, child) for node, child in enumerate(children) if child >= _NODES]
+        frequencies[:_SYMBOLS] = [frequency for frequency, _ in leaves]
+        children[:_SYMBOLS] = [child for _, child in leaves]
+        for node, left in enumerate(range(0, _ROOT, 2), start=_SYMBOLS):
+            frequency = frequencies[left] + frequencies[left + 1]
+            position = bisect_right(frequencies, frequency, left + 2, node)
+            frequencies[position + 1:node + 1] = frequencies[position:node]
+            children[position + 1:node + 1] = children[position:node]
+            frequencies[position] = frequency
+            children[position] = left
+        for node in range(_NODES):
+            self._link_children(node)
+
+    def read_symbol(self: Self, bits: Iterator[int]) -> int:
+        node = self.children[_ROOT]
+        while node < _NODES:
+            node = self.children[node + next(bits)]
+        symbol = node - _NODES
+
+        if self.frequencies[_ROOT] == _FREQUENCY_LIMIT:
+            self._rescale()
+        node = self.parents[node]
+        while True:
+            frequency = self.frequencies[node] + 1
+            self.frequencies[node] = frequency
+            if frequency > self.frequencies[node + 1]:
+                end = bisect_right(self.frequencies, frequency - 1, node + 1) - 1
+                self.frequencies[node], self.frequencies[end] = self.frequencies[end], frequency
+                self.children[node], self.children[end] = self.children[end], self.children[node]
+                self._link_children(node)
+                self._link_children(end)
+                node = end
+            node = self.parents[node]
+            if not node:
+                return symbol
+
+
+def _read_position(bits: Iterator[int]) -> int:
+    code = 0
+    for width in range(1, 9):
+        code = (code << 1) | next(bits)
+        prefix = _POSITION_CODES.get((width, code))
+        if prefix is not None:
+            for _ in range(6):
+                prefix = (prefix << 1) | next(bits)
+            return prefix
+    raise ValueError('Invalid TeleDisk LZHUF position')
+
+
+def _decompress_td0(data: bytes) -> Iterator[int]:
+    '''Yield bytes until the caller finds the end marker or the bitstream runs out.'''
+    bits = (value >> shift & 1 for value in data for shift in range(7, -1, -1))
+    tree = _HuffmanTree()
+    window = bytearray(b' ' * (_WINDOW - _LOOKAHEAD) + bytes(_LOOKAHEAD))
+    position = _WINDOW - _LOOKAHEAD
+    try:
+        while True:
+            symbol = tree.read_symbol(bits)
+            if symbol < 256:
+                window[position] = symbol
+                position = (position + 1) % _WINDOW
+                yield symbol
+            else:
+                start = position - _read_position(bits) - 1
+                for offset in range(symbol - 253):
+                    value = window[(start + offset) % _WINDOW]
+                    window[position] = value
+                    position = (position + 1) % _WINDOW
+                    yield value
+    except StopIteration:
+        return
+
+
+@dataclass(frozen=True, slots=True)
+class TD0Sector:
+    cylinder: int
+    head: int
+    number: int
+    size_code: int
+    flags: int
+    data: bytes | None
+
+
+@dataclass(frozen=True, slots=True)
+class TD0Track:
+    cylinder: int
+    head: int
+    fm: bool
+    sectors: tuple[TD0Sector, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class TD0Disk:
+    tracks: tuple[TD0Track, ...]
+    sides: int
+    comment: str | None
+    rate: int
+    drive: int
+    stepping: int
+    dos_only: bool
+
+    def logical_disk(self: Self) -> tuple[FloppyGeometry, bytes] | None:
+        '''Return complete 512-byte sectors in logical order when their IDs determine it.'''
+        if not self.tracks:
+            return None
+        cylinders = 1 + max(track.cylinder for track in self.tracks)
+        count = len(self.tracks[0].sectors)
+        if not count or len(self.tracks) != cylinders * self.sides:
+            return None
+        tracks = sorted(self.tracks, key=lambda track: (track.cylinder, track.head))
+        payloads = []
+        for index, track in enumerate(tracks):
+            if (track.cylinder, track.head) != divmod(index, self.sides) or len(track.sectors) != count:
+                return None
+            for number, sector in enumerate(sorted(track.sectors, key=lambda sector: sector.number), start=1):
+                if (
+                    (sector.cylinder, sector.head, sector.number) != (track.cylinder, track.head, number)
+                    or sector.size_code != 2 or sector.data is None
+                ):
+                    return None
+                payloads.append(sector.data)
+        return FloppyGeometry(cylinders, self.sides, count), b''.join(payloads)
+
+    def matches_pc(self: Self) -> bool:
+        '''Check for a PC BPB or a PC drive type with conventional 512-byte IDs.'''
+        if (disk := self.logical_disk()) is not None:
+            geometry, data = disk
+            if bpb_geometry(data[:512], len(data)) == geometry:
+                return True
+        return self.drive in (1, 2, 3, 4) and bool(self.tracks) and all(
+            not track.fm and all(
+                sector.size_code == 2 and sector.number > 0 and (sector.cylinder, sector.head) == (track.cylinder, track.head)
+                for sector in track.sectors
+            ) for track in self.tracks
+        ) and any(track.sectors for track in self.tracks)
+
+
+def _sector_data(encoding: int, data: bytes, size: int) -> bytes:
+    if encoding == 0 or (encoding == 1 and len(data) == 4):
+        return decode_td0_sector(encoding, data, size)
+    if encoding not in (1, 2):
+        raise ValueError('Unsupported TeleDisk sector encoding')
+    output = bytearray()
+    pos = 0
+    while pos < len(data):
+        if encoding == 1 and pos + 4 <= len(data):
+            count = int.from_bytes(data[pos:pos + 2], 'little')
+            width = 2
+        elif encoding == 2 and pos + 2 <= len(data):
+            code, count = data[pos:pos + 2]
+            if code > 13:
+                raise ValueError('TeleDisk sector pattern exceeds the maximum sector size')
+            width, count = (1 << code, count) if code else (count, 1)
+        else:
+            raise ValueError('Invalid TeleDisk sector encoding')
+        end = pos + 2 + width
+        if end > len(data) or len(output) + width * count > size:
+            raise ValueError('Invalid TeleDisk sector run')
+        output.extend(data[pos + 2:end] * count)
+        pos = end
+    if len(output) != size:
+        raise ValueError('Wrong TeleDisk sector length')
+    return bytes(output)
+
+
+def _read_records(read: Callable[[int], bytes], *, comment: bool, sides: int) -> tuple[str | None, tuple[TD0Track, ...]]:
+    remaining = MAX_DSK_SIZE
+    data_remaining = MAX_DSK_SIZE
+
+    def exact(size: int) -> bytes:
+        nonlocal remaining
+        remaining -= size
+        if remaining < 0:
+            raise BadHeader('TeleDisk image exceeds the supported expanded size')
+        block = read(size)
+        if len(block) != size:
+            raise BadHeader('Truncated TeleDisk records')
+        return block
+
+    text = None
+    if comment:
+        header = exact(10)
+        data = exact(int.from_bytes(header[2:4], 'little'))
+        if td0_crc(header[2:] + data) != int.from_bytes(header[:2], 'little'):
+            raise BadHeader('Invalid TeleDisk comment CRC')
+        text = data.rstrip(b'\0').replace(b'\0', b'\n').decode('cp437')
+    tracks = []
+    addresses = set()
+    while (count := exact(1)[0]) != 0xff:
+        cylinder, head, crc = exact(3)
+        address = (cylinder, head & 0x7f)
+        if (head & 0x7f) >= sides or address in addresses or td0_crc(bytes((count, cylinder, head))) & 0xff != crc:
+            raise BadHeader('Invalid TeleDisk track address or CRC')
+        addresses.add(address)
+        sectors = []
+        for _ in range(count):
+            cyl, side, number, size_code, flags, crc = exact(6)
+            payload = None
+            if size_code <= 6 and not flags & 0x30:
+                size = 128 << size_code
+                data_remaining -= size
+                if data_remaining < 0:
+                    raise BadHeader('TeleDisk image exceeds the supported sector data size')
+                block = exact(int.from_bytes(exact(2), 'little'))
+                if not block:
+                    raise BadHeader('Empty TeleDisk sector block')
+                try:
+                    payload = _sector_data(block[0], block[1:], size)
+                except ValueError as exc:
+                    raise BadHeader(str(exc)) from exc
+                if td0_crc(payload) & 0xff != crc:
+                    raise BadHeader('Invalid TeleDisk sector data CRC')
+            sectors.append(TD0Sector(cyl, side, number, size_code, flags, payload))
+        tracks.append(TD0Track(*address, bool(head & 0x80), tuple(sectors)))
+    return text, tuple(tracks)
+
+
+def read_td0_disk(source: ROBinary, header: TD0Header) -> TD0Disk:
+    '''Read a single first volume, validating the track and sector records.'''
+    raw = header.fields['TD0 header']
+    if not isinstance(raw, bytes):  # pragma: no cover
+        raise TypeError('Expected TeleDisk header bytes')
+    if header.volume or header.sides not in (1, 2) or not 10 <= raw[4] <= 21:
+        raise BadHeader('Unsupported TeleDisk volume, side count, or version')
+    if header.advanced_compression and raw[4] < 20:
+        raise BadHeader('TeleDisk 1.x advanced compression is unsupported')
+    with preserve_stream_position(source):
+        if file_size(source) > MAX_DSK_SIZE:
+            raise BadHeader('TeleDisk image exceeds the supported container size')
+        source.seek(TD0_HEADER_SIZE)
+        if header.advanced_compression:
+            stream = _decompress_td0(source.read())
+            comment, tracks = _read_records(lambda size: bytes(islice(stream, size)), comment=bool(raw[7] & 0x80), sides=header.sides)
+        else:
+            comment, tracks = _read_records(source.read, comment=bool(raw[7] & 0x80), sides=header.sides)
+    return TD0Disk(tracks, header.sides, comment, raw[5], raw[6], raw[7] & 0x7f, bool(raw[8]))
+
+
+def _timing(geometry: FloppyGeometry) -> tuple[int, int]:
+    rate = mfm_bitrate(geometry)
+    if rate == 1000:
+        raise ValueError('TeleDisk cannot represent the 1000 kbit/s floppy data rate')
+    if geometry.media is MagneticMedia.FLOPPY_525:
+        drive = 1 if rate == 250 else 2
+    else:
+        drive = 3 if rate == 250 else 4
+    return (0 if rate == 250 else 2), drive
+
+
+def _export_geometry(disk: TD0Disk) -> tuple[FloppyGeometry, bytes]:
+    logical = disk.logical_disk()
+    if logical is None:
+        raise ValueError('Conversion requires a complete rectangular TeleDisk sector layout')
+    geometry, data = logical
+    if disk.comment is not None or disk.dos_only or disk.stepping or any(track.fm for track in disk.tracks):
+        raise ValueError('Conversion would discard TeleDisk capture information')
+    if (disk.rate, disk.drive) != _timing(geometry):
+        raise ValueError('Conversion would discard TeleDisk drive or timing information')
+    return geometry, data
+
+
+def export_td0_sectors(disk: TD0Disk) -> tuple[FloppyGeometry, bytes]:
+    '''Return logical sectors when recording order and status are implicit in the layout.'''
+    geometry, data = _export_geometry(disk)
+    for track in disk.tracks:
+        if any(sector.flags or sector.number != index for index, sector in enumerate(track.sectors, start=1)):
+            raise ValueError('Conversion would discard TeleDisk sector status or physical order')
+    return geometry, data
+
+
+def td0_from_sectors(geometry: FloppyGeometry, data: bytes) -> TD0Disk:
+    '''Build a TeleDisk image of an ordinary IBM PC diskette.'''
+    rate, drive = _timing(geometry)
+    tracks = []
+    for cylinder in range(geometry.cylinders):
+        for head in range(geometry.heads):
+            base = (cylinder * geometry.heads + head) * geometry.sectors * SECTOR_SIZE
+            sectors = tuple(
+                TD0Sector(cylinder, head, index + 1, 2, 0, data[offset:offset + SECTOR_SIZE])
+                for index, offset in enumerate(range(base, base + geometry.sectors * SECTOR_SIZE, SECTOR_SIZE))
+            )
+            tracks.append(TD0Track(cylinder, head, False, sectors))
+    return TD0Disk(tuple(tracks), geometry.heads, None, rate, drive, 0, False)
+
+
+# 765 ST1/ST2 data error bits and ST2 control-mark bit.
+_DSK_STATUS = frozendict({0: (0, 0), 2: (0x20, 0x20), 4: (0, 0x40), 6: (0x20, 0x60)})
+_TD0_FLAGS = frozendict({status: flags for flags, status in _DSK_STATUS.items()})
+
+
+def dsk_from_td0(disk: TD0Disk, *, extended: bool) -> bytes:
+    '''Write DSK sectors with equivalent physical ordering and status flags.'''
+    geometry, data = _export_geometry(disk)
+    image = bytearray(encode_dsk(geometry, data))
+    track_size = 256 + geometry.sectors * SECTOR_SIZE
+    for track in disk.tracks:
+        base = 256 + (track.cylinder * geometry.heads + track.head) * track_size
+        for index, sector in enumerate(track.sectors):
+            status = _DSK_STATUS.get(sector.flags)
+            if status is None or sector.data is None:
+                raise ValueError('DSK cannot represent this TeleDisk sector status')
+            entry = base + 0x18 + index * 8
+            image[entry + 2:entry + 6] = bytes((sector.number, sector.size_code, *status))
+            offset = base + 256 + index * SECTOR_SIZE
+            image[offset:offset + SECTOR_SIZE] = sector.data
+    return transcode_dsk(bytes(image), extended=True) if extended else bytes(image)
+
+
+def td0_from_dsk(geometry: FloppyGeometry, source: bytes) -> TD0Disk:
+    '''Translate DSK status and ordering, rejecting other non-reconstructible fields.'''
+    rate, drive = _timing(geometry)
+    image = read_dsk(BytesIO(source))
+    tracks = []
+    for (cylinder, head), original in image.track_map.items():
+        sectors = []
+        for sector in original:
+            flags = _TD0_FLAGS.get((sector.status1, sector.status2))
+            if flags is None:
+                raise ValueError('TeleDisk cannot represent this DSK sector status')
+            payload = source[sector.offset:sector.offset + sector.size]
+            sectors.append(TD0Sector(sector.cylinder, sector.head, sector.record, sector.size_code, flags, payload))
+        tracks.append(TD0Track(cylinder, head, False, tuple(sectors)))
+    disk = TD0Disk(tuple(tracks), geometry.heads, None, rate, drive, 0, False)
+    if dsk_from_td0(disk, extended=image.extended) != source:
+        raise ValueError('Conversion would discard DSK header or track information')
+    return disk
+
+
+def encode_td0_disk(disk: TD0Disk) -> bytes:
+    '''Serialize a convertible disk using ordinary TeleDisk 2.1 records.'''
+    header = b'TD' + bytes((0, 0, 21, disk.rate, disk.drive, 0, 0, disk.sides))
+    output = bytearray(header + td0_crc(header).to_bytes(2, 'little'))
+    for track in disk.tracks:
+        record = bytes((len(track.sectors), track.cylinder, track.head))
+        output.extend(record + bytes((td0_crc(record) & 0xff,)))
+        for sector in track.sectors:
+            data = sector.data
+            if data is None:
+                raise ValueError('Cannot write a TeleDisk sector without data')
+            output.extend(bytes((sector.cylinder, sector.head, sector.number, sector.size_code, sector.flags, td0_crc(data) & 0xff)))
+            output.extend((len(data) + 1).to_bytes(2, 'little'))
+            output.append(0)
+            output.extend(data)
+    output.extend(b'\xff')
+    return bytes(output)
+
+
+QCOW_MAGIC: Final = b'QFI\xfb'
+_QCOW2_HEADER: Final = struct.Struct('>4sIQIIQIIQQIIQ')
+_V3_HEADER: Final = struct.Struct('>QQQII')
+_EXTENSION: Final = struct.Struct('>II')
+_U64: Final = struct.Struct('>Q')
+
+_EXTERNAL_DATA: Final = 1 << 2
+_OTHER_COMPRESSION: Final = 1 << 3
+_EXTENDED_L2: Final = 1 << 4
+_OFFSET_MASK: Final = 0x00ff_ffff_ffff_fe00
+_COMPRESSED: Final = 1 << 62
+_COPIED: Final = 1 << 63
+_ZERO: Final = 1
+
+
+def _name(raw: bytes) -> str:
+    if not raw or b'\0' in raw:
+        raise ValueError('Invalid QCOW2 file name')
+    return raw.decode('utf-8', errors='surrogateescape')
+
+
+@dataclass(frozen=True, slots=True)
+class QCOW2Layout:
+    version: int
+    host_size: int
+    cluster_bits: int
+    guest_size: int
+    encryption: int
+    l1_offset: int
+    refcount_offset: int
+    refcount_clusters: int
+    snapshots: int
+    incompatible: int
+    compression: int
+    backing_name: str | None
+    backing_format: str | None
+    data_name: str | None
+
+    @property
+    def cluster_size(self: Self) -> int:
+        return 1 << self.cluster_bits
+
+    @property
+    def l2_entry_size(self: Self) -> int:
+        return 16 if self.incompatible & _EXTENDED_L2 else 8
+
+
+def read_qcow2(source: ROBinary) -> QCOW2Layout:
+    '''Read and validate the QCOW2 container metadata.'''
+    host_size = file_size(source)
+    (magic, version, backing_offset, backing_length, bits, size, encryption, l1_size, l1_offset,
+     refcount_offset, refcount_count, snapshots, snapshot_offset) = _QCOW2_HEADER.unpack(read_bounded_at(source, 0, _QCOW2_HEADER.size, host_size))
+    if magic != QCOW_MAGIC or version not in (2, 3) or not 9 <= bits <= 21:
+        raise ValueError('Invalid QCOW2 signature, version, or cluster size')
+    cluster = 1 << bits
+
+    header_size, incompatible, compression = _QCOW2_HEADER.size, 0, 0
+    if version == 3:
+        incompatible, _compatible, _autoclear, refcount_order, header_size = _V3_HEADER.unpack(
+            read_bounded_at(source, _QCOW2_HEADER.size, _V3_HEADER.size, host_size),
+        )
+        if refcount_order > 6 or not 104 <= header_size <= cluster or header_size % 8:
+            raise ValueError('Invalid QCOW2 v3 header length or refcount order')
+        if header_size > 104:
+            compression = read_bounded_at(source, 104, 1, host_size)[0]
+
+    entry_size = 16 if incompatible & _EXTENDED_L2 else 8
+    l1_span = cluster * (cluster // entry_size)
+    if (
+        (incompatible & _EXTENDED_L2 and bits < 14)
+        or l1_size * l1_span < size
+        or l1_size * 8 > 32 * 1024 * 1024
+        or (l1_size and (l1_offset < cluster or l1_offset % cluster or l1_offset + l1_size * 8 > host_size))
+        or (refcount_count and (refcount_offset < cluster or refcount_offset % cluster
+                               or refcount_offset + refcount_count * cluster > host_size))
+        or (snapshots and (snapshot_offset < cluster or snapshot_offset % cluster or snapshot_offset >= host_size))
+    ):
+        raise ValueError('Invalid QCOW2 allocation table geometry')
+
+    backing_name = None
+    if backing_offset:
+        if not 1 <= backing_length <= 1023 or not header_size <= backing_offset <= cluster - backing_length:
+            raise ValueError('Invalid QCOW2 backing file name extent')
+        backing_name = _name(read_bounded_at(source, backing_offset, backing_length, host_size))
+
+    extensions_end = backing_offset or min(cluster, host_size)
+    extensions = read_bounded_at(source, header_size, extensions_end - header_size, host_size)
+    backing_format, data_name = None, None
+    position = 0
+    while position + _EXTENSION.size <= len(extensions):
+        kind, length = _EXTENSION.unpack_from(extensions, position)
+        if not kind:
+            break
+        position += _EXTENSION.size
+        if position + length > len(extensions):
+            raise ValueError('Invalid QCOW2 header extension extent')
+        if kind in (0xe2792aca, 0x44415441):
+            value = _name(extensions[position:position + length])
+            if kind == 0xe2792aca:
+                backing_format = value
+            else:
+                data_name = value
+        position += (length + 7) & ~7
+
+    return QCOW2Layout(
+        version, host_size, bits, size, encryption, l1_offset, refcount_offset, refcount_count,
+        snapshots, incompatible, compression, backing_name, backing_format, data_name,
+    )
+
+
+class QCOW2Disk(_Stream):
+    '''Seekable stream of guest sectors for an unencrypted QCOW2 image.'''
+
+    __slots__ = ('_layout', '_backing', '_external', '_l2', '_compressed')
+    FORMAT: ClassVar[str] = 'QCOW2'
+
+    def __init__(
+        self: Self, source: ROBinary, layout: QCOW2Layout, backing: ROMPart | None, external: ROMPart | None,
+    ) -> None:
+        super().__init__(source, (_Extent(start=0, size=layout.guest_size),), 'Logical disk')
+        self._layout = layout
+        self._backing = backing
+        self._external = external
+        self._l2: tuple[int, bytes] = (0, b'')
+        self._compressed: tuple[int, bytes] = (0, b'')
+
+    def _decompress(self: Self, descriptor: int) -> bytes:
+        if self._compressed[0] == descriptor:
+            return self._compressed[1]
+        layout = self._layout
+        shift = 62 - (layout.cluster_bits - 8)
+        offset = descriptor & ((1 << shift) - 1)
+        sector_count = ((descriptor & (_COMPRESSED - 1)) >> shift) + 1
+        if offset < layout.cluster_size or offset >> 56:
+            raise ValueError('Invalid compressed QCOW2 cluster offset')
+        size = min(sector_count * 512 - offset % 512, layout.host_size - offset)
+        compressed = read_bounded_at(self._source, offset, size, layout.host_size)
+        try:
+            if layout.compression:
+                data = ZstdDecompressor().decompress(compressed, layout.cluster_size + 1)
+            else:
+                data = zlib.decompressobj(-zlib.MAX_WBITS).decompress(compressed, layout.cluster_size + 1)
+        except (zlib.error, ZstdError) as error:
+            raise ValueError('Invalid compressed QCOW2 cluster') from error
+        if len(data) != layout.cluster_size:
+            raise ValueError('Invalid expanded QCOW2 cluster size')
+        self._compressed = (descriptor, data)
+        return data
+
+    def _read_extent(self: Self, extent: _Extent, offset: int, count: int) -> bytes:
+        layout = self._layout
+        cluster = layout.cluster_size
+        guest_cluster, within = divmod(offset, cluster)
+        count = min(count, cluster - within)
+        l1, l2 = divmod(guest_cluster, cluster // layout.l2_entry_size)
+        address = _U64.unpack(read_bounded_at(self._source, layout.l1_offset + 8 * l1, 8, layout.host_size))[0]
+        l2_offset = address & _OFFSET_MASK
+        if address & ~(_OFFSET_MASK | _COPIED) or l2_offset % cluster:
+            raise ValueError('Invalid QCOW2 L2 table offset')
+        if not l2_offset:
+            return _backing_data(self._backing, offset, count)
+        if self._l2[0] != l2_offset:
+            self._l2 = (l2_offset, read_bounded_at(self._source, l2_offset, cluster, layout.host_size))
+        table = self._l2[1]
+        entry = l2 * layout.l2_entry_size
+        descriptor = _U64.unpack_from(table, entry)[0]
+        if descriptor & _COMPRESSED:
+            if self._external is not None:
+                raise ValueError('External QCOW2 clusters cannot be compressed')
+            return self._decompress(descriptor)[within:within + count]
+
+        host = descriptor & _OFFSET_MASK
+        if descriptor & ~(_OFFSET_MASK | _COPIED | _ZERO) or host % cluster:
+            raise ValueError('Invalid QCOW2 data cluster offset')
+        allocated = bool(host or (self._external is not None and descriptor & _COPIED))
+        if layout.l2_entry_size == 16:
+            bitmap = _U64.unpack_from(table, entry + 8)[0]
+            subcluster, relative = divmod(within, cluster // 32)
+            count = min(count, cluster // 32 - relative)
+            data_bit, zero_bit = 1 << subcluster, 1 << (subcluster + 32)
+            if descriptor & _ZERO or (bitmap & data_bit and (not allocated or bitmap & zero_bit)):
+                raise ValueError('Invalid QCOW2 subcluster allocation')
+            if bitmap & zero_bit:
+                return bytes(count)
+            allocated = bool(bitmap & data_bit)
+        elif descriptor & _ZERO:
+            if layout.version == 2:
+                raise ValueError('Unexpected zero descriptor in QCOW2 v2 image')
+            return bytes(count)
+        if not allocated:
+            return _backing_data(self._backing, offset, count)
+        if self._external is not None:
+            if host != guest_cluster * cluster:
+                raise ValueError('Invalid QCOW2 external data offset')
+            return read_bounded_at(self._external, host + within, count, self._external.size)
+        return read_bounded_at(self._source, host + within, count, layout.host_size)
+
+
+def _backing_data(backing: ROMPart | None, offset: int, count: int) -> bytes:
+    if backing is None or offset >= backing.size:
+        return bytes(count)
+    occupied = min(count, backing.size - offset)
+    return read_bounded_at(backing, offset, occupied, backing.size) + bytes(count - occupied)
+
+
+def _open_part(path: Path) -> ROMFile:
+    return ROMFile(file=open_file(path).file, name=path.name)
+
+
+def _open_backing(path: Path, format_id: str | None, ancestors: frozenset[Path]) -> ROMPart:
+    part = _open_part(path)
+    if format_id is None:
+        signature = read_bounded_at(part, 0, min(part.size, 8), part.size)
+        if signature[:4] == QCOW_MAGIC:
+            format_id = 'qcow' if signature[4:] == b'\0\0\0\x01' else 'qcow2'
+        else:
+            footer_offset = part.size - (511 if part.size % 512 == 511 else 512)
+            footer = read_bounded_at(part, footer_offset, 8, part.size) if footer_offset >= 0 else b''
+            format_id = 'vpc' if footer == VHD_MAGIC else 'raw'
+    if format_id == 'raw':
+        return part
+    if format_id == 'qcow':
+        return open_qcow(part, read_qcow(part), path, ancestors=ancestors)
+    if format_id == 'qcow2':
+        return open_qcow2(part, read_qcow2(part), path, ancestors=ancestors)
+    if format_id in ('vpc', 'vhd'):
+        return open_vhd(part, read_vhd(part), path, ancestors=ancestors)
+    raise ValueError(f'Unsupported QCOW backing format {format_id!r}')
+
+
+def open_qcow2(
+    source: ROBinary, layout: QCOW2Layout, path: Path, *,
+    data_file: Path | None = None, ancestors: frozenset[Path] = frozenset(),
+) -> QCOW2Disk:
+    '''Open a QCOW2 disk and the local files named by its header.'''
+    if layout.encryption:
+        raise ValueError('Encrypted QCOW2 disk payloads are unsupported')
+    if layout.incompatible & ~(_EXTERNAL_DATA | _OTHER_COMPRESSION | _EXTENDED_L2):
+        raise ValueError('QCOW2 image has unsupported incompatible features')
+    if layout.compression != bool(layout.incompatible & _OTHER_COMPRESSION):
+        raise ValueError('Unsupported QCOW2 compression type')
+    resolved = path.resolve()
+    if resolved in ancestors or len(ancestors) >= 64:
+        raise ValueError('QCOW2 backing chain is cyclic or too deep')
+    ancestors = ancestors | {resolved}
+
+    external = None
+    if layout.incompatible & _EXTERNAL_DATA:
+        if data_file is None and layout.data_name is None:
+            raise ValueError('QCOW2 external data file is required')
+        external = _open_part(path.parent / (data_file or layout.data_name or ''))
+
+    backing = None
+    if layout.backing_name is not None:
+        backing = _open_backing(path.parent / layout.backing_name, layout.backing_format, ancestors)
+
+    return QCOW2Disk(source, layout, backing, external)
+
+
+def write_qcow2(source: ROMPart, target: BinaryIO) -> None:
+    '''Write a standalone QCOW2 v3 image with 64 KiB clusters and 16-bit refcounts.'''
+    bits = 16
+    cluster = 1 << bits
+    table_entries = cluster // _U64.size
+    guest_clusters = -(-source.size // cluster)
+    l1_entries = -(-guest_clusters // table_entries)
+    if l1_entries * _U64.size > 32 * 1024 * 1024:
+        raise ValueError('Disk is too large for a QCOW2 image with 64 KiB clusters')
+    l1 = bytearray(l1_entries * _U64.size)
+    allocated = 1 + -(-len(l1) // cluster)
+    with preserve_stream_position(source):
+        source.seek(0)
+        for l1_index in range(l1_entries):
+            l2_offset = 0
+            table = bytearray(cluster)
+            guest_start = l1_index * table_entries
+            for l2_index in range(min(table_entries, guest_clusters - guest_start)):
+                count = min(cluster, source.size - (guest_start + l2_index) * cluster)
+                data = source.read(count)
+                if len(data) != count:
+                    raise ValueError('Truncated source disk')
+                if data.count(0) == count:
+                    continue
+                if not l2_offset:
+                    l2_offset = allocated * cluster
+                    allocated += 1
+                host_offset = allocated * cluster
+                allocated += 1
+                target.seek(host_offset)
+                target.write(data.ljust(cluster, b'\0'))
+                _U64.pack_into(table, l2_index * _U64.size, _COPIED | host_offset)
+            if l2_offset:
+                target.seek(l2_offset)
+                target.write(table)
+                _U64.pack_into(l1, l1_index * _U64.size, _COPIED | l2_offset)
+
+    # Refcounts cover every allocated cluster, including their own table and blocks.
+    table_clusters, refcount_blocks = 0, 0
+    refs_per_block = cluster // 2
+    while True:
+        count = allocated + table_clusters + refcount_blocks
+        blocks = -(-count // refs_per_block)
+        tables = -(-blocks // table_entries)
+        if (tables, blocks) == (table_clusters, refcount_blocks):
+            break
+        table_clusters, refcount_blocks = tables, blocks
+
+    refcount_offset = allocated * cluster
+    first_refcount_block = allocated + table_clusters
+    target.seek(refcount_offset)
+    refs = b''.join(_U64.pack((first_refcount_block + index) * cluster) for index in range(refcount_blocks))
+    target.write(refs.ljust(table_clusters * cluster, b'\0'))
+    for index in range(refcount_blocks):
+        entries = min(refs_per_block, count - index * refs_per_block)
+        target.write((b'\x00\x01' * entries).ljust(cluster, b'\0'))
+
+    target.seek(cluster)
+    target.write(l1)
+    target.seek(0)
+    target.write(_QCOW2_HEADER.pack(
+        QCOW_MAGIC, 3, 0, 0, bits, source.size, 0, l1_entries, cluster,
+        refcount_offset, table_clusters, 0, 0,
+    ))
+    target.write(_V3_HEADER.pack(0, 0, 0, 4, _QCOW2_HEADER.size + _V3_HEADER.size))
+
+
+_QCOW_HEADER: Final = struct.Struct('>4sIQIIQBBHIQ')
+_QCOW_COMPRESSED: Final = 1 << 63
+
+
+@dataclass(frozen=True, slots=True)
+class QCOWLayout:
+    host_size: int
+    guest_size: int
+    cluster_bits: int
+    l2_bits: int
+    l1_offset: int
+    encryption: int
+    backing_name: str | None
+
+    @property
+    def cluster_size(self: Self) -> int:
+        return 1 << self.cluster_bits
+
+
+def read_qcow(source: ROBinary) -> QCOWLayout:
+    '''Read the QCOW v1 header without opening the guest disk.'''
+    host_size = file_size(source)
+    (signature, version, backing_offset, backing_length, _mtime, guest_size, bits,
+     l2_bits, _padding, encryption, l1_offset) = _QCOW_HEADER.unpack(read_bounded_at(source, 0, _QCOW_HEADER.size, host_size))
+    if signature != QCOW_MAGIC or version != 1 or not 9 <= bits <= 16 or not 6 <= l2_bits <= 13 or guest_size < 2:
+        raise ValueError('Invalid QCOW signature, version, or disk geometry')
+    l1_span = 1 << (bits + l2_bits)
+    l1_size = -(-guest_size // l1_span) * _U64.size
+    if l1_offset < _QCOW_HEADER.size or l1_offset % 8 or l1_offset + l1_size > host_size:
+        raise ValueError('Invalid QCOW L1 table extent')
+
+    backing = None
+    if backing_offset:
+        if backing_offset < _QCOW_HEADER.size or not 1 <= backing_length <= 1023:
+            raise ValueError('Invalid QCOW backing file name extent')
+        backing = _name(read_bounded_at(source, backing_offset, backing_length, host_size))
+    return QCOWLayout(host_size, guest_size, bits, l2_bits, l1_offset, encryption, backing)
+
+
+class QCOWDisk(_Stream):
+    '''Seekable view of an unencrypted QCOW v1 guest disk.'''
+
+    __slots__ = ('_layout', '_parent', '_table', '_compressed')
+    FORMAT: ClassVar[str] = 'QCOW'
+
+    def __init__(self: Self, source: ROBinary, layout: QCOWLayout, parent: ROMPart | None) -> None:
+        super().__init__(source, (_Extent(start=0, size=layout.guest_size),), 'Logical disk')
+        self._layout, self._parent = layout, parent
+        self._table: tuple[int, bytes] = (0, b'')
+        self._compressed: tuple[int, bytes] = (0, b'')
+
+    def _unpack_cluster(self: Self, descriptor: int) -> bytes:
+        if self._compressed[0] != descriptor:
+            layout = self._layout
+            shift = 63 - layout.cluster_bits
+            start = descriptor & ((1 << shift) - 1)
+            count = (descriptor & (_QCOW_COMPRESSED - 1)) >> shift
+            if start < _QCOW_HEADER.size or count == 0:
+                raise ValueError('Invalid compressed QCOW cluster extent')
+            block = read_bounded_at(self._source, start, count, layout.host_size)
+            try:
+                data = zlib.decompressobj(-zlib.MAX_WBITS).decompress(block, layout.cluster_size + 1)
+            except zlib.error as error:
+                raise ValueError('Invalid compressed QCOW cluster') from error
+            if len(data) != layout.cluster_size:
+                raise ValueError('Invalid expanded QCOW cluster size')
+            self._compressed = (descriptor, data)
+        return self._compressed[1]
+
+    def _read_extent(self: Self, extent: _Extent, offset: int, count: int) -> bytes:
+        layout = self._layout
+        cluster = layout.cluster_size
+        guest_cluster, within = divmod(offset, cluster)
+        count = min(count, cluster - within)
+        entries = 1 << layout.l2_bits
+        l1, l2 = divmod(guest_cluster, entries)
+        table_offset = _U64.unpack(read_bounded_at(self._source, layout.l1_offset + _U64.size * l1, _U64.size, layout.host_size))[0]
+        if not table_offset:
+            return _backing_data(self._parent, offset, count)
+        if table_offset < _QCOW_HEADER.size or table_offset % cluster:
+            raise ValueError('Invalid QCOW L2 table offset')
+        if self._table[0] != table_offset:
+            self._table = (table_offset, read_bounded_at(self._source, table_offset, entries * _U64.size, layout.host_size))
+        descriptor = _U64.unpack_from(self._table[1], l2 * _U64.size)[0]
+        if descriptor & _QCOW_COMPRESSED:
+            return self._unpack_cluster(descriptor)[within:within + count]
+        if not descriptor:
+            return _backing_data(self._parent, offset, count)
+        if descriptor < _QCOW_HEADER.size or descriptor % cluster:
+            raise ValueError('Invalid QCOW data cluster offset')
+        return read_bounded_at(self._source, descriptor + within, count, layout.host_size)
+
+
+def open_qcow(
+    source: ROBinary, layout: QCOWLayout, path: Path, *, ancestors: frozenset[Path] = frozenset(),
+) -> QCOWDisk:
+    '''Open the guest disk, following local backing images when present.'''
+    if layout.encryption:
+        raise ValueError('Encrypted QCOW disk payloads are unsupported')
+    resolved = path.resolve()
+    if resolved in ancestors or len(ancestors) >= 64:
+        raise ValueError('QCOW backing chain is cyclic or too deep')
+    parent = None
+    if layout.backing_name is not None:
+        parent = _open_backing(path.parent / layout.backing_name, None, ancestors | {resolved})
+    return QCOWDisk(source, layout, parent)
+
+
+VHD_MAGIC: Final = b'conectix'
+_VHD_VERSION: Final = 0x10000
+_UNALLOCATED: Final = 0xffff_ffff
+_FIXED: Final = 2
+_DYNAMIC: Final = 3
+_DIFFERENCING: Final = 4
+_U32: Final = struct.Struct('>I')
+_LOCATOR: Final = struct.Struct('>4sIIIQ')
+_SPARSE_HEADER: Final = struct.Struct('>8sQQIIII16s')
+
+
+@dataclass(frozen=True, slots=True)
+class _SparseLayout:
+    table_offset: int
+    metadata_end: int
+    block_size: int
+    bitmap_size: int
+    parent_id: bytes
+    parent_paths: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class VHDLayout:
+    footer_offset: int
+    guest_size: int
+    disk_type: int
+    identifier: bytes
+    sparse: _SparseLayout | None
+
+
+def _valid_checksum(data: bytes, offset: int) -> bool:
+    field = data[offset:offset + 4]
+    checksum = ~(sum(data) - sum(field)) & 0xffff_ffff
+    return checksum == int.from_bytes(field, 'big')
+
+
+def _parent_paths(source: ROBinary, header: bytes, limit: int) -> tuple[str, ...]:
+    relative: list[str] = []
+    absolute: list[str] = []
+    for offset in range(0x240, 0x300, _LOCATOR.size):
+        platform, space, length, _reserved, location = _LOCATOR.unpack_from(header, offset)
+        if platform not in (b'W2ru', b'W2ku', b'MacX') or not 1 <= length <= min(space * SECTOR_SIZE, 65536):
+            continue
+        if location % SECTOR_SIZE or location < SECTOR_SIZE or location + length > limit:
+            continue
+        data = read_bounded_at(source, location, length, limit)
+        if platform == b'MacX':
+            url = urlsplit(data.decode('utf-8', errors='replace').split('\0', 1)[0])
+            if url.scheme == 'file' and url.netloc in ('', 'localhost') and url.path:
+                absolute.append(unquote(url.path))
+            continue
+        if length % 2:
+            continue
+        name = data.decode('utf-16-le', errors='surrogatepass').split('\0', 1)[0].replace('\\', '/')
+        if name:
+            (relative if platform == b'W2ru' else absolute).append(name)
+    recorded = header[0x40:0x240].decode('utf-16-be', errors='surrogatepass').split('\0', 1)[0].replace('\\', '/')
+    fallback = (recorded.rsplit('/', 1)[-1],) if recorded else ()
+    return tuple(dict.fromkeys((*relative, *absolute, *fallback)))
+
+
+def _read_sparse(source: ROBinary, offset: int, limit: int, size: int, disk_type: int) -> _SparseLayout:
+    if offset < SECTOR_SIZE or offset % SECTOR_SIZE:
+        raise ValueError('Invalid VHD dynamic header offset')
+    header = read_bounded_at(source, offset, 1024, limit)
+    signature, _next, table, version, entries, block, _checksum, parent = _SPARSE_HEADER.unpack_from(header)
+    if signature != b'cxsparse' or version != _VHD_VERSION or not _valid_checksum(header, 0x24):
+        raise ValueError('Invalid VHD dynamic header')
+    metadata_end = table + -(-(entries * 4) // SECTOR_SIZE) * SECTOR_SIZE
+    if (
+        block < SECTOR_SIZE or block & (block - 1)
+        or entries * block < size or table < offset + len(header)
+        or table % SECTOR_SIZE or metadata_end > limit
+    ):
+        raise ValueError('Invalid VHD block allocation geometry')
+    bitmap = -(-(block // SECTOR_SIZE) // (8 * SECTOR_SIZE)) * SECTOR_SIZE
+    paths = _parent_paths(source, header, limit) if disk_type == _DIFFERENCING else ()
+    return _SparseLayout(table, metadata_end, block, bitmap, parent, paths)
+
+
+def read_vhd(source: ROBinary) -> VHDLayout:
+    '''Validate the VHD footer and optional dynamic disk header.'''
+    host_size = file_size(source)
+    footer_size = 511 if host_size % SECTOR_SIZE == 511 else SECTOR_SIZE
+    footer_offset = host_size - footer_size
+    footer = read_bounded_at(source, footer_offset, footer_size, host_size)
+    if footer[:8] != VHD_MAGIC or not _valid_checksum(footer, 0x40):
+        raise ValueError('Invalid VHD footer signature or checksum')
+    version, offset = struct.unpack_from('>IQ', footer, 0xc)
+    size, disk_type = struct.unpack_from('>Q4xI', footer, 0x30)
+    if version != _VHD_VERSION or not size or size % SECTOR_SIZE or disk_type not in (_FIXED, _DYNAMIC, _DIFFERENCING):
+        raise ValueError('Invalid VHD version, type, or virtual size')
+    sparse = None
+    if disk_type == _FIXED:
+        if size != footer_offset:
+            raise ValueError('VHD fixed disk size does not match its footer')
+    else:
+        sparse = _read_sparse(source, offset, footer_offset, size, disk_type)
+    return VHDLayout(footer_offset, size, disk_type, footer[0x44:0x54], sparse)
+
+
+class _SparseDisk(_Stream):
+    __slots__ = ('_layout', '_sparse', '_parent', '_bitmap')
+    FORMAT: ClassVar[str] = 'VHD'
+
+    def __init__(self: Self, source: ROBinary, layout: VHDLayout, sparse: _SparseLayout, parent: ROMPart | None) -> None:
+        super().__init__(source, (_Extent(start=0, size=layout.guest_size),), 'Logical disk')
+        self._layout, self._sparse, self._parent = layout, sparse, parent
+        self._bitmap: tuple[int, bytes] = (0, b'')
+
+    def _read_extent(self: Self, extent: _Extent, offset: int, count: int) -> bytes:
+        layout, sparse = self._layout, self._sparse
+        block, within = divmod(offset, sparse.block_size)
+        count = min(count, sparse.block_size - within)
+        entry = _U32.unpack(read_bounded_at(self._source, sparse.table_offset + 4 * block, 4, layout.footer_offset))[0]
+        if entry == _UNALLOCATED:
+            return _backing_data(self._parent, offset, count)
+        start = entry * SECTOR_SIZE
+        if start < sparse.metadata_end or start + sparse.bitmap_size + sparse.block_size > layout.footer_offset:
+            raise ValueError('Invalid VHD block extent')
+        if self._bitmap[0] != start:
+            self._bitmap = (start, read_bounded_at(self._source, start, sparse.bitmap_size, layout.footer_offset))
+        bitmap = self._bitmap[1]
+        sector = within // SECTOR_SIZE
+        allocated = bool(bitmap[sector // 8] & (0x80 >> (sector % 8)))
+        end = within + count
+        for next_sector in range(sector + 1, -(-end // SECTOR_SIZE)):
+            if bool(bitmap[next_sector // 8] & (0x80 >> (next_sector % 8))) != allocated:
+                count = next_sector * SECTOR_SIZE - within
+                break
+        if not allocated:
+            return _backing_data(self._parent, offset, count)
+        return read_bounded_at(self._source, start + sparse.bitmap_size + within, count, layout.footer_offset)
+
+
+def open_vhd(
+    source: ROBinary, layout: VHDLayout, path: Path, *, ancestors: frozenset[Path] = frozenset(),
+) -> ROMPart:
+    '''Open VHD guest sectors, validating any required differencing parent.'''
+    resolved = path.resolve()
+    if resolved in ancestors or len(ancestors) >= 64:
+        raise ValueError('VHD parent chain is cyclic or too deep')
+    sparse = layout.sparse
+    if sparse is None:
+        return ROMFile(file=source, name='Logical disk', size=layout.guest_size)
+    parent = None
+    if layout.disk_type == _DIFFERENCING:
+        for name in sparse.parent_paths:
+            parent_path = path.parent / name
+            try:
+                part = _open_part(parent_path)
+                parent_layout = read_vhd(part)
+            except (InvalidPath, OSError, ValueError):
+                continue
+            if parent_layout.identifier == sparse.parent_id and parent_layout.guest_size == layout.guest_size:
+                parent = open_vhd(part, parent_layout, parent_path, ancestors=ancestors | {resolved})
+                break
+        if parent is None:
+            raise ValueError('Cannot find a VHD parent with the recorded identifier and size')
+    return _SparseDisk(source, layout, sparse, parent)
+
+
+_RAW_SIZE: Final = FileSizeConstraint(minimum=SECTOR_SIZE, alignment=SECTOR_SIZE)
 
 type Partition = tuple[int, int, int]
 
@@ -61,7 +1341,7 @@ def _primary_partitions(source: ROBinary, size: int) -> tuple[Partition, ...]:
     '''Return valid MBR entries as type, byte offset, and byte size.'''
     with preserve_stream_position(source):
         source.seek(0)
-        sector = source.read(_SECTOR_SIZE)
+        sector = source.read(SECTOR_SIZE)
     if sector[0x1fe:] != b'\x55\xaa':
         return ()
 
@@ -72,8 +1352,8 @@ def _primary_partitions(source: ROBinary, size: int) -> tuple[Partition, ...]:
             return ()
         if not entry[4]:
             continue
-        start = int.from_bytes(entry[8:0xc], 'little') * _SECTOR_SIZE
-        length = int.from_bytes(entry[0xc:0x10], 'little') * _SECTOR_SIZE
+        start = int.from_bytes(entry[8:0xc], 'little') * SECTOR_SIZE
+        length = int.from_bytes(entry[0xc:0x10], 'little') * SECTOR_SIZE
         if not start or not length or start + length > size:
             return ()
         partitions.append((entry[4], start, length))
@@ -388,7 +1668,7 @@ def _sector_floppy(rom: ROM) -> tuple[FloppyGeometry, bytes]:
         if source.size == len(canonical) and canonical == _part_bytes(source):
             return geometry, data
     if isinstance(rom, PCTeleDisk):
-        return _diskette_td0.export_sectors(rom._td0)
+        return export_td0_sectors(rom._td0)
     raise ValueError('Conversion would discard floppy track or sector information')
 
 
@@ -402,7 +1682,7 @@ def _convert_to_raw_floppy(rom: ROM, target: Path) -> None:
 
 def _convert_to_standard_dsk(rom: ROM, target: Path) -> None:
     if isinstance(rom, PCTeleDisk):
-        encoded = _diskette_td0.export_dsk(rom._td0, extended=False)
+        encoded = dsk_from_td0(rom._td0, extended=False)
     elif isinstance(rom, PCExtendedDSK):
         encoded = transcode_dsk(_part_bytes(rom['patched']), extended=False)
     else:
@@ -414,7 +1694,7 @@ def _convert_to_standard_dsk(rom: ROM, target: Path) -> None:
 
 def _convert_to_extended_dsk(rom: ROM, target: Path) -> None:
     if isinstance(rom, PCTeleDisk):
-        encoded = _diskette_td0.export_dsk(rom._td0, extended=True)
+        encoded = dsk_from_td0(rom._td0, extended=True)
     else:
         if isinstance(rom, PCStandardDSK):
             source = _part_bytes(rom['patched'])
@@ -435,11 +1715,11 @@ def _convert_to_mfm(rom: ROM, target: Path) -> None:
 
 def _convert_to_td0(rom: ROM, target: Path) -> None:
     if isinstance(rom, _PCDSK) and (geometry := rom.geometry) is not None:
-        disk = _diskette_td0.from_dsk(geometry, _part_bytes(rom['patched']))
+        disk = td0_from_dsk(geometry, _part_bytes(rom['patched']))
     else:
         geometry, data = _sector_floppy(rom)
-        disk = _diskette_td0.from_sectors(geometry, data)
-    encoded = _diskette_td0.encode_disk(disk)
+        disk = td0_from_sectors(geometry, data)
+    encoded = encode_td0_disk(disk)
     with new_output(target) as output:
         output.write(encoded)
 
@@ -460,7 +1740,7 @@ class RawFloppy(
     platform=Platform.IBM_PC,
     media_types=(MagneticMedia.FLOPPY_525, MagneticMedia.FLOPPY_35),
     headers=(),
-    file_size=FileSizeConstraint(minimum=MIN_FLOPPY, maximum=MAX_FLOPPY, alignment=_SECTOR_SIZE),
+    file_size=FileSizeConstraint(minimum=MIN_FLOPPY, maximum=MAX_FLOPPY, alignment=SECTOR_SIZE),
     ra_hash=RANotSupported,
     lr_crc=RANotSupported,
 ):
@@ -483,7 +1763,7 @@ class RawFloppy(
     def _match_headerless(cls: type[RawFloppy], file: ROBinary, size: int, extension: FormatMatch) -> FormatMatch:
         if extension != FormatMatch.EXTENSION_MATCH:
             return FormatMatch.NO_MATCH
-        boot = file.read(_SECTOR_SIZE)
+        boot = file.read(SECTOR_SIZE)
         if bpb_geometry(boot, size) is not None:
             return FormatMatch.HEURISTIC_MATCH
         return extension if floppy_geometry(file, size) is not None else FormatMatch.NO_MATCH
@@ -519,7 +1799,7 @@ class _PCDSK(DSKROM['FATImage'], meta=_MagneticROMMeta, base=True):
         if self._geometry is not None:
             source = self._parts['patched']
             self._parts['disk'] = dsk.stream(
-                source, sidedness=dsk.sides - 1, first=1, sectors=self._geometry.sectors, sector_size=_SECTOR_SIZE,
+                source, sidedness=dsk.sides - 1, first=1, sectors=self._geometry.sectors, sector_size=SECTOR_SIZE,
             )
 
     @property
@@ -550,7 +1830,7 @@ class _PCDSK(DSKROM['FATImage'], meta=_MagneticROMMeta, base=True):
             return FormatMatch.NO_MATCH
         first_sector = next(sector for sector in dsk.track_map[(0, 0)] if sector.record == 1)
         file.file.seek(first_sector.offset)
-        if bpb_geometry(file.file.read(_SECTOR_SIZE), geometry.bytes) == geometry:
+        if bpb_geometry(file.file.read(SECTOR_SIZE), geometry.bytes) == geometry:
             return FormatMatch.HEURISTIC_MATCH
         return FormatMatch.NO_MATCH
 
@@ -559,7 +1839,7 @@ def _fat_from_dsk(disk: DSKImage, source: ROBinary) -> FATImage | None:
     geometry = dsk_geometry(disk)
     if geometry is None:
         return None
-    stream = disk.stream(source, sidedness=disk.sides - 1, first=1, sectors=geometry.sectors, sector_size=_SECTOR_SIZE)
+    stream = disk.stream(source, sidedness=disk.sides - 1, first=1, sectors=geometry.sectors, sector_size=SECTOR_SIZE)
     return _read_fat(stream, media_fallback=True)
 
 
@@ -704,7 +1984,7 @@ class PCTeleDisk(
     def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
         super().__init__(path, **kwargs)
         header = cast(TD0Header, self.headers[TD0Header.META.name])
-        self._td0 = _diskette_td0.read_disk(self._parts['patched'], header)
+        self._td0 = read_td0_disk(self._parts['patched'], header)
         self._geometry: FloppyGeometry | None = None
         if (disk := self._td0.logical_disk()) is not None:
             self._geometry, data = disk
@@ -720,7 +2000,7 @@ class PCTeleDisk(
     ) -> FormatMatch:
         header = cast(TD0Header, headers[TD0Header.META.name])
         try:
-            disk = _diskette_td0.read_disk(file.file, header)
+            disk = read_td0_disk(file.file, header)
         except BadHeader:
             return FormatMatch.NO_MATCH
         return FormatMatch.HEURISTIC_MATCH if disk.matches_pc() else FormatMatch.NO_MATCH

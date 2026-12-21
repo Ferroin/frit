@@ -5,26 +5,22 @@
 
 import re
 
-from typing import TYPE_CHECKING, Self, cast
+from typing import TYPE_CHECKING, Final, Self, cast
 
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import RANotSupported
-from ...rom.header.core import FixedHeader
+from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
 from ...struct import FieldType
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_EXTENSION, PRIORITY_HEURISTIC, FormatMatch
 lazy from ...rom.header.exceptions import BadHeader
-lazy from ...rom.helpers.executable.mz import InvalidMZ, parse_mz
+lazy from ...rom.helpers.executable.mz import InvalidMZ, MZHeader, parse_mz
 lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
-    from typing import Final
-
-    from ...rom.header.core import BaseHeader
-    from ...rom.helpers.executable.mz import MZHeader
     from ...types.file import ROBinary
 
 PLATFORM: Final = Platform.MS_DOS

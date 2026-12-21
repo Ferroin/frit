@@ -13,7 +13,7 @@ import pytest
 from frit.core.formats.ibm.pc import PCExtendedDSK, PCMFMDisk, PCStandardDSK, PCTeleDisk, RawFloppy
 from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader
-from frit.core.rom.magnetic import MagneticMedia
+from frit.core.rom.magnetic.base import MagneticMedia
 from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:

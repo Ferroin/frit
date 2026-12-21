@@ -5,9 +5,9 @@
 
 import re
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import HeaderROM
 from ...rom.hash import RANotSupported
@@ -18,8 +18,6 @@ from ...struct import FieldType
 from ...types.format import PRIORITY_DEFAULT
 
 if TYPE_CHECKING:
-    from typing import Final
-
     from ...types.file import ROBinary
 
 _SIGNATURE: Final = b'PCjr'

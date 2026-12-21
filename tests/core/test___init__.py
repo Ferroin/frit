@@ -46,6 +46,7 @@ assert isinstance(frit.core.__version__, str)
 assert not any(name.startswith(('frit.core.file.container.', 'frit.core.file.patch.ips')) for name in sys.modules)
 assert {name for name in sys.modules if name.startswith('frit.core.formats.')} <= {
     'frit.core.formats._plugin',
+    'frit.core.formats._plugin.cache',
     'frit.core.formats._plugin.chd',
     'frit.core.formats._plugin.ds',
     'frit.core.formats._plugin.neosd',
