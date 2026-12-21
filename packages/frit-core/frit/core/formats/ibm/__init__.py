@@ -11,4 +11,4 @@ lazy from .pcjr import PCjrCartridge
 if TYPE_CHECKING:
     from typing import Final
 
-__all__: Final = ('PCjrCartridge', 'QCOW', 'QCOW2', 'RawHardDisk', 'VHD')
+__all__: Final = ('PCjrCartridge', 'QCOW', 'QCOW2', 'RawFloppy', 'RawHardDisk', 'VHD')

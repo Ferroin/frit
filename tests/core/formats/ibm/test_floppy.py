@@ -1,0 +1,62 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for IBM PC floppy disk images.'''
+
+import struct
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from frit.core.formats.ibm.pc import RawFloppy
+from frit.core.rom.header.exceptions import BadHeader
+from frit.core.rom.magnetic import MagneticMedia
+from frit.core.types.format import FormatMatch
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+def _floppy(*, cylinders: int = 40, heads: int = 1, sectors: int = 8) -> bytes:
+    count = cylinders * heads * sectors
+    data = bytearray(count * 512)
+    data[:0xb] = b'\xeb\x3c\x90MSDOS5.0'
+    struct.pack_into('<HBHBHHBHHH', data, 0xb, 512, 1, 1, 2, 64, count, 0xfe, 1, sectors, heads)
+    data[0x1fe:0x200] = b'\x55\xaa'
+    data[0x200:0x205] = b'\xfe\xff\xff\xff\x0f'
+    data[0x600:0x60c] = b'TEST    TXT\x20'
+    data[0x61a:0x620] = b'\x02\x00\x04\x00\x00\x00'
+    data[0xe00:0xe04] = b'TEST'
+    return bytes(data)
+
+
+def test_raw_floppy_standard_size_without_bpb(tmp_path: Path) -> None:
+    path = tmp_path / 'blank.ima'
+    path.write_bytes(bytes(1440 * 1024))
+    assert RawFloppy.file_match(path) is FormatMatch.EXTENSION_MATCH
+    image = RawFloppy(path)
+    assert image.geometry.cylinders == 80
+    assert image.geometry.heads == 2
+    assert image.geometry.sectors == 18
+    assert image.media is MagneticMedia.FLOPPY_35
+
+
+def test_raw_floppy_bpb_and_sector_data(tmp_path: Path) -> None:
+    path = tmp_path / 'formatted.img'
+    data = _floppy(cylinders=42)
+    path.write_bytes(data)
+    assert RawFloppy.file_match(path) is FormatMatch.HEURISTIC_MATCH
+    assert RawFloppy.file_match(path, ignore_extensions=True) is FormatMatch.NO_MATCH
+    image = RawFloppy(path)
+    assert image.media is MagneticMedia.FLOPPY_525
+    assert image.info['cylinders'] == 42
+    assert image['disk'].read() == data
+
+
+def test_raw_floppy_rejects_unknown_geometry(tmp_path: Path) -> None:
+    path = tmp_path / 'unknown.img'
+    path.write_bytes(bytes(331 * 512))
+    assert RawFloppy.file_match(path) is FormatMatch.NO_MATCH
+    with pytest.raises(BadHeader, match='floppy geometry'):
+        RawFloppy(path)
