@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from frit.core.dat.base import FileDatabase
 lazy from frit.core.types.format import InvalidFormat
 
-lazy from .clrmamepro import _decode, _entry, _metadata, _parse, _tokens
+lazy from ._clrmamepro import _decode, _entry, _metadata, _parse, _tokens
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from frit.core.dat.types import DatabaseEntry, DatabaseMetadata
     from frit.core.types.file import ROBinary
 
-    from .clrmamepro import _Block
+    from ._clrmamepro import _Block
 
 _HEADER: Final = 'doscenter'
 _LINE_VALUES: Final = re.compile(

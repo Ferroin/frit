@@ -287,3 +287,59 @@ def file_crc32(file: ROBinary) -> int:
     file.seek(cur, os.SEEK_SET)
 
     return crc
+
+
+def read_at_most(file: ROBinary, offset: int, size: int) -> bytes:
+    '''Read up to `size` bytes at `offset` using absolute positioning, which may return fewer at the end of the file.'''
+    from .base import _storage_lock
+
+    lock = _storage_lock(file)
+
+    if lock is not None:
+        with lock:
+            file.seek(offset)
+            return file.read(size)
+
+    file.seek(offset)
+    return file.read(size)
+
+
+class PatchReadBuffer:
+    '''Read nearby offsets from a bounded buffer owned by one patch generator.'''
+    __slots__ = ('_data', '_file', '_offset', '_size')
+
+    def __init__(self: Self, file: ROBinary, size: int) -> None:
+        self._file = file
+        self._size = size
+        self._data = b''
+        self._offset = 0
+
+    def read(self: Self, offset: int, size: int, *, read_ahead: bool = True) -> bytes:
+        start = offset - self._offset
+        if start < 0 or start + size > len(self._data):
+            if not read_ahead:
+                return read_at_most(self._file, offset, size)
+            self._data = read_at_most(self._file, offset, min(max(size, 65536), self._size - offset))
+            self._offset = offset
+            if len(self._data) < size:
+                return read_at_most(self._file, offset, size)
+            start = 0
+        return self._data[start:start + size]
+
+
+def match_length(
+    source: Callable[[int, int], bytes], target: Callable[[int, int], bytes], start: int, offset: int, limit: int,
+) -> int:
+    '''Extend a verified seed in bounded blocks, including overlapping copies.'''
+    length = 8
+    while length < limit:
+        size = min(4096, limit - length)
+        left = source(start + length, size)
+        right = target(offset + length, size)
+        if left != right:
+            index = 0
+            while left[index] == right[index]:
+                index += 1
+            return length + index
+        length += size
+    return length

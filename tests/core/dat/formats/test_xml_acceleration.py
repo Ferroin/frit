@@ -11,7 +11,7 @@ lazy from unittest.mock import patch
 
 import pytest
 
-lazy from frit.core.dat.formats import logiqx, mame_listxml
+lazy from frit.core.dat.formats import _logiqx, logiqx, mame_listxml
 lazy from frit.core.types.format import InvalidFormat
 
 if TYPE_CHECKING:
@@ -65,8 +65,8 @@ def test_xml_entry_parity(tmp_path: Path, root: str) -> None:
 ))
 def test_xml_fallback_matches_python(payload: bytes) -> None:
     with patch.dict(sys.modules, {'frit.native.dat': None}):
-        expected = logiqx._load_xml_entries(BytesIO(payload), 'datafile', logiqx._entry)
-    assert logiqx._load_xml_entries(BytesIO(payload), 'datafile', logiqx._entry) == expected
+        expected = _logiqx._load_xml_entries(BytesIO(payload), 'datafile', logiqx._entry)
+    assert _logiqx._load_xml_entries(BytesIO(payload), 'datafile', logiqx._entry) == expected
 
 
 @pytest.mark.parametrize('payload', (
@@ -77,7 +77,7 @@ def test_xml_fallback_matches_python(payload: bytes) -> None:
 ))
 def test_xml_error_matches_python(payload: bytes) -> None:
     with patch.dict(sys.modules, {'frit.native.dat': None}), pytest.raises(InvalidFormat) as expected:
-        logiqx._load_xml_entries(BytesIO(payload), 'datafile', logiqx._entry)
+        _logiqx._load_xml_entries(BytesIO(payload), 'datafile', logiqx._entry)
     with pytest.raises(InvalidFormat) as actual:
-        logiqx._load_xml_entries(BytesIO(payload), 'datafile', logiqx._entry)
+        _logiqx._load_xml_entries(BytesIO(payload), 'datafile', logiqx._entry)
     assert str(actual.value) == str(expected.value)

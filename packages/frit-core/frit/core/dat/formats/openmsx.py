@@ -11,7 +11,7 @@ from frit.core.dat.base import FileDatabase
 from frit.core.dat.types import DumpStatus
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, normalize_hashes
 
-lazy from .logiqx import _elements, _text, _value
+lazy from ._logiqx import _elements, _text, _value
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from frit.core.types.file import ROBinary
     from frit.core.types.info import InfoProp
 
-    from .logiqx import _Element
+    from ._logiqx import _Element
 
 _ROOT: Final = 'softwaredb'
 _ROM_TAGS: Final = frozenset({'rom', 'megarom', 'sccpluscart'})

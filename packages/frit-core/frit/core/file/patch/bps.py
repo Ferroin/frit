@@ -17,12 +17,12 @@ from .base import CreatablePatch, GenerateFlag, check_limit, generation_observer
 from ...struct import Field, FieldType, Structure
 from ...types.info import InfoDict, ObjectInfo
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
-lazy from .util import combine_match, file_crc32, match_patch_crc
+lazy from .util import PatchReadBuffer, combine_match, file_crc32, match_length, match_patch_crc, read_at_most
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, read_exact, write_all
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Mapping
 
     from .. import FileObjectInfo
     from ...types.file import ROBinary, RWBinaryFile
@@ -420,7 +420,7 @@ def _copy_target(target: RWBinaryFile, offset: int, position: int, length: int) 
     period = position - offset
 
     if period < _BLOCK_SIZE:
-        pattern = _read_at(target, offset, period)
+        pattern = read_at_most(target, offset, period)
         block = pattern * (_BLOCK_SIZE // period)
 
         for start in range(0, length, len(block)):
@@ -429,65 +429,9 @@ def _copy_target(target: RWBinaryFile, offset: int, position: int, length: int) 
     else:
         for start in range(0, length, _BLOCK_SIZE):
             count = min(_BLOCK_SIZE, length - start)
-            data = _read_at(target, offset + start, count)
+            data = read_at_most(target, offset + start, count)
             target.seek(position + start, os.SEEK_SET)
             write_all(target, data)
-
-
-def _read_at(file: ROBinary, offset: int, size: int) -> bytes:
-    '''Read a bounded region using absolute positioning.'''
-    from .base import _storage_lock
-
-    lock = _storage_lock(file)
-
-    if lock is not None:
-        with lock:
-            file.seek(offset)
-            return file.read(size)
-
-    file.seek(offset)
-    return file.read(size)
-
-
-class _PatchReadBuffer:
-    '''Read nearby offsets from a bounded buffer owned by one patch generator.'''
-    __slots__ = ('_data', '_file', '_offset', '_size')
-
-    def __init__(self: Self, file: ROBinary, size: int) -> None:
-        self._file = file
-        self._size = size
-        self._data = b''
-        self._offset = 0
-
-    def read(self: Self, offset: int, size: int, *, read_ahead: bool = True) -> bytes:
-        start = offset - self._offset
-        if start < 0 or start + size > len(self._data):
-            if not read_ahead:
-                return _read_at(self._file, offset, size)
-            self._data = _read_at(self._file, offset, min(max(size, 65536), self._size - offset))
-            self._offset = offset
-            if len(self._data) < size:
-                return _read_at(self._file, offset, size)
-            start = 0
-        return self._data[start:start + size]
-
-
-def _match_length(
-    source: Callable[[int, int], bytes], target: Callable[[int, int], bytes], start: int, offset: int, limit: int,
-) -> int:
-    '''Extend a verified seed in bounded blocks, including overlapping copies.'''
-    length = 8
-    while length < limit:
-        size = min(4096, limit - length)
-        left = source(start + length, size)
-        right = target(offset + length, size)
-        if left != right:
-            index = 0
-            while left[index] == right[index]:
-                index += 1
-            return length + index
-        length += size
-    return length
 
 
 def _generate(source: ROBinary, target: ROBinary, prune_candidates: bool) -> bytes:
@@ -496,8 +440,8 @@ def _generate(source: ROBinary, target: ROBinary, prune_candidates: bool) -> byt
     source_index: list[int] | None = None
     target_index = [-1] * buckets
     ssz, tsz = file_size(source), file_size(target)
-    source_read = _PatchReadBuffer(source, ssz).read
-    target_read = _PatchReadBuffer(target, tsz).read
+    source_read = PatchReadBuffer(source, ssz).read
+    target_read = PatchReadBuffer(target, tsz).read
 
     def source_copy(start: int, size: int) -> bytes:
         return source_read(start, size, read_ahead=False)
@@ -518,7 +462,7 @@ def _generate(source: ROBinary, target: ROBinary, prune_candidates: bool) -> byt
         remaining = tsz - offset
         if offset + len(seed) <= ssz and source_read(offset, len(seed)) == seed:
             limit = min(ssz - offset, remaining)
-            best_length = len(seed) if len(seed) < 8 else _match_length(source_read, target_read, offset, offset, limit)
+            best_length = len(seed) if len(seed) < 8 else match_length(source_read, target_read, offset, offset, limit)
             best_start = offset
 
         if best_length < remaining:
@@ -543,7 +487,7 @@ def _generate(source: ROBinary, target: ROBinary, prune_candidates: bool) -> byt
                 if read(start, len(seed)) != seed:
                     continue
                 limit = min(size - start, remaining)
-                length = len(seed) if len(seed) < 8 else _match_length(read, target_read, start, offset, limit)
+                length = len(seed) if len(seed) < 8 else match_length(read, target_read, start, offset, limit)
                 if length > best_length:
                     best_length, best_start, best_action = length, start, action
                     if best_length == remaining:
@@ -558,7 +502,7 @@ def _generate(source: ROBinary, target: ROBinary, prune_candidates: bool) -> byt
         if literal < offset:
             ret += BEATS_INTEGER.pack((((offset - literal - 1) << 2) | BPSActionID.TARGET_READ,))
             for pos in range(literal, offset, 65536):
-                ret += _read_at(target, pos, min(65536, offset - pos))
+                ret += read_at_most(target, pos, min(65536, offset - pos))
         ret += BEATS_INTEGER.pack((((best_length - 1) << 2) | best_action,))
         if best_action in {BPSActionID.SOURCE_COPY, BPSActionID.TARGET_COPY}:
             relative = src_relative if best_action == BPSActionID.SOURCE_COPY else tgt_relative
@@ -594,7 +538,7 @@ def _generate(source: ROBinary, target: ROBinary, prune_candidates: bool) -> byt
     if literal < tsz:
         ret += BEATS_INTEGER.pack((((tsz - literal - 1) << 2) | BPSActionID.TARGET_READ,))
         for pos in range(literal, tsz, 65536):
-            ret += _read_at(target, pos, min(65536, tsz - pos))
+            ret += read_at_most(target, pos, min(65536, tsz - pos))
     if observer is not None:
         observer(tsz)
 
