@@ -47,8 +47,8 @@ lazy from ._ciso import load_ciso
 lazy from ._lzrc import decompress_lzrc
 lazy from ._npdrm import NPUMDCipher
 lazy from ._pbp import BlockImage, block_disc_source, raw_part, read_at, read_extents, sections, write_pbp_header
-lazy from ._psp_plugin import npdrm_keys
 lazy from .._isz import isz_capacity, load_isz
+lazy from .._plugin.psp import npdrm_keys
 lazy from ...file import open_file, retain_opened_file
 lazy from ...file.expansion import check_expanded_size
 lazy from ...rom.fs.iso9660 import ISO9660Image
@@ -65,7 +65,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Iterator, Sequence
     from typing import Any, Final, Self
 
-    from ._npdrm import NPDRMKeys
+    from .._plugin.psp import NPDRMKeys
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROMPart

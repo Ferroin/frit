@@ -12,8 +12,8 @@ import pytest
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from tests.upstream_ids import check_ids
+lazy from frit.core.formats._plugin.ds import DSPlugin, DSPluginConfig, dsi_common_key
 lazy from frit.core.formats.nintendo import NintendoDSiTAD, WiiWAD
-lazy from frit.core.formats.nintendo._ds_plugin import DSPlugin, DSPluginConfig, dsi_common_key
 lazy from frit.core.registry import FORMAT_REGISTRY, ROMAutodetectionRegistry
 lazy from frit.core.rom.base import ROMFSFile, ROMFSImage
 lazy from frit.core.rom.header.exceptions import BadHeader

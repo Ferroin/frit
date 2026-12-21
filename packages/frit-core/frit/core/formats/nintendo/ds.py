@@ -47,8 +47,8 @@ from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_via_header_regex
 from ...types.format import PRIORITY_DIRECTORY, FormatMatch
-lazy from ._ds_plugin import dsi_common_key
 lazy from .tad import open_tad_contents
+lazy from .._plugin.ds import dsi_common_key
 lazy from ...rom.fs.nitro import NitroROMImage
 lazy from ...rom.header.fields import FieldType, HeaderFieldMeta
 lazy from ...util import file_size

@@ -394,8 +394,8 @@ def test_invalid_nkit_wii(tmp_path: Path, offset: int, value: int, message: str)
     ('unversioned', '0.2.0', True),
 ))
 def test_nkit_cache_transition(platform: str, previous: str, current: str, refresh: bool) -> None:
-    from frit.core.formats.nintendo._rvz_plugin import GameCubePlugin, RVZPluginConfig
-    from frit.core.formats.nintendo._wii_plugin import WiiPlugin, WiiPluginConfig
+    from frit.core.formats._plugin.rvz import GameCubePlugin, RVZPluginConfig
+    from frit.core.formats._plugin.wii import WiiPlugin, WiiPluginConfig
     from frit.core.plugin import ROMInfoCacheAction
 
     plugin = GameCubePlugin(RVZPluginConfig()) if platform == 'gamecube' else WiiPlugin(WiiPluginConfig())

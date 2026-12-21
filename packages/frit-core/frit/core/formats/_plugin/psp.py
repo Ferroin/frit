@@ -8,14 +8,16 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from .._helpers.chd_plugin import CHDDVDPluginConfig
+from .chd import CHDDVDPluginConfig
 from ...plugin import FormatPlugin, PluginKind, active_plugin_manager
 lazy from ...registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from typing import Final, Self
 
-    from ._npdrm import NPDRMKeys
+#: The six KIRK and AMCTRL keys needed to decrypt fixed-key NPDRM discs.
+type NPDRMKeys = tuple[bytes, bytes, bytes, bytes, bytes, bytes]
+
 
 _LOGGER: Final = logging.getLogger(__name__)
 
