@@ -19,10 +19,11 @@ lazy from zipfile import ZipFile
 
 import pytest
 
-lazy from frit.core.formats import _neogeo
+lazy from frit.core.formats._plugin.neosd import catalog_layouts
 lazy from frit.core.formats.arcade.arcade import ArcadeROM
 lazy from frit.core.formats.snk.neosd import NeoGeoAESNeoSD
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.systems import neogeo as _neogeo
 lazy from frit.core.types.format import InvalidFormat
 lazy from tests.helpers import private_rom_plugin
 
@@ -98,7 +99,7 @@ def test_catalog_and_dat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         other = tmp_path / 'modified.zip'
         ArcadeROM.convert(source, other)
         assert '123-p1.p1' in _files(other)
-    assert _neogeo.catalog_layouts() == (layout,)
+    assert catalog_layouts() == (layout,)
 
 
 def test_dat_socket_layout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -122,7 +123,7 @@ def test_unusable_dat(content: str | None, tmp_path: Path, monkeypatch: pytest.M
     if content is not None:
         dat.write_text(content)
     with private_rom_plugin(monkeypatch, 'snk_neosd', {'layout_dat': str(dat)}), pytest.raises(InvalidFormat):
-        _neogeo.catalog_layouts()
+        catalog_layouts()
 
 
 @pytest.mark.parametrize('names', (
@@ -218,7 +219,7 @@ def test_invalid_header_during_conversion(tmp_path: Path, monkeypatch: pytest.Mo
 
 
 def test_regenerate_catalog(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    script = Path(__file__).resolve().parents[3] / 'tools' / 'neogeo-catalog.py'
+    script = Path(__file__).resolve().parents[4] / 'tools' / 'neogeo-catalog.py'
     rom = '<rom name="part.bin" offset="0x0" size="0x2" crc="12345678" sha1="abc" loadflag="load16_word_swap"/>'
     swapped = rom.replace('offset="0x0"', 'offset="0x2"')
     continuation = '<rom offset="0" size="2" loadflag="continue"/>'

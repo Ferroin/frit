@@ -6,10 +6,10 @@
 from typing import Final
 lazy from xml.parsers.expat import ExpatError, ParserCreate
 
-from .._playlist import LibRetroPlaylistCRC, PlaylistROM
 from ..platform import Platform
 from ...rom.base import ROMMedia
 from ...rom.hash import RANotSupported
+from ...rom.helpers.playlist import LibRetroPlaylistCRC, PlaylistROM
 from ...types.format import PRIORITY_HEURISTIC
 
 _ROOT_TAG: Final = 'BizHawk-XMLGame'

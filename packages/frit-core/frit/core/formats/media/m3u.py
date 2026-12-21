@@ -7,9 +7,9 @@ import re
 
 from typing import Final
 
-from .._playlist import LibRetroPlaylistCRC, PlaylistROM, RAPlaylistHash
 from ..platform import Platform
 from ...rom.base import ROMMedia
+from ...rom.helpers.playlist import LibRetroPlaylistCRC, PlaylistROM, RAPlaylistHash
 from ...types.format import PRIORITY_HEURISTIC
 
 _BINARY_CONTROL: Final = re.compile(rb'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')

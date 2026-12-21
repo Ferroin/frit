@@ -10,7 +10,6 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .._helpers.mos6502 import ABS_STORE, ENTRY_OPCODES, ZP_STORE, has_matches, read_vector
 from ..platform import Platform
 from ...file import open_file
 from ...file.node import FileBase, get_node
@@ -21,6 +20,7 @@ from ...rom.hash import LibRetroCRC, RAFullMD5, RAHeaderlessMD5, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...rom.heuristics.mos6502 import ABS_STORE, ENTRY_OPCODES, ZP_STORE, has_matches, read_vector
 from ...types.format import PRIORITY_HEURISTIC, PRIORITY_MULTI_FILE
 lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import copy_file_data, file_size

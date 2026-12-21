@@ -7,7 +7,6 @@ import re
 
 from enum import Flag, FlagBoundary, IntEnum, StrEnum, auto
 from typing import TYPE_CHECKING
-lazy import hashlib
 lazy import os
 lazy import struct
 
@@ -15,12 +14,11 @@ lazy from contextlib import ExitStack
 lazy from io import BytesIO
 lazy from pathlib import Path
 
-from .._helpers.sound import PSFHeader, SoundHeader, SoundRip
 from ..platform import Platform
 from ...rom.base import ROM, CompoundROMFormat, FileSizeConstraint, ROMMedia, ROMView, ROMViewRole
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
-from ...rom.hash import FullHash, LibRetroCRC, RANotSupported
+from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import (
     HeaderDataMeta,
@@ -33,13 +31,15 @@ from ...rom.header.data import (
     validate_via_header_regex,
 )
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
+from ...rom.helpers.sound import PSFHeader, SoundHeader, SoundRip
+from ...rom.systems.snes import SNESRAHash
 from ...types.format import PRIORITY_DIRECTORY
-lazy from .._helpers.sound import sound_text
 lazy from ...dat.formats.ares_bml import _blocks
 lazy from ...file import open_file
 lazy from ...file.node import Archive, DirectoryBase, FileBase, get_node
 lazy from ...rom.base import ROMFile
 lazy from ...rom.header.exceptions import BadHeader
+lazy from ...rom.helpers.sound import sound_text
 lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import file_size, is_power_of_two, preserve_stream_position
 
@@ -973,43 +973,6 @@ class SNESCartHeader(
        metadata. Failures do not prevent parsing, since ROM hacks and
        homebrew content may contain incorrect checksums.'''
     __slots__ = ()
-
-
-class SNESRAHash(
-    FullHash,
-    name='Custom (MD5 of headerless ROM)',
-):
-    '''SNES RetroAchievements hash.
-
-       RA looks at the file size to identify if there is a file header
-       or not. If the size is exactly 512 bytes greater than a multiple
-       of 8192 bytes, it skips the first 512 bytes and hashes the rest
-       of the file. Otherwise it hashes the whole file.'''
-    __slots__ = (
-        '__size',
-        '__state1',
-        '__state2',
-    )
-
-    def __init__(self: Self) -> None:
-        self.__state1 = hashlib.md5(usedforsecurity=False)
-        self.__state2 = hashlib.md5(usedforsecurity=False)
-        self.__size = 0
-
-    def update(self: Self, data: bytes) -> None:
-        self.__state1.update(data)
-
-        skip = max(0, 0x200 - self.__size)
-        self.__state2.update(data[skip:])
-
-        self.__size += len(data)
-
-    @property
-    def value(self: Self) -> str:
-        if (self.__size - 512) % 8192 == 0:
-            return self.__state2.digest().hex()
-
-        return self.__state1.digest().hex()
 
 
 class SNESHeadered(

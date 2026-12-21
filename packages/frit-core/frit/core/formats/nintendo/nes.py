@@ -41,8 +41,6 @@ lazy import zlib
 
 lazy from dataclasses import replace
 
-from .._helpers.mos6502 import ABS_STORE, ENTRY_OPCODES, has_matches
-from .._helpers.sound import METADATA_LIMIT, SoundHeader, SoundRip
 from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia, ROMPart
 from ...rom.convert import ROMConverter
@@ -59,9 +57,11 @@ from ...rom.header.data import (
     validate_via_header_regex,
 )
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
+from ...rom.helpers.sound import METADATA_LIMIT, SoundHeader, SoundRip
+from ...rom.heuristics.mos6502 import ABS_STORE, ENTRY_OPCODES, has_matches
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, PRIORITY_STEP
-lazy from .._helpers.sound import sound_text
 lazy from ...rom.header.exceptions import BadHeader
+lazy from ...rom.helpers.sound import sound_text
 lazy from ...types.format import FormatMatch
 lazy from ...util import copy_file_data, file_size, new_output
 

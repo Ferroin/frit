@@ -13,7 +13,6 @@ import re
 
 from typing import TYPE_CHECKING, cast
 
-from ..nintendo.snes import SNESRAHash
 from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
@@ -22,6 +21,7 @@ from ...rom.hash import LibRetroCRC
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, parse_decode
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...rom.systems.snes import SNESRAHash
 lazy from ...util import file_size
 
 if TYPE_CHECKING:

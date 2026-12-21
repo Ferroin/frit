@@ -9,7 +9,6 @@ import re
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from .._helpers.sound import PSFHeader, SoundRip
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
@@ -17,6 +16,7 @@ from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...rom.helpers.sound import PSFHeader, SoundRip
 
 if TYPE_CHECKING:
     from typing import Final

@@ -6,7 +6,7 @@
 from typing import TYPE_CHECKING
 
 lazy from frit.core.dat.match import MatchSubject
-lazy from frit.core.formats._playlist import retroachievements_target
+lazy from frit.core.rom.helpers.playlist import retroachievements_target
 
 from .api import DEFAULT_REQUEST_RATE, RateLimiter
 lazy from .api import DEFAULT_TIMEOUT, Console, RetroAchievementsClient, _https_transport

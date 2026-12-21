@@ -8,7 +8,6 @@ import re
 from typing import TYPE_CHECKING
 lazy import hashlib
 
-from .._neogeo import pack
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
@@ -17,11 +16,15 @@ from ...rom.hash import FullHash, LibRetroCRC
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+lazy from .._plugin.neosd import catalog_layouts
+lazy from ...rom.systems.neogeo import pack
 lazy from ...util import file_size
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from typing import Final, Self
 
+    from ...rom.base import ROM
     from ...rom.header.core import BaseHeader
     from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
@@ -109,6 +112,11 @@ class NeoSDRAHash(FullHash, name='Custom (MD5 of first 64 MiB after NeoSD header
         return self.__state.hexdigest()
 
 
+def _from_arcade(source: ROM, target: Path) -> None:
+    '''Write the Neo Geo arcade ROM set `source` as a NeoSD image, using the layouts of the NeoSD plugin.'''
+    pack(source, target, catalog_layouts())
+
+
 class NeoGeoAESNeoSD(
     FlatROM,
     name='SNK Neo Geo AES Cartridge Dump in NeoSD Format',
@@ -119,7 +127,7 @@ class NeoGeoAESNeoSD(
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(minimum=_HEADER_SIZE + 1),
     headers=(NeoSDHeader,),
-    converter=ROMConverter({'arcade': pack}),
+    converter=ROMConverter({'arcade': _from_arcade}),
     ra_hash=NeoSDRAHash,
     lr_crc=LibRetroCRC,
 ):

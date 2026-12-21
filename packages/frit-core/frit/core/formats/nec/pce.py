@@ -23,7 +23,6 @@ import re
 from typing import TYPE_CHECKING
 lazy import hashlib
 
-from .._helpers.sound import SoundHeader, SoundRip
 from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
@@ -32,6 +31,7 @@ from ...rom.hash import FullHash, LibRetroCRC
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...rom.helpers.sound import SoundHeader, SoundRip
 from ...types.format import PRIORITY_HEURISTIC
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...types.format import FormatMatch

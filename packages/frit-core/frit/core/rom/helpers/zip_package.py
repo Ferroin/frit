@@ -10,16 +10,16 @@ import zlib
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
-from ...rom.header.data import HeaderDataMeta
-from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ..header.data import HeaderDataMeta
+from ..header.fields import FieldType, HeaderFieldMeta
 lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from typing import Final, Self
 
-    from ...rom.header.core import BaseHeader
-    from ...rom.header.data import ValidationStatus
+    from ..header.core import BaseHeader
+    from ..header.data import ValidationStatus
     from ...types.file import ROBinary
 
 ZIP_SIGNATURE: Final = re.compile(rb'PK\x03\x04')

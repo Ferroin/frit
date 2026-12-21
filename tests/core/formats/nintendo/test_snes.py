@@ -325,18 +325,6 @@ def test_checksum_validation(valid: bool, header_factory: HeaderFactory) -> None
     assert snes._validate_snes_rom_size(0x10000, header, BytesIO())[0] is False
 
 
-@pytest.mark.parametrize('headered', (False, True))
-@pytest.mark.parametrize('chunk_size', (1, 128, 4096))
-def test_retroachievements_hash(headered: bool, chunk_size: int) -> None:
-    '''Hashing MUST strip the copier header even when updates split it across chunks.'''
-    payload = bytes(range(256)) * 32
-    raw = b'H' * 0x200 + payload if headered else payload
-    state = snes.SNESRAHash()
-    for index in range(0, len(raw), chunk_size):
-        state.update(raw[index:index + chunk_size])
-    assert state.value == hashlib.md5(payload, usedforsecurity=False).hexdigest()
-
-
 # Valid entry points are documented as 8000h..FFFEh at https://problemkaputt.de/fullsnes.htm.
 @pytest.mark.parametrize('vector, valid', (
     (0x7fff, False),

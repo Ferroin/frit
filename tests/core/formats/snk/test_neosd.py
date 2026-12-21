@@ -160,7 +160,8 @@ def test_catalog_concurrent_reload(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     '''catalog_layouts() MUST return a usable catalog or raise InvalidFormat while the snk_neosd plugin is reloaded concurrently.'''
     from threading import Barrier, Event, Thread
 
-    from frit.core.formats._neogeo import builtin_catalog, catalog_layouts
+    from frit.core.formats._plugin.neosd import catalog_layouts
+    from frit.core.rom.systems.neogeo import builtin_catalog
     from frit.core.types.format import InvalidFormat
 
     missing = {'layout_dat': str(tmp_path / 'missing.dat')}
@@ -204,7 +205,8 @@ def test_catalog_concurrent_reload(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 
 def test_layout_dat_parsed_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Each instance of the snk_neosd plugin MUST parse its layout DAT once, and a reload MUST parse it again.'''
-    from frit.core.formats import _neogeo
+    from frit.core.formats._plugin.neosd import catalog_layouts
+    from frit.core.rom.systems import neogeo as _neogeo
 
     parsed: list[Path] = []
     layouts = (_neogeo.Layout(name='demo', chips=()),)
@@ -217,14 +219,14 @@ def test_layout_dat_parsed_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     config = {'layout_dat': str(tmp_path / 'layouts.dat')}
 
     with private_rom_plugin(monkeypatch, 'snk_neosd', config) as manager:
-        assert _neogeo.catalog_layouts() is layouts
-        assert _neogeo.catalog_layouts() is layouts
+        assert catalog_layouts() is layouts
+        assert catalog_layouts() is layouts
         assert parsed == [tmp_path / 'layouts.dat']
         manager.reload_plugin('frit.core.formats', 'snk_neosd', config)
-        assert _neogeo.catalog_layouts() is layouts
+        assert catalog_layouts() is layouts
         assert len(parsed) == 2
         manager.reload_plugin('frit.core.formats', 'snk_neosd', {'layout_dat': ''})
-        assert _neogeo.catalog_layouts() == _neogeo.builtin_catalog()
+        assert catalog_layouts() == _neogeo.builtin_catalog()
         assert len(parsed) == 2
 
 
@@ -233,7 +235,8 @@ def test_layout_dat_concurrent_parse(tmp_path: Path, monkeypatch: pytest.MonkeyP
     from contextvars import copy_context
     from threading import Barrier, Thread
 
-    from frit.core.formats import _neogeo
+    from frit.core.formats._plugin.neosd import catalog_layouts
+    from frit.core.rom.systems import neogeo as _neogeo
 
     barrier = Barrier(2)
     results: list[tuple[_neogeo.Layout, ...]] = []
@@ -247,12 +250,12 @@ def test_layout_dat_concurrent_parse(tmp_path: Path, monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(_neogeo, 'dat_catalog', dat_catalog)
 
     with private_rom_plugin(monkeypatch, 'snk_neosd', {'layout_dat': str(tmp_path / 'layouts.dat')}):
-        threads = [Thread(target=copy_context().run, args=(lambda: results.append(_neogeo.catalog_layouts()),)) for _ in range(2)]
+        threads = [Thread(target=copy_context().run, args=(lambda: results.append(catalog_layouts()),)) for _ in range(2)]
         for thread in threads:
             thread.start()
         for thread in threads:
             thread.join()
-        stored = _neogeo.catalog_layouts()
+        stored = catalog_layouts()
 
     assert len(results) == 2
     assert all(result is stored for result in results)
