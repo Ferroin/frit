@@ -513,7 +513,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Fujitsu FM Towns floppy disk image in TeleDisk (TD0) format](./rom/fujitsu.md#fujitsu-fm-towns-floppy-disk-image-in-teledisk-td0-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Fujitsu FM Towns hard disk image](./rom/fujitsu.md#fujitsu-fm-towns-hard-disk-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [Fujitsu FM Towns raw floppy disk image in alternate geometries](./UNSUPPORTED.md#fujitsu-fm-towns-raw-floppy-disk-image-in-alternate-geometries) | ❌ | ❌ | ❌ | — | — |
-| [IBM PC floppy disk image in DSK format](./UNSUPPORTED.md#ibm-pc-floppy-disk-image-in-dsk-format) | ❌ | ❌ | ❌ | — | — |
+| [IBM PC floppy disk image in DSK format](./rom/ibm.md#ibm-pc-floppy-disk-image-in-dsk-format) | ⚠️ | ✅ | ❌ | ❌ | ❌ |
 | [IBM PC floppy disk image in extended DSK format](./UNSUPPORTED.md#ibm-pc-floppy-disk-image-in-extended-dsk-format) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC floppy disk image in HxC MFM format](./UNSUPPORTED.md#ibm-pc-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC floppy disk image in TeleDisk (TD0) format](./UNSUPPORTED.md#ibm-pc-floppy-disk-image-in-teledisk-td0-format) | ❌ | ❌ | ❌ | — | — |

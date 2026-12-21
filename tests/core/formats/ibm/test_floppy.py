@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.ibm.pc import RawFloppy
+from frit.core.formats.ibm.pc import PCStandardDSK, RawFloppy
 from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.rom.magnetic import MagneticMedia
@@ -76,3 +76,38 @@ def test_raw_floppy_fat_view(tmp_path: Path, bpb: bool) -> None:
     assert isinstance(member, ROMFSFile)
     assert member.read() == b'TEST'
     assert rom['disk'].size == len(data)
+
+
+def _dsk(data: bytes, *, altered_track: int | None = None, status: int = 0) -> bytes:
+    image = bytearray(256)
+    image[:34] = b'MV - CPCEMU Disk-File\r\nDisk-Info\r\n'
+    image[0x30:0x34] = struct.pack('<BBH', 40, 1, 256 + 8 * 512)
+    for track in range(40):
+        info = bytearray(256)
+        info[:12] = b'Track-Info\r\n'
+        info[0x10:0x18] = bytes((track, 0, 0, 0, 2, 8, 0x4e, 0xe5))
+        for index in range(8):
+            record = index + 1
+            if track == altered_track and index == 1:
+                record = 1
+            info[0x18 + index * 8:0x20 + index * 8] = bytes((track, 0, record, 2, status, 0, 0, 0))
+        image += info + data[track * 4096:(track + 1) * 4096]
+    return bytes(image)
+
+
+def test_pc_dsk_logical_sectors_and_platform_detection(tmp_path: Path) -> None:
+    source = tmp_path / 'floppy.dsk'
+    data = _floppy()
+    source.write_bytes(_dsk(data))
+    assert PCStandardDSK.file_match(source) is FormatMatch.HEURISTIC_MATCH
+    assert PCStandardDSK(source)['disk'].read() == data
+
+    ambiguous = tmp_path / 'ambiguous.dsk'
+    ambiguous.write_bytes(_dsk(bytes(len(data))))
+    assert PCStandardDSK.file_match(ambiguous) is FormatMatch.NO_MATCH
+    assert PCStandardDSK(ambiguous)['disk'].read() == bytes(len(data))
+
+    unusual = tmp_path / 'duplicate.dsk'
+    unusual.write_bytes(_dsk(data, altered_track=1))
+    assert PCStandardDSK.file_match(unusual) is FormatMatch.NO_MATCH
+    assert 'disk' not in PCStandardDSK(unusual)
