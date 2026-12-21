@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .._helpers.mos6502 import ABS_STORE, ENTRY_OPCODES, ZP_STORE, has_matches, read_vector
-from .._platform import Platform
+from ..platform import Platform
 from ...file import open_file
 from ...file.node import FileBase, get_node
 from ...rom.base import ROM, CompoundROMFormat, FileSizeConstraint, ROMFile, ROMMedia, ROMView, ROMViewRole

@@ -6,8 +6,8 @@
 from typing import TYPE_CHECKING
 
 from frit.core.formats import REGISTRY as FORMAT_REGISTRY
-from frit.core.formats._platform import Platform
 from frit.core.formats.fallback.td0 import GenericTD0
+from frit.core.formats.platform import Platform
 from frit.core.formats.sinclair import _disks
 from frit.core.formats.sinclair.zx_spectrum import TD0 as SpectrumTD0
 from frit.core.rom.base import ROMMedia

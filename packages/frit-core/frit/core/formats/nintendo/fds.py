@@ -27,7 +27,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 lazy from typing import cast
 
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMConverter, ROMFSImage
 from ...rom.fs.filesystem import _Directory, _Extent, _FilesystemFile, _Stream
 from ...rom.hash import LibRetroCRC, RAHeaderlessMD5, RANotSupported

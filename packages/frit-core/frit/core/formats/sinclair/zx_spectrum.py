@@ -11,7 +11,7 @@ from . import _disks, _filesystems, _idedos, _sectors, _snapshots, _tapes
 from ._image import read
 from ._validated import ValidatedImage
 from .._helpers.mfm import MFM_HEADER_SIZE
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import ROM, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM

@@ -16,7 +16,7 @@ lazy from io import BytesIO
 lazy from pathlib import Path
 
 from .._helpers.sound import PSFHeader, SoundHeader, SoundRip
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import ROM, CompoundROMFormat, FileSizeConstraint, ROMMedia, ROMView, ROMViewRole
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header

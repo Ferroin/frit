@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING
 lazy import hashlib
 
 from .tad import DSiTMD
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import ROM, FileSizeConstraint, ROMConverter, ROMMedia
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported

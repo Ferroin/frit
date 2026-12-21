@@ -10,8 +10,8 @@ from operator import xor
 from typing import TYPE_CHECKING
 
 from frit.core.formats import REGISTRY as FORMAT_REGISTRY
-from frit.core.formats._platform import Platform
 from frit.core.formats.fallback.csw import GenericCSW
+from frit.core.formats.platform import Platform
 from frit.core.formats.sinclair._tapes import CSW_MAGIC
 from frit.core.formats.sinclair.zx_spectrum import CSW as SpectrumCSW
 from frit.core.types.format import FormatMatch

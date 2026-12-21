@@ -10,7 +10,7 @@ from ._image import le, read, skip
 from ._tapes import TZX_MAGIC, tzx_blocks, tzx_compatible_computer, tzx_header
 from ._validated import ValidatedImage
 from .._helpers.csw import CSW_HEADER_MIN_SIZE, CSW_MAGIC, CSWHeader, read_csw_pulses
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.exceptions import BadHeader

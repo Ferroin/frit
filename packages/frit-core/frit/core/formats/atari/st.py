@@ -32,7 +32,7 @@ from .._helpers.caps import (
     parse_caps_container,
 )
 from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMFile, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header

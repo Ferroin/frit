@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.formats import REGISTRY as FORMAT_REGISTRY
-from frit.core.formats._platform import Platform
+from frit.core.formats.platform import Platform
 from frit.core.types.format import FormatMatch
 from tests.core.formats.commodore.helpers import chip, crt, rom_data
 from tests.upstream_ids import check_ids

@@ -8,7 +8,7 @@ import re
 from struct import Struct, error as StructError
 from typing import TYPE_CHECKING, cast
 
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RANotSupported

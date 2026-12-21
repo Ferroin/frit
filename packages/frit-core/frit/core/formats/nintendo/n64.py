@@ -37,7 +37,7 @@ lazy import os
 lazy import struct
 lazy import zlib
 
-from .._platform import Platform
+from ..platform import Platform
 from ...file.patch import DEFAULT_LIMITS
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter, convert_byte_order

@@ -6,7 +6,7 @@
 from typing import TYPE_CHECKING, Self
 
 from .._helpers.zip_package import ZIP_SIGNATURE, ZIP_SIGNATURE_FIELDS, script_members
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import DeferredHash, RANotSupported

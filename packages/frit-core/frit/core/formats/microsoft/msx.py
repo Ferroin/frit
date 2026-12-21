@@ -13,7 +13,7 @@ lazy from io import BytesIO
 from .._helpers.csw import CSW_HEADER_MIN_SIZE, CSWHeader, read_csw_pulses
 from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
 from .._helpers.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
-from .._platform import Platform
+from ..platform import Platform
 from ...file import open_file
 from ...file.patch import DEFAULT_LIMITS
 from ...rom.base import FileSizeConstraint, ROMFile, ROMMedia

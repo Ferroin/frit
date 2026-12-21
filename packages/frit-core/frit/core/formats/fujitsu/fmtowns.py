@@ -17,7 +17,7 @@ lazy import hashlib
 from .._helpers.d88 import D88ROM, MEDIA_2HD, open_d88_fat, open_fat
 from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader
 from .._helpers.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMFile
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader

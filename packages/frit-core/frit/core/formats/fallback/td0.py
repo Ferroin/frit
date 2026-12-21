@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .._platform import Platform
+from ..platform import Platform
 from ..sinclair._disks import td0
 from ..sinclair._validated import ValidatedImage
 from ...rom.base import FileSizeConstraint, ROMMedia

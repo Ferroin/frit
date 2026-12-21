@@ -6,7 +6,7 @@
 from typing import TYPE_CHECKING
 
 from ._common import PRIORITY, SingleTrackMediaDisc, load_dvd_chd, require_single_mode1_data
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import CompoundROMFormat
 from ...rom.hash import RANotSupported
 from ...rom.optical.base import (

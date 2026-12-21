@@ -6,8 +6,8 @@
 from typing import Final
 lazy from xml.parsers.expat import ExpatError, ParserCreate
 
-from .._platform import Platform
 from .._playlist import LibRetroPlaylistCRC, PlaylistROM
+from ..platform import Platform
 from ...rom.base import ROMMedia
 from ...rom.hash import RANotSupported
 from ...types.format import PRIORITY_HEURISTIC

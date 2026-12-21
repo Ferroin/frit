@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 lazy import struct
 
 from frit.core.formats import REGISTRY as FORMAT_REGISTRY
-from frit.core.formats._platform import Platform
 from frit.core.formats.commodore.amiga import AmigaHunkExecutable
+from frit.core.formats.platform import Platform
 from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:

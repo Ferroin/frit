@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 lazy from dataclasses import replace
 lazy from pathlib import Path
 
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.fs.iso9660 import ISO9660Image
 from ...rom.fs.udf import UDFImage
 from ...rom.hash import RANotSupported

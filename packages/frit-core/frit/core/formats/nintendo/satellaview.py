@@ -11,7 +11,7 @@ import re
 from typing import TYPE_CHECKING
 
 from .snes import SNESRAHash, SWCHeader
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header

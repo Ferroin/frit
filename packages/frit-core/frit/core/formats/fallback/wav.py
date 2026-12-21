@@ -6,7 +6,7 @@
 from typing import TYPE_CHECKING
 lazy from struct import unpack
 
-from .._platform import Platform
+from ..platform import Platform
 from ..sinclair._validated import ValidatedImage
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.hash import RANotSupported

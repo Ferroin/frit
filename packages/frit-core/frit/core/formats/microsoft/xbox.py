@@ -21,7 +21,7 @@ from enum import StrEnum, unique
 from typing import TYPE_CHECKING, cast
 lazy from pathlib import Path
 
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSFile
 from ...rom.convert import ROMConverter
 from ...rom.hash import DeferredHash, RANotSupported

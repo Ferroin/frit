@@ -7,8 +7,8 @@ import re
 
 from typing import Final
 
-from .._platform import Platform
 from .._playlist import LibRetroPlaylistCRC, PlaylistROM, RAPlaylistHash
+from ..platform import Platform
 from ...rom.base import ROMMedia
 from ...types.format import PRIORITY_HEURISTIC
 

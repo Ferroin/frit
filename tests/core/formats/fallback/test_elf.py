@@ -9,8 +9,8 @@ lazy import struct
 import pytest
 
 from frit.core.formats import REGISTRY as FORMAT_REGISTRY
-from frit.core.formats._platform import Platform
 from frit.core.formats.fallback.elf import GenericELF
+from frit.core.formats.platform import Platform
 from frit.core.formats.sony.ps2 import PlayStation2ELF
 from frit.core.types.format import FormatMatch
 

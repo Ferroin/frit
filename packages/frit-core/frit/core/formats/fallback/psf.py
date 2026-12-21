@@ -6,7 +6,7 @@
 from typing import TYPE_CHECKING
 
 from .._helpers.sound import PSFHeader, SoundRip
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...types.format import PRIORITY_FALLBACK
 

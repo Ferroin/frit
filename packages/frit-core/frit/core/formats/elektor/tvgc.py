@@ -8,7 +8,7 @@ import re
 from typing import TYPE_CHECKING, Final
 lazy from pathlib import Path
 
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import HeaderROM
 from ...rom.hash import LibRetroCRC, RAFullMD5

@@ -14,7 +14,7 @@ lazy from bisect import bisect_right
 lazy from compression.zstd import CompressionParameter, ZstdDecompressor, ZstdError, compress
 lazy from pathlib import Path
 
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import ROM, ROMFile, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.hash import DeferredHash, RANotSupported

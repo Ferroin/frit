@@ -5,8 +5,8 @@
 
 from typing import TYPE_CHECKING
 
-from .._platform import Platform
 from ..amstrad._dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader, open_cpm
+from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMFSImage, ROMMedia
 from ...rom.hash import RANotSupported
 from ...rom.magnetic.base import MagneticMedia, _MagneticROMMeta

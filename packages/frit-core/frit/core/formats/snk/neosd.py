@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 lazy import hashlib
 
 from .._neogeo import pack
-from .._platform import Platform
+from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM
