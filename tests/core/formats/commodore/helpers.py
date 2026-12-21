@@ -33,7 +33,7 @@ from zlib import compress, crc32
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from frit.core.formats.commodore._cbmdos import Geometry
+    from frit.core.formats.commodore.cbm8bit import Geometry
 
 
 @dataclass(frozen=True, slots=True)

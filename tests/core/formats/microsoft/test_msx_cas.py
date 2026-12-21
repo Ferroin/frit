@@ -7,7 +7,7 @@ lazy from io import BytesIO
 
 lazy import pytest
 
-lazy from frit.core.formats.microsoft._cas import CASFile, CASImage
+lazy from frit.core.formats.microsoft.msx import CASFile, CASImage
 
 lazy from .helpers import CAS_HEADER, cas_block, cas_file
 

@@ -8,7 +8,7 @@ lazy from struct import pack
 
 import pytest
 
-lazy from frit.core.formats.sinclair._tapes import pzx, tap, warajevo, z80em
+lazy from frit.core.formats.sinclair.zx_spectrum import pzx, tap, warajevo, z80em
 
 
 def test_tap_invalid_and_empty() -> None:

@@ -8,7 +8,7 @@ lazy import zlib
 
 import pytest
 
-from frit.core.formats._helpers.caps import (
+from frit.core.formats.atari.st import (
     CAPS_DATA_BODY_STRUCT,
     CAPS_INFO_BODY_STRUCT,
     CAPS_MAGIC_RECORD,

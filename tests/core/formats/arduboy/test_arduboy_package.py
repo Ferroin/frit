@@ -94,7 +94,7 @@ def test_header_fields(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Every data entry MUST be read from the description of the game.'''
     from unittest.mock import Mock
 
-    import frit.core.formats.arduboy.package as implementation
+    import frit.core.formats.arduboy.arduboy as implementation
 
     source = BytesIO(_build_package(_FX_INFO))
     source.seek(3)

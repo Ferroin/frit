@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for frit.core.formats.microsoft._cci.
+'''Tests for the CCI image handling in frit.core.formats.microsoft.xbox.
 
    Expectations follow the CCI reader and writer in Team Resurgent's XboxToolkit
    (https://github.com/Team-Resurgent/XboxToolkit: XboxToolkit/CCIContainerReader.cs,
@@ -21,9 +21,9 @@ import pytest
 from lz4.block import compress as lz4_compress
 
 from tests.xbox_images import build_cci, cci_block
-lazy import frit.core.formats.microsoft._cci as cci
+lazy import frit.core.formats.microsoft.xbox as cci
 
-lazy from frit.core.formats.microsoft._cci import open_cci, split_part_name, write_cci
+lazy from frit.core.formats.microsoft.xbox import open_cci, split_part_name, write_cci
 lazy from tests.helpers import LockCheckedStream
 
 if TYPE_CHECKING:

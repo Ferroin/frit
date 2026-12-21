@@ -6,7 +6,7 @@
 
 import pytest
 
-lazy from frit.core.formats.apple._gcr import bits_to_nibbles, decode_data_field, decode_disk, decode_track
+lazy from frit.core.formats.apple.apple2 import bits_to_nibbles, decode_data_field, decode_disk, decode_track
 
 lazy from .helpers import SECTOR, TRACK, address_field, encode_sector, encode_track, to_bits
 

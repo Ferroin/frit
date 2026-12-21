@@ -7,7 +7,7 @@ lazy from io import BytesIO
 
 import pytest
 
-lazy from frit.core.formats.apple._filesystem import (
+lazy from frit.core.formats.apple.apple2 import (
     DOS33File,
     DOS33Image,
     ProDOSDirectory,

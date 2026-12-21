@@ -12,7 +12,7 @@ import pytest
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.fs.access import resolve_path
-lazy from frit.core.formats.sinclair import _disks, _filesystems
+lazy from frit.core.formats.sinclair import zx_spectrum
 lazy from frit.core.rom.fs.filesystem import _Extent
 
 if TYPE_CHECKING:
@@ -318,7 +318,7 @@ def test_scl_omits_entry_larger_than_its_allocation() -> None:
     malformed = b'BAD     C' + _le(0x8000) + _le(257) + b'\x01'
     valid = b'GOOD    C' + _le(0x8000) + _le(len(_PAYLOAD)) + b'\x01'
     data = header + malformed + valid + bytes(256) + _PAYLOAD.ljust(256, b'\0')
-    fs = _filesystems.scl(BytesIO(data + _le(sum(data), 4)))
+    fs = zx_spectrum.scl(BytesIO(data + _le(sum(data), 4)))
     assert tuple(fs.children) == ('GOOD.C',)
     node = fs.children['GOOD.C']
     assert isinstance(node, ROMFSFile)
@@ -329,7 +329,7 @@ def test_trd_rejects_invalid_volume_descriptor() -> None:
     disk = bytearray(_trd())
     disk[0x8e7] = 0
     with pytest.raises(ValueError, match='No TR-DOS volume descriptor'):
-        _filesystems.trd(BytesIO(disk))
+        zx_spectrum.trd(BytesIO(disk))
 
 
 @pytest.mark.parametrize(('kind', 'size', 'header'), (
@@ -365,7 +365,7 @@ def test_mgt_file_lengths(kind: int, size: int, header: bytes) -> None:
             next_cylinder, next_sector = divmod(41 + index, 10)
             disk[start + 510:start + 512] = bytes((next_cylinder, next_sector + 1))
 
-    fs = _filesystems.mgt(BytesIO(disk))
+    fs = zx_spectrum.mgt(BytesIO(disk))
     node = fs.children['EXAMPLE']
     assert isinstance(node, ROMFSFile)
     assert node.size == size
@@ -380,23 +380,23 @@ def test_mgt_catalog_with_no_empty_slots() -> None:
         data_track, sector = divmod(40 + index, 10)
         # 80 one-sector special files occupy all directory slots.
         disk[start:start + 15] = b'\x08' + f'FILE{index:06}'.encode() + b'\0\x01' + bytes((data_track, sector + 1))
-    fs = _filesystems.mgt(BytesIO(disk))
+    fs = zx_spectrum.mgt(BytesIO(disk))
     assert list(fs.children) == [f'FILE{index:06}' for index in range(80)]
 
 
 def test_mgt_rejects_unformatted_catalog() -> None:
     with pytest.raises(ValueError, match='No MGT catalog'):
-        _filesystems.mgt(BytesIO(b'\xe5' * 256))
+        zx_spectrum.mgt(BytesIO(b'\xe5' * 256))
 
 
 def test_trim_skips_leading_and_unused_extents() -> None:
     extents = [_Extent(start=5, size=2), _Extent(start=20, size=4), _Extent(start=50, size=4)]
-    assert _filesystems._trim(extents, 3, 2) == (_Extent(start=21, size=2),)
+    assert zx_spectrum._trim(extents, 3, 2) == (_Extent(start=21, size=2),)
 
 
 def test_mdos_rejects_missing_signature() -> None:
     with pytest.raises(ValueError, match='No MDOS volume signature'):
-        _filesystems.mdos(BytesIO(bytes(512)))
+        zx_spectrum.mdos(BytesIO(bytes(512)))
 
 
 @pytest.mark.parametrize(('next_sector', 'length'), ((0xe00, len(_PAYLOAD)), (0xe00, 513), (16, 513)))
@@ -406,17 +406,17 @@ def test_mdos_omits_invalid_fat_chains(next_sector: int, length: int) -> None:
     disk[fat:fat + 2] = _le(next_sector)
     directory = 7 * 512
     disk[directory + 11:directory + 13] = _le(length)
-    assert not _filesystems.mdos(BytesIO(disk)).children
+    assert not zx_spectrum.mdos(BytesIO(disk)).children
 
 
 def test_opus_rejects_invalid_geometry_and_catalog() -> None:
     disk = bytearray(_opus())
     disk[0] = 0
     with pytest.raises(ValueError, match='No Opus boot geometry'):
-        _filesystems.opus(BytesIO(disk), fallback=False)
+        zx_spectrum.opus(BytesIO(disk), fallback=False)
     disk[256 + 4:256 + 6] = b'\xff\xff'
     with pytest.raises(ValueError, match='Invalid Opus catalog descriptor'):
-        _filesystems.opus(BytesIO(disk))
+        zx_spectrum.opus(BytesIO(disk))
 
 
 def test_opus_skips_invalid_or_blank_records_in_full_catalog() -> None:
@@ -425,12 +425,12 @@ def test_opus_skips_invalid_or_blank_records_in_full_catalog() -> None:
     disk[272:288] = good[:6] + b' ' * 10
     disk[288:304] = good
     # The remaining records have zero start sectors, including the last slot.
-    assert tuple(_filesystems.opus(BytesIO(disk)).children) == ('EXAMPLE',)
+    assert tuple(zx_spectrum.opus(BytesIO(disk)).children) == ('EXAMPLE',)
 
 
 def test_microdrive_rejects_blank_cartridge() -> None:
     with pytest.raises(ValueError, match='No Microdrive records'):
-        _filesystems.mdr(BytesIO(bytes(543 * 10)))
+        zx_spectrum.mdr(BytesIO(bytes(543 * 10)))
 
 
 def test_microdrive_orders_records_and_omits_incomplete_files() -> None:
@@ -447,7 +447,7 @@ def test_microdrive_orders_records_and_omits_incomplete_files() -> None:
     record(2, b'GAP', 1, 2, b'ends without record zero')
     record(3, b'NOEOF', 0, 0, first)
     record(4, b'DELETED', 0, 3, b'deleted')
-    fs = _filesystems.mdr(BytesIO(disk))
+    fs = zx_spectrum.mdr(BytesIO(disk))
     assert tuple(fs.children) == ('ORDERED',)
     node = fs.children['ORDERED']
     assert isinstance(node, ROMFSFile)
@@ -464,8 +464,8 @@ def test_trd_reads_all_directory_slots_without_terminator() -> None:
         disk[(16 + index) * 256] = index
 
     expected = tuple(f'F{index:07}.C' for index in range(128))
-    assert _disks.trd(BytesIO(disk), len(disk))['file_names'] == expected
-    fs = _filesystems.trd(BytesIO(disk))
+    assert zx_spectrum.trd_info(BytesIO(disk), len(disk))['file_names'] == expected
+    fs = zx_spectrum.trd(BytesIO(disk))
     assert tuple(fs.children) == expected
     last = fs.children[expected[-1]]
     assert isinstance(last, ROMFSFile)
