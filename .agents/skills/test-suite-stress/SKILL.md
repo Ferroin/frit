@@ -183,15 +183,24 @@ repeats of one configuration by `analyze.py`, so a label MUST name exactly one c
 9. **Network isolation** (Linux only): `tests/AGENTS.md` requires the suite to pass without network access.
 
    ```sh
-   stress run.py --wrapper='unshare -n --map-current-user' --uv-args='--offline' "$RESULTS" no-network
+   loopback_command='ip link set lo up && exec setpriv --ambient-caps=-all --bounding-set=-all --no-new-privs "$@"'
+   namespace_wrapper="unshare -n --map-current-user --keep-caps sh -c '$loopback_command' sh"
+   stress run.py --wrapper="$namespace_wrapper" --uv-args='--offline' "$RESULTS" no-network
    ```
 
-   `--map-current-user` keeps the tests running as the current user without capabilities, so that tests of permission
-   errors behave as usual; `unshare -rn` MUST NOT be used instead. Before relying on the result, confirm that
-   `unshare -n --map-current-user sh -c 'id -u; cat /proc/net/dev'` prints the usual user ID and only the loopback
-   interface. Tests marked `network` are expected to be skipped here, and any test that fails here but passes elsewhere
-   is a finding. On other platforms there is no way to remove network access from one process without administrative
-   rights, so this stage MUST be reported as not run there.
+   The wrapper uses `ip` to bring up loopback for tests that start local servers. `--map-current-user` preserves the
+   current user ID, and `setpriv` drops the capabilities used to configure loopback before pytest starts.
+   `unshare -rn` MUST NOT be used instead. Before relying on the result, verify the namespace and privileges:
+
+   ```sh
+   unshare -n --map-current-user --keep-caps sh -c "$loopback_command" sh \
+       sh -c 'id -u; ip -brief address; sed -n "/^CapEff:/p" /proc/self/status'
+   ```
+
+   Expect the usual user ID, only loopback with a local address, and a zero effective capability mask. Tests marked
+   `network` are expected to be skipped here. A test that fails here but passes elsewhere is a finding. If the host
+   cannot create the namespace, configure loopback, or drop capabilities, report the stage as not run and give the reason.
+   On other platforms this stage MUST be reported as not run.
 
 10. **Optional native modules**: the root `AGENTS.md` requires `frit.core` and `frit.frontend.cli` to keep working
     without the `frit.native` packages. `--block-native all` blocks every package found in

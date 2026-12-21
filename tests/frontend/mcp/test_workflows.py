@@ -218,16 +218,11 @@ def test_config_setup_elicits_then_writes(tmp_path: Path, monkeypatch: pytest.Mo
 
 
 @pytest.mark.parametrize('existing', (False, True))
-def test_config_setup_default_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing: bool) -> None:
+def test_config_setup_default_path(config_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing: bool) -> None:
     '''Setup discovers existing files or creates config.yaml and then reloads it.'''
     from types import SimpleNamespace
 
-    from frit.config import loader
-    from frit.frontend.mcp import server
-
-    monkeypatch.setattr(loader, 'config_dir', lambda: tmp_path)
-    monkeypatch.setattr(server, 'config_dir', lambda: tmp_path)
-    path = tmp_path / ('config.json' if existing else 'config.yaml')
+    path = config_home / ('config.json' if existing else 'config.yaml')
     if existing:
         path.write_text('{"version": 1, "concurrency": {"workers": 0}}')
 
