@@ -102,6 +102,9 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
   - `frit.core.rom.convert`: `ROMConverter` and conversion helpers.
 - `frit.core.formats`: built-in ROM format implementations organized by manufacturer or category, and the built-in ROM
   format plugin module (`REGISTRY` aliases `FORMAT_REGISTRY`).
+  - `frit.core.formats.platform`: the `Platform` enumeration that identifies the platforms of the built-in ROM formats.
+  - `frit.core.formats._plugin`: the plugin classes and configuration of the built-in ROM format plugins that take
+    configuration (CHD, DS, NeoSD, PSP, RVZ, and Wii).
 - `frit.core.dat`: ROM database parsing, caching, and matching (`REMOTE_AVAILABLE`).
   - `frit.core.dat.base` and `frit.core.dat.types`: `ROMDatabase`, `FileDatabase`, `DatabaseEntry`, `EntryItem`, and
     metadata types.
