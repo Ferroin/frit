@@ -6,11 +6,11 @@
 import re
 import struct
 
-from binascii import crc_hqx
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, BinaryIO, ClassVar, Final, Self, cast
 lazy import zlib
 
+lazy from binascii import crc_hqx
 lazy from bisect import bisect_right
 lazy from compression.zstd import ZstdDecompressor, ZstdError
 lazy from io import BytesIO
@@ -32,6 +32,7 @@ from ...rom.magnetic.disk.td0 import TD0_MIN_SIZE, TD0Header
 from ...struct import FieldType
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, FormatMatch
 lazy from ...file import FileObjectInfo, open_file
+lazy from ...rom.base import ROMMedia
 lazy from ...rom.fs.fat import FATImage
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...rom.magnetic.disk.dsk import DSKImage, read_dsk
@@ -42,7 +43,7 @@ lazy from ...types.exceptions import InvalidPath
 lazy from ...util import copy_file_data, file_size, new_output, preserve_stream_position, read_bounded_at
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Mapping
+    from collections.abc import Callable, Iterable, Iterator, Mapping
     from pathlib import Path
 
     from ...types.file import ROBinary
@@ -54,7 +55,7 @@ MIN_FLOPPY: Final = 160 * 1024
 MAX_FLOPPY: Final = 2880 * 1024
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class FloppyGeometry:
     cylinders: int
     heads: int
@@ -71,13 +72,14 @@ class FloppyGeometry:
         return MagneticMedia.FLOPPY_35
 
 
-_HD_525: Final = FloppyGeometry(80, 2, 15)
+_HD_525: Final = FloppyGeometry(cylinders=80, heads=2, sectors=15)
 _GEOMETRIES: Final = frozendict({
     geometry.bytes: geometry
     for geometry in (
-        FloppyGeometry(40, 1, 8), FloppyGeometry(40, 1, 9),
-        FloppyGeometry(40, 2, 8), FloppyGeometry(40, 2, 9),
-        FloppyGeometry(80, 2, 9), _HD_525, FloppyGeometry(80, 2, 18), FloppyGeometry(80, 2, 36),
+        FloppyGeometry(cylinders=40, heads=1, sectors=8), FloppyGeometry(cylinders=40, heads=1, sectors=9),
+        FloppyGeometry(cylinders=40, heads=2, sectors=8), FloppyGeometry(cylinders=40, heads=2, sectors=9),
+        FloppyGeometry(cylinders=80, heads=2, sectors=9), _HD_525,
+        FloppyGeometry(cylinders=80, heads=2, sectors=18), FloppyGeometry(cylinders=80, heads=2, sectors=36),
     )
 })
 
@@ -94,7 +96,7 @@ def bpb_geometry(boot: bytes, size: int) -> FloppyGeometry | None:
     cylinders, remainder = divmod(total, heads * sectors)
     if remainder or not 1 <= cylinders <= 128:
         return None
-    return FloppyGeometry(cylinders, heads, sectors)
+    return FloppyGeometry(cylinders=cylinders, heads=heads, sectors=sectors)
 
 
 def floppy_geometry(source: ROBinary, size: int) -> FloppyGeometry | None:
@@ -124,7 +126,7 @@ def dsk_geometry(dsk: DSKImage) -> FloppyGeometry | None:
     track = dsk.track_map.get((0, 0), ())
     if not 1 <= len(track) <= 63 or len(dsk.track_map) != dsk.tracks * dsk.sides:
         return None
-    geometry = FloppyGeometry(dsk.tracks, dsk.sides, len(track))
+    geometry = FloppyGeometry(cylinders=dsk.tracks, heads=dsk.sides, sectors=len(track))
     if not MIN_FLOPPY <= geometry.bytes <= MAX_FLOPPY:
         return None
     records = set(range(1, geometry.sectors + 1))
@@ -233,7 +235,7 @@ def _regular_track(sectors: frozendict[int, bytes], count: int) -> bool:
 
 
 def _geometry(header: MFMHeader, first: frozendict[int, bytes]) -> FloppyGeometry | None:
-    geometry = FloppyGeometry(header.tracks, header.sides, len(first))
+    geometry = FloppyGeometry(cylinders=header.tracks, heads=header.sides, sectors=len(first))
     if not 1 <= header.tracks <= 128 or not MIN_FLOPPY <= geometry.bytes <= MAX_FLOPPY:
         return None
     if not 1 <= geometry.sectors <= 63 or not _regular_track(first, geometry.sectors):
@@ -324,7 +326,7 @@ def encode_mfm_disk(geometry: FloppyGeometry, data: bytes) -> bytes:
         raise ValueError('Sector image size does not match its geometry')
     rate = mfm_bitrate(geometry)
     data_gap = 12 if rate == 500 and geometry.sectors > 18 else 0x4e
-    rpm = 360 if geometry == FloppyGeometry(80, 2, 15) else 300
+    rpm = 360 if geometry == _HD_525 else 300
     length = 2 * (rate * 1000 * 60 // (rpm * 8))
     count = geometry.cylinders * geometry.heads
     header = MFM_HEADER_STRUCT.pack(
@@ -464,7 +466,7 @@ def _decompress_td0(data: bytes) -> Iterator[int]:
         return
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class TD0Sector:
     cylinder: int
     head: int
@@ -474,7 +476,7 @@ class TD0Sector:
     data: bytes | None
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class TD0Track:
     cylinder: int
     head: int
@@ -482,7 +484,7 @@ class TD0Track:
     sectors: tuple[TD0Sector, ...]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class TD0Disk:
     tracks: tuple[TD0Track, ...]
     sides: int
@@ -512,7 +514,7 @@ class TD0Disk:
                 ):
                     return None
                 payloads.append(sector.data)
-        return FloppyGeometry(cylinders, self.sides, count), b''.join(payloads)
+        return FloppyGeometry(cylinders=cylinders, heads=self.sides, sectors=count), b''.join(payloads)
 
     def matches_pc(self: Self) -> bool:
         '''Check for a PC BPB or a PC drive type with conventional 512-byte IDs.'''
@@ -603,8 +605,8 @@ def _read_records(read: Callable[[int], bytes], *, comment: bool, sides: int) ->
                     raise BadHeader(str(exc)) from exc
                 if td0_crc(payload) & 0xff != crc:
                     raise BadHeader('Invalid TeleDisk sector data CRC')
-            sectors.append(TD0Sector(cyl, side, number, size_code, flags, payload))
-        tracks.append(TD0Track(*address, bool(head & 0x80), tuple(sectors)))
+            sectors.append(TD0Sector(cylinder=cyl, head=side, number=number, size_code=size_code, flags=flags, data=payload))
+        tracks.append(TD0Track(cylinder=cylinder, head=address[1], fm=bool(head & 0x80), sectors=tuple(sectors)))
     return text, tuple(tracks)
 
 
@@ -626,7 +628,7 @@ def read_td0_disk(source: ROBinary, header: TD0Header) -> TD0Disk:
             comment, tracks = _read_records(lambda size: bytes(islice(stream, size)), comment=bool(raw[7] & 0x80), sides=header.sides)
         else:
             comment, tracks = _read_records(source.read, comment=bool(raw[7] & 0x80), sides=header.sides)
-    return TD0Disk(tracks, header.sides, comment, raw[5], raw[6], raw[7] & 0x7f, bool(raw[8]))
+    return TD0Disk(tracks=tracks, sides=header.sides, comment=comment, rate=raw[5], drive=raw[6], stepping=raw[7] & 0x7f, dos_only=bool(raw[8]))
 
 
 def _timing(geometry: FloppyGeometry) -> tuple[int, int]:
@@ -669,16 +671,16 @@ def td0_from_sectors(geometry: FloppyGeometry, data: bytes) -> TD0Disk:
         for head in range(geometry.heads):
             base = (cylinder * geometry.heads + head) * geometry.sectors * SECTOR_SIZE
             sectors = tuple(
-                TD0Sector(cylinder, head, index + 1, 2, 0, data[offset:offset + SECTOR_SIZE])
+                TD0Sector(cylinder=cylinder, head=head, number=index + 1, size_code=2, flags=0, data=data[offset:offset + SECTOR_SIZE])
                 for index, offset in enumerate(range(base, base + geometry.sectors * SECTOR_SIZE, SECTOR_SIZE))
             )
-            tracks.append(TD0Track(cylinder, head, False, sectors))
-    return TD0Disk(tuple(tracks), geometry.heads, None, rate, drive, 0, False)
+            tracks.append(TD0Track(cylinder=cylinder, head=head, fm=False, sectors=sectors))
+    return TD0Disk(tracks=tuple(tracks), sides=geometry.heads, comment=None, rate=rate, drive=drive, stepping=0, dos_only=False)
 
 
 # 765 ST1/ST2 data error bits and ST2 control-mark bit.
-_DSK_STATUS = frozendict({0: (0, 0), 2: (0x20, 0x20), 4: (0, 0x40), 6: (0x20, 0x60)})
-_TD0_FLAGS = frozendict({status: flags for flags, status in _DSK_STATUS.items()})
+_DSK_STATUS: Final = frozendict({0: (0, 0), 2: (0x20, 0x20), 4: (0, 0x40), 6: (0x20, 0x60)})
+_TD0_FLAGS: Final = frozendict({status: flags for flags, status in _DSK_STATUS.items()})
 
 
 def dsk_from_td0(disk: TD0Disk, *, extended: bool) -> bytes:
@@ -711,9 +713,12 @@ def td0_from_dsk(geometry: FloppyGeometry, source: bytes) -> TD0Disk:
             if flags is None:
                 raise ValueError('TeleDisk cannot represent this DSK sector status')
             payload = source[sector.offset:sector.offset + sector.size]
-            sectors.append(TD0Sector(sector.cylinder, sector.head, sector.record, sector.size_code, flags, payload))
-        tracks.append(TD0Track(cylinder, head, False, tuple(sectors)))
-    disk = TD0Disk(tuple(tracks), geometry.heads, None, rate, drive, 0, False)
+            sectors.append(TD0Sector(
+                cylinder=sector.cylinder, head=sector.head, number=sector.record,
+                size_code=sector.size_code, flags=flags, data=payload,
+            ))
+        tracks.append(TD0Track(cylinder=cylinder, head=head, fm=False, sectors=tuple(sectors)))
+    disk = TD0Disk(tracks=tuple(tracks), sides=geometry.heads, comment=None, rate=rate, drive=drive, stepping=0, dos_only=False)
     if dsk_from_td0(disk, extended=image.extended) != source:
         raise ValueError('Conversion would discard DSK header or track information')
     return disk
@@ -759,7 +764,7 @@ def _name(raw: bytes) -> str:
     return raw.decode('utf-8', errors='surrogateescape')
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class QCOW2Layout:
     version: int
     host_size: int
@@ -843,13 +848,17 @@ def read_qcow2(source: ROBinary) -> QCOW2Layout:
         position += (length + 7) & ~7
 
     return QCOW2Layout(
-        version, host_size, bits, size, encryption, l1_offset, refcount_offset, refcount_count,
-        snapshots, incompatible, compression, backing_name, backing_format, data_name,
+        version=version, host_size=host_size, cluster_bits=bits, guest_size=size, encryption=encryption,
+        l1_offset=l1_offset, refcount_offset=refcount_offset, refcount_clusters=refcount_count,
+        snapshots=snapshots, incompatible=incompatible, compression=compression,
+        backing_name=backing_name, backing_format=backing_format, data_name=data_name,
     )
 
 
 class QCOW2Disk(_Stream):
-    '''Seekable stream of guest sectors for an unencrypted QCOW2 image.'''
+    '''Seekable stream of guest sectors for an unencrypted QCOW2 image.
+
+       Each stream has one cursor. Callers sharing it across threads must hold its stream lock.'''
 
     __slots__ = ('_layout', '_backing', '_external', '_l2', '_compressed')
     FORMAT: ClassVar[str] = 'QCOW2'
@@ -947,8 +956,11 @@ def _open_part(path: Path) -> ROMFile:
     return ROMFile(file=open_file(path).file, name=path.name)
 
 
-def _open_backing(path: Path, format_id: str | None, ancestors: frozenset[Path]) -> ROMPart:
+def _open_backing(
+    path: Path, format_id: str | None, ancestors: frozenset[Path], *, required_paths: list[Path],
+) -> ROMPart:
     part = _open_part(path)
+    required_paths.append(path)
     if format_id is None:
         signature = read_bounded_at(part, 0, min(part.size, 8), part.size)
         if signature[:4] == QCOW_MAGIC:
@@ -960,17 +972,17 @@ def _open_backing(path: Path, format_id: str | None, ancestors: frozenset[Path])
     if format_id == 'raw':
         return part
     if format_id == 'qcow':
-        return open_qcow(part, read_qcow(part), path, ancestors=ancestors)
+        return open_qcow(part, read_qcow(part), path, ancestors=ancestors, required_paths=required_paths)
     if format_id == 'qcow2':
-        return open_qcow2(part, read_qcow2(part), path, ancestors=ancestors)
+        return open_qcow2(part, read_qcow2(part), path, ancestors=ancestors, required_paths=required_paths)
     if format_id in ('vpc', 'vhd'):
-        return open_vhd(part, read_vhd(part), path, ancestors=ancestors)
+        return open_vhd(part, read_vhd(part), path, ancestors=ancestors, required_paths=required_paths)
     raise ValueError(f'Unsupported QCOW backing format {format_id!r}')
 
 
 def open_qcow2(
     source: ROBinary, layout: QCOW2Layout, path: Path, *,
-    data_file: Path | None = None, ancestors: frozenset[Path] = frozenset(),
+    data_file: Path | None = None, ancestors: frozenset[Path] = frozenset(), required_paths: list[Path],
 ) -> QCOW2Disk:
     '''Open a QCOW2 disk and the local files named by its header.'''
     if layout.encryption:
@@ -986,13 +998,17 @@ def open_qcow2(
 
     external = None
     if layout.incompatible & _EXTERNAL_DATA:
+        if layout.snapshots:
+            raise ValueError('External QCOW2 data files cannot have internal snapshots')
         if data_file is None and layout.data_name is None:
             raise ValueError('QCOW2 external data file is required')
-        external = _open_part(path.parent / (data_file or layout.data_name or ''))
+        external_path = path.parent / (data_file or layout.data_name or '')
+        external = _open_part(external_path)
+        required_paths.append(external_path)
 
     backing = None
     if layout.backing_name is not None:
-        backing = _open_backing(path.parent / layout.backing_name, layout.backing_format, ancestors)
+        backing = _open_backing(path.parent / layout.backing_name, layout.backing_format, ancestors, required_paths=required_paths)
 
     return QCOW2Disk(source, layout, backing, external)
 
@@ -1068,7 +1084,7 @@ _QCOW_HEADER: Final = struct.Struct('>4sIQIIQBBHIQ')
 _QCOW_COMPRESSED: Final = 1 << 63
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class QCOWLayout:
     host_size: int
     guest_size: int
@@ -1100,11 +1116,16 @@ def read_qcow(source: ROBinary) -> QCOWLayout:
         if backing_offset < _QCOW_HEADER.size or not 1 <= backing_length <= 1023:
             raise ValueError('Invalid QCOW backing file name extent')
         backing = _name(read_bounded_at(source, backing_offset, backing_length, host_size))
-    return QCOWLayout(host_size, guest_size, bits, l2_bits, l1_offset, encryption, backing)
+    return QCOWLayout(
+        host_size=host_size, guest_size=guest_size, cluster_bits=bits, l2_bits=l2_bits,
+        l1_offset=l1_offset, encryption=encryption, backing_name=backing,
+    )
 
 
 class QCOWDisk(_Stream):
-    '''Seekable view of an unencrypted QCOW v1 guest disk.'''
+    '''Seekable view of an unencrypted QCOW v1 guest disk.
+
+       Each stream has one cursor. Callers sharing it across threads must hold its stream lock.'''
 
     __slots__ = ('_layout', '_parent', '_table', '_compressed')
     FORMAT: ClassVar[str] = 'QCOW'
@@ -1143,7 +1164,7 @@ class QCOWDisk(_Stream):
         table_offset = _U64.unpack(read_bounded_at(self._source, layout.l1_offset + _U64.size * l1, _U64.size, layout.host_size))[0]
         if not table_offset:
             return _backing_data(self._parent, offset, count)
-        if table_offset < _QCOW_HEADER.size or table_offset % cluster:
+        if table_offset < _QCOW_HEADER.size or table_offset % SECTOR_SIZE:
             raise ValueError('Invalid QCOW L2 table offset')
         if self._table[0] != table_offset:
             self._table = (table_offset, read_bounded_at(self._source, table_offset, entries * _U64.size, layout.host_size))
@@ -1152,13 +1173,13 @@ class QCOWDisk(_Stream):
             return self._unpack_cluster(descriptor)[within:within + count]
         if not descriptor:
             return _backing_data(self._parent, offset, count)
-        if descriptor < _QCOW_HEADER.size or descriptor % cluster:
+        if descriptor < _QCOW_HEADER.size or descriptor % SECTOR_SIZE:
             raise ValueError('Invalid QCOW data cluster offset')
         return read_bounded_at(self._source, descriptor + within, count, layout.host_size)
 
 
 def open_qcow(
-    source: ROBinary, layout: QCOWLayout, path: Path, *, ancestors: frozenset[Path] = frozenset(),
+    source: ROBinary, layout: QCOWLayout, path: Path, *, ancestors: frozenset[Path] = frozenset(), required_paths: list[Path],
 ) -> QCOWDisk:
     '''Open the guest disk, following local backing images when present.'''
     if layout.encryption:
@@ -1168,7 +1189,7 @@ def open_qcow(
         raise ValueError('QCOW backing chain is cyclic or too deep')
     parent = None
     if layout.backing_name is not None:
-        parent = _open_backing(path.parent / layout.backing_name, None, ancestors | {resolved})
+        parent = _open_backing(path.parent / layout.backing_name, None, ancestors | {resolved}, required_paths=required_paths)
     return QCOWDisk(source, layout, parent)
 
 
@@ -1183,7 +1204,7 @@ _LOCATOR: Final = struct.Struct('>4sIIIQ')
 _SPARSE_HEADER: Final = struct.Struct('>8sQQIIII16s')
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class _SparseLayout:
     table_offset: int
     metadata_end: int
@@ -1193,7 +1214,7 @@ class _SparseLayout:
     parent_paths: tuple[str, ...]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class VHDLayout:
     footer_offset: int
     guest_size: int
@@ -1249,7 +1270,7 @@ def _read_sparse(source: ROBinary, offset: int, limit: int, size: int, disk_type
         raise ValueError('Invalid VHD block allocation geometry')
     bitmap = -(-(block // SECTOR_SIZE) // (8 * SECTOR_SIZE)) * SECTOR_SIZE
     paths = _parent_paths(source, header, limit) if disk_type == _DIFFERENCING else ()
-    return _SparseLayout(table, metadata_end, block, bitmap, parent, paths)
+    return _SparseLayout(table_offset=table, metadata_end=metadata_end, block_size=block, bitmap_size=bitmap, parent_id=parent, parent_paths=paths)
 
 
 def read_vhd(source: ROBinary) -> VHDLayout:
@@ -1270,10 +1291,13 @@ def read_vhd(source: ROBinary) -> VHDLayout:
             raise ValueError('VHD fixed disk size does not match its footer')
     else:
         sparse = _read_sparse(source, offset, footer_offset, size, disk_type)
-    return VHDLayout(footer_offset, size, disk_type, footer[0x44:0x54], sparse)
+    return VHDLayout(footer_offset=footer_offset, guest_size=size, disk_type=disk_type, identifier=footer[0x44:0x54], sparse=sparse)
 
 
 class _SparseDisk(_Stream):
+    '''Seekable view of a sparse VHD.
+
+       Each stream has one cursor. Callers sharing it across threads must hold its stream lock.'''
     __slots__ = ('_layout', '_sparse', '_parent', '_bitmap')
     FORMAT: ClassVar[str] = 'VHD'
 
@@ -1308,7 +1332,7 @@ class _SparseDisk(_Stream):
 
 
 def open_vhd(
-    source: ROBinary, layout: VHDLayout, path: Path, *, ancestors: frozenset[Path] = frozenset(),
+    source: ROBinary, layout: VHDLayout, path: Path, *, ancestors: frozenset[Path] = frozenset(), required_paths: list[Path],
 ) -> ROMPart:
     '''Open VHD guest sectors, validating any required differencing parent.'''
     resolved = path.resolve()
@@ -1327,7 +1351,8 @@ def open_vhd(
             except (InvalidPath, OSError, ValueError):
                 continue
             if parent_layout.identifier == sparse.parent_id and parent_layout.guest_size == layout.guest_size:
-                parent = open_vhd(part, parent_layout, parent_path, ancestors=ancestors | {resolved})
+                required_paths.append(parent_path)
+                parent = open_vhd(part, parent_layout, parent_path, ancestors=ancestors | {resolved}, required_paths=required_paths)
                 break
         if parent is None:
             raise ValueError('Cannot find a VHD parent with the recorded identifier and size')
@@ -1373,10 +1398,12 @@ def _read_fat(source: ROBinary, *, media_fallback: bool = False) -> FATImage | N
 
 class _PCHardDisk(MagneticROM, meta=_MagneticROMMeta, base=True):
     '''Common partition and filesystem views over the logical disk sectors.'''
-    __slots__ = ('_partition_info',)
+    __slots__ = ('_partition_info', '_required_paths')
 
-    def _set_disk(self: Self, disk: ROMPart) -> None:
-        self._parts['disk'] = self._parts['data'] = disk
+    def _set_disk(self: Self, disk: ROMPart, *, required_paths: Iterable[Path] = ()) -> None:
+        # Keep the exposed cursor independent from the source shared by the filesystem and partition views.
+        self._parts['disk'] = self._parts['data'] = ROMFile(file=disk, name=disk.name, size=disk.size)
+        self._required_paths = tuple(dict.fromkeys(path for path in required_paths if path != self.primary_path))
         partition_info: list[InfoDict] = []
         filesystems: list[FATImage] = []
 
@@ -1402,6 +1429,11 @@ class _PCHardDisk(MagneticROM, meta=_MagneticROMMeta, base=True):
         self._parts.update((f'fs{index}', fs) for index, fs in enumerate(filesystems))
         if filesystems:
             self._parts['data'] = filesystems[0]
+
+    @property
+    def secondary_paths(self: Self) -> tuple[Path, ...]:
+        '''Required backing, parent, and external data files in discovery order.'''
+        return self._required_paths
 
     @property
     def info(self: Self) -> InfoDict:
@@ -1496,11 +1528,12 @@ class QCOW2(
     def __init__(self: Self, path: Path, /, *, data_file: Path | None = None, **kwargs: Any) -> None:
         super().__init__(path, **kwargs)
         self._layout = cast('QCOW2Header', self.headers['QCOW2 header']).layout
+        required_paths: list[Path] = []
         try:
-            disk = open_qcow2(self._parts['data'], self._layout, path, data_file=data_file)
+            disk = open_qcow2(self._parts['data'], self._layout, path, data_file=data_file, required_paths=required_paths)
         except (InvalidPath, OSError, ValueError) as error:
             raise BadHeader(str(error) or 'Cannot open a QCOW2 companion file') from error
-        self._set_disk(disk)
+        self._set_disk(disk, required_paths=required_paths)
 
     @classmethod
     def _probe_structure(cls: type[QCOW2], file: ROBinary, size: int) -> bool:
@@ -1561,11 +1594,12 @@ class QCOW(
     def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
         super().__init__(path, **kwargs)
         self._layout = cast('QCOWHeader', self.headers['QCOW header']).layout
+        required_paths: list[Path] = []
         try:
-            disk = open_qcow(self._parts['data'], self._layout, path)
+            disk = open_qcow(self._parts['data'], self._layout, path, required_paths=required_paths)
         except (InvalidPath, OSError, ValueError) as error:
             raise BadHeader(str(error) or 'Cannot open a QCOW backing file') from error
-        self._set_disk(disk)
+        self._set_disk(disk, required_paths=required_paths)
 
     @classmethod
     def _probe_structure(cls: type[QCOW], file: ROBinary, size: int) -> bool:
@@ -1621,11 +1655,12 @@ class VHD(
     def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
         super().__init__(path, **kwargs)
         self._layout = cast('VHDFooter', self.headers['VHD footer']).layout
+        required_paths: list[Path] = []
         try:
-            disk = open_vhd(self._parts['data'], self._layout, path)
+            disk = open_vhd(self._parts['data'], self._layout, path, required_paths=required_paths)
         except (InvalidPath, OSError, ValueError) as error:
             raise BadHeader(str(error) or 'Cannot open a VHD parent file') from error
-        self._set_disk(disk)
+        self._set_disk(disk, required_paths=required_paths)
 
     @classmethod
     def _probe_structure(cls: type[VHD], file: ROBinary, size: int) -> bool:
@@ -1813,24 +1848,25 @@ class _PCDSK(DSKROM['FATImage'], meta=_MagneticROMMeta, base=True):
     def media(self: Self) -> str:
         if self._geometry is not None:
             return self._geometry.media
-        return 'Unknown'
+        return ROMMedia.UNKNOWN
 
     @classmethod
     def _extra_match_checks(
         cls: type[_PCDSK], headers: Mapping[str, FixedHeader | VariableHeader], file: FileObjectInfo, result: FormatMatch,
     ) -> FormatMatch:
-        try:
-            dsk = read_dsk(file.file)
-        except ValueError:
-            return FormatMatch.BAD_STRUCTURE
-        geometry = dsk_geometry(dsk)
-        if geometry is None:
+        with preserve_stream_position(file.file):
+            try:
+                dsk = read_dsk(file.file)
+            except ValueError:
+                return FormatMatch.BAD_STRUCTURE
+            geometry = dsk_geometry(dsk)
+            if geometry is None:
+                return FormatMatch.NO_MATCH
+            first_sector = next(sector for sector in dsk.track_map[(0, 0)] if sector.record == 1)
+            file.file.seek(first_sector.offset)
+            if bpb_geometry(file.file.read(SECTOR_SIZE), geometry.bytes) == geometry:
+                return FormatMatch.HEURISTIC_MATCH
             return FormatMatch.NO_MATCH
-        first_sector = next(sector for sector in dsk.track_map[(0, 0)] if sector.record == 1)
-        file.file.seek(first_sector.offset)
-        if bpb_geometry(file.file.read(SECTOR_SIZE), geometry.bytes) == geometry:
-            return FormatMatch.HEURISTIC_MATCH
-        return FormatMatch.NO_MATCH
 
 
 def _fat_from_dsk(disk: DSKImage, source: ROBinary) -> FATImage | None:
@@ -1948,7 +1984,7 @@ class PCMFMDisk(
 
     @property
     def media(self: Self) -> str:
-        return self._geometry.media if self._geometry is not None else 'Unknown'
+        return self._geometry.media if self._geometry is not None else ROMMedia.UNKNOWN
 
     @property
     def info(self: Self) -> InfoDict:
@@ -2010,7 +2046,7 @@ class PCTeleDisk(
 
     @property
     def media(self: Self) -> str:
-        return self._geometry.media if self._geometry is not None else 'Unknown'
+        return self._geometry.media if self._geometry is not None else ROMMedia.UNKNOWN
 
     @property
     def info(self: Self) -> InfoDict:

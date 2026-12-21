@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.formats import REGISTRY
+from frit.core.formats.dosbox import pure
 from frit.core.formats.dosbox.pure import DOSC, DOSZ
 from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 from frit.core.types.format import FormatMatch
@@ -97,6 +98,8 @@ def test_dosc_stored_files_and_dosz_companion(tmp_path: Path) -> None:
     assert isinstance(fs, ROMFSImage)
     assert list(fs.children) == ['GAME.CFG', '[Setup]']
     dosz = DOSZ(package)
+    assert dosz.auxiliary_paths == (overlay,)
+    assert dosz.info['paths'] == {'primary_path': package, 'secondary_paths': (), 'auxiliary_paths': (overlay,)}
     base_fs, overlay_fs = dosz['fs0'], dosz['fs1']
     assert isinstance(base_fs, ROMFSImage)
     assert isinstance(overlay_fs, ROMFSImage)
@@ -137,3 +140,25 @@ def test_dosz_bad_member_crc_is_reported_on_read(tmp_path: Path) -> None:
     assert isinstance(member, ROMFSFile)
     with pytest.raises(ValueError, match='Cannot read ZIP member'):
         member.read()
+
+
+@pytest.mark.parametrize('problem', ('directory', 'empty', 'permission'))
+def test_dosz_ignores_unreadable_overlay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, problem: str) -> None:
+    package = tmp_path / 'game.dosz'
+    with zipfile.ZipFile(package, 'w') as archive:
+        archive.writestr('GAME.CFG', b'base')
+    overlay = package.with_suffix('.dosc')
+    if problem == 'directory':
+        overlay.mkdir()
+    elif problem == 'empty':
+        overlay.touch()
+    else:
+        def unreadable(path: Path, *, skip_container_formats: frozenset[str]) -> DOSC:
+            assert path == overlay
+            assert skip_container_formats == frozenset({'zip'})
+            raise PermissionError(path)
+        monkeypatch.setattr(pure, 'DOSC', unreadable)
+    rom = DOSZ(package, skip_container_formats={'zip'})
+    assert rom.auxiliary_paths == ()
+    assert 'fs0' in rom
+    assert 'fs1' not in rom

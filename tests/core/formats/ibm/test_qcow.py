@@ -68,6 +68,7 @@ def test_qcow_raw_backing_file(tmp_path: Path) -> None:
     path.write_bytes(image)
     (tmp_path / 'base.raw').write_bytes(b'X' * 600)
     assert QCOW(path)['disk'].read() == data + b'X' * 88 + bytes(424)
+    assert QCOW(path).secondary_paths == (tmp_path / 'base.raw',)
 
 
 def test_qcow_rejects_outside_l1_table(tmp_path: Path) -> None:
@@ -140,7 +141,7 @@ def test_qcow_unallocated_l1_and_l2_read_backing(tmp_path: Path) -> None:
         struct.pack_into('>Q', image, table, 0)
         path = tmp_path / f'unallocated-{table}.qcow'
         path.write_bytes(image)
-        assert pc._open_backing(path, 'qcow', frozenset()).read() == data
+        assert pc._open_backing(path, 'qcow', frozenset(), required_paths=[]).read() == data
 
 
 def test_qcow_self_backing_is_rejected(tmp_path: Path) -> None:
@@ -149,3 +150,14 @@ def test_qcow_self_backing_is_rejected(tmp_path: Path) -> None:
     path.write_bytes(image)
     with pytest.raises(BadHeader, match='cyclic or too deep'):
         QCOW(path)
+
+
+def test_qcow_reads_sector_aligned_allocations_in_4k_clusters(tmp_path: Path) -> None:
+    path = tmp_path / 'sector-aligned.qcow'
+    data = bytes(range(256)) * 16
+    image = bytearray(1536) + data
+    # QCOW v1 uses byte addresses. QEMU accepts sector-aligned uncompressed locations.
+    struct.pack_into('>4sIQIIQBBHIQQ', image, 0, b'QFI\xfb', 1, 0, 0, 0, 8192, 12, 6, 0, 0, 48, 512)
+    struct.pack_into('>Q', image, 512, 1536)
+    path.write_bytes(image)
+    assert QCOW(path)['disk'].read() == data + bytes(4096)

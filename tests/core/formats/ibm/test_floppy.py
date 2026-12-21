@@ -16,6 +16,7 @@ from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.rom.magnetic.base import MagneticMedia
 from frit.core.types.format import FormatMatch
+lazy from frit.core.file import open_file
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -465,7 +466,7 @@ def test_mfm_missing_sectors(tmp_path: Path, defect: str) -> None:
 
 
 def test_mfm_track_capacity_and_input_length() -> None:
-    geometry = pc.FloppyGeometry(1, 1, 63)
+    geometry = pc.FloppyGeometry(cylinders=1, heads=1, sectors=63)
     with pytest.raises(ValueError, match='size does not match'):
         pc.encode_mfm_disk(geometry, b'')
     with pytest.raises(ValueError, match='do not fit'):
@@ -474,12 +475,26 @@ def test_mfm_track_capacity_and_input_length() -> None:
 
 def test_raw_diskette_rejects_ambiguous_geometry(tmp_path: Path) -> None:
     capture = tmp_path / 'small.td0'
-    capture.write_bytes(pc.encode_td0_disk(pc.td0_from_sectors(pc.FloppyGeometry(1, 1, 1), bytes(512))))
+    capture.write_bytes(pc.encode_td0_disk(pc.td0_from_sectors(pc.FloppyGeometry(cylinders=1, heads=1, sectors=1), bytes(512))))
     with pytest.raises(ValueError, match='Raw output cannot retain'):
         RawFloppy.convert(PCTeleDisk(capture), tmp_path / 'small.ima')
 
 
 def test_bpb_cannot_define_fractional_cylinders() -> None:
     data = _floppy(cylinders=42, heads=1, sectors=8)
-    assert pc.bpb_geometry(data[:512], len(data)) == pc.FloppyGeometry(42, 1, 8)
+    assert pc.bpb_geometry(data[:512], len(data)) == pc.FloppyGeometry(cylinders=42, heads=1, sectors=8)
     assert pc.bpb_geometry(data[:0x18] + b'\x09' + data[0x19:512], len(data)) is None
+
+
+@pytest.mark.parametrize('malformed', (False, True))
+def test_dsk_probe_restores_position(tmp_path: Path, malformed: bool) -> None:
+    path = tmp_path / 'probe.dsk'
+    data = bytearray(_dsk(_floppy()))
+    if malformed:
+        data[256] = 0
+    path.write_bytes(data)
+    source = open_file(path)
+    source.file.seek(19)
+    expected = FormatMatch.BAD_STRUCTURE if malformed else FormatMatch.HEURISTIC_MATCH
+    assert PCStandardDSK._extra_match_checks({}, source, FormatMatch.FULL_MATCH) is expected
+    assert source.file.tell() == 19

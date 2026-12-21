@@ -76,3 +76,11 @@ def test_dos_batch_without_control_z(tmp_path: Path) -> None:
     path = tmp_path / 'regular.bat'
     path.write_bytes(b'rem Continue reading after one chunk\r\n' * 250 + b'echo Done\r\n')
     assert DOSBatchScript.file_match(path) is FormatMatch.HEURISTIC_MATCH
+
+
+def test_batch_supports_bell_and_ansi_sequences(tmp_path: Path) -> None:
+    path = tmp_path / 'console.bat'
+    payload = b'@echo off\r\necho \x1b[2J\x07\r\n'
+    path.write_bytes(payload)
+    assert DOSBatchScript.file_match(path) is FormatMatch.HEURISTIC_MATCH
+    assert DOSBatchScript(path)['raw'].read() == payload

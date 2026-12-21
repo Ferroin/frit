@@ -40,7 +40,7 @@ selected overlay are exposed as `fs0`.
 - **Format ID**: `dosbox-pure-dosz`
 - **Converts From**: None
 
-Select the `.dosz` package. FRIT exposes its stored files as `fs0` and hashes the archive bytes. A readable same-stem
-`.dosc` is exposed as `overlay` with its stored files in `fs1`. Both directory trees show the original files of each archive.
+Select the `.dosz` package to inspect its files in `fs0`. A readable same-stem `.dosc` is listed as an auxiliary path and
+exposed as `overlay` with its stored files in `fs1`.
 
 [DOSBox Pure documentation](https://docs.libretro.com/library/dosbox_pure/)

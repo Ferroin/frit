@@ -43,8 +43,6 @@ Select this format explicitly for images without IBM PC boot-sector evidence.
 
 The header reports track count, sides, rotational speed, bitrate, and interface. Complete 512-byte layouts expose decoded
 sectors in logical order as `disk` and recognized FAT volumes as `fs0`.
-Output uses standard IBM MFM address marks, gaps, and one revolution per track.
-Sector-format export requires the recorded signal and timing to be reconstructible from the sector data.
 
 [MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
 
@@ -68,11 +66,7 @@ layouts are exposed in logical order as `disk`, with recognized FAT volumes avai
 Select this format explicitly if the image lacks PC drive or boot-sector
 evidence. TeleDisk 1.x advanced compression and split volumes are unsupported.
 
-Conversion writes ordinary TeleDisk 2.1 records. Standard and extended DSK conversions can preserve sector interleave,
-deleted data marks, and recorded data CRC errors. Conversion requires a complete rectangular layout and rejects source
-metadata that the destination cannot represent, such as TeleDisk comments and timing that differs from the customary
-PC layout. TeleDisk output supports the 250 and 500 kbit/s PC layouts, including 21-sector tracks. Its data-rate field
-cannot represent the 1000 kbit/s rate used by 2.88 MiB diskettes.
+The data-rate field cannot represent the 1000 kbit/s rate used by 2.88 MiB diskettes.
 
 [TeleDisk format documentation](https://old-file-viewer.bobpritchett.com/docs/teledisk-format/),
 [MAME TeleDisk reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/td0_dsk.cpp)
@@ -94,8 +88,7 @@ cannot represent the 1000 kbit/s rate used by 2.88 MiB diskettes.
 
 The disk header records per-track allocation sizes. Sector descriptors record each stored data length and status.
 A complete 512-byte sector layout is exposed as `disk` and recognized FAT volumes as `fs0`.
-Select this format explicitly for images without
-IBM PC boot-sector evidence. Standard DSK requires formatted tracks whose sector data lengths agree with their track size codes.
+Select this format explicitly for images without IBM PC boot-sector evidence.
 
 [MAME DSK disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/dsk_dsk.cpp)
 
@@ -116,7 +109,6 @@ IBM PC boot-sector evidence. Standard DSK requires formatted tracks whose sector
 The `disk` part exposes 512-byte sectors in cylinder, head, and sector order. Standard capacities range from
 160 KiB to 2.88 MiB. A BIOS parameter block can describe other geometries within that capacity range. Recognized FAT
 volumes are exposed as `fs0`, including early DOS disks whose layout is recorded by the FAT media byte.
-Raw output requires a geometry and track layout that the raw sectors can reconstruct without losing metadata.
 
 ### IBM PC raw hard disk image
 
@@ -154,7 +146,7 @@ explicitly to open an unpartitioned disk.
 - **Converts From**: None
 
 Select the QCOW image to read its guest sectors as `disk` and recognized FAT volumes as `fs0`, `fs1`, and so on.
-Relative backing names resolve from the image directory.
+Relative backing names resolve from the image directory. Required backing files are reported as secondary paths.
 Supports sparse and deflate-compressed clusters and raw, QCOW, QCOW2, or VHD backing files.
 
 [libqcow format specification](https://github.com/libyal/libqcow/blob/main/documentation/QEMU%20Copy-On-Write%20file%20format.asciidoc)
@@ -175,8 +167,9 @@ Supports sparse and deflate-compressed clusters and raw, QCOW, QCOW2, or VHD bac
 
 Select the QCOW2 image to read its active guest sectors as `disk` and recognized FAT volumes as `fs0`, `fs1`, and so on.
 Relative backing and external data names are resolved
-from the image directory. Supported backing formats are raw, QCOW, QCOW2, and VHD. The active disk supports sparse, zero, deflate,
-Zstandard, extended L2, and external data clusters. Internal snapshots are reported by count. Output uses the standalone v3 layout with 64 KiB clusters.
+from the image directory. Required companion files are reported as secondary paths. Supported backing formats are raw, QCOW, QCOW2, and VHD.
+The active disk supports sparse, zero, deflate,
+Zstandard, extended L2, and external data clusters. Internal snapshots are reported by count and are unavailable with external data files.
 
 [QEMU QCOW2 specification](https://www.qemu.org/docs/master/interop/qcow2.html)
 
@@ -197,7 +190,7 @@ Zstandard, extended L2, and external data clusters. Internal snapshots are repor
 Select the leaf VHD to read logical sectors as `disk` and recognized FAT volumes as `fs0`, `fs1`, and so on.
 Dynamic and differencing images use the
 block allocation table and sector bitmaps. Differencing parents are resolved through Unicode Windows locators,
-local file URLs, or the recorded filename in the image directory.
+local file URLs, or the recorded filename in the image directory. Required parents are reported as secondary paths.
 
 [Microsoft VHD documentation](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd)
 

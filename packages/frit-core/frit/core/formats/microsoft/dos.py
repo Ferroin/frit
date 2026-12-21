@@ -132,7 +132,7 @@ class DOSBatchScript(
 
         for chunk in iter(lambda: file.read(8192), b''):
             text, eof, _ = chunk.partition(b'\x1a')
-            if text.translate(None, b'\t\n\r').translate(None, bytes(range(32, 256))):
+            if text.translate(None, b'\a\t\n\r\x1b').translate(None, bytes(range(32, 256))):
                 return FormatMatch.BAD_STRUCTURE
             if eof:
                 break
