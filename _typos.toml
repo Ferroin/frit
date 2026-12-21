@@ -27,10 +27,11 @@ kernal = "kernal"
 paeth = "paeth"
 
 [default.extend-identifiers]
-# On-disk signatures, commands, and region or device codes.
+# On-disk signatures, commands, and region, language, or device codes.
 ABL = "ABL"
 BA = "BA"
 BLOAD = "BLOAD"
+Fre = "Fre"
 IMGE = "IMGE"
 NOE = "NOE"
 PASSme = "PASSme"

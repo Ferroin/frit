@@ -9,6 +9,8 @@ import pytest
 
 from frit.core.dat.flags import EntryFlag, entry_flags
 from frit.core.dat.types import DatabaseEntry
+lazy from frit.core.dat.filter import entry_matches
+lazy from frit.core.dat.flags import DEVICE_PATTERN, VERIFIED_PATTERN, flag_pattern
 
 if TYPE_CHECKING:
     from frit.core.types.info import InfoProp
@@ -117,3 +119,33 @@ def test_category_flags(category: str | None, extra: dict[str, InfoProp], expect
 def test_extra_flags(extra: dict[str, InfoProp], expected: set[EntryFlag]) -> None:
     '''The `isbios` attribute and the manufacturer recorded for the entry MUST be used.'''
     assert entry_flags(DatabaseEntry(name='game', extra=frozendict(extra))) == expected
+
+
+@pytest.mark.parametrize('entry', (
+    DatabaseEntry(name='Game (USA)'),
+    DatabaseEntry(name='[BIOS] Console (USA) (v1.1)'),
+    DatabaseEntry(name='Game (USA) (Unl)'),
+    DatabaseEntry(name='Game (USA) (Demo)'),
+    DatabaseEntry(name='Game (USA) (Beta)'),
+    DatabaseEntry(name='Game (U) [c]'),
+    DatabaseEntry(name='Game (U) [c][!]'),
+    DatabaseEntry(name='Game (U) [!p]'),
+    DatabaseEntry(name='Game (USA) (Hack)'),
+    DatabaseEntry(name='Game (USA)', category='Preproduction'),
+    DatabaseEntry(name='Game (USA)', extra=frozendict({'category': 'Applications'})),
+    DatabaseEntry(name='game', extra=frozendict({'isbios': 'yes'})),
+    DatabaseEntry(name='game', extra=frozendict({'manufacturer': 'bootleg'})),
+))
+def test_flag_patterns(entry: DatabaseEntry) -> None:
+    '''The pattern of each flag MUST match exactly the entries that have the flag.'''
+    flags = entry_flags(entry)
+    assert {flag for flag in EntryFlag if entry_matches(flag_pattern(flag), entry)} == flags
+
+
+def test_device_and_verified_patterns() -> None:
+    '''MAME devices MUST be found from their `isdevice` attribute, and verified dumps from `[!]` in their name.'''
+    assert entry_matches(DEVICE_PATTERN, DatabaseEntry(name='dev', extra=frozendict({'isdevice': 'yes'})))
+    assert not entry_matches(DEVICE_PATTERN, DatabaseEntry(name='dev', extra=frozendict({'isdevice': 'no'})))
+    assert not entry_matches(DEVICE_PATTERN, DatabaseEntry(name='dev'))
+    assert entry_matches(VERIFIED_PATTERN, DatabaseEntry(name='Game (U) [!]'))
+    assert not entry_matches(VERIFIED_PATTERN, DatabaseEntry(name='Game (U) [!p]'))
