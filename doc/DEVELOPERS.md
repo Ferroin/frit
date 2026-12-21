@@ -109,6 +109,10 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
   - `frit.core.dat.base` and `frit.core.dat.types`: `ROMDatabase`, `FileDatabase`, `DatabaseEntry`, `EntryItem`, and
     metadata types.
   - `frit.core.dat.registry`: `DATABASE_REGISTRY` for DAT format detection and lookup.
+  - `frit.core.dat.filter` and `frit.core.dat.intl`: `EntryFilter`, which selects entries of ROM databases with lists of
+    patterns to include and to exclude, the `FieldPattern`, `AnyOf`, `AllOf`, and `Not` patterns it is built from, and
+    helpers that build the patterns of the ROM filtering options of igir (`parse_regex()`, `parse_regexes()`,
+    `name_pattern()`, `category_pattern()`, `region_pattern()`, and `language_pattern()`).
   - `frit.core.dat.write`: `WritableDatabase`, `WriteReport`, `convert_database()`, and `convert_collection()` for
     writing ROM databases as DAT files and converting them between DAT formats.
   - `frit.core.dat.match`: `MatchSubject`, `ROMMatcher`, `DatabaseMatch`, and `MatchKind`.
