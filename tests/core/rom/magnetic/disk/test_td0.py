@@ -6,11 +6,12 @@
 import struct
 
 from io import BytesIO
+from struct import pack
 
 import pytest
 
-from frit.core.formats._helpers.td0 import TD0Header, decode_td0_sector, read_td0_sectors, td0_crc
 from frit.core.rom.header.exceptions import BadHeader
+from frit.core.rom.magnetic.disk.td0 import TD0Header, decode_td0_sector, read_td0_sectors, td0_crc, td0_info
 
 
 def _td0_header(
@@ -121,3 +122,40 @@ def test_td0_header_advanced_compression_and_errors() -> None:
 )
 def test_read_td0_sectors_rejects_malformed(payload: bytes) -> None:
     assert read_td0_sectors(BytesIO(payload)) is None
+
+
+def test_td0_info_rejects_invalid_header() -> None:
+    image = bytes.fromhex('54440000150003000001912c')
+    with pytest.raises(ValueError, match='Invalid TeleDisk header'):
+        td0_info(BytesIO(image), len(image))
+
+
+def test_teledisk_comment_and_sector_without_data() -> None:
+    # A comment flag in the file header and a no-data flag in the sector header.
+    header = bytes.fromhex('54440000150003800001be27')
+    comment = b'Label\0Second line\0'
+    comment_record = pack('<HH6B', 0, len(comment), 126, 1, 12, 0, 0, 0) + comment
+    track = b'\x01\0\0\0' + b'\0\0\x01\0\x20\0'
+    image = header + comment_record + track + b'\xff'
+    metadata = td0_info(BytesIO(image), len(image))
+    assert metadata['comment'] == 'Label\nSecond line'
+    assert metadata['tracks'] == metadata['sectors'] == 1
+    assert metadata['advanced_compression'] is False
+
+
+@pytest.mark.parametrize('payload', (b'\0\0', b'\x01\0\x03'))
+def test_teledisk_rejects_invalid_sector_encoding(payload: bytes) -> None:
+    image = bytes.fromhex('54440000150003000001902c01000000000001000000') + payload + b'\xff'
+    with pytest.raises(ValueError, match='Invalid TeleDisk sector encoding'):
+        td0_info(BytesIO(image), len(image))
+
+
+def test_teledisk_advanced_compression_metadata() -> None:
+    header = bytes.fromhex('74640000150003000001a84b')
+    with pytest.raises(ValueError, match='Empty TeleDisk compressed stream'):
+        td0_info(BytesIO(header), len(header))
+    # The metadata reader leaves the compressed stream opaque.
+    image = header + b'\xaa'
+    metadata = td0_info(BytesIO(image), len(image))
+    assert metadata['advanced_compression'] is True
+    assert 'sectors' not in metadata

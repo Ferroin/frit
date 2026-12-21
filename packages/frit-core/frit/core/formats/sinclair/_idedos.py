@@ -6,7 +6,7 @@
 from typing import TYPE_CHECKING
 
 from . import _filesystems as fs
-from ..amstrad._cpm import CPMGeometry, CPMImage
+from ...rom.fs.cpm import CPMGeometry, CPMImage
 from ...rom.fs.fat import FATImage
 from ...rom.fs.filesystem import _Extent, _Stream
 from ...util import le_int, read_bounded

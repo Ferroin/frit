@@ -8,18 +8,18 @@ import struct
 
 from typing import TYPE_CHECKING, cast
 
-from ...rom.header.core import FixedHeader
-from ...rom.header.data import HeaderDataMeta
-from ...rom.header.exceptions import BadHeader
-from ...rom.header.fields import FieldType, HeaderFieldMeta
-lazy from ...util import file_size, stream_lock
+from ...header.core import FixedHeader
+from ...header.data import HeaderDataMeta
+from ...header.exceptions import BadHeader
+from ...header.fields import FieldType, HeaderFieldMeta
+lazy from ....util import file_size, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from typing import Final, Self
 
-    from ...rom.header.core import BaseHeader
-    from ...types.file import ROBinary
+    from ...header.core import BaseHeader
+    from ....types.file import ROBinary
 
 VOC_HEADER_SIZE: Final = 0x1a
 _VOC_HEADER_STRUCT: Final = struct.Struct('<20sHHH')

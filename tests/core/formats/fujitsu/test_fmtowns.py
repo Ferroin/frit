@@ -19,8 +19,8 @@ lazy from frit.core.formats.fujitsu.fmtowns import HDM_SIZE, FMTownsD88, FMTowns
 lazy from frit.core.rom.fs.fat import FATFile, FATImage
 lazy from frit.core.rom.magnetic.base import MagneticMedia
 lazy from frit.core.types.format import FormatMatch
-lazy from tests.core.formats._helpers.d88image import d88, regular, sector
 lazy from tests.core.formats.microsoft.helpers import Volume, dir_entry
+lazy from tests.core.rom.magnetic.disk.d88image import d88, regular, sector
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -16,7 +16,6 @@ from frit.core.formats._helpers.caps import (
     CAPS_RECORD_HEADER_STRUCT,
     caps_record_crc,
 )
-from frit.core.formats._helpers.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_SIZE, MFM_TRACK_ENTRY_STRUCT
 from frit.core.formats.atari import (
     ATARI_ST,
     ATARI_ST_CART,
@@ -50,6 +49,7 @@ from frit.core.formats.atari._st_disk import (
 )
 from frit.core.rom.base import ROMFSFile, ROMMedia
 from frit.core.rom.magnetic.base import MagneticMedia
+from frit.core.rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_SIZE, MFM_TRACK_ENTRY_STRUCT
 from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.upstream_ids import check_ids
 

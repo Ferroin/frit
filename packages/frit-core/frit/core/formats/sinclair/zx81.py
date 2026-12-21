@@ -6,13 +6,13 @@
 from typing import TYPE_CHECKING
 lazy from io import BytesIO
 
-from ._tapes import TZX_MAGIC, tzx_blocks, tzx_compatible_computer, tzx_header
-from .._helpers.csw import CSW_HEADER_MIN_SIZE, CSW_MAGIC, CSWHeader, read_csw_pulses
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.exceptions import BadHeader
 from ...rom.magnetic.base import MagneticMedia
+from ...rom.magnetic.tape.csw import CSW_HEADER_MIN_SIZE, CSW_MAGIC, CSWHeader, read_csw_pulses
+from ...rom.magnetic.tape.tzx import TZX_MAGIC, tzx_blocks, tzx_compatible_computer, tzx_header
 from ...rom.validated import ValidatedImage
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, PRIORITY_STEP
 from ...util import le_int, read_bounded, skip_bounded

@@ -10,8 +10,8 @@ from io import BytesIO
 
 import pytest
 
-from frit.core.formats._helpers.csw import CSW_HEADER_MIN_SIZE, CSW_MAGIC, CSW_V2_HEADER_SIZE, CSWHeader, decode_csw_pulses, read_csw_pulses
 from frit.core.rom.header.exceptions import BadHeader
+from frit.core.rom.magnetic.tape.csw import CSW_HEADER_MIN_SIZE, CSW_MAGIC, CSW_V2_HEADER_SIZE, CSWHeader, csw, decode_csw_pulses, read_csw_pulses
 
 
 def _csw_v1(
@@ -100,3 +100,8 @@ def test_read_csw_pulses_rle_and_bad_zrle() -> None:
 def test_csw_header_rejects_invalid_headers(payload: bytes) -> None:
     with pytest.raises(BadHeader):
         CSWHeader(BytesIO(payload))
+
+
+def test_csw_metadata_rejects_missing_signature() -> None:
+    with pytest.raises(ValueError, match='Missing CSW signature'):
+        csw(BytesIO(b'X' * 23), 23)

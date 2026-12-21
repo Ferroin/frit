@@ -7,7 +7,7 @@ lazy from io import BytesIO
 
 import pytest
 
-lazy from frit.core.formats._helpers.d88 import MEDIA_2D, MEDIA_2HD, read_d88
+lazy from frit.core.rom.magnetic.disk.d88 import MEDIA_2D, MEDIA_2HD, read_d88
 
 lazy from .d88image import HEADER, d88, sector
 

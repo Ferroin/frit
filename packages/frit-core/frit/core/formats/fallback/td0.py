@@ -6,10 +6,10 @@
 from typing import TYPE_CHECKING
 
 from ..platform import Platform
-from ..sinclair._disks import td0
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.hash import RANotSupported
 from ...rom.magnetic.base import MagneticMedia
+from ...rom.magnetic.disk.td0 import td0_info
 from ...rom.validated import ValidatedImage
 from ...types.format import PRIORITY_FALLBACK
 
@@ -42,7 +42,7 @@ class GenericTD0(
     '''TeleDisk (TD0) floppy disk images without a more specific platform match.'''
     __slots__ = ()
 
-    _reader = staticmethod(td0)
+    _reader = staticmethod(td0_info)
     _signatures = ((0, b'TD'), (0, b'td'))
     _allow_missing_signature = True
 

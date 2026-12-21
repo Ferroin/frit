@@ -10,11 +10,11 @@ lazy from struct import pack
 
 import pytest
 
-from frit.core.formats._helpers.csw import CSW_MAGIC
-from frit.core.formats._helpers.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_STRUCT
 from frit.core.formats.sinclair.zx81 import CSW as ZX81CSW
 from frit.core.formats.sinclair.zx_spectrum import MFM
 from frit.core.rom.base import ROMFSFile, ROMFSImage
+from frit.core.rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_STRUCT
+from frit.core.rom.magnetic.tape.csw import CSW_MAGIC
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats.fallback import GenericCSW, GenericMFM

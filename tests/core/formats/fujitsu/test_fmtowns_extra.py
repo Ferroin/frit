@@ -8,7 +8,6 @@ lazy from struct import pack
 
 import pytest
 
-from frit.core.formats._helpers.td0 import td0_crc
 from frit.core.formats.fujitsu.fmtowns import (
     FMTownsCHD,
     FMTownsCUE,
@@ -22,6 +21,7 @@ from frit.core.formats.fujitsu.fmtowns import (
     FMTownsTD0Header,
 )
 from frit.core.rom.base import ROMFSFile
+from frit.core.rom.magnetic.disk.td0 import td0_crc
 from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.core.formats.microsoft.helpers import Volume, dir_entry
 from tests.upstream_ids import check_ids

@@ -81,13 +81,15 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
   - `frit.core.rom.base`: `ROM`, `CompoundROMFormat`, `ROMPart`, `ROMFile`, `ROMFSImage`, `ROMFSDir`, `ROMFSFile`,
     `ROMMedia`, and `ROMView`.
   - `frit.core.rom.flat`, `frit.core.rom.optical`, `frit.core.rom.magnetic`, `frit.core.rom.helpers.executable`, and
-    `frit.core.rom.helpers.riff`: base classes and readers for cartridge/flat images, optical disc images (including CHD, RVZ,
-    WIA, ISO, BIN/CUE, GDI, CDI, MDS/MDF, NRG, TOC, CloneCD, and ECM), magnetic disk images, executables, and RIFF
-    containers.
+    `frit.core.rom.helpers.riff`: base classes and readers for cartridge/flat images, optical disc images (including
+    CHD, RVZ, WIA, ISO, BIN/CUE, GDI, CDI, MDS/MDF, NRG, TOC, CloneCD, and ECM), magnetic disk images, executables, and
+    RIFF containers.
+  - `frit.core.rom.magnetic.disk` and `frit.core.rom.magnetic.tape`: shared readers for magnetic disk images (D88,
+    CPCEMU DSK, HxC MFM, and TeleDisk) and tape images and recordings (CSW, TZX, and Creative Voice File).
   - `frit.core.rom.header`: header parsing primitives and validation exceptions.
   - `frit.core.rom.validated`: `ValidatedImage`, the base class for flat images whose layout is validated within bounds.
-  - `frit.core.rom.fs`: embedded filesystem implementations (ISO 9660, UDF, FAT, Nitro, CTR, XDVDFS, OperaFS, CD-RTOS)
-    and virtual-root path resolution (`frit.core.rom.fs.access`).
+  - `frit.core.rom.fs`: embedded filesystem implementations (ISO 9660, UDF, FAT, Nitro, CTR, XDVDFS, OperaFS, CD-RTOS,
+    CP/M, and N88-BASIC) and virtual-root path resolution (`frit.core.rom.fs.access`).
   - `frit.core.rom.hash`: `Hashes`, `FullHash`, `DeferredHash`, `select_hashes()`, and `available_hashes()`.
   - `frit.core.rom.convert`: `ROMConverter` and conversion helpers.
 - `frit.core.formats`: built-in ROM format implementations organized by manufacturer or category, and the built-in ROM

@@ -8,13 +8,16 @@ from operator import xor
 from typing import TYPE_CHECKING
 
 from . import _disks, _filesystems, _idedos, _sectors, _snapshots, _tapes
-from .._helpers.mfm import MFM_HEADER_SIZE
 from ..platform import Platform
 from ...rom.base import ROM, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.magnetic.base import MagneticMedia
+from ...rom.magnetic.disk.mfm import MFM_HEADER_SIZE
+from ...rom.magnetic.disk.td0 import td0_info
+from ...rom.magnetic.tape.csw import CSW_MAGIC, csw, inspect_csw
+from ...rom.magnetic.tape.tzx import TZX_MAGIC, inspect_tzx, tzx
 from ...rom.validated import ValidatedImage
 from ...types.format import PRIORITY_EXTENSION, PRIORITY_HEURISTIC
 from ...util import new_output, preserve_stream_position, read_bounded
@@ -282,13 +285,13 @@ class TD0(
     '''Sinclair ZX Spectrum teledisk disk image in TD0 format.'''
 
     __slots__ = ()
-    _reader = staticmethod(_disks.td0)
+    _reader = staticmethod(td0_info)
     _filesystem_reader = staticmethod(_sectors.td0)
     _signatures = ((0, b'TD'), (0, b'td'))
 
     @classmethod
     def _match_image(cls: type[TD0], source: ROBinary, size: int) -> bool:
-        _disks.td0(source, size)
+        td0_info(source, size)
         try:
             _sectors.td0(source)
         except ValueError:
@@ -408,13 +411,13 @@ class TZX(
     '''Sinclair ZX Spectrum cassette image in TZX format.'''
 
     __slots__ = ()
-    _reader = staticmethod(_tapes.tzx)
-    _signatures = ((0, _tapes.TZX_MAGIC),)
+    _reader = staticmethod(tzx)
+    _signatures = ((0, TZX_MAGIC),)
 
 
     @classmethod
     def _match_image(cls: type[TZX], source: ROBinary, size: int) -> bool:
-        return _tapes.inspect_tzx(source, size)[1]
+        return inspect_tzx(source, size)[1]
 
 
 class PZX(
@@ -447,12 +450,12 @@ class CSW(
     '''Sinclair ZX Spectrum cassette image in CSW format.'''
 
     __slots__ = ()
-    _reader = staticmethod(_tapes.csw)
-    _signatures = ((0, _tapes.CSW_MAGIC),)
+    _reader = staticmethod(csw)
+    _signatures = ((0, CSW_MAGIC),)
 
     @classmethod
     def _match_image(cls: type[CSW], source: ROBinary, size: int) -> bool:
-        return _tapes.inspect_csw(source, size)[1]
+        return inspect_csw(source, size)[1]
 
 
 class SPC(

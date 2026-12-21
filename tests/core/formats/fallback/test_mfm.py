@@ -10,7 +10,11 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.formats import REGISTRY as FORMAT_REGISTRY
-from frit.core.formats._helpers.mfm import (
+from frit.core.formats.fallback.mfm import GenericMFM
+from frit.core.formats.fujitsu.fmtowns import FMTownsMFM
+from frit.core.formats.platform import Platform
+from frit.core.rom.base import ROMMedia
+from frit.core.rom.magnetic.disk.mfm import (
     MFM_HEADER_SIZE,
     MFM_HEADER_STRUCT,
     MFM_TRACK_ENTRY_STRUCT,
@@ -18,10 +22,6 @@ from frit.core.formats._helpers.mfm import (
     decode_mfm_bytes,
     read_mfm_track_sectors,
 )
-from frit.core.formats.fallback.mfm import GenericMFM
-from frit.core.formats.fujitsu.fmtowns import FMTownsMFM
-from frit.core.formats.platform import Platform
-from frit.core.rom.base import ROMMedia
 from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:

@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 from zlib import decompressobj, error as ZlibError
 
 from . import _filesystems as fs
-from .._helpers.mfm import MFMHeader, read_mfm_track_sectors
 from ...rom.fs.filesystem import _Extent, _Stream
 from ...rom.header.exceptions import BadHeader
+from ...rom.magnetic.disk.mfm import MFMHeader, read_mfm_track_sectors
 from ...util import le_int, read_bounded
 
 if TYPE_CHECKING:

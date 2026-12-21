@@ -8,28 +8,28 @@ import re
 from abc import abstractmethod
 from typing import TYPE_CHECKING
 
-from ._cpm import CPMGeometry, CPMImage
-from ._dsk import DSK_MAGIC, EDSK_MAGIC, read_dsk
-from ...rom.header.core import FixedHeader
-from ...rom.header.data import HeaderDataMeta, parse_decode, validate_via_header_regex
-from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...rom.magnetic.base import MagneticROM, _MagneticROMMeta
-lazy from ...file.tempfile import SpooledCompressedTempFile
-lazy from ...rom.fs.fat import FATImage
-lazy from ...types.format import FormatMatch, InvalidFormat
-lazy from ...util import preserve_stream_position
+from .dsk import DSK_MAGIC, EDSK_MAGIC, read_dsk
+from ..base import MagneticROM, _MagneticROMMeta
+from ...fs.cpm import CPMGeometry, CPMImage
+from ...header.core import FixedHeader
+from ...header.data import HeaderDataMeta, parse_decode, validate_via_header_regex
+from ...header.fields import FieldType, HeaderFieldMeta
+lazy from ...fs.fat import FATImage
+lazy from ....file.tempfile import SpooledCompressedTempFile
+lazy from ....types.format import FormatMatch, InvalidFormat
+lazy from ....util import preserve_stream_position
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
     from typing import Any, Final, Self
 
-    from ._dsk import DSKImage
-    from ...file import FileObjectInfo
-    from ...rom.base import ROMFSImage
-    from ...rom.header.core import VariableHeader
-    from ...types.file import ROBinary
-    from ...types.info import InfoDict
+    from .dsk import DSKImage
+    from ...base import ROMFSImage
+    from ...header.core import VariableHeader
+    from ....file import FileObjectInfo
+    from ....types.file import ROBinary
+    from ....types.info import InfoDict
 
 
 # Single-sided AMSDOS formats by the record number of the first sector of track 0.

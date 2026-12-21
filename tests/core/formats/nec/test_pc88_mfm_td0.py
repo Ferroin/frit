@@ -6,10 +6,10 @@
 from typing import TYPE_CHECKING
 lazy from struct import pack
 
-from frit.core.formats._helpers.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_STRUCT
-from frit.core.formats._helpers.td0 import td0_crc
 from frit.core.formats.nec.pc88 import PC88MFM, PC88TD0, PC88MFMHeader, PC88TD0Header
 from frit.core.rom.base import ROMFSFile
+from frit.core.rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_STRUCT
+from frit.core.rom.magnetic.disk.td0 import td0_crc
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats.fallback import GenericMFM, GenericTD0

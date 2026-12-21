@@ -20,13 +20,13 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self
 
-lazy from ...rom.fs.filesystem import _Extent, _Stream
-lazy from ...util import preserve_stream_position
+lazy from ...fs.filesystem import _Extent, _Stream
+lazy from ....util import preserve_stream_position
 
 if TYPE_CHECKING:
     from typing import Final
 
-    from ...types.file import ROBinary
+    from ....types.file import ROBinary
 
 DSK_MAGIC: Final = b'MV - CPC'
 EDSK_MAGIC: Final = b'EXTENDED CPC DSK File\r\nDisk-Info\r\n'

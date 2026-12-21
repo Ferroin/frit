@@ -6,10 +6,10 @@
 from typing import TYPE_CHECKING
 
 from ..platform import Platform
-from ..sinclair._tapes import CSW_MAGIC, csw
 from ...rom.base import FileSizeConstraint
 from ...rom.hash import RANotSupported
 from ...rom.magnetic.base import MagneticMedia
+from ...rom.magnetic.tape.csw import CSW_MAGIC, csw
 from ...rom.validated import ValidatedImage
 from ...types.format import PRIORITY_FALLBACK
 

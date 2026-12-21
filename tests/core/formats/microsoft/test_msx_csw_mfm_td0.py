@@ -10,11 +10,11 @@ lazy from struct import pack
 
 import pytest
 
-from frit.core.formats._helpers.csw import CSW_MAGIC, CSWHeader
-from frit.core.formats._helpers.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_STRUCT
-from frit.core.formats._helpers.td0 import td0_crc
 from frit.core.formats.microsoft.msx import MSXCassetteCSW, MSXDiskMFM, MSXDiskMFMHeader, MSXDiskTD0, MSXDiskTD0Header
 from frit.core.rom.base import ROMFSFile
+from frit.core.rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_STRUCT
+from frit.core.rom.magnetic.disk.td0 import td0_crc
+from frit.core.rom.magnetic.tape.csw import CSW_MAGIC, CSWHeader
 from frit.core.types.format import FormatMatch
 from tests.core.formats.microsoft.helpers import Volume, dir_entry
 from tests.upstream_ids import check_ids

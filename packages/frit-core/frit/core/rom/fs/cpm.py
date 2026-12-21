@@ -24,15 +24,15 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ...rom.base import ROMFSImage
-from ...rom.fs.filesystem import _Extent, _FilesystemFile, _Stream
-lazy from ...rom.fs.timestamps import cpm_timestamp
+from .filesystem import _Extent, _FilesystemFile, _Stream
+from ..base import ROMFSImage
+lazy from .timestamps import cpm_timestamp
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from typing import ClassVar, Final, Self
 
-    from ...rom.base import ROMFSDir, ROMFSFile
+    from ..base import ROMFSDir, ROMFSFile
     from ...types.file import ROBinary
 
 _ENTRY_SIZE: Final = 0x20

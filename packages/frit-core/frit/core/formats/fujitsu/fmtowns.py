@@ -14,9 +14,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 lazy import hashlib
 
-from .._helpers.d88 import D88ROM, MEDIA_2HD, open_d88_fat, open_fat
-from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader
-from .._helpers.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
 from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMFile
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
@@ -25,6 +22,9 @@ from ...rom.header.data import HeaderDataMeta
 from ...rom.header.exceptions import BadHeader
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...rom.magnetic.disk.d88 import D88ROM, MEDIA_2HD, open_d88_fat, open_fat
+from ...rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFMHeader
+from ...rom.magnetic.disk.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
 from ...rom.optical.base import (
     CDUserData,
     ConcatenatedROMPart,
@@ -44,11 +44,11 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
 from ...types.format import PRIORITY_HEURISTIC, PRIORITY_MULTI_FILE, FormatMatch, InvalidFormat
-lazy from .._helpers.mfm import read_mfm_track_sectors
 lazy from .._isz import isz_capacity, load_isz
 lazy from ...file import open_file
 lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...rom.fs.iso9660 import ISO9660Image
+lazy from ...rom.magnetic.disk.mfm import read_mfm_track_sectors
 lazy from ...types.exceptions import FRITException
 lazy from ...util import file_size, stream_lock
 
@@ -56,11 +56,11 @@ if TYPE_CHECKING:
     from collections.abc import Collection
     from typing import Any, Final, Self
 
-    from .._helpers.d88 import D88Disk
     from ...file import FileObjectInfo
     from ...rom.base import ROM, ROMPart
     from ...rom.fs.fat import FATImage
     from ...rom.header.core import BaseHeader
+    from ...rom.magnetic.disk.d88 import D88Disk
     from ...rom.optical.cue import CUETrack
     from ...types.file import ROBinary
     from ...types.info import InfoDict

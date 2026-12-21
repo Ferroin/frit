@@ -10,9 +10,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 lazy from io import BytesIO
 
-from .._helpers.csw import CSW_HEADER_MIN_SIZE, CSWHeader, read_csw_pulses
-from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
-from .._helpers.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
 from ..platform import Platform
 from ...file import open_file
 from ...file.patch import DEFAULT_LIMITS
@@ -24,13 +21,16 @@ from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.exceptions import BadHeader
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
+from ...rom.magnetic.disk.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
+from ...rom.magnetic.tape.csw import CSW_HEADER_MIN_SIZE, CSWHeader, read_csw_pulses
 from ...types.format import PRIORITY_HEURISTIC, PRIORITY_STEP, FormatMatch
 from ...util import file_size, preserve_stream_position, stream_lock
 lazy from . import _msx_media
 lazy from ._cas import CASImage
-lazy from ..amstrad._dsk import is_dsk_container
 lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...rom.fs.fat import FATImage
+lazy from ...rom.magnetic.disk.dsk import is_dsk_container
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence
