@@ -113,8 +113,9 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
     patterns to include and to exclude, the `FieldPattern`, `AnyOf`, `AllOf`, and `Not` patterns it is built from, and
     helpers that build the patterns of the ROM filtering options of igir (`parse_regex()`, `parse_regexes()`,
     `name_pattern()`, `category_pattern()`, `region_pattern()`, and `language_pattern()`).
-  - `frit.core.dat.write`: `WritableDatabase`, `WriteReport`, `convert_database()`, and `convert_collection()` for
-    writing ROM databases as DAT files and converting them between DAT formats.
+  - `frit.core.dat.write`: `WritableDatabase`, `WriteReport`, `convert_database()`, `convert_collection()`, and
+    `filter_entries()` for writing ROM databases as DAT files, optionally only the entries an `EntryFilter` selects, and
+    converting them between DAT formats.
   - `frit.core.dat.match`: `MatchSubject`, `ROMMatcher`, `DatabaseMatch`, and `MatchKind`.
   - `frit.core.dat.collection` and `frit.core.dat.diskcache`: `DatabaseCollection` (scanning directories or archives of
     DATs and matching against them together, optionally only against the entries an `EntryFilter` selects, with

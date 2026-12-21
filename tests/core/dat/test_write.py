@@ -5,6 +5,7 @@
 
 import io
 import os
+import re
 
 from enum import Enum
 from typing import TYPE_CHECKING
@@ -12,6 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.dat.base import FileDatabase
+from frit.core.dat.filter import EntryFilter
 from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, SupportStatus
 from frit.core.dat.write import WritableDatabase
 from frit.core.file.node import CreateFlag
@@ -29,6 +31,7 @@ lazy from frit.core.dat.write import (
     convert_collection,
     convert_database,
     fallback_text,
+    filter_entries,
     output_extension,
     output_file,
     output_name,
@@ -165,7 +168,8 @@ def test_write(memory_database: Callable[..., ROMDatabase]) -> None:
         WriteLoss(kind=LossKind.DROPPED_FIELD, field='support', detail='Not supported', entry='supported'),
     )
     assert report.info == {
-        'format': 'frit-writable-test-db', 'name': 'Test', 'path': None, 'entries': 3, 'losses': tuple(loss.info for loss in report.losses),
+        'format': 'frit-writable-test-db', 'name': 'Test', 'path': None, 'entries': 3, 'filtered': 0,
+        'losses': tuple(loss.info for loss in report.losses),
     }
     assert report.losses[1].info == {
         'kind': LossKind.DROPPED_FIELD, 'field': 'support', 'detail': 'Not supported', 'entry': 'supported', 'item': None,
@@ -206,6 +210,114 @@ def test_write_strict(memory_database: Callable[..., ROMDatabase]) -> None:
 
     assert 'more' not in str(error.value)
     assert _Writable.write(memory_database((_GOOD,)), io.BytesIO(), strict=True).losses == ()
+
+
+def _clone(name: str, parent: str | None, extra: dict[str, InfoProp] | None = None, **item: InfoProp) -> DatabaseEntry:
+    items = (EntryItem(name=f'{name}.bin', size=1, extra=frozendict(item)),)
+    return DatabaseEntry(name=name, parent=parent, items=items, extra=frozendict(extra or {}))
+
+
+_NO_BETA: Final = EntryFilter(exclude=(re.compile(r'\(Beta\)'),))
+
+
+def test_filter_entries() -> None:
+    '''The first clone that passes MUST become the parent of the others when the parent is rejected, fixing references to it.'''
+    entries = (
+        _clone('Game (Beta)', None, {'romof': 'bios'}),
+        _clone('Game (USA)', 'Game (Beta)', {'romof': 'Game (Beta)', 'cloneofid': '1'}, merge='Game (Beta).bin'),
+        _clone('Game (Europe)', 'Game (Beta)', {'romof': 'Game (Beta)', 'cloneofid': '1'}, merge='Game (Beta).bin'),
+        _clone('Game (Japan) (Beta)', 'Game (Beta)'),
+        _clone('Game (World)', 'Game (Beta)'),
+        _clone('Other (Beta)', None),
+        _clone('Other (USA)', 'Other (Beta)', {'romof': 'Other (Beta)', 'cloneofid': '5'}),
+        _clone('Other (Japan)', 'Other (Beta)', {'romof': 'Other (Beta)'}),
+        _clone('Third', None),
+        _clone('Third (Rev 1)', 'Third', {'romof': 'Third'}, merge='Third.bin'),
+        _clone('Orphan', 'Missing'),
+    )
+    usa = DatabaseEntry(
+        name='Game (USA)', items=(EntryItem(name='Game (USA).bin', size=1),), identifiers=frozendict({'id': '2'}),
+        parent='Game (Beta)', extra=frozendict({'romof': 'Game (Beta)', 'cloneofid': '1'}),
+    )
+    recorder = LossRecorder()
+    kept, filtered = filter_entries((entries[0], usa, *entries[2:]), _NO_BETA, recorder)
+
+    assert filtered == 3
+    assert [(entry.name, entry.parent) for entry in kept] == [
+        ('Game (USA)', None),
+        ('Game (Europe)', 'Game (USA)'),
+        ('Game (World)', 'Game (USA)'),
+        ('Other (USA)', None),
+        ('Other (Japan)', 'Other (USA)'),
+        ('Third', None),
+        ('Third (Rev 1)', 'Third'),
+        ('Orphan', 'Missing'),
+    ]
+    assert kept[0].extra == {'romof': 'bios'}
+    assert kept[1].extra == {'romof': 'Game (USA)', 'cloneofid': '2'}
+    assert kept[1].items[0].extra == {}
+    assert kept[2].extra == {}
+    assert kept[3].extra == {}
+    assert kept[4].extra == {'romof': 'Other (USA)'}
+    assert kept[6] == entries[9]
+    assert [(loss.kind, loss.field, loss.entry, loss.item) for loss in recorder.losses] == [
+        (LossKind.CHANGED_VALUE, 'extra.romof', 'Game (USA)', None),
+        (LossKind.CHANGED_VALUE, 'extra.cloneofid', 'Game (USA)', None),
+        (LossKind.CHANGED_VALUE, 'extra.romof', 'Game (Europe)', None),
+        (LossKind.CHANGED_VALUE, 'extra.cloneofid', 'Game (Europe)', None),
+        (LossKind.CHANGED_VALUE, 'extra.merge', 'Game (Europe)', 'Game (Europe).bin'),
+        (LossKind.CHANGED_VALUE, 'extra.romof', 'Other (USA)', None),
+        (LossKind.CHANGED_VALUE, 'extra.cloneofid', 'Other (USA)', None),
+        (LossKind.CHANGED_VALUE, 'extra.romof', 'Other (Japan)', None),
+    ]
+    assert recorder.losses[0].detail == "Changed to 'bios' because the parent 'Game (Beta)' was filtered out"
+    assert recorder.losses[5].detail == "Removed because the parent 'Other (Beta)' was filtered out"
+    assert recorder.losses[4].detail == "Removed because the parent 'Game (Beta)' was filtered out"
+
+
+def test_filter_entries_chains() -> None:
+    '''Clones of rejected clones MUST get their nearest ancestor that passes, or else elect one from their rejected ancestors.'''
+    entries = (
+        _clone('Game', None),
+        _clone('Game (Beta)', 'Game'),
+        _clone('Game (USA)', 'Game (Beta)', {'romof': 'Game (Beta)'}),
+        _clone('Root (Beta)', None, {'romof': 'bios'}),
+        _clone('Mid (Beta)', 'Root (Beta)', {'romof': 'Root (Beta)'}),
+        _clone('Leaf', 'Mid (Beta)', {'romof': 'Mid (Beta)'}),
+        _clone('Other Leaf', 'Root (Beta)', {'romof': 'Root (Beta)'}),
+        _clone('Loop A (Beta)', 'Loop B (Beta)'),
+        _clone('Loop B (Beta)', 'Loop A (Beta)'),
+        _clone('Looped', 'Loop A (Beta)'),
+    )
+    recorder = LossRecorder()
+    kept, filtered = filter_entries(entries, _NO_BETA, recorder)
+
+    assert filtered == 5
+    assert [(entry.name, entry.parent, entry.extra.get('romof')) for entry in kept] == [
+        ('Game', None, None),
+        ('Game (USA)', 'Game', 'Game'),
+        ('Leaf', None, 'bios'),
+        ('Other Leaf', 'Leaf', 'Leaf'),
+        ('Looped', None, None),
+    ]
+
+
+def test_write_filtered(memory_database: Callable[..., ROMDatabase], tmp_path: Path) -> None:
+    '''Only the entries that pass the filter MUST be written, and the number left out MUST be reported.'''
+    database = memory_database((_GOOD, _rom('beta (Beta)', size=1), _EMULATOR), metadata=DatabaseMetadata(name='Test'))
+    target = io.BytesIO()
+    report = _Writable.write(database, target, entry_filter=_NO_BETA)
+
+    assert target.getvalue() == b'Test|plain\ngood\n'
+    assert (report.entries, report.filtered, len(report.losses)) == (1, 1, 1)
+    assert report.info['filtered'] == 1
+    assert _Writable.write(database, io.BytesIO(), entry_filter=EntryFilter()).filtered == 0
+
+    path = tmp_path / 'out.wr'
+    assert convert_database(database, _Writable, path, entry_filter=_NO_BETA).filtered == 1
+    assert path.read_bytes() == b'Test|plain\ngood\n'
+    reports = convert_collection((database,), _Writable, tmp_path / 'dir', entry_filter=_NO_BETA)
+    assert [(report.path, report.filtered) for report in reports] == [(tmp_path / 'dir' / 'Test.wr', 1)]
 
 
 def test_writable_format() -> None:

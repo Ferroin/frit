@@ -69,7 +69,7 @@ def test_convert_file(dat_file: Path, tmp_path: Path) -> None:
 
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert json.loads(result.stdout) == {
-        'format': 'clrmamepro-txt', 'name': 'Test System', 'path': str(output), 'entries': 1, 'losses': [],
+        'format': 'clrmamepro-txt', 'name': 'Test System', 'path': str(output), 'entries': 1, 'filtered': 0, 'losses': [],
     }
     assert tuple(ClrMameProDAT(output)) == tuple(LogiqxDAT(dat_file))
     assert ClrMameProDAT(output).metadata == LogiqxDAT(dat_file).metadata
