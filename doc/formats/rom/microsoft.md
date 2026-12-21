@@ -23,7 +23,7 @@ attributes and the volume timestamp are parsed.
 - **Format ID**: `microsoft-dos-bat`
 - **Converts From**: None
 
-The script is read as an opaque file and is hashed byte for byte. Detection accepts OEM text and a DOS end-of-file marker.
+Detection accepts OEM text, BEL, ANSI.SYS escape characters, and a DOS end-of-file marker.
 
 Freely licensed samples: [`BIN/HELP.BAT`, `BIN/SETLANG.BAT`, and `BIN/WELCOME.BAT` in the FreeDOS 1.3 FDHELPER
 package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/base/fdhelper.zip)

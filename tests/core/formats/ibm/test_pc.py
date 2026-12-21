@@ -117,9 +117,12 @@ def test_qcow2_exposes_guest_filesystem(tmp_path: Path) -> None:
     assert rom['partition01'] is fs
     member = fs.children['TEST.TXT']
     assert isinstance(member, ROMFSFile)
+    logical_disk = rom['disk']
+    assert logical_disk.read(12) == disk[:12]
+    assert fs.read(20) == volume[:20]
     assert member.read() == b'TEST'
-    rom['disk'].seek(0)
-    assert rom['disk'].read() == disk
+    assert logical_disk.tell() == 12
+    assert logical_disk.read() == disk[12:]
 
 
 def test_qcow_exposes_guest_filesystem(tmp_path: Path) -> None:

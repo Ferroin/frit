@@ -187,10 +187,12 @@ def test_vhd_parent_fallback_and_cycle(tmp_path: Path) -> None:
     (tmp_path / 'wrong.vhd').write_bytes(payload + _footer(2048, 2, b'X' * 16))
     parent = tmp_path / 'correct.vhd'
     parent.write_bytes(payload + _footer(2048, 2))
-    assert pc._open_backing(parent, None, frozenset()).read() == payload
-    assert VHD(child)['disk'].read() == b'C' * 512 + payload[512:]
+    assert pc._open_backing(parent, None, frozenset(), required_paths=[]).read() == payload
+    rom = VHD(child)
+    assert rom['disk'].read() == b'C' * 512 + payload[512:]
+    assert rom.secondary_paths == (parent,)
     with pytest.raises(ValueError, match='cyclic or too deep'):
-        pc.open_vhd(BytesIO(image), pc.read_vhd(BytesIO(image)), child, ancestors=frozenset({child.resolve()}))
+        pc.open_vhd(BytesIO(image), pc.read_vhd(BytesIO(image)), child, ancestors=frozenset({child.resolve()}), required_paths=[])
 
 
 def test_vhd_reads_adjacent_allocated_sectors_and_rejects_overlap(tmp_path: Path) -> None:

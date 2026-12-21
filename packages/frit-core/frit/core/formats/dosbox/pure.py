@@ -18,6 +18,7 @@ from ...rom.header.data import HeaderDataMeta
 from ...rom.helpers.zip_package import ZIP_SIGNATURE_FIELDS
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ...file.expansion import open_zip_entry
+lazy from ...rom.exceptions import ROMTooSmall
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...rom.helpers.zip_package import ZIP_ERRORS, open_rom_zip
 lazy from ...types.exceptions import InvalidPath
@@ -181,18 +182,25 @@ class DOSZ(
     lr_crc=RANotSupported,
 ):
     '''A DOSBox Pure DOS game archive.'''
-    __slots__ = ()
+    __slots__ = ('_overlay_paths',)
 
     def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
         super().__init__(path, **kwargs)
         # The overlay has its own content and launch configurations. Preserve
         # it as a separate filesystem so examining the package never applies patches.
+        self._overlay_paths: tuple[Path, ...] = ()
         try:
-            overlay = DOSC(path.with_suffix('.dosc'))
-        except (InvalidPath, FileNotFoundError, BadHeader):
+            overlay = DOSC(path.with_suffix('.dosc'), skip_container_formats=self.skip_container_formats)
+        except (InvalidPath, OSError, BadHeader, ROMTooSmall):
             return
         self._parts['overlay'] = overlay['raw']
         self._parts['fs1'] = overlay['fs0']
+        self._overlay_paths = (overlay.primary_path,)
+
+    @property
+    def auxiliary_paths(self: Self) -> tuple[Path, ...]:
+        '''The optional same-stem DOSC overlay when it opened successfully.'''
+        return self._overlay_paths
 
 
 class DOSC(

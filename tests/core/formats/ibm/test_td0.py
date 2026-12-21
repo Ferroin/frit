@@ -157,8 +157,9 @@ def test_unrepresentable_teledisk_metadata(tmp_path: Path, drive: int, flags: in
 
 
 def test_missing_teledisk_writer_payload() -> None:
-    sector = pc.TD0Sector(0, 0, 1, 2, 0x20, None)
-    disk = pc.TD0Disk((pc.TD0Track(0, 0, False, (sector,)),), 1, None, 0, 1, 0, False)
+    sector = pc.TD0Sector(cylinder=0, head=0, number=1, size_code=2, flags=0x20, data=None)
+    track = pc.TD0Track(cylinder=0, head=0, fm=False, sectors=(sector,))
+    disk = pc.TD0Disk(tracks=(track,), sides=1, comment=None, rate=0, drive=1, stepping=0, dos_only=False)
     with pytest.raises(ValueError, match='without data'):
         pc.encode_td0_disk(disk)
 

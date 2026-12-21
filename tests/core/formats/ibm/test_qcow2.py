@@ -121,7 +121,14 @@ def test_qcow2_external_data_at_offset_zero(tmp_path: Path) -> None:
     image[112:112 + len(name)] = name
     named = tmp_path / 'named-external.qcow2'
     named.write_bytes(image)
-    assert QCOW2(named)['disk'].read() == payload + bytes(1024)
+    rom = QCOW2(named)
+    assert rom['disk'].read() == payload + bytes(1024)
+    assert rom.secondary_paths == (external,)
+    override = tmp_path / 'override.raw'
+    override.write_bytes(b'O' * len(payload))
+    rom = QCOW2(named, data_file=override)
+    assert rom['disk'].read(512) == b'O' * 512
+    assert rom.secondary_paths == (override,)
 
 
 def test_qcow2_extended_l2_subclusters(tmp_path: Path) -> None:
@@ -154,9 +161,16 @@ def test_qcow2_backing_chain_and_cycle(tmp_path: Path) -> None:
     struct.pack_into('>II5s', image, 104, 0xe2792aca, 5, b'qcow2')
     struct.pack_into('>Q', image, 3 * 512, 0)
     path.write_bytes(image)
-    parent_image, payload = _qcow2()
+    parent_image, payload = _qcow2(backing=b'grandparent.raw')
     parent.write_bytes(parent_image)
-    assert QCOW2(path)['disk'].read(512) == payload
+    grandparent = tmp_path / 'grandparent.raw'
+    grandparent.write_bytes(b'G' * 1536)
+    rom = QCOW2(path)
+    assert rom['disk'].read(512) == payload
+    assert rom.secondary_paths == (parent, grandparent)
+    assert rom.info['paths'] == {
+        'primary_path': path, 'secondary_paths': (parent, grandparent), 'auxiliary_paths': (),
+    }
 
     for name, backing in (('first.qcow2', b'second.qcow2'), ('second.qcow2', b'first.qcow2')):
         image, _ = _qcow2(backing=backing)
@@ -275,7 +289,7 @@ def test_qcow2_payload_opener_checks_layout(tmp_path: Path, encryption: int, inc
     struct.pack_into('>Q', image, 72, incompatible)
     source = BytesIO(image)
     with pytest.raises(ValueError, match=reason):
-        pc.open_qcow2(source, pc.read_qcow2(source), tmp_path / 'image.qcow2')
+        pc.open_qcow2(source, pc.read_qcow2(source), tmp_path / 'image.qcow2', required_paths=[])
 
 
 def test_qcow2_unknown_backing_type(tmp_path: Path) -> None:
@@ -285,4 +299,30 @@ def test_qcow2_unknown_backing_type(tmp_path: Path) -> None:
     path = tmp_path / 'unknown-backing.qcow2'
     path.write_bytes(image)
     with pytest.raises(BadHeader, match='Unsupported QCOW backing format'):
+        QCOW2(path)
+
+
+@pytest.mark.parametrize('raw_external', (False, True))
+def test_qcow2_external_zero_offset_requires_copied_bit(tmp_path: Path, raw_external: bool) -> None:
+    image, data = _qcow2()
+    struct.pack_into('>Q', image, 72, 4)
+    struct.pack_into('>Q', image, 88, 2 if raw_external else 0)
+    external = tmp_path / 'data.raw'
+    external.write_bytes(data + bytes(1024))
+    for allocated in (False, True):
+        struct.pack_into('>Q', image, 1536, (1 << 63) if allocated else 0)
+        metadata = tmp_path / f'disk-{allocated}.qcow2'
+        metadata.write_bytes(image)
+        rom = QCOW2(metadata, data_file=external)
+        assert rom['disk'].read(512) == (data if allocated else bytes(512))
+        assert rom.secondary_paths == (external,)
+
+
+def test_qcow2_external_data_rejects_internal_snapshots(tmp_path: Path) -> None:
+    image, _ = _qcow2()
+    struct.pack_into('>IQ', image, 60, 1, 2560)
+    struct.pack_into('>Q', image, 72, 4)
+    path = tmp_path / 'external-snapshot.qcow2'
+    path.write_bytes(image)
+    with pytest.raises(BadHeader, match='cannot have internal snapshots'):
         QCOW2(path)
