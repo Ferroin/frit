@@ -9,13 +9,14 @@ from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
 from ...plugin import PATH_OPTION, FormatPlugin, FormatPluginConfig, PluginKind
-lazy from .. import _neogeo
+lazy from ...plugin import active_plugin_manager
 lazy from ...registry import FORMAT_REGISTRY
+lazy from ...rom.systems import neogeo as _neogeo
 
 if TYPE_CHECKING:
     from typing import Self
 
-    from .._neogeo import Layout
+    from ...rom.systems.neogeo import Layout
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -31,7 +32,7 @@ class NeoSDPlugin(
 ):
     '''Provide the NeoSD formats, with the layout DAT used in place of the built-in catalog as configuration.
 
-       The layouts are returned by frit.core.formats._neogeo.catalog_layouts().'''
+       The layouts are returned by catalog_layouts().'''
     __slots__ = ('_layouts', '_lock')
 
     def __init__(self: Self, config: NeoSDConfig) -> None:
@@ -60,3 +61,12 @@ class NeoSDPlugin(
                 layouts = self._layouts
 
         return layouts
+
+
+def catalog_layouts() -> tuple[Layout, ...]:
+    '''Return the layouts from the DAT configured for the `snk_neosd` plugin of the active plugin manager.
+
+       The built-in catalog is returned if the plugin is not loaded or has no DAT configured.'''
+    plugin = active_plugin_manager().loaded_plugin('frit.core.formats', 'snk_neosd')
+    layouts = plugin.layouts() if isinstance(plugin, NeoSDPlugin) else None
+    return _neogeo.builtin_catalog() if layouts is None else layouts

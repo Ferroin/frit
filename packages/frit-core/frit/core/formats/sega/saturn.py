@@ -28,10 +28,10 @@ lazy import hashlib
 
 lazy from pathlib import Path
 
-from .._helpers.sound import PSFHeader, SoundRip
 from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMFile
 from ...rom.hash import DeferredHash
+from ...rom.helpers.sound import PSFHeader, SoundRip
 from ...rom.optical.base import (
     CDUserData,
     ConcatenatedROMPart,

@@ -15,16 +15,14 @@ lazy import zlib
 lazy from pathlib import Path
 lazy from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-lazy from ._plugin.neosd import NeoSDPlugin
-lazy from ..plugin import active_plugin_manager
-lazy from ..types.format import InvalidFormat
-lazy from ..util import new_output
+lazy from ...types.format import InvalidFormat
+lazy from ...util import new_output
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from typing import Final, Self
 
-    from ..rom.base import ROM, ROMPart
+    from ..base import ROM, ROMPart
 
 _REGIONS: Final = ('p', 's', 'm', 'v1', 'v2', 'c')
 _SOCKET: Final = re.compile(r'(?:^|[._-])([psmvc])([0-9]{1,2})(?:\.(?:bin|rom))?$', re.I)
@@ -98,7 +96,7 @@ class Layout:
 @cache
 def builtin_catalog() -> tuple[Layout, ...]:
     layouts = []
-    for entry in (Path(__file__).parent / 'snk' / 'neogeo-layouts.txt').read_text(encoding='utf-8').split('\n@')[1:]:
+    for entry in (Path(__file__).parent / 'neogeo-layouts.txt').read_text(encoding='utf-8').split('\n@')[1:]:
         header, *rows = entry.splitlines()
         name, year, publisher, title, shared_v1 = header.split('\t')
         chips = []
@@ -142,15 +140,6 @@ def socket_layout(chips: Sequence[Chip]) -> tuple[Chip, ...]:
         result.append(replace(chip, region=region, offset=offset))
         offsets[region] += chip.size
     return tuple(result)
-
-
-def catalog_layouts() -> tuple[Layout, ...]:
-    '''Return the layouts from the DAT configured for the `snk_neosd` plugin of the active plugin manager.
-
-       The built-in catalog is returned if the plugin is not loaded or has no DAT configured.'''
-    plugin = active_plugin_manager().loaded_plugin('frit.core.formats', 'snk_neosd')
-    layouts = plugin.layouts() if isinstance(plugin, NeoSDPlugin) else None
-    return builtin_catalog() if layouts is None else layouts
 
 
 def _safe_label(name: str) -> bool:
@@ -213,7 +202,8 @@ def _read(part: ROMPart) -> bytes:
         part.seek(position)
 
 
-def pack(source: ROM, target: Path) -> None:
+def pack(source: ROM, target: Path, layouts: Sequence[Layout]) -> None:
+    '''Write the cartridge set `source` as a NeoSD image to `target`, using the first of `layouts` that matches it.'''
     data = {}
     parents = set()
     for member, part in source.items():
@@ -228,7 +218,7 @@ def pack(source: ROM, target: Path) -> None:
         raise InvalidFormat('Expected one Neo Geo cartridge set')
     parts = tuple(_identify(name, raw) for name, raw in data.items())
     label_ngh = None
-    for layout in sorted(catalog_layouts(), key=lambda candidate: candidate.name != source.path.stem):
+    for layout in sorted(layouts, key=lambda candidate: candidate.name != source.path.stem):
         matches = layout.match(parts)
         if matches:
             break
@@ -267,7 +257,8 @@ def _region_fits(region: memoryview, length: int) -> bool:
     return padding[0] in (0, 255) and padding.count(padding[0]) == len(padding)
 
 
-def unpack(source: ROM, target: Path) -> None:
+def unpack(source: ROM, target: Path, layouts: Sequence[Layout]) -> None:
+    '''Write the chips of the NeoSD image `source` as a cartridge set to `target`, using `layouts` to split them.'''
     raw = _read(source['patched'])
     if len(raw) < 0x1000 or raw[:4] != b'NEO\x01':
         raise InvalidFormat('Invalid NeoSD header')
@@ -281,7 +272,7 @@ def unpack(source: ROM, target: Path) -> None:
         start += size
     files: dict[str, bytes] = {}
     # Prefer exact extents when another revision happens to share a padded prefix.
-    for layout in sorted(catalog_layouts(), key=lambda candidate: candidate.sizes != sizes):
+    for layout in sorted(layouts, key=lambda candidate: candidate.sizes != sizes):
         chip_regions = regions
         if layout.shared_v1 and sizes[4]:
             if sizes[3] != layout.shared_v1 or regions[3] != regions[4][:sizes[3]]:

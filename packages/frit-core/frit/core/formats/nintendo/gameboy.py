@@ -9,7 +9,6 @@ import re
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING
 
-from .._helpers.sound import SoundHeader, SoundRip, sound_text
 from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia, ROMView, ROMViewRole
 from ...rom.convert import ROMConverter
@@ -18,6 +17,7 @@ from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...rom.helpers.sound import SoundHeader, SoundRip, sound_text
 from ...types.cache import Cache
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_STEP
 lazy from ...file import FileObjectInfo, FileSource, file_source

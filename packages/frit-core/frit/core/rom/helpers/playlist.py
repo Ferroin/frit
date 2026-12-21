@@ -8,24 +8,24 @@ from typing import TYPE_CHECKING
 lazy from os.path import abspath
 lazy from pathlib import Path, PureWindowsPath
 
-from ..rom.flat import FlatROM
-from ..rom.hash import DeferredHash
-lazy from ..file import open_file
-lazy from ..file.node import Archive, ArchiveMemberBase, DirectoryBase, get_node
-lazy from ..registry import FORMAT_REGISTRY
-lazy from ..rom.exceptions import ROMTooSmall
-lazy from ..types.exceptions import FRITException
-lazy from ..types.format import FormatMatch, InvalidFormat
-lazy from ..util import has_extension, stream_lock
+from ..flat import FlatROM
+from ..hash import DeferredHash
+lazy from ..exceptions import ROMTooSmall
+lazy from ...file import open_file
+lazy from ...file.node import Archive, ArchiveMemberBase, DirectoryBase, get_node
+lazy from ...registry import FORMAT_REGISTRY
+lazy from ...types.exceptions import FRITException
+lazy from ...types.format import FormatMatch, InvalidFormat
+lazy from ...util import has_extension, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Collection
     from typing import Any, Self
 
-    from ..file import FileObjectInfo
-    from ..rom.base import ROM
-    from ..types.file import ROBinary
-    from ..types.info import InfoDict
+    from ..base import ROM
+    from ...file import FileObjectInfo
+    from ...types.file import ROBinary
+    from ...types.info import InfoDict
 
 
 class LibRetroPlaylistCRC(DeferredHash, name='Default playlist CRC'):

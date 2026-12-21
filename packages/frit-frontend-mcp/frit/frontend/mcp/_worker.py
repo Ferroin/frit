@@ -15,10 +15,10 @@ lazy from threading import RLock
 from frit.core.file.patch import DEFAULT_LIMITS
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY, UnreadablePatch, load_patch
-lazy from frit.core.formats._playlist import PlaylistROM
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFSFile
 lazy from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
+lazy from frit.core.rom.helpers.playlist import PlaylistROM
 lazy from frit.core.types.cache import Cache, KeyedLock
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint, record_path_dependency, track_path_dependencies

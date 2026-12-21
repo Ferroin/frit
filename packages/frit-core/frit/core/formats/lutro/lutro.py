@@ -5,12 +5,12 @@
 
 from typing import TYPE_CHECKING, Self
 
-from .._helpers.zip_package import ZIP_SIGNATURE, ZIP_SIGNATURE_FIELDS, script_members
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import DeferredHash, RANotSupported
 from ...rom.header.core import FixedHeader
+from ...rom.helpers.zip_package import ZIP_SIGNATURE, ZIP_SIGNATURE_FIELDS, script_members
 from ...types.format import PRIORITY_DIRECTORY
 
 if TYPE_CHECKING:

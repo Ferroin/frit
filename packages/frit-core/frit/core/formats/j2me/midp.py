@@ -7,7 +7,6 @@ import re
 
 from typing import TYPE_CHECKING, cast
 
-from .._helpers.zip_package import ZIP_ERRORS, ZIP_SIGNATURE, ZIP_SIGNATURE_FIELDS, open_rom_zip
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
@@ -15,6 +14,7 @@ from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...rom.helpers.zip_package import ZIP_ERRORS, ZIP_SIGNATURE, ZIP_SIGNATURE_FIELDS, open_rom_zip
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ...file.expansion import open_zip_entry
 lazy from ...rom.header.exceptions import BadHeader

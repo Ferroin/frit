@@ -8,13 +8,13 @@ import re
 from abc import abstractmethod
 from typing import TYPE_CHECKING
 
-from ...rom.base import ROMMedia
-from ...rom.flat import FlatROM
-from ...rom.hash import LibRetroCRC, RANotSupported
-from ...rom.header.core import FixedHeader
-from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
-from ...rom.header.fields import FieldType, HeaderFieldMeta
-lazy from ...rom.header.exceptions import BadHeader
+from ..base import ROMMedia
+from ..flat import FlatROM
+from ..hash import LibRetroCRC, RANotSupported
+from ..header.core import FixedHeader
+from ..header.data import HeaderDataMeta, validate_via_header_regex
+from ..header.fields import FieldType, HeaderFieldMeta
+lazy from ..header.exceptions import BadHeader
 lazy from ...util import file_size, stream_lock
 
 if TYPE_CHECKING:

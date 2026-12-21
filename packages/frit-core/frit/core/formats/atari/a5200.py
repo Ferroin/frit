@@ -16,7 +16,7 @@ from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.format import PRIORITY_HEURISTIC
-lazy from .._helpers.mos6502 import ENTRY_OPCODES, has_matches, read_vector
+lazy from ...rom.heuristics.mos6502 import ENTRY_OPCODES, has_matches, read_vector
 lazy from ...util import file_size
 
 if TYPE_CHECKING:

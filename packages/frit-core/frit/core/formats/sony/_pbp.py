@@ -11,19 +11,17 @@ lazy import zlib
 
 from ...rom.base import ROM, ROMFile
 from ...rom.hash import DeferredHash
+lazy from ...rom.helpers.sfo import parse_sfo
 lazy from ...rom.optical.base import libretro_disc_suffix
 lazy from ...rom.optical.block import read_at
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
     from typing import BinaryIO, Final, Self
 
     from ...types.file import ROBinary
 
 _HEADER: Final = struct.Struct('<4sI8I')
 _SECTION_NAMES: Final = ('PARAM.SFO', 'ICON0.PNG', 'ICON1.PMF', 'PIC0.PNG', 'PIC1.PNG', 'SND0.AT3', 'DATA.PSP', 'DATA.PSAR')
-_SFO_HEADER: Final = struct.Struct('<4s4I')
-_SFO_ENTRY: Final = struct.Struct('<HHIII')
 
 
 def write_pbp_header(output: BinaryIO, sfo: bytes) -> None:
@@ -31,35 +29,6 @@ def write_pbp_header(output: BinaryIO, sfo: bytes) -> None:
     psar_offset = _HEADER.size + len(sfo)
     output.write(_HEADER.pack(b'\0PBP', 0x10000, _HEADER.size, *((psar_offset,) * 7)))
     output.write(sfo)
-
-
-def build_sfo(entries: Mapping[str, str | int]) -> bytes:
-    '''Encode a `PARAM.SFO` table from string (`0x0204`) and unsigned integer (`0x0404`) entries.'''
-    items = sorted(entries.items())
-    keys = bytearray()
-    values = bytearray()
-    table = bytearray()
-
-    for key, value in items:
-        key_offset = len(keys)
-        keys += key.encode('utf-8') + b'\0'
-        value_offset = len(values)
-        if isinstance(value, int):
-            kind, length, capacity = 0x0404, 4, 4
-            values += value.to_bytes(4, 'little')
-        else:
-            encoded = value.encode('utf-8') + b'\0'
-            kind = 0x0204
-            length = len(encoded)
-            capacity = (length + 3) & ~3
-            values += encoded.ljust(capacity, b'\0')
-        table += _SFO_ENTRY.pack(key_offset, kind, length, capacity, value_offset)
-
-    keys_offset = _SFO_HEADER.size + len(table)
-    key_padding = (-len(keys)) & 3
-    values_offset = keys_offset + len(keys) + key_padding
-    header = _SFO_HEADER.pack(b'\0PSF', 0x101, keys_offset, values_offset, len(items))
-    return header + bytes(table) + bytes(keys) + bytes(key_padding) + bytes(values)
 
 
 def sections(file: ROBinary) -> tuple[ROMFile, ...]:
@@ -109,7 +78,6 @@ class LibRetroPBP(DeferredHash, name='PBP serial or CRC32'):
         self._value = ''
 
     def update(self: Self, rom: ROM) -> None:
-        from .psp import parse_sfo
 
         raw = rom['raw']
         sfo = sections(raw)[0]

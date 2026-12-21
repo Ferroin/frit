@@ -8,11 +8,11 @@ import re
 from functools import cache
 from typing import TYPE_CHECKING
 
-from .._helpers.mos6502 import ENTRY_OPCODES, ZP_STORE, has_matches, read_vector
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
+from ...rom.heuristics.mos6502 import ENTRY_OPCODES, ZP_STORE, has_matches, read_vector
 from ...types.format import PRIORITY_HEURISTIC
 
 if TYPE_CHECKING:

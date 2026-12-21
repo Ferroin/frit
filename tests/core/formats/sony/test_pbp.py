@@ -36,10 +36,10 @@ from frit.core.formats.sony import (
 )
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sony._lzrc import decompress_lzrc
-lazy from frit.core.formats.sony._pbp import build_sfo
 lazy from frit.core.formats.sony.ps1 import _convert_ps1_pbp
 lazy from frit.core.formats.sony.psp import _convert_psp_pbp
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.helpers.sfo import build_sfo
 lazy from frit.core.rom.optical.base import DiscSource
 lazy from frit.core.rom.optical.cue import CUETrack, CUETrackType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
@@ -310,13 +310,6 @@ def test_lzrc_bounds() -> None:
     for payload, size in ((_LZRC_A, 2047), (_LZRC_A, 2049), (_LZRC_A[:7], 2048), (b'\x80\0\0\0\x01', 1), (b'', 1)):
         with pytest.raises(ValueError):
             decompress_lzrc(payload, size)
-
-
-def test_build_sfo() -> None:
-    from frit.core.formats.sony.psp import parse_sfo
-
-    encoded = build_sfo({'CATEGORY': 'ME', 'DISC_ID': 'SLUS00000', 'PARENTAL_LEVEL': 1})
-    assert parse_sfo(encoded) == {'CATEGORY': 'ME', 'DISC_ID': 'SLUS00000', 'PARENTAL_LEVEL': 1}
 
 
 def _cso_bytes(data: bytes, block_size: int = 2048) -> bytes:

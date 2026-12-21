@@ -18,7 +18,6 @@ import re
 from typing import TYPE_CHECKING
 lazy import os
 
-from .._helpers.sound import SoundHeader, SoundRip
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
@@ -26,6 +25,7 @@ from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...rom.helpers.sound import SoundHeader, SoundRip
 lazy from ...rom.base import ROMFile
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...types.format import FormatMatch

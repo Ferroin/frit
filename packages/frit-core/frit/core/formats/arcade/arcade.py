@@ -14,16 +14,17 @@ lazy from io import BytesIO
 lazy from pathlib import Path
 lazy from tempfile import TemporaryDirectory
 
-from .._neogeo import unpack
 from ..platform import Platform
 from ...rom.base import ROM, ROMMedia, ROMPart
 from ...rom.convert import ROMConverter
 from ...rom.hash import DeferredHash
 from ...types.format import PRIORITY_HEURISTIC
+lazy from .._plugin.neosd import catalog_layouts
 lazy from ...file.container import _torrentzip
 lazy from ...file.node import Archive, ArchiveMemberDirectory, Directory, get_node
 lazy from ...rom.base import ROMView, ROMViewRole
 lazy from ...rom.hash import CRC32, update_hashes
+lazy from ...rom.systems.neogeo import unpack
 lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import open_shared, record_path_dependency
 
@@ -237,6 +238,11 @@ class _SetFile(ROMPart):
         return data
 
 
+def _from_neosd(source: ROM, target: Path) -> None:
+    '''Write the NeoSD image `source` as a Neo Geo arcade ROM set, using the layouts of the NeoSD plugin.'''
+    unpack(source, target, catalog_layouts())
+
+
 class ArcadeROM(
     ROM,
     name='Arcade ROM set in FinalBurn Neo / MAME format',
@@ -247,7 +253,7 @@ class ArcadeROM(
     platform=Platform.ARCADE,
     media_types=(ROMMedia.DIGITAL_DIR, ROMMedia.DIGITAL_ARCHIVE),
     supports_softpatching=False,
-    converter=ROMConverter({'snk-neo-geo-aes-neosd': unpack}),
+    converter=ROMConverter({'snk-neo-geo-aes-neosd': _from_neosd}),
     ra_hash=ArcadeRAHash,
     lr_crc=ArcadeLibretroCRC,
     multi_file=True,

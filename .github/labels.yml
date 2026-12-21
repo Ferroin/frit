@@ -113,6 +113,9 @@
 - name: component/rom
   description: Issues and PRs involving generic ROM handling functionality.
   color: *component
+- name: component/rom/heuristics
+  description: Issues and PRs involving shared heuristics for detecting ROM images.
+  color: *component
 - name: component/rom/helpers
   description: Issues and PRs involving shared ROM format helpers for executables and other kinds of files.
   color: *component

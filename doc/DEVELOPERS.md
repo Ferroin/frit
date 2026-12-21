@@ -91,6 +91,9 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
     manufacturers.
   - `frit.core.rom.magnetic.disk` and `frit.core.rom.magnetic.tape`: shared readers for magnetic disk images (D88,
     CPCEMU DSK, HxC MFM, and TeleDisk) and tape images and recordings (CSW, TZX, and Creative Voice File).
+  - `frit.core.rom.helpers`: shared readers for other kinds of files found in ROMs, including executables
+    (`frit.core.rom.helpers.executable`), RIFF containers, PARAM.SFO files, sound rips, ZIP game packages, and playlists.
+  - `frit.core.rom.heuristics`: shared heuristics for detecting ROM images without a recognizable header.
   - `frit.core.rom.header`: header parsing primitives and validation exceptions.
   - `frit.core.rom.validated`: `ValidatedImage`, the base class for flat images whose layout is validated within bounds.
   - `frit.core.rom.fs`: embedded filesystem implementations (ISO 9660, UDF, FAT, Nitro, CTR, XDVDFS, OperaFS, CD-RTOS,

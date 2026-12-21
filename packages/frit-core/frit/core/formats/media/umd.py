@@ -6,7 +6,7 @@
 from typing import TYPE_CHECKING, cast
 
 from ._common import PRIORITY, SingleTrackMediaDisc, fs_file, load_dvd_chd, require_single_mode1_data
-from ..sony.psp import PLATFORM, parse_sfo
+from ..platform import Platform
 from ...rom.base import CompoundROMFormat
 from ...rom.hash import RANotSupported
 from ...rom.optical.base import (
@@ -23,6 +23,7 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 from ...types.format import PRIORITY_MEDIA
 lazy from ...rom.fs.iso9660 import ISO9660Image
+lazy from ...rom.helpers.sfo import parse_sfo
 lazy from ...rom.optical.cue import CUETrackType
 lazy from ...rom.optical.isz import isz_capacity, load_isz
 
@@ -86,7 +87,7 @@ class UMDVideoTOC(
     file_extensions=frozenset({'.toc'}),
     priority=PRIORITY,
     multi_file=True,
-    platform=PLATFORM,
+    platform=Platform.SONY_PLAYSTATION_PORTABLE,
     media_types=_UMD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroDescriptorCRC,
@@ -107,7 +108,7 @@ class UMDVideoCUE(
     file_extensions=frozenset({'.cue'}),
     priority=PRIORITY,
     multi_file=True,
-    platform=PLATFORM,
+    platform=Platform.SONY_PLAYSTATION_PORTABLE,
     media_types=_UMD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
@@ -128,7 +129,7 @@ class UMDVideoCHD(
     id='media-umd-video-chd',
     file_extensions=frozenset({'.chd'}),
     priority=PRIORITY,
-    platform=PLATFORM,
+    platform=Platform.SONY_PLAYSTATION_PORTABLE,
     media_types=_UMD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
@@ -149,7 +150,7 @@ class UMDVideoCHDCD(
     id='media-umd-video-chd-cd',
     file_extensions=frozenset({'.chd'}),
     priority=PRIORITY,
-    platform=PLATFORM,
+    platform=Platform.SONY_PLAYSTATION_PORTABLE,
     media_types=_UMD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
@@ -169,7 +170,7 @@ class UMDVideoISO(
     id='media-umd-video-iso',
     file_extensions=frozenset({'.iso'}),
     priority=PRIORITY,
-    platform=PLATFORM,
+    platform=Platform.SONY_PLAYSTATION_PORTABLE,
     media_types=_UMD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
@@ -190,7 +191,7 @@ class UMDVideoISZ(
     id='media-umd-video-isz',
     file_extensions=frozenset({'.isz'}),
     priority=PRIORITY,
-    platform=PLATFORM,
+    platform=Platform.SONY_PLAYSTATION_PORTABLE,
     multi_file=True,
     media_types=_UMD_MEDIA_TYPES,
     ra_hash=RANotSupported,
@@ -209,7 +210,7 @@ UMD_VIDEO: Final = CompoundROMFormat(
     id='media-umd-video',
     priority=PRIORITY_MEDIA,
     aliases=frozenset(),
-    platform=PLATFORM,
+    platform=Platform.SONY_PLAYSTATION_PORTABLE,
     formats=(UMDVideoCUE, UMDVideoTOC, UMDVideoCHD, UMDVideoCHDCD, UMDVideoISO),
 )
 

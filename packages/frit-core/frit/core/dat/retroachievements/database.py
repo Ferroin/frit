@@ -11,7 +11,7 @@ lazy from dataclasses import replace
 from frit.core.dat.base import ROMDatabase
 from frit.core.dat.match import DatabaseMatch, ItemMatch, MatchKind, MatchSubject
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, SupportStatus
-lazy from frit.core.formats._playlist import retroachievements_target
+lazy from frit.core.rom.helpers.playlist import retroachievements_target
 
 lazy from .api import Console, Game, GameHash
 lazy from .consoles import console_ids

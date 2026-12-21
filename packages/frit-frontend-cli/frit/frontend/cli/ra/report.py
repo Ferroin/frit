@@ -19,7 +19,7 @@ lazy from frit.core.dat.match import INVALID_IDENTIFIERS
 lazy from frit.core.dat.retroachievements.consoles import console_ids
 lazy from frit.core.dat.retroachievements.lookup import console_database
 lazy from frit.core.dat.types import SupportStatus
-lazy from frit.core.formats._playlist import retroachievements_target
+lazy from frit.core.rom.helpers.playlist import retroachievements_target
 lazy from frit.core.types.exceptions import FRITException
 
 from .._paths import ArchivePath

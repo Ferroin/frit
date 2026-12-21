@@ -31,7 +31,6 @@ lazy from itertools import takewhile
 lazy from pathlib import Path
 
 from ._pbp import LibRetroPBP
-from .._helpers.sound import PSFHeader, SoundRip
 from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMConverter, ROMFile, ROMFSDir, ROMFSFile, ROMMedia
 from ...rom.flat import FlatROM
@@ -39,6 +38,7 @@ from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...rom.helpers.sound import PSFHeader, SoundRip
 from ...rom.optical.base import (
     OPTICAL_MEDIA_TYPES,
     CDUserData,
@@ -63,10 +63,11 @@ from ...rom.optical.cue import CUETrackType
 from ...rom.optical.retroarch import LibRetroBareImage
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ._ciso import load_ciso_image
-lazy from ._pbp import build_sfo, sections, write_pbp_header
+lazy from ._pbp import sections, write_pbp_header
 lazy from ...file import open_file, retain_opened_file
 lazy from ...file.expansion import check_expanded_size
 lazy from ...rom.fs.iso9660 import ISO9660File, ISO9660Image
+lazy from ...rom.helpers.sfo import build_sfo
 lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.block import BlockImage, raw_part, read_at
 lazy from ...rom.optical.chd.ecc import SYNC, regenerate_many
