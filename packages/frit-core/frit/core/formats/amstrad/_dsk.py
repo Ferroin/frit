@@ -20,7 +20,7 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self
 
-lazy from ...rom.fs._filesystem import _Extent, _Stream
+lazy from ...rom.fs.filesystem import _Extent, _Stream
 lazy from ...util import preserve_stream_position
 
 if TYPE_CHECKING:

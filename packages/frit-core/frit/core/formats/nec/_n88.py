@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING
 
 from .._helpers.d88 import MEDIA_1D, MEDIA_2D, MEDIA_2HD, D88Disk
 from ...rom.base import ROMFSImage
-from ...rom.fs._filesystem import _Children, _Extent, _FilesystemFile, _Stream
+from ...rom.fs.filesystem import _Children, _Extent, _FilesystemFile, _Stream
 lazy from ...file.tempfile import SpooledCompressedTempFile
 
 if TYPE_CHECKING:

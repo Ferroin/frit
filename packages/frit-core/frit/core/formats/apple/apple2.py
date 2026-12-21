@@ -33,7 +33,7 @@ from ._filesystem import (
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMFile, ROMMedia
 from ...rom.flat import FlatROM
-from ...rom.fs._filesystem import _Extent, _Stream
+from ...rom.fs.filesystem import _Extent, _Stream
 from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
 from ...rom.header.core import FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex

@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING, Final
 
-lazy from .chd._ecc import SYNC, regenerate_many
+lazy from .chd.ecc import SYNC, regenerate_many
 lazy from .convert import edc32
 lazy from ..base import ROMFile
 lazy from ..exceptions import ROMTooSmall

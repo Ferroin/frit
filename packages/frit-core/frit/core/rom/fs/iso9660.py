@@ -57,9 +57,9 @@ lazy import lzma
 lazy import warnings
 lazy import zlib
 
-from ._filesystem import _Children, _Directory, _DirectoryReader, _Extent, _FilesystemFile, _Stream
+from .filesystem import _Children, _Directory, _DirectoryReader, _Extent, _FilesystemFile, _Stream
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
-lazy from ._timestamps import iso_long_timestamp, iso_short_timestamp, iso_timestamp
+lazy from .timestamps import iso_long_timestamp, iso_short_timestamp, iso_timestamp
 lazy from ...file.expansion import check_expanded_size
 lazy from ...util import file_size
 

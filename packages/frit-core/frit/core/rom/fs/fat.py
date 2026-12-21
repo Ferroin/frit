@@ -23,9 +23,9 @@
 
 from typing import TYPE_CHECKING
 
-from ._filesystem import _Children, _Directory, _DirectoryReader, _Extent, _FilesystemFile, _Stream
+from .filesystem import _Children, _Directory, _DirectoryReader, _Extent, _FilesystemFile, _Stream
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
-lazy from ._timestamps import fat_timestamps
+lazy from .timestamps import fat_timestamps
 lazy from ...util import file_size
 
 if TYPE_CHECKING:

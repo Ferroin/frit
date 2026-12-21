@@ -23,8 +23,8 @@
 from typing import TYPE_CHECKING
 
 from ...rom.base import ROMFSDir, ROMFSFile, ROMFSImage
-from ...rom.fs._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
-lazy from ...rom.fs._timestamps import prodos_timestamps
+from ...rom.fs.filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
+lazy from ...rom.fs.timestamps import prodos_timestamps
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping

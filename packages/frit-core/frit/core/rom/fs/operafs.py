@@ -13,7 +13,7 @@ import struct
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
+from .filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
 from ..base import ROMFSImage
 lazy from ...util import stream_lock
 

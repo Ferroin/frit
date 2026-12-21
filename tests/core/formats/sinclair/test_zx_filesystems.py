@@ -13,7 +13,7 @@ from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.fs.access import resolve_path
 lazy from frit.core.formats.sinclair import _disks, _filesystems
-lazy from frit.core.rom.fs._filesystem import _Extent
+lazy from frit.core.rom.fs.filesystem import _Extent
 
 if TYPE_CHECKING:
     from pathlib import Path

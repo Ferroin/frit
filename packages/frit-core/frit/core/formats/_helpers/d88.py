@@ -25,8 +25,8 @@ from ...rom.fs.fat import MEDIA_GEOMETRY, PC98_2HD_GEOMETRY
 from ...rom.magnetic.base import MagneticROM, _MagneticROMMeta
 lazy from ...file import open_file
 lazy from ...rom.base import ROMFile
-lazy from ...rom.fs._filesystem import _Extent, _Stream
 lazy from ...rom.fs.fat import FATImage
+lazy from ...rom.fs.filesystem import _Extent, _Stream
 lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import preserve_stream_position
 

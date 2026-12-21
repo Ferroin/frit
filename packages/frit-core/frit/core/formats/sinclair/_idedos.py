@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 from . import _filesystems as fs
 from ._image import le, read
 from ..amstrad._cpm import CPMGeometry, CPMImage
-from ...rom.fs._filesystem import _Extent, _Stream
 from ...rom.fs.fat import FATImage
+from ...rom.fs.filesystem import _Extent, _Stream
 
 if TYPE_CHECKING:
     from ...rom.base import ROMFSImage

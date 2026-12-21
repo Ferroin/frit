@@ -23,8 +23,8 @@ import struct
 
 from typing import TYPE_CHECKING
 
-from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
-from ._timestamps import filetime_timestamp
+from .filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
+from .timestamps import filetime_timestamp
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from ...util import file_size, preserve_stream_position
 

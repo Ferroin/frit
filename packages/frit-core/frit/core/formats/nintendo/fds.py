@@ -29,7 +29,7 @@ lazy from typing import cast
 
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMConverter, ROMFSImage
-from ...rom.fs._filesystem import _Directory, _Extent, _FilesystemFile, _Stream
+from ...rom.fs.filesystem import _Directory, _Extent, _FilesystemFile, _Stream
 from ...rom.hash import LibRetroCRC, RAHeaderlessMD5, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, parse_ascii, validate_via_header_regex

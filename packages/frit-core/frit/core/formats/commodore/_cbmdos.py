@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from ...rom.base import ROMFSImage
-from ...rom.fs._filesystem import _Directory, _Extent, _FilesystemFile, _Stream
+from ...rom.fs.filesystem import _Directory, _Extent, _FilesystemFile, _Stream
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

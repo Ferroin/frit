@@ -10,7 +10,7 @@ from zlib import compress
 import pytest
 
 lazy from frit.core.formats.sinclair._sectors import _mfm_sectors, _mount, _td0_sector, td0, udi
-lazy from frit.core.rom.fs._filesystem import _Extent
+lazy from frit.core.rom.fs.filesystem import _Extent
 
 
 @pytest.mark.parametrize(('encoded', 'decoded'), (
