@@ -69,10 +69,10 @@ def _primary_partitions(source: ROBinary, size: int) -> tuple[Partition, ...]:
     return tuple(partitions)
 
 
-def _read_fat(source: ROBinary) -> FATImage | None:
+def _read_fat(source: ROBinary, *, media_fallback: bool = False) -> FATImage | None:
     try:
         with preserve_stream_position(source):
-            return FATImage(source)
+            return FATImage(source, media_fallback=media_fallback)
     except ValueError:
         return None
 
@@ -372,6 +372,9 @@ class RawFloppy(
             raise BadHeader('Unrecognized IBM PC raw floppy geometry')
         self._geometry = geometry
         self._parts['disk'] = disk
+        filesystem = _read_fat(disk, media_fallback=True)
+        if filesystem is not None:
+            self._parts['fs0'] = self._parts['data'] = filesystem
 
     @classmethod
     def _match_headerless(cls: type[RawFloppy], file: ROBinary, size: int, extension: FormatMatch) -> FormatMatch:

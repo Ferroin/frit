@@ -9,8 +9,9 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Conditions**: Automatic detection requires a matching extension and a supported geometry.
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: File extension, a standard diskette size, or matching BIOS parameter block geometry
 - **File Extensions**: `.ima`, `.img`
@@ -18,7 +19,8 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **Converts From**: None
 
 The `disk` part exposes 512-byte sectors in cylinder, head, and sector order. Standard capacities range from
-160 KiB to 2.88 MiB. A BIOS parameter block can describe other geometries within that capacity range.
+160 KiB to 2.88 MiB. A BIOS parameter block can describe other geometries within that capacity range. Recognized FAT
+volumes are exposed as `fs0`, including early DOS disks whose layout is recorded by the FAT media byte.
 
 ### IBM PC raw hard disk image
 

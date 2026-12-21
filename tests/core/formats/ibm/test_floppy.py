@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.formats.ibm.pc import RawFloppy
+from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.rom.magnetic import MagneticMedia
 from frit.core.types.format import FormatMatch
@@ -60,3 +61,18 @@ def test_raw_floppy_rejects_unknown_geometry(tmp_path: Path) -> None:
     assert RawFloppy.file_match(path) is FormatMatch.NO_MATCH
     with pytest.raises(BadHeader, match='floppy geometry'):
         RawFloppy(path)
+
+
+@pytest.mark.parametrize('bpb', (True, False))
+def test_raw_floppy_fat_view(tmp_path: Path, bpb: bool) -> None:
+    path = tmp_path / 'fat.ima'
+    data = _floppy()
+    path.write_bytes(data if bpb else bytes(512) + data[512:])
+    rom = RawFloppy(path)
+    fs = rom['fs0']
+    assert isinstance(fs, ROMFSImage)
+    assert rom['data'] is fs
+    member = fs.children['TEST.TXT']
+    assert isinstance(member, ROMFSFile)
+    assert member.read() == b'TEST'
+    assert rom['disk'].size == len(data)
