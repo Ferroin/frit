@@ -1150,16 +1150,6 @@ export descriptors, load address, and entry point describe the executable for th
 
 ### IBM PC and compatibles
 
-#### IBM PC floppy disk image in HxC MFM format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.mfm`
-
-HxC Floppy Emulator MFM bitstream container starting with the 7-byte `HXCMFM\0` signature, followed by little-endian
-track count, side count, RPM, bitrate, interface type, a track list offset, and per-track MFM bitstream data.
-
-[MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
-
 #### IBM PC floppy disk image in TeleDisk (TD0) format
 
 - **Support Planned**: Yes
