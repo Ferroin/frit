@@ -25,11 +25,10 @@ from ...rom.optical.base import LibRetroDescriptorCRC, OpticalMedia, OpticalROM,
 from ...rom.optical.convert import optical_converter
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_MULTI_FILE
 lazy from .gamecube import _RA_MAX_HEADER_SIZE
-lazy from .._helpers import retroarch
-lazy from .._isz import isz_capacity, load_isz_image
 lazy from .._plugin.wii import wii_keys
 lazy from ...file import open_file, retain_loaded_resources, retain_opened_file
 lazy from ...rom.helpers.executable.dol import parse_dol_header
+lazy from ...rom.optical import retroarch
 lazy from ...rom.optical.base import SiblingFiles
 lazy from ...rom.optical.gcwii import (
     NFS_FIRST_FILE,
@@ -44,6 +43,7 @@ lazy from ...rom.optical.gcwii import (
     decrypt_wii_sectors,
     standard_disc_size,
 )
+lazy from ...rom.optical.isz import isz_capacity, load_isz_image
 lazy from ...rom.optical.nkit import open_nkit, reject_nkit
 lazy from ...rom.optical.rvz import WII_SECTOR_DATA_SIZE, WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZDiscStream, RVZDiscType, RVZFile, open_image
 lazy from ...types.cache import Cache
@@ -347,7 +347,7 @@ class LibRetroWiiSerial(
 
        RetroArch's database scanner reads the serial number of ISO, WBFS, RVZ, and WIA images from the start of the
        file as it is stored, and that of CISO images from the start of the disc they hold, as described for
-       frit.core.formats._helpers.retroarch.serial(). For Wii discs, this is the 6-character disc ID followed by the
+       frit.core.rom.optical.retroarch.serial(). For Wii discs, this is the 6-character disc ID followed by the
        multi-disc suffix, recorded as `<serial>|serial`. RetroArch records no ID for images it finds no serial number
        in, so the value is then `Not Supported`.'''
     __slots__ = (

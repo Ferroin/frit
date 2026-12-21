@@ -188,6 +188,13 @@ component/rom/optical:
               - packages/frit-core/frit/core/rom/optical/**
               - tests/core/rom/optical/**
 
+component/rom/systems:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/rom/systems/**
+              - tests/core/rom/systems/**
+
 component/rom/chd:
   - any:
       - changed-files:

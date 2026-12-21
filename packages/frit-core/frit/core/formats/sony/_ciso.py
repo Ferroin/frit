@@ -20,8 +20,8 @@ lazy from itertools import pairwise
 
 lazy from lz4.block import LZ4BlockError, decompress as lz4_decompress
 
-lazy from ._pbp import BlockImage, block_disc_source, read_at, read_extents
 lazy from ...file.expansion import check_expanded_size
+lazy from ...rom.optical.block import BlockImage, block_disc_source, read_at, read_extents
 lazy from ...util import file_size
 
 if TYPE_CHECKING:

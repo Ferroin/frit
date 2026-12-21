@@ -17,15 +17,13 @@ lazy import zlib
 
 import pytest
 
-from frit.core.formats._helpers import retroarch
-from frit.core.formats._helpers.retroarch import LibRetroBareImage, detect_system, ps2_serial, psp_serial, serial, wii_serial
-lazy from frit.core.formats.nintendo import gamecube
-lazy from frit.core.formats.sega import dreamcast, mcd, saturn
-lazy from frit.core.formats.sony import ps1
+from frit.core.rom.optical import retroarch
+from frit.core.rom.optical.retroarch import LibRetroBareImage, detect_system, ps2_serial, psp_serial, serial, wii_serial
 lazy from frit.core.formats.sony.ps1 import PlayStationRaw
 lazy from frit.core.rom.base import ROMFile
 lazy from frit.core.rom.optical.base import DiscSource
 lazy from frit.core.rom.optical.cue import CUETrack, CUETrackType
+lazy from frit.core.rom.systems import dreamcast, gamecube, megacd, playstation, saturn
 lazy from tests.core.formats.sony.conftest import Disc, build_track, exe
 
 if TYPE_CHECKING:
@@ -110,7 +108,7 @@ def test_serial_sony() -> None:
     assert serial(psp, 'Game (Disc 1).iso') == 'ULUS-10041-0'
     boot = b'BOOT = cdrom:\\SLUS_007.12;1'
     ps1_data = _at(0x100, boot, 0x24f8) + b'Sony Computer Entertainment Inc.'
-    assert serial(ps1_data, 'Game.iso') == ps1.libretro_serial(ps1_data) == 'SLUS-00712'
+    assert serial(ps1_data, 'Game.iso') == playstation.libretro_serial(ps1_data) == 'SLUS-00712'
     assert serial(_at(0x24f8, b'Sony Computer '), 'Game.iso') is None
 
 
@@ -123,9 +121,9 @@ def test_serial_nintendo() -> None:
     assert serial(gc, 'Game.iso') is not None
 
 
-@pytest.mark.parametrize('name, magic', (('dreamcast', b'SEGA SEGAKATANA'), ('mcd', b'SEGADISCSYSTEM'), ('saturn', b'SEGA SEGASATURN')))
+@pytest.mark.parametrize('name, magic', (('dreamcast', b'SEGA SEGAKATANA'), ('megacd', b'SEGADISCSYSTEM'), ('saturn', b'SEGA SEGASATURN')))
 def test_serial_sega(name: str, magic: bytes, monkeypatch: pytest.MonkeyPatch) -> None:
-    module = {'dreamcast': dreamcast, 'mcd': mcd, 'saturn': saturn}[name]
+    module = {'dreamcast': dreamcast, 'megacd': megacd, 'saturn': saturn}[name]
     calls: list[tuple[bytes, str]] = []
 
     def libretro_serial(data: bytes, name: str) -> str:

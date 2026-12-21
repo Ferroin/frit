@@ -44,11 +44,11 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
 from ...types.format import PRIORITY_HEURISTIC, PRIORITY_MULTI_FILE, FormatMatch, InvalidFormat
-lazy from .._isz import isz_capacity, load_isz
 lazy from ...file import open_file
 lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.magnetic.disk.mfm import read_mfm_track_sectors
+lazy from ...rom.optical.isz import isz_capacity, load_isz
 lazy from ...types.exceptions import FRITException
 lazy from ...util import file_size, stream_lock
 

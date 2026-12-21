@@ -31,7 +31,6 @@ lazy from itertools import takewhile
 lazy from pathlib import Path
 
 from ._pbp import LibRetroPBP
-from .._helpers.retroarch import LibRetroBareImage
 from .._helpers.sound import PSFHeader, SoundRip
 from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMConverter, ROMFile, ROMFSDir, ROMFSFile, ROMMedia
@@ -61,18 +60,21 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
+from ...rom.optical.retroarch import LibRetroBareImage
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ._ciso import load_ciso_image
-lazy from ._pbp import BlockImage, build_sfo, raw_part, read_at, sections, write_pbp_header
-lazy from .._isz import isz_capacity, load_isz
+lazy from ._pbp import build_sfo, sections, write_pbp_header
 lazy from ...file import open_file, retain_opened_file
 lazy from ...file.expansion import check_expanded_size
 lazy from ...rom.fs.iso9660 import ISO9660File, ISO9660Image
 lazy from ...rom.optical.base import retain_disc_sources
+lazy from ...rom.optical.block import BlockImage, raw_part, read_at
 lazy from ...rom.optical.chd.ecc import SYNC, regenerate_many
 lazy from ...rom.optical.convert import edc32, open_output, track_stream
 lazy from ...rom.optical.cue import CUETrack
 lazy from ...rom.optical.ecm import read_ecm
+lazy from ...rom.optical.isz import isz_capacity, load_isz
+lazy from ...rom.systems.playstation import _C_SPACE, _LIBRETRO_SCAN_SIZE, _c_string, libretro_serial
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import file_size, stream_lock
@@ -129,15 +131,6 @@ _RA_MAX_NAME: Final = 63
 _RA_SYSTEM_CNF_SIZE: Final = _SECTOR_SIZE - 1
 _RA_NOT_FOUND: Final = 'Hashing failed: could not locate primary executable'
 _RA_UNREADABLE: Final = 'Hashing failed: could not read primary executable'
-
-# Constants from detect_system() and detect_ps1_game() in RetroArch (tasks/task_database_cue.c).
-_LIBRETRO_SCAN_SIZE: Final = 60_000
-_LIBRETRO_LICENSE: Final = (0x24f8, b'Sony Computer ')
-_LIBRETRO_PREFIXES: Final = frozenset((
-    b'SCUS_', b'SLUS_', b'SLES_', b'SCED_', b'SLPS_', b'SLPM_', b'SCPS_', b'SLED_', b'SIPS_', b'ESPM_', b'SCES_', b'SLKA_', b'SCAJ_',
-))
-_LIBRETRO_ID_SIZE: Final = 50
-_C_SPACE: Final = b' \t\n\v\f\r'
 
 
 class NotPlayStationDisc(ValueError):
@@ -292,11 +285,6 @@ def serial_from_executable(name: str) -> str | None:
     return f'{match[1].upper()}-{match[2]}{match[3]}'
 
 
-def _c_string(data: bytes | bytearray) -> bytes:
-    '''The bytes of a NUL-terminated C string.'''
-    return bytes(data.split(b'\0', 1)[0])
-
-
 def _ra_find(filesystem: ISO9660Image, path: bytes) -> ISO9660File | None:
     '''Find a file the way rc_cd_find_file_sector() in rcheevos does.
 
@@ -410,79 +398,6 @@ def retroachievements_hash(filesystem: ISO9660Image, user_data: CDUserData) -> s
     digest = hashlib.md5(name, usedforsecurity=False)
     digest.update(user_data.read(min(size, _RA_MAX_SIZE)))
     return digest.hexdigest()
-
-
-def _libretro_boots_psx_exe(data: bytes, length: int) -> bool:
-    '''Replicates ps1_boots_psx_exe() in RetroArch.'''
-    window = data[:length]
-    lower = window.lower()
-
-    for match in re.finditer(re.escape(b'cdrom:'), lower):
-        boot = match.end()
-
-        while boot < length and data[boot] == 0x5c:
-            boot += 1
-
-        if boot + 7 <= length and lower[boot:boot + 7] == b'psx.exe':
-            return True
-
-    return b'PSX.EXE' in window and b'SYSTEM.CNF' not in window
-
-
-def libretro_serial(data: bytes) -> str | None:
-    '''Detect the serial number RetroArch's database scanner finds for a PlayStation disc, without any disc suffix.
-
-       `data` is the start of track 1 as stored in the disc image, with full 2352-byte sectors. This replicates
-       detect_ps1_game() in RetroArch, which scans the first 60000 bytes for strings starting with a known serial
-       number prefix, such as `SLUS_`, and is only used when RetroArch's detect_system() identifies the disc by the
-       license string in the system area. Returns None for discs RetroArch identifies by CRC32 instead, including
-       discs booting from PSX.EXE.
-
-       RetroArch copies each candidate string into a reused buffer, so bytes of earlier candidates remain after the
-       end of shorter ones. This is replicated, since it affects the serial numbers produced from candidates near
-       NUL bytes.'''
-    offset, license = _LIBRETRO_LICENSE
-
-    if data[offset:offset + len(license)] != license:
-        return None
-
-    length = min(len(data), _LIBRETRO_SCAN_SIZE)
-    disc = bytearray(data[:length])
-
-    if length < _LIBRETRO_SCAN_SIZE:
-        disc.append(0)
-    else:
-        disc[-1] = 0
-
-    if _libretro_boots_psx_exe(bytes(disc), length):
-        return None
-
-    game_id = bytearray(_LIBRETRO_ID_SIZE)
-
-    for position in range(length):
-        end = disc.find(0, position, position + _LIBRETRO_ID_SIZE - 1)
-        count = (end if end >= 0 else position + _LIBRETRO_ID_SIZE - 1) - position
-        game_id[:count] = disc[position:position + count]
-        game_id[count] = 0
-        game_id[12] = 0
-
-        if game_id[0] in b'SE':
-            if bytes(game_id[:5]) not in _LIBRETRO_PREFIXES:
-                continue
-
-            game_id[4] = 0x2d
-
-            if game_id[8] == 0x2e:
-                game_id[8:10] = game_id[9:11]
-            elif game_id[7] == 0x2e:
-                game_id[7:10] = game_id[8:11]
-        elif game_id[:4] != b'LSP-':
-            continue
-
-        game_id[10] = 0
-        return bytes(c for c in _c_string(game_id) if c not in _C_SPACE).decode('latin-1')
-
-    return None
 
 
 class RAPlayStationHash(

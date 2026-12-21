@@ -30,7 +30,6 @@ lazy from frit.core.formats.nintendo.gamecube import (
     GameCubeRegion,
     LibRetroGameCubeSerial,
     RAGameCubeHash,
-    libretro_serial,
     parse_dol_header,
     parse_header,
 )
@@ -155,25 +154,6 @@ def test_unknown_region_and_serial(tmp_path: Path) -> None:
     assert rom.region is GameCubeRegion.UNKNOWN
     assert rom.serial is None
     assert rom.hashes['libretro_crc'] == 'Not Supported'
-
-
-@pytest.mark.parametrize(('code', 'source', 'expected'), [
-    ('GALE', 'Game (USA).iso', 'DL-DOL-GALE-USA'),
-    ('GALP', 'Game (Europe) (Disc 2).iso', 'DL-DOL-GALP-1-EUR'),
-    ('GALX', 'x.iso', 'DL-DOL-GALX-EUR'),
-    ('GALY', 'x.iso', 'DL-DOL-GALY-FAH'),
-    ('GALD', 'x.iso', 'DL-DOL-GALD-NOE'),
-    ('GALS', 'x.iso', 'DL-DOL-GALS-ESP'),
-    ('GALF', 'x.iso', 'DL-DOL-GALF-FRA'),
-    ('GALI', 'x.iso', 'DL-DOL-GALI-ITA'),
-    ('GALH', 'x.iso', 'DL-DOL-GALH-HOL'),
-    ('GALK', 'x.iso', None),
-    (' ALE', 'x.iso', None),
-    ('\0ALE', 'x.iso', None),
-    ('GA\0E', 'x.iso', None),
-])
-def test_libretro_serial(code: str, source: str, expected: str | None) -> None:
-    assert libretro_serial(code, source) == expected
 
 
 def test_bad_structure(tmp_path: Path) -> None:

@@ -10,11 +10,11 @@ from ...rom.optical.base import OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROM
 from ...rom.optical.cue import CUETrack, CUETrackType
 from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MEDIA
-lazy from .._helpers import retroarch
 lazy from ...file import open_file, retain_opened_file
 lazy from ...rom.base import ROMFile, ROMFSDir, ROMFSFile, ROMFSImage
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
+lazy from ...rom.optical import retroarch
 lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.chd.content import open_chd_file
 lazy from ...rom.optical.chd.dvd import CHDDVD
