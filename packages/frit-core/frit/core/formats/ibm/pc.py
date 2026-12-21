@@ -18,6 +18,7 @@ from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...struct import FieldType
 from ...types.exceptions import InvalidPath
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, FormatMatch
+lazy from ._qcow import open_disk as open_qcow, read_layout as read_qcow
 lazy from ._qcow2 import QCOW_MAGIC, open_disk as open_qcow2, read_layout as read_qcow2, write_disk as write_qcow2
 lazy from ..microsoft.msx import partitions as mbr_partitions
 lazy from ...rom.fs.fat import FATImage
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any, Final, Self
 
+    from ._qcow import QCOWLayout
     from ._qcow2 import QCOW2Layout
     from ...rom.base import ROM, ROMPart
     from ...types.file import ROBinary
@@ -218,4 +220,66 @@ class QCOW2(
         }
 
 
-FORMATS: Final = (QCOW2, RawHardDisk)
+class QCOWHeader(
+    FixedHeader,
+    name='QCOW header',
+    regex=re.compile(rb'QFI\xfb\x00\x00\x00\x01'),
+    fields=(
+        HeaderFieldMeta(name='Signature', type=FieldType.FIXED_STRING, size=4),
+        HeaderFieldMeta(name='Version', type=FieldType.INTEGER, size=4),
+    ),
+    data=(HeaderDataMeta(name='Version', type=int),),
+):
+    '''QCOW v1 header, including allocation metadata and encryption method.'''
+    __slots__ = ('layout',)
+    layout: QCOWLayout
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        super()._init_header(file)
+        try:
+            self.layout = read_qcow(file)
+        except ValueError as error:
+            raise BadHeader(str(error)) from error
+
+
+class QCOW(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='IBM PC Virtual Hard Disk Image (QCOW)',
+    id='ibm-pc-qcow',
+    priority=PRIORITY_DEFAULT,
+    file_extensions=frozenset({'.qcow'}),
+    platform=Platform.IBM_PC,
+    media_types=(MagneticMedia.HARD_DISK,),
+    headers=(QCOWHeader,),
+    file_size=FileSizeConstraint(minimum=48),
+    supports_softpatching=False,
+    ra_hash=RANotSupported,
+    lr_crc=RANotSupported,
+):
+    '''QCOW v1 disk image with a seekable unencrypted guest view.'''
+    __slots__ = ('_layout',)
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self._layout = cast('QCOWHeader', self.headers['QCOW header']).layout
+        try:
+            disk = open_qcow(self._parts['data'], self._layout, path)
+        except (InvalidPath, OSError, ValueError) as error:
+            raise BadHeader(str(error) or 'Cannot open a QCOW backing file') from error
+        self._parts['disk'] = self._parts['data'] = disk
+
+    @classmethod
+    def _probe_structure(cls: type[QCOW], file: ROBinary, size: int) -> bool:
+        return file.read(8) == QCOW_MAGIC + b'\0\0\0\x01'
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | {
+            'virtual_size': self._layout.guest_size,
+            'cluster_size': self._layout.cluster_size,
+            'backing_file': self._layout.backing_name,
+        }
+
+
+FORMATS: Final = (QCOW, QCOW2, RawHardDisk)

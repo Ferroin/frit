@@ -1200,20 +1200,6 @@ track/sector records.
 Headerless 512-byte sector images. Standard PC floppy sizes (160 KiB to 2.88 MiB) and FAT12 boot sector BIOS parameter
 blocks provide geometry and filesystem checks.
 
-#### IBM PC virtual hard disk image in QCOW format
-
-- **Support Planned**: Yes
-- **File Extensions**: Image `.qcow`, backing image varies by format or has no extension
-
-The `QFI\xfb` magic at byte 0 and big-endian version 1 at byte 4 identify QCOW. Its header gives the virtual disk
-size, cluster geometry, and offset of the first-level allocation table. A differencing image records the path
-of its backing image. Relative paths are resolved from the differencing image's directory.
-FRIT has no selection path for this format.
-
-[Libretro QEMU core](https://docs.libretro.com/library/qemu/),
-[libqcow format specification](https://github.com/libyal/libqcow/blob/main/documentation/QEMU%20Copy-On-Write%20file%20format.asciidoc),
-[QEMU disk image utility](https://www.qemu.org/docs/master/tools/qemu-img.html)
-
 #### IBM PC virtual hard disk image in VHD format
 
 - **Support Planned**: Yes
