@@ -25,6 +25,24 @@ explicitly to open an unpartitioned disk.
 [QEMU disk image documentation](https://www.qemu.org/docs/master/system/images.html#raw),
 [UEFI legacy MBR layout](https://uefi.org/specs/UEFI/2.9_A/05_GUID_Partition_Table_Format.html#legacy-master-boot-record-mbr)
 
+### IBM PC virtual hard disk image in QCOW format
+
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: Guest disk access requires an unencrypted image and any referenced backing image.
+- **Verified Against Real Dumps**: No
+- **Detection**: QCOW header magic and version 1, including images declaring encryption
+- **File Extensions**: `.qcow` image, backing image with a variable extension or no extension
+- **Format ID**: `ibm-pc-qcow`
+- **Converts From**: None
+
+Select the QCOW image to read its guest sectors as `disk`. Relative backing names resolve from the image directory.
+Supports sparse and deflate-compressed clusters and raw, QCOW, or QCOW2 backing files.
+
+[libqcow format specification](https://github.com/libyal/libqcow/blob/main/documentation/QEMU%20Copy-On-Write%20file%20format.asciidoc)
+
 ### IBM PC virtual hard disk image in QCOW2 format
 
 - **Detect Support**: Yes
@@ -41,7 +59,7 @@ explicitly to open an unpartitioned disk.
 
 Select the QCOW2 image to read its active guest sectors as `disk` and recognized FAT volumes as `fs0`, `fs1`, and so on.
 Relative backing and external data names are resolved
-from the image directory. Supported backing formats are raw and QCOW2. The active disk supports sparse, zero, deflate,
+from the image directory. Supported backing formats are raw, QCOW, and QCOW2. The active disk supports sparse, zero, deflate,
 Zstandard, extended L2, and external data clusters. Internal snapshots are reported by count. Output uses the standalone v3 layout with 64 KiB clusters.
 
 [QEMU QCOW2 specification](https://www.qemu.org/docs/master/interop/qcow2.html)

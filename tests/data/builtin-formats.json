@@ -4182,6 +4182,9 @@
       ".pzx": [
         "sinclair-zx-spectrum-pzx"
       ],
+      ".qcow": [
+        "ibm-pc-qcow"
+      ],
       ".qcow2": [
         "ibm-pc-qcow2"
       ],
@@ -4720,6 +4723,7 @@
       "fujitsu-fm-towns-toc",
       "gce-vectrex",
       "ibm-pc-hd-raw",
+      "ibm-pc-qcow",
       "ibm-pc-qcow2",
       "ibm-pcjr-jrc",
       "interton-vc4000",

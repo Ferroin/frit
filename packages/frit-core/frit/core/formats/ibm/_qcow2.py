@@ -13,6 +13,7 @@ lazy from compression.zstd import ZstdDecompressor, ZstdError
 
 from ...rom.base import ROMFile
 from ...rom.fs._filesystem import _Extent, _Stream
+lazy from ._qcow import open_disk as open_qcow, read_layout as read_qcow
 lazy from ...file import open_file
 lazy from ...util import file_size, preserve_stream_position
 
@@ -40,12 +41,12 @@ _ZERO: Final = 1
 
 def _at(source: ROBinary, offset: int, size: int, limit: int) -> bytes:
     if offset < 0 or size < 0 or offset + size > limit:
-        raise ValueError('QCOW2 extent exceeds its source')
+        raise ValueError('Disk extent exceeds its source')
     with preserve_stream_position(source):
         source.seek(offset)
         data = source.read(size)
     if len(data) != size:
-        raise ValueError('Truncated QCOW2 extent')
+        raise ValueError('Truncated disk extent')
     return data
 
 
@@ -160,13 +161,6 @@ class QCOW2Disk(_Stream):
         self._l2: tuple[int, bytes] = (0, b'')
         self._compressed: tuple[int, bytes] = (0, b'')
 
-    def _read_backing(self: Self, offset: int, count: int) -> bytes:
-        backing = self._backing
-        if backing is None or offset >= backing.size:
-            return bytes(count)
-        occupied = min(count, backing.size - offset)
-        return _at(backing, offset, occupied, backing.size) + bytes(count - occupied)
-
     def _decompress(self: Self, descriptor: int) -> bytes:
         if self._compressed[0] == descriptor:
             return self._compressed[1]
@@ -201,7 +195,7 @@ class QCOW2Disk(_Stream):
         if address & ~(_OFFSET_MASK | _COPIED) or l2_offset % cluster:
             raise ValueError('Invalid QCOW2 L2 table offset')
         if not l2_offset:
-            return self._read_backing(offset, count)
+            return _backing_data(self._backing, offset, count)
         if self._l2[0] != l2_offset:
             self._l2 = (l2_offset, _at(self._source, l2_offset, cluster, layout.host_size))
         table = self._l2[1]
@@ -231,7 +225,7 @@ class QCOW2Disk(_Stream):
                 raise ValueError('Unexpected zero descriptor in QCOW2 v2 image')
             return bytes(count)
         if not allocated:
-            return self._read_backing(offset, count)
+            return _backing_data(self._backing, offset, count)
         if self._external is not None:
             if host != guest_cluster * cluster:
                 raise ValueError('Invalid QCOW2 external data offset')
@@ -239,8 +233,32 @@ class QCOW2Disk(_Stream):
         return _at(self._source, host + within, count, layout.host_size)
 
 
+def _backing_data(backing: ROMPart | None, offset: int, count: int) -> bytes:
+    if backing is None or offset >= backing.size:
+        return bytes(count)
+    occupied = min(count, backing.size - offset)
+    return _at(backing, offset, occupied, backing.size) + bytes(count - occupied)
+
+
 def _open_part(path: Path) -> ROMFile:
     return ROMFile(file=open_file(path).file, name=path.name)
+
+
+def _open_backing(path: Path, format_id: str | None, ancestors: frozenset[Path]) -> ROMPart:
+    part = _open_part(path)
+    if format_id is None:
+        signature = _at(part, 0, min(part.size, 8), part.size)
+        if signature[:4] == QCOW_MAGIC:
+            format_id = 'qcow' if signature[4:] == b'\0\0\0\x01' else 'qcow2'
+        else:
+            format_id = 'raw'
+    if format_id == 'raw':
+        return part
+    if format_id == 'qcow':
+        return open_qcow(part, read_qcow(part), path, ancestors=ancestors)
+    if format_id == 'qcow2':
+        return open_disk(part, read_layout(part), path, ancestors=ancestors)
+    raise ValueError(f'Unsupported QCOW backing format {format_id!r}')
 
 
 def open_disk(
@@ -265,20 +283,9 @@ def open_disk(
             raise ValueError('QCOW2 external data file is required')
         external = _open_part(path.parent / (data_file or layout.data_name or ''))
 
-    backing: ROMPart | None = None
+    backing = None
     if layout.backing_name is not None:
-        backing_path = path.parent / layout.backing_name
-        part = _open_part(backing_path)
-        backing_format = layout.backing_format
-        if backing_format is None:
-            signature = _at(part, 0, min(part.size, len(QCOW_MAGIC)), part.size)
-            backing_format = 'qcow2' if signature == QCOW_MAGIC else 'raw'
-        if backing_format == 'qcow2':
-            backing = open_disk(part, read_layout(part), backing_path, ancestors=ancestors)
-        elif backing_format == 'raw':
-            backing = part
-        else:
-            raise ValueError(f'Unsupported QCOW2 backing format {backing_format!r}')
+        backing = _open_backing(path.parent / layout.backing_name, layout.backing_format, ancestors)
 
     return QCOW2Disk(source, layout, backing, external)
 
