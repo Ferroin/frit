@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.formats import REGISTRY
-from frit.core.formats.ibm.pc import QCOW, QCOW2, RawHardDisk
+from frit.core.formats.ibm.pc import QCOW, QCOW2, VHD, RawHardDisk
 from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
@@ -128,6 +128,21 @@ def test_qcow_exposes_guest_filesystem(tmp_path: Path) -> None:
     target = tmp_path / 'volume.qcow'
     target.write_bytes(image)
     fs = QCOW(target)['fs0']
+    assert isinstance(fs, ROMFSImage)
+    member = fs.children['TEST.TXT']
+    assert isinstance(member, ROMFSFile)
+    assert member.read() == b'TEST'
+
+
+def test_vhd_exposes_guest_filesystem(tmp_path: Path) -> None:
+    volume = _fat12_volume()
+    footer = bytearray(512)
+    struct.pack_into('>8sIIQ', footer, 0, b'conectix', 2, 0x10000, 0xffff_ffff_ffff_ffff)
+    struct.pack_into('>QQHBBI', footer, 0x28, len(volume), len(volume), 1, 1, 16, 2)
+    struct.pack_into('>I', footer, 0x40, ~sum(footer) & 0xffff_ffff)
+    target = tmp_path / 'volume.vhd'
+    target.write_bytes(volume + footer)
+    fs = VHD(target)['fs0']
     assert isinstance(fs, ROMFSImage)
     member = fs.children['TEST.TXT']
     assert isinstance(member, ROMFSFile)

@@ -71,15 +71,17 @@ Zstandard, extended L2, and external data clusters. Internal snapshots are repor
 - **Detect Support**: Yes
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Conditions**: A differencing image requires its parent with the recorded disk identifier and size.
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: VHD footer signature, checksum, and disk geometry
 - **File Extensions**: `.vhd` image and parent VHD files
 - **Format ID**: `ibm-pc-vhd`
 - **Converts From**: None
 
-Select the leaf VHD. Fixed images expose the stored sectors as `disk`. Dynamic and differencing images use the
+Select the leaf VHD to read logical sectors as `disk` and recognized FAT volumes as `fs0`, `fs1`, and so on.
+Dynamic and differencing images use the
 block allocation table and sector bitmaps. Differencing parents are resolved through Unicode Windows locators,
 local file URLs, or the recorded filename in the image directory.
 
