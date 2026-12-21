@@ -5,7 +5,7 @@
 name = "frit-native-dat"
 # The version MUST match the version of frit-core, including in the `dat` extra of frit-core.
 version = "0.2.0"
-description = "Ferroin's ROM Indexing Tool (native XML DAT parser)"
+description = "Ferroin's ROM Indexing Tool (native XML and FDAT DAT parser)"
 authors = [
     {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
 ]

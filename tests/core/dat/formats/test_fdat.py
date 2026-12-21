@@ -8,6 +8,7 @@
 
 import json
 import logging
+import sys
 
 from dataclasses import replace
 from typing import TYPE_CHECKING, cast
@@ -16,6 +17,7 @@ lazy import gzip
 lazy from io import BytesIO
 lazy from shutil import copyfile
 lazy from threading import Thread
+lazy from unittest.mock import patch
 
 import pytest
 
@@ -42,6 +44,15 @@ if TYPE_CHECKING:
     from frit.core.types.info import InfoProp
 
 FIXTURES: Final = ('bom.fdat', 'full.fdat', 'full-terse.fdat', 'header-last.fdat', 'minimal.fdat', 'newer.fdat')
+
+
+@pytest.fixture(autouse=True, params=('native', 'python'))
+def native(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> bool:
+    '''Run every test with frit.native.dat, when it is installed, and as if it were not installed.'''
+    if request.param == 'python':
+        monkeypatch.setitem(sys.modules, 'frit.native.dat', None)
+
+    return bool(request.param == 'native')
 
 
 @pytest.fixture
@@ -420,6 +431,7 @@ def test_deep_nesting(tmp_path: Path) -> None:
         assert [entry.name for entry in entries] == ['a']
 
 
+@pytest.mark.parametrize('native', ('python',), indirect=True)
 def test_recursion_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''A RecursionError from the JSON parser MUST be reported as invalid JSON, for the header and for the entries.'''
     def loads(*args: object, **kwargs: object) -> object:
@@ -457,6 +469,7 @@ def test_no_entries(tmp_path: Path) -> None:
     assert len(FDATFile(_file(tmp_path, b'{"$fdat": "1.0"}'))) == 0
 
 
+@pytest.mark.parametrize('native', ('python',), indirect=True)
 def test_build_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Any other error while building an entry MUST be reported as a format error with its location.'''
     def fail(*args: object) -> None:
@@ -820,3 +833,159 @@ def test_threads(fixture: Callable[[str], Path]) -> None:
         thread.join()
 
     assert results == [expected] * 8
+
+
+_NATIVE_DOCUMENTS: Final = (
+    b'{"$fdat": "1.0", "entries": [{"name": "a"}]}',
+    b'\xef\xbb\xbf{"$fdat": "1.0", "entries": [{"name": "a"}]}  \n',
+    b'{"$fdat": "1.0"}',
+    b'{"$fdat": "1.0", "entries": null, "header": {"x": [1e300, -0, true, null]}, "future": {}}',
+    b'{"$fdat": "1.0", "entries": [{"n\\u0061me": "\\u00e9\\ud83d\\ude00\\n\\"", "items": [{"name": "r", "size": 0, '
+    b'"hashes": {"crc32": "ABCDEF01", "sha1": null, "sha9": [1, {"a": 2}]}}]}]}',
+    b'{"$fdat": "1.0", "entries": [{"name": "a", "description": null, "parent": "p", "category": "c", '
+    b'"serials": ["b", "a", "a"], "comment": "c", "meta": {"frit": {"year": "1990", "release": [{"a": 1.5e3, "b": true, '
+    b'"c": null}], "unlisted": {"x": 1}}, "x-foo": {"k": [1, 2, {"z": -0}], "k": 3}, "other": {"q": 1}, '
+    b'"libretro": {"users": 4}, "logiqx": null}}]}',
+    b'{"$fdat": "1.0", "entries": [{"meta": {"frit": {"year": "1990"}}, "comment": "after", "name": "a"}]}',
+    b'{"$fdat": "1.0", "entries": [{"name": "a", "items": [{"name": "r", "kind": "disk", "status": "nodump", "serial": "s", '
+    b'"comment": "c", "meta": {"mame": {"index": "1"}, "openmsx": {"original": {"v": [true]}}, "x-y": {}}}, '
+    b'{"name": "s", "size": 9007199254740991, "kind": null, "status": null, "hashes": null, "meta": null}]}]}',
+    b'{"$fdat": "1.7", "entries": [{"name": "a", "items": [{"name": "r", "kind": "bios", "status": "weird"}]}]}',
+    b'{"$fdat": "1.18446744073709551615", "entries": [{"name": "a", "items": [{"name": "r", "kind": "bios"}]}]}',
+    b'{"$fdat": "1.0", "entries": [{"name": "a", "meta": {"x-d": {"v": ' + b'[' * 62 + b']' * 62 + b'}}}]}',
+)
+
+
+@pytest.mark.parametrize('native', ('native',), indirect=True)
+@pytest.mark.parametrize('data', _NATIVE_DOCUMENTS)
+def test_native_parity(tmp_path: Path, data: bytes, caplog: pytest.LogCaptureFixture) -> None:
+    '''Files that frit.native.dat reads MUST read to the same entries, with the same warnings, as with the Python reader.'''
+    pytest.importorskip('frit.native.dat')
+    path = _file(tmp_path, data)
+
+    with caplog.at_level(logging.WARNING, logger=fdat.__name__):
+        with patch.dict(sys.modules, {'frit.native.dat': None}):
+            expected = tuple(FDATFile(path))
+        python_warnings = [record.getMessage() for record in caplog.records]
+        caplog.clear()
+
+        database = FDATFile(path)
+        _ = database.metadata
+
+        with patch.object(fdat, '_parse', side_effect=AssertionError('Entry parsing fell back to Python')):
+            actual = tuple(database)
+        native_warnings = [record.getMessage() for record in caplog.records]
+
+    assert actual == expected
+    assert [tuple(entry.extra) for entry in actual] == [tuple(entry.extra) for entry in expected]
+    assert [tuple(item.hashes) for entry in actual for item in entry.items] == [
+        tuple(item.hashes) for entry in expected for item in entry.items
+    ]
+    assert native_warnings == python_warnings
+
+
+@pytest.mark.parametrize('native', ('native',), indirect=True)
+@pytest.mark.parametrize('name', FIXTURES)
+def test_native_fixtures(fixture: Callable[[str], Path], name: str) -> None:
+    '''Every FDAT fixture MUST be read by frit.native.dat to the same entries as with the Python reader.'''
+    pytest.importorskip('frit.native.dat')
+    path = fixture(name)
+
+    with patch.dict(sys.modules, {'frit.native.dat': None}):
+        expected = tuple(FDATFile(path))
+    database = FDATFile(path)
+    _ = database.metadata
+
+    with patch.object(fdat, '_parse', side_effect=AssertionError('Entry parsing fell back to Python')):
+        assert tuple(database) == expected
+
+
+_H: Final = b'{"$fdat": "1.0", "entries": ['
+
+
+@pytest.mark.parametrize('native', ('native',), indirect=True)
+@pytest.mark.parametrize('data', (
+    # Values that the Python reader rejects.
+    _H + b'{"name": "a", "items": [{"name": "r", "size": 9007199254740992}]}]}',
+    _H + b'{"name": "a", "items": [{"name": "r", "size": 1.0}]}]}',
+    _H + b'{"name": "a", "items": [{"name": "r", "size": -1}]}]}',
+    _H + b'{"name": "a", "items": [{"name": "r", "size": "1"}]}]}',
+    _H + b'{"name": "a", "items": [{"name": "r", "kind": "bios"}]}]}',
+    _H + b'{"name": "a", "items": [{"name": "r", "status": 1}]}]}',
+    _H + b'{"name": "a", "items": [{"name": "r", "hashes": {"crc32": "0000000"}}]}]}',
+    _H + b'{"name": "a", "items": [{"name": "r", "hashes": {"crc32": "0000000g"}}]}]}',
+    _H + b'{"name": "a", "items": [{"name": "r", "hashes": []}]}]}',
+    _H + b'{"name": "a", "items": [{"name": "r", "serial": 1}]}]}',
+    _H + b'{"name": "a", "items": [{"size": 1}]}]}',
+    _H + b'{"name": "a", "items": [5]}]}',
+    _H + b'{"name": "a", "items": {}}]}',
+    _H + b'{"name": "a", "serials": ["a", null]}]}',
+    _H + b'{"name": "a", "serials": "a"}]}',
+    _H + b'{"name": "a", "comment": 1}]}',
+    _H + b'{"name": 5}]}',
+    _H + b'{"description": "x"}]}',
+    _H + b'5]}',
+    _H + b'{"name": "a", "meta": []}]}',
+    _H + b'{"name": "a", "meta": {"frit": {"year": 5}}}]}',
+    _H + b'{"name": "a", "meta": {"libretro": {"users": 4.0}}}]}',
+    _H + b'{"name": "a", "meta": {"other": 5}}]}',
+    _H + b'{"name": "a", "meta": {"x-d": {"v": ' + b'[' * 64 + b']' * 64 + b'}}}]}',
+    _H + b'{"name": "\\ud800"}]}',
+    _H + b'{"name": "\xff"}]}',
+    _H + b'{"name": "a\tb"}]}',
+    _H + b'{"name": NaN}]}',
+    _H + b'{"name": "a"}]} {}',
+    b'{"$fdat": "1.0", "header": {"x": [1e400]}, "entries": []}',
+    b'{"$fdat": "1.0", "x": 123456789012345678901234567890, "entries": []}',
+    b'{"$fdat": "1.0", "entries": {}}',
+    b'{"$fdat": "2.0", "entries": []}',
+    b'{"$fdat": "1.00", "entries": []}',
+    b'{"$fdat": 1, "entries": []}',
+    b'{"entries": [], "$fdat": "1.0"}',
+    b'{"entries": []}',
+    b'[]',
+    # Duplicate keys, which the Python reader resolves to their last values.
+    _H + b'{"name": "a", "name": "b"}]}',
+    _H + b'{"name": "a", "items": [{"name": "r", "hashes": {"crc32": "00000000", "crc32": null}}]}]}',
+    _H + b'{"name": "a", "meta": {"frit": {"year": "1"}, "frit": {"region": "2"}}}]}',
+    _H + b'{"name": "a", "meta": {"frit": {"year": "1", "year": null}}}]}',
+    b'{"$fdat": "1.0", "$fdat": "1.0", "entries": []}',
+    # Values deeper than the native parser's nesting limit.
+    _H + b'{"name": "a", "future": ' + b'[' * 200 + b']' * 200 + b'}]}',
+    # A minor version too long for a u64, which the Python reader reads as newer.
+    b'{"$fdat": "1.18446744073709551616", "entries": [{"name": "a", "items": [{"name": "r", "kind": "bios"}]}]}',
+))
+def test_native_fallback(tmp_path: Path, data: bytes) -> None:
+    '''Files that frit.native.dat does not read MUST be read by the Python reader, with the same results and errors.'''
+    pytest.importorskip('frit.native.dat')
+    from frit.native.dat import DatFDATError, parse_fdat
+
+    with pytest.raises(DatFDATError):
+        parse_fdat(data, fdat.FDAT_VERSION, HASH_REGISTRY, fdat._READ_TABLES, fdat._KINDS, fdat._STATUSES, DatabaseEntry, EntryItem)
+
+    path = _file(tmp_path, data)
+
+    def load() -> tuple[str, object]:
+        try:
+            return ('ok', FDATFile._load_entries(FDATFile(path), BytesIO(data)))
+        except InvalidFormat as e:
+            return ('error', str(e))
+
+    with patch.dict(sys.modules, {'frit.native.dat': None}):
+        expected = load()
+    assert load() == expected
+
+
+@pytest.mark.parametrize('native', ('native',), indirect=True)
+def test_native_build_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An error while frit.native.dat builds an entry MUST be reported by the Python reader, with its location.'''
+    pytest.importorskip('frit.native.dat')
+
+    def fail(**kwargs: object) -> None:
+        raise RuntimeError('broken')
+
+    database = FDATFile(_file(tmp_path, _doc({'name': 'a'})))
+    monkeypatch.setattr(fdat, 'DatabaseEntry', fail)
+
+    with pytest.raises(InvalidFormat, match=r'entries\[0\]: broken'):
+        tuple(database)

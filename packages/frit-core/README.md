@@ -16,7 +16,7 @@ provides the `frit.frontend.cli` package and the `frit` command.
 - `frit-core[lha]` reads LHA/LZH, LArc, and PMarc archives with lhasa.
 - `frit-core[dolphin]` accelerates RVZ packing, WIA PURGE decoding, and Wii and NFS sector processing through
   `frit.native.dolphin`.
-- `frit-core[dat]` accelerates XML DAT parsing through `frit.native.dat`.
+- `frit-core[dat]` accelerates XML and FDAT DAT parsing through `frit.native.dat`.
 - `frit-core[ecm]` accelerates ECM disc image decoding through `frit.native.ecm`.
 - `frit-core[rars]` reads RAR archives with [`rars`](https://pypi.org/project/rars/). FRIT uses the base `rarfile`
   backend when this extra is absent.

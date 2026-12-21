@@ -800,7 +800,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 
 ## Future Improvements
 
-- **A native FDAT parser** in `frit.native.dat`.
+- **A native FDAT parser** in `frit.native.dat`. Implemented after this design as `frit.native.dat.parse_fdat`, which
+  `frit.core.dat.formats.fdat` uses to read entries when it is installed.
 - **Matching on the extra hashes**, as part of the later ROM manager work.
 - **A lint or strict mode** that warns about unknown keys and unregistered namespaces.
 

@@ -7,7 +7,7 @@ version = "0.2.0"
 edition = "2024"
 rust-version = "1.89"
 publish = false
-description = "Native XML DAT parser for FRIT"
+description = "Native XML and FDAT DAT parser for FRIT"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/Ferroin/frit"
 
