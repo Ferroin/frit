@@ -307,3 +307,15 @@ def test_pc_mfm_export_rejects_unrepresentable_track_signal(tmp_path: Path) -> N
     with pytest.raises(ValueError, match='discard floppy track or sector'):
         RawFloppy.convert(PCMFMDisk(path), destination)
     assert not destination.exists()
+
+
+def test_pc_mfm_fat_filesystem(tmp_path: Path) -> None:
+    path = tmp_path / 'fat.mfm'
+    path.write_bytes(_mfm_fixture(_floppy()))
+    rom = PCMFMDisk(path)
+    fs = rom['fs0']
+    assert isinstance(fs, ROMFSImage)
+    assert rom['data'] is fs
+    member = fs.children['TEST.TXT']
+    assert isinstance(member, ROMFSFile)
+    assert member.read() == b'TEST'

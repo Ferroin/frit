@@ -111,9 +111,9 @@ Paths outside the virtual root are omitted.
 - **Timestamps from Filesystem Metadata**: Yes
 - **Verified Against Real Dumps**: No
 - **ROM Format IDs**: `atari-st-dim`, `atari-st-hdd`, `atari-st-mfm`, `atari-st-msa`, `atari-st-st`, `atari-st-stx`, `fujitsu-fm-towns-d88`,
-  `fujitsu-fm-towns-hdm`, `fujitsu-fm-towns-td0`, `ibm-pc-dsk`, `ibm-pc-edsk`, `ibm-pc-floppy`, `ibm-pc-hd-raw`, `ibm-pc-qcow`, `ibm-pc-qcow2`,
-  `ibm-pc-vhd`, `microsoft-msx-disk`, `microsoft-msx-fdi`, `microsoft-msx-hdd`, `microsoft-msx-mfm`, `microsoft-msx-td0`, `microsoft-msx-xsa`,
-  `unknown-d88`, `unknown-dsk`, `unknown-edsk`
+  `fujitsu-fm-towns-hdm`, `fujitsu-fm-towns-td0`, `ibm-pc-dsk`, `ibm-pc-edsk`, `ibm-pc-floppy`, `ibm-pc-hd-raw`, `ibm-pc-mfm`, `ibm-pc-qcow`,
+  `ibm-pc-qcow2`, `ibm-pc-vhd`, `microsoft-msx-disk`, `microsoft-msx-fdi`, `microsoft-msx-hdd`, `microsoft-msx-mfm`, `microsoft-msx-td0`,
+  `microsoft-msx-xsa`, `unknown-d88`, `unknown-dsk`, `unknown-edsk`
 - **Conditions**: Uses the boot sector BIOS parameter block or, for ROM formats that enable fallback, a known geometry selected by
   the FAT media descriptor. Long names are skipped and files are exposed under their 8.3 names. FAT32 and exFAT are
   unsupported.

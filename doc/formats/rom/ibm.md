@@ -31,9 +31,10 @@ Select this format explicitly for images without IBM PC boot-sector evidence.
 - **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
 - **Conditions**: Detection requires a PC-style 512-byte sector layout and an IBM PC interface mode or a matching BIOS parameter
-  block in a generic interface mode.
+  block in a generic interface mode. FAT access requires a complete decoded sector layout.
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: HxC MFM signature, track table, and PC interface or boot-sector evidence
 - **File Extensions**: `.mfm`
@@ -41,7 +42,8 @@ Select this format explicitly for images without IBM PC boot-sector evidence.
 - **Converts From**: `ibm-pc-dsk`, `ibm-pc-edsk`, `ibm-pc-floppy`
 
 The header reports track count, sides, rotational speed, bitrate, and interface. Complete 512-byte layouts expose decoded
-sectors in logical order as `disk`. Output uses standard IBM MFM address marks, gaps, and one revolution per track.
+sectors in logical order as `disk` and recognized FAT volumes as `fs0`.
+Output uses standard IBM MFM address marks, gaps, and one revolution per track.
 Sector-format export requires the recorded signal and timing to be reconstructible from the sector data.
 
 [MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
