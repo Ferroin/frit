@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.formats._helpers.td0 import td0_crc
-from frit.core.formats.ibm.pc import PCTeleDisk
+from frit.core.formats.ibm.pc import PCTeleDisk, RawFloppy
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
 
@@ -54,6 +54,8 @@ def test_advanced_compression_and_comment(tmp_path: Path) -> None:
     assert PCTeleDisk.file_match(path) is FormatMatch.HEURISTIC_MATCH
     assert disk.info['comment'] == 'A\nxyz'
     assert disk['disk'].read() == b'AB' * 256
+    with pytest.raises(ValueError, match='TeleDisk capture information'):
+        RawFloppy.convert(disk, tmp_path / 'comment.ima')
 
 
 @pytest.mark.parametrize(('body', 'error'), (

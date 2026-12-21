@@ -17,7 +17,7 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 - **Detection**: CPCEMU disk and track headers plus a recognized IBM PC sector layout
 - **File Extensions**: `.dsk`
 - **Format ID**: `ibm-pc-dsk`
-- **Converts From**: `ibm-pc-edsk`, `ibm-pc-floppy`, `ibm-pc-mfm`
+- **Converts From**: `ibm-pc-edsk`, `ibm-pc-floppy`, `ibm-pc-mfm`, `ibm-pc-td0`
 
 The standard DSK container holds fixed-size track allocations and sector descriptors. A complete 512-byte sector layout
 is exposed in logical order as `disk`. A standard track header can hold at most 29 sector records.
@@ -39,7 +39,7 @@ Select this format explicitly for images without IBM PC boot-sector evidence.
 - **Detection**: HxC MFM signature, track table, and PC interface or boot-sector evidence
 - **File Extensions**: `.mfm`
 - **Format ID**: `ibm-pc-mfm`
-- **Converts From**: `ibm-pc-dsk`, `ibm-pc-edsk`, `ibm-pc-floppy`
+- **Converts From**: `ibm-pc-dsk`, `ibm-pc-edsk`, `ibm-pc-floppy`, `ibm-pc-td0`
 
 The header reports track count, sides, rotational speed, bitrate, and interface. Complete 512-byte layouts expose decoded
 sectors in logical order as `disk` and recognized FAT volumes as `fs0`.
@@ -52,7 +52,7 @@ Sector-format export requires the recorded signal and timing to be reconstructib
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: No
 - **Conditions**: Detection requires PC drive or boot-sector evidence. Single-volume images support normal compression
   and TeleDisk 2.x advanced compression.
@@ -60,11 +60,17 @@ Sector-format export requires the recorded signal and timing to be reconstructib
 - **Detection**: TeleDisk header, track and sector records, and IBM PC evidence
 - **File Extensions**: `.td0`
 - **Format ID**: `ibm-pc-td0`
-- **Converts From**: None
+- **Converts From**: `ibm-pc-dsk`, `ibm-pc-edsk`, `ibm-pc-floppy`, `ibm-pc-mfm`
 
 TeleDisk stores track and sector headers, status flags, and an optional comment. Complete rectangular 512-byte
 layouts are exposed in logical order as `disk`. Select this format explicitly if the image lacks PC drive or boot-sector
 evidence. TeleDisk 1.x advanced compression and split volumes are unsupported.
+
+Conversion writes ordinary TeleDisk 2.1 records. Standard and extended DSK conversions can preserve sector interleave,
+deleted data marks, and recorded data CRC errors. Conversion requires a complete rectangular layout and rejects source
+metadata that the destination cannot represent, such as TeleDisk comments and timing that differs from the customary
+PC layout. TeleDisk output supports the 250 and 500 kbit/s PC layouts, including 21-sector tracks. Its data-rate field
+cannot represent the 1000 kbit/s rate used by 2.88 MiB diskettes.
 
 [TeleDisk format documentation](https://old-file-viewer.bobpritchett.com/docs/teledisk-format/),
 [MAME TeleDisk reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/td0_dsk.cpp)
@@ -82,7 +88,7 @@ evidence. TeleDisk 1.x advanced compression and split volumes are unsupported.
 - **Detection**: Extended CPCEMU disk and track headers plus a recognized IBM PC sector layout
 - **File Extensions**: `.dsk`
 - **Format ID**: `ibm-pc-edsk`
-- **Converts From**: `ibm-pc-dsk`, `ibm-pc-floppy`, `ibm-pc-mfm`
+- **Converts From**: `ibm-pc-dsk`, `ibm-pc-floppy`, `ibm-pc-mfm`, `ibm-pc-td0`
 
 The disk header records per-track allocation sizes. Sector descriptors record each stored data length and status.
 A complete 512-byte sector layout is exposed as `disk` and recognized FAT volumes as `fs0`.
@@ -103,7 +109,7 @@ IBM PC boot-sector evidence. Standard DSK requires formatted tracks whose sector
 - **Detection**: File extension, a standard diskette size, or matching BIOS parameter block geometry
 - **File Extensions**: `.ima`, `.img`
 - **Format ID**: `ibm-pc-floppy`
-- **Converts From**: `ibm-pc-dsk`, `ibm-pc-edsk`, `ibm-pc-mfm`
+- **Converts From**: `ibm-pc-dsk`, `ibm-pc-edsk`, `ibm-pc-mfm`, `ibm-pc-td0`
 
 The `disk` part exposes 512-byte sectors in cylinder, head, and sector order. Standard capacities range from
 160 KiB to 2.88 MiB. A BIOS parameter block can describe other geometries within that capacity range. Recognized FAT

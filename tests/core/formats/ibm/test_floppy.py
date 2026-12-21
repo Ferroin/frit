@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.ibm.pc import PCExtendedDSK, PCMFMDisk, PCStandardDSK, RawFloppy
+from frit.core.formats.ibm.pc import PCExtendedDSK, PCMFMDisk, PCStandardDSK, PCTeleDisk, RawFloppy
 from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.rom.magnetic import MagneticMedia
@@ -319,3 +319,81 @@ def test_pc_mfm_fat_filesystem(tmp_path: Path) -> None:
     member = fs.children['TEST.TXT']
     assert isinstance(member, ROMFSFile)
     assert member.read() == b'TEST'
+
+
+@pytest.mark.parametrize(('format_class', 'ext'), (
+    (RawFloppy, 'ima'), (PCStandardDSK, 'dsk'), (PCExtendedDSK, 'dsk'), (PCMFMDisk, 'mfm'),
+))
+def test_teledisk_conversion_round_trip(tmp_path: Path, format_class: type[ROM], ext: str) -> None:
+    raw = tmp_path / 'original.ima'
+    data = _floppy()
+    raw.write_bytes(data)
+    td0 = tmp_path / 'floppy.td0'
+    target = tmp_path / f'extracted.{ext}'
+    regenerated = tmp_path / 'regenerated.td0'
+    assert PCTeleDisk.convert(RawFloppy(raw), td0) is None
+    assert PCTeleDisk.file_match(td0) is FormatMatch.HEURISTIC_MATCH
+    assert format_class.convert(PCTeleDisk(td0), target) is None
+    assert format_class(target)['disk'].read() == data
+    assert PCTeleDisk.convert(format_class(target), regenerated) is None
+    assert regenerated.read_bytes() == td0.read_bytes()
+
+
+@pytest.mark.parametrize('format_class', (PCStandardDSK, PCExtendedDSK))
+def test_teledisk_dsk_preserves_status_and_interleave(tmp_path: Path, format_class: type[ROM]) -> None:
+    source = tmp_path / 'source.dsk'
+    capture = tmp_path / 'capture.td0'
+    restored = tmp_path / 'restored.dsk'
+    raw = tmp_path / 'floppy.ima'
+    data = bytearray(_dsk(_floppy()))
+    offset = 256 + 0x18
+    first, second = data[offset:offset + 8], data[offset + 8:offset + 16]
+    second[4:6] = b'\x20\x60'
+    data[offset:offset + 16] = second + first
+    data[512:1536] = data[1024:1536] + data[512:1024]
+    source.write_bytes(data)
+    if format_class is PCExtendedDSK:
+        extended = tmp_path / 'source-extended.dsk'
+        assert PCExtendedDSK.convert(PCStandardDSK(source), extended) is None
+        source = extended
+    assert PCTeleDisk.convert(format_class(source), capture) is None
+    assert PCTeleDisk(capture)['disk'].read() == _floppy()
+    assert format_class.convert(PCTeleDisk(capture), restored) is None
+    assert restored.read_bytes() == source.read_bytes()
+    with pytest.raises(ValueError, match='sector status or physical order'):
+        RawFloppy.convert(PCTeleDisk(capture), raw)
+    assert not raw.exists()
+
+
+def test_teledisk_conversion_rejects_unrepresentable_metadata(tmp_path: Path) -> None:
+    source = tmp_path / 'source.dsk'
+    td0 = tmp_path / 'output.td0'
+    source.write_bytes(_dsk(_floppy(), status=1))
+    with pytest.raises(ValueError, match='DSK sector status'):
+        PCTeleDisk.convert(PCStandardDSK(source), td0)
+    changed = bytearray(_dsk(_floppy()))
+    changed[34:40] = b'SAMPLE'
+    source.write_bytes(changed)
+    with pytest.raises(ValueError, match='DSK header or track information'):
+        PCTeleDisk.convert(PCStandardDSK(source), td0)
+    assert not td0.exists()
+
+
+def test_teledisk_and_mfm_high_capacity_tracks(tmp_path: Path) -> None:
+    raw = tmp_path / 'source.ima'
+    raw.write_bytes(_floppy(cylinders=80, heads=2, sectors=21))
+    mfm = tmp_path / 'floppy.mfm'
+    td0 = tmp_path / 'floppy.td0'
+    assert PCMFMDisk.convert(RawFloppy(raw), mfm) is None
+    assert PCMFMDisk(mfm).info['bitrate'] == 500
+    assert PCTeleDisk.convert(PCMFMDisk(mfm), td0) is None
+    assert PCTeleDisk(td0)['disk'].read() == raw.read_bytes()
+
+
+def test_teledisk_rejects_extended_density(tmp_path: Path) -> None:
+    raw = tmp_path / 'source.ima'
+    raw.write_bytes(bytes(2880 * 1024))
+    target = tmp_path / 'unsupported.td0'
+    with pytest.raises(ValueError, match='1000 kbit/s'):
+        PCTeleDisk.convert(RawFloppy(raw), target)
+    assert not target.exists()

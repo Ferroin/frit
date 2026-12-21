@@ -25,7 +25,7 @@ from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...struct import FieldType
 from ...types.exceptions import InvalidPath
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, FormatMatch
-lazy from ._diskette_td0 import read_disk as read_td0_disk
+lazy from . import _diskette_td0
 lazy from ._qcow import open_disk as open_qcow, read_layout as read_qcow
 lazy from ._qcow2 import QCOW_MAGIC, open_disk as open_qcow2, read_layout as read_qcow2, write_disk as write_qcow2
 lazy from ._vhd import VHD_MAGIC, open_disk as open_vhd, read_layout as read_vhd
@@ -387,6 +387,8 @@ def _sector_floppy(rom: ROM) -> tuple[FloppyGeometry, bytes]:
         source = rom['patched']
         if source.size == len(canonical) and canonical == _part_bytes(source):
             return geometry, data
+    if isinstance(rom, PCTeleDisk):
+        return _diskette_td0.export_sectors(rom._td0)
     raise ValueError('Conversion would discard floppy track or sector information')
 
 
@@ -399,7 +401,9 @@ def _convert_to_raw_floppy(rom: ROM, target: Path) -> None:
 
 
 def _convert_to_standard_dsk(rom: ROM, target: Path) -> None:
-    if isinstance(rom, PCExtendedDSK):
+    if isinstance(rom, PCTeleDisk):
+        encoded = _diskette_td0.export_dsk(rom._td0, extended=False)
+    elif isinstance(rom, PCExtendedDSK):
         encoded = transcode_dsk(_part_bytes(rom['patched']), extended=False)
     else:
         geometry, data = _sector_floppy(rom)
@@ -409,12 +413,15 @@ def _convert_to_standard_dsk(rom: ROM, target: Path) -> None:
 
 
 def _convert_to_extended_dsk(rom: ROM, target: Path) -> None:
-    if isinstance(rom, PCStandardDSK):
-        source = _part_bytes(rom['patched'])
+    if isinstance(rom, PCTeleDisk):
+        encoded = _diskette_td0.export_dsk(rom._td0, extended=True)
     else:
-        geometry, data = _sector_floppy(rom)
-        source = encode_dsk(geometry, data)
-    encoded = transcode_dsk(source, extended=True)
+        if isinstance(rom, PCStandardDSK):
+            source = _part_bytes(rom['patched'])
+        else:
+            geometry, data = _sector_floppy(rom)
+            source = encode_dsk(geometry, data)
+        encoded = transcode_dsk(source, extended=True)
     with new_output(target) as output:
         output.write(encoded)
 
@@ -426,12 +433,28 @@ def _convert_to_mfm(rom: ROM, target: Path) -> None:
         output.write(encoded)
 
 
+def _convert_to_td0(rom: ROM, target: Path) -> None:
+    if isinstance(rom, _PCDSK) and (geometry := rom.geometry) is not None:
+        disk = _diskette_td0.from_dsk(geometry, _part_bytes(rom['patched']))
+    else:
+        geometry, data = _sector_floppy(rom)
+        disk = _diskette_td0.from_sectors(geometry, data)
+    encoded = _diskette_td0.encode_disk(disk)
+    with new_output(target) as output:
+        output.write(encoded)
+
+
 class RawFloppy(
     MagneticROM,
     meta=_MagneticROMMeta,
     name='IBM PC Raw Floppy Disk Image',
     id='ibm-pc-floppy',
-    converter=ROMConverter({'ibm-pc-dsk': _convert_to_raw_floppy, 'ibm-pc-edsk': _convert_to_raw_floppy, 'ibm-pc-mfm': _convert_to_raw_floppy}),
+    converter=ROMConverter({
+        'ibm-pc-dsk': _convert_to_raw_floppy,
+        'ibm-pc-edsk': _convert_to_raw_floppy,
+        'ibm-pc-mfm': _convert_to_raw_floppy,
+        'ibm-pc-td0': _convert_to_raw_floppy,
+    }),
     priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.img', '.ima'}),
     platform=Platform.IBM_PC,
@@ -549,6 +572,7 @@ class PCStandardDSK(
         'ibm-pc-edsk': _convert_to_standard_dsk,
         'ibm-pc-floppy': _convert_to_standard_dsk,
         'ibm-pc-mfm': _convert_to_standard_dsk,
+        'ibm-pc-td0': _convert_to_standard_dsk,
     }),
     priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.dsk'}),
@@ -576,6 +600,7 @@ class PCExtendedDSK(
         'ibm-pc-dsk': _convert_to_extended_dsk,
         'ibm-pc-floppy': _convert_to_extended_dsk,
         'ibm-pc-mfm': _convert_to_extended_dsk,
+        'ibm-pc-td0': _convert_to_extended_dsk,
     }),
     priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.dsk'}),
@@ -600,7 +625,12 @@ class PCMFMDisk(
     meta=_MagneticROMMeta,
     name='IBM PC Floppy Disk Image (HxC MFM)',
     id='ibm-pc-mfm',
-    converter=ROMConverter({'ibm-pc-dsk': _convert_to_mfm, 'ibm-pc-edsk': _convert_to_mfm, 'ibm-pc-floppy': _convert_to_mfm}),
+    converter=ROMConverter({
+        'ibm-pc-dsk': _convert_to_mfm,
+        'ibm-pc-edsk': _convert_to_mfm,
+        'ibm-pc-floppy': _convert_to_mfm,
+        'ibm-pc-td0': _convert_to_mfm,
+    }),
     priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.mfm'}),
     platform=Platform.IBM_PC,
@@ -653,6 +683,12 @@ class PCTeleDisk(
     meta=_MagneticROMMeta,
     name='IBM PC Floppy Disk Image (TeleDisk)',
     id='ibm-pc-td0',
+    converter=ROMConverter({
+        'ibm-pc-dsk': _convert_to_td0,
+        'ibm-pc-edsk': _convert_to_td0,
+        'ibm-pc-floppy': _convert_to_td0,
+        'ibm-pc-mfm': _convert_to_td0,
+    }),
     priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.td0'}),
     platform=Platform.IBM_PC,
@@ -668,7 +704,7 @@ class PCTeleDisk(
     def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
         super().__init__(path, **kwargs)
         header = cast(TD0Header, self.headers[TD0Header.META.name])
-        self._td0 = read_td0_disk(self._parts['patched'], header)
+        self._td0 = _diskette_td0.read_disk(self._parts['patched'], header)
         self._geometry: FloppyGeometry | None = None
         if (disk := self._td0.logical_disk()) is not None:
             self._geometry, data = disk
@@ -680,7 +716,7 @@ class PCTeleDisk(
     ) -> FormatMatch:
         header = cast(TD0Header, headers[TD0Header.META.name])
         try:
-            disk = read_td0_disk(file.file, header)
+            disk = _diskette_td0.read_disk(file.file, header)
         except BadHeader:
             return FormatMatch.NO_MATCH
         return FormatMatch.HEURISTIC_MATCH if disk.matches_pc() else FormatMatch.NO_MATCH

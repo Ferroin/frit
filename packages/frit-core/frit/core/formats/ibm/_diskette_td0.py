@@ -4,14 +4,17 @@
 '''Track records and logical sectors in IBM PC TeleDisk images.'''
 
 from dataclasses import dataclass
+from io import BytesIO
 from itertools import islice
 from typing import TYPE_CHECKING
 
-from ._diskette_dsk import MAX_DSK_SIZE
-from ._floppy import FloppyGeometry, bpb_geometry
+from ._diskette_dsk import MAX_DSK_SIZE, encode_dsk, transcode_dsk
+from ._floppy import SECTOR_SIZE, FloppyGeometry, bpb_geometry, mfm_bitrate
 from .._helpers.td0 import TD0_HEADER_SIZE, decode_td0_sector, td0_crc
 from ...rom.header.exceptions import BadHeader
+from ...rom.magnetic import MagneticMedia
 lazy from ._diskette_td0_lzh import decompress
+lazy from ..amstrad._dsk import read_dsk
 lazy from ...util import file_size, preserve_stream_position
 
 if TYPE_CHECKING:
@@ -185,3 +188,112 @@ def read_disk(source: ROBinary, header: TD0Header) -> TD0Disk:
         else:
             comment, tracks = _read_records(source.read, comment=bool(raw[7] & 0x80), sides=header.sides)
     return TD0Disk(tracks, header.sides, comment, raw[5], raw[6], raw[7] & 0x7f, bool(raw[8]))
+
+
+def _timing(geometry: FloppyGeometry) -> tuple[int, int]:
+    rate = mfm_bitrate(geometry)
+    if rate == 1000:
+        raise ValueError('TeleDisk cannot represent the 1000 kbit/s floppy data rate')
+    if geometry.media is MagneticMedia.FLOPPY_525:
+        drive = 1 if rate == 250 else 2
+    else:
+        drive = 3 if rate == 250 else 4
+    return (0 if rate == 250 else 2), drive
+
+
+def _export_geometry(disk: TD0Disk) -> tuple[FloppyGeometry, bytes]:
+    logical = disk.logical_disk()
+    if logical is None:
+        raise ValueError('Conversion requires a complete rectangular TeleDisk sector layout')
+    geometry, data = logical
+    if disk.comment is not None or disk.dos_only or disk.stepping or any(track.fm for track in disk.tracks):
+        raise ValueError('Conversion would discard TeleDisk capture information')
+    if (disk.rate, disk.drive) != _timing(geometry):
+        raise ValueError('Conversion would discard TeleDisk drive or timing information')
+    return geometry, data
+
+
+def export_sectors(disk: TD0Disk) -> tuple[FloppyGeometry, bytes]:
+    '''Return logical sectors when recording order and status are implicit in the layout.'''
+    geometry, data = _export_geometry(disk)
+    for track in disk.tracks:
+        if any(sector.flags or sector.number != index for index, sector in enumerate(track.sectors, start=1)):
+            raise ValueError('Conversion would discard TeleDisk sector status or physical order')
+    return geometry, data
+
+
+def from_sectors(geometry: FloppyGeometry, data: bytes) -> TD0Disk:
+    '''Build a TeleDisk image of an ordinary IBM PC diskette.'''
+    rate, drive = _timing(geometry)
+    tracks = []
+    for cylinder in range(geometry.cylinders):
+        for head in range(geometry.heads):
+            base = (cylinder * geometry.heads + head) * geometry.sectors * SECTOR_SIZE
+            sectors = tuple(
+                TD0Sector(cylinder, head, index + 1, 2, 0, data[offset:offset + SECTOR_SIZE])
+                for index, offset in enumerate(range(base, base + geometry.sectors * SECTOR_SIZE, SECTOR_SIZE))
+            )
+            tracks.append(TD0Track(cylinder, head, False, sectors))
+    return TD0Disk(tuple(tracks), geometry.heads, None, rate, drive, 0, False)
+
+
+# 765 ST1/ST2 data error bits and ST2 control-mark bit.
+_DSK_STATUS = frozendict({0: (0, 0), 2: (0x20, 0x20), 4: (0, 0x40), 6: (0x20, 0x60)})
+_TD0_FLAGS = frozendict({status: flags for flags, status in _DSK_STATUS.items()})
+
+
+def export_dsk(disk: TD0Disk, *, extended: bool) -> bytes:
+    '''Write DSK sectors with equivalent physical ordering and status flags.'''
+    geometry, data = _export_geometry(disk)
+    image = bytearray(encode_dsk(geometry, data))
+    track_size = 256 + geometry.sectors * SECTOR_SIZE
+    for track in disk.tracks:
+        base = 256 + (track.cylinder * geometry.heads + track.head) * track_size
+        for index, sector in enumerate(track.sectors):
+            status = _DSK_STATUS.get(sector.flags)
+            if status is None or sector.data is None:
+                raise ValueError('DSK cannot represent this TeleDisk sector status')
+            entry = base + 0x18 + index * 8
+            image[entry + 2:entry + 6] = bytes((sector.number, sector.size_code, *status))
+            offset = base + 256 + index * SECTOR_SIZE
+            image[offset:offset + SECTOR_SIZE] = sector.data
+    return transcode_dsk(bytes(image), extended=True) if extended else bytes(image)
+
+
+def from_dsk(geometry: FloppyGeometry, source: bytes) -> TD0Disk:
+    '''Translate DSK status and ordering, rejecting other non-reconstructible fields.'''
+    rate, drive = _timing(geometry)
+    image = read_dsk(BytesIO(source))
+    tracks = []
+    for (cylinder, head), original in image.track_map.items():
+        sectors = []
+        for sector in original:
+            flags = _TD0_FLAGS.get((sector.status1, sector.status2))
+            if flags is None:
+                raise ValueError('TeleDisk cannot represent this DSK sector status')
+            payload = source[sector.offset:sector.offset + sector.size]
+            sectors.append(TD0Sector(sector.cylinder, sector.head, sector.record, sector.size_code, flags, payload))
+        tracks.append(TD0Track(cylinder, head, False, tuple(sectors)))
+    disk = TD0Disk(tuple(tracks), geometry.heads, None, rate, drive, 0, False)
+    if export_dsk(disk, extended=image.extended) != source:
+        raise ValueError('Conversion would discard DSK header or track information')
+    return disk
+
+
+def encode_disk(disk: TD0Disk) -> bytes:
+    '''Serialize a convertible disk using ordinary TeleDisk 2.1 records.'''
+    header = b'TD' + bytes((0, 0, 21, disk.rate, disk.drive, 0, 0, disk.sides))
+    output = bytearray(header + td0_crc(header).to_bytes(2, 'little'))
+    for track in disk.tracks:
+        record = bytes((len(track.sectors), track.cylinder, track.head))
+        output.extend(record + bytes((td0_crc(record) & 0xff,)))
+        for sector in track.sectors:
+            data = sector.data
+            if data is None:
+                raise ValueError('Cannot write a TeleDisk sector without data')
+            output.extend(bytes((sector.cylinder, sector.head, sector.number, sector.size_code, sector.flags, td0_crc(data) & 0xff)))
+            output.extend((len(data) + 1).to_bytes(2, 'little'))
+            output.append(0)
+            output.extend(data)
+    output.extend(b'\xff')
+    return bytes(output)
