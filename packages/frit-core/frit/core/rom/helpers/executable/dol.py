@@ -96,9 +96,8 @@ class GameCubeDOLHeader(
             total = file_size(file)
 
         raw = cast(bytes, self.fields['DOL header'])
-        *words, padding = _DOL_HEADER_STRUCT.unpack(raw)
-        if padding != bytes(28):
-            raise BadHeader('DOL header padding is non-zero')
+        # The header regex requires the 28 bytes of padding to be zero.
+        *words, _ = _DOL_HEADER_STRUCT.unpack(raw)
 
         offsets = words[:_DOL_SEGMENTS]
         addrs = words[_DOL_SEGMENTS:2 * _DOL_SEGMENTS]
