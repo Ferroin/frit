@@ -565,4 +565,9 @@ class PCExtendedDSK(
     __slots__ = ()
 
 
+    @classmethod
+    def _open_filesystem(cls: type[PCExtendedDSK], disk: DSKImage, source: ROBinary) -> FATImage | None:
+        return _fat_from_dsk(disk, source)
+
+
 FORMATS: Final = (PCExtendedDSK, PCStandardDSK, QCOW, QCOW2, RawFloppy, RawHardDisk, VHD)
