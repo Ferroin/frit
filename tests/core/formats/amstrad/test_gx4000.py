@@ -32,7 +32,7 @@ lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats import REGISTRY
 lazy from frit.core.formats.amstrad import GX4000CPR, CPRCartridgeImage, bank_number, read_cpr
 lazy from frit.core.rom.base import ROMMedia, ROMViewRole
-lazy from frit.core.rom.riff import NotRIFF
+lazy from frit.core.rom.helpers.riff import NotRIFF
 
 if TYPE_CHECKING:
     from pathlib import Path

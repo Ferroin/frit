@@ -17,13 +17,13 @@ from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
 from ...struct import FieldType
 from ...types.format import PRIORITY_DEFAULT
-lazy from ...rom.executable.coff import InvalidCOFF, parse_coff
 lazy from ...rom.header.exceptions import BadHeader
+lazy from ...rom.helpers.executable.coff import InvalidCOFF, parse_coff
 lazy from ...util import file_size, read_exact, stream_lock
 
 if TYPE_CHECKING:
-    from ...rom.executable.coff import COFFHeader, COFFSection
     from ...rom.header.core import BaseHeader
+    from ...rom.helpers.executable.coff import COFFHeader, COFFSection
     from ...types.file import ROBinary
 
 PLATFORM: Final = Platform.VM_LABS_NUON

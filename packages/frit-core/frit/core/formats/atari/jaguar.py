@@ -15,8 +15,8 @@ from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_STEP
-lazy from ...rom.executable.coff import InvalidCOFF, parse_coff
 lazy from ...rom.header.exceptions import BadHeader
+lazy from ...rom.helpers.executable.coff import InvalidCOFF, parse_coff
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, stream_lock
 
@@ -25,8 +25,8 @@ if TYPE_CHECKING:
     from typing import Final
 
     from ...file import FileObjectInfo
-    from ...rom.executable.coff import COFFHeader
     from ...rom.header.core import VariableHeader
+    from ...rom.helpers.executable.coff import COFFHeader
     from ...types.file import ROBinary
 
 PLATFORM: Final = Platform.ATARI_JAGUAR

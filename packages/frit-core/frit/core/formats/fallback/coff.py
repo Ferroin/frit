@@ -7,23 +7,23 @@ from typing import TYPE_CHECKING, Self, cast
 
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
-from ...rom.executable.coff import COFF_MAGIC_REGEX
 from ...rom.flat import FlatROM
 from ...rom.hash import RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
+from ...rom.helpers.executable.coff import COFF_MAGIC_REGEX
 from ...struct import FieldType
 from ...types.format import PRIORITY_FALLBACK
-lazy from ...rom.executable.coff import InvalidCOFF, parse_coff
 lazy from ...rom.header.exceptions import BadHeader
+lazy from ...rom.helpers.executable.coff import InvalidCOFF, parse_coff
 lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
     from typing import Final
 
-    from ...rom.executable.coff import COFFHeader, COFFSection
     from ...rom.header.core import BaseHeader
+    from ...rom.helpers.executable.coff import COFFHeader, COFFSection
     from ...types.file import ROBinary
 
 

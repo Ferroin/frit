@@ -25,10 +25,11 @@ from ...rom.optical.base import LibRetroDescriptorCRC, OpticalMedia, OpticalROM,
 from ...rom.optical.convert import optical_converter
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_MULTI_FILE
 lazy from ._wii_plugin import wii_keys
-lazy from .gamecube import _RA_MAX_HEADER_SIZE, parse_dol_header
+lazy from .gamecube import _RA_MAX_HEADER_SIZE
 lazy from .._helpers import retroarch
 lazy from .._isz import isz_capacity, load_isz_image
 lazy from ...file import open_file, retain_loaded_resources, retain_opened_file
+lazy from ...rom.helpers.executable.dol import parse_dol_header
 lazy from ...rom.optical.base import SiblingFiles
 lazy from ...rom.optical.gcwii import (
     NFS_FIRST_FILE,

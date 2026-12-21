@@ -16,15 +16,15 @@ from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
 from ...struct import FieldType
 from ...types.format import PRIORITY_DEFAULT
-lazy from ...rom.executable.mz import InvalidMZ, parse_le_lx, parse_ne, parse_pe
 lazy from ...rom.header.exceptions import BadHeader
+lazy from ...rom.helpers.executable.mz import InvalidMZ, parse_le_lx, parse_ne, parse_pe
 lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
     from typing import Final
 
-    from ...rom.executable.mz import LELXHeader, NEHeader, PEHeader, PESection
     from ...rom.header.core import BaseHeader
+    from ...rom.helpers.executable.mz import LELXHeader, NEHeader, PEHeader, PESection
     from ...types.file import ROBinary
 
 PLATFORM: Final = Platform.MICROSOFT_WINDOWS

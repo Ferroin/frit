@@ -9,21 +9,21 @@ from typing import TYPE_CHECKING, Final, Self, cast
 
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
-from ...rom.executable.elf import ELF_MAGIC
 from ...rom.flat import FlatROM
 from ...rom.hash import RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
+from ...rom.helpers.executable.elf import ELF_MAGIC
 from ...struct import FieldType
 from ...types.format import PRIORITY_FALLBACK
-lazy from ...rom.executable.elf import PT_LOAD, InvalidELF, parse_elf
 lazy from ...rom.header.exceptions import BadHeader
+lazy from ...rom.helpers.executable.elf import PT_LOAD, InvalidELF, parse_elf
 lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
-    from ...rom.executable.elf import ELFHeader, ELFSegment
     from ...rom.header.core import BaseHeader
+    from ...rom.helpers.executable.elf import ELFHeader, ELFSegment
     from ...types.file import ROBinary
 
 _ELF_TYPES: Final = frozendict({

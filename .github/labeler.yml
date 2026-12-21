@@ -146,12 +146,12 @@ component/rom:
               - packages/frit-core/frit/core/rom/**
               - tests/core/rom/**
 
-component/rom/executable:
+component/rom/helpers:
   - any:
       - changed-files:
           - any-glob-to-any-file:
-              - packages/frit-core/frit/core/rom/executable/**
-              - tests/core/rom/executable/**
+              - packages/frit-core/frit/core/rom/helpers/**
+              - tests/core/rom/helpers/**
 
 component/rom/fs:
   - any:

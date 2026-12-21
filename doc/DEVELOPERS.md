@@ -80,8 +80,8 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
 - `frit.core.rom`: ROM model classes and media helpers.
   - `frit.core.rom.base`: `ROM`, `CompoundROMFormat`, `ROMPart`, `ROMFile`, `ROMFSImage`, `ROMFSDir`, `ROMFSFile`,
     `ROMMedia`, and `ROMView`.
-  - `frit.core.rom.flat`, `frit.core.rom.optical`, `frit.core.rom.magnetic`, `frit.core.rom.executable`, and
-    `frit.core.rom.riff`: base classes and readers for cartridge/flat images, optical disc images (including CHD, RVZ,
+  - `frit.core.rom.flat`, `frit.core.rom.optical`, `frit.core.rom.magnetic`, `frit.core.rom.helpers.executable`, and
+    `frit.core.rom.helpers.riff`: base classes and readers for cartridge/flat images, optical disc images (including CHD, RVZ,
     WIA, ISO, BIN/CUE, GDI, CDI, MDS/MDF, NRG, TOC, CloneCD, and ECM), magnetic disk images, executables, and RIFF
     containers.
   - `frit.core.rom.header`: header parsing primitives and validation exceptions.

@@ -34,7 +34,7 @@ from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...rom.riff import CHUNK_HEADER_SIZE, RIFF_HEADER_SIZE, RIFFChunk, RIFFChunks, read_riff
+from ...rom.helpers.riff import CHUNK_HEADER_SIZE, RIFF_HEADER_SIZE, RIFFChunk, RIFFChunks, read_riff
 lazy from ...util import file_size, stream_lock
 
 if TYPE_CHECKING:
@@ -96,10 +96,10 @@ def bank_number(chunk_id: bytes) -> int | None:
 def read_cpr(file: ROBinary) -> CPRLayout:
     '''Read the chunk structure of a CPR image.
 
-       The RIFF structure is read as described for frit.core.rom.riff.read_riff(),
+       The RIFF structure is read as described for frit.core.rom.helpers.riff.read_riff(),
        and bank chunks are assigned to banks as described in the module
        documentation. Images without any chunks loaded into a bank are
-       invalid. Raises frit.core.rom.riff.NotRIFF if the file is not a RIFF
+       invalid. Raises frit.core.rom.helpers.riff.NotRIFF if the file is not a RIFF
        file.'''
     riff = read_riff(file)
     banks: dict[int, tuple[RIFFChunk, ...]] = {}

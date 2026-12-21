@@ -113,8 +113,8 @@
 - name: component/rom
   description: Issues and PRs involving generic ROM handling functionality.
   color: *component
-- name: component/rom/executable
-  description: Issues and PRs involving executable ROM parsing.
+- name: component/rom/helpers
+  description: Issues and PRs involving shared ROM format helpers for executables and other kinds of files.
   color: *component
 - name: component/rom/fs
   description: Issues and PRs involving ROM filesystem parsing.

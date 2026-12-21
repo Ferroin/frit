@@ -9,23 +9,23 @@ from typing import TYPE_CHECKING, Self, cast
 
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
-from ...rom.executable.pef import PEF_MAGIC
 from ...rom.flat import FlatROM
 from ...rom.hash import RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
+from ...rom.helpers.executable.pef import PEF_MAGIC
 from ...struct import FieldType
 from ...types.format import PRIORITY_DEFAULT
-lazy from ...rom.executable.pef import InvalidPEF, parse_pef
 lazy from ...rom.header.exceptions import BadHeader
+lazy from ...rom.helpers.executable.pef import InvalidPEF, parse_pef
 lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
     from typing import Final
 
-    from ...rom.executable.pef import PEFHeader, PEFSection
     from ...rom.header.core import BaseHeader
+    from ...rom.helpers.executable.pef import PEFHeader, PEFSection
     from ...types.file import ROBinary
 
 PLATFORM: Final = Platform.APPLE_MACOS
