@@ -111,3 +111,30 @@ def test_pc_dsk_logical_sectors_and_platform_detection(tmp_path: Path) -> None:
     unusual.write_bytes(_dsk(data, altered_track=1))
     assert PCStandardDSK.file_match(unusual) is FormatMatch.NO_MATCH
     assert 'disk' not in PCStandardDSK(unusual)
+
+
+def test_pc_standard_dsk_raw_round_trip(tmp_path: Path) -> None:
+    data = _floppy()
+    raw = tmp_path / 'floppy.img'
+    source = tmp_path / 'floppy.dsk'
+    exported = tmp_path / 'export.ima'
+    raw.write_bytes(data)
+    assert PCStandardDSK.convert(RawFloppy(raw), source) is None
+    assert source.read_bytes() == _dsk(data)
+    assert RawFloppy.convert(PCStandardDSK(source), exported) is None
+    assert exported.read_bytes() == data
+
+
+def test_pc_dsk_lossy_conversion_is_rejected(tmp_path: Path) -> None:
+    data = _floppy()
+    source = tmp_path / 'status.dsk'
+    target = tmp_path / 'export.img'
+    source.write_bytes(_dsk(data, status=0x20))
+    with pytest.raises(ValueError, match='discard floppy track or sector'):
+        RawFloppy.convert(PCStandardDSK(source), target)
+    assert not target.exists()
+
+    ed = tmp_path / 'extended-density.ima'
+    ed.write_bytes(_floppy(cylinders=80, heads=2, sectors=36))
+    with pytest.raises(ValueError, match='cannot be represented'):
+        PCStandardDSK.convert(RawFloppy(ed), tmp_path / 'large.dsk')
