@@ -8,17 +8,18 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 
 - **Detect Support**: Conditional
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: No
 - **Conditions**: Automatic IBM PC detection requires matching BIOS parameter block and sector geometry.
 - **Verified Against Real Dumps**: No
 - **Detection**: CPCEMU disk and track headers plus a recognized IBM PC sector layout
 - **File Extensions**: `.dsk`
 - **Format ID**: `ibm-pc-dsk`
-- **Converts From**: None
+- **Converts From**: `ibm-pc-floppy`
 
 The standard DSK container holds fixed-size track allocations and sector descriptors. A complete 512-byte sector layout
-is exposed in logical order as `disk`. Select this format explicitly for images without IBM PC boot-sector evidence.
+is exposed in logical order as `disk`. A standard track header can hold at most 29 sector records.
+Select this format explicitly for images without IBM PC boot-sector evidence.
 
 [MAME DSK disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/dsk_dsk.cpp)
 
@@ -26,7 +27,7 @@ is exposed in logical order as `disk`. Select this format explicitly for images 
 
 - **Detect Support**: Conditional
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: Yes
 - **Conditions**: Automatic detection requires a matching extension and a supported geometry.
 - **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
@@ -34,11 +35,12 @@ is exposed in logical order as `disk`. Select this format explicitly for images 
 - **Detection**: File extension, a standard diskette size, or matching BIOS parameter block geometry
 - **File Extensions**: `.ima`, `.img`
 - **Format ID**: `ibm-pc-floppy`
-- **Converts From**: None
+- **Converts From**: `ibm-pc-dsk`
 
 The `disk` part exposes 512-byte sectors in cylinder, head, and sector order. Standard capacities range from
 160 KiB to 2.88 MiB. A BIOS parameter block can describe other geometries within that capacity range. Recognized FAT
 volumes are exposed as `fs0`, including early DOS disks whose layout is recorded by the FAT media byte.
+Raw output requires a geometry and track layout that the raw sectors can reconstruct without losing metadata.
 
 ### IBM PC raw hard disk image
 

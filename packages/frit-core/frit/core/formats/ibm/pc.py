@@ -6,8 +6,9 @@
 import re
 
 from typing import TYPE_CHECKING, cast
+lazy from io import BytesIO
 
-from ._diskette_dsk import dsk_geometry
+from ._diskette_dsk import dsk_geometry, encode_dsk
 from ._floppy import MAX_FLOPPY, MIN_FLOPPY, bpb_geometry, floppy_geometry
 from .._platform import Platform
 from ..amstrad._dsk_rom import DSKROM, CPCDSKHeader
@@ -354,11 +355,46 @@ class VHD(
         }
 
 
+def _part_bytes(part: ROMPart) -> bytes:
+    with preserve_stream_position(part):
+        part.seek(0)
+        data = part.read()
+    if len(data) != part.size:
+        raise ValueError('Truncated floppy disk image')
+    return data
+
+
+def _sector_floppy(rom: ROM) -> tuple[FloppyGeometry, bytes]:
+    if isinstance(rom, RawFloppy):
+        return rom.geometry, _part_bytes(rom['disk'])
+    if isinstance(rom, _PCDSK) and (geometry := rom.geometry) is not None:
+        data = _part_bytes(rom['disk'])
+        if encode_dsk(geometry, data) == _part_bytes(rom['patched']):
+            return geometry, data
+    raise ValueError('Conversion would discard floppy track or sector information')
+
+
+def _convert_to_raw_floppy(rom: ROM, target: Path) -> None:
+    geometry, data = _sector_floppy(rom)
+    if floppy_geometry(BytesIO(data), len(data)) != geometry:
+        raise ValueError('Raw output cannot retain this floppy geometry')
+    with new_output(target) as output:
+        output.write(data)
+
+
+def _convert_to_standard_dsk(rom: ROM, target: Path) -> None:
+    geometry, data = _sector_floppy(rom)
+    encoded = encode_dsk(geometry, data)
+    with new_output(target) as output:
+        output.write(encoded)
+
+
 class RawFloppy(
     MagneticROM,
     meta=_MagneticROMMeta,
     name='IBM PC Raw Floppy Disk Image',
     id='ibm-pc-floppy',
+    converter=ROMConverter({'ibm-pc-dsk': _convert_to_raw_floppy}),
     priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.img', '.ima'}),
     platform=Platform.IBM_PC,
@@ -427,6 +463,11 @@ class _PCDSK(DSKROM['FATImage'], meta=_MagneticROMMeta, base=True):
             )
 
     @property
+    def geometry(self: Self) -> FloppyGeometry | None:
+        '''Logical sector geometry when the disk has a complete regular layout.'''
+        return self._geometry
+
+    @property
     def media(self: Self) -> str:
         if self._geometry is not None:
             return self._geometry.media
@@ -459,6 +500,7 @@ class PCStandardDSK(
     meta=_MagneticROMMeta,
     name='IBM PC Floppy Disk Image (DSK)',
     id='ibm-pc-dsk',
+    converter=ROMConverter({'ibm-pc-floppy': _convert_to_standard_dsk}),
     priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.dsk'}),
     platform=Platform.IBM_PC,

@@ -26,3 +26,26 @@ def dsk_geometry(dsk: DSKImage) -> FloppyGeometry | None:
         if any((sector.cylinder, sector.head, sector.size_code, sector.size) != (cylinder, head, 2, SECTOR_SIZE) for sector in sectors):
             return None
     return geometry
+
+
+def encode_dsk(geometry: FloppyGeometry, data: bytes) -> bytes:
+    '''Encode a regular PC sector image in standard CPCEMU DSK.'''
+    cylinders, heads, sectors = geometry.cylinders, geometry.heads, geometry.sectors
+    if not 1 <= sectors <= 29 or len(data) != geometry.bytes:
+        raise ValueError('Floppy geometry cannot be represented as standard DSK')
+    track_bytes = sectors * SECTOR_SIZE
+    image = bytearray(256)
+    image[:34] = b'MV - CPCEMU Disk-File\r\nDisk-Info\r\n'
+    image[0x30:0x34] = bytes((cylinders, heads)) + (256 + track_bytes).to_bytes(2, 'little')
+    for track in range(cylinders * heads):
+        cylinder, head = divmod(track, heads)
+        header = bytearray(256)
+        header[:12] = b'Track-Info\r\n'
+        header[0x10:0x18] = bytes((cylinder, head, 0, 0, 2, sectors, 0x4e, 0xe5))
+        for index in range(sectors):
+            offset = 0x18 + index * 8
+            header[offset:offset + 8] = bytes((cylinder, head, index + 1, 2, 0, 0, 0, 0))
+        start = track * track_bytes
+        image.extend(header)
+        image.extend(data[start:start + track_bytes])
+    return bytes(image)
