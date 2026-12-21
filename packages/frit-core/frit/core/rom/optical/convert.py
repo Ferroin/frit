@@ -15,9 +15,9 @@ lazy from functools import partial
 from .base import OpticalMedia, OpticalROM
 from ..convert import ROMConverter
 lazy from .base import track_stream
-lazy from .chd._ecc import SYNC, regenerate_many
 lazy from .chd.cd import write_cd_chd
 lazy from .chd.dvd import DVD_SECTOR_SIZE, write_dvd_chd
+lazy from .chd.ecc import SYNC, regenerate_many
 lazy from .cue import HIGH_DENSITY_LBA, CUETrack, CUETrackType
 lazy from .rvz import RVZDiscType, write_rvz
 lazy from .subchannel import CONTROL_4CH, CONTROL_DCP, CONTROL_PRE, q_differences, recorded_control, sbi_data

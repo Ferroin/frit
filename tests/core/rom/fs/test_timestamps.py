@@ -7,7 +7,7 @@
 
 import pytest
 
-lazy from frit.core.rom.fs._timestamps import (
+lazy from frit.core.rom.fs.timestamps import (
     cpm_timestamp,
     fat_timestamps,
     filetime_timestamp,

@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from ....types.file import ROBinary
 
 lazy from ._bitstream import encode_huff as _py_encode_huff
-lazy from ._ecc import strip_cd_ecc as _py_strip_cd_ecc
+lazy from .ecc import strip_cd_ecc as _py_strip_cd_ecc
 
 _LOGGER: Final = logging.getLogger(__name__)
 

@@ -9,7 +9,7 @@ from zlib import decompressobj, error as ZlibError
 from . import _filesystems as fs
 from ._image import le, read
 from .._helpers.mfm import MFMHeader, read_mfm_track_sectors
-from ...rom.fs._filesystem import _Extent, _Stream
+from ...rom.fs.filesystem import _Extent, _Stream
 from ...rom.header.exceptions import BadHeader
 
 if TYPE_CHECKING:

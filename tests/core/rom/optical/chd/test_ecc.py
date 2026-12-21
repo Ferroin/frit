@@ -12,8 +12,8 @@
 
 from typing import TYPE_CHECKING
 
-lazy from frit.core.rom.optical.chd._ecc import SYNC, regenerate, regenerate_many, strip_cd_ecc
 lazy from frit.core.rom.optical.chd.cd import CHDCD
+lazy from frit.core.rom.optical.chd.ecc import SYNC, regenerate, regenerate_many, strip_cd_ecc
 lazy from frit.core.rom.optical.chd.file import CHDFile
 
 if TYPE_CHECKING:

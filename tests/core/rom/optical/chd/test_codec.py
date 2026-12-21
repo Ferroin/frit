@@ -32,7 +32,7 @@ from frit.core.rom.optical.chd.codec import (
     _lzma_dictionary_size,
     get_codec,
 )
-lazy from frit.core.rom.optical.chd._ecc import SYNC, regenerate
+lazy from frit.core.rom.optical.chd.ecc import SYNC, regenerate
 
 if TYPE_CHECKING:
     from typing import Final

@@ -38,10 +38,10 @@ from typing import TYPE_CHECKING
 lazy from datetime import datetime
 lazy from threading import Lock
 
-from ._filesystem import _Directory, _Extent, _FilesystemFile, _Stream
+from .filesystem import _Directory, _Extent, _FilesystemFile, _Stream
 from ..base import ROMFSImage
 from ..optical.cue import CUETrackType
-lazy from ._filesystem import _Children
+lazy from .filesystem import _Children
 lazy from ..optical.base import CDUserData
 
 if TYPE_CHECKING:

@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING
 
 from ._cbmdos import FILE_TYPES, name
 from ...rom.base import ROMFSImage
-from ...rom.fs._filesystem import _Extent, _FilesystemFile, _Stream
+from ...rom.fs.filesystem import _Extent, _FilesystemFile, _Stream
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

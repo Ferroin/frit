@@ -22,9 +22,9 @@ lazy import zlib
 lazy from compression import zstd
 
 lazy from ._bitstream import BitReader, HuffmanDecoder
-lazy from ._ecc import SYNC, regenerate_many
 lazy from ._flac_backend import select as select_flac, select_encoder as select_flac_encoder
 lazy from ._native import encode_huff, extract_frames, strip_cd_ecc
+lazy from .ecc import SYNC, regenerate_many
 
 if TYPE_CHECKING:
     from typing import ClassVar, Final, Self

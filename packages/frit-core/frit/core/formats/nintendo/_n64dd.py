@@ -12,7 +12,7 @@ lazy from operator import xor
 lazy from struct import iter_unpack
 
 from ...rom.base import ROMFSImage
-from ...rom.fs._filesystem import _Directory, _Extent, _FilesystemFile, _Stream
+from ...rom.fs.filesystem import _Directory, _Extent, _FilesystemFile, _Stream
 lazy from ...util import stream_lock
 
 if TYPE_CHECKING:

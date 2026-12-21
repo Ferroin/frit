@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.rom.optical.chd import _bitstream, _ecc, _flac, _native
+from frit.core.rom.optical.chd import _bitstream, _flac, _native, ecc
 from frit.core.rom.optical.chd.cd import CHDCD, write_cd_chd
 from frit.core.rom.optical.chd.codec import CD_FRAME_SIZE, HuffmanCodec, get_codec
 from frit.core.rom.optical.chd.dvd import CHDDVD, write_dvd_chd
@@ -57,11 +57,11 @@ def test_strip_cd_ecc_parity(without_native: None) -> None:
     mode2 = bytearray(2352)
     mode2[12:16] = b'\x01\x02\x03\x02'
     mode2[16:2064] = b'B' * 2048
-    _ecc.regenerate_many((mode1, mode2))
+    ecc.regenerate_many((mode1, mode2))
     bad = bytearray(2352)
     raw = bytes(mode1) + bytes(mode2) + bytes(bad)
 
-    stripped, bitmap = _ecc.strip_cd_ecc(raw)
+    stripped, bitmap = ecc.strip_cd_ecc(raw)
     assert bitmap == b'\x03'
     assert stripped[:12] == bytes(12)
     assert stripped[0x81c:0x930] == bytes(0x930 - 0x81c)
@@ -69,7 +69,7 @@ def test_strip_cd_ecc_parity(without_native: None) -> None:
     assert stripped[2352 * 2:] == bytes(bad)
 
     with pytest.raises(ValueError, match='2352-byte'):
-        _ecc.strip_cd_ecc(b'short')
+        ecc.strip_cd_ecc(b'short')
 
 
 def test_flac_encode_roundtrip() -> None:
@@ -99,7 +99,7 @@ def test_cd_codecs_roundtrip(tag: str) -> None:
     sector = bytearray(2352)
     sector[15] = 1
     sector[16:2064] = b'C' * 2048
-    _ecc.regenerate(sector)
+    ecc.regenerate(sector)
     data = (bytes(sector) + bytes(96)) * 4
     compressed = codec.compress(data)
     assert codec.decompress(compressed, hunk_bytes) == data

@@ -18,7 +18,7 @@ lazy from io import BytesIO
 import pytest
 
 lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
-lazy from frit.core.rom.fs._filesystem import _Extent
+lazy from frit.core.rom.fs.filesystem import _Extent
 lazy from frit.core.rom.fs.udf import UDFDirectory, UDFFile, UDFImage, _slice
 lazy from tests.helpers import LockCheckedStream
 

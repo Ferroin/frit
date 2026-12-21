@@ -8,7 +8,7 @@ import struct
 from typing import TYPE_CHECKING
 
 from ...rom.base import ROMFSImage
-from ...rom.fs._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
+from ...rom.fs.filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
 lazy from ...util import stream_lock
 
 if TYPE_CHECKING:

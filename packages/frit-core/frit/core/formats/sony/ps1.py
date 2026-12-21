@@ -69,7 +69,7 @@ lazy from ...file import open_file, retain_opened_file
 lazy from ...file.expansion import check_expanded_size
 lazy from ...rom.fs.iso9660 import ISO9660File, ISO9660Image
 lazy from ...rom.optical.base import retain_disc_sources
-lazy from ...rom.optical.chd._ecc import SYNC, regenerate_many
+lazy from ...rom.optical.chd.ecc import SYNC, regenerate_many
 lazy from ...rom.optical.convert import edc32, open_output, track_stream
 lazy from ...rom.optical.cue import CUETrack
 lazy from ...rom.optical.ecm import read_ecm

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from ...rom.base import ROMFSImage
-from ...rom.fs._filesystem import _Extent, _FilesystemFile, _Stream
+from ...rom.fs.filesystem import _Extent, _FilesystemFile, _Stream
 from ...rom.header.core import VariableHeader
 from ...rom.header.data import HeaderData, HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta, HeaderFields
