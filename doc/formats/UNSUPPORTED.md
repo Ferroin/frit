@@ -1150,17 +1150,6 @@ export descriptors, load address, and entry point describe the executable for th
 
 ### IBM PC and compatibles
 
-#### IBM PC floppy disk image in extended DSK format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.dsk`
-
-Extended CPCEMU DSK container starting with a 256-byte Disk Information Block (`EXTENDED CPC DSK File\r\nDisk-Info\r\n`
-signature) with a per-track size table, followed by `Track-Info\r\n` headers recording per-sector data lengths and raw
-sector data.
-
-[MAME DSK disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/dsk_dsk.cpp)
-
 #### IBM PC floppy disk image in HxC MFM format
 
 - **Support Planned**: Yes

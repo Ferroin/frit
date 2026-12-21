@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.ibm.pc import PCStandardDSK, RawFloppy
+from frit.core.formats.ibm.pc import PCExtendedDSK, PCStandardDSK, RawFloppy
 from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.rom.magnetic import MagneticMedia
@@ -151,3 +151,34 @@ def test_pc_dsk_fat_filesystem(tmp_path: Path) -> None:
     assert isinstance(member, ROMFSFile)
     assert member.read() == b'TEST'
     assert rom['disk'].read() == _floppy()
+
+
+def _edsk(data: bytes, *, status: int = 0) -> bytes:
+    image = bytearray(_dsk(data, status=status))
+    image[:34] = b'EXTENDED CPC DSK File\r\nDisk-Info\r\n'
+    image[0x32:0x34] = bytes(2)
+    image[0x34:0x34 + 40] = b'\x11' * 40
+    for track in range(40):
+        start = 256 + track * 4352
+        for sector in range(8):
+            struct.pack_into('<H', image, start + 0x1e + sector * 8, 512)
+    return bytes(image)
+
+
+def test_pc_extended_dsk_sector_lengths_and_detection(tmp_path: Path) -> None:
+    path = tmp_path / 'extended.dsk'
+    data = _floppy()
+    path.write_bytes(_edsk(data))
+    assert PCExtendedDSK.file_match(path) is FormatMatch.HEURISTIC_MATCH
+    assert PCStandardDSK.file_match(path) is FormatMatch.BAD_STRUCTURE
+    assert PCExtendedDSK(path)['disk'].read() == data
+
+    irregular = tmp_path / 'irregular.dsk'
+    image = bytearray(_edsk(data))
+    struct.pack_into('<H', image, 256 + 0x1e, 256)
+    irregular.write_bytes(image)
+    assert PCExtendedDSK.file_match(irregular) is FormatMatch.NO_MATCH
+    reopened = PCExtendedDSK(irregular)
+    assert reopened.dsk is not None
+    assert reopened.dsk.track_map[(0, 0)][0].size == 256
+    assert 'disk' not in reopened

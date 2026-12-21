@@ -11,7 +11,7 @@ lazy from io import BytesIO
 from ._diskette_dsk import dsk_geometry, encode_dsk
 from ._floppy import MAX_FLOPPY, MIN_FLOPPY, bpb_geometry, floppy_geometry
 from .._platform import Platform
-from ..amstrad._dsk_rom import DSKROM, CPCDSKHeader
+from ..amstrad._dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader
 from ...rom.base import FileSizeConstraint, ROMFile
 from ...rom.convert import ROMConverter
 from ...rom.hash import RANotSupported
@@ -526,4 +526,22 @@ class PCStandardDSK(
         return _fat_from_dsk(disk, source)
 
 
-FORMATS: Final = (PCStandardDSK, QCOW, QCOW2, RawFloppy, RawHardDisk, VHD)
+class PCExtendedDSK(
+    _PCDSK,
+    meta=_MagneticROMMeta,
+    name='IBM PC Floppy Disk Image (Extended DSK)',
+    id='ibm-pc-edsk',
+    priority=PRIORITY_HEURISTIC,
+    file_extensions=frozenset({'.dsk'}),
+    platform=Platform.IBM_PC,
+    media_types=(MagneticMedia.FLOPPY_525, MagneticMedia.FLOPPY_35),
+    headers=(CPCExtendedDSKHeader,),
+    file_size=FileSizeConstraint(minimum=0x100),
+    ra_hash=RANotSupported,
+    lr_crc=RANotSupported,
+):
+    '''Extended CPCEMU DSK holding an IBM PC floppy diskette.'''
+    __slots__ = ()
+
+
+FORMATS: Final = (PCExtendedDSK, PCStandardDSK, QCOW, QCOW2, RawFloppy, RawHardDisk, VHD)
