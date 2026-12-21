@@ -87,9 +87,13 @@ def test_lr_tools(workers: int, get_test_data: Callable[[str], Path], tmp_path: 
         assert result['matched'] is True
         assert result['errors'] == []
         assert [match['entry'] for match in result['matches']] == ['Synthetic Game']
+        excluded = tools['lr_lookup'](**args, filters={'filter_regex_exclude': ['/^synthetic/i']})
+        assert excluded == {'result': {'matched': False, 'matches': [], 'filtered': 1, 'errors': []}}
+        with pytest.raises(ToolError, match='Unknown filters: no_device'):
+            tools['lr_lookup'](**args, filters={'no_device': True})
 
         _write_rdb(local_db, f'{int(crc, 16) ^ 1:08x}', 2)
-        assert tools['lr_lookup'](**args) == {'result': {'matched': False, 'matches': [], 'errors': []}}
+        assert tools['lr_lookup'](**args) == {'result': {'matched': False, 'matches': [], 'filtered': 0, 'errors': []}}
     finally:
         state.close()
 

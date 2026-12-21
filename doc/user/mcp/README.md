@@ -97,11 +97,11 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `rom_format_info` | `format_id` | ROM format metadata. |
 | `rom_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
 | `lr_crc` | `data`, `filename` | Libretro CRC identifier. |
-| `lr_lookup` | `data`, `filename` | Local libretro match results (`matched`, `matches`, `errors`). |
+| `lr_lookup` | `data`, `filename` | Local libretro match results (`matched`, `matches`, `filtered`, `errors`). Accepts [`filters`](#filtering-database-entries). |
 | `db_list` | None | The databases that FRIT manages, keyed by database ID, with the state of their local copies. |
 | `db_update` | `db_id` (one ID or a list) | Fetch a database and parse it for matching; optional `force` and `match`. Returns whether the parsed data was updated, how many databases it holds, whether it is `incomplete`, and the files that could not be parsed. |
 | `ra_hash` | `data`, `filename` | RetroAchievements hash string. |
-| `ra_lookup` | `data`, `filename` | RetroAchievements match results (`matched`, `matches`, `errors`). |
+| `ra_lookup` | `data`, `filename` | RetroAchievements match results (`matched`, `matches`, `filtered`, `errors`). Accepts name [`filters`](#filtering-database-entries). |
 | `rom_info` | `data`, `filename` | ROM metadata. |
 | `rom_verify` | `data`, `filename` | ROM and container verification results. |
 | `rom_fs_list` | `data`, `filename`, `path` | List of `{name, type}` entries, with `target` added for symbolic links. |
@@ -120,8 +120,8 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `dat_format_info` | `format_id` | DAT format metadata. |
 | `dat_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
 | `dat_info` | `data`, `filename` | DAT metadata. |
-| `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_path` or `dat_data` and `dat_filename`), managed databases (`db_ids`), or configured `dats` path. DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). When several entries match the ROM, the order of `matches` is not guaranteed. |
-| `dat_convert` | DAT submission or `db_id`, `output_format` | Converted DAT file, with its `format`, `name`, `entries`, and `losses`. See [DAT conversion](#dat-conversion). |
+| `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `filtered`, `errors`), optionally [filtered](#filtering-database-entries), against a submitted DAT (`dat_path` or `dat_data` and `dat_filename`), managed databases (`db_ids`), or configured `dats` path. DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). When several entries match the ROM, the order of `matches` is not guaranteed. |
+| `dat_convert` | DAT submission or `db_id`, `output_format` | Converted DAT file, with its `format`, `name`, `entries`, `filtered`, and `losses`. See [DAT conversion](#dat-conversion). |
 | `plugins` | None | Plugin modules, versions, enabled status, and configuration requirements. |
 | `config_dump` | Optional `format` (`json` by default, `toml`, or `yaml`) | Effective configuration text with plugin option values omitted. YAML output starts with a `---` document marker. |
 | `config_get` | `key`, optional `source` (`effective` by default, `file`, or `default`) | Configuration value or section selected by a Python/JSON-style key path, with plugin option values omitted as in `config_dump`. |
@@ -275,8 +275,13 @@ others.
 - `ra_report` accepts `api_key` and `console`, which work as for `ra_lookup`. The CLI `ra report` command has no
   equivalent of `console`.
 
+`dat_report`, `lr_report`, and `ra_report` also accept [`filters`](#filtering-database-entries).
+
 The result holds the number of `reported` rows, the number of `ignored` ROMs, the `errors` for files that could not be
-read, and the report text in `report`, or the `path` written. Each row has the `path` of the ROM relative to
+read, and the report text in `report`, or the `path` written. The results of `dat_report`, `lr_report`, and `ra_report`
+also hold the number of ROMs whose only matches were of entries left out by the filters as `filtered`; `dat_report`
+counts these ROMs there instead of in `ignored`, and also gives the number of DAT entries the filters left out as
+`filtered_entries`. Each row has the `path` of the ROM relative to
 `directory`, its `format`, and the `format_match` level of its detection. `rom_report` rows hold the ROM metadata
 under `rom`, and match rows hold the match results under `matches`, rather than the flat columns of the CLI reports.
 `lr_report` rows also give the `libretro_id`.
@@ -336,6 +341,35 @@ The result lists the data the output format cannot hold where it was read from i
 `field`, `detail`, and the `entry` and `item` it belongs to. Set `strict` to fail instead, without writing anything,
 even when only one of the DATs of a database would lose data. [Converting DAT files](../dat-conversion.md) describes
 what conversions keep and lose, and where to find conversions that FRIT does not support.
+
+With [`filters`](#filtering-database-entries), only the entries they select are written, and the result gives the number
+of entries left out as `filtered`. Clones of a parent that is left out get the first of them as their new parent, and the
+`merge` attributes of their files that named files of the old parent are removed and listed in `losses`.
+
+## Filtering database entries
+
+`dat_match`, `dat_report`, `dat_convert`, `lr_lookup`, `lr_report`, `ra_lookup`, and `ra_report` accept `filters`, an
+object selecting the database entries to use, as the [ROM filtering options](../cli/README.md#filter-dat-entries) of the
+CLI and of [igir](https://igir.io/roms/filtering/) do. Its keys are the names of those options in snake case, without
+their leading dashes, and an entry is used only if every filter given accepts it:
+
+```json
+{"filter_region": ["USA", "EUR"], "filter_language": ["en"], "no_bios": true, "filter_regex_exclude": ["/\\(proto\\)/i"]}
+```
+
+| Keys | Values |
+| --- | --- |
+| `filter_regex`, `filter_regex_exclude`, `filter_category_regex` | Lists of regular expressions. |
+| `filter_language`, `filter_region` | Lists of language or region codes, compared without regard to case, each of which may hold several codes separated by commas. |
+| `only_retail`, `no_KIND`, `only_KIND` | `true` or `false`, where `KIND` is a kind of release accepted by the CLI options. |
+
+Regular expressions use [Python syntax](https://docs.python.org/3/library/re.html), not the JavaScript syntax igir uses,
+and may be written as `/PATTERN/FLAGS` as for the CLI options. Unlike the CLI options, values are never read from files.
+`lr_lookup` and `lr_report` do not accept `filter_category_regex`, `no_device`, or `only_device`, and `ra_lookup` and
+`ra_report` accept only `filter_regex` and `filter_regex_exclude`, which select RetroAchievements games by title.
+Unknown keys, values of the wrong type, invalid regular expressions, unknown codes, and `no_KIND` and `only_KIND` both
+set for the same kind are tool errors. Matches of entries left out by the filters are counted as described for each
+tool.
 
 ## RetroAchievements
 

@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from frit.config.model import CacheConfig
     from frit.core.dat.base import FileDatabase
     from frit.core.dat.collection import DatabaseCollection
+    from frit.core.dat.filter import EntryFilter
     from frit.core.dat.retroachievements.cache import RetroAchievementsCache
     from frit.core.file.node import Container
     from frit.core.file.patch import Patch, PatchLimits
@@ -346,24 +347,27 @@ def database_match(
     collection: DatabaseCollection,
     label: str,
     min_match: str = 'IDENTIFIER',
+    entry_filter: EntryFilter | None = None,
 ) -> dict[str, Any]:
     '''Match a ROM against the parsed collections of managed databases.
 
        The collection is the one kept by the database plugins of the
        calling process, so the connections to the match indexes of its
        caches are reused across calls. `label` names the databases in
-       errors.'''
-    from frit.core.dat.match import MatchKind
+       errors. Matches of entries that `entry_filter` rejects are only
+       counted.'''
+    from frit.core.dat.match import MatchKind, MatchSubject
 
     with _rom(roms, path, filename, options) as rom:
         try:
-            matches = collection.match(rom, minimum=MatchKind[min_match])
+            result = collection.with_filter(entry_filter).match_subject_filtered(MatchSubject(rom), minimum=MatchKind[min_match])
         except (FRITException, OSError, ValueError) as error:
             raise ToolError(f'Matching against the {label} failed: {error}') from error
 
     return {'result': {
-        'matched': bool(matches),
-        'matches': [match.serializable_info for match in matches],
+        'matched': bool(result.matches),
+        'matches': [match.serializable_info for match in result.matches],
+        'filtered': len(result.filtered),
         'errors': [],
     }}
 
@@ -394,8 +398,11 @@ def ra_lookup(
     consoles: tuple[int, ...] | None = None,
     *,
     follow_playlists: bool = False,
+    entry_filter: EntryFilter | None = None,
 ) -> dict[str, Any]:
-    '''Look up a ROM in RetroAchievements, following playlists only with `follow_playlists`.'''
+    '''Look up a ROM in RetroAchievements, following playlists only with `follow_playlists`.
+
+       Matches of games that `entry_filter` rejects are only counted.'''
     from frit.core.dat.retroachievements.lookup import lookup
 
     with _rom(roms, path, filename, options, follow_playlists=follow_playlists) as rom:
@@ -404,7 +411,13 @@ def ra_lookup(
         except (FRITException, OSError, ValueError) as error:
             raise ToolError(str(error)) from error
 
-        return {'result': {'matched': bool(matches), 'matches': [m.serializable_info for m in matches], 'errors': []}}
+        kept = [match for match in matches if entry_filter is None or entry_filter(match.entry)]
+        return {'result': {
+            'matched': bool(kept),
+            'matches': [m.serializable_info for m in kept],
+            'filtered': len(matches) - len(kept),
+            'errors': [],
+        }}
 
 
 def rom_fs_list(roms: ROMCache, path: Path, filename: str, options: ROMOptions, fs_path: str) -> dict[str, Any]:
@@ -663,8 +676,9 @@ def dat_match(
     min_match: str,
     *,
     hide_root: bool = False,
+    entry_filter: EntryFilter | None = None,
 ) -> dict[str, Any]:
-    '''Match a ROM against the DATs at `dat_path`.
+    '''Match a ROM against the DATs at `dat_path`, only counting matches of entries that `entry_filter` rejects.
 
        `scan` holds keyword arguments for DatabaseCollection.scan(), and
        `disk_cache` the directory and largest number of entries of the DAT
@@ -674,23 +688,24 @@ def dat_match(
        when it is a file, as described for relative_paths().'''
     from frit.core.dat.collection import DatabaseCollection
     from frit.core.dat.diskcache import DiskCache
-    from frit.core.dat.match import MatchKind
+    from frit.core.dat.match import MatchKind, MatchSubject
 
     cache = DiskCache(disk_cache[0], max_entries=disk_cache[1]) if disk_cache is not None else None
 
     try:
-        collection = DatabaseCollection.scan(dat_path, disk_cache=cache, **scan)
+        collection = DatabaseCollection.scan(dat_path, disk_cache=cache, **scan).with_filter(entry_filter)
     except (FRITException, OSError, ValueError) as e:
         message = f'Failed to load DATs from {dat_label}: {e}'
         raise ToolError(relative_paths({'error': message}, dat_path)['error'] if hide_root else message) from e
 
     # Concurrent calls in one process share the threads they may use through frit.core.threads.reserve_threads().
     with _rom(roms, path, filename, options) as rom:
-        matches = collection.match(rom, minimum=MatchKind[min_match])
+        result = collection.match_subject_filtered(MatchSubject(rom), minimum=MatchKind[min_match])
 
     output: dict[str, Any] = {
-        'matched': bool(matches),
-        'matches': [m.serializable_info for m in matches],
+        'matched': bool(result.matches),
+        'matches': [m.serializable_info for m in result.matches],
+        'filtered': len(result.filtered),
         'errors': [e.serializable_info for e in collection.errors],
     }
 

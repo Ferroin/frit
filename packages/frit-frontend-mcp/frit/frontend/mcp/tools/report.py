@@ -17,6 +17,7 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from ._context import _database, _database_collection, _database_collections
+lazy from ._filter import DatFilters, LibretroFilters, NameFilters, entry_filter
 lazy from .. import _worker
 lazy from .._io import excluded
 
@@ -43,8 +44,10 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
     def scan_report(
         directory: str, describe: Callable[[ROM], dict[str, Any]], report_format: Literal['json', 'yaml', 'csv'], output_path: str | None,
         *, min_match: str = 'POSSIBLE_MATCH', additional_rows: Callable[[], list[dict[str, Any]]] | None = None,
-        follow_playlists: bool = False,
+        follow_playlists: bool = False, filtered: set[Path] | None = None,
     ) -> dict[str, Any]:
+        # With filtered, describe adds the paths of the ROMs whose only matches were left out by the filters of the tool
+        # to it, and they are counted as filtered instead of ignored when they have no row.
         import csv
         import json
 
@@ -93,6 +96,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                         if rom.primary_path == rom.path:
                             claimed.update(rom.secondary_paths)
                         row = describe(rom)
+                        if filtered is not None and rom.path in filtered:
+                            filtered.discard(rom.path)
+                            filtered.add(path)
                     if row:
                         outcomes[path] = ('row', {**row, 'path': relative, 'format': cls.META.id, 'format_match': score.name})
                     else:
@@ -113,7 +119,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         counted = [outcome for path, outcome in outcomes.items() if path not in claimed]
         rows = [outcome[1] for outcome in counted if outcome is not None and outcome[0] == 'row']
         errors = [outcome[1] for outcome in counted if outcome is not None and outcome[0] == 'error']
-        ignored = sum(1 for outcome in counted if outcome is None)
+        found = filtered or set()
+        ignored = sum(1 for path, outcome in outcomes.items() if path not in claimed and outcome is None and path not in found)
 
         if additional_rows is not None:
             rows.extend(additional_rows())
@@ -128,6 +135,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         else:
             report = serialize_config({'rows': rows}, report_format)
         result: dict[str, Any] = {'reported': len(rows), 'ignored': ignored, 'errors': errors}
+        if filtered is not None:
+            result['filtered'] = len(found - claimed)
         if output_path is None:
             result['report'] = report
         else:
@@ -159,7 +168,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         db_ids: list[str] | None = None, min_match: str = 'IDENTIFIER',
         report_format: Literal['json', 'yaml', 'csv'] = 'json', output_path: str | None = None, *,
         dat_formats: list[str] | None = None, exclude_dat_formats: list[str] | None = None,
-        recursive: bool = True, strict: bool = False,
+        recursive: bool = True, strict: bool = False, filters: DatFilters | None = None,
     ) -> dict[str, Any]:
         '''Scan a local directory for ROMs and match them against DATs or managed databases.
 
@@ -168,8 +177,17 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         Supply DATs by path or Base64 data and filename, or use managed db_ids. With no source, use configured DATs.
         min_match accepts NAME, IDENTIFIER, PARTIAL, DERIVED, EXACT, or MISSING (include unmatched DAT entries).
         Return report text as JSON, YAML, or CSV, or write it to a new local output_path.
+        filters selects the DAT entries that ROMs are matched against and that are listed as missing, with the ROM
+        filtering options of igir (https://igir.io/roms/filtering/) as keys. ROMs whose only matches are of the other
+        entries are counted in filtered instead of ignored, and the entries left out in filtered_entries. Regular
+        expressions in filters use Python syntax (https://docs.python.org/3/library/re.html), not the JavaScript syntax
+        of igir.
         '''
         from frit.core.dat.collection import DatabaseCollection
+        from frit.core.dat.match import MatchSubject
+
+        selected = entry_filter(filters)
+        filtered: set[Path] = set()
 
         cfg = state.snapshot.config
         custom = any(value is not None for value in (dat_data, dat_filename, dat_path))
@@ -183,17 +201,29 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         found: set[tuple[int, int]] = set()
 
         def describe(rom: ROM) -> dict[str, Any]:
-            matches = collection.match(rom, minimum=minimum)
+            result = collection.match_subject_filtered(MatchSubject(rom), minimum=minimum)
+            matches = result.matches
+            if not matches and result.filtered:
+                filtered.add(rom.path)
             strongest = [match for match in matches if match.kind == matches[0].kind]
             if include_missing:
                 found.update((id(match.database), match.index) for match in strongest)
             return {'matches': [match.serializable_info for match in strongest]} if strongest else {}
 
+        rejected = 0
+
         def missing() -> list[dict[str, Any]]:
-            return [
-                {'path': '', 'kind': 'MISSING', 'database': database.name, 'entry': entry.name}
-                for database in collection for index, entry in enumerate(database) if (id(database), index) not in found
-            ]
+            # Counts the entries the filter rejects in the same pass, so that it is applied to each entry once.
+            nonlocal rejected
+            rows = []
+
+            for position, index, entry, passed in collection.entries():
+                if not passed:
+                    rejected += 1
+                elif include_missing and (id(collection[position]), index) not in found:
+                    rows.append({'path': '', 'kind': 'MISSING', 'database': collection[position].name, 'entry': entry.name})
+
+            return rows
 
         path = None
         with contextlib.ExitStack() as stack:
@@ -215,7 +245,12 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                     skip_container_formats=container_exclusions(None), mem_entries=cfg.cache.dat.mem_entries,
                     disk_cache=None if dat_data is not None else dat_disk_cache(),
                 )
-            report = scan_report(directory, describe, report_format, output_path, additional_rows=missing if include_missing else None)
+            collection = collection.with_filter(selected)
+            report = scan_report(
+                directory, describe, report_format, output_path, additional_rows=missing if include_missing or selected else None,
+                filtered=filtered,
+            )
+            report['result']['filtered_entries'] = rejected
             dat_errors = [error.serializable_info for error in collection.errors]
             report['result']['dat_errors'] = (
                 _worker.sanitize_paths(dat_errors, path, dat_filename)
@@ -225,16 +260,24 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
     def lr_report(
         directory: str, min_match: str = 'POSSIBLE_MATCH', report_format: Literal['json', 'yaml', 'csv'] = 'json',
-        output_path: str | None = None, database_path: str | None = None,
+        output_path: str | None = None, database_path: str | None = None, *, filters: LibretroFilters | None = None,
     ) -> dict[str, Any]:
         '''Scan a local directory and report libretro database matches as JSON, YAML, or CSV.
 
         JSON and YAML reports hold the rows under rows. ROMs without matches get a row with no matches.
 
         Optionally use a local database_path of RDB files in place of the managed libretro database.
+        filters selects the database records that ROMs are matched against, with the ROM filtering options of igir
+        (https://igir.io/roms/filtering/) as keys, except those for MAME devices and categories, which libretro
+        databases do not record. ROMs whose only matches are of the other records are counted in filtered. Regular
+        expressions in filters use Python syntax (https://docs.python.org/3/library/re.html), not the JavaScript syntax
+        of igir.
         '''
         from frit.core.dat.libretro import load_database
         from frit.core.dat.match import MatchSubject
+
+        selected = entry_filter(filters, LibretroFilters)
+        filtered: set[Path] = set()
 
         if database_path is None:
             collection = _database_collection('libretro')
@@ -243,36 +286,53 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                 local_db=local_path(database_path), skip_container_formats=container_exclusions(None),
                 mem_entries=state.snapshot.config.cache.dat.mem_entries, disk_cache=dat_disk_cache(),
             )
+        collection = collection.with_filter(selected)
 
         def describe(rom: ROM) -> dict[str, Any]:
             subject = MatchSubject(rom)
+            result = collection.match_subject_filtered(subject)
+            if not result.matches and result.filtered:
+                filtered.add(rom.path)
             return {'libretro_id': subject.identifier('libretro_crc'),
-                    'matches': [match.serializable_info for match in collection.match_subject(subject)]}
+                    'matches': [match.serializable_info for match in result.matches]}
 
-        return scan_report(directory, describe, report_format, output_path, min_match=min_match)
+        return scan_report(directory, describe, report_format, output_path, min_match=min_match, filtered=filtered)
 
     def ra_report(
         directory: str, min_match: str = 'POSSIBLE_MATCH',
         api_key: str | None = None, console: int | None = None,
-        report_format: Literal['json', 'yaml', 'csv'] = 'json', output_path: str | None = None,
+        report_format: Literal['json', 'yaml', 'csv'] = 'json', output_path: str | None = None, *,
+        filters: NameFilters | None = None,
     ) -> dict[str, Any]:
         '''Scan a local directory and report RetroAchievements matches as JSON, YAML, or CSV.
 
         JSON and YAML reports hold the rows under rows. ROMs without matches get a row with no matches.
 
         The cache, api_key, and console work as in ra_lookup.
+        filters selects the games that ROMs are matched against by their titles, with filter_regex and
+        filter_regex_exclude, the name filtering options of igir (https://igir.io/roms/filtering/), as keys. ROMs whose
+        only matches are of the other games are counted in filtered. Regular expressions in filters use Python syntax
+        (https://docs.python.org/3/library/re.html), not the JavaScript syntax of igir.
         '''
         from frit.core.dat.retroachievements.lookup import lookup
+
+        selected = entry_filter(filters, NameFilters)
+        filtered: set[Path] = set()
 
         plugin = cast('RetroAchievementsDatabasePlugin', _database('retroachievements'))
         cache = plugin.cache(api_key=api_key)
 
         def describe(rom: ROM) -> dict[str, Any]:
             matches = lookup(rom, cache=cache, consoles=plugin.config.consoles, console=console)
-            return {'matches': [match.serializable_info for match in matches]}
+            kept = [match for match in matches if selected is None or selected(match.entry)]
+            if matches and not kept:
+                filtered.add(rom.path)
+            return {'matches': [match.serializable_info for match in kept]}
 
         # The directory is server-local, so playlists in it are followed, as the CLI does.
-        return scan_report(directory, describe, report_format, output_path, min_match=min_match, follow_playlists=True)
+        return scan_report(
+            directory, describe, report_format, output_path, min_match=min_match, follow_playlists=True, filtered=filtered,
+        )
 
     return {
         'rom_report': rom_report,

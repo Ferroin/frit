@@ -21,6 +21,7 @@ lazy import frit.core.file.node as node_module
 lazy import frit.frontend.mcp.tools.report as report_module
 
 lazy from frit.config import Config
+lazy from frit.core.dat.collection import FilteredMatches
 lazy from frit.frontend.mcp.tools import create_tools
 lazy from tests.helpers import require_symlinks
 
@@ -42,9 +43,12 @@ class FakeCollection:
     def __init__(self: Self) -> None:
         self.subjects: list[object] = []
 
-    def match_subject(self: Self, subject: object) -> list[object]:
+    def with_filter(self: Self, entry_filter: object) -> Self:
+        return self
+
+    def match_subject_filtered(self: Self, subject: object) -> FilteredMatches:
         self.subjects.append(subject)
-        return []
+        return FilteredMatches(matches=())
 
 
 @pytest.fixture
