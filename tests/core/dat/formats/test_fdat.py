@@ -864,7 +864,8 @@ def test_native_parity(tmp_path: Path, data: bytes, caplog: pytest.LogCaptureFix
     path = _file(tmp_path, data)
 
     with caplog.at_level(logging.WARNING, logger=fdat.__name__):
-        with patch.dict(sys.modules, {'frit.native.dat': None}):
+        with pytest.MonkeyPatch.context() as monkeypatch:
+            monkeypatch.setitem(sys.modules, 'frit.native.dat', None)
             expected = tuple(FDATFile(path))
         python_warnings = [record.getMessage() for record in caplog.records]
         caplog.clear()
@@ -891,7 +892,8 @@ def test_native_fixtures(fixture: Callable[[str], Path], name: str) -> None:
     pytest.importorskip('frit.native.dat')
     path = fixture(name)
 
-    with patch.dict(sys.modules, {'frit.native.dat': None}):
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setitem(sys.modules, 'frit.native.dat', None)
         expected = tuple(FDATFile(path))
     database = FDATFile(path)
     _ = database.metadata
@@ -971,7 +973,8 @@ def test_native_fallback(tmp_path: Path, data: bytes) -> None:
         except InvalidFormat as e:
             return ('error', str(e))
 
-    with patch.dict(sys.modules, {'frit.native.dat': None}):
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setitem(sys.modules, 'frit.native.dat', None)
         expected = load()
     assert load() == expected
 
