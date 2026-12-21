@@ -1148,19 +1148,6 @@ export descriptors, load address, and entry point describe the executable for th
 [Libretro core documentation](https://docs.libretro.com/library/dingooemu/),
 [Format documentation](https://github.com/AloysHF/DingooEmu/blob/1992af8c08b48fffa42ea3f65e5610b6655580b3/crates/dingooemu-core/src/package.rs)
 
-### IBM PC and compatibles
-
-#### IBM PC floppy disk image in TeleDisk (TD0) format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.td0`
-
-Sydex TeleDisk container starting with a 12-byte header (`TD` for normal or `td` for LZSS-compressed images) with
-version, drive type, stepping, side count, and a 16-bit header CRC, followed by an optional comment block and
-track/sector records.
-
-[MAME TeleDisk (TD0) disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/td0_dsk.cpp)
-
 ### Interton VC 4000
 
 #### Interton VC 4000 program in PGM format
