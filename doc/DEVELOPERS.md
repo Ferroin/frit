@@ -32,7 +32,7 @@ All packages ship `py.typed` markers (and `.pyi` stubs for compiled extensions) 
 | [`frit-frontend-common`](../packages/frit-frontend-common/) | `frit.frontend._common` | Internal helpers shared by the frontends. Has no stable public interface; do not depend on it directly; depends on `frit-core` and `frit-config`. |
 | [`frit-native-7z`](../packages/frit-native-7z/) | `frit.native.seven_zip` | Optional Cython bindings to the official 7-Zip archive engine for reading and writing 7-Zip archives and reading ARJ, CAB, and XAR archives. |
 | [`frit-native-chd`](../packages/frit-native-chd/) | `frit.native.chd` | Optional Rust V3–V5 CHD reader and V5 CHD writer. |
-| [`frit-native-dat`](../packages/frit-native-dat/) | `frit.native.dat` | Optional Rust XML parser for Logiqx and MAME `listxml` DAT files. |
+| [`frit-native-dat`](../packages/frit-native-dat/) | `frit.native.dat` | Optional Rust parser for Logiqx and MAME `listxml` XML DAT files and FDAT files. |
 | [`frit-native-dolphin`](../packages/frit-native-dolphin/) | `frit.native.dolphin` | Optional Rust helpers for RVZ packing, WIA PURGE decoding, Wii hash group and sector processing, and Wii NFS decryption. |
 | [`frit-native-ecm`](../packages/frit-native-ecm/) | `frit.native.ecm` | Optional Rust Error Code Modeler (ECM) sector decoder and checksum calculator. |
 | [`frit-native-lhasa`](../packages/frit-native-lhasa/) | `frit.native.lhasa` | Optional Cython bindings to `lhasa` for reading LHA/LZH, LArc, and PMarc archives. |
@@ -180,7 +180,7 @@ require an extra:
 | `7z` | `frit-native-7z` | Reads and writes 7-Zip archives and reads ARJ, CAB, and XAR archives with the official 7-Zip engine. Without it, 7-Zip archives are read-only via `py7zr`, and ARJ, CAB, and XAR archives are detected but cannot be read. |
 | `blake3` | `blake3` | Enables `blake3` digest calculation in `frit.core.rom.hash`. |
 | `chd` | `frit-native-chd` | Accelerates V3–V5 CHD reading, V5 CHD writing, and CD sector processing in Rust. Python implementations are used when absent. |
-| `dat` | `frit-native-dat` | Accelerates Logiqx and MAME `listxml` XML DAT parsing in Rust. Falls back to the Python XML parser when absent or when XML features outside the native subset are used. |
+| `dat` | `frit-native-dat` | Accelerates Logiqx and MAME `listxml` XML DAT parsing and FDAT parsing in Rust. Falls back to the Python parsers when absent, when XML features outside the native subset are used, and for FDAT files that are invalid or outside the native subset, so that errors are reported the same way. |
 | `dolphin` | `frit-native-dolphin` | Accelerates RVZ reading and writing, WIA PURGE decoding, Wii partition hash group and sector processing, and Wii NFS decryption in Rust. Python implementations are used when absent. |
 | `ecm` | `frit-native-ecm` | Accelerates ECM disc image sector reconstruction and checksums in Rust. Python implementations are used when absent. |
 | `lha` | `frit-native-lhasa` | Enables reading LHA/LZH, LArc, and PMarc archives, which are detected but cannot be read when absent. |

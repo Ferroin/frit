@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Austin S. Hemmelgarn
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod fdat;
+
 use std::collections::{HashMap, HashSet};
 use std::io::{self, BufReader, Read};
 
@@ -499,5 +501,7 @@ fn parse_xml<'py>(
 #[pymodule(gil_used = false)]
 fn _dat(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("DatXMLError", module.py().get_type::<DatXMLError>())?;
+    module.add("DatFDATError", module.py().get_type::<fdat::DatFDATError>())?;
+    module.add_function(wrap_pyfunction!(fdat::parse_fdat, module)?)?;
     module.add_function(wrap_pyfunction!(parse_xml, module)?)
 }

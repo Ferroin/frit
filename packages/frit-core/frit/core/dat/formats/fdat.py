@@ -552,6 +552,11 @@ class FDATFile(
        the whole file otherwise. The header and entries are checked as
        they are read, as described for the module.
 
+       When frit.native.dat is installed, the entries are read with it.
+       It reads only files that this module reads without error, to the
+       same entries with the same warnings, and this module reads any
+       other file, so that errors are reported the same way either way.
+
        Files are written with `$fdat` first and `header` second, as UTF-8
        without a byte-order mark, with LF line endings, leaving out an
        empty header and an empty entries array. Hashes are written
@@ -612,8 +617,36 @@ class FDATFile(
         except _BadValue as e:
             raise InvalidFormat(f'{self.path}: header: {e}') from None
 
+    def __native_entries(self: Self, data: bytes) -> tuple[DatabaseEntry, ...] | None:
+        '''Read the entries with frit.native.dat, returning None when it is not installed or the file needs this reader.'''
+        try:
+            from frit.native.dat import DatFDATError, parse_fdat
+        except ImportError:
+            return None
+
+        try:
+            entries, hashes, kinds, statuses = parse_fdat(
+                data, FDAT_VERSION, HASH_REGISTRY, _READ_TABLES, _KINDS, _STATUSES, DatabaseEntry, EntryItem,
+            )
+        except DatFDATError:
+            return None
+
+        # The minor version only decides how values are read, which the native parser has already done.
+        state = _LoadState(FDAT_VERSION[1])
+        state.hashes.update(hashes)
+        state.kinds.update(kinds)
+        state.statuses.update(statuses)
+        state.warn(self.path)
+        return entries
+
     def _load_entries(self: Self, file: ROBinary) -> tuple[DatabaseEntry, ...]:
-        document = _parse(file.read())
+        data = file.read()
+        native = self.__native_entries(data)
+
+        if native is not None:
+            return native
+
+        document = _parse(data)
 
         # The version was checked when the metadata was read; it is read again for its minor version.
         state = _LoadState(_version(document.get('$fdat')))

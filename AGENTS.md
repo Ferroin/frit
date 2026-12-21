@@ -148,7 +148,7 @@ package.
 | `packages/frit-native-lhasa/` | `frit-native-lhasa` distribution with bindings to lhasa |
 | `packages/frit-native-7z/vendor/7zip/`, `packages/frit-native-lhasa/vendor/lhasa/` | Git submodules pinning the 7-Zip and lhasa releases linked into `frit.native.seven_zip` and `frit.native.lhasa` |
 | `packages/frit-native-chd/` | `frit-native-chd` distribution, with `frit.native.chd` under `frit/native/chd/`; Rust CHD encoder and decoder |
-| `packages/frit-native-dat/` | `frit-native-dat` distribution with the Rust XML DAT parser in `frit.native.dat` |
+| `packages/frit-native-dat/` | `frit-native-dat` distribution with the Rust XML and FDAT DAT parsers in `frit.native.dat` |
 | `packages/frit-native-dolphin/` | `frit-native-dolphin` distribution, with `frit.native.dolphin` under `frit/native/dolphin/`; Rust RVZ packing, WIA PURGE decoding, Wii hash group and sector processing, and NFS decryption |
 | `packages/frit-native-ecm/` | `frit-native-ecm` distribution, providing Rust ECM sector reconstruction and checksums in `frit.native.ecm` under `frit/native/ecm/` |
 | `packages/frit-native-struct/` | `frit-native-struct` distribution with Rust binary structure codecs in `frit.native.struct` |

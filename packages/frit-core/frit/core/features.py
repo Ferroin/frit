@@ -30,7 +30,7 @@ _NATIVE_FEATURES: Final = (
     ('7z', 'seven_zip._seven_zip', 'Read and write 7-Zip archives and read ARJ, CAB, and XAR archives.', None),
     ('lha', 'lhasa._lhasa', 'Read LHA/LZH, LArc, and PMarc archives.', None),
     ('chd', 'chd._chd', 'Accelerate CHD reading, V5 CHD writing, and CD sector processing.', None),
-    ('dat', 'dat._dat', 'Accelerate XML DAT parsing.', None),
+    ('dat', 'dat._dat', 'Accelerate XML and FDAT DAT parsing.', None),
     (
         'dolphin', 'dolphin._dolphin', 'Accelerate RVZ reading and writing, Wii partition processing, and Wii NFS decryption.',
         'crypto_implementations',
