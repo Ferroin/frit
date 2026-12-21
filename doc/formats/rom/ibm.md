@@ -26,6 +26,25 @@ Select this format explicitly for images without IBM PC boot-sector evidence.
 
 [MAME DSK disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/dsk_dsk.cpp)
 
+### IBM PC floppy disk image in HxC MFM format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: Detection requires a PC-style 512-byte sector layout and an IBM PC interface mode or a matching BIOS parameter
+  block in a generic interface mode.
+- **Verified Against Real Dumps**: No
+- **Detection**: HxC MFM signature, track table, and PC interface or boot-sector evidence
+- **File Extensions**: `.mfm`
+- **Format ID**: `ibm-pc-mfm`
+- **Converts From**: None
+
+The header reports track count, sides, rotational speed, bitrate, and interface. Complete 512-byte layouts expose decoded
+sectors in logical order as `disk`. The original encoded track bytes remain available in the image.
+
+[MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
+
 ### IBM PC floppy disk image in extended DSK format
 
 - **Detect Support**: Conditional

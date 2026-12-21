@@ -5,11 +5,12 @@
 
 import struct
 
+from binascii import crc_hqx
 from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.ibm.pc import PCExtendedDSK, PCStandardDSK, RawFloppy
+from frit.core.formats.ibm.pc import PCExtendedDSK, PCMFMDisk, PCStandardDSK, RawFloppy
 from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.rom.magnetic import MagneticMedia
@@ -237,3 +238,44 @@ def test_pc_extended_dsk_variable_allocations_keep_track_padding(tmp_path: Path)
     assert PCStandardDSK.convert(PCExtendedDSK(source), destination) is None
     assert destination.read_bytes()[256 + 4352:256 + 4608] == b'P' * 256
     assert PCStandardDSK(destination)['disk'].read() == data
+
+
+def _fixture_mfm_byte(value: int) -> bytes:
+    '''Interleave data bits with zero clock bits; the sector reader extracts the data bits.'''
+    word = sum((value & (1 << bit)) << bit for bit in range(8))
+    return word.to_bytes(2, 'big')
+
+
+def _mfm_fixture(data: bytes, *, interface: int = 0) -> bytes:
+    volume = bytearray(struct.pack('<7sHBHHBI', b'HXCMFM\0', 40, 1, 300, 250, interface, 19))
+    lookup = tuple(map(_fixture_mfm_byte, range(256)))
+    records = bytearray()
+    sync = b'\x44\x89' * 3
+    for cylinder in range(40):
+        track = bytearray()
+        for index in range(8):
+            ident = bytes((0xfe, cylinder, 0, index + 1, 2))
+            start = (8 * cylinder + index) * 512
+            sector = b'\xfb' + data[start:start + 512]
+            for field in (ident, sector):
+                checksum = crc_hqx(b'\xa1' * 3 + field, 0xffff).to_bytes(2, 'big')
+                track.extend(sync)
+                track.extend(b''.join(lookup[value] for value in field + checksum))
+        volume.extend(struct.pack('<HBII', cylinder, 0, len(track), 19 + 40 * 11 + len(records)))
+        records.extend(track)
+    return bytes(volume + records)
+
+
+def test_pc_mfm_detection_and_decoded_sectors(tmp_path: Path) -> None:
+    path = tmp_path / 'disk.mfm'
+    data = _floppy()
+    path.write_bytes(_mfm_fixture(data, interface=7))
+    assert PCMFMDisk.file_match(path) is FormatMatch.HEURISTIC_MATCH
+    image = PCMFMDisk(path)
+    assert image.geometry is not None
+    assert image.info['bitrate'] == 250
+    assert image['disk'].read() == data
+
+    other = tmp_path / 'other-interface.mfm'
+    other.write_bytes(_mfm_fixture(data, interface=9))
+    assert PCMFMDisk.file_match(other) is FormatMatch.NO_MATCH

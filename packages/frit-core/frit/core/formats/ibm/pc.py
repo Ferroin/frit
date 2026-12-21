@@ -9,7 +9,9 @@ from typing import TYPE_CHECKING, cast
 lazy from io import BytesIO
 
 from ._diskette_dsk import MAX_DSK_SIZE, dsk_geometry, encode_dsk, transcode_dsk
+from ._diskette_mfm import decode_disk as decode_mfm_disk, matches_pc as matches_pc_mfm, timing as mfm_timing
 from ._floppy import MAX_FLOPPY, MIN_FLOPPY, bpb_geometry, floppy_geometry
+from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader
 from .._platform import Platform
 from ..amstrad._dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader
 from ...rom.base import FileSizeConstraint, ROMFile
@@ -570,4 +572,52 @@ class PCExtendedDSK(
         return _fat_from_dsk(disk, source)
 
 
-FORMATS: Final = (PCExtendedDSK, PCStandardDSK, QCOW, QCOW2, RawFloppy, RawHardDisk, VHD)
+class PCMFMDisk(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='IBM PC Floppy Disk Image (HxC MFM)',
+    id='ibm-pc-mfm',
+    priority=PRIORITY_HEURISTIC,
+    file_extensions=frozenset({'.mfm'}),
+    platform=Platform.IBM_PC,
+    media_types=(MagneticMedia.FLOPPY_525, MagneticMedia.FLOPPY_35),
+    headers=(MFMHeader,),
+    file_size=FileSizeConstraint(minimum=MFM_HEADER_SIZE),
+    ra_hash=RANotSupported,
+    lr_crc=RANotSupported,
+):
+    '''IBM PC HxC MFM track bitstreams.'''
+    __slots__ = ('_mfm', '_geometry')
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self._mfm = cast(MFMHeader, self.headers[MFMHeader.META.name])
+        result = decode_mfm_disk(self._parts['patched'], self._mfm)
+        self._geometry: FloppyGeometry | None = None
+        if result is not None:
+            self._geometry, data = result
+            self._parts['disk'] = ROMFile(file=BytesIO(data), name='Logical floppy sectors')
+
+    @classmethod
+    def _extra_match_checks(
+        cls: type[PCMFMDisk], headers: Mapping[str, FixedHeader | VariableHeader], file: FileObjectInfo, result: FormatMatch,
+    ) -> FormatMatch:
+        header = cast(MFMHeader, headers[MFMHeader.META.name])
+        return FormatMatch.HEURISTIC_MATCH if matches_pc_mfm(file.file, header) else FormatMatch.NO_MATCH
+
+    @property
+    def geometry(self: Self) -> FloppyGeometry | None:
+        '''Geometry if the tracks contain a complete rectangular sector layout.'''
+        return self._geometry
+
+    @property
+    def media(self: Self) -> str:
+        return self._geometry.media if self._geometry is not None else 'Unknown'
+
+    @property
+    def info(self: Self) -> InfoDict:
+        _rpm, bitrate, interface = mfm_timing(self._mfm)
+        return super().info | {'bitrate': bitrate, 'interface_type': interface}
+
+
+FORMATS: Final = (PCExtendedDSK, PCMFMDisk, PCStandardDSK, QCOW, QCOW2, RawFloppy, RawHardDisk, VHD)
