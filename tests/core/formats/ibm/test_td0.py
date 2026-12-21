@@ -4,10 +4,12 @@
 '''Tests for IBM PC TeleDisk images.'''
 
 from typing import TYPE_CHECKING
+lazy from io import BytesIO
 
 import pytest
 
-from frit.core.formats.ibm.pc import PCTeleDisk, RawFloppy
+from frit.core.formats.ibm import pc
+from frit.core.formats.ibm.pc import PCStandardDSK, PCTeleDisk, RawFloppy
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.rom.magnetic.disk.td0 import td0_crc
 from frit.core.types.format import FormatMatch
@@ -21,8 +23,8 @@ def _header(*, signature: bytes = b'TD', version: int = 21, drive: int = 1, step
     return data + td0_crc(data).to_bytes(2, 'little')
 
 
-def _track(sectors: int) -> bytes:
-    data = bytes((sectors, 0, 0))
+def _track(sectors: int, *, cylinder: int = 0) -> bytes:
+    data = bytes((sectors, cylinder, 0))
     return data + bytes((td0_crc(data) & 255,))
 
 
@@ -43,6 +45,7 @@ def test_normal_sector_encodings(tmp_path: Path, payload: bytes, decoded: bytes)
     disk = PCTeleDisk(path)
     assert disk.geometry is not None and disk.geometry.sectors == 1
     assert disk['disk'].read() == decoded
+    assert 'comment' not in disk.info
 
 
 def test_advanced_compression_and_comment(tmp_path: Path) -> None:
@@ -92,3 +95,87 @@ def test_old_advanced_compression(tmp_path: Path) -> None:
     assert PCTeleDisk.file_match(path) is FormatMatch.NO_MATCH
     with pytest.raises(BadHeader, match=r'1\.x advanced compression'):
         PCTeleDisk(path)
+
+
+@pytest.mark.parametrize(('payload', 'reason'), (
+    (b'\x02\x0e\x01', 'pattern exceeds'),
+    (b'\x02\x01', 'sector encoding'),
+    (b'\x02\x00\x05abc', 'sector run'),
+    (b'\x02\x00\x01a', 'sector length'),
+))
+def test_invalid_sector_runs(tmp_path: Path, payload: bytes, reason: str) -> None:
+    path = tmp_path / 'runs.td0'
+    path.write_bytes(_header() + _track(1) + _record(b'') + len(payload).to_bytes(2, 'little') + payload + b'\xff')
+    with pytest.raises(BadHeader, match=reason):
+        PCTeleDisk(path)
+
+
+def test_invalid_comment_and_version(tmp_path: Path) -> None:
+    comment = tmp_path / 'comment.td0'
+    comment.write_bytes(_header(stepping=0x80) + b'\x01' + bytes(9) + b'\xff')
+    with pytest.raises(BadHeader, match='comment CRC'):
+        PCTeleDisk(comment)
+    future = tmp_path / 'version.td0'
+    future.write_bytes(_header(version=22) + b'\xff')
+    with pytest.raises(BadHeader, match='version'):
+        PCTeleDisk(future)
+
+
+@pytest.mark.parametrize(('limit', 'reason'), ((1, 'expanded size'), (16, 'sector data size')))
+def test_track_expansion_limits(monkeypatch: pytest.MonkeyPatch, limit: int, reason: str) -> None:
+    monkeypatch.setattr(pc, 'MAX_DSK_SIZE', limit)
+    source = BytesIO(_track(1) + _record(b''))
+    with pytest.raises(BadHeader, match=reason):
+        pc._read_records(source.read, comment=False, sides=1)
+
+
+def test_container_size_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / 'bounded.td0'
+    path.write_bytes(_header() + b'\xff')
+    monkeypatch.setattr(pc, 'MAX_DSK_SIZE', 12)
+    with pytest.raises(BadHeader, match='container size'):
+        PCTeleDisk(path)
+
+
+@pytest.mark.parametrize(('track_header', 'tail'), ((b'', b'\xff'), (_track(0), b'\xff'), (_track(1), _track(0, cylinder=1) + b'\xff')))
+def test_incomplete_disk_layout(tmp_path: Path, track_header: bytes, tail: bytes) -> None:
+    path = tmp_path / 'incomplete.td0'
+    payload = _record(bytes(512)) + b'\x05\x00\x01\x00\x01\0\0' if any(track_header) else b''
+    path.write_bytes(_header() + track_header + payload + tail)
+    disk = PCTeleDisk(path)
+    assert disk.geometry is None
+    with pytest.raises(ValueError, match='complete rectangular'):
+        RawFloppy.convert(disk, tmp_path / 'not-written.ima')
+
+
+@pytest.mark.parametrize(('drive', 'flags', 'reason'), ((2, 0, 'drive or timing'), (1, 1, 'sector status')))
+def test_unrepresentable_teledisk_metadata(tmp_path: Path, drive: int, flags: int, reason: str) -> None:
+    path = tmp_path / 'metadata.td0'
+    path.write_bytes(_header(drive=drive) + _track(1) + _record(bytes(512), flags=flags) + b'\x05\0\x01\0\x01\0\0\xff')
+    with pytest.raises(ValueError, match=reason):
+        PCStandardDSK.convert(PCTeleDisk(path), tmp_path / 'not-written.dsk')
+
+
+def test_missing_teledisk_writer_payload() -> None:
+    sector = pc.TD0Sector(0, 0, 1, 2, 0x20, None)
+    disk = pc.TD0Disk((pc.TD0Track(0, 0, False, (sector,)),), 1, None, 0, 1, 0, False)
+    with pytest.raises(ValueError, match='without data'):
+        pc.encode_td0_disk(disk)
+
+
+def test_empty_huffman_stream() -> None:
+    assert bytes(pc._decompress_td0(b'')) == b''
+
+
+def test_huffman_frequency_rescaling() -> None:
+    tree = pc._HuffmanTree()
+    for symbol in range(32768):
+        expected = symbol % 256
+        node = tree.parents[expected + pc._NODES]
+        bits = []
+        while node != pc._ROOT:
+            parent = tree.parents[node]
+            bits.append(node - tree.children[parent])
+            node = parent
+        assert tree.read_symbol(reversed(bits)) == expected
+    assert tree.frequencies[pc._ROOT] < 32768

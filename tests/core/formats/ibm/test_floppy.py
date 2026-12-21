@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from frit.core.formats.ibm import pc
 from frit.core.formats.ibm.pc import PCExtendedDSK, PCMFMDisk, PCStandardDSK, PCTeleDisk, RawFloppy
 from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader
@@ -248,7 +249,7 @@ def _fixture_mfm_byte(value: int) -> bytes:
     return word.to_bytes(2, 'big')
 
 
-def _mfm_fixture(data: bytes, *, interface: int = 0) -> bytes:
+def _mfm_fixture(data: bytes, *, interface: int = 0, first_record: int = 1) -> bytes:
     volume = bytearray(struct.pack('<7sHBHHBI', b'HXCMFM\0', 40, 1, 300, 250, interface, 19))
     lookup = tuple(map(_fixture_mfm_byte, range(256)))
     records = bytearray()
@@ -256,7 +257,7 @@ def _mfm_fixture(data: bytes, *, interface: int = 0) -> bytes:
     for cylinder in range(40):
         track = bytearray()
         for index in range(8):
-            ident = bytes((0xfe, cylinder, 0, index + 1, 2))
+            ident = bytes((0xfe, cylinder, 0, index + (first_record if cylinder == 0 else 1), 2))
             start = (8 * cylinder + index) * 512
             sector = b'\xfb' + data[start:start + 512]
             for field in (ident, sector):
@@ -413,3 +414,72 @@ def test_teledisk_fat_view(tmp_path: Path, bpb: bool) -> None:
     member = fs.children['TEST.TXT']
     assert isinstance(member, ROMFSFile)
     assert member.read() == b'TEST'
+
+
+@pytest.mark.parametrize(('extended', 'offset', 'replacement', 'reason'), (
+    (True, 0x30, b'\xcd', 'Track count'),
+    (True, 0x32, b'\xff\xff', 'Track allocation'),
+    (True, 0x34, b'\x01', 'reserved DSK header'),
+    (False, 0x34, b'\0', 'unformatted extended track'),
+    (False, 0x32, b'\x01', 'reserved extended DSK header'),
+    (True, 0x114, b'\x07', 'track sector size'),
+    (True, 0x11e, b'\x01', 'reserved DSK sector'),
+    (True, 256 + 40 * 4352, b'\x01', 'trailing metadata'),
+))
+def test_dsk_writer_rejects_unrepresentable_fields(extended: bool, offset: int, replacement: bytes, reason: str) -> None:
+    data = bytearray(_dsk(_floppy()) if extended else _edsk(_floppy()))
+    data[offset:offset + len(replacement)] = replacement
+    with pytest.raises(ValueError, match=reason):
+        pc.transcode_dsk(bytes(data), extended=extended)
+
+
+def test_dsk_media_and_invalid_track_header(tmp_path: Path) -> None:
+    good = tmp_path / 'valid.dsk'
+    good.write_bytes(_dsk(_floppy()))
+    assert PCStandardDSK(good).media is MagneticMedia.FLOPPY_525
+    duplicate = tmp_path / 'duplicate.dsk'
+    duplicate.write_bytes(_dsk(_floppy(), altered_track=0))
+    assert PCStandardDSK(duplicate).media == 'Unknown'
+    broken = tmp_path / 'bad-track.dsk'
+    data = bytearray(good.read_bytes())
+    data[256] = 0
+    broken.write_bytes(data)
+    assert PCStandardDSK.file_match(broken) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(BadHeader, match='Invalid DSK track layout'):
+        PCStandardDSK(broken)
+
+
+@pytest.mark.parametrize('defect', ('first-sector-id', 'duplicate-track', 'blank-track', 'none'))
+def test_mfm_missing_sectors(tmp_path: Path, defect: str) -> None:
+    path = tmp_path / 'capture.mfm'
+    capture = bytearray(_mfm_fixture(bytes(len(_floppy())), first_record=2 if defect == 'first-sector-id' else 1))
+    if defect == 'duplicate-track':
+        capture[30:32] = b'\0\0'
+    if defect == 'blank-track':
+        _cyl, _head, length, offset = struct.unpack_from('<HBII', capture, 30)
+        capture[offset:offset + length] = bytes(length)
+    path.write_bytes(capture)
+    disk = PCMFMDisk(path)
+    assert ('disk' in disk) is (defect == 'none')
+    assert 'fs0' not in disk
+
+
+def test_mfm_track_capacity_and_input_length() -> None:
+    geometry = pc.FloppyGeometry(1, 1, 63)
+    with pytest.raises(ValueError, match='size does not match'):
+        pc.encode_mfm_disk(geometry, b'')
+    with pytest.raises(ValueError, match='do not fit'):
+        pc.encode_mfm_disk(geometry, bytes(geometry.bytes))
+
+
+def test_raw_diskette_rejects_ambiguous_geometry(tmp_path: Path) -> None:
+    capture = tmp_path / 'small.td0'
+    capture.write_bytes(pc.encode_td0_disk(pc.td0_from_sectors(pc.FloppyGeometry(1, 1, 1), bytes(512))))
+    with pytest.raises(ValueError, match='Raw output cannot retain'):
+        RawFloppy.convert(PCTeleDisk(capture), tmp_path / 'small.ima')
+
+
+def test_bpb_cannot_define_fractional_cylinders() -> None:
+    data = _floppy(cylinders=42, heads=1, sectors=8)
+    assert pc.bpb_geometry(data[:512], len(data)) == pc.FloppyGeometry(42, 1, 8)
+    assert pc.bpb_geometry(data[:0x18] + b'\x09' + data[0x19:512], len(data)) is None

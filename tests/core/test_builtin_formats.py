@@ -24,7 +24,8 @@ lazy import frit.core.formats.nintendo.nes as nes
 lazy from frit.core.dat.formats.frit_cache import DATCache
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.file.node import Archive
-lazy from frit.core.plugin import BUILTIN_MODULES, PLUGIN_MANAGER, FormatPlugin, FritPluginModule, validate_plugin_module
+lazy from frit.core.formats import FRIT_PLUGINS
+lazy from frit.core.plugin import BUILTIN_MODULES, PLUGIN_MANAGER, FormatPlugin, FritPluginModule, ROMInfoCacheAction, validate_plugin_module
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
 lazy from frit.core.rom.base import ROM, CompoundROMFormat
 
@@ -364,3 +365,17 @@ def test_test_rom_formats() -> None:
     '''Each ROM recorded in tests/data/roms.json MUST name the canonical ID of a registered format.'''
     roms = json.loads((_SNAPSHOT.parent / 'roms.json').read_text(encoding='utf-8'))
     assert [rom['format'] for rom in roms if rom['format'] not in FORMAT_REGISTRY.formats] == []
+
+
+@pytest.mark.parametrize(('plugin_id', 'format_id'), (
+    ('apple_apple2', 'apple-ii-d13'),
+    ('microsoft_dos', 'microsoft-dos-bat'),
+    ('microsoft_msx', 'microsoft-msx-td0'),
+    ('ibm_pc', 'ibm-pc-td0'),
+))
+def test_cache_refreshes_format_reports_across_dos_release(plugin_id: str, format_id: str) -> None:
+    plugin_type = FRIT_PLUGINS[plugin_id]
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    plugin = plugin_type(None)
+    assert plugin.rom_info_cache_action(format_id, '0.2.0', '0.2.1') is ROMInfoCacheAction.REFRESH_ALL
+    assert plugin.rom_info_cache_action(format_id, '0.2.1', '0.2.2') is ROMInfoCacheAction.KEEP

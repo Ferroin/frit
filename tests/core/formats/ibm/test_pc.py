@@ -5,15 +5,18 @@
 
 import struct
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
+lazy from io import BytesIO
 
 import pytest
 
 from frit.core.formats import REGISTRY
+from frit.core.formats.ibm import pc
 from frit.core.formats.ibm.pc import QCOW, QCOW2, VHD, RawHardDisk
-from frit.core.rom.base import ROMFSFile, ROMFSImage
+from frit.core.rom.base import ROMFile, ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
+from frit.core.util import read_bounded_at
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -147,3 +150,57 @@ def test_vhd_exposes_guest_filesystem(tmp_path: Path) -> None:
     member = fs.children['TEST.TXT']
     assert isinstance(member, ROMFSFile)
     assert member.read() == b'TEST'
+
+
+@pytest.mark.parametrize(('length', 'limit', 'reason'), ((2, 1, 'exceeds'), (3, 3, 'Truncated')))
+def test_bounded_disk_extent(length: int, limit: int, reason: str) -> None:
+    source = BytesIO(b'AB')
+    source.seek(1)
+    with pytest.raises(ValueError, match=reason):
+        read_bounded_at(source, 0, length, limit)
+    assert source.tell() == 1
+
+
+class _ReportedSizeDisk(ROMFile):
+    __slots__ = ('_reported',)
+
+    def __init__(self: Self, reported: int) -> None:
+        super().__init__(file=BytesIO(b'A'), name='Guest disk')
+        self._reported = reported
+
+    @property
+    def size(self: Self) -> int:
+        return self._reported
+
+
+@pytest.mark.parametrize(('size', 'reason'), ((1 << 52, 'too large'), (512, 'Truncated source disk')))
+def test_qcow2_writer_rejects_unavailable_guest_data(size: int, reason: str) -> None:
+    with pytest.raises(ValueError, match=reason):
+        pc.write_qcow2(_ReportedSizeDisk(size), BytesIO())
+
+
+@pytest.mark.parametrize(('size', 'limit', 'reason'), ((1, 0, 'container size'), (512, 512, 'Truncated floppy')))
+def test_floppy_checked_parts(size: int, limit: int, reason: str) -> None:
+    with pytest.raises(ValueError, match=reason):
+        pc._part_bytes(_ReportedSizeDisk(size), limit=limit)
+
+
+def test_raw_hard_disk_ignores_outside_partition(tmp_path: Path) -> None:
+    image = bytearray(_raw_disk(first=3, count=1))
+    struct.pack_into('<B3xB3xII', image, 0x1ce, 0, 0x0f, 1, 2)
+    struct.pack_into('<B3xB3xII', image, 512 + 0x1be, 0, 6, 1, 1000)
+    image[512 + 0x1fe:1024] = b'\x55\xaa'
+    path = tmp_path / 'partitioned.raw'
+    path.write_bytes(image)
+    disk = RawHardDisk(path)
+    assert 'partition01' in disk
+    assert 'partition02' not in disk
+
+
+def test_raw_hard_disk_requires_sector_aligned_guest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / 'whole.raw'
+    path.write_bytes(_raw_disk())
+    guest = RawHardDisk(path)
+    monkeypatch.setitem(guest._parts, 'disk', _ReportedSizeDisk(513))
+    with pytest.raises(ValueError, match='positive multiple of 512'):
+        pc._convert_to_raw(guest, tmp_path / 'not-written.raw')

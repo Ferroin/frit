@@ -7,9 +7,11 @@ import struct
 import zlib
 
 from typing import TYPE_CHECKING
+lazy from io import BytesIO
 
 import pytest
 
+from frit.core.formats.ibm import pc
 from frit.core.formats.ibm.pc import QCOW, QCOW2, RawHardDisk
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
@@ -89,3 +91,61 @@ def test_qcow_converts_active_disk_to_raw_and_qcow2(tmp_path: Path) -> None:
     assert QCOW2.convert(rom, target) is None
     assert raw.read_bytes() == expected
     assert QCOW2(target)['disk'].read() == expected
+
+
+@pytest.mark.parametrize(('offset', 'replacement', 'reason'), (
+    (0, b'XXXX', 'signature'),
+    (8, (8).to_bytes(8, 'big'), 'backing file name extent'),
+))
+def test_qcow_invalid_header_fields(offset: int, replacement: bytes, reason: str) -> None:
+    image, _ = _qcow(backing=b'base.raw')
+    image[offset:offset + len(replacement)] = replacement
+    with pytest.raises(ValueError, match=reason):
+        pc.read_qcow(BytesIO(image))
+
+
+@pytest.mark.parametrize(('field', 'descriptor', 'reason'), (
+    (128, 514, 'L2 table offset'),
+    (512, 1025, 'data cluster offset'),
+    (512, (1 << 63) | 1024, 'compressed QCOW cluster extent'),
+))
+def test_qcow_invalid_cluster_descriptors(tmp_path: Path, field: int, descriptor: int, reason: str) -> None:
+    path = tmp_path / 'invalid.qcow'
+    image, _ = _qcow()
+    struct.pack_into('>Q', image, field, descriptor)
+    path.write_bytes(image)
+    with pytest.raises(ValueError, match=reason):
+        QCOW(path)['disk'].read(1)
+
+
+@pytest.mark.parametrize('valid_deflate', (False, True))
+def test_qcow_bad_compressed_payload(tmp_path: Path, valid_deflate: bool) -> None:
+    image, _ = _qcow()
+    encoder = zlib.compressobj(wbits=-12)
+    data = encoder.compress(b'A') + encoder.flush() if valid_deflate else b'\xff' * 8
+    struct.pack_into('>Q', image, 512, (1 << 63) | (len(data) << 54) | 1024)
+    image[1024:1024 + len(data)] = data
+    path = tmp_path / 'compressed.qcow'
+    path.write_bytes(image)
+    error = 'expanded QCOW cluster size' if valid_deflate else 'Invalid compressed QCOW cluster$'
+    with pytest.raises(ValueError, match=error):
+        QCOW(path)['disk'].read(1)
+
+
+def test_qcow_unallocated_l1_and_l2_read_backing(tmp_path: Path) -> None:
+    data = b'B' * 1024
+    (tmp_path / 'base.raw').write_bytes(data)
+    for table in (128, 512):
+        image, _ = _qcow(backing=b'base.raw')
+        struct.pack_into('>Q', image, table, 0)
+        path = tmp_path / f'unallocated-{table}.qcow'
+        path.write_bytes(image)
+        assert pc._open_backing(path, 'qcow', frozenset()).read() == data
+
+
+def test_qcow_self_backing_is_rejected(tmp_path: Path) -> None:
+    image, _ = _qcow(backing=b'loop.qcow')
+    path = tmp_path / 'loop.qcow'
+    path.write_bytes(image)
+    with pytest.raises(BadHeader, match='cyclic or too deep'):
+        QCOW(path)

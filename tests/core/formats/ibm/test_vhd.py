@@ -6,9 +6,11 @@
 import struct
 
 from typing import TYPE_CHECKING
+lazy from io import BytesIO
 
 import pytest
 
+from frit.core.formats.ibm import pc
 from frit.core.formats.ibm.pc import QCOW2, VHD, RawHardDisk
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
@@ -111,3 +113,94 @@ def test_vhd_converts_to_raw_and_qcow2(tmp_path: Path, layout: str) -> None:
     assert QCOW2.convert(rom, target) is None
     assert raw.read_bytes() == expected
     assert QCOW2(target)['disk'].read() == expected
+
+
+def _set_vhd_checksum(record: bytearray, offset: int) -> None:
+    record[offset:offset + 4] = bytes(4)
+    struct.pack_into('>I', record, offset, ~sum(record) & 0xffff_ffff)
+
+
+@pytest.mark.parametrize(('offset', 'replacement', 'reason'), (
+    (0xc, bytes(4), 'version'),
+    (0x30, (1024).to_bytes(8, 'big'), 'fixed disk size'),
+))
+def test_vhd_invalid_footer_fields(offset: int, replacement: bytes, reason: str) -> None:
+    footer = _footer(512, 2)
+    footer[offset:offset + len(replacement)] = replacement
+    _set_vhd_checksum(footer, 0x40)
+    with pytest.raises(ValueError, match=reason):
+        pc.read_vhd(BytesIO(bytes(512) + footer))
+
+
+@pytest.mark.parametrize(('offset', 'replacement', 'reason'), (
+    (0, b'not-vhd!', 'dynamic header$'),
+    (0x20, (513).to_bytes(4, 'big'), 'block allocation geometry'),
+))
+def test_vhd_invalid_dynamic_header_fields(offset: int, replacement: bytes, reason: str) -> None:
+    image = _sparse()
+    header = image[512:1536]
+    header[offset:offset + len(replacement)] = replacement
+    _set_vhd_checksum(header, 0x24)
+    image[512:1536] = header
+    with pytest.raises(ValueError, match=reason):
+        pc.read_vhd(BytesIO(image))
+
+
+def test_vhd_unaligned_dynamic_header_offset() -> None:
+    image = _sparse()
+    footer = image[-512:]
+    struct.pack_into('>Q', footer, 0x10, 513)
+    _set_vhd_checksum(footer, 0x40)
+    image[-512:] = footer
+    with pytest.raises(ValueError, match='dynamic header offset'):
+        pc.read_vhd(BytesIO(image))
+
+
+def test_vhd_parent_locator_priority_and_invalid_locations() -> None:
+    image = _sparse(parent='first.vhd')
+    header = image[512:1536]
+    cases = (
+        (0x258, b'W2ku', b'a', 512),
+        (0x270, b'MacX', b'https://example.invalid/parent.vhd', 1024),
+        (0x288, b'MacX', b'file://localhost/old/parent%20disk.vhd', 2560),
+        (0x2a0, b'W2ku', b'a\0', 257),
+        (0x2b8, b'W2ku', 'last.vhd'.encode('utf-16-le'), 3072),
+        (0x2e8, b'W2ku', bytes(2), 3584),
+    )
+    for slot, platform, data, location in cases:
+        struct.pack_into('>4sIIIQ', header, slot, platform, 1, len(data), 0, location)
+        if location >= 512:
+            image[location:location + len(data)] = data
+    assert pc._parent_paths(BytesIO(image), bytes(header), len(image) - 512) == ('first.vhd', '/old/parent disk.vhd', 'last.vhd')
+
+
+def test_vhd_parent_fallback_and_cycle(tmp_path: Path) -> None:
+    child = tmp_path / 'child.vhd'
+    image = _sparse(parent='wrong.vhd')
+    header = image[512:1536]
+    fallback = 'correct.vhd'.encode('utf-16-be')
+    header[0x40:0x40 + len(fallback)] = fallback
+    _set_vhd_checksum(header, 0x24)
+    image[512:1536] = header
+    child.write_bytes(image)
+    payload = b'P' * 2048
+    (tmp_path / 'wrong.vhd').write_bytes(payload + _footer(2048, 2, b'X' * 16))
+    parent = tmp_path / 'correct.vhd'
+    parent.write_bytes(payload + _footer(2048, 2))
+    assert pc._open_backing(parent, None, frozenset()).read() == payload
+    assert VHD(child)['disk'].read() == b'C' * 512 + payload[512:]
+    with pytest.raises(ValueError, match='cyclic or too deep'):
+        pc.open_vhd(BytesIO(image), pc.read_vhd(BytesIO(image)), child, ancestors=frozenset({child.resolve()}))
+
+
+def test_vhd_reads_adjacent_allocated_sectors_and_rejects_overlap(tmp_path: Path) -> None:
+    image = _sparse()
+    image[2560] = 0xc0
+    path = tmp_path / 'contiguous.vhd'
+    path.write_bytes(image)
+    assert VHD(path)['disk'].read(1024) == b'C' * 512 + b'X' * 512
+    struct.pack_into('>I', image, 1536, 2)
+    overlap = tmp_path / 'overlap.vhd'
+    overlap.write_bytes(image)
+    with pytest.raises(ValueError, match='Invalid VHD block extent'):
+        VHD(overlap)['disk'].read(1)

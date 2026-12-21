@@ -7,6 +7,8 @@ import zipfile
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from frit.core.formats import REGISTRY
 from frit.core.formats.dosbox.pure import DOSC, DOSZ
 from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
@@ -104,3 +106,34 @@ def test_dosc_stored_files_and_dosz_companion(tmp_path: Path) -> None:
     assert base_entry.read() == b'base'
     assert overlay_entry.read() == b'overlay'
     assert dosz['overlay'].size == dosc['raw'].size
+
+
+def test_dosz_normalized_duplicates_and_invalid_timestamp(tmp_path: Path) -> None:
+    path = tmp_path / 'duplicates.dosz'
+    invalid = zipfile.ZipInfo('BIN/START.BAT', date_time=(1993, 0, 1, 0, 0, 0))
+    with zipfile.ZipFile(path, 'w') as archive:
+        archive.writestr(invalid, b'first')
+        archive.writestr('BIN\\START.BAT', b'second')
+    fs = DOSZ(path)['fs0']
+    assert isinstance(fs, ROMFSImage)
+    folder = fs.children['BIN']
+    assert isinstance(folder, ROMFSDir)
+    assert list(folder.children) == ['START.BAT']
+    child = folder.children['START.BAT']
+    assert isinstance(child, ROMFSFile)
+    assert 'modified' not in child.metadata
+    assert child.read() == b'first'
+
+
+def test_dosz_bad_member_crc_is_reported_on_read(tmp_path: Path) -> None:
+    path = tmp_path / 'original.dosz'
+    with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_STORED) as archive:
+        archive.writestr('GAME.EXE', b'sample payload')
+    damaged = tmp_path / 'bad-member.dosz'
+    damaged.write_bytes(path.read_bytes().replace(b'sample payload', b'damaged payload'[:14], 1))
+    fs = DOSZ(damaged)['fs0']
+    assert isinstance(fs, ROMFSImage)
+    member = fs.children['GAME.EXE']
+    assert isinstance(member, ROMFSFile)
+    with pytest.raises(ValueError, match='Cannot read ZIP member'):
+        member.read()
