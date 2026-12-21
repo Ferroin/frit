@@ -15,21 +15,21 @@ lazy from contextlib import ExitStack
 lazy from dataclasses import replace
 lazy from itertools import cycle
 
-lazy from .sony._pbp import BlockImage, block_disc_source, read_at
-lazy from ..file import open_file, retain_loaded_resources
-lazy from ..file.expansion import check_expanded_size
-lazy from ..rom.optical.base import OPTICAL_MEDIA_TYPES, OpticalMedia
-lazy from ..rom.optical.cue import CUETrackType
-lazy from ..types.exceptions import FRITException
-lazy from ..util import file_size
+lazy from .base import OPTICAL_MEDIA_TYPES, OpticalMedia
+lazy from .block import BlockImage, block_disc_source, read_at
+lazy from .cue import CUETrackType
+lazy from ...file import open_file, retain_loaded_resources
+lazy from ...file.expansion import check_expanded_size
+lazy from ...types.exceptions import FRITException
+lazy from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from typing import Final
 
-    from ..file import FileObjectInfo
-    from ..rom.optical.base import DiscSource
-    from ..types.file import ROBinary
+    from .base import DiscSource
+    from ...file import FileObjectInfo
+    from ...types.file import ROBinary
 
 _HEADER: Final = struct.Struct('<4sBBIHI B QII BB III x')
 _SEGMENT: Final = struct.Struct('<QIIII')

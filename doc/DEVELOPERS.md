@@ -84,6 +84,11 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
     `frit.core.rom.helpers.riff`: base classes and readers for cartridge/flat images, optical disc images (including
     CHD, RVZ, WIA, ISO, BIN/CUE, GDI, CDI, MDS/MDF, NRG, TOC, CloneCD, and ECM), magnetic disk images, executables, and
     RIFF containers.
+  - `frit.core.rom.optical.block`, `frit.core.rom.optical.isz`, `frit.core.rom.optical.bootable_cd`, and
+    `frit.core.rom.optical.retroarch`: shared readers for disc images stored as decoded blocks and UltraISO ISZ
+    images, loading of bootable CD images, and the disc identification of RetroArch's database scanner.
+  - `frit.core.rom.systems`: system-specific data and identification shared by the ROM formats of several
+    manufacturers.
   - `frit.core.rom.magnetic.disk` and `frit.core.rom.magnetic.tape`: shared readers for magnetic disk images (D88,
     CPCEMU DSK, HxC MFM, and TeleDisk) and tape images and recordings (CSW, TZX, and Creative Voice File).
   - `frit.core.rom.header`: header parsing primitives and validation exceptions.

@@ -31,10 +31,10 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrack, CUETrackType
 from ...types.format import PRIORITY_MEDIA
-lazy from .._helpers import retroarch
 lazy from ...file import open_file, retain_opened_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
+lazy from ...rom.optical import retroarch
 lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.chd.cd import CHDCD
 lazy from ...rom.optical.chd.codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE

@@ -13,21 +13,19 @@ import re
 from typing import TYPE_CHECKING, Final, Self
 lazy import zlib
 
-from ...rom.hash import DeferredHash
-lazy from ..nintendo import gamecube
-lazy from ..sega import dreamcast, mcd, saturn
-lazy from ..sony import ps1
-lazy from ...rom.base import ROMFile
-lazy from ...rom.optical.base import OpticalROM, libretro_disc_suffix
-lazy from ...rom.optical.cue import CUETrackType
+from ..hash import DeferredHash
+lazy from .base import OpticalROM, libretro_disc_suffix
+lazy from .cue import CUETrackType
+lazy from ..base import ROMFile
+lazy from ..systems import dreamcast, gamecube, megacd, playstation, saturn
 lazy from ...util import preserve_stream_position
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
-    from ...rom.base import ROM, ROMPart
-    from ...rom.optical.base import DiscSource
-    from ...rom.optical.cue import CUETrack
+    from .base import DiscSource
+    from .cue import CUETrack
+    from ..base import ROM, ROMPart
     from ...types.file import ROBinary
 
 #: The largest amount of data any of the detectors reads, which is what detect_ps2_game() reads.
@@ -148,11 +146,11 @@ def serial(data: bytes, name: str) -> str | None:
         case 'Sega - Dreamcast':
             return dreamcast.libretro_serial(data, name)
         case 'Sega - Mega-CD - Sega CD':
-            return mcd.libretro_serial(data, name)
+            return megacd.libretro_serial(data, name)
         case 'Sega - Saturn':
             return saturn.libretro_serial(data, name)
         case 'Sony - PlayStation':
-            found = ps1.libretro_serial(data)
+            found = playstation.libretro_serial(data)
         case 'Sony - PlayStation 2':
             found = ps2_serial(data)
         case 'Sony - PlayStation Portable':

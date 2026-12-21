@@ -25,15 +25,16 @@ from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMFile, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
 from ...rom.helpers.executable.dol import _DOL_FULL_HEADER_SIZE, _DOL_HEADER_SIZE, GameCubeDOLHeader, parse_dol_header
-from ...rom.optical.base import LibRetroDescriptorCRC, OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
+from ...rom.optical.base import LibRetroDescriptorCRC, OpticalMedia, OpticalROM, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
 from ...types.format import PRIORITY_MULTI_FILE, FormatMatch, InvalidFormat
-lazy from .._isz import isz_capacity, load_isz_image
 lazy from ...file import open_file, retain_loaded_resources, retain_opened_file
 lazy from ...rom.optical.gcwii import BlockStream, CISOFile, GCZFile, standard_disc_size
+lazy from ...rom.optical.isz import isz_capacity, load_isz_image
 lazy from ...rom.optical.nkit import open_nkit, reject_nkit
 lazy from ...rom.optical.rvz import RVZDiscType, open_image
 lazy from ...rom.optical.tgc import open_tgc
+lazy from ...rom.systems.gamecube import libretro_serial
 lazy from ...types.exceptions import FRITException
 lazy from ...util import preserve_stream_position
 
@@ -71,20 +72,6 @@ _APPLOADER_HEADER: Final = struct.Struct('>10s6xLLL4x')
 
 # Constants from rc_hash_nintendo_disc_partition() in rcheevos (src/hash/rc_hash_disc.c).
 _RA_MAX_HEADER_SIZE: Final = 0x10_0000
-
-# Regions RetroArch's detect_gc_game() (tasks/task_database_cue.c) maps the fourth character of the game code to.
-_LIBRETRO_REGIONS: Final = frozendict({
-    'E': 'USA',
-    'J': 'JPN',
-    'P': 'EUR',
-    'X': 'EUR',
-    'Y': 'FAH',
-    'D': 'NOE',
-    'S': 'ESP',
-    'F': 'FRA',
-    'I': 'ITA',
-    'H': 'HOL',
-})
 
 
 class NotGameCubeDisc(ValueError):
@@ -226,21 +213,6 @@ def retroachievements_hash(file: ROBinary, disc: _Disc) -> str:
                 length -= len(chunk)
 
     return digest.hexdigest()
-
-
-def libretro_serial(game_code: str, source: str) -> str | None:
-    '''The serial number RetroArch's detect_gc_game() (tasks/task_database_cue.c) derives for a GameCube disc.
-
-       This is `DL-DOL-`, the game code, the multi-disc suffix described for
-       frit.core.rom.optical.base.libretro_disc_suffix() derived from `source`, a hyphen, and a region derived from the
-       fourth character of the game code as in `_LIBRETRO_REGIONS`. None is returned when RetroArch detects no
-       serial number: when the game code starts with a NUL byte or space, or its fourth character is not one of
-       those regions. A game code with a NUL byte elsewhere also gives None, as RetroArch then reads an
-       uninitialized byte as the region.'''
-    if not game_code or game_code[0] == ' ' or '\0' in game_code or game_code[3] not in _LIBRETRO_REGIONS:
-        return None
-
-    return f'DL-DOL-{game_code}{libretro_disc_suffix(source)}-{_LIBRETRO_REGIONS[game_code[3]]}'
 
 
 class RAGameCubeHash(

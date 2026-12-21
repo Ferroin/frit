@@ -16,16 +16,15 @@ import pytest
 
 from frit.core.formats.fallback import GenericISO9660, GenericUDF
 lazy from frit.core.file import open_file
-lazy from frit.core.formats._isz import load_isz, load_isz_image
 lazy from frit.core.formats.fallback import GenericCHD, GenericCUE, GenericISZ
 lazy from frit.core.formats.sony import PSPISO, PSPISZ, PlayStationISO, PlayStationISZ
 lazy from frit.core.formats.threedo import ThreeDOISO, ThreeDOISZ
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.optical.isz import load_isz, load_isz_image
 lazy from frit.core.types.format import FormatMatch
-
-lazy from .sony.conftest import Disc, build_track, exe
-lazy from .sony.psp_builder import EXECUTABLE, image, sfo
-lazy from .threedo.conftest import LAUNCHME, build_track as build_3do_track, user_data
+lazy from tests.core.formats.sony.conftest import Disc, build_track, exe
+lazy from tests.core.formats.sony.psp_builder import EXECUTABLE, image, sfo
+lazy from tests.core.formats.threedo.conftest import LAUNCHME, build_track as build_3do_track, user_data
 
 if TYPE_CHECKING:
     from collections.abc import Callable

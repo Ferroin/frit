@@ -6,12 +6,12 @@
 from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
-from ...rom.base import ROMFile
-from ...rom.hash import DeferredHash
-from ...rom.optical.base import ConcatenatedROMPart, OpticalROM, _OpticalROMMeta
+from .base import ConcatenatedROMPart, OpticalROM, _OpticalROMMeta
+from ..base import ROMFile
+from ..hash import DeferredHash
+lazy from .base import retain_disc_sources
+lazy from .cue import CUETrackType
 lazy from ...file import open_file, retain_opened_file
-lazy from ...rom.optical.base import retain_disc_sources
-lazy from ...rom.optical.cue import CUETrackType
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
@@ -19,11 +19,11 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
     from typing import Any, Self
 
+    from .base import DiscSource
+    from .cue import CUETrack
+    from ..base import ROM, ROMPart
     from ...file import FileObjectInfo
     from ...file.patch import Patch
-    from ...rom.base import ROM, ROMPart
-    from ...rom.optical.base import DiscSource
-    from ...rom.optical.cue import CUETrack
     from ...types.info import InfoDict
 
 

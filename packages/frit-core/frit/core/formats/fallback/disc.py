@@ -35,12 +35,12 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_FALLBACK, PRIORITY_STEP
-lazy from .._isz import isz_capacity, load_isz
 lazy from ...file import open_file
 lazy from ...rom.base import ROMFile, ROMMedia
 lazy from ...rom.optical.chd.cd import CHDCD
 lazy from ...rom.optical.chd.content import CHDParentError, open_chd_file
 lazy from ...rom.optical.cue import HIGH_DENSITY_LBA, CUETrackType
+lazy from ...rom.optical.isz import isz_capacity, load_isz
 lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:

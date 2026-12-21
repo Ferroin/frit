@@ -22,9 +22,9 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...types.format import PRIORITY_MEDIA
-lazy from .._isz import isz_capacity, load_isz
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical.cue import CUETrackType
+lazy from ...rom.optical.isz import isz_capacity, load_isz
 
 if TYPE_CHECKING:
     from typing import Final, Self

@@ -29,8 +29,8 @@ lazy from bisect import bisect_right
 
 lazy from lz4.block import LZ4BlockError, compress as lz4_compress, decompress as lz4_decompress
 
-lazy from ..sony._pbp import BlockImage, read_extents
 lazy from ...file.expansion import check_expanded_size
+lazy from ...rom.optical.block import BlockImage, read_extents
 lazy from ...util import stream_lock
 
 if TYPE_CHECKING:

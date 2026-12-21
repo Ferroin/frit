@@ -46,18 +46,19 @@ from ...types.format import PRIORITY_DIRECTORY, PRIORITY_MULTI_FILE, FormatMatch
 lazy from ._ciso import load_ciso
 lazy from ._lzrc import decompress_lzrc
 lazy from ._npdrm import NPUMDCipher
-lazy from ._pbp import BlockImage, block_disc_source, raw_part, read_at, read_extents, sections, write_pbp_header
-lazy from .._isz import isz_capacity, load_isz
+lazy from ._pbp import sections, write_pbp_header
 lazy from .._plugin.psp import npdrm_keys
 lazy from ...file import open_file, retain_opened_file
 lazy from ...file.expansion import check_expanded_size
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.helpers.executable.elf import EM_MIPS, ET_EXEC, PT_LOAD, InvalidELF, parse_elf
 lazy from ...rom.optical.base import retain_disc_sources
+lazy from ...rom.optical.block import BlockImage, block_disc_source, raw_part, read_at, read_extents
 lazy from ...rom.optical.chd.content import open_chd_file
 lazy from ...rom.optical.chd.dvd import CHDDVD
 lazy from ...rom.optical.convert import open_output
 lazy from ...rom.optical.cue import CUETrack, CUETrackType
+lazy from ...rom.optical.isz import isz_capacity, load_isz
 lazy from ...types.exceptions import FRITException
 lazy from ...util import stream_lock
 
