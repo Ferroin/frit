@@ -101,6 +101,15 @@ def test_parse_coff_without_optional_header_and_bss() -> None:
     assert coff.sections[0].name == '.bss'
 
 
+def test_parse_coff_short_optional_header() -> None:
+    '''An optional header too small for any known layout MUST be skipped, leaving its fields unset.'''
+    data = struct.pack('<HHIIIHH', 0x014c, 0, 0, 0, 0, 4, 0x0002) + b'\x0b\x01\x00\x00'
+    coff = parse_coff(BytesIO(data))
+    assert coff.optional_header_size == 4
+    assert coff.entry_point is None
+    assert coff.sections == ()
+
+
 def test_parse_alpha_ecoff() -> None:
     coff = parse_coff(BytesIO(_build_alpha_ecoff()))
     assert coff.variant == 'ECOFF'
