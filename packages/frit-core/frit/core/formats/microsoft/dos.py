@@ -25,6 +25,8 @@ if TYPE_CHECKING:
 
 PLATFORM: Final = Platform.MS_DOS
 
+_BAT_ALLOWED: Final = b'\a\t\n\r\x1b' + bytes(range(32, 256))
+
 _MZ_REGEX: Final = re.compile(rb'(?:MZ|ZM).{26}', re.DOTALL)
 
 
@@ -132,7 +134,7 @@ class DOSBatchScript(
 
         for chunk in iter(lambda: file.read(8192), b''):
             text, eof, _ = chunk.partition(b'\x1a')
-            if text.translate(None, b'\a\t\n\r\x1b').translate(None, bytes(range(32, 256))):
+            if text.translate(None, _BAT_ALLOWED):
                 return FormatMatch.BAD_STRUCTURE
             if eof:
                 break

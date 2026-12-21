@@ -8,6 +8,7 @@ import zlib
 
 from compression.zstd import compress as zstd_compress
 from typing import TYPE_CHECKING
+lazy from gzip import compress as gzip_compress
 lazy from io import BytesIO
 
 import pytest
@@ -326,3 +327,33 @@ def test_qcow2_external_data_rejects_internal_snapshots(tmp_path: Path) -> None:
     path.write_bytes(image)
     with pytest.raises(BadHeader, match='cannot have internal snapshots'):
         QCOW2(path)
+
+
+def test_qcow2_external_file_honors_excluded_container_formats(tmp_path: Path) -> None:
+    image, _ = _qcow2()
+    struct.pack_into('>Q', image, 72, 4)
+    struct.pack_into('>Q', image, 1536, 1 << 63)
+    path = tmp_path / 'disk.qcow2'
+    path.write_bytes(image)
+    external = tmp_path / 'external.raw.gz'
+    data = b'X' * 512
+    encoded = gzip_compress(data, compresslevel=0, mtime=0)
+    external.write_bytes(encoded)
+    assert QCOW2(path, data_file=external)['disk'].read(512) == data
+    assert QCOW2(path, data_file=external, skip_container_formats={'gzip'})['disk'].read(512) == encoded[:512]
+
+
+def test_qcow2_backing_chain_honors_excluded_container_formats(tmp_path: Path) -> None:
+    path = tmp_path / 'disk.qcow2'
+    image, _ = _qcow2(backing=b'parent.qcow2')
+    struct.pack_into('>II5s', image, 104, 0xe2792aca, 5, b'qcow2')
+    struct.pack_into('>Q', image, 512, 0)
+    path.write_bytes(image)
+    parent, _ = _qcow2(backing=b'base.raw.gz')
+    struct.pack_into('>Q', parent, 512, 0)
+    (tmp_path / 'parent.qcow2').write_bytes(parent)
+    data = b'B' * 1536
+    encoded = gzip_compress(data, compresslevel=0, mtime=0)
+    (tmp_path / 'base.raw.gz').write_bytes(encoded)
+    assert QCOW2(path)['disk'].read() == data
+    assert QCOW2(path, skip_container_formats={'gzip'})['disk'].read() == encoded[:1536]

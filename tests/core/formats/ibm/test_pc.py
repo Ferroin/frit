@@ -15,6 +15,7 @@ from frit.core.formats.ibm import pc
 from frit.core.formats.ibm.pc import QCOW, QCOW2, VHD, RawHardDisk
 from frit.core.rom.base import ROMFile, ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader
+from frit.core.rom.magnetic.disk.mbr import partitions
 from frit.core.types.format import FormatMatch
 from frit.core.util import read_bounded_at
 
@@ -207,3 +208,11 @@ def test_raw_hard_disk_requires_sector_aligned_guest(tmp_path: Path, monkeypatch
     monkeypatch.setitem(guest._parts, 'disk', _ReportedSizeDisk(513))
     with pytest.raises(ValueError, match='positive multiple of 512'):
         pc._convert_to_raw(guest, tmp_path / 'not-written.raw')
+
+
+@pytest.mark.parametrize('valid', (False, True))
+def test_mbr_partition_parser_preserves_stream_position(valid: bool) -> None:
+    source = BytesIO(_raw_disk(status=0x80 if valid else 0x01))
+    source.seek(11)
+    assert partitions(source) == (((6, 512, 1536),) if valid else None)
+    assert source.tell() == 11

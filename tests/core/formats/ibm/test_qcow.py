@@ -7,6 +7,7 @@ import struct
 import zlib
 
 from typing import TYPE_CHECKING
+lazy from gzip import compress as gzip_compress
 lazy from io import BytesIO
 
 import pytest
@@ -161,3 +162,15 @@ def test_qcow_reads_sector_aligned_allocations_in_4k_clusters(tmp_path: Path) ->
     struct.pack_into('>Q', image, 512, 1536)
     path.write_bytes(image)
     assert QCOW(path)['disk'].read() == data + bytes(4096)
+
+
+def test_qcow_backing_honors_excluded_container_formats(tmp_path: Path) -> None:
+    path = tmp_path / 'disk.qcow'
+    image, _ = _qcow(backing=b'base.raw.gz')
+    struct.pack_into('>Q', image, 128, 0)
+    path.write_bytes(image)
+    data = b'X' * 1024
+    encoded = gzip_compress(data, compresslevel=0, mtime=0)
+    (tmp_path / 'base.raw.gz').write_bytes(encoded)
+    assert QCOW(path)['disk'].read() == data
+    assert QCOW(path, skip_container_formats={'gzip'})['disk'].read() == encoded[:1024]

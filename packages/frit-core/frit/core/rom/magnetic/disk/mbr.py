@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING, Final
 
-lazy from ....util import stream_lock
+lazy from ....util import preserve_stream_position
 
 if TYPE_CHECKING:
     from ....types.file import ROBinary
@@ -19,8 +19,9 @@ def partitions(source: ROBinary) -> tuple[tuple[int, int, int], ...] | None:
     '''Read the partitions of an MBR, as tuples of type, start offset, and size in bytes.
 
        Logical partitions in extended partitions are included, and extended partitions
-       themselves are not. Returns None if the first sector holds no valid MBR.'''
-    with stream_lock(source):
+       themselves are not. Returns None if the first sector holds no valid MBR.
+       The source stream position is preserved.'''
+    with preserve_stream_position(source):
         size = source.seek(0, 2)
         source.seek(0)
         mbr = source.read(_SECTOR)
