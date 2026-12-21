@@ -515,7 +515,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Fujitsu FM Towns raw floppy disk image in alternate geometries](./UNSUPPORTED.md#fujitsu-fm-towns-raw-floppy-disk-image-in-alternate-geometries) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC floppy disk image in DSK format](./rom/ibm.md#ibm-pc-floppy-disk-image-in-dsk-format) | ⚠️ | ✅ | ✅ | ⚠️ | ❌ |
 | [IBM PC floppy disk image in extended DSK format](./rom/ibm.md#ibm-pc-floppy-disk-image-in-extended-dsk-format) | ⚠️ | ✅ | ✅ | ⚠️ | ❌ |
-| [IBM PC floppy disk image in HxC MFM format](./rom/ibm.md#ibm-pc-floppy-disk-image-in-hxc-mfm-format) | ⚠️ | ✅ | ✅ | ❌ | ❌ |
+| [IBM PC floppy disk image in HxC MFM format](./rom/ibm.md#ibm-pc-floppy-disk-image-in-hxc-mfm-format) | ⚠️ | ✅ | ✅ | ⚠️ | ❌ |
 | [IBM PC floppy disk image in TeleDisk (TD0) format](./UNSUPPORTED.md#ibm-pc-floppy-disk-image-in-teledisk-td0-format) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC raw floppy disk image](./rom/ibm.md#ibm-pc-raw-floppy-disk-image) | ⚠️ | ✅ | ✅ | ✅ | ❌ |
 | [IBM PC raw hard disk image](./rom/ibm.md#ibm-pc-raw-hard-disk-image) | ⚠️ | ✅ | ✅ | ✅ | ❌ |
