@@ -13,8 +13,9 @@ identifies the ROMs with DAT files, managed databases, or FRIT's own format dete
 the game it belongs to. It can apply patches, write one container per game, and convert formats as it copies.
 
 The command scans the whole source before it copies anything. This lets it put a game together from files in several
-places, and give the same result every time it runs on the same input. It never deletes files, and it replaces existing
-files only when `--overwrite` allows it.
+places, and give the same result every time it runs on the same input. It replaces existing files only when
+`--overwrite` allows it, and never deletes files, except its own new files when a conversion cannot be published
+completely.
 
 The command is available in the CLI. The MCP server offers it as a tool when local file access is enabled.
 
@@ -27,7 +28,7 @@ The work also changes existing commands:
 - hashes are kept in the ROM information cache, so that a second scan does not read unchanged files again;
 - the report tools of the MCP server scan in the same way as the CLI.
 
-It is split into 17 pull requests, so that most of these changes can be released before `manage` itself.
+It is split into 16 pull requests, so that most of these changes can be released before `manage` itself.
 
 **Relation to igir:** igir 5.8.1 (source read at commit `b2c72fa`) was used as a reference when deciding how the command
 should behave, together with clrmame, RomVault and oxyromon. It is not a specification. FRIT's behavior is defined here
@@ -100,9 +101,9 @@ Building the command on the current code is not enough, because the review of th
    outside the target. The path options use igir's names.
 8. **Containers and conversion.** The command can write one container per game, copy a suitable existing container
    directly, and convert ROMs by source format. MAME disks stay outside containers.
-9. **Safe writing.** Files are never deleted. By default, existing files are never replaced. Copying works on
-   filesystems without hard links, and uses reflinks where they are supported and the data is unchanged. Free space is
-   checked before each file is written.
+9. **Safe writing.** Files are never deleted, except new files of a conversion that cannot be published completely. By
+   default, existing files are never replaced. Copying works on filesystems without hard links, and uses reflinks where
+   they are supported and the data is unchanged. Free space is checked before each file is written.
 10. **A full account of each run.** The summary counts every file that was skipped, by reason. Path clashes are always
     shown.
 11. **Shared scan code.** The CLI and MCP use the same scan code, in `frit.frontend._common`.
@@ -122,6 +123,10 @@ Building the command on the current code is not enough, because the review of th
 - Removing files from the target that are not in the DATs.
 - Matching by RetroAchievements hashes, libretro CRCs or serial numbers.
 - Matching the behavior of igir, or of any other ROM manager, in full.
+- Changing how FRIT's caches are sized, or which entries they remove first. This is a separate issue that does not
+  depend on `manage`.
+- Control over when hashes that a container records, such as the CRC32 of a ZIP member, are used without reading the
+  data. This is a known issue, and is handled separately.
 
 ## Open Questions
 
@@ -212,9 +217,10 @@ assembly takes match results as plain data and knows nothing about files or outp
 
 #### A1. Patched data only
 
-When a ROM has patches applied, `match_views` leaves out the unpatched data. This changes the default implementation in
-`ROM` and the one in `FlatROM`; `HeaderROM` builds on `FlatROM`, so it follows. The unpatched data stays available as
-the `raw` part.
+When a ROM has patches applied, `match_views` leaves out the unpatched data. This changes `FlatROM`, the only class of
+FRIT that applies patches, and `HeaderROM`, which builds on it. The default implementation in `ROM` follows the same
+rule, for plugins. Decoded data, such as the disc in an RVZ file, is always kept as a view. The unpatched data stays
+available as the `raw` part.
 
 `dat match`, `dat report` and their MCP equivalents then list the entry of the patched ROM instead of the unpatched one.
 The help of `dat match` already describes this. Serial numbers and other identifiers do not change.
@@ -224,7 +230,8 @@ The help of `dat match` already describes this. Serial numbers and other identif
 `ROMView` gets two new fields:
 
 - `derivations`: a set of `ViewDerivation` values that say how the data differs from the stored file: `PATCHED`,
-  `HEADER_REMOVED` or `EXTRACTED`. One view can have several, such as patched data without its header.
+  `HEADER_REMOVED`, `EXTRACTED` (from a disc image or bundle) or `DECOMPRESSED` (from a compressed file that is not a
+  disc image). One view can have several, such as patched data without its header.
 - `path`: the path of the file the view presents unchanged, or `None`.
 
 `MatchKind` and `ROMViewRole` do not change, so `--min-match`, reports and MCP results keep their meaning. A `DERIVED`
@@ -236,8 +243,13 @@ view from a third-party format that gives no derivation is treated as unknown, a
 | patched data | `DERIVED` | yes |
 | data without its header or other added structure, patched or not | `DERIVED` | no, counted as `header` |
 | a track or image inside a disc image | `DERIVED` | yes, if the image supplies the whole game (B3) |
+| the data of another compressed ROM file, such as ZCCI | `DERIVED` | yes, under the same rule as disc images |
 | the SHA-1 in a CHD header, for a `disk` item | none | yes |
-| a derived view with no stated derivation | `DERIVED` | no |
+| a derived view with no stated derivation | `DERIVED` | no, counted as `unsupported` |
+
+The set of accepted derivations is an argument of the assembly code (B2), and `manage` defines it in one place.
+`DECOMPRESSED` is separate from `EXTRACTED` so that such files can be refused later, always or by an option, without
+changes to the formats or the assembly code.
 
 #### A3. Hash selection
 
@@ -266,8 +278,12 @@ records.
 - Only the header is read. It is checked on the stored data of any ROM, so it does not depend on whether FRIT can decode
   the CHD.
 - The header SHA-1 is never compared with items that are not disks.
+- FRIT hashes a file only if an item in the DAT has its size, or if any item has no size. Disks never have a size, so
+  one disk would make FRIT hash every file. Disks, and items without hashes, therefore no longer count for this test,
+  and the header is looked up before it.
 - The match is `DERIVED`, because the data itself is not checked. A damaged CHD with a valid header therefore matches.
-  `frit rom verify` can check the CHDs FRIT can decode, and the documentation says so.
+  `frit rom verify` can check the CHDs FRIT can decode, and the documentation says so. The summary of `manage` counts
+  the disks that matched in this way.
 - If SHA-1 is not selected, disks cannot match.
 
 CHD formats supported by FRIT work as soon as this is merged. Any other CHD, including one whose parent is missing, is
@@ -321,9 +337,10 @@ through one function that lists the required items of an entry:
 
 #### B3. Disc images
 
-A disc image is copied whole, so it cannot supply single tracks to a game. It counts only if it supplies every required
-item by itself, other than the sheets the ROM reports in `match_unreproducible`, such as a `.cue` or `.gdi` file.
-`entry_kind()` uses the same value. An image with extra tracks still counts, and its extra tracks are copied with it.
+These rules also apply to other compressed ROM files (`DECOMPRESSED`). A disc image is copied whole, so it cannot supply
+single tracks to a game. It counts only if it supplies every required item by itself, other than the sheets the ROM
+reports in `match_unreproducible`, such as a `.cue` or `.gdi` file. `entry_kind()` uses the same value. An image with
+extra tracks still counts, and its extra tracks are copied with it.
 
 #### B4. Order
 
@@ -354,7 +371,7 @@ The two scans differ today. They are unified on the behavior of the CLI:
 | Fallback formats | considered before the minimum match level is applied | considered after | before |
 | Automatic patches | found and applied | never | found and applied, unless the new `autopatch` argument is false |
 | Errors | counted, with the text in the log | returned as a list | the scan returns the list; the CLI counts and logs it |
-| Loading | directly | through the cache for submitted files | directly |
+| Loading | directly | through the MCP server's cache of loaded ROMs | directly |
 | Playlists | followed | followed only by `ra_report` | followed |
 
 Two things still differ between frontends, which pass in functions for them:
@@ -367,9 +384,10 @@ The CLI keeps its current results. The MCP report tools can return more ROMs, in
 data of ROMs with patches beside them. Before the move, tests record the current output of each report command and tool,
 so that every change is visible.
 
-**Local files in MCP:** the MCP server keeps loaded ROMs in a cache made for files that clients submit. Local files go
-through it too, which is a bug. It is fixed first: tools that are given a local path load the ROM directly, and only
-submitted files use that cache. Calls that read the filesystem of a local ROM then load the ROM each time.
+**The cache of loaded ROMs in MCP:** the MCP server keeps a few loaded ROMs, mainly for files that clients submit. Its
+report tools put every ROM they scan through this cache, which pushes out the ROMs that clients are working with. This
+is a bug, and the shared scan fixes it, because it loads ROMs directly. Other tools keep using the cache, also for local
+files: a client that reads a large file inside a ROM in several ranges should not make FRIT load the ROM each time.
 
 **Hashes:** `dat report` hashes every ROM again on each run, which is also a bug. After the fix, every command and tool
 that uses the hashes of a local ROM takes them from the ROM information cache, and adds those it had to compute. This
@@ -378,19 +396,23 @@ unchanged files are not read again for hashing.
 
 - The cache gets the hashes of the views used for matching, such as tracks and patched data, beside those in ROM
   reports.
-- Its existing rules decide when an entry is still valid. They use the size, modification time and inode of every file
-  involved. A file that was changed without changing these is noticed when it is copied (C6), but not otherwise.
+- Its existing rules decide when an entry is still valid. The cache expects that a file gets a new modification time,
+  inode or size when it is changed. A change that keeps all three is not noticed, and the old hashes are used. The
+  documentation states this clearly.
 - Worker processes read and write entries in batches, because each access locks the whole cache.
-- The default limit of 10,000 ROMs does not change. A scan of more files removes entries before they are used again, so
-  a second scan of a large collection still hashes many files. Such a scan logs a warning that names
-  `cache.rom-info.disk-entries`, and the documentation recommends raising it for large collections.
+- The limit of the cache (10,000 ROMs by default) and the way it removes entries do not change. The entries used longest
+  ago are removed first, so a repeated scan of more files than the limit finds almost nothing in the cache. Such a scan
+  logs a warning that names `cache.rom-info.disk-entries`, and the documentation recommends raising it for large
+  collections. The size of the cache is a separate issue that does not depend on `manage`.
+- Whether a hash that a container records can be used without reading the data is decided by the existing rule for ROM
+  hashes. Control over this is separate work (see Non-Goals).
 - `cache.rom-info.disk-entries: 0` still turns the cache off. `rom verify` never uses it.
 
 #### C2. Selection
 
 Both selections return the same thing: an ordered list of selected games, and a count of skipped files by reason. A
-selected game has a group (the DAT or platform), a name, and a list of files. Each file has a name, a size, its hashes
-and one or more sources.
+selected game has a group (the DAT or platform), a name, and a list of files. Each file has a name, a size and one or
+more sources, and with DATs the hashes that matched.
 
 **With DATs**, the scan matches each ROM in the worker processes, and `GameAssembler` builds the games.
 
@@ -399,7 +421,8 @@ If several formats fit a file equally well, the scan loads the file in each of t
 is asked. The function for tied formats is used only if the records differ, if the formats claim different files, or if
 `--convert` names one of the formats. Without a DAT, it is always used, because the format decides the platform.
 
-**Without a DAT**, each recognized ROM is one game:
+**Without a DAT**, each recognized ROM is one game. The scan does not hash the files, because nothing is compared with
+them:
 
 - Its group is its platform. Files FRIT recognizes only by structure, and unrecognized files when `--raw-fallback` is
   given, go under `Unknown`.
@@ -431,7 +454,7 @@ One function builds every output path, relative to the target:
 | Output | File name | Game folder |
 |---|---|---|
 | file that is one DAT item | item name | if the game has more than one output file |
-| disc image copied whole | game name + extension of the source | no |
+| disc image or other compressed ROM file, copied whole | game name + extension of the source | no |
 | MAME disk | item name + `.chd` | if the game has more than one output file |
 | file without a DAT | source name | if the ROM has more than one file |
 
@@ -453,7 +476,8 @@ but stay as close to the DAT as each target allows.
 Paths are compared after these changes, ignoring case and with Unicode normalized. A file with the same path as a folder
 is also a clash.
 
-- **Same data:** the file is written once. This is not a clash.
+- **Same data:** the file is written once. This is not a clash. Sizes are compared first. Files of the same size are
+  hashed, unless the hashes that matched already decide it.
 - **Different data within one game:** the game is skipped.
 - **Different data in two games:** the first game is kept, and the other is skipped as a whole, so that no game is
   written in part.
@@ -461,14 +485,16 @@ is also a clash.
 #### C6. Writing
 
 Outputs are written one at a time, in the order of the plan. Writing has two separate steps, building a temporary file
-and publishing it, so that a later version can build several outputs at once and still publish them in order. Each file
-is written to a temporary file beside its final path, and is renamed to its final name as soon as that file is finished.
-Files are renamed individually: `manage` does not wait for the rest of the game, or for the end of the run. A file under
-its final name is therefore always complete, but an interrupted run can leave a game with only some of its files.
+and publishing it. In the MCP server, files are built in worker processes. A later version can also build several
+outputs at once, and still publish them in order. Each file is written to a temporary file beside its final path, and is
+renamed to its final name as soon as that file is finished. Files are renamed individually: `manage` does not wait for
+the rest of the game, or for the end of the run. A file under its final name is therefore always complete, but an
+interrupted run can leave a game with only some of its files.
 
-- **Source check:** the fingerprint of the source (its size, modification time and inode) must be the same as during the
-  scan. While copying, the data is hashed and compared with a hash from the scan. A mismatch is an error, and the file
-  is not renamed to its final name.
+- **Source check:** the fingerprint of the source (`path_fingerprint()`, which includes its size, modification time and
+  inode) must be the same as during the scan, before and after the copy. If it is not, this is an error, and the file is
+  not renamed to its final name. The copied data is not hashed. As with the hash cache, a source that is changed without
+  a new modification time, inode or size is not noticed, and the documentation says so.
 - **Overlap:** before the scan, the source and target are resolved. The command stops if they are the same or one
   contains the other. The scan also never enters the target through a symbolic link.
 - **Existing files:** `--overwrite` decides, as described in the table below. An existing directory or symbolic link at
@@ -478,9 +504,10 @@ its final name is therefore always complete, but an interrupted run can leave a 
   cannot be known in advance, as for containers and converted files, and for a reflink, which needs no new space.
   `--no-space-check` turns it off, for filesystems that report their free space wrongly.
 - **Errors:** a full disk stops the run, and the temporary file is deleted. This includes a write that fails after the
-  check passed. After any other error, the remaining files of that game are skipped, and the run continues with the next
-  game. Files of the game that already have their final names are kept, because `manage` never deletes output. The one
-  exception is a conversion that writes several files (E3).
+  check passed. Clashes and unsafe names are found before anything is written, except for the additional files of a
+  conversion (E3). After any other error, the remaining files of that game are skipped, and the run continues with the
+  next game. Files of the game that already have their final names are kept, because `manage` never deletes output. The
+  one exception is a conversion that writes several files (E3).
 
 | `--overwrite` | Existing loose file | Existing container or converted file |
 |---|---|---|
@@ -559,6 +586,7 @@ The command prints a summary, in the output format the user selected:
 - games written, and files written, replaced and already present;
 - skipped files by reason;
 - incomplete games;
+- disks that matched by the SHA-1 in their header only;
 - the clashes, each with both games and the path;
 - the errors.
 
@@ -571,6 +599,7 @@ in the log at `INFO`. Each file is counted once, under one of these reasons:
 | `unmatched` | the DATs do not list the data |
 | `patched` | patches were applied, and the DATs do not list the patched data |
 | `header` | only the data without its header is listed |
+| `unsupported` | the format does not say how the data that matched was derived |
 | `incomplete` | the file belongs only to games with missing files |
 | `filtered` | the file belongs only to games left out by the filters |
 | `duplicate` | another source with the same data was used |
@@ -594,9 +623,10 @@ explicit exception for `manage`, because the tool cannot work without local file
 
 - **One way to run:** both modes use the same job. With `wait`, the call also forwards the progress of the job to the
   client. If the client gives up, the job continues, and `job_status` can still find it.
-- **Where it runs:** a thread of the server process drives the job, and sends the scanning and writing to the shared
-  worker processes as separate tasks. The limit on worker processes still holds, and other calls can run between the
-  tasks. The server already caches DATs in this way.
+- **Where it runs:** all three tools run in the server process, which knows the job, not in a worker process as other
+  tools do. A thread of the server process drives the job, and sends the scanning and writing to the shared worker
+  processes as separate tasks. The limit on worker processes still holds, and other calls can run between the tasks. The
+  server already caches DATs in this way.
 - **No worker processes:** if `concurrency.workers` is 0, the job does its work in the server process.
 - **Configuration changes:** a job does not hold the configuration lock. If the configuration is reloaded, the job is
   cancelled after the file being written, and `job_status` gives the reload as the reason. New worker processes could
@@ -687,7 +717,7 @@ to outputs that are one unchanged file on disk, including containers copied dire
 - Linux uses the `FICLONE` call and macOS uses `clonefile`. On Windows, recent versions share storage in the system's
   own file copy function where the filesystem supports it, but FRIT cannot tell whether that happened. `always` is
   therefore not available there.
-- A reflink does not read the data, so only the fingerprint of the source is checked, not its hash.
+- The source check is the same as for a normal copy (C6). `manage` hashes neither.
 
 ## Alternatives Considered
 
@@ -800,6 +830,8 @@ code, and clrmame from its manual. None of them was run, and none is a specifica
 | Replace characters that are unsafe on any platform by default | Rejected by author: it is an option, `--portable-names`. |
 | Let an MCP job continue after the configuration is reloaded | Rejected by author: the job is cancelled, and a rerun completes the work. |
 | A special flag for the final fallback format | Rejected by author: its priority decides. |
+| Hash the data again while copying | Rejected by author: the fingerprint of the source is checked, as the hash cache does. Hashing would also be needed in the scan without a DAT. |
+| Skip compressed 3DS files, as files with a header | Rejected by author: their data is only compressed. The design keeps this possible (A2). |
 | A list of unexpected files in the target | Rejected by author: this is close to cleaning the target, which is a non-goal. |
 
 ## Detailed Implementation Plan
@@ -814,26 +846,25 @@ its Conventional Commit subject. Paths are relative to the root of the repositor
 | 1 | Match only the patched data | none |
 | 2 | Say how derived views were made | 1 |
 | 3 | Match MAME disks | 2 |
-| 4 | Keep local files out of the MCP cache for submitted files | none |
-| 5 | Share the scan code | 4 |
-| 6 | Select the matching hashes | 5 |
-| 7 | Take hashes from the ROM information cache | 3, 6 |
-| 8 | Accept `default` and `db:` as DAT arguments | 5 |
-| 9 | Add the fallback format | 5, 7 |
-| 10 | Select and assemble games | 2, 3, 7, 8, 9 |
-| 11 | Publish files without hard links | none |
-| 12 | Add `frit manage` | 10, 11 |
-| 13 | Add the MCP tools | 12 |
-| 14 | Add the path options | 13 |
-| 15 | Write containers | 14 |
-| 16 | Convert ROMs | 15 |
-| 17 | Use reflinks | 15 |
+| 4 | Share the scan code | none |
+| 5 | Select the matching hashes | 4 |
+| 6 | Take hashes from the ROM information cache | 3, 5 |
+| 7 | Accept `default` and `db:` as DAT arguments | 4 |
+| 8 | Add the fallback format | 4, 6 |
+| 9 | Select and assemble games | 2, 3, 6, 7, 8 |
+| 10 | Publish files without hard links | none |
+| 11 | Add `frit manage` | 9, 10 |
+| 12 | Add the MCP tools | 11 |
+| 13 | Add the path options | 12 |
+| 14 | Write containers | 13 |
+| 15 | Convert ROMs | 14 |
+| 16 | Use reflinks | 14 |
 
 Rules that apply to every PR:
 
 - Documentation and tests are part of the PR that changes the behavior, as `AGENTS.md` requires.
 - New Python files use the `GPL-3.0-or-later` header. Files under `doc/` are already covered by `REUSE.toml`.
-- From PR 14 on, each PR adds its options to the CLI, the MCP tool and their documentation together, so the two never
+- From PR 13 on, each PR adds its options to the CLI, the MCP tool and their documentation together, so the two never
   differ.
 - Test data is synthetic. No test needs the network, real ROMs or real DATs.
 - New data classes are frozen, keyword-only and use slots, as elsewhere in FRIT. Everything sent between processes can
@@ -841,22 +872,20 @@ Rules that apply to every PR:
 
 ### PR 1: `fix(rom): match only the patched data of patched ROMs`
 
-#### 1. `packages/frit-core/frit/core/rom/base.py` (Modify)
+#### 1. `packages/frit-core/frit/core/rom/flat.py` (Modify)
 
-- **Proposed Changes**:
-  - Move the unpatched views, which are now built at the start of `match_views`, to a private property, `_stored_views`.
-  - `match_views` returns `_stored_views` if no patches are applied, and otherwise only the view of `patched`.
-  - `_hash_components` reads `_stored_views` instead of `match_views`.
-  - Update the docstrings of `match_views` and `ROMViewRole`.
-- **Why**: This is the default for all formats (A1). `_hash_components` describes the files as stored, so its result
-  must not change with matching.
+- **Proposed Changes**: `FlatROM.match_views` returns the view of `raw` if no patches are applied, and otherwise only
+  the view of `patched`. `HeaderROM` keeps adding its `data` view, which is already patched.
+- **Why**: A1. `FlatROM` is the only class that applies patches. The formats that extend it with their own `match_views`
+  (`gx4000.py` and `gameboy.py`) call `super()` and add patched data, so they need no change beyond a check in review.
 
-#### 2. `packages/frit-core/frit/core/rom/flat.py` (Modify)
+#### 2. `packages/frit-core/frit/core/rom/base.py` (Modify)
 
-- **Proposed Changes**: The same change in `FlatROM`. `HeaderROM` keeps adding its `data` view, which is already
-  patched.
-- **Why**: `FlatROM` has its own implementation. The formats that extend it with their own `match_views` (`gx4000.py`
-  and `gameboy.py`) call `super()` and add patched data, so they need no change beyond a check in review.
+- **Proposed Changes**: In the default `match_views`, a `patched` part with another data source than `raw` takes the
+  place of the `raw` and `fileNN` parts. The `data` part is always kept. The docstrings of `match_views` and
+  `ROMViewRole` are updated. `_hash_components` does not change.
+- **Why**: Plugins can have such a part. No format of FRIT outside `FlatROM` does, so their results do not change. RVZ,
+  GCZ and similar images match only through `data`, and arcade sets take the hashes of their files from `match_views`.
 
 #### 3. Other formats with their own views (Check only)
 
@@ -871,7 +900,8 @@ Rules that apply to every PR:
 
 - `tests/core/rom/test_flat.py`: `test_match_views_patched` expects only the patched view. Add a patched ROM with a
   copier header.
-- `tests/core/rom/test_base.py`: the default implementation, and `_hash_components` with and without patches.
+- `tests/core/rom/test_base.py`: the default implementation with and without a patched part, and with a `data` part.
+- The existing tests of Wii, GameCube, 3DS, arcade, Atari 7800 and SNES formats must pass without changes.
 - `tests/core/dat/test_base.py`: `test_match_derived` expects only the patched entry.
 - `tests/frontend/cli/dat/test_match.py`, `tests/frontend/cli/dat/test_report.py` and
   `tests/frontend/mcp/tools/test_report.py`: with a DAT that lists both versions, only the patched entry is reported. If
@@ -887,10 +917,11 @@ Rules that apply to every PR:
 #### 1. `packages/frit-core/frit/core/rom/base.py` (Modify)
 
 - **Proposed Changes**:
-  - Add the `ViewDerivation` enumeration: `PATCHED`, `HEADER_REMOVED`, `EXTRACTED`.
+  - Add the `ViewDerivation` enumeration: `PATCHED`, `HEADER_REMOVED`, `EXTRACTED`, `DECOMPRESSED`.
   - Add `derivations: frozenset[ViewDerivation]`, empty by default, and `path: Path | None`, `None` by default, to
     `ROMView`.
-  - Fill both in the default `match_views`. `path` is set only if the stream presents a whole file unchanged.
+  - Fill both in the default `match_views`. `path` is set only if the stream presents a whole file unchanged. The `data`
+    part gets the value of a private class attribute, which is `EXTRACTED` unless a format changes it.
 - **Why**: `manage` needs to accept some derived matches and refuse others (A2). The defaults keep third-party formats
   working.
 
@@ -914,6 +945,7 @@ Rules that apply to every PR:
 | `packages/frit-core/frit/core/formats/atari/a7800.py` | `path` of each file, for dumps with a CDF descriptor |
 | `packages/frit-core/frit/core/formats/amstrad/gx4000.py` | `HEADER_REMOVED`, for the cartridge data in a CPR file |
 | `packages/frit-core/frit/core/formats/nintendo/gameboy.py` | `HEADER_REMOVED`, for data without the GBX footer |
+| `packages/frit-core/frit/core/formats/nintendo/n3ds.py` | `DECOMPRESSED`, for the data of the ZCCI, ZCXI, Z3DSX and ZCIA formats |
 | `packages/frit-core/frit/core/formats/nintendo/snes.py` | `path` of each file, for BML game folders |
 
 - **Why**: A derived view with no derivation is not accepted. The formats whose views are intact files need only `path`.
@@ -957,7 +989,11 @@ Rules that apply to every PR:
 
 #### 3. `packages/frit-core/frit/core/dat/base.py`, `packages/frit-core/frit/core/dat/formats/frit_cache.py` (Modify)
 
-- **Proposed Changes**: The index lookup also looks up `disk_sha1` in the SHA-1 index.
+- **Proposed Changes**:
+  - The index lookup also looks up `disk_sha1` in the SHA-1 index. It does so before the test that skips files whose
+    size is not in the DAT, in `hash_keys()`, `_match_entries()` and `_can_match()`.
+  - An index counts as `unsized` only if an item without a size is not a disk and records at least one hash.
+  - The format version of the DAT cache is raised, because it stores `unsized`.
 - **Why**: Entries are found through the index before items are compared. Both classes have their own lookup.
 
 #### 4. Tests (Modify)
@@ -965,7 +1001,8 @@ Rules that apply to every PR:
 - `tests/core/dat/test_match.py`, `tests/core/dat/test_base.py`, `tests/core/dat/formats/test_frit_cache.py` and
   `tests/core/rom/optical/chd/test_file.py`: a match using the existing files `tests/data/chd-raw.chd` and
   `tests/data/chd-hard-disk.chd`; no match between a header SHA-1 and a normal item; a truncated header; a CHD that
-  names a missing parent.
+  names a missing parent; a DAT with a disk, with which a file of another size is not hashed; a CHD whose own size is
+  not in the DAT.
 
 #### 5. Documentation (Modify)
 
@@ -975,32 +1012,7 @@ Rules that apply to every PR:
   format pages are those of the formats that record disks.
 - **Why**: A damaged CHD can match, which users would not expect.
 
-### PR 4: `fix(mcp): load local files without the cache for submitted files`
-
-#### 1. `packages/frit-frontend-mcp/frit/frontend/mcp/_worker.py` (Modify)
-
-- **Proposed Changes**: `_rom()` gets a `local` argument. If it is true, the ROM is loaded for this call only and closed
-  afterwards. Otherwise it goes through `ROMCache`, as today. The docstring of `ROMCache` says that it is for submitted
-  files only.
-- **Why**: C1. The cache exists because clients send the same data again. A local file can be read again, and its hashes
-  are kept in the ROM information cache from PR 7 on.
-
-#### 2. Tools that load ROMs (Modify)
-
-- **Files**: `packages/frit-frontend-mcp/frit/frontend/mcp/tools/rom.py`,
-  `packages/frit-frontend-mcp/frit/frontend/mcp/tools/dat.py`,
-  `packages/frit-frontend-mcp/frit/frontend/mcp/tools/lookup.py` and
-  `packages/frit-frontend-mcp/frit/frontend/mcp/tools/report.py`.
-- **Proposed Changes**: Pass `local` if the file was given as a local path. The report tools always do.
-- **Why**: Only the tools know where a file came from.
-
-#### 3. Tests and documentation (Modify)
-
-- `tests/frontend/mcp/test__worker.py`, `tests/frontend/mcp/test_fs.py` and `tests/frontend/mcp/tools/test_report.py`: a
-  local file never enters the cache; a submitted file still does; a local ROM is closed after the call.
-- `doc/user/mcp/README.md`: which files the cache is used for, if it is described there.
-
-### PR 5: `refactor(frontend)!: share the scan code between the CLI and MCP`
+### PR 4: `refactor(frontend)!: share the scan code between the CLI and MCP`
 
 #### 1. Tests of the report commands (Modify)
 
@@ -1020,7 +1032,7 @@ Rules that apply to every PR:
   - `ScanReport` holds the path and text of each error, not only their number.
   - `run_scan()` takes a `choose_format` function and a `ScanObserver`, which has methods for the start, progress, an
     error and the end. The default observer does nothing.
-  - An optional `cancelled` function is checked before each new task.
+  - ROMs are loaded directly, and never go through the MCP server's cache of loaded ROMs.
 - **Why**: C1. The module must not import `click`, `rich` or `mcp`.
 
 #### 3. `packages/frit-frontend-common/frit/frontend/_common/dat_load.py` (Create)
@@ -1056,8 +1068,8 @@ Rules that apply to every PR:
 #### 6. `packages/frit-frontend-mcp/frit/frontend/mcp/tools/report.py` and `packages/frit-frontend-mcp/frit/frontend/mcp/_worker.py` (Modify)
 
 - **Proposed Changes**: `scan_report()` calls the shared `run_scan()`. Its format chooser takes the ID that sorts first.
-  All report tools get an `autopatch` argument, true by default, and still return the list of errors. Worker code that
-  only served the old loop is removed.
+  Scanned ROMs no longer go through `ROMCache`. All report tools get an `autopatch` argument, true by default, and still
+  return the list of errors. Worker code that only served the old loop is removed.
 - **Why**: Goal 11.
 
 #### 7. Tests and documentation (Create and Modify)
@@ -1065,12 +1077,13 @@ Rules that apply to every PR:
 - `tests/frontend/_common/test_dat_load.py` (Create): loading in a worker, reuse between batches, order, a DAT that
   fails, and a database that was not fetched.
 - `tests/frontend/_common/test_scan.py` (Create): the tests of `tests/frontend/cli/test__report.py` that cover moved
-  code move here. Add tests for the observer, cancellation and the MCP chooser.
+  code move here. Add tests for the observer and the MCP chooser.
+- `tests/frontend/mcp/tools/test_report.py` (Modify): a scan does not change the contents of `ROMCache`.
 - `tests/frontend/cli/test__report.py` (Modify): keeps the tests of prompts, progress and output.
 - `doc/user/mcp/README.md` (Modify): the report tools find patches by themselves, and the changes in the table in C1.
   The description of the PR has a release note about them.
 
-### PR 6: `feat(dat): select the hashes used for matching`
+### PR 5: `feat(dat): select the hashes used for matching`
 
 #### 1. `packages/frit-core/frit/core/dat/types.py` (Modify)
 
@@ -1082,7 +1095,7 @@ Rules that apply to every PR:
 
 - **Proposed Changes**:
   - `MatchSubject(rom, hashes=FILE_HASHES)` checks the names, and exposes the selection as `hashes`.
-  - `SubjectView` computes the selected hashes in one pass.
+  - `SubjectView` computes the selected hashes in one pass, with the existing hashing code of `rom/hash.py`.
   - `item_matches_view()` compares the selected hashes that the item records, and needs at least one.
   - `weak` stays true for matches by CRC32 alone, and is also true for matches by XXH3 alone.
 - **Why**: XXH3 is not a cryptographic hash, so a match by it alone deserves the same warning as CRC32.
@@ -1105,7 +1118,7 @@ Rules that apply to every PR:
 #### 5. `packages/frit-core/frit/core/rom/hash.py` (Modify)
 
 - **Proposed Changes**: `parse_hash_selection()` and `apply_hash_selection()` accept the set of allowed names and the
-  default. The error for a hash whose package is missing names the package.
+  default. The existing error for a hash whose package is missing is kept.
 - **Why**: `--match-hashes` has the syntax of `rom info --hashes`, but other names and another default.
 
 #### 6. Commands (Modify)
@@ -1125,8 +1138,9 @@ Rules that apply to every PR:
 - `tests/core/dat/test_match.py`, `tests/core/dat/test_types.py`, `tests/core/dat/test_base.py`,
   `tests/core/dat/test_collection.py`, `tests/core/dat/formats/test_frit_cache.py`, `tests/core/rom/test_hash.py`, the
   RetroAchievements database tests, the CLI tests of both commands, and `tests/frontend/mcp/tools/test_report.py`.
-- Cases: every hash on its own; one selected hash that differs while another is equal; no selected hash recorded; the
-  same results as before without a selection; results from the disk cache equal to those from the DAT.
+- Cases: `MATCH_HASHES` has the same hashes as the FDAT registry; every hash on its own; one selected hash that differs
+  while another is equal; no selected hash recorded; the same results as before without a selection; results from the
+  disk cache equal to those from the DAT.
 
 #### 8. Documentation (Modify)
 
@@ -1134,7 +1148,7 @@ Rules that apply to every PR:
 - `doc/PLUGIN_DEVELOPMENT.md`: databases that implement `match_subject()` should read `subject.hashes`.
 - `doc/designs/fdat.md`: the note that defers matching by the added hashes points to this design.
 
-### PR 7: `fix(frontend): take the hashes of ROMs from the ROM information cache`
+### PR 6: `fix(frontend): take the hashes of ROMs from the ROM information cache`
 
 #### 1. `packages/frit-core/frit/core/rom/hash.py` (Modify)
 
@@ -1151,17 +1165,20 @@ Rules that apply to every PR:
 #### 3. `packages/frit-core/frit/core/rom/infocache.py` (Modify)
 
 - **Proposed Changes**:
-  - A new table for the hashes of views. An entry may have hashes without a report. The schema version becomes 2, and an
-    existing cache is upgraded in place.
+  - A new table for the hashes of views. An entry may have hashes without a report. The schema version becomes 2. If a
+    cache has the old version, its tables are dropped and created again.
   - Methods that look up and store several entries while holding the lock once.
-- **Why**: A scan does not need reports, and one lock per ROM would make worker processes wait for each other. An older
-  version of FRIT treats the upgraded cache as unusable, and works without it.
+- **Why**: A scan does not need reports, and one lock per ROM would make worker processes wait for each other. The
+  contents of the cache can be computed again, so converting old entries is not worth the code. An older version of FRIT
+  treats the new cache as unusable, and works without it.
 
 #### 4. `packages/frit-frontend-common/frit/frontend/_common/rom_info.py` (Modify)
 
 - **Proposed Changes**: A context manager that loads a ROM, gives it the cached hashes, and afterwards stores those that
   were computed. A second form does this for a batch. `rom_info()` uses the same key and code, so reports and scans
-  share their hashes. `_REPORT_COMPATIBILITY` is incremented.
+  share their hashes. The key has only what changes the loaded data: the format, the excluded formats, the patches, and
+  whether patches are found automatically. Today the CLI and the MCP server each add their own name to it, which is
+  dropped.
 - **Why**: All frontends need the same behavior, including when the cache is turned off or cannot be read.
 
 #### 5. Users of hashes (Modify)
@@ -1176,8 +1193,9 @@ Rules that apply to every PR:
   `packages/frit-frontend-cli/frit/frontend/cli/ra/lookup.py` and
   `packages/frit-frontend-cli/frit/frontend/cli/ra/report.py`; `packages/frit-frontend-mcp/frit/frontend/mcp/_worker.py`
   and `packages/frit-frontend-mcp/frit/frontend/mcp/tools/report.py`.
-- **Proposed Changes**: Load local ROMs with the context manager. Files submitted to the MCP server do not use the
-  persistent cache, as today. A scan that finds more files than `cache.rom-info.disk-entries` logs a warning (C1).
+- **Proposed Changes**: Load local ROMs with the context manager. It takes the function that loads the ROM, so MCP tools
+  other than the reports can still use `ROMCache`. Files submitted to the MCP server do not use the persistent cache, as
+  today. A scan that finds more files than `cache.rom-info.disk-entries` logs a warning (C1).
 - **Why**: Goal 12.
 
 #### 6. Tests (Modify)
@@ -1185,16 +1203,17 @@ Rules that apply to every PR:
 - `tests/core/rom/test_hash.py`, `tests/core/rom/test_infocache.py`, `tests/core/dat/test_match.py`,
   `tests/frontend/_common/test_rom_info.py`, and the tests of each command and tool above.
 - Cases: a second run reads no ROM data for hashing; adding a hash to the selection computes only that hash; a changed
-  file, patch or track; a new plugin version; an upgraded cache; several processes; the cache turned off, damaged or
-  read-only; the same results with and without the cache.
+  file, patch or track; a new plugin version; a cache with the old schema; several processes; the cache turned off,
+  damaged or read-only; the same results with and without the cache.
 
 #### 7. Documentation (Modify)
 
-- `doc/user/CONFIG.md`: what the cache now holds, and how its limit relates to the size of a collection.
+- `doc/user/CONFIG.md`: what the cache now holds, how its limit relates to the size of a collection, and that a file
+  must get a new modification time, inode or size when it is changed.
 - `doc/user/cli/README.md` and `doc/user/mcp/README.md`: which commands and tools use it.
 - `doc/DEVELOPERS.md`: the new methods.
 
-### PR 8: `feat(cli)!: accept default and database IDs as DAT arguments`
+### PR 7: `feat(cli)!: accept default and database IDs as DAT arguments`
 
 #### 1. `packages/frit-frontend-common/frit/frontend/_common/dat_source.py` (Create)
 
@@ -1240,7 +1259,7 @@ Rules that apply to every PR:
   databases that overlap.
 - `doc/PLUGIN_DEVELOPMENT.md` and `doc/databases/README.md`: `all` is reserved.
 
-### PR 9: `feat(rom): add a fallback format for unrecognized files`
+### PR 8: `feat(rom): add a fallback format for unrecognized files`
 
 #### 1. `packages/frit-core/frit/core/types/format.py` (Modify)
 
@@ -1285,7 +1304,7 @@ Rules that apply to every PR:
 
 #### 7. `packages/frit-frontend-common/frit/frontend/_common/rom_info.py` (Modify)
 
-- **Proposed Changes**: Add the setting to the cache key, and increment `_REPORT_COMPATIBILITY`.
+- **Proposed Changes**: Add the setting to the cache key.
 - **Why**: The same file gives different results with and without the fallback.
 
 #### 8. Commands (Modify)
@@ -1322,7 +1341,7 @@ Rules that apply to every PR:
 - `doc/PLUGIN_DEVELOPMENT.md`: the tier, and that plugins should not use it.
 - The description of the PR has a release note about the exit status.
 
-### PR 10: `feat(dat): assemble games from several sources`
+### PR 9: `feat(dat): assemble games from several sources`
 
 #### 1. `packages/frit-core/frit/core/dat/assembly.py` (Create)
 
@@ -1331,7 +1350,7 @@ Rules that apply to every PR:
   ```text
   MatchRecord:    source (any value), database, entry, item   positions in the collection
                   part, path, derivations, matched            from the view and the match
-                  size, image                                 image: the view is inside a disc image
+                  size, image                                 image: the view is inside a disc image or compressed file
                   unreproducible                              extensions of the files the ROM cannot reproduce
 
   match_records(matches, source) -> tuple of MatchRecord
@@ -1360,9 +1379,10 @@ Rules that apply to every PR:
 - **Proposed Changes**:
   - `SourceRef`: how to read the data of one file again. It holds the path, its fingerprint, the format ID, the patches,
     and the ROM part, which is `None` for an unchanged file.
-  - `SelectedFile`: name, size, hashes, and the possible sources. `SelectedGame`: group, name, kind (DAT game, disc
-    image or detected ROM), and files.
+  - `SelectedFile`: name, size, the possible sources, and the hashes that matched, which are empty without a DAT.
+    `SelectedGame`: group, name, kind (DAT game, disc image or detected ROM), and files.
   - `SelectionResult`: the ordered games, the skipped files by reason, the incomplete games, and the errors.
+  - The set of derivations that `manage` accepts, which is passed to `GameAssembler` (A2).
   - `select_with_dats()` and `select_by_detection()`, which both call `run_scan()` and return a `SelectionResult`.
   - The function that chooses between sources (C3).
 - **Why**: C2. Later steps read only `SelectionResult`, so they do not depend on where it came from.
@@ -1373,8 +1393,8 @@ Rules that apply to every PR:
     sends them the fingerprints of the DAT files. A worker that finds a different file stops the run, because positions
     in the DAT would no longer agree.
   - A file can have several reasons for being skipped. The first in this order counts: `clash`, `duplicate`, `filtered`,
-    `incomplete`, `header`, `patched`, `unmatched`, `auxiliary`, `unrecognized`. A file that is used for any game is not
-    counted as skipped.
+    `incomplete`, `header`, `unsupported`, `patched`, `unmatched`, `auxiliary`, `unrecognized`. A file that is used for
+    any game is not counted as skipped.
 
 #### 4. `packages/frit-frontend-common/frit/frontend/_common/dat_filter.py` (Modify)
 
@@ -1385,12 +1405,13 @@ Rules that apply to every PR:
 
 - `tests/core/dat/test_assembly.py` (Create): games from several sources; every order of adding records; `nodump` items
   and samples; entries with no required items; images with extra tracks, a missing track, and a missing `.cue`; an image
-  that must not supply a single track; refused derivations.
+  that must not supply a single track; refused derivations; a compressed ROM file, with `DECOMPRESSED` accepted and
+  refused.
 - `tests/core/dat/test_match.py` (Modify): `required_items()`.
 - `tests/frontend/_common/test_selection.py` (Create): each reason for skipping; the choice of source; split images
   named after their first part; games ordered by primary file; playlists with and without a DAT; filters without a DAT;
   tied formats with equal records, with different records, and without a DAT; a DAT that changes during the scan; equal
-  results with no worker process and with several.
+  results with no worker process and with several; no file read for hashing without a DAT.
 - `tests/frontend/_common/test_dat_filter.py` (Modify): the new function.
 
 #### 6. `doc/DEVELOPERS.md` (Modify)
@@ -1398,7 +1419,7 @@ Rules that apply to every PR:
 - **Proposed Changes**: Add `frit.core.dat.assembly` to the list of modules, with a short example.
 - **Why**: It is public API.
 
-### PR 11: `feat(util): publish output files without hard links`
+### PR 10: `feat(util): publish output files without hard links`
 
 #### 1. `packages/frit-core/frit/core/util.py` (Modify)
 
@@ -1429,7 +1450,7 @@ Rules that apply to every PR:
 - **Proposed Changes**: Replace the statement that output fails on such filesystems with the new behavior and its risk.
 - **Why**: C7.
 
-### PR 12: `feat(cli): add the manage command`
+### PR 11: `feat(cli): add the manage command`
 
 #### 1. `packages/frit-frontend-common/frit/frontend/_common/output_path.py` (Create)
 
@@ -1444,32 +1465,38 @@ Rules that apply to every PR:
 - **Proposed Changes**: Make two existing functions available to other modules of FRIT: the part of `output_name()` that
   makes one path component safe on every platform, and `_safe_member()`, which rejects paths that leave their directory.
 - **Why**: `output_path.py` uses the first for `--portable-names` and for Windows, and the second for every name from a
-  DAT, so FRIT does not get another copy of these rules.
+  DAT, so FRIT does not get another copy of these rules. `_safe_member()` accepts an empty name, so `output_path.py`
+  refuses empty names itself.
 
 #### 3. `packages/frit-frontend-common/frit/frontend/_common/plan.py` (Create)
 
 - **Proposed Changes**: Turn a `SelectionResult` into a `Plan`: an ordered list of outputs, the clashes, and the final
-  list of skipped files. An output holds its path, its game, its `SourceRef` and the expected size and hashes. A game is
-  added to the plan only after all of its paths have been checked.
-- **Why**: No file is written before every clash is known.
+  list of skipped files. An output holds its path, its game, its `SourceRef`, the expected size, and the hashes that
+  matched, if any. The planner calls a function it is given to hash files, and only if two outputs with the same path
+  have the same size (C5). A game is added to the plan only after all of its paths have been checked.
+- **Why**: No file is written before the clashes are known. The additional files of a conversion are the exception (E3).
 
 #### 4. `packages/frit-frontend-common/frit/frontend/_common/write.py` (Create)
 
 - **Proposed Changes**:
   - `build_output(output, options)` reads the source and writes a temporary file in the folder of the output. It checks
-    the size and hashes, and returns the temporary file or an error. It can run in a worker process.
+    the size of the result and the fingerprint of the source, and returns the temporary file or an error. It can run in
+    a worker process.
   - `publish_output(built, options)` gives the temporary file its final name, and returns `written`, `replaced` or an
     error. For loose files, `--overwrite` is decided before anything is built, so that existing files cost no work.
-  - `run_plan(plan, options, observer, cancelled)` calls both for each output in order, one output at a time, applies
-    the rules for errors in C6, and returns a `ManageSummary`.
+  - `run_plan(plan, options, observer)` calls both for each output in order, one output at a time, applies the rules for
+    errors in C6, and returns a `ManageSummary`.
   - `check_space(output, options)` runs before `build_output()`. It uses `shutil.disk_usage()` on the target, and does
     nothing if the length is unknown or `--no-space-check` is given.
+  - For `mismatch`, the sizes are compared first. If they are equal, both files are hashed, and the hashes of the source
+    are taken from the ROM information cache if it has them.
   - An error with `ENOSPC` or `EDQUOT`, from any write, deletes the temporary file and stops the run.
   - `check_directories(source, target)` refuses directories that overlap, after resolving symbolic links.
   - A source with patches is loaded again in the format recorded in its `SourceRef`, with the patches recorded there,
     not with those found at that moment.
-- **Why**: C6. The CLI and MCP differ only in the observer. With building and publishing apart, a later version can
-  build several outputs at once without changing what is written, or in which order.
+- **Why**: C6. The CLI and MCP differ only in the observer. The MCP server runs `build_output()` in its worker
+  processes. With building and publishing apart, a later version can also build several outputs at once without changing
+  what is written, or in which order.
 
 #### 5. `packages/frit-frontend-common/frit/frontend/_common/manage.py` (Create)
 
@@ -1495,7 +1522,8 @@ Rules that apply to every PR:
 - `tests/frontend/_common/test_output_path.py`: every row of the table in C4; absolute paths, `..` and drive letters;
   `/` in the names of DATs, platforms, games and items; reserved names; case and Unicode forms; `--portable-names`
   giving the same paths for every `TargetRules` value.
-- `tests/frontend/_common/test_plan.py`: the three kinds of clash, and a file with the path of a folder.
+- `tests/frontend/_common/test_plan.py`: the three kinds of clash, a file with the path of a folder, and hashing only
+  for files with the same path and size.
 - `tests/frontend/_common/test_write.py`: each `--overwrite` mode; a source that changes after the scan; too little free
   space before a file; an unknown length; `--no-space-check`; `ENOSPC` while writing, after which no temporary file
   remains; an error in the second file of a game, after which the first file remains; a directory or link at an output
@@ -1507,12 +1535,13 @@ Rules that apply to every PR:
 #### 9. Documentation (Create and Modify)
 
 - `doc/user/cli/manage.md` (Create): a guide with examples, the reasons for skipping, `--overwrite`, how a run is
-  resumed, and which igir version was used as a reference for names. It states that igir is not a specification.
+  resumed, that a source must get a new modification time, inode or size when it is changed, and which igir version was
+  used as a reference for names. It states that igir is not a specification.
 - `doc/user/cli/README.md` (Modify): the command, the new exit status, and a link to the guide.
 - `README.md` (Modify): add the command to the features, and change the statement that FRIT is not currently a ROM
   manager.
 
-### PR 13: `feat(mcp): add the manage tools`
+### PR 12: `feat(mcp): add the manage tools`
 
 #### 1. `packages/frit-frontend-mcp/frit/frontend/mcp/_jobs.py` (Create)
 
@@ -1526,8 +1555,11 @@ Rules that apply to every PR:
 - **Proposed Changes**:
   - Add the three tools to `TOOL_NAMES` and `LOCAL_ONLY_TOOLS`.
   - `ToolState` owns the `JobManager`, and closes it before the worker processes.
-  - A job uses the existing `_CancellableExecutor` with the worker processes that exist when it starts, or runs in the
-    server process if there are none.
+  - The three tools are not sent to worker processes.
+  - `_CancellableExecutor` drops each task when it is finished. Today it keeps them all, which would hold the results of
+    a long job in memory.
+  - A job uses `_CancellableExecutor` with the worker processes that exist when it starts, or runs in the server process
+    if there are none.
   - `ToolState.update()` cancels a running job before it replaces the configuration, waits for the file being written,
     and records the reload as the reason.
 - **Why**: A job outlives the call that started it, so it cannot hold the configuration lock as other tools do. The
@@ -1544,31 +1576,43 @@ Rules that apply to every PR:
 
 #### 4. `packages/frit-frontend-mcp/frit/frontend/mcp/server.py` (Modify)
 
-- **Proposed Changes**: Register `manage` as an asynchronous tool, like `config_setup`. With `wait`, it forwards
-  progress with `report_progress()` at most once a second.
-- **Why**: Only an asynchronous tool can report progress while it runs.
+- **Proposed Changes**: Register the three tools so that they run in the server process and check `mcp.local-files`
+  themselves, like `config_setup`. `manage` is asynchronous. With `wait`, it forwards progress with `report_progress()`
+  at most once a second.
+- **Why**: `wrap_tool()` would run them in a worker process, which does not know the job. Only an asynchronous tool can
+  report progress while it runs.
 
-#### 5. Tests (Create and Modify)
+#### 5. Cancelling a run (Modify)
 
+- **Files**: `packages/frit-frontend-common/frit/frontend/_common/scan.py`,
+  `packages/frit-frontend-common/frit/frontend/_common/write.py` and
+  `packages/frit-frontend-common/frit/frontend/_common/manage.py`.
+- **Proposed Changes**: `run_scan()`, `run_plan()` and `run_manage()` get an optional `cancelled` function, which is
+  checked before each new task.
+- **Why**: Only jobs can be cancelled from outside.
+
+#### 6. Tests (Create and Modify)
+
+- `tests/frontend/_common/test_scan.py` and `tests/frontend/_common/test_write.py` (Modify): cancellation.
 - `tests/frontend/mcp/test_jobs.py` (Create): states, cancellation, the limit of one job, the result kept until the next
   job, no worker processes, and shutdown while a job runs.
-- `tests/frontend/mcp/tools/test_manage.py` (Create): CUJ 7, `wait` with progress, a client that stops waiting, and
-  usage errors.
+- `tests/frontend/mcp/tools/test_manage.py` (Create): CUJ 7, `wait` with progress, a client that stops waiting,
+  `job_status` and `job_cancel` with worker processes, and usage errors.
 - `tests/frontend/mcp/test_server.py`, `tests/frontend/mcp/test_dispatch.py` and `tests/frontend/mcp/test_reload.py`
   (Modify): the names of the tools; that they are missing without `mcp.local-files`; a reload during a job, after which
   a second run completes the work.
 
-#### 6. `packages/frit-frontend-mcp/AGENTS.md` (Modify)
+#### 7. `packages/frit-frontend-mcp/AGENTS.md` (Modify)
 
 - **Proposed Changes**: Add an exception for `manage` to the rule that tools MUST also accept files as Base64 data.
 - **Why**: D3. The tool reads and writes local directories, so it is never available without local file access.
 
-#### 7. `doc/user/mcp/README.md` (Modify)
+#### 8. `doc/user/mcp/README.md` (Modify)
 
 - **Proposed Changes**: The three tools, the two ways to run, that a reload cancels the job, and that jobs are lost when
   the server stops.
 
-### PR 14: `feat(frontend): add path options to manage`
+### PR 13: `feat(frontend): add path options to manage`
 
 #### 1. `packages/frit-frontend-common/frit/frontend/_common/output_path.py` (Modify)
 
@@ -1594,7 +1638,7 @@ Rules that apply to every PR:
   together, and letters for digits, short names and non-Latin names.
 - `doc/user/cli/manage.md` and `doc/user/mcp/README.md`: the options, with an example path for each.
 
-### PR 15: `feat(frontend): write games to containers`
+### PR 14: `feat(frontend): write games to containers`
 
 #### 1. `packages/frit-core/frit/core/file/node.py` (Modify)
 
@@ -1648,7 +1692,7 @@ Rules that apply to every PR:
   not check.
 - `doc/PLUGIN_DEVELOPMENT.md`: both methods, for authors of container plugins.
 
-### PR 16: `feat(frontend): convert ROMs in manage`
+### PR 15: `feat(frontend): convert ROMs in manage`
 
 #### 1. `packages/frit-frontend-common/frit/frontend/_common/plan.py` and `packages/frit-frontend-common/frit/frontend/_common/write.py` (Modify)
 
@@ -1659,13 +1703,15 @@ Rules that apply to every PR:
   published.
 - **Why**: E3. Only the converter knows how many files it writes.
 
-#### 2. `packages/frit-frontend-common/frit/frontend/_common/publish.py` (Create) and `packages/frit-frontend-mcp/frit/frontend/mcp/_io.py` (Modify)
+#### 2. Publishing several files together (Modify)
 
-- **Proposed Changes**: Move the part of `ToolOutputs.files()` and `output_set()` that lists the files in a temporary
-  directory, checks all targets, publishes the primary file last, and deletes the files already published if a later one
-  fails. Both the MCP tools and `write.py` use it. It gets an argument that allows files to be replaced, which are then
-  not deleted.
-- **Why**: The rules for publishing several files together exist once.
+- **Files**: `packages/frit-core/frit/core/util.py`, `packages/frit-core/frit/core/dat/write.py`,
+  `packages/frit-frontend-mcp/frit/frontend/mcp/_io.py` and `tests/core/test_util.py`.
+- **Proposed Changes**: Add a function to `util.py`, beside `publish_new_output()`. It checks all targets, publishes the
+  files of a temporary directory with the primary file last, and deletes those already published if a later one fails.
+  It has an argument that allows files to be replaced, which are then not deleted. `convert_collection()`,
+  `ToolOutputs.files()` and `write.py` use it.
+- **Why**: Two copies of these rules exist today. After this, there is one.
 
 #### 3. Frontends, tests and documentation (Modify)
 
@@ -1679,7 +1725,7 @@ Rules that apply to every PR:
   of the same ROM were; conversion followed by a container.
 - `doc/user/cli/manage.md` and `doc/user/mcp/README.md`: the option, and that the result usually does not match the DAT.
 
-### PR 17: `feat(frontend): use reflinks in manage`
+### PR 16: `feat(frontend): use reflinks in manage`
 
 #### 1. `packages/frit-core/frit/core/util.py` (Modify)
 
@@ -1709,18 +1755,18 @@ Rules that apply to every PR:
 
 - **Required checks**: those listed in `AGENTS.md`, for every PR, with `reuse lint` last. This includes the runs with
   every supported Python version and with a free-threaded build.
-- **Windows**: the full test suite runs on the Windows test system for every PR that changes Python code. PRs 11, 12, 15
-  and 17 depend most on it.
+- **Windows**: the full test suite runs on the Windows test system for every PR that changes Python code. PRs 10, 11, 14
+  and 16 depend most on it.
 - **macOS**: covered by CI. If CI cannot run the reflink test there, the PR says so.
-- **Filesystems**: for PRs 11, 12 and 17, run the command by hand on Linux with the target on exFAT, on ext4, and on
+- **Filesystems**: for PRs 10, 11 and 16, run the command by hand on Linux with the target on exFAT, on ext4, and on
   Btrfs or XFS with reflinks. Record the results in the PR.
-- **No change to existing commands**: the tests recorded in PR 5 must pass without edits in every later PR, except where
-  this plan names a change: the MCP tools in PR 5 itself, matching rules in PRs 1 and 3, the removed option in PR 8, and
-  the fallback format in PR 9.
-- **Hash cache**: for PR 7, run `dat report` twice on a local collection. The second run must give the same report, and
+- **No change to existing commands**: the tests recorded in PR 4 must pass without edits in every later PR, except where
+  this plan names a change: the MCP tools in PR 4 itself, matching rules in PRs 1 and 3, the removed option in PR 7, and
+  the fallback format in PR 8.
+- **Hash cache**: for PR 6, run `dat report` twice on a local collection. The second run must give the same report, and
   read no more of each file than detection needs. Record both times, with one and with several worker processes, and the
   time of a run with the cache turned off.
-- **Real collections**: for PRs 12 to 16, run `manage` on local ROMs and DATs that stay outside the repository. Then run
+- **Real collections**: for PRs 11 to 15, run `manage` on local ROMs and DATs that stay outside the repository. Then run
   `dat report` on the target, and check that every file written without conversion matches the entry it was written for.
   Run `manage` again, and check that it writes nothing.
 - **Interruption**: stop a run while a file is being written, check that no incomplete file has a final name, and
@@ -1733,13 +1779,13 @@ Rules that apply to every PR:
 |---|---|
 | Users rely on the unpatched match that PR 1 removes | It is released as a bug fix with a note. `--no-autopatch` still matches the stored data. |
 | Scripts use the exit status of `rom info` to recognize ROMs | Release note, `--no-raw-fallback`, and the configuration option. |
-| The fallback format makes scans of unrelated files slower, because every file is hashed | It can be switched off. The documentation explains the cost. |
-| The whole plan is held in memory | Only records and paths are kept, never file data. PR 12 measures memory use with a scan of 100,000 small files, and reports it in the PR. |
-| Where neither hard links nor a rename that never replaces is supported, another program can create a file between the check and the rename | Documented in PR 11. Linux supports such a rename on exFAT and FAT. |
-| The report tools of the MCP server return other results | Every change is in the table in C1, in a release note and in the tests of PR 5. |
+| The fallback format makes scans of unrelated files slower | Files are hashed only if the DAT has an item of the same size, or items without a size. It can be switched off. The documentation explains the cost. |
+| The whole plan is held in memory | Only records and paths are kept, never file data. PR 11 measures memory use with a scan of 100,000 small files, and reports it in the PR. |
+| Where neither hard links nor a rename that never replaces is supported, another program can create a file between the check and the rename | Documented in PR 10. Linux supports such a rename on exFAT and FAT. |
+| The report tools of the MCP server return other results | Every change is in the table in C1, in a release note and in the tests of PR 4. |
 | `--default-dats` is removed | Release note. `default` as `DATPATH` does the same. |
-| The hash cache hides a change that keeps the size, time and inode of a file | `manage` checks the data again when it copies. `rom verify` never uses the cache, and the cache can be turned off. |
-| Worker processes wait for each other at the hash cache | Entries are read and written in batches, and PR 7 measures the time with several processes. |
+| A file is changed but keeps its size, modification time and inode, so old hashes are used, or it is copied under the wrong name | Accepted. The documentation states what the cache expects. `rom verify` never uses the cache, and the cache can be turned off. |
+| Worker processes wait for each other at the hash cache | Entries are read and written in batches, and PR 6 measures the time with several processes. |
 
 --------------------------------------------------------------------------------
 
