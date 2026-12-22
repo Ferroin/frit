@@ -228,10 +228,15 @@ def _subframe(bits: BitReader, block_size: int, sample_size: int) -> list[int]:
     return samples
 
 
-def _frame(bits: BitReader) -> tuple[list[int], list[int]]:
+def _frame(bits: BitReader, *, mono: bool = False) -> tuple[list[int], list[int]]:
     header = _header(bits)
     block_size, sample_size, channels = header.block_size, header.sample_size, header.channels
-    if channels == 1:
+    if mono:
+        if channels != 0:
+            raise ValueError('Laserdisc FLAC data must be mono')
+        left = _subframe(bits, block_size, sample_size)
+        right = []
+    elif channels == 1:
         left = _subframe(bits, block_size, sample_size)
         right = _subframe(bits, block_size, sample_size)
     elif channels == 8:
@@ -281,6 +286,25 @@ def decode(data: bytes, samples: int, *, big_endian: bool) -> tuple[bytes, int]:
     if big_endian != (sys.byteorder == 'big'):
         output.byteswap()
     return output.tobytes(), bits.byte_position
+
+
+def decode_mono(data: bytes, samples: int) -> bytes:
+    '''Decode a laserdisc audio channel into big-endian 16-bit PCM.'''
+    bits = BitReader(data)
+    output = array('h')
+    while len(output) < samples:
+        channel, _ = _frame(bits, mono=True)
+        try:
+            output.extend(channel)
+        except OverflowError as exc:
+            raise ValueError('FLAC samples exceed 16 bits') from exc
+        if bits.overflowed:
+            raise ValueError('Truncated FLAC data')
+    if len(output) != samples or bits.byte_position != len(data):
+        raise ValueError('FLAC data does not match laserdisc audio channel size')
+    if sys.byteorder != 'big':
+        output.byteswap()
+    return output.tobytes()
 
 
 def _crc_table(polynomial: int, width: int) -> tuple[int, ...]:

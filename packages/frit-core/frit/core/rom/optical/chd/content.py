@@ -6,6 +6,7 @@
    `CONTENT_TYPES` maps metadata tags to the view class used for CHDs that
    carry them, checked in order. Supporting a new kind of CHD only requires
    a view class accepting a CHDFile and a `name` keyword, and an entry here.
+   CHDs without a known content tag expose their logical bytes directly.
 '''
 
 from contextlib import ExitStack
@@ -24,8 +25,11 @@ from .file import (
     METADATA_GD_TRACK,
     METADATA_HARD_DISK,
     CHDFile,
+    CHDLogicalFile,
     read_header,
 )
+from .hard_disk import CHDHardDisk
+from .laserdisc import CHDLaserdisc
 from ....types.exceptions import FRITException
 lazy from ....file import open_file
 lazy from ....file.node import FileBase
@@ -41,26 +45,21 @@ if TYPE_CHECKING:
 CONTENT_TYPES: Final = (
     (frozenset((METADATA_CD_TRACK_V2, METADATA_CD_TRACK_V1, METADATA_CD_LEGACY, METADATA_GD_TRACK, METADATA_GD_LEGACY)), CHDCD),
     (frozenset((METADATA_DVD,)), CHDDVD),
-)
-
-# Kinds of CHD that are recognized but have no view yet.
-UNSUPPORTED_CONTENT: Final = (
-    (METADATA_HARD_DISK, 'hard disk'),
-    (METADATA_AV, 'A/V'),
+    (frozenset((METADATA_HARD_DISK,)), CHDHardDisk),
+    (frozenset((METADATA_AV,)), CHDLaserdisc),
 )
 
 
 def open_chd(
     file: ROBinary, *, parent: CHDFile | None = None, name: str = 'CHD', tuning: CHDTuning | None = None,
-) -> CHDCD | CHDDVD:
+) -> CHDCD | CHDLogicalFile:
     '''Open a CHD and return the view matching its content.
 
        Supply an open CHDFile as `parent` for a child CHD. Use
        open_chd_file() to resolve parents from file paths.
 
        Pass `tuning` to override the CHDTuning for the opened reader.
-       The caller retains ownership of `file`. Raises NotImplementedError for
-       recognized but unsupported content and ValueError otherwise.'''
+       The caller retains ownership of `file`. Raw CHDs use CHDLogicalFile.'''
     return _content_view(CHDFile(file, parent=parent, tuning=tuning), name)
 
 
@@ -70,7 +69,7 @@ class CHDParentError(FRITException, ValueError):
 
 def open_chd_file(
     file: FileObjectInfo, *, parent_path: Path | None = None, tuning: CHDTuning | None = None,
-) -> CHDCD | CHDDVD:
+) -> CHDCD | CHDLogicalFile:
     '''Open a CHD from frit.core.file.open_file(), resolving its parents.
 
        Scan sibling files with a case-insensitive `.chd` extension in the
@@ -160,12 +159,9 @@ def _load_chd(
     raise CHDParentError(f'CHD {file.path} requires a parent ({digests}). No matching sibling CHD was found.')
 
 
-def _content_view(chd: CHDFile, name: str) -> CHDCD | CHDDVD:
+def _content_view(chd: CHDFile, name: str) -> CHDCD | CHDLogicalFile:
     tags = {entry.tag for entry in chd.metadata}
     for content_tags, view in CONTENT_TYPES:
         if tags & content_tags:
             return view(chd, name=name)
-    for tag, description in UNSUPPORTED_CONTENT:
-        if tag in tags:
-            raise NotImplementedError(f'Unsupported CHD content: {description}')
-    raise ValueError('Unrecognized CHD content')
+    return CHDLogicalFile(chd, name=name)

@@ -98,10 +98,9 @@ def test_legacy_header_fields() -> None:
     assert (v4.md5, v4.raw_sha1, v4.codecs, v4.unit_bytes) == (None, bytes(20), (), HUNK)
 
 
-@pytest.mark.parametrize('compression, error', [(3, NotImplementedError), (7, ValueError)])
-def test_legacy_compression(compression: int, error: type[Exception]) -> None:
-    with pytest.raises(error):
-        legacy(3, [plain(A)], compression=compression)
+def test_legacy_compression() -> None:
+    with pytest.raises(ValueError, match='Unknown CHD compression type'):
+        legacy(3, [plain(A)], compression=7)
 
 
 @pytest.mark.parametrize('hunks, message', [

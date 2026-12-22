@@ -7,7 +7,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ...plugin import FormatPlugin, FormatPluginConfig, PluginKind, active_plugin_config
+from .cache import crossed_release
+from ...plugin import FormatPlugin, FormatPluginConfig, PluginKind, ROMInfoCacheAction, active_plugin_config
 from ...registry import FORMAT_REGISTRY
 from ...rom.optical.chd.cd import DEFAULT_CD_CODECS, DEFAULT_CD_HUNK_SIZE
 from ...rom.optical.chd.codec import CD_FRAME_SIZE, CODECS
@@ -24,7 +25,7 @@ def _validate_codecs(value: object, *, cd: bool) -> tuple[str, ...]:
     for tag in value:
         if not isinstance(tag, str):
             raise TypeError(f'CHD codec name must be a string, not {tag!r}')
-        if tag not in CODECS:
+        if tag not in CODECS or tag == 'avhu':
             raise ValueError(f'Unknown or unsupported CHD codec: {tag!r}')
         if not cd and tag.startswith('cd'):
             raise ValueError(f'CD-only CHD codec {tag!r} cannot be used for DVD CHD images')
@@ -145,6 +146,7 @@ def chd_plugin(
     target_module: str,
     cd: bool = False,
     dvd: bool = False,
+    changed_formats: tuple[str, ...] = (),
 ) -> type[FormatPlugin[FormatPluginConfig]]:
     '''Build a FormatPlugin subclass whose configuration holds the CHD write options returned by get_cd_options() and get_dvd_options().'''
     config_cls: type[FormatPluginConfig]
@@ -166,6 +168,13 @@ def chd_plugin(
         modules=(target_module,),
     ):
         __slots__ = ()
+
+        def rom_info_cache_action(
+            self: Self, format_id: str, previous_version: str, current_version: str,
+        ) -> ROMInfoCacheAction:
+            if format_id in changed_formats and crossed_release(previous_version, current_version, (0, 2, 0)):
+                return ROMInfoCacheAction.REFRESH_ALL
+            return super().rom_info_cache_action(format_id, previous_version, current_version)
 
     _CHDFormatPlugin.__module__ = module
     _CHDFormatPlugin.__name__ = f'{plugin_id}_plugin'

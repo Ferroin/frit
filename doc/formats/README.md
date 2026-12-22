@@ -832,7 +832,7 @@ FRIT uses these formats to match unrecognized ROMs and provide as much functiona
 |:--- |:---:|:---:|:---:|:---:|:---:|
 | [Generic BIN/CUE disc images](./rom/fallback.md#generic-bincue-disc-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Generic cdrdao TOC disc images](./rom/fallback.md#generic-cdrdao-toc-disc-images) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
-| [Generic CHD disc images](./rom/fallback.md#generic-chd-disc-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Generic CHD images](./rom/fallback.md#generic-chd-images) | ⚠️ | ⚠️ | ⚠️ | ⚠️⚠️| ✅ |
 | [Generic CloneCD disc images](./rom/fallback.md#generic-clonecd-disc-images) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Generic COFF executables](./rom/fallback.md#generic-coff-executables) | ✅ | ✅ | ❌ | — | ❌ |
 | [Generic CSW cassette images](./rom/fallback.md#generic-csw-cassette-images) | ✅ | ✅ | ❌ | — | ❌ |

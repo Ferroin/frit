@@ -120,6 +120,10 @@ def test_chd_plugin_config_validation_and_reload(tmp_path: Path, monkeypatch: py
         CHDCDPluginConfig(chd_cd_compression='cdlz')
     with pytest.raises(ValueError, match='Unknown'):
         CHDCDPluginConfig(chd_cd_compression=('nope',))
+    with pytest.raises(ValueError, match='unsupported CHD codec: .*avhu'):
+        CHDCDPluginConfig(chd_cd_compression=('avhu',))
+    with pytest.raises(ValueError, match='unsupported CHD codec: .*avhu'):
+        CHDDVDPluginConfig(chd_dvd_compression=('avhu',))
     with pytest.raises(ValueError, match='at most four'):
         CHDCDPluginConfig(chd_cd_compression=('cdlz',) * 5)
     with pytest.raises(ValueError, match='2448'):

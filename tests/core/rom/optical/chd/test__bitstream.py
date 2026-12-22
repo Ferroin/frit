@@ -150,7 +150,7 @@ def test_huffman_tree_long_run() -> None:
     assert decoder.decode(bits) == 5
 
 
-@pytest.mark.parametrize('num_codes, max_bits', [(0, 8), (257, 8), (16, 0), (16, 17)])
+@pytest.mark.parametrize('num_codes, max_bits', [(0, 8), (273, 8), (16, 0), (16, 17)])
 def test_unsupported_parameters(num_codes: int, max_bits: int) -> None:
     with pytest.raises(ValueError):
         HuffmanDecoder(num_codes, max_bits)

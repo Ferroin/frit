@@ -3,8 +3,7 @@
 
 '''Tests for CHD content detection by metadata tag.
 
-   Tags are those defined in MAME's src/lib/util/cdrom.h, harddisk.h, and
-   avhuff.h: CHT2, CHTR, and CHCD for CDs, CHGD and CHGT for GD-ROMs, `DVD `
+   Tags are those defined in MAME's src/lib/util/chd.h: CHT2, CHTR, and CHCD for CDs, CHGD and CHGT for GD-ROMs, `DVD `
    for DVDs, GDDD for hard disks, and AVAV for A/V media.
 '''
 
@@ -12,12 +11,19 @@ from typing import TYPE_CHECKING
 lazy import gc
 lazy import hashlib
 lazy import zipfile
+lazy import zlib
 
 lazy from dataclasses import replace
 lazy from io import BytesIO
 
 import pytest
 
+from frit.core.rom.base import ROMMedia
+from frit.core.rom.magnetic.base import MagneticMedia
+from frit.core.rom.optical.base import OpticalMedia
+from frit.core.rom.optical.chd.file import CHDLogicalFile
+from frit.core.rom.optical.chd.hard_disk import CHDHardDisk
+from frit.core.rom.optical.chd.laserdisc import CHDLaserdisc
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.fallback.disc import GenericCHD, GenericCUE
 lazy from frit.core.formats.media.cd import AudioCDCHD
@@ -65,15 +71,90 @@ def test_dispatch(chd_fixture: Callable[[str], BinaryIO]) -> None:
         assert gd_rom.gd_rom
 
 
-@pytest.mark.parametrize('tag', [b'GDDD', b'AVAV'])
-def test_unsupported(tag: bytes) -> None:
-    with pytest.raises(NotImplementedError):
-        open_chd(chd_with(tag))
+@pytest.mark.parametrize('tag, data, message', (
+    (b'GDDD', b'', 'geometry'),
+    (b'GDDD', b'CYLS:1,HEADS:1,SECS:1,BPS:512', 'does not match'),
+    (b'GDDD', b'CYLS:1,HEADS:0,SECS:8,BPS:512', 'does not match'),
+    (b'AVAV', b'', 'A/V metadata'),
+    (b'AVAV', b'FPS:30.000000 WIDTH:64 HEIGHT:0 INTERLACED:0 CHANNELS:2 SAMPLERATE:48000', 'A/V metadata'),
+    (b'AVAV', b'FPS:0.000000 WIDTH:64 HEIGHT:32 INTERLACED:0 CHANNELS:2 SAMPLERATE:48000', 'A/V metadata'),
+))
+def test_invalid_metadata(tag: bytes, data: bytes, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        open_chd(chd_with(tag, data))
+
+
+def test_content_views_require_metadata() -> None:
+    raw = CHDFile(chd_with(b'NOPE'))
+    with pytest.raises(ValueError, match='does not contain hard disk metadata'):
+        CHDHardDisk(raw)
+    with pytest.raises(ValueError, match='does not contain A/V metadata'):
+        CHDLaserdisc(raw)
+
+
+def test_legacy_hard_disk_geometry() -> None:
+    view = open_chd(chd_with(b'GDDD', b'CYLS:1,HEADS:2,SECS:4,BPS:512'))
+    assert isinstance(view, CHDHardDisk)
+    assert view.geometry == (1, 2, 4, 512)
+    assert view.read() == bytes(4096)
 
 
 def test_unrecognized() -> None:
-    with pytest.raises(ValueError, match='Unrecognized'):
-        open_chd(chd_with(b'NOPE'))
+    view = open_chd(chd_with(b'NOPE'))
+    assert type(view) is CHDLogicalFile
+    assert view.read() == bytes(4096)
+
+
+@pytest.mark.parametrize('fixture, view_type, media, size', (
+    ('raw', CHDLogicalFile, ROMMedia.UNKNOWN, 1025),
+    ('hard-disk', CHDHardDisk, MagneticMedia.HARD_DISK, 2048),
+    ('laserdisc', CHDLaserdisc, OpticalMedia.LASERDISC, 31524),
+))
+def test_extra_content(
+    chd_fixture: Callable[[str], BinaryIO], tmp_path: Path, fixture: str, view_type: type[CHDLogicalFile],
+    media: ROMMedia | MagneticMedia | OpticalMedia, size: int,
+) -> None:
+    encoded = chd_fixture(fixture).read()
+    path = tmp_path / 'image.chd'
+    path.write_bytes(encoded)
+
+    with open_file(path) as opened:
+        view = open_chd_file(opened)
+        assert type(view) is view_type
+        if isinstance(view, CHDHardDisk):
+            assert view.geometry == (1, 1, 4, 512)
+
+    assert GenericCHD.file_match(path) is FormatMatch.FULL_MATCH
+    rom = GenericCHD(path)
+    assert rom.media is media
+    assert set(rom) == {'data', 'raw'}
+    assert not rom.disc_regions
+    assert rom['raw'].read() == encoded
+    assert rom.size == size
+    # chdman records the SHA-1 of the logical bytes at this offset in a v5 header.
+    digest = encoded[64:84].hex()
+    assert hashlib.sha1(rom['data'].read(), usedforsecurity=False).hexdigest() == digest
+    assert rom.hashes.container['raw_sha1'].value == digest
+    with pytest.raises(InvalidFormat, match='requires a CD, GD-ROM, or DVD-style CHD'):
+        GenericCUE.convert(rom, tmp_path / 'image.cue')
+
+
+@pytest.mark.parametrize('version', (3, 4))
+def test_legacy_laserdisc(chd_fixture: Callable[[str], BinaryIO], version: int) -> None:
+    source = chd_fixture('laserdisc')
+    chd = CHDFile(source)
+    entry = chd.hunk_map[0]
+    decoded = chd.read_hunk(0)
+    source.seek(entry.offset)
+    compressed = source.read(entry.length)
+    legacy = build_legacy(
+        version, hunk_bytes=chd.header.hunk_bytes, compression=3,
+        hunks=(LegacyHunk(kind=1, data=compressed, crc=zlib.crc32(decoded)),),
+        metadata=tuple((item.tag, item.data) for item in chd.metadata),
+    )
+    view = open_chd(BytesIO(legacy))
+    assert isinstance(view, CHDLaserdisc)
+    assert view.read() == decoded
 
 
 def test_dvd_parent_lookup(

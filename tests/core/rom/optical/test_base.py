@@ -106,8 +106,8 @@ def test_optical_media_values_are_unique_strings() -> None:
     assert str(OpticalMedia.CD) == 'CD-ROM'
 
 
-def test_optical_media_types_cover_every_media() -> None:
-    assert set(OPTICAL_MEDIA_TYPES) == set(OpticalMedia)
+def test_optical_media_types_cover_sector_based_media() -> None:
+    assert set(OPTICAL_MEDIA_TYPES) == set(OpticalMedia) - {OpticalMedia.LASERDISC}
     assert all(info.max_size > 0 for info in OPTICAL_MEDIA_TYPES.values())
 
 

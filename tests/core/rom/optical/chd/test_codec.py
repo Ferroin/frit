@@ -14,6 +14,7 @@
 from compression import zstd
 from typing import TYPE_CHECKING
 lazy import lzma
+lazy import struct
 lazy import zlib
 
 import pytest
@@ -32,10 +33,13 @@ from frit.core.rom.optical.chd.codec import (
     _lzma_dictionary_size,
     get_codec,
 )
+lazy from frit.core.rom.optical.chd._bitstream import BitWriter
 lazy from frit.core.rom.optical.chd.ecc import SYNC, regenerate
+lazy from frit.core.rom.optical.chd.file import CHDFile
 
 if TYPE_CHECKING:
-    from typing import Final
+    from collections.abc import Callable
+    from typing import BinaryIO, Final
 
 
 def deflate(data: bytes) -> bytes:
@@ -51,15 +55,78 @@ PAYLOAD: Final = bytes(range(256)) * 16
 
 
 def test_get_codec() -> None:
-    assert set(CODECS) == {'zlib', 'zstd', 'lzma', 'huff', 'flac', 'cdzl', 'cdzs', 'cdlz', 'cdfl'}
+    assert set(CODECS) == {'zlib', 'zstd', 'lzma', 'huff', 'flac', 'cdzl', 'cdzs', 'cdlz', 'cdfl', 'avhu'}
     codec = get_codec('cdlz', CD_FRAME_SIZE * 8)
     assert isinstance(codec, CDLZMACodec)
     assert codec.name == 'CD LZMA'
     with pytest.raises(NotImplementedError):
-        get_codec('avhu', 0x1000)
+        get_codec('avhu', 0x1000).compress(PAYLOAD)
     with pytest.raises(ValueError):
         get_codec('nope', 0x1000)
 
+
+@pytest.mark.parametrize('huffman', (False, True))
+def test_avhuff_legacy_audio(huffman: bool) -> None:
+    '''Raw and Huffman-coded audio streams both contain 16-bit deltas.'''
+    trees = b''
+    if huffman:
+        # A canonical tree with all 256 symbols at length eight encodes each
+        # symbol as itself. Lengths are RLE encoded in five-bit fields.
+        bits = BitWriter()
+        for count in (34,) * 7 + (18,):
+            bits.write(1, 5)
+            bits.write(8, 5)
+            bits.write(count - 3, 5)
+        trees = bits.tobytes() * 2
+    deltas = b'\x7f\xff\x00\x03\xff\xff'
+    header = struct.pack('>BBHHH', 1, 1, 3, 0, 0)
+    compressed = header + struct.pack('>HH', len(trees), len(deltas)) + b'M' + trees + deltas
+    codec = get_codec('avhu', 32)
+    assert codec.decompress(compressed, 32) == b'chav' + header + b'M\x7f\xff\x80\x02\x80\x01' + bytes(13)
+    with pytest.raises(ValueError, match='audio stream'):
+        codec.decompress(compressed[:-1], 32)
+
+
+    short_channel = struct.pack('>HH', len(trees), len(deltas) - 1) + b'M' + trees + deltas[:-1]
+    message = 'Truncated A/V Huffman audio stream' if huffman else 'Invalid A/V Huffman PCM stream size'
+    with pytest.raises(ValueError, match=message):
+        codec.decompress(header + short_channel, 32)
+
+    if huffman:
+        padded_tree = struct.pack('>HH', len(trees) + 1, len(deltas)) + b'M' + trees + b'\0' + deltas
+        with pytest.raises(ValueError, match='Invalid A/V Huffman audio trees'):
+            codec.decompress(header + padded_tree, 32)
+
+
+def test_avhuff_rejects_short_header() -> None:
+    with pytest.raises(ValueError, match='Truncated A/V Huffman header'):
+        get_codec('avhu', 32).decompress(bytes(9), 32)
+
+
+@pytest.mark.parametrize('metadata, channels, width, height, message', (
+    pytest.param(0, 17, 0, 0, 'frame dimensions', id='channel-count'),
+    pytest.param(0, 0, 3, 1, 'frame dimensions', id='odd-width'),
+    pytest.param(0, 0, 2, 0, 'frame dimensions', id='missing-height'),
+    pytest.param(0, 0, 4, 4, 'exceeds hunk size', id='frame-too-large'),
+    pytest.param(2, 0, 0, 0, 'exceeds hunk size', id='short-metadata'),
+    pytest.param(0, 0, 2, 1, 'lossless video header', id='lossless-flag'),
+))
+def test_avhuff_rejects_invalid_frame(metadata: int, channels: int, width: int, height: int, message: str) -> None:
+    header = struct.pack('>BBHHHH', metadata, channels, 0, width, height, 0)
+    with pytest.raises(ValueError, match=message):
+        get_codec('avhu', 32).decompress(header + b'\0', 32)
+
+
+def test_avhuff_rejects_trailing_video_data(chd_fixture: Callable[[str], BinaryIO]) -> None:
+    source = chd_fixture('laserdisc')
+    chd = CHDFile(source)
+    entry = chd.hunk_map[0]
+    source.seek(entry.offset)
+    codec = get_codec('avhu', chd.header.hunk_bytes)
+    encoded = source.read(entry.length)
+    assert codec.decompress(encoded, chd.header.hunk_bytes) == chd.read_hunk(0)
+    with pytest.raises(ValueError, match='Invalid A/V Huffman video stream size'):
+        codec.decompress(encoded + b'\0', chd.header.hunk_bytes)
 
 @pytest.mark.parametrize('codec, compressed', [
     (ZlibCodec, deflate(PAYLOAD)),

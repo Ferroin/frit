@@ -503,6 +503,7 @@ _CONFIGURED_PLUGINS: Final = frozendict({
             target_module=f'{__name__}.{key[0]}.{key[1]}',
             cd=cd,
             dvd=dvd,
+            changed_formats=('unknown-chd',) if key == ('fallback', 'disc') else (),
         )
         for key, (cd, dvd) in _CHD_PLUGINS.items()
     },

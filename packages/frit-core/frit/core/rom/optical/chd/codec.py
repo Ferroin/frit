@@ -10,8 +10,7 @@
    Codecs are instantiated per CHD file with its hunk size, allowing them to
    retain state between hunks. Implemented codecs decompress hunks for readers
    and compress hunks for V5 writers.
-   The `avhu` A/V Huffman codec is recognized by `CODEC_NAMES` but has no
-   implementation, so `get_codec()` raises NotImplementedError for it.
+   The A/V Huffman codec is available for reading laserdisc CHDs.
 '''
 
 from abc import ABC, abstractmethod
@@ -21,6 +20,7 @@ lazy import zlib
 
 lazy from compression import zstd
 
+lazy from ._avhuff import decode_avhuff
 lazy from ._bitstream import BitReader, HuffmanDecoder
 lazy from ._flac_backend import select as select_flac, select_encoder as select_flac_encoder
 lazy from ._native import encode_huff, extract_frames, strip_cd_ecc
@@ -350,6 +350,19 @@ class CDFLACCodec(_CDCodec):
         return self._encode(sectors, big_endian=True, block_limit=CD_SECTOR_SIZE) + self._subcode.compress(subcode)
 
 
+class AVHuffmanCodec(CHDCodec):
+    '''Read-only codec for A/V frames stored in laserdisc CHDs.'''
+    __slots__ = ()
+
+    TAG = 'avhu'
+
+    def decompress(self: Self, data: bytes, length: int) -> bytes:
+        return decode_avhuff(data, length)
+
+    def compress(self: Self, data: bytes) -> bytes:
+        raise NotImplementedError('A/V Huffman encoding is not supported')
+
+
 CODECS: Final = frozendict({
     codec.TAG: codec for codec in (
         ZlibCodec,
@@ -361,24 +374,20 @@ CODECS: Final = frozendict({
         CDZstdCodec,
         CDLZMACodec,
         CDFLACCodec,
+        AVHuffmanCodec,
     )
 })
 
 # CHD v3/v4 compression identifiers; both zlib variants decode identically.
-# Identifier 3 is the legacy A/V codec, which is not supported.
 LEGACY_CODECS: Final = frozendict({
     1: 'zlib',
     2: 'zlib',
+    3: 'avhu',
 })
 
 
 def get_codec(tag: str, hunk_bytes: int) -> CHDCodec:
-    '''Instantiate the codec identified by `tag` for the given hunk size.
-
-       Raises NotImplementedError for recognized but unsupported codecs, and
-       ValueError for unknown codec tags.'''
+    '''Instantiate the codec for the given hunk size. Raise ValueError for unknown tags.'''
     if tag in CODECS:
         return CODECS[tag](hunk_bytes)
-    if tag in CODEC_NAMES:
-        raise NotImplementedError(f'Unsupported CHD codec: {CODEC_NAMES[tag]}')
     raise ValueError(f'Unknown CHD codec: {tag!r}')
