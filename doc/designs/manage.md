@@ -36,8 +36,8 @@ The work is split into 16 pull requests, so that most of these changes can be re
 
 **Relation to other tools:** igir, clrmame, RomVault and oxyromon are other tools for organizing ROM collections. All
 four were used as references when deciding how the command should behave. For igir, this was version 5.8.1 (source read
-at commit `b2c72fa`). None of them is a specification. FRIT's behavior is defined here and in FRIT's documentation. It
-differs from igir in places, and does not follow later changes in igir.
+at commit `b2c72fa`, and run). None of them is a specification. FRIT's behavior is defined here and in FRIT's
+documentation. It differs from igir in places, and does not follow later changes in igir.
 
 ## Glossary
 
@@ -441,7 +441,7 @@ The two scans differ today. They are unified on the behavior of the CLI:
 | Automatic patches | found and applied | never | found and applied, unless the new `autopatch` argument is false |
 | Errors | counted, with the text in the log | returned as a list | the scan returns the list; the CLI counts and logs it |
 | Loading | directly | through the MCP server's cache of loaded ROMs | directly |
-| Playlists | followed: the files a playlist names are loaded | followed only by `ra_report` | followed |
+| Playlists | the first file a playlist names is opened, but only to compute the RetroAchievements hash | the same, but only in `ra_report` | as in the CLI |
 
 Two things still differ between frontends. Each frontend passes in a function for them:
 
@@ -454,8 +454,10 @@ data of ROMs with patches beside them. Before the move, tests record the current
 so that every change is visible.
 
 **Archives:** as today, an archive is one ROM if its files together form one, such as a zipped arcade set or a disc
-image with its sheet. Otherwise each member is checked by itself, and archives inside it are opened as well. The final
-fallback format is therefore tried for each member too, and never for a whole archive.
+image with its sheet. Otherwise each member is checked by itself. An archive inside another archive is not opened,
+because FRIT cannot read the files in it. It is treated like any other member. The final fallback format is tried for
+each member of an archive with several files. An archive with exactly one file is handled as in A5, which gives the same
+result.
 
 **The cache of loaded ROMs in MCP:** the MCP server keeps a few loaded ROMs, mainly for files that clients submit. Its
 report tools put every ROM they scan through this cache, which pushes out the ROMs that clients are working with. This
@@ -493,8 +495,9 @@ them:
 - Filters that work on names are applied to an entry built from that name. `--filter-category-regex`, `--no-device` and
   `--only-device` need data from a DAT, so giving one with no DAT is a usage error.
 
-The scan follows playlists, such as M3U files, and loads the files they name. Without a DAT, the playlist itself is
-skipped. With a DAT, it is matched like any other file, because some DATs list playlists.
+The scan does not load the files that a playlist, such as an M3U file, names. If they are in SOURCE, the scan finds them
+by itself, and otherwise they are not copied. Without a DAT, the playlist itself is skipped. With a DAT, it is matched
+like any other file, because some DATs list playlists.
 
 #### C3. Choosing a source
 
@@ -594,9 +597,9 @@ files. Building and publishing are separate steps, and the MCP server builds fil
 - **Free space:** before each file is written, its length is compared with the free space on the filesystem of its
   folder. If the space is not enough, the run stops as for a full disk, and nothing is written for that file. The check
   is skipped if the length cannot be known in advance, as for containers and converted files, and for a reflink, which
-  needs no new space. On Windows, FRIT cannot tell in advance whether a copy will share storage, so the check is always
-  done there. If a reflink falls back to a normal copy, the check is done before that copy. `--no-space-check` turns it
-  off, for filesystems that report their free space wrongly.
+  needs no new space. On Windows, `CopyFile2` does not tell FRIT in advance whether a copy will share storage, so the
+  check is always done there. If a reflink falls back to a normal copy, the check is done before that copy.
+  `--no-space-check` turns it off, for filesystems that report their free space wrongly.
 - **Errors:** a full disk stops the run, and the temporary file is deleted. This also applies if the disk becomes full
   after the check passed. Clashes and unsafe names are found before anything is written, except for the additional files
   of a conversion (E3). After any other error, the remaining files of that game are skipped, and the run continues with
@@ -644,10 +647,11 @@ documentation says how to recognize them, and which of them are old files.
 
 A new function sets old files aside, and deletes or restores them later (C6).
 
-The first change applies to every FRIT command that writes files, not only `manage`. ROM converters and containers call
-these functions themselves, so `manage` could not work on such filesystems otherwise. Filesystems with hard links, or
-with a rename that never replaces, keep the current guarantee. The documentation of the limit in
-`doc/user/cli/README.md` is updated.
+The first change applies to every FRIT command that writes files, not only `manage`. ROM converters and the containers
+that hold a single file, such as gzip, call these functions themselves, so `manage` could not work on such filesystems
+otherwise. ZIP and 7z archives are created directly at the path they are given, so `manage` creates them in a temporary
+directory and publishes them (PR 14). Filesystems with hard links, or with a rename that never replaces, keep the
+current guarantee. The documentation of the limit in `doc/user/cli/README.md` is updated.
 
 #### C8. Hash cache
 
@@ -816,6 +820,9 @@ extension if there is no game folder. `--dir-letter-count` sets another number o
 `--dir-letter`. Letters are in upper case, short names are filled up with `A`, and any character other than `A` to `Z`
 becomes `#`.
 
+Two things differ from igir 5.8.1. igir puts the folders of `--dir-mirror` before the DAT name, and refuses
+`--dir-mirror` together with `--dir-dat-mirror`.
+
 igir's options that limit or group letter folders are left out. They make the folder of a game depend on all the other
 games, so adding one ROM could move others, and the old copies would stay.
 
@@ -883,14 +890,16 @@ to outputs that are one unchanged file on disk, including containers copied dire
 
 - `auto`, the default, tries a reflink and falls back to a normal copy. `always` reports an error instead.
 - Linux uses the `FICLONE` call and macOS uses `clonefile`. On Windows, recent versions share storage in the system's
-  own file copy function where the filesystem supports it, but FRIT cannot tell whether that happened. `always` is
-  therefore not available there.
+  own file copy function (`CopyFile2`) where the filesystem supports it, such as ReFS. That function does not report
+  whether it did, so `always` is not available there. Windows also has a call that only makes reflinks and reports
+  failure (`FSCTL_DUPLICATE_EXTENTS_TO_FILE`), but the first version does not use it.
 - The source check is the same as for a normal copy (C6). The copied data is not hashed in either case.
 
 ## Alternatives Considered
 
 The behavior of other ROM managers was compared as a reference: igir 5.8.1, RomVault and oxyromon from their source
-code, and clrmame from its manual. None of them was run.
+code, and clrmame from its manual. Only igir was also run, on small generated files, to check its paths, clashes and
+handling of headers.
 
 ### Alternative A: Match one ROM at a time
 
@@ -959,8 +968,8 @@ code, and clrmame from its manual. None of them was run.
   name, as in RomVault.
 - **Pros:** Replacing needs no comparison between games. Numbering keeps every file.
 - **Cons:** Replacing loses output that was just written. Numbered names do not match the DAT.
-- **Reason for Rejection:** Rejected by author. The first game is kept and the other is skipped with a warning, as in
-  igir.
+- **Reason for Rejection:** Rejected by author. The first game is kept and the other is skipped with a warning. igir is
+  stricter: it reports an error and writes nothing for the whole DAT.
 
 ### Alternative I: One container per ROM
 
@@ -1014,7 +1023,7 @@ The author rejected each of these.
 | Users rely on the unpatched match that PR 1 removes | It is released as a bug fix with a note. `--no-autopatch` still matches the stored data. |
 | Scripts use the exit status of `rom info` to recognize ROMs | Release note, `--no-raw-fallback`, and the configuration option. |
 | The final fallback format makes scans of unrelated files slower | Files are hashed only if the DAT has an item of the same size, or items without a size. It can be switched off. The documentation explains the cost. |
-| The whole plan is held in memory | Only records and paths are kept, never file data. PR 11 measures memory use with a run over of 100,000 small files, and reports it in the PR. |
+| The whole plan is held in memory | Only records and paths are kept, never file data. PR 11 measures memory use with a run over 100,000 small files, and reports it in the PR. |
 | Where neither hard links nor a rename that never replaces is supported, another program can create a file between the check and the rename | Documented in PR 10. Linux supports such a rename on exFAT and FAT. |
 | The report tools of the MCP server return other results | Every change is in the table in C1, in a release note and in the tests of PR 4. |
 | `--default-dats` is removed | Release note. `default` as `DATPATH` does the same. |
@@ -1536,7 +1545,8 @@ Rules that apply to every PR:
 - **Proposed Changes**: `UnknownRaw` is a `FlatROM` with these properties:
   - the ID `unknown-raw`, the name `Unrecognized file`, the platform `Unknown` and the media type
     `ROMMedia.DIGITAL_FILE`;
-  - no extensions, and no support for RetroAchievements or libretro;
+  - no extensions, which FRIT refuses today, so the check needs an exception (see the files below), and no support for
+    RetroAchievements or libretro;
   - support for softpatching;
   - `fallback` set to true, and the priority `PRIORITY_LAST_RESORT`;
   - a minimum size of 0.
@@ -1545,7 +1555,9 @@ Rules that apply to every PR:
   archive with exactly one file, it uses that file, whatever its extension is.
 
 - **Files**: also `packages/frit-core/frit/core/rom/flat.py` and `packages/frit-core/frit/core/rom/base.py`. A format
-  that allows a size of 0 can have an empty `raw` part. Nothing changes for other formats.
+  that allows a size of 0 can have an empty `raw` part. In `packages/frit-core/frit/core/types/meta.py`, defining a
+  class with an empty value for a required field raises an error. A format in the final fallback tier may have an empty
+  set of extensions. Nothing changes for other formats.
 
 - **Why**: The format itself. Empty files occur in some DATs and have valid hashes. Today, FRIT refuses to load an empty
   file, and a flat format without headers does not match a file with an unknown extension.
@@ -1725,7 +1737,8 @@ Rules that apply to every PR:
   - Without a DAT: split images named after their first part; an arcade set in a directory and in an archive; two SNES
     game folders; the names of compressed files, with and without patches; games ordered by primary file; filters; no
     file read for hashing.
-  - Playlists, with and without a DAT.
+  - Playlists, with and without a DAT, and one that names a file outside SOURCE, which is not copied.
+  - An archive inside another archive, which is not opened.
   - Tied formats: equal records; different records; equal records but different claimed files; without a DAT; a file
     claimed only by a format that is not chosen, which is still scanned.
   - Workers: a DAT that changes during the scan; equal results with no worker process and with several.
