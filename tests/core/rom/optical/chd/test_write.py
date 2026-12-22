@@ -218,6 +218,13 @@ def test_write_chd_validation_errors() -> None:
         write_cd_chd(BytesIO(), (), ())
 
 
+def test_write_chd_rejects_avhuff() -> None:
+    output = BytesIO()
+    with pytest.raises(NotImplementedError, match='A/V Huffman encoding is not supported'):
+        write_chd(output, BytesIO(bytes(2048)), logical_bytes=2048, hunk_bytes=2048, unit_bytes=2048, codecs=('avhu',))
+    assert output.getvalue() == b''
+
+
 def test_write_cd_chd_subchannel() -> None:
     '''The `subchannel` of tracks MUST be stored as RW_RAW subcode after the sector data, padded to 2352 bytes, of each
        frame, including frames of stored pregaps; truncated subchannel data MUST raise ValueError.'''

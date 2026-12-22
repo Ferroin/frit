@@ -7,7 +7,7 @@
 lazy import frit.core.formats as export_module
 
 lazy from frit.core.formats import _Atari5200Plugin
-lazy from frit.core.plugin import ROMInfoCacheAction
+lazy from frit.core.plugin import FormatPlugin, ROMInfoCacheAction
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 
@@ -29,3 +29,12 @@ def test_atari_5200_cache_action() -> None:
     assert plugin.rom_info_cache_action('atari-5200', '0.1.0', '0.2.0') is ROMInfoCacheAction.REFRESH_ALL
     assert plugin.rom_info_cache_action('atari-5200', 'bad', '0.2.0') is ROMInfoCacheAction.REFRESH_ALL
     assert plugin.rom_info_cache_action('atari-5200', '0.2.0', '0.3.0') is ROMInfoCacheAction.KEEP
+
+
+def test_fallback_chd_cache_action() -> None:
+    plugin_type = export_module.FRIT_PLUGINS['fallback_disc']
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    plugin = plugin_type(None)
+    assert plugin.rom_info_cache_action('unknown-chd', '0.1.0', '0.3.0') is ROMInfoCacheAction.REFRESH_ALL
+    assert plugin.rom_info_cache_action('unknown-chd', '0.2.0', '0.3.0') is ROMInfoCacheAction.REFRESH_ALL
+    assert plugin.rom_info_cache_action('unknown-cue', '0.2.0', '0.3.0') is ROMInfoCacheAction.KEEP

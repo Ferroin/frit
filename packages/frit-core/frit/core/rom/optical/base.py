@@ -87,6 +87,7 @@ class OpticalMedia(StrEnum):
     BD_DL = 'BD-ROM (Dual Layer)'
     SACD_HYBRID = 'Super Audio CD (Hybrid)'
     GD_ROM = 'GD-ROM'
+    LASERDISC = 'LaserDisc'
     GCGD = 'Nintendo GameCube Game Disc'
     WOD_SL = 'Nintendo Wii Optical Disc (Single Layer)'
     WOD_DL = 'Nintendo Wii Optical Disc (Dual Layer)'
@@ -101,6 +102,7 @@ class _OpticalFormatInfo:
     sector_size: int
 
 
+#: Byte capacities and sector sizes of sector-based optical media.
 OPTICAL_MEDIA_TYPES: Final = frozendict({
     OpticalMedia.CD: _OpticalFormatInfo(
         max_size=847_000_000,

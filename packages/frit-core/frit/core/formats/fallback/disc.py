@@ -13,9 +13,11 @@ lazy from dataclasses import replace
 lazy from pathlib import Path
 
 from ..platform import Platform
+from ...rom.base import ROMMedia
 from ...rom.fs.iso9660 import ISO9660Image
 from ...rom.fs.udf import UDFImage
 from ...rom.hash import RANotSupported
+from ...rom.magnetic.base import MagneticMedia
 from ...rom.optical.base import (
     OPTICAL_MEDIA_TYPES,
     CDUserData,
@@ -36,9 +38,12 @@ from ...rom.optical.convert import optical_converter
 from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_FALLBACK, PRIORITY_STEP
 lazy from ...file import open_file
-lazy from ...rom.base import ROMFile, ROMMedia
+lazy from ...rom.base import ROMFile
 lazy from ...rom.optical.chd.cd import CHDCD
 lazy from ...rom.optical.chd.content import CHDParentError, open_chd_file
+lazy from ...rom.optical.chd.dvd import CHDDVD
+lazy from ...rom.optical.chd.hard_disk import CHDHardDisk
+lazy from ...rom.optical.chd.laserdisc import CHDLaserdisc
 lazy from ...rom.optical.cue import HIGH_DENSITY_LBA, CUETrackType
 lazy from ...rom.optical.isz import isz_capacity, load_isz
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -255,7 +260,7 @@ class GenericCUE(
 class GenericCHD(
     OpticalROM,
     meta=_OpticalROMMeta,
-    name='Generic CHD disc image',
+    name='Generic CHD image',
     id='unknown-chd',
     priority=PRIORITY_FALLBACK,
     aliases=frozenset({
@@ -269,6 +274,8 @@ class GenericCHD(
     media_types=(
         OpticalMedia.GD_ROM,
         *_IMAGE_MEDIA,
+        OpticalMedia.LASERDISC,
+        MagneticMedia.HARD_DISK,
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
@@ -276,15 +283,13 @@ class GenericCHD(
         'chd-auto', 'unknown', 'nrg', 'ccd', 'cue', 'toc', 'iso9660', 'mds', 'udf', 'isz', plugin_id='fallback_disc',
     ),
 ):
-    '''Disc images in MAME CHD format that do not match any more specific format.
+    '''MAME CHD images that do not match any more specific format.
 
-       CHD files holding a CD or GD-ROM, as created by `chdman createcd`, or a DVD, as created by `chdman createdvd`,
-       match. For CDs and GD-ROMs, the `data` part is the track data
-       as `chdman extractcd` would write it, and tracks are exposed as described for GenericCUE. For DVDs, the `data`
-       part is the disc data, and `track01` is the UDF or ISO 9660 filesystem it holds, checked in that order, or
-       the disc data if it holds neither.
-
-       Raises frit.core.types.format.InvalidFormat if the file is not a CHD file holding one of these.'''
+       CD and GD-ROM tracks are exposed as described for GenericCUE. DVD-style
+       images have one track, which exposes UDF or ISO 9660 when present.
+       Hard disk, laserdisc, and raw images expose their logical bytes as
+       `data` and the original image as `raw`.
+    '''
     __slots__ = (
         '__view',
     )
@@ -297,7 +302,7 @@ class GenericCHD(
             opened = open_file(path, skip_container_formats=skip_container_formats)
             self.__view = open_chd_file(opened, tuning=self.META.tuning.chd)
         except _ERRORS as exc:
-            raise InvalidFormat(f'{path} is not a CHD disc image: {exc}') from exc
+            raise InvalidFormat(f'{path} is not a CHD image: {exc}') from exc
 
         self._parts['raw'] = ROMFile(file=opened.unpatched_file, name=path.name)
 
@@ -316,10 +321,11 @@ class GenericCHD(
             )
         else:
             self._parts['data'] = ROMFile(file=self.__view, name='ROM data')
-            filesystem = _image_filesystem(self.__view)
-            if filesystem is not None:
-                self._parts['fs0'] = filesystem
-            self._parts['track01'] = ROMFile(file=self.__view, name='Track 01') if filesystem is None else filesystem
+            if isinstance(self.__view, CHDDVD):
+                filesystem = _image_filesystem(self.__view)
+                if filesystem is not None:
+                    self._parts['fs0'] = filesystem
+                self._parts['track01'] = ROMFile(file=self.__view, name='Track 01') if filesystem is None else filesystem
 
     @property
     def _hash_chds(self: Self) -> tuple[CHDFile, ...]:
@@ -363,15 +369,17 @@ class GenericCHD(
         return self._parts['data']
 
     @property
-    def media(self: Self) -> OpticalMedia | ROMMedia:
-        '''GD-ROM or CD-ROM for CHD files holding a CD or GD-ROM, otherwise as described for image_media().
-
-           `chdman createdvd` is used for images of any 2048-byte sector media, so DVD CHD files are not assumed to
-           hold DVDs.'''
+    def media(self: Self) -> OpticalMedia | MagneticMedia | ROMMedia:
+        '''Media indicated by the CHD metadata, with DVD-style media inferred from size.'''
         if isinstance(self.__view, CHDCD):
             return OpticalMedia.GD_ROM if self.__view.gd_rom else OpticalMedia.CD
-
-        return image_media(self._parts['data'].size)
+        if isinstance(self.__view, CHDDVD):
+            return image_media(self._parts['data'].size)
+        if isinstance(self.__view, CHDHardDisk):
+            return MagneticMedia.HARD_DISK
+        if isinstance(self.__view, CHDLaserdisc):
+            return OpticalMedia.LASERDISC
+        return ROMMedia.UNKNOWN
 
     @property
     def serial(self: Self) -> None:
@@ -384,7 +392,9 @@ class GenericCHD(
         if isinstance(self.__view, CHDCD):
             return _regions(self._parts, self.__view.tracks, self.__view.lbas, self.__view.gd_rom)
 
-        return frozendict({'whole_disc': (self._parts['track01'],)})
+        if isinstance(self.__view, CHDDVD):
+            return frozendict({'whole_disc': (self._parts['track01'],)})
+        return frozendict()
 
 
 class _GenericDescriptorImage(

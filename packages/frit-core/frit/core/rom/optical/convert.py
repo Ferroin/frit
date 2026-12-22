@@ -258,6 +258,8 @@ class _NFSUnencryptedStream:
 
 def _convert(rom: ROM, target: Path, *, destination: str, plugin_id: str = '') -> None:
     assert isinstance(rom, OpticalROM)
+    if rom.META.id == 'unknown-chd' and not rom.disc_regions:
+        raise InvalidFormat('Optical conversion requires a CD, GD-ROM, or DVD-style CHD')
     if 'disc02' in rom:
         raise InvalidFormat('The output format holds only one disc')
     if destination in ('chd-cd', 'chd-dvd', 'chd-auto'):

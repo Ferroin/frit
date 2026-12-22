@@ -189,26 +189,29 @@ Data tracks containing an ISO 9660 or UDF filesystem are exposed as that filesys
 
 FRIT skips CD-Text and track flags. The track layout follows the [libMirage NRG parser][libmirage-nrg-parser].
 
-### Generic CHD disc images
+### Generic CHD images
 
-- **Detect Support**: Yes
-- **Read Support**: Yes
-- **Write Support**: Yes
-- **Filesystem Access**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: Conditional
+- **Filesystem Access**: Conditional
+- **Conditions**: Detection and reading support CHD versions 3 through 5. Writing and filesystem handling only support CD, GD-ROM, and DVD-style images.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490),
   [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: Yes
-- **Detection**: Disc Structure
+- **Detection**: File Structure and Metadata
 - **File Extensions**: `.chd`
 - **Format ID**: `unknown-chd`
 - **Converts From**: `unknown-ccd`, `unknown-cue`, `unknown-iso9660`, `unknown-isz`, `unknown-mds`, `unknown-
   nrg`, `unknown-toc`, `unknown-udf`
 
-Detection requires a MAME CHD file holding a CD or GD-ROM, as created by `chdman createcd`, or a DVD, as created by
-`chdman createdvd`. FRIT handles CD and GD-ROM tracks as it does for generic BIN/CUE images and
-reports GD-ROMs as such. For DVD CHDs, FRIT checks the disc data for UDF first and then ISO 9660. FRIT estimates the
-DVD CHD’s media type as it does for generic ISO 9660 filesystem images, since `chdman createdvd` is also used for
-other media. Filename structure is parsed.
+FRIT detects raw, hard disk, laserdisc, CD, GD-ROM, and DVD-style CHDs by their structure and metadata.
+A differential CHD requires its parent image. CD and GD-ROM CHDs expose tracks as generic BIN/CUE images do.
+For DVD-style CHDs, FRIT checks the disc data for UDF first and then ISO 9660 and estimates media type from the
+image size. Raw and hard disk CHDs expose their unpacked bytes. Laserdisc CHDs expose the decoded A/V frames
+in CHD's packed frame layout. Filename structure is parsed.
+
+See the [MAME chdman documentation](https://docs.mamedev.org/tools/chdman.html).
 
 ### Generic ISO 9660 filesystem images
 

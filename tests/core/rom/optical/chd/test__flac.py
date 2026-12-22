@@ -12,18 +12,22 @@ import math
 import random
 
 from typing import TYPE_CHECKING
+lazy import struct
+
+lazy from types import SimpleNamespace
 
 import pytest
 
 from frit.core.rom.optical.chd import _flac
 lazy from frit.core.rom.optical.chd._bitstream import BitReader
-lazy from frit.core.rom.optical.chd._flac import STREAM_HEADER, _crc16, block_size, decode, encode
+lazy from frit.core.rom.optical.chd._flac import STREAM_HEADER, _crc16, block_size, decode, decode_mono, encode
 
 from .flac_writer import footer, header, pack, residual, stereo, subframe, u, utf8, verbatim
 from .libflac import requires_libflac
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from typing import Self
 
 
 def test_independent_verbatim_and_constant() -> None:
@@ -142,6 +146,43 @@ def test_overflow_and_length() -> None:
     wide = header(size_code=6) + subframe(0, u(1 << 20, 24)) + subframe(0, u(0, 24))
     with pytest.raises(ValueError, match='16 bits'):
         decode(pack(footer(wide)), 256, big_endian=False)
+
+
+def test_decode_mono_rejects_invalid_frames() -> None:
+    stereo_frame = header() + subframe(0, u(1, 16)) * 2
+    with pytest.raises(ValueError, match='must be mono'):
+        decode_mono(pack(footer(stereo_frame)), 256)
+
+    mono_frame = header(channels=0) + subframe(0, u(-2, 16))
+    with pytest.raises(ValueError, match='Truncated FLAC data'):
+        decode_mono(pack(mono_frame), 256)
+    encoded = pack(footer(mono_frame))
+    with pytest.raises(ValueError, match='channel size'):
+        decode_mono(encoded, 255)
+    with pytest.raises(ValueError, match='channel size'):
+        decode_mono(encoded + b'\0', 256)
+
+    wide = header(size_code=6, channels=0) + subframe(0, u(1 << 20, 24))
+    with pytest.raises(ValueError, match='samples exceed 16 bits'):
+        decode_mono(pack(footer(wide)), 256)
+
+
+def test_decode_mono_big_endian_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    class BigEndianSamples(list[int]):
+        __slots__ = ()
+
+        def tobytes(self: Self) -> bytes:
+            return struct.pack(f'>{len(self)}h', *self)
+
+    def big_endian_array(typecode: str) -> BigEndianSamples:
+        assert typecode == 'h'
+        return BigEndianSamples()
+
+    # A native signed-short array on a big-endian host already returns big-endian PCM.
+    monkeypatch.setattr(_flac, 'sys', SimpleNamespace(byteorder='big'))
+    monkeypatch.setattr(_flac, 'array', big_endian_array)
+    frame = pack(footer(header(channels=0) + subframe(0, u(-2, 16))))
+    assert decode_mono(frame, 256) == b'\xff\xfe' * 256
 
 
 def test_stream_header() -> None:

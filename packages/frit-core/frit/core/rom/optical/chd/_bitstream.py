@@ -10,6 +10,7 @@
 '''
 
 from typing import TYPE_CHECKING
+lazy from array import array
 
 if TYPE_CHECKING:
     from typing import Self
@@ -110,7 +111,7 @@ class BitReader:
 class HuffmanDecoder:
     '''Decoder for MAME's canonical Huffman trees.
 
-       `num_codes` is the alphabet size, at most 256, and `max_bits` the
+       `num_codes` is the alphabet size, at most 272, and `max_bits` the
        maximum code length, at most 16. A tree must be imported with one of the
        `import_tree_*` methods before symbols can be decoded.
 
@@ -121,13 +122,17 @@ class HuffmanDecoder:
     __slots__ = ('_num_codes', '_max_bits', '_lengths', '_symbol_table', '_length_table')
 
     def __init__(self: Self, num_codes: int, max_bits: int) -> None:
-        if not 0 < num_codes <= 0x100 or not 0 < max_bits <= 16:
+        if not 0 < num_codes <= 0x110 or not 0 < max_bits <= 16:
             raise ValueError('Unsupported Huffman alphabet or code length')
         self._num_codes = num_codes
         self._max_bits = max_bits
         self._lengths = [0] * num_codes
-        self._symbol_table = bytearray(1 << max_bits)
+        self._symbol_table = self._make_symbol_table()
         self._length_table = bytearray(1 << max_bits)
+
+    def _make_symbol_table(self: Self) -> bytearray | array[int]:
+        size = 1 << self._max_bits
+        return bytearray(size) if self._num_codes <= 256 else array('H', [0]) * size
 
     def import_tree_rle(self: Self, bits: BitReader) -> None:
         '''Import code lengths stored with simple run-length encoding.'''
@@ -197,7 +202,7 @@ class HuffmanDecoder:
             histogram[length] = start
             start = following
         size = 1 << self._max_bits
-        symbols = bytearray(size)
+        symbols = self._make_symbol_table()
         lengths = bytearray(size)
         for symbol, length in enumerate(self._lengths):
             if not length:
@@ -208,7 +213,10 @@ class HuffmanDecoder:
             first = code * count
             if first + count > size:
                 raise ValueError('Invalid Huffman tree')
-            symbols[first:first + count] = bytes((symbol,)) * count
+            if isinstance(symbols, bytearray):
+                symbols[first:first + count] = bytes((symbol,)) * count
+            else:
+                symbols[first:first + count] = array('H', [symbol]) * count
             lengths[first:first + count] = bytes((length,)) * count
         self._symbol_table = symbols
         self._length_table = lengths

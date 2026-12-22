@@ -208,8 +208,6 @@ class _LegacyHeader(CHDHeader):
     def _codecs(compression: int) -> tuple[str, ...]:
         if compression == 0:
             return ()
-        if compression == 3:
-            raise NotImplementedError('Unsupported CHD codec: A/V')
         if compression not in LEGACY_CODECS:
             raise ValueError(f'Unknown CHD compression type: {compression}')
         return (LEGACY_CODECS[compression],)
@@ -920,7 +918,8 @@ class _LogicalHashScan:
 class CHDLogicalFile(ROFileBase):
     '''Read-only file view of the logical data of a CHDFile.
 
-       Closing the view does not close the underlying stream.'''
+       Closing the view does not close the underlying stream. Each view has its own seek
+       position and is intended for use by one thread at a time.'''
     __slots__ = ('_chd', '_position', '_closed', '_name')
 
     def __init__(self: Self, chd: CHDFile, *, name: str = 'CHD') -> None:
@@ -1123,6 +1122,9 @@ def write_chd(
         raise ValueError('Invalid CHD hunk or unit size')
     if len(codecs) > 4:
         raise ValueError('CHD v5 supports at most four codecs')
+
+    if 'avhu' in codecs:
+        raise NotImplementedError('A/V Huffman encoding is not supported')
 
     codec_objs = tuple(get_codec(tag, hunk_bytes) for tag in codecs)
     if native_write_chd(

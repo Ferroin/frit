@@ -14,6 +14,9 @@ readable by the same chdman version.
 | `chd-dvd-<codec>.chd.zst` for zlib, zstd, lzma, huff, flac, none | `dvd.iso` | `createdvd -hs 4096 -c <codec>` |
 | `chd-dvd-parent.chd.zst` | `dvd.iso` | `createdvd -hs 4096 -c zlib` |
 | `chd-dvd-child.chd` | `child.iso` | `createdvd -hs 4096 -c zlib -op chd-dvd-parent.chd` |
+| `chd-raw.chd` | `bytes.raw` | `createraw -hs 1024 -us 1 -c zlib` |
+| `chd-hard-disk.chd` | `disk.raw` | `createhd -chs 1,1,4 -hs 1024 -c zlib` |
+| `chd-laserdisc.chd` | `tiny.avi` | `createld` (default codec: avhu) |
 
 `cd.cue` describes a cooked Mode 1 data track, an audio track with a five-frame stored
 pregap, and a silent audio track. `raw.bin` holds 64 raw Mode 1 sectors, of which those
@@ -41,6 +44,19 @@ for c in cdzl cdzs cdlz; do chdman createcd -i raw.cue -o chd-raw-$c.chd -c $c; 
 for c in zlib zstd lzma huff flac none; do chdman createdvd -i dvd.iso -o chd-dvd-$c.chd -hs 4096 -c $c; done
 chdman createdvd -i dvd.iso -o chd-dvd-parent.chd -hs 4096 -c zlib
 chdman createdvd -i child.iso -o chd-dvd-child.chd -op chd-dvd-parent.chd -hs 4096 -c zlib
+```
+
+The raw, hard disk, and laserdisc fixture sources can be generated with:
+
+```sh
+python3 -c 'from pathlib import Path; Path("disk.raw").write_bytes(bytes(range(256)) * 8)'
+python3 -c 'from pathlib import Path; Path("bytes.raw").write_bytes(bytes(range(255)) * 4 + b"tail!")'
+ffmpeg -f lavfi -i 'testsrc2=size=64x32:rate=30' -f lavfi -i 'sine=frequency=570:sample_rate=48000' \
+    -t 0.10 -c:v rawvideo -pix_fmt yuyv422 -c:a pcm_s16le -ac 2 tiny.avi
+chdman createraw -i bytes.raw -o chd-raw.chd -hs 1024 -us 1 -c zlib
+chdman createhd -i disk.raw -o chd-hard-disk.chd -chs 1,1,4 -hs 1024 -c zlib
+chdman createld -i tiny.avi -o chd-laserdisc.chd
+chdman extractraw -i chd-laserdisc.chd -o laserdisc.raw
 ```
 
 Files of at least 16 KiB were then compressed with `zstd --ultra --long -22` when that
