@@ -125,13 +125,7 @@ Building the command on the current code is not enough, because the review of th
 
 ## Open Questions
 
-1. **Size of the ROM information cache.** It keeps 10,000 ROMs by default. A scan of more files than the limit removes
-   entries before they are used again, so a second scan of a large collection would still hash everything. The default
-   could be raised, scans could be exempt from the limit, or users could be told to raise it. Until this is decided, the
-   plan keeps the default, and a scan of more files than the limit logs a warning that names the option.
-2. **DAT data sent to the MCP `manage` tool.** `packages/frit-frontend-mcp/AGENTS.md` requires tools that take files to
-   accept them as Base64 data as well. D3 accepts paths only, because the tool needs local file access in any case.
-   Either the rule gets an exception for this tool, or the tool accepts DAT data.
+None at present.
 
 ## Critical User Journeys (CUJs)
 
@@ -387,6 +381,9 @@ unchanged files are not read again for hashing.
 - Its existing rules decide when an entry is still valid. They use the size, modification time and inode of every file
   involved. A file that was changed without changing these is noticed when it is copied (C6), but not otherwise.
 - Worker processes read and write entries in batches, because each access locks the whole cache.
+- The default limit of 10,000 ROMs does not change. A scan of more files removes entries before they are used again, so
+  a second scan of a large collection still hashes many files. Such a scan logs a warning that names
+  `cache.rom-info.disk-entries`, and the documentation recommends raising it for large collections.
 - `cache.rom-info.disk-entries: 0` still turns the cache off. `rom verify` never uses it.
 
 #### C2. Selection
@@ -592,7 +589,8 @@ files do not count as failures. DAT errors use `BAD_DAT`.
 | `job_cancel` | stops a job after the file being written |
 
 All three need `mcp.local-files`. `manage` takes the same options as the CLI, and paths only: DAT data sent with the
-call is not accepted.
+call is not accepted. The rule in `packages/frit-frontend-mcp/AGENTS.md` that tools accept files as Base64 data gets an
+explicit exception for `manage`, because the tool cannot work without local file access.
 
 - **One way to run:** both modes use the same job. With `wait`, the call also forwards the progress of the job to the
   client. If the client gives up, the job continues, and `job_status` can still find it.
@@ -1179,8 +1177,7 @@ Rules that apply to every PR:
   `packages/frit-frontend-cli/frit/frontend/cli/ra/report.py`; `packages/frit-frontend-mcp/frit/frontend/mcp/_worker.py`
   and `packages/frit-frontend-mcp/frit/frontend/mcp/tools/report.py`.
 - **Proposed Changes**: Load local ROMs with the context manager. Files submitted to the MCP server do not use the
-  persistent cache, as today. A scan that finds more files than `cache.rom-info.disk-entries` logs a warning (see Open
-  Questions).
+  persistent cache, as today. A scan that finds more files than `cache.rom-info.disk-entries` logs a warning (C1).
 - **Why**: Goal 12.
 
 #### 6. Tests (Modify)
@@ -1561,7 +1558,12 @@ Rules that apply to every PR:
   (Modify): the names of the tools; that they are missing without `mcp.local-files`; a reload during a job, after which
   a second run completes the work.
 
-#### 6. `doc/user/mcp/README.md` (Modify)
+#### 6. `packages/frit-frontend-mcp/AGENTS.md` (Modify)
+
+- **Proposed Changes**: Add an exception for `manage` to the rule that tools MUST also accept files as Base64 data.
+- **Why**: D3. The tool reads and writes local directories, so it is never available without local file access.
+
+#### 7. `doc/user/mcp/README.md` (Modify)
 
 - **Proposed Changes**: The three tools, the two ways to run, that a reload cancels the job, and that jobs are lost when
   the server stops.
