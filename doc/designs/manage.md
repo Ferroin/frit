@@ -23,9 +23,11 @@ The work also changes existing commands:
 - matching uses only the patched data when patches are applied;
 - users can choose which hashes are used for matching;
 - DAT arguments accept `default` and the IDs of managed databases;
-- a final fallback format gives hashes for files FRIT does not recognize.
+- a final fallback format gives hashes for files FRIT does not recognize;
+- hashes are kept in the ROM information cache, so that a second scan does not read unchanged files again;
+- the report tools of the MCP server scan in the same way as the CLI.
 
-It is split into 15 pull requests, so that most of these changes can be released before `manage` itself.
+It is split into 17 pull requests, so that most of these changes can be released before `manage` itself.
 
 **Relation to igir:** igir 5.8.1 (source read at commit `b2c72fa`) was used as a reference when deciding how the command
 should behave, together with clrmame, RomVault and oxyromon. It is not a specification. FRIT's behavior is defined here
@@ -69,6 +71,7 @@ Building the command on the current code is not enough, because the review of th
 - **Writing:** outside Windows, the code that publishes new files fails on filesystems without hard links. It also
   cannot replace a file.
 - **Scanning:** the CLI and the MCP server each have their own scan code, and they behave differently.
+- **Hashing:** `dat report` reads and hashes every ROM again on each run, although FRIT has a cache for ROM hashes.
 
 ## Goals
 
@@ -98,10 +101,13 @@ Building the command on the current code is not enough, because the review of th
 8. **Containers and conversion.** The command can write one container per game, copy a suitable existing container
    directly, and convert ROMs by source format. MAME disks stay outside containers.
 9. **Safe writing.** Files are never deleted. By default, existing files are never replaced. Copying works on
-   filesystems without hard links, and uses reflinks where they are supported and the data is unchanged.
+   filesystems without hard links, and uses reflinks where they are supported and the data is unchanged. Free space is
+   checked before each file is written.
 10. **A full account of each run.** The summary counts every file that was skipped, by reason. Path clashes are always
     shown.
 11. **Shared scan code.** The CLI and MCP use the same scan code, in `frit.frontend._common`.
+12. **No repeated hashing.** Every command and tool that uses the hashes of a local ROM takes them from the ROM
+    information cache if the ROM has not changed.
 
 ## Non-Goals
 
@@ -119,7 +125,13 @@ Building the command on the current code is not enough, because the review of th
 
 ## Open Questions
 
-None at present. Questions from the concept review were settled while drafting the Technical Plan.
+1. **Size of the ROM information cache.** It keeps 10,000 ROMs by default. A scan of more files than the limit removes
+   entries before they are used again, so a second scan of a large collection would still hash everything. The default
+   could be raised, scans could be exempt from the limit, or users could be told to raise it. Until this is decided, the
+   plan keeps the default, and a scan of more files than the limit logs a warning that names the option.
+2. **DAT data sent to the MCP `manage` tool.** `packages/frit-frontend-mcp/AGENTS.md` requires tools that take files to
+   accept them as Base64 data as well. D3 accepts paths only, because the tool needs local file access in any case.
+   Either the rule gets an exception for this tool, or the tool accepts DAT data.
 
 ## Critical User Journeys (CUJs)
 
@@ -272,10 +284,12 @@ not recognized as a ROM, so it works once the fallback format (A5) is added.
 `unknown-raw` ("Unrecognized file") is a `FlatROM` with no headers and the platform `Unknown`. It matches every regular
 file as `POSSIBLE_MATCH`, and supports patches as other flat formats do.
 
-- Its priority value is above `PRIORITY_FALLBACK`, so any other format that matches is preferred.
-- A new format flag, `last_resort`, keeps it out of autodetection unless the caller asks for it. `detect_format()` gets
-  a `last_resort` argument that defaults to off, so module users and other commands see no change. Naming the format
-  explicitly always works.
+- It is the only format in a new priority tier, `PRIORITY_LAST_RESORT`, which comes after `PRIORITY_FALLBACK`. Detection
+  checks this tier only when no format in the other tiers matched.
+- `detect_format()` gets a `last_resort` argument, off by default, that includes the tier. Module users and other
+  commands therefore see no change. Naming the format explicitly always works.
+- The tier is decided by the priority a format is registered with, which users can change with the `priorities` option
+  of a plugin. A user who gives `unknown-raw` a lower value turns it on for every command. The documentation says so.
 - The scan also uses it when a file cannot be loaded in any of the formats it matched.
 
 | Setting | Name | Default |
@@ -297,8 +311,9 @@ A new module, `frit.core.dat.assembly`, combines matches from several ROMs.
 #### B1. Input
 
 `match_records()` turns the matches of one ROM into small records that can be sent between processes. Each holds the
-position of the DAT, the index of the entry and item, the view, its derivations, and the hashes that matched. The caller
-adds its own `source` value, which the module passes through without reading it.
+position of the DAT, the index of the entry and item, the view, its derivations, the hashes that matched, and the
+extensions of the files the ROM cannot reproduce (`match_unreproducible`). The caller adds its own `source` value, which
+the module passes through without reading it.
 
 #### B2. When a game is complete
 
@@ -313,8 +328,8 @@ through one function that lists the required items of an entry:
 #### B3. Disc images
 
 A disc image is copied whole, so it cannot supply single tracks to a game. It counts only if it supplies every required
-item by itself, other than a `.cue` or `.gdi` sheet that FRIT would generate. An image with extra tracks still counts,
-and its extra tracks are copied with it.
+item by itself, other than the sheets the ROM reports in `match_unreproducible`, such as a `.cue` or `.gdi` file.
+`entry_kind()` uses the same value. An image with extra tracks still counts, and its extra tracks are copied with it.
 
 #### B4. Order
 
@@ -332,16 +347,47 @@ primary file of the ROM (`primary_path`), compared in the same way as DAT paths.
 
 #### C1. Shared scan code
 
-The scan code of the CLI moves to `frit.frontend._common.scan`, without `click` and `rich`. The report tools of the MCP
-server then use it instead of their own loop. Frontends pass in what differs between them:
+The scan code of the CLI moves to `frit.frontend._common.scan`, without `click` and `rich`. The code that loads DATs in
+worker processes, and a loader for managed databases that has no user interface, move to `frit.frontend._common` as
+well. The report tools of the MCP server then use this code instead of their own loop.
+
+The two scans differ today. They are unified on the behavior of the CLI:
+
+| Difference | CLI today | MCP today | After the move |
+|---|---|---|---|
+| Order of the scan | breadth first | depth first | breadth first |
+| A file fails to load | tries the next format that matched | records an error | tries the next format |
+| Fallback formats | considered before the minimum match level is applied | considered after | before |
+| Automatic patches | found and applied | never | found and applied, unless the new `autopatch` argument is false |
+| Errors | counted, with the text in the log | returned as a list | the scan returns the list; the CLI counts and logs it |
+| Loading | directly | through the cache for submitted files | directly |
+| Playlists | followed | followed only by `ra_report` | followed |
+
+Two things still differ between frontends, which pass in functions for them:
 
 - **Tied formats:** a function that chooses a format. The CLI prompts, or counts an error if it cannot. The MCP server
-  takes the format whose ID sorts first. `manage` does the same as the other commands in each.
+  takes the format whose ID sorts first. `manage` first checks whether the choice matters (C2).
 - **Progress and errors:** functions that show them.
 
-Existing commands keep their current results. That includes the MCP report tools detecting formats without patches,
-which stays an option of the scan. Before the move, tests record the current output of each report command, to show that
-it does not change.
+The CLI keeps its current results. The MCP report tools can return more ROMs, in another order, and match the patched
+data of ROMs with patches beside them. Before the move, tests record the current output of each report command and tool,
+so that every change is visible.
+
+**Local files in MCP:** the MCP server keeps loaded ROMs in a cache made for files that clients submit. Local files go
+through it too, which is a bug. It is fixed first: tools that are given a local path load the ROM directly, and only
+submitted files use that cache. Calls that read the filesystem of a local ROM then load the ROM each time.
+
+**Hashes:** `dat report` hashes every ROM again on each run, which is also a bug. After the fix, every command and tool
+that uses the hashes of a local ROM takes them from the ROM information cache, and adds those it had to compute. This
+covers the reports, the `dat`, `lr` and `ra` lookups, and `manage`. ROMs are still detected and loaded on each run, but
+unchanged files are not read again for hashing.
+
+- The cache gets the hashes of the views used for matching, such as tracks and patched data, beside those in ROM
+  reports.
+- Its existing rules decide when an entry is still valid. They use the size, modification time and inode of every file
+  involved. A file that was changed without changing these is noticed when it is copied (C6), but not otherwise.
+- Worker processes read and write entries in batches, because each access locks the whole cache.
+- `cache.rom-info.disk-entries: 0` still turns the cache off. `rom verify` never uses it.
 
 #### C2. Selection
 
@@ -350,6 +396,11 @@ selected game has a group (the DAT or platform), a name, and a list of files. Ea
 and one or more sources.
 
 **With DATs**, the scan matches each ROM in the worker processes, and `GameAssembler` builds the games.
+
+If several formats fit a file equally well, the scan loads the file in each of them and compares the match records that
+`manage` accepts. If all are the same, the choice does not matter: the format whose ID sorts first is used, and nobody
+is asked. The function for tied formats is used only if the records differ, if the formats claim different files, or if
+`--convert` names one of the formats. Without a DAT, it is always used, because the format decides the platform.
 
 **Without a DAT**, each recognized ROM is one game:
 
@@ -395,6 +446,11 @@ It then makes the path safe:
    temporary directory in the target, so an exFAT card on Linux is handled as well as Windows. On Windows, reserved
    device names get a `_`, and trailing dots and spaces are removed.
 
+With `--portable-names`, which is off by default, the third step replaces every character that is unsafe on any platform
+FRIT supports, and applies the rules for Windows device names, dots and spaces everywhere. No test of the target is then
+needed, and a collection has the same names on every filesystem. Without the option, names can differ between targets,
+but stay as close to the DAT as each target allows.
+
 #### C5. Clashes
 
 Paths are compared after these changes, ignoring case and with Unicode normalized. A file with the same path as a folder
@@ -407,10 +463,11 @@ is also a clash.
 
 #### C6. Writing
 
-Outputs are written one at a time, in the order of the plan. Each file is written to a temporary file beside its final
-path, and is renamed to its final name as soon as that file is finished. Files are renamed individually: `manage` does
-not wait for the rest of the game, or for the end of the run. A file under its final name is therefore always complete,
-but an interrupted run can leave a game with only some of its files.
+Outputs are written one at a time, in the order of the plan. Writing has two separate steps, building a temporary file
+and publishing it, so that a later version can build several outputs at once and still publish them in order. Each file
+is written to a temporary file beside its final path, and is renamed to its final name as soon as that file is finished.
+Files are renamed individually: `manage` does not wait for the rest of the game, or for the end of the run. A file under
+its final name is therefore always complete, but an interrupted run can leave a game with only some of its files.
 
 - **Source check:** the fingerprint of the source (its size, modification time and inode) must be the same as during the
   scan. While copying, the data is hashed and compared with a hash from the scan. A mismatch is an error, and the file
@@ -419,9 +476,14 @@ but an interrupted run can leave a game with only some of its files.
   contains the other. The scan also never enters the target through a symbolic link.
 - **Existing files:** `--overwrite` decides, as described in the table below. An existing directory or symbolic link at
   an output path is an error, and is never replaced.
-- **Errors:** a full disk stops the run. After any other error, the remaining files of that game are skipped, and the
-  run continues with the next game. Files of the game that already have their final names are kept, because `manage`
-  never deletes output.
+- **Free space:** before each file is written, its length is compared with the free space on the target. If the space is
+  not enough, the run stops as for a full disk, and nothing is written for that file. The check is skipped if the length
+  cannot be known in advance, as for containers and converted files, and for a reflink, which needs no new space.
+  `--no-space-check` turns it off, for filesystems that report their free space wrongly.
+- **Errors:** a full disk stops the run, and the temporary file is deleted. This includes a write that fails after the
+  check passed. After any other error, the remaining files of that game are skipped, and the run continues with the next
+  game. Files of the game that already have their final names are kept, because `manage` never deletes output. The one
+  exception is a conversion that writes several files (E3).
 
 | `--overwrite` | Existing loose file | Existing container or converted file |
 |---|---|---|
@@ -436,13 +498,17 @@ If a run is interrupted, running the same command again completes it, because fi
 
 `new_output()` and `publish_new_output()` in `frit.core.util` get two changes:
 
-- **Filesystems without hard links:** they check that the name is free, and then rename the finished file. Another
-  program that creates the same file at that moment could have it replaced.
+- **Filesystems without hard links:** if a hard link is not supported, the finished file is renamed with a system call
+  that never replaces a file: `renameat2` with `RENAME_NOREPLACE` on Linux, and `renameatx_np` with `RENAME_EXCL` on
+  macOS. Windows already renames in this way. Only if the system or filesystem does not support that call do they check
+  that the name is free, and then rename. In that last case, another program that creates the same file at that moment
+  could have it replaced.
 - **Replacement:** a `replace` argument publishes with `replace_file()`, which is atomic.
 
 The first change applies to every FRIT command that writes files, not only `manage`. ROM converters and containers call
-these functions themselves, so `manage` could not work on such filesystems otherwise. Filesystems with hard links keep
-the current guarantee. The documentation of the limit in `doc/user/cli/README.md` is updated.
+these functions themselves, so `manage` could not work on such filesystems otherwise. Filesystems with hard links, or
+with a rename that never replaces, keep the current guarantee. The documentation of the limit in
+`doc/user/cli/README.md` is updated.
 
 ### Part D: Commands and tools
 
@@ -462,6 +528,8 @@ the current guarantee. The documentation of the limit in `doc/user/cli/README.md
   left out and named in the log. If none are available, the run stops. `all` is reserved, so no database plugin can use
   it as its ID.
 - `db:ID` with an unknown ID, or for a database that has not been fetched, stops the run.
+- The `--default-dats` option of `dat report` is removed. `frit dat report default DIRECTORY REPORTFILE` does the same.
+  As today, the configured DATs are also used if DIRECTORY is the only argument.
 - In `dat match` and `dat report`, `db:ID` acts like `--db ID`, with the same limits on other options. The special
   values count only where the command already expects `DATPATH`, so `dat report default` still scans a directory named
   `default`.
@@ -486,7 +554,8 @@ frit manage [OPTIONS] SOURCE TARGET
 ```
 
 The options are `--dat`, `--db`, `--match-hashes`, `--overwrite`, `--[no-]dir-dat-name`, `--[no-]raw-fallback`,
-`--[no-]autopatch`, the filters of `dat report`, and the options that exclude ROM, patch, container and DAT formats.
+`--[no-]autopatch`, `--[no-]portable-names`, `--[no-]space-check`, the filters of `dat report`, and the options that
+exclude ROM, patch, container and DAT formats.
 
 The command prints a summary, in the output format the user selected:
 
@@ -530,11 +599,13 @@ call is not accepted.
 - **Where it runs:** a thread of the server process drives the job, and sends the scanning and writing to the shared
   worker processes as separate tasks. The limit on worker processes still holds, and other calls can run between the
   tasks. The server already caches DATs in this way.
-- **Configuration changes:** a job uses the options that applied when it started, and does not hold the configuration
-  lock. When a reload replaces the worker processes, the job waits for its running tasks, then continues on the new
-  ones.
-- **Limits:** one job runs at a time. Starting another returns an error with the ID of the running job. The results of
-  the last 16 jobs are kept until the server stops. Stopping the server cancels the running job.
+- **No worker processes:** if `concurrency.workers` is 0, the job does its work in the server process.
+- **Configuration changes:** a job does not hold the configuration lock. If the configuration is reloaded, the job is
+  cancelled after the file being written, and `job_status` gives the reload as the reason. New worker processes could
+  have other plugins and options, so the job does not continue on them. Starting it again completes the work, because
+  files that exist are skipped.
+- **Limits:** one job runs at a time. Starting another returns an error with the ID of the running job. The result of
+  the last job is kept until another job starts or the server stops. Stopping the server cancels the running job.
 
 ### Part E: Later additions
 
@@ -552,8 +623,11 @@ The path options use igir's names and are combined in this order:
 | `--dir-dat-name`, on by default | the DAT or platform name |
 | `--dir-dat-description` | the description of the DAT |
 | `--dir-mirror` | the folders of the first source file, or of the primary file without a DAT, relative to the source |
-| `--dir-letter`, with `--dir-letter-count`, `--dir-letter-limit`, `--dir-letter-group` | the first letters of the name |
+| `--dir-letter`, with `--dir-letter-count` | the first letters of the name |
 | `--dir-game-subdir never\|multiple\|always`, default `multiple` | the game folder |
+
+igir's options that limit or group letter folders are left out. They make the folder of a game depend on all the other
+games, so adding one ROM could move others, and the old copies would stay.
 
 `--dir-dat-mirror` and `--dir-dat-description` are usage errors without a DAT. With `--dir-game-subdir never`, more
 clashes are likely, and they are handled as in C5.
@@ -600,8 +674,9 @@ repeated, with one target for each source. A conversion FRIT does not support is
 - A ROM is converted if its files are used for one game only. The result replaces all of its files.
 - The result is named after the game if it is the only output, and otherwise after the item. It gets the shortest
   extension of the target format.
-- The converter writes to a temporary directory in the target. Every file it writes there is published, because some
-  formats have several files.
+- The converter writes to a temporary directory in the target. Every file it writes there is published, the primary file
+  last, because some formats have several files. If publishing one of them fails, those already published for this ROM
+  are deleted again, so that no incomplete set is left. A file that replaced an existing one is not deleted.
 - Conversion comes before containers, so a converted ROM can be put in an archive.
 - The result usually does not match the DAT any more. This is documented.
 
@@ -660,7 +735,8 @@ code, and clrmame from its manual. None of them was run, and none is a specifica
 - **Pros:** The CLI and the MCP tool give the same result, and a run never waits for input.
 - **Cons:** It differs from the other CLI commands. Without a DAT, a fixed choice can put a ROM under the wrong
   platform.
-- **Reason for Rejection:** Rejected by author. The CLI asks, as it does today.
+- **Reason for Rejection:** Rejected by author. The CLI asks, as it does today, but only if the choice can change the
+  result (C2).
 
 ### Alternative F: Match headered ROMs against headerless entries
 
@@ -711,8 +787,7 @@ code, and clrmame from its manual. None of them was run, and none is a specifica
 - **Pros:** A usable command exists sooner, and no PR adds an interface that nothing uses yet.
 - **Cons:** The PR that adds selection, assembly, planning, writing, the CLI and the MCP tools is large and hard to
   review.
-- **Reason for Rejection:** Rejected by author. The requested scope includes the later parts, and each needs its
-  own PR.
+- **Reason for Rejection:** Rejected by author. The requested scope includes the later parts, and each needs its own PR.
 
 ### Smaller choices
 
@@ -723,6 +798,10 @@ code, and clrmame from its manual. None of them was run, and none is a specifica
 | Write a ROM to only one of the entries it matches (oxyromon) | Rejected by author: other sets would stay incomplete. |
 | A report file with one row per ROM | Rejected by author: the summary has the counts and clashes, and the log has the rest. |
 | A record of what each run wrote | Rejected by author: a rerun works from the files that exist, so a record is not needed. |
+| Letter folders with a limit or groups (igir) | Rejected by author: the folder of a game would depend on the other games. Only `--dir-letter` and `--dir-letter-count` are added. |
+| Replace characters that are unsafe on any platform by default | Rejected by author: it is an option, `--portable-names`. |
+| Let an MCP job continue after the configuration is reloaded | Rejected by author: the job is cancelled, and a rerun completes the work. |
+| A special flag for the final fallback format | Rejected by author: its priority decides. |
 | A list of unexpected files in the target | Rejected by author: this is close to cleaning the target, which is a non-goal. |
 
 ## Detailed Implementation Plan
@@ -737,24 +816,26 @@ its Conventional Commit subject. Paths are relative to the root of the repositor
 | 1 | Match only the patched data | none |
 | 2 | Say how derived views were made | 1 |
 | 3 | Match MAME disks | 2 |
-| 4 | Share the scan code | none |
-| 5 | Select the matching hashes | 4 |
-| 6 | Accept `default` and `db:` as DAT arguments | none |
-| 7 | Add the fallback format | 4 |
-| 8 | Select and assemble games | 2, 3, 4, 5, 6, 7 |
-| 9 | Publish files without hard links | none |
-| 10 | Add `frit manage` | 8, 9 |
-| 11 | Add the MCP tools | 10 |
-| 12 | Add the path options | 11 |
-| 13 | Write containers | 12 |
-| 14 | Convert ROMs | 13 |
-| 15 | Use reflinks | 13 |
+| 4 | Keep local files out of the MCP cache for submitted files | none |
+| 5 | Share the scan code | 4 |
+| 6 | Select the matching hashes | 5 |
+| 7 | Take hashes from the ROM information cache | 3, 6 |
+| 8 | Accept `default` and `db:` as DAT arguments | 5 |
+| 9 | Add the fallback format | 5, 7 |
+| 10 | Select and assemble games | 2, 3, 7, 8, 9 |
+| 11 | Publish files without hard links | none |
+| 12 | Add `frit manage` | 10, 11 |
+| 13 | Add the MCP tools | 12 |
+| 14 | Add the path options | 13 |
+| 15 | Write containers | 14 |
+| 16 | Convert ROMs | 15 |
+| 17 | Use reflinks | 15 |
 
 Rules that apply to every PR:
 
 - Documentation and tests are part of the PR that changes the behavior, as `AGENTS.md` requires.
 - New Python files use the `GPL-3.0-or-later` header. Files under `doc/` are already covered by `REUSE.toml`.
-- From PR 12 on, each PR adds its options to the CLI, the MCP tool and their documentation together, so the two never
+- From PR 14 on, each PR adds its options to the CLI, the MCP tool and their documentation together, so the two never
   differ.
 - Test data is synthetic. No test needs the network, real ROMs or real DATs.
 - New data classes are frozen, keyword-only and use slots, as elsewhere in FRIT. Everything sent between processes can
@@ -776,12 +857,16 @@ Rules that apply to every PR:
 
 - **Proposed Changes**: The same change in `FlatROM`. `HeaderROM` keeps adding its `data` view, which is already
   patched.
-- **Why**: `FlatROM` has its own implementation. The formats that extend it (`gx4000.py`, `gameboy.py`, `snes.py`,
-  `a7800.py`) call `super()` or read patched data, so they need no change beyond a check in review.
+- **Why**: `FlatROM` has its own implementation. The formats that extend it with their own `match_views` (`gx4000.py`
+  and `gameboy.py`) call `super()` and add patched data, so they need no change beyond a check in review.
 
-#### 3. `packages/frit-core/frit/core/formats/arcade/arcade.py` and `packages/frit-core/frit/core/rom/optical/base.py` (Check only)
+#### 3. Other formats with their own views (Check only)
 
-- **Proposed Changes**: None expected. Neither format applies patches. Change them only if a test shows otherwise.
+- **Files**: `packages/frit-core/frit/core/formats/arcade/arcade.py`,
+  `packages/frit-core/frit/core/formats/atari/a7800.py`, `packages/frit-core/frit/core/formats/nintendo/snes.py` and
+  `packages/frit-core/frit/core/rom/optical/base.py`.
+- **Proposed Changes**: None expected. None of these classes applies patches. Change them only if a test shows
+  otherwise.
 - **Why**: They override `match_views`, so the author of the PR needs to rule them out.
 
 #### 4. Tests (Modify)
@@ -828,13 +913,14 @@ Rules that apply to every PR:
 | Path | Value |
 |---|---|
 | `packages/frit-core/frit/core/formats/arcade/arcade.py` | `path` of each file of the set |
-| `packages/frit-core/frit/core/formats/atari/a7800.py` | `HEADER_REMOVED` |
+| `packages/frit-core/frit/core/formats/atari/a7800.py` | `path` of each file, for dumps with a CDF descriptor |
 | `packages/frit-core/frit/core/formats/amstrad/gx4000.py` | `HEADER_REMOVED`, for the cartridge data in a CPR file |
 | `packages/frit-core/frit/core/formats/nintendo/gameboy.py` | `HEADER_REMOVED`, for data without the GBX footer |
-| `packages/frit-core/frit/core/formats/nintendo/snes.py` | `HEADER_REMOVED` |
+| `packages/frit-core/frit/core/formats/nintendo/snes.py` | `path` of each file, for BML game folders |
 
-- **Why**: A derived view with no derivation is not accepted. The footer of a GBX file and the RIFF structure of a CPR
-  file count as headers, because the user's file has data that the DAT does not list.
+- **Why**: A derived view with no derivation is not accepted. The formats whose views are intact files need only `path`.
+  Headered ROMs of the same platforms are covered by `HeaderROM` (item 2). The footer of a GBX file and the RIFF
+  structure of a CPR file count as headers, because the user's file has data that the DAT does not list.
 
 #### 5. `packages/frit-core/frit/core/dat/match.py` (Modify)
 
@@ -891,7 +977,32 @@ Rules that apply to every PR:
   format pages are those of the formats that record disks.
 - **Why**: A damaged CHD can match, which users would not expect.
 
-### PR 4: `refactor(frontend): share the scan code between the CLI and MCP`
+### PR 4: `fix(mcp): load local files without the cache for submitted files`
+
+#### 1. `packages/frit-frontend-mcp/frit/frontend/mcp/_worker.py` (Modify)
+
+- **Proposed Changes**: `_rom()` gets a `local` argument. If it is true, the ROM is loaded for this call only and closed
+  afterwards. Otherwise it goes through `ROMCache`, as today. The docstring of `ROMCache` says that it is for submitted
+  files only.
+- **Why**: C1. The cache exists because clients send the same data again. A local file can be read again, and its hashes
+  are kept in the ROM information cache from PR 7 on.
+
+#### 2. Tools that load ROMs (Modify)
+
+- **Files**: `packages/frit-frontend-mcp/frit/frontend/mcp/tools/rom.py`,
+  `packages/frit-frontend-mcp/frit/frontend/mcp/tools/dat.py`,
+  `packages/frit-frontend-mcp/frit/frontend/mcp/tools/lookup.py` and
+  `packages/frit-frontend-mcp/frit/frontend/mcp/tools/report.py`.
+- **Proposed Changes**: Pass `local` if the file was given as a local path. The report tools always do.
+- **Why**: Only the tools know where a file came from.
+
+#### 3. Tests and documentation (Modify)
+
+- `tests/frontend/mcp/test__worker.py`, `tests/frontend/mcp/test_fs.py` and `tests/frontend/mcp/tools/test_report.py`: a
+  local file never enters the cache; a submitted file still does; a local ROM is closed after the call.
+- `doc/user/mcp/README.md`: which files the cache is used for, if it is described there.
+
+### PR 5: `refactor(frontend)!: share the scan code between the CLI and MCP`
 
 #### 1. Tests of the report commands (Modify)
 
@@ -901,47 +1012,67 @@ Rules that apply to every PR:
 - **Proposed Changes**: As the first commit of the PR, add tests that record the full output of each report command and
   tool for one directory. It holds loose ROMs, an archive with several ROMs, a CUE sheet with tracks, a playlist, a tied
   format, a file that fails to load, and an autopatched ROM.
-- **Why**: They show that the move changes nothing.
+- **Why**: They show that the CLI does not change, and make each change of the MCP tools visible. Later commits of the
+  PR change the expected output of the MCP tools only as the table in C1 says.
 
 #### 2. `packages/frit-frontend-common/frit/frontend/_common/scan.py` (Create)
 
 - **Proposed Changes**: Move from `_report.py`: `ScanOptions`, `ScanResult`, `ScanRequest`, `FormatChoiceRequired`,
   `ScanReport`, `best_formats()`, `load_rom()`, `scan_path()` and `run_scan()`. In addition:
-  - `ScanOptions.detect_patches` says whether autopatching is used during detection. The CLI sets it, and MCP does not.
+  - `ScanReport` holds the path and text of each error, not only their number.
   - `run_scan()` takes a `choose_format` function and a `ScanObserver`, which has methods for the start, progress, an
     error and the end. The default observer does nothing.
   - An optional `cancelled` function is checked before each new task.
 - **Why**: C1. The module must not import `click`, `rich` or `mcp`.
 
-#### 3. `packages/frit-frontend-cli/frit/frontend/cli/_report.py` (Modify)
+#### 3. `packages/frit-frontend-common/frit/frontend/_common/dat_load.py` (Create)
+
+- **Proposed Changes**: Two parts:
+  - From `packages/frit-frontend-cli/frit/frontend/cli/dat/report.py`: `_Sources`, `_load_collection()` and
+    `_worker_collection()`, under public names.
+  - A function that returns the collection of a managed database, parsing its files first if needed. It raises errors
+    and reports progress and warnings through functions that the caller passes in.
+- **Why**: `dat report`, the MCP report tools and `manage` need the same loaders. Managed databases are loaded by two
+  copies of the same logic today, in `packages/frit-frontend-cli/frit/frontend/cli/_databases.py` and
+  `packages/frit-frontend-mcp/frit/frontend/mcp/tools/_context.py`. Both become thin wrappers that keep their own
+  messages.
+
+#### 4. `packages/frit-frontend-cli/frit/frontend/cli/_report.py` (Modify)
 
 - **Proposed Changes**: Keep `_ScanDisplay`, `_FormatChooser`, `_scan_progress`, `REPORT_FORMAT_OPTION`,
   `report_output()` and `write_report()`. The display becomes a `ScanObserver`, and the chooser becomes the
   `choose_format` function. A small `run_scan()` wrapper passes both to the shared function.
 - **Why**: Prompts and progress bars belong to the CLI. The wrapper keeps the report commands short.
 
-#### 4. Report commands (Modify)
+#### 5. Report commands and database loaders (Modify)
 
 - **Files**: `packages/frit-frontend-cli/frit/frontend/cli/dat/report.py`,
   `packages/frit-frontend-cli/frit/frontend/cli/rom/report.py`,
-  `packages/frit-frontend-cli/frit/frontend/cli/lr/report.py` and
-  `packages/frit-frontend-cli/frit/frontend/cli/ra/report.py`.
-- **Proposed Changes**: Import the moved names from the shared module.
+  `packages/frit-frontend-cli/frit/frontend/cli/lr/report.py`,
+  `packages/frit-frontend-cli/frit/frontend/cli/ra/report.py`,
+  `packages/frit-frontend-cli/frit/frontend/cli/_databases.py` and
+  `packages/frit-frontend-mcp/frit/frontend/mcp/tools/_context.py`.
+- **Proposed Changes**: Import the moved names from the shared modules.
 - **Why**: No aliases are left behind, because `_report` is private.
 
-#### 5. `packages/frit-frontend-mcp/frit/frontend/mcp/tools/report.py` and `packages/frit-frontend-mcp/frit/frontend/mcp/_worker.py` (Modify)
+#### 6. `packages/frit-frontend-mcp/frit/frontend/mcp/tools/report.py` and `packages/frit-frontend-mcp/frit/frontend/mcp/_worker.py` (Modify)
 
 - **Proposed Changes**: `scan_report()` calls the shared `run_scan()`. Its format chooser takes the ID that sorts first.
-  Worker code that only served the old loop is removed.
+  All report tools get an `autopatch` argument, true by default, and still return the list of errors. Worker code that
+  only served the old loop is removed.
 - **Why**: Goal 11.
 
-#### 6. Tests and documentation (Create and Modify)
+#### 7. Tests and documentation (Create and Modify)
 
+- `tests/frontend/_common/test_dat_load.py` (Create): loading in a worker, reuse between batches, order, a DAT that
+  fails, and a database that was not fetched.
 - `tests/frontend/_common/test_scan.py` (Create): the tests of `tests/frontend/cli/test__report.py` that cover moved
   code move here. Add tests for the observer, cancellation and the MCP chooser.
 - `tests/frontend/cli/test__report.py` (Modify): keeps the tests of prompts, progress and output.
+- `doc/user/mcp/README.md` (Modify): the report tools find patches by themselves, and the changes in the table in C1.
+  The description of the PR has a release note about them.
 
-### PR 5: `feat(dat): select the hashes used for matching`
+### PR 6: `feat(dat): select the hashes used for matching`
 
 #### 1. `packages/frit-core/frit/core/dat/types.py` (Modify)
 
@@ -1005,14 +1136,76 @@ Rules that apply to every PR:
 - `doc/PLUGIN_DEVELOPMENT.md`: databases that implement `match_subject()` should read `subject.hashes`.
 - `doc/designs/fdat.md`: the note that defers matching by the added hashes points to this design.
 
-### PR 6: `feat(cli): accept default and database IDs as DAT arguments`
+### PR 7: `fix(frontend): take the hashes of ROMs from the ROM information cache`
+
+#### 1. `packages/frit-core/frit/core/rom/hash.py` (Modify)
+
+- **Proposed Changes**: `Hashes` can be given values that are already known, and can return the values computed so far.
+  It also gets a method that returns selected hashes of a match view, and keeps them with the others. A view is
+  identified by its part, name, role and size.
+- **Why**: Code that reads `rom.hashes`, in FRIT and in plugins, then uses cached values without any change.
+
+#### 2. `packages/frit-core/frit/core/dat/match.py` (Modify)
+
+- **Proposed Changes**: `SubjectView` gets its hashes through the new method of `Hashes`.
+- **Why**: Views compute their own hashes today, which are lost with the view.
+
+#### 3. `packages/frit-core/frit/core/rom/infocache.py` (Modify)
+
+- **Proposed Changes**:
+  - A new table for the hashes of views. An entry may have hashes without a report. The schema version becomes 2, and an
+    existing cache is upgraded in place.
+  - Methods that look up and store several entries while holding the lock once.
+- **Why**: A scan does not need reports, and one lock per ROM would make worker processes wait for each other. An older
+  version of FRIT treats the upgraded cache as unusable, and works without it.
+
+#### 4. `packages/frit-frontend-common/frit/frontend/_common/rom_info.py` (Modify)
+
+- **Proposed Changes**: A context manager that loads a ROM, gives it the cached hashes, and afterwards stores those that
+  were computed. A second form does this for a batch. `rom_info()` uses the same key and code, so reports and scans
+  share their hashes. `_REPORT_COMPATIBILITY` is incremented.
+- **Why**: All frontends need the same behavior, including when the cache is turned off or cannot be read.
+
+#### 5. Users of hashes (Modify)
+
+- **Files**: `packages/frit-frontend-common/frit/frontend/_common/scan.py`;
+  `packages/frit-frontend-cli/frit/frontend/cli/dat/match.py`,
+  `packages/frit-frontend-cli/frit/frontend/cli/dat/report.py`,
+  `packages/frit-frontend-cli/frit/frontend/cli/rom/info.py`,
+  `packages/frit-frontend-cli/frit/frontend/cli/rom/report.py`,
+  `packages/frit-frontend-cli/frit/frontend/cli/lr/lookup.py`,
+  `packages/frit-frontend-cli/frit/frontend/cli/lr/report.py`,
+  `packages/frit-frontend-cli/frit/frontend/cli/ra/lookup.py` and
+  `packages/frit-frontend-cli/frit/frontend/cli/ra/report.py`; `packages/frit-frontend-mcp/frit/frontend/mcp/_worker.py`
+  and `packages/frit-frontend-mcp/frit/frontend/mcp/tools/report.py`.
+- **Proposed Changes**: Load local ROMs with the context manager. Files submitted to the MCP server do not use the
+  persistent cache, as today. A scan that finds more files than `cache.rom-info.disk-entries` logs a warning (see Open
+  Questions).
+- **Why**: Goal 12.
+
+#### 6. Tests (Modify)
+
+- `tests/core/rom/test_hash.py`, `tests/core/rom/test_infocache.py`, `tests/core/dat/test_match.py`,
+  `tests/frontend/_common/test_rom_info.py`, and the tests of each command and tool above.
+- Cases: a second run reads no ROM data for hashing; adding a hash to the selection computes only that hash; a changed
+  file, patch or track; a new plugin version; an upgraded cache; several processes; the cache turned off, damaged or
+  read-only; the same results with and without the cache.
+
+#### 7. Documentation (Modify)
+
+- `doc/user/CONFIG.md`: what the cache now holds, and how its limit relates to the size of a collection.
+- `doc/user/cli/README.md` and `doc/user/mcp/README.md`: which commands and tools use it.
+- `doc/DEVELOPERS.md`: the new methods.
+
+### PR 8: `feat(cli)!: accept default and database IDs as DAT arguments`
 
 #### 1. `packages/frit-frontend-common/frit/frontend/_common/dat_source.py` (Create)
 
 - **Proposed Changes**: A parser that turns one argument into a value of one of these kinds: path, `default`, one
   database, all databases, or `none`. The caller says whether `none` is accepted. A second function turns an ordered
   list of values into database IDs and paths, removes repeated databases, and applies the rules of D1 for `db:all`.
-- **Why**: Three commands and `manage` share these rules, and MCP `manage` needs them without `click`.
+- **Why**: The loaders are in `dat_load.py`. Three commands and `manage` share these rules, and MCP `manage` needs them
+  without `click`.
 
 #### 2. `packages/frit-frontend-cli/frit/frontend/cli/dat/util.py` (Modify)
 
@@ -1027,6 +1220,7 @@ Rules that apply to every PR:
   `packages/frit-frontend-cli/frit/frontend/cli/dat/cache.py`.
 - **Proposed Changes**: Use the new type for `DATPATH`. `dat report` decides which argument is `DATPATH` as it does
   today, before it looks at special values. `dat cache` checks the ID, reports that nothing was added, and succeeds.
+  `dat report` loses its `--default-dats` option.
 - **Why**: D1.
 
 #### 4. `packages/frit-core/frit/core/dat/plugin.py` (Modify)
@@ -1040,32 +1234,34 @@ Rules that apply to every PR:
   and no available database.
 - `tests/frontend/cli/dat/test_match.py`, `tests/frontend/cli/dat/test_report.py`,
   `tests/frontend/cli/dat/test_cache.py`, `tests/frontend/cli/dat/test_util.py` and `tests/core/dat/test_plugin.py`
-  (Modify). Cases include `dat report default` scanning a directory of that name, `./default`, and an unknown ID in all
-  three commands.
+  (Modify). Cases include `dat report default DIRECTORY`, `dat report default` scanning a directory of that name,
+  `./default`, and an unknown ID in all three commands.
 
 #### 6. Documentation (Modify)
 
-- `doc/user/cli/README.md`: the values, the `./` form, and the warning about databases that overlap.
+- `doc/user/cli/README.md`: the values, the replacement for `--default-dats`, the `./` form, and the warning about
+  databases that overlap.
 - `doc/PLUGIN_DEVELOPMENT.md` and `doc/databases/README.md`: `all` is reserved.
 
-### PR 7: `feat(rom): add a fallback format for unrecognized files`
+### PR 9: `feat(rom): add a fallback format for unrecognized files`
 
 #### 1. `packages/frit-core/frit/core/types/format.py` (Modify)
 
 - **Proposed Changes**:
-  - Add `PRIORITY_LAST_RESORT`, with the value 2000, and the `last_resort` format flag, off by default.
-  - `detect_format(last_resort=False)` leaves out formats with the flag unless the argument is true or the caller lists
+  - Add `PRIORITY_LAST_RESORT`, with the value 2000.
+  - `detect_format()` gets a third group after the primary and fallback formats: those with a registered priority of
+    `PRIORITY_LAST_RESORT` or higher. It is left out unless the new `last_resort` argument is true or the caller lists
     the format by name.
-  - With the argument, these formats are checked only if no other format gave a match. They are not checked if another
-    format returned `UNDETECTABLE`.
+  - The group is checked only if no other format gave a match. It is not checked if another format returned
+    `UNDETECTABLE`.
 - **Why**: A5. `UNDETECTABLE` means that the file is an archive with several candidates, for which `rom info` has a
   specific error. The fallback must not hide it.
 
 #### 2. `packages/frit-core/frit/core/formats/fallback/raw.py` (Create)
 
 - **Proposed Changes**: `UnknownRaw`, a `FlatROM` with the ID `unknown-raw`, the name `Unrecognized file`, no
-  extensions, the platform `Unknown`, no RetroAchievements or libretro support, softpatching, and both the fallback and
-  last-resort flags. It matches every regular file, including an empty one, as `POSSIBLE_MATCH`.
+  extensions, the platform `Unknown`, no RetroAchievements or libretro support, softpatching, the fallback flag, and the
+  priority `PRIORITY_LAST_RESORT`. It matches every regular file, including an empty one, as `POSSIBLE_MATCH`.
 - **Why**: The format itself. Empty files occur in some DATs and have valid hashes.
 
 #### 3. `packages/frit-core/frit/core/formats/__init__.py` (Modify)
@@ -1075,7 +1271,8 @@ Rules that apply to every PR:
 
 #### 4. `packages/frit-core/frit/core/formats/AGENTS.md` (Modify)
 
-- **Proposed Changes**: Add the last-resort tier above tier 1, and say that only `unknown-raw` may use it.
+- **Proposed Changes**: Add the tier for `PRIORITY_LAST_RESORT` before tier 1, and say that only `unknown-raw` may use
+  it.
 - **Why**: The priority rules list every tier.
 
 #### 5. `packages/frit-config/frit/config/model.py` (Modify)
@@ -1116,17 +1313,19 @@ Rules that apply to every PR:
   `tests/frontend/_common/test_scan.py`, `tests/frontend/_common/test_rom_info.py`, `tests/config/test_model.py`, and
   the CLI and MCP tests of the affected commands (Modify).
 - Cases: the format never appears without the argument; every other format is preferred; an archive with several
-  candidates keeps its error; the option overrides the configuration in both directions.
+  candidates keeps its error; the option overrides the configuration in both directions; a changed priority in the
+  configuration moves the format to another tier.
 
 #### 10. Documentation (Modify)
 
-- `doc/user/CONFIG.md`: the new option.
+- `doc/user/CONFIG.md`: the new option, and the new tier in the table of format priorities.
+- `doc/user/PLUGINS.md`: the `fallback_raw` plugin.
 - `doc/user/cli/README.md` and `doc/user/mcp/README.md`: the option, and the change to the exit status of `rom info`.
 - `doc/formats/rom/fallback.md` and `doc/formats/README.md`: the format.
-- `doc/PLUGIN_DEVELOPMENT.md`: the flag, and that plugins should not use it.
+- `doc/PLUGIN_DEVELOPMENT.md`: the tier, and that plugins should not use it.
 - The description of the PR has a release note about the exit status.
 
-### PR 8: `feat(dat): assemble games from several sources`
+### PR 10: `feat(dat): assemble games from several sources`
 
 #### 1. `packages/frit-core/frit/core/dat/assembly.py` (Create)
 
@@ -1136,6 +1335,7 @@ Rules that apply to every PR:
   MatchRecord:    source (any value), database, entry, item   positions in the collection
                   part, path, derivations, matched            from the view and the match
                   size, image                                 image: the view is inside a disc image
+                  unreproducible                              extensions of the files the ROM cannot reproduce
 
   match_records(matches, source) -> tuple of MatchRecord
 
@@ -1170,9 +1370,11 @@ Rules that apply to every PR:
   - The function that chooses between sources (C3).
 - **Why**: C2. Later steps read only `SelectionResult`, so they do not depend on where it came from.
 - **Details to follow**:
-  - Worker processes load the DATs themselves, as in `dat report`, and return records only. The main process sends them
-    the fingerprints of the DAT files. A worker that finds a different file stops the run, because positions in the DAT
-    would no longer agree.
+  - For tied formats with DATs, the worker loads the file in each format and returns the records of all of them if they
+    differ (C2). The main process then calls the function for tied formats.
+  - Worker processes load the DATs with `dat_load.py`, as in `dat report`, and return records only. The main process
+    sends them the fingerprints of the DAT files. A worker that finds a different file stops the run, because positions
+    in the DAT would no longer agree.
   - A file can have several reasons for being skipped. The first in this order counts: `clash`, `duplicate`, `filtered`,
     `incomplete`, `header`, `patched`, `unmatched`, `auxiliary`, `unrecognized`. A file that is used for any game is not
     counted as skipped.
@@ -1190,7 +1392,8 @@ Rules that apply to every PR:
 - `tests/core/dat/test_match.py` (Modify): `required_items()`.
 - `tests/frontend/_common/test_selection.py` (Create): each reason for skipping; the choice of source; split images
   named after their first part; games ordered by primary file; playlists with and without a DAT; filters without a DAT;
-  a DAT that changes during the scan; equal results with no worker process and with several.
+  tied formats with equal records, with different records, and without a DAT; a DAT that changes during the scan; equal
+  results with no worker process and with several.
 - `tests/frontend/_common/test_dat_filter.py` (Modify): the new function.
 
 #### 6. `doc/DEVELOPERS.md` (Modify)
@@ -1198,32 +1401,38 @@ Rules that apply to every PR:
 - **Proposed Changes**: Add `frit.core.dat.assembly` to the list of modules, with a short example.
 - **Why**: It is public API.
 
-### PR 9: `feat(util): publish output files without hard links`
+### PR 11: `feat(util): publish output files without hard links`
 
 #### 1. `packages/frit-core/frit/core/util.py` (Modify)
 
 - **Proposed Changes**:
-  - `publish_new_output()`: where hard links are not supported, check with `lstat` that the name is free, then rename.
-    Windows keeps its rename that never replaces.
+  - Add a private function that renames a file but never replaces one. It uses `ctypes` to call `renameat2` with
+    `RENAME_NOREPLACE` on Linux, and `renameatx_np` with `RENAME_EXCL` on macOS. Windows keeps its own rename. The
+    function raises `FileExistsError` if the name is taken, and a separate error if the C library, the system or the
+    filesystem does not support the call.
+  - `publish_new_output()`: where hard links are not supported, call this function. Only if it is not supported either,
+    check with `lstat` that the name is free, then rename. A name that is taken is always an error, and never leads to
+    the next method.
   - `new_output(replace=False)` and `publish_new_output(replace=False)`: if true, skip the check for an existing file,
-    and publish with `replace_file()`. An existing directory or symbolic link is still an error. With `dir_fd`,
-    `os.replace()` is used with the directory.
+    and publish with `replace_file()`. An existing directory or symbolic link is still an error. `replace` cannot be
+    combined with `dir_fd`, because only archive extraction uses `dir_fd`, and it never replaces files.
   - Update the docstrings with the remaining risk described in C7.
 - **Why**: C7. All converters and containers call these functions, so they need no change of their own.
 
 #### 2. `tests/core/test_util.py` (Modify)
 
 - **Proposed Changes**: Simulate missing hard links by making `os.link` fail with each error that `_links_unsupported()`
-  recognizes. Test a free name, an existing file, a file created between check and rename, replacement, replacement of a
-  directory and of a symbolic link, and the same with `dir_fd`. An existing test that expects an error without hard
-  links changes.
+  recognizes. Then simulate a missing rename call in the same way, for each error that means it is not supported. Test a
+  free name, an existing file, a file created just before publishing, replacement, and replacement of a directory and of
+  a symbolic link. Test publishing without replacement with `dir_fd` as well. An existing test that expects an error
+  without hard links changes.
 
 #### 3. `doc/user/cli/README.md` and `doc/user/mcp/README.md` (Modify)
 
 - **Proposed Changes**: Replace the statement that output fails on such filesystems with the new behavior and its risk.
 - **Why**: C7.
 
-### PR 10: `feat(cli): add the manage command`
+### PR 12: `feat(cli): add the manage command`
 
 #### 1. `packages/frit-frontend-common/frit/frontend/_common/output_path.py` (Create)
 
@@ -1233,10 +1442,12 @@ Rules that apply to every PR:
 - **Why**: One place decides every output path. The functions other than `probe_target()` do no file access, so they can
   be tested for every operating system on any of them.
 
-#### 2. `packages/frit-core/frit/core/dat/write.py` (Modify)
+#### 2. `packages/frit-core/frit/core/dat/write.py` and `packages/frit-core/frit/core/dat/collection.py` (Modify)
 
-- **Proposed Changes**: Make its list of reserved Windows names available to other modules of FRIT.
-- **Why**: `output_path.py` needs the same list.
+- **Proposed Changes**: Make two existing functions available to other modules of FRIT: the part of `output_name()` that
+  makes one path component safe on every platform, and `_safe_member()`, which rejects paths that leave their directory.
+- **Why**: `output_path.py` uses the first for `--portable-names` and for Windows, and the second for every name from a
+  DAT, so FRIT does not get another copy of these rules.
 
 #### 3. `packages/frit-frontend-common/frit/frontend/_common/plan.py` (Create)
 
@@ -1248,14 +1459,20 @@ Rules that apply to every PR:
 #### 4. `packages/frit-frontend-common/frit/frontend/_common/write.py` (Create)
 
 - **Proposed Changes**:
-  - `write_output(output, options)` writes one output and returns `written`, `replaced`, `existing` or an error. It can
-    run in a worker process.
-  - `run_plan(plan, options, observer, cancelled)` calls it for each output in order, applies the rules for errors in
-    C6, and returns a `ManageSummary`.
+  - `build_output(output, options)` reads the source and writes a temporary file in the folder of the output. It checks
+    the size and hashes, and returns the temporary file or an error. It can run in a worker process.
+  - `publish_output(built, options)` gives the temporary file its final name, and returns `written`, `replaced` or an
+    error. For loose files, `--overwrite` is decided before anything is built, so that existing files cost no work.
+  - `run_plan(plan, options, observer, cancelled)` calls both for each output in order, one output at a time, applies
+    the rules for errors in C6, and returns a `ManageSummary`.
+  - `check_space(output, options)` runs before `build_output()`. It uses `shutil.disk_usage()` on the target, and does
+    nothing if the length is unknown or `--no-space-check` is given.
+  - An error with `ENOSPC` or `EDQUOT`, from any write, deletes the temporary file and stops the run.
   - `check_directories(source, target)` refuses directories that overlap, after resolving symbolic links.
   - A source with patches is loaded again in the format recorded in its `SourceRef`, with the patches recorded there,
     not with those found at that moment.
-- **Why**: C6. The CLI and MCP differ only in the observer and in where `write_output()` runs.
+- **Why**: C6. The CLI and MCP differ only in the observer. With building and publishing apart, a later version can
+  build several outputs at once without changing what is written, or in which order.
 
 #### 5. `packages/frit-frontend-common/frit/frontend/_common/manage.py` (Create)
 
@@ -1279,11 +1496,13 @@ Rules that apply to every PR:
 #### 8. Tests (Create)
 
 - `tests/frontend/_common/test_output_path.py`: every row of the table in C4; absolute paths, `..` and drive letters;
-  `/` in the names of DATs, platforms, games and items; reserved names; case and Unicode forms.
+  `/` in the names of DATs, platforms, games and items; reserved names; case and Unicode forms; `--portable-names`
+  giving the same paths for every `TargetRules` value.
 - `tests/frontend/_common/test_plan.py`: the three kinds of clash, and a file with the path of a folder.
-- `tests/frontend/_common/test_write.py`: each `--overwrite` mode; a source that changes after the scan; a full disk; an
-  error in the second file of a game, after which the first file remains; a directory or link at an output path; overlap
-  through a symbolic link; patched output; a filesystem without hard links.
+- `tests/frontend/_common/test_write.py`: each `--overwrite` mode; a source that changes after the scan; too little free
+  space before a file; an unknown length; `--no-space-check`; `ENOSPC` while writing, after which no temporary file
+  remains; an error in the second file of a game, after which the first file remains; a directory or link at an output
+  path; overlap through a symbolic link; patched output; a filesystem without hard links.
 - `tests/frontend/_common/test_manage.py`: DATs configured or not, with and without `--dat`; two runs that give equal
   plans.
 - `tests/frontend/cli/test_manage.py`: CUJs 1 to 6, the exit statuses, and the summary in every output format.
@@ -1296,23 +1515,26 @@ Rules that apply to every PR:
 - `README.md` (Modify): add the command to the features, and change the statement that FRIT is not currently a ROM
   manager.
 
-### PR 11: `feat(mcp): add the manage tools`
+### PR 13: `feat(mcp): add the manage tools`
 
 #### 1. `packages/frit-frontend-mcp/frit/frontend/mcp/_jobs.py` (Create)
 
 - **Proposed Changes**: A `JobManager` that starts one job in a thread, gives it an ID, records its state (`running`,
-  `cancelling`, `cancelled`, `failed`, `done`), its progress and its result, and keeps the last 16 results. It has
-  methods to start, look up, cancel, wait for progress, and shut down. All state is guarded by one lock.
-- **Why**: D3. It knows nothing about ROMs, so later tools can use it.
+  `cancelling`, `cancelled`, `failed`, `done`), its progress and its result, and keeps the last result. It has methods
+  to start, look up, cancel, wait for progress, and shut down. All state is guarded by one lock.
+- **Why**: D3.
 
 #### 2. `packages/frit-frontend-mcp/frit/frontend/mcp/_dispatch.py` (Modify)
 
 - **Proposed Changes**:
   - Add the three tools to `TOOL_NAMES` and `LOCAL_ONLY_TOOLS`.
   - `ToolState` owns the `JobManager`, and closes it before the worker processes.
-  - Add an executor for jobs that sends each task to the current worker processes. When a reload replaces them, running
-    tasks finish on the old ones, and new tasks go to the new ones.
-- **Why**: A job outlives the call that started it, so it cannot hold the configuration lock as other tools do.
+  - A job uses the existing `_CancellableExecutor` with the worker processes that exist when it starts, or runs in the
+    server process if there are none.
+  - `ToolState.update()` cancels a running job before it replaces the configuration, waits for the file being written,
+    and records the reload as the reason.
+- **Why**: A job outlives the call that started it, so it cannot hold the configuration lock as other tools do. The
+  caching job for DATs is already cancelled in the same way.
 
 #### 3. MCP tools (Create and Modify)
 
@@ -1320,7 +1542,7 @@ Rules that apply to every PR:
   `packages/frit-frontend-mcp/frit/frontend/mcp/tools/__init__.py` (Modify).
 - **Proposed Changes**: `manage`, `job_status` and `job_cancel`. `manage` builds a `ManageOptions` value and starts the
   job. `autopatch` is an argument that is true by default, because the option in the configuration is for the CLI only.
-  A tied format uses the ID that sorts first.
+  If the choice between tied formats matters (C2), the ID that sorts first is used.
 - **Why**: D3.
 
 #### 4. `packages/frit-frontend-mcp/frit/frontend/mcp/server.py` (Modify)
@@ -1331,32 +1553,28 @@ Rules that apply to every PR:
 
 #### 5. Tests (Create and Modify)
 
-- `tests/frontend/mcp/test_jobs.py` (Create): states, cancellation, the limit of one job, the limit of 16 results, and
-  shutdown while a job runs.
+- `tests/frontend/mcp/test_jobs.py` (Create): states, cancellation, the limit of one job, the result kept until the next
+  job, no worker processes, and shutdown while a job runs.
 - `tests/frontend/mcp/tools/test_manage.py` (Create): CUJ 7, `wait` with progress, a client that stops waiting, and
   usage errors.
 - `tests/frontend/mcp/test_server.py`, `tests/frontend/mcp/test_dispatch.py` and `tests/frontend/mcp/test_reload.py`
-  (Modify): the names of the tools; that they are missing without `mcp.local-files`; a reload during a job.
+  (Modify): the names of the tools; that they are missing without `mcp.local-files`; a reload during a job, after which
+  a second run completes the work.
 
 #### 6. `doc/user/mcp/README.md` (Modify)
 
-- **Proposed Changes**: The three tools, the two ways to run, and that jobs are lost when the server stops.
+- **Proposed Changes**: The three tools, the two ways to run, that a reload cancels the job, and that jobs are lost when
+  the server stops.
 
-### PR 12: `feat(frontend): add path options to manage`
+### PR 14: `feat(frontend): add path options to manage`
 
 #### 1. `packages/frit-frontend-common/frit/frontend/_common/output_path.py` (Modify)
 
 - **Proposed Changes**: The options and the order of E1. The letter folder is made as in igir 5.8.1:
   - Take the first `--dir-letter-count` characters (1 by default) of the game folder, or of the file name without its
     extension if there is no game folder. Pad short names with `A`, and change them to upper case.
-  - Characters other than `A` to `Z` become `#`. With `--dir-letter-group`, digits are kept.
-  - `--dir-letter-group` joins neighboring letters into ranges such as `A-C`, up to `--dir-letter-limit` entries each. A
-    letter is never split between two ranges.
-  - A folder that still has more entries than the limit is split into numbered folders, such as `A1` and `A2`.
-  - `--dir-letter-count`, `--dir-letter-limit` and `--dir-letter-group` need `--dir-letter`, and `--dir-letter-group`
-    also needs `--dir-letter-limit`. Anything else is a usage error.
-  - The contents of a folder with a limit depend on every game in the plan, so letters are assigned after all games are
-    known, and before clashes are checked.
+  - Characters other than `A` to `Z` become `#`.
+  - `--dir-letter-count` without `--dir-letter` is a usage error.
 - **Why**: E1.
 
 #### 2. `packages/frit-frontend-common/frit/frontend/_common/selection.py` and `packages/frit-frontend-common/frit/frontend/_common/manage.py` (Modify)
@@ -1371,10 +1589,10 @@ Rules that apply to every PR:
   `packages/frit-frontend-mcp/frit/frontend/mcp/tools/manage.py`: the options.
 - `tests/frontend/_common/test_output_path.py`, `tests/frontend/_common/test_manage.py`,
   `tests/frontend/cli/test_manage.py` and `tests/frontend/mcp/tools/test_manage.py`: each option alone, all of them
-  together, and letters for digits, non-Latin names and groups.
+  together, and letters for digits, short names and non-Latin names.
 - `doc/user/cli/manage.md` and `doc/user/mcp/README.md`: the options, with an example path for each.
 
-### PR 13: `feat(frontend): write games to containers`
+### PR 15: `feat(frontend): write games to containers`
 
 #### 1. `packages/frit-core/frit/core/file/node.py` (Modify)
 
@@ -1428,17 +1646,26 @@ Rules that apply to every PR:
   not check.
 - `doc/PLUGIN_DEVELOPMENT.md`: both methods, for authors of container plugins.
 
-### PR 14: `feat(frontend): convert ROMs in manage`
+### PR 16: `feat(frontend): convert ROMs in manage`
 
 #### 1. `packages/frit-frontend-common/frit/frontend/_common/plan.py` and `packages/frit-frontend-common/frit/frontend/_common/write.py` (Modify)
 
 - **Proposed Changes**: The plan marks outputs to convert, and gives their name from the game or item and the shortest
-  extension of the target format (alphabetical order decides between equal lengths). The writer loads the ROM with its
-  patches, converts it in a temporary directory in the target, and publishes every file it finds there. The files after
-  the first are checked for clashes when they are known. If one clashes, none of them are published.
+  extension of the target format (alphabetical order decides between equal lengths). `build_output()` loads the ROM with
+  its patches, and converts it in a temporary directory in the target. `publish_output()` publishes every file it finds
+  there. The files after the first are checked for clashes when they are known. If one clashes, none of them are
+  published.
 - **Why**: E3. Only the converter knows how many files it writes.
 
-#### 2. Frontends, tests and documentation (Modify)
+#### 2. `packages/frit-frontend-common/frit/frontend/_common/publish.py` (Create) and `packages/frit-frontend-mcp/frit/frontend/mcp/_io.py` (Modify)
+
+- **Proposed Changes**: Move the part of `ToolOutputs.files()` and `output_set()` that lists the files in a temporary
+  directory, checks all targets, publishes the primary file last, and deletes the files already published if a later one
+  fails. Both the MCP tools and `write.py` use it. It gets an argument that allows files to be replaced, which are then
+  not deleted.
+- **Why**: The rules for publishing several files together exist once.
+
+#### 3. Frontends, tests and documentation (Modify)
 
 - `packages/frit-frontend-common/frit/frontend/_common/manage.py`,
   `packages/frit-frontend-cli/frit/frontend/cli/manage.py` and
@@ -1446,10 +1673,11 @@ Rules that apply to every PR:
   before the scan. MCP takes a mapping of source IDs to target IDs.
 - `tests/frontend/_common/test_plan.py`, `tests/frontend/_common/test_write.py`, `tests/frontend/cli/test_manage.py` and
   `tests/frontend/mcp/tools/test_manage.py`: a converter with one output file and one with several; a ROM used for two
-  games, which is not converted; an unsupported pair; a failed conversion; conversion followed by a container.
+  games, which is not converted; an unsupported pair; a failed conversion; a file that cannot be published after others
+  of the same ROM were; conversion followed by a container.
 - `doc/user/cli/manage.md` and `doc/user/mcp/README.md`: the option, and that the result usually does not match the DAT.
 
-### PR 15: `feat(frontend): use reflinks in manage`
+### PR 17: `feat(frontend): use reflinks in manage`
 
 #### 1. `packages/frit-core/frit/core/util.py` (Modify)
 
@@ -1479,14 +1707,18 @@ Rules that apply to every PR:
 
 - **Required checks**: those listed in `AGENTS.md`, for every PR, with `reuse lint` last. This includes the runs with
   every supported Python version and with a free-threaded build.
-- **Windows**: the full test suite runs on the Windows test system for every PR that changes Python code. PRs 9, 10, 13
-  and 15 depend most on it.
+- **Windows**: the full test suite runs on the Windows test system for every PR that changes Python code. PRs 11, 12, 15
+  and 17 depend most on it.
 - **macOS**: covered by CI. If CI cannot run the reflink test there, the PR says so.
-- **Filesystems**: for PRs 9, 10 and 15, run the command by hand on Linux with the target on exFAT, on ext4, and on
+- **Filesystems**: for PRs 11, 12 and 17, run the command by hand on Linux with the target on exFAT, on ext4, and on
   Btrfs or XFS with reflinks. Record the results in the PR.
-- **No change to existing commands**: the tests recorded in PR 4 must pass without edits in every later PR, except where
-  this plan names a change: matching rules in PRs 1 and 3, and the fallback format in PR 7.
-- **Real collections**: for PRs 10 to 14, run `manage` on local ROMs and DATs that stay outside the repository. Then run
+- **No change to existing commands**: the tests recorded in PR 5 must pass without edits in every later PR, except where
+  this plan names a change: the MCP tools in PR 5 itself, matching rules in PRs 1 and 3, the removed option in PR 8, and
+  the fallback format in PR 9.
+- **Hash cache**: for PR 7, run `dat report` twice on a local collection. The second run must give the same report, and
+  read no more of each file than detection needs. Record both times, with one and with several worker processes, and the
+  time of a run with the cache turned off.
+- **Real collections**: for PRs 12 to 16, run `manage` on local ROMs and DATs that stay outside the repository. Then run
   `dat report` on the target, and check that every file written without conversion matches the entry it was written for.
   Run `manage` again, and check that it writes nothing.
 - **Interruption**: stop a run while a file is being written, check that no incomplete file has a final name, and
@@ -1500,8 +1732,12 @@ Rules that apply to every PR:
 | Users rely on the unpatched match that PR 1 removes | It is released as a bug fix with a note. `--no-autopatch` still matches the stored data. |
 | Scripts use the exit status of `rom info` to recognize ROMs | Release note, `--no-raw-fallback`, and the configuration option. |
 | The fallback format makes scans of unrelated files slower, because every file is hashed | It can be switched off. The documentation explains the cost. |
-| The whole plan is held in memory | Only records and paths are kept, never file data. PR 10 measures memory use with a scan of 100,000 small files, and reports it in the PR. |
-| On filesystems without hard links, another program can create a file between the check and the rename | Documented in PR 9. |
+| The whole plan is held in memory | Only records and paths are kept, never file data. PR 12 measures memory use with a scan of 100,000 small files, and reports it in the PR. |
+| Where neither hard links nor a rename that never replaces is supported, another program can create a file between the check and the rename | Documented in PR 11. Linux supports such a rename on exFAT and FAT. |
+| The report tools of the MCP server return other results | Every change is in the table in C1, in a release note and in the tests of PR 5. |
+| `--default-dats` is removed | Release note. `default` as `DATPATH` does the same. |
+| The hash cache hides a change that keeps the size, time and inode of a file | `manage` checks the data again when it copies. `rom verify` never uses the cache, and the cache can be turned off. |
+| Worker processes wait for each other at the hash cache | Entries are read and written in batches, and PR 7 measures the time with several processes. |
 
 --------------------------------------------------------------------------------
 
