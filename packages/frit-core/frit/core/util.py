@@ -870,11 +870,16 @@ def set_aside_outputs() -> Iterator[Callable[[Path], bool]]:
        a .frit-backup-* path in the same directory. The caller MUST
        coordinate other writers to the paths it sets aside.
 
-       On success, delete the backups. If the block raises, remove any
-       replacements for files that were set aside, then restore the
-       originals in reverse order. If a restore fails, keep its backup
-       and report the failure while still attempting the remaining
-       restores. The caller manages outputs that had no original.'''
+       On success, delete the backups. If the block raises, restore each
+       original atomically in reverse order, replacing any output that
+       took its place. The caller manages outputs that had no
+       original.
+
+       If a restore or backup deletion fails, attempt the remaining
+       operations and raise an ExceptionGroup containing the OSError
+       instances. Failed restores keep the backup and any replacement
+       in place. Failed deletions keep the backup. When rollback fails,
+       the exception from the block is the group's context.'''
     backups: dict[Path, Path] = {}
 
     def set_aside(target: Path) -> bool:
@@ -889,7 +894,8 @@ def set_aside_outputs() -> Iterator[Callable[[Path], bool]]:
         try:
             _rename_new_output(target, backup)
         except OSError as error:
-            if error.errno != errno.ENAMETOOLONG and getattr(error, 'winerror', None) != 206:
+            # Windows can report either ERROR_INVALID_NAME or a filename length error.
+            if error.errno != errno.ENAMETOOLONG and getattr(error, 'winerror', None) not in {123, 206}:
                 raise
             backup = target.with_name(prefix)
             _rename_new_output(target, backup)
@@ -902,8 +908,7 @@ def set_aside_outputs() -> Iterator[Callable[[Path], bool]]:
         errors = []
         for target, backup in reversed(backups.items()):
             try:
-                target.unlink(missing_ok=True)
-                _rename_new_output(backup, target)
+                replace_file(backup, target)
             except OSError as error:
                 error.add_note(f'Could not restore {target} from {backup}')
                 errors.append(error)
