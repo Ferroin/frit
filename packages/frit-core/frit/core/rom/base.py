@@ -638,13 +638,28 @@ class ROM(
 
     @property
     def _hash_components(self: Self) -> Mapping[str, ROBinary]:
-        '''The streams for individually hashed components of this ROM.'''
+        '''The streams for individually hashed components of this ROM.
+
+           If a patch suppresses the default stored views, still hash
+           those components alongside any stored views supplied by the
+           format. Format-supplied views take precedence by name.'''
         if not self.META.multi_file:
             return {}
-        # Preserve stored components for the default implementation and
-        # honor formats that supply their own views, such as arcade sets.
-        views = self._default_views() if type(self).match_views is ROM.match_views else self.match_views
+
+        views = self.match_views
+        if self._has_distinct_patch():
+            views = (*self._default_views(), *views)
         return {view.name: view.data for view in views if view.role is ROMViewRole.STORED}
+
+    def _has_distinct_patch(self: Self) -> bool:
+        '''Whether the patched part is distinct from the raw part.'''
+        raw = self._parts.get('raw')
+        patched = self._parts.get('patched')
+        if patched is None or patched is raw:
+            return False
+
+        source = file_source(patched)
+        return source is None or source != file_source(raw)
 
     @property
     def _stores_whole_hash_data(self: Self) -> bool:
@@ -757,19 +772,15 @@ class ROM(
            The default implementation provides the `raw` part and the
            `file01` through `file99` parts in order as STORED views. A
            `patched` part with a different data source replaces all of
-           these with a DERIVED view. Unknown data sources count as
-           different. The `data` part remains eligible as a DERIVED view.
+           these with a DERIVED view. When either source is unknown,
+           the parts are distinct if they are different objects.
+           The `data` part remains eligible as a DERIVED view.
 
            Absent parts and parts with the same object or known data
            source as an earlier view are omitted (see
            frit.core.file.file_source()). Subclasses should override this
            property where it does not describe their data accurately.'''
-        patched = self._parts.get('patched')
-        if patched is not None:
-            source = file_source(patched)
-            if source is None or source != file_source(self._parts.get('raw')):
-                return self._default_views(include_stored=False)
-        return self._default_views()
+        return self._default_views(include_stored=not self._has_distinct_patch())
 
     def _default_views(self: Self, *, include_stored: bool = True) -> tuple[ROMView, ...]:
         '''Build and deduplicate the views for the default ROM parts.'''

@@ -628,8 +628,9 @@ def test_file_size_constraint_equality_and_hash() -> None:
 
 
 @pytest.mark.usefixtures('no_registration')
-@pytest.mark.parametrize('source', ('absent', 'same', 'different', 'unknown', 'unknown_raw'))
-def test_default_match_views(source: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize('extend_views', (False, True))
+@pytest.mark.parametrize('source', ('absent', 'same', 'same_object', 'different', 'unknown', 'unknown_raw'))
+def test_default_match_views(source: str, extend_views: bool, tmp_path: Path) -> None:
     '''A distinct patched part MUST replace the stored match views while preserving storage components.'''
     class Unregistered(
         ROM, media_types=(ROMMedia.CARTRIDGE,), multi_file=True, supports_softpatching=False, **_MEDIA_KWARGS,
@@ -640,16 +641,26 @@ def test_default_match_views(source: str, tmp_path: Path) -> None:
         def _hash_data(self: Self) -> ROMPart:
             raise NotImplementedError
 
+    class Extended(Unregistered, base=True):
+        __slots__ = ()
+
+        @property
+        def match_views(self: Self) -> tuple[ROMView, ...]:
+            part = self['extra']
+            return (*super().match_views, ROMView(name=part.name, role=ROMViewRole.STORED, data=part, part='extra'))
+
     path = tmp_path / 'game.bin'
     path.write_bytes(bytes(0x10))
     info = open_file(path)
-    rom = Unregistered(path)
-    raw_file = BytesIO(bytes(0x10)) if source == 'unknown_raw' else info.unpatched_file
+    rom = (Extended if extend_views else Unregistered)(path)
+    raw_file = BytesIO(bytes(0x10)) if source in ('same_object', 'unknown_raw') else info.unpatched_file
     raw = ROMFile(file=raw_file, name='game.bin')
     first = ROMFile(file=BytesIO(b'first'), name='first.bin')
     second = ROMFile(file=BytesIO(b'second'), name='second.bin')
     derived = ROMFile(file=BytesIO(b'derived'), name='ROM data')
+    extra = ROMFile(file=BytesIO(b'extra'), name='extra.bin')
     rom._parts |= {
+        'extra': extra,
         'track01': ROMFile(file=BytesIO(b'track'), name='Track 01'),
         'file02': second,
         'raw': raw,
@@ -663,6 +674,8 @@ def test_default_match_views(source: str, tmp_path: Path) -> None:
         rom._parts['patched'] = ROMFile(file=open_file(other).file, name='game.bin')
     elif source == 'unknown':
         rom._parts['patched'] = ROMFile(file=BytesIO(b'patched'), name='game.bin')
+    elif source == 'same_object':
+        rom._parts['patched'] = raw
     elif source != 'absent':
         rom._parts['patched'] = ROMFile(file=info.file, name='game.bin')
 
@@ -674,16 +687,20 @@ def test_default_match_views(source: str, tmp_path: Path) -> None:
     views: tuple[ROMView, ...] = stored
     if source in ('different', 'unknown', 'unknown_raw'):
         views = (ROMView(name='game.bin', role=ROMViewRole.DERIVED, data=rom['patched'], part='patched'),)
-    assert rom.match_views == (*views, ROMView(name='ROM data', role=ROMViewRole.DERIVED, data=derived, part='data'))
-    assert rom._hash_components == {view.name: view.data for view in stored}
-    assert rom._storage_hash_paths == (path, tmp_path / 'first.bin', tmp_path / 'second.bin')
-    assert rom.secondary_paths == (tmp_path / 'first.bin', tmp_path / 'second.bin')
+    optional = (ROMView(name='extra.bin', role=ROMViewRole.STORED, data=extra, part='extra'),) if extend_views else ()
+    assert rom.match_views == (*views, ROMView(name='ROM data', role=ROMViewRole.DERIVED, data=derived, part='data'), *optional)
+    assert rom._hash_components == {view.name: view.data for view in (*stored, *optional)}
+    secondary: tuple[Path, ...] = (tmp_path / 'first.bin', tmp_path / 'second.bin')
+    if extend_views:
+        secondary = (*secondary, tmp_path / 'extra.bin')
+    assert rom._storage_hash_paths == (path, *secondary)
+    assert rom.secondary_paths == secondary
     assert rom.match_unreproducible == frozenset()
 
     rom._parts['data'] = first
 
     expected = ('patched', 'data') if views != stored else ('raw', 'file01', 'file02')
-    assert tuple(view.part for view in rom.match_views) == expected
+    assert tuple(view.part for view in rom.match_views) == (*expected, *(view.part for view in optional))
 
 
 @pytest.mark.parametrize('data', (b'r', b'rom data', None))
