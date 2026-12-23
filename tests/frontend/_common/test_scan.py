@@ -5,6 +5,7 @@
 
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import nullcontext
+from threading import Event
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
@@ -324,6 +325,55 @@ def test_run_scan_claims(threads: int, batch_size: int, tmp_path: Path) -> None:
 
     # The paths after the ROM claiming them are not scanned at all.
     assert scanned == ['a.bad', 'a.wbf1', 'a.wbfs', 'other', 'single']
+
+
+@pytest.mark.parametrize('threads', (0, 4))
+def test_run_scan_claimed_in_flight(threads: int, tmp_path: Path) -> None:
+    '''The result of a path claimed while it is being scanned MUST be dropped, without a choice of format, an error, or a scan of its children.'''
+    results = {
+        tmp_path: scan_module.ScanResult(children=tuple(tmp_path / name for name in ('rom', 'tied', 'bad', 'directory'))),
+        tmp_path / 'rom': scan_module.ScanResult(
+            items=('rom',), claims=tuple(tmp_path / name for name in ('tied', 'bad', 'directory')),
+        ),
+        tmp_path / 'tied': scan_module.ScanResult(tied=('a', 'b')),
+        tmp_path / 'bad': scan_module.ScanResult(error='broken'),
+        tmp_path / 'directory': scan_module.ScanResult(children=(tmp_path / 'directory' / 'child',)),
+    }
+    scanned: list[Path] = []
+    recorded = Event()
+    found: list[int] = []
+
+    class Observer(scan_module.ScanObserver):
+        __slots__ = ()
+
+        def advance(self: Self, found_paths: int, /) -> None:
+            found.append(found_paths)
+
+            # The root is recorded first, and then the ROM, as the other paths wait for it.
+            if len(found) == 2:
+                recorded.set()
+
+        def error(self: Self, path: Path, error: str, /) -> None:
+            pytest.fail(f'Told about the error of {path}: {error}')
+
+    def scan(path: Path, *, chosen: str | None = None) -> scan_module.ScanResult[str]:
+        scanned.append(path)
+
+        if threads and path.name in ('tied', 'bad', 'directory'):
+            assert recorded.wait(30)
+
+        return results[path]
+
+    # Without an executor, the paths are in flight together as they are in the same batch.
+    with ThreadPoolExecutor(threads) if threads else nullcontext() as executor:
+        report = scan_module.run_scan(
+            tmp_path, scan, executor, choose_format=_never, observer=Observer(), batch_size=1 if threads else 4,
+        )
+
+    assert sorted(scanned) == sorted(results)
+    assert found == [4, 0, 0, 0, 0]
+    assert report.items == ['rom']
+    assert report.errors == ()
 
 
 def test_run_scan_bounds_pending(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
