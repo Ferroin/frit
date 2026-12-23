@@ -30,7 +30,7 @@ from ...rom.optical.convert import optical_converter
 from ...types.format import PRIORITY_MULTI_FILE, FormatMatch, InvalidFormat
 lazy from ...file import open_file, retain_loaded_resources, retain_opened_file
 lazy from ...rom.optical.gcwii import BlockStream, CISOFile, GCZFile, standard_disc_size
-lazy from ...rom.optical.isz import isz_capacity, load_isz_image
+lazy from ...rom.optical.isz import isz_capacity, isz_shared_names, load_isz_image
 lazy from ...rom.optical.nkit import open_nkit, reject_nkit
 lazy from ...rom.optical.rvz import RVZDiscType, open_image
 lazy from ...rom.optical.tgc import open_tgc
@@ -39,7 +39,7 @@ lazy from ...types.exceptions import FRITException
 lazy from ...util import preserve_stream_position
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Collection, Mapping, Sequence
     from typing import Any, ClassVar, Final, Self
 
     from ...file import FileObjectInfo
@@ -468,6 +468,10 @@ class GameCubeISZ(
 ):
     '''UltraISO compressed image of the corresponding disc.'''
     __slots__ = ()
+
+    @property
+    def _shared_names(self: Self) -> Mapping[str, str]:
+        return isz_shared_names(self.path.name, self._separate_names)
 
     @classmethod
     def _load(cls: type[GameCubeISZ], file: FileObjectInfo) -> ROBinary:

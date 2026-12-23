@@ -24,7 +24,7 @@ lazy from ...types.exceptions import FRITException
 lazy from ...util import file_size
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterable, Iterator
     from typing import Final
 
     from .base import DiscSource
@@ -53,6 +53,16 @@ def _part_name(name: str, index: int) -> str:
             return f'{name[:-width - 4]}{index + 1:0{width}d}{name[-4:]}'
     extension = 'I' if name.endswith('.ISZ') else 'i'
     return f'{name[:-4]}.{extension}{index:02d}'
+
+
+def isz_shared_names(name: str, files: Iterable[str]) -> frozendict[str, str]:
+    '''Map the name of an ISZ image and those of its continuation files to what follows the part of their names they share.
+
+       If `name` has no three-letter extension, only the names of the
+       continuation files would change, so the mapping is empty.'''
+    width = next((width for width in (3, 2) if name.lower().endswith(f'.part{1:0{width}d}.isz')), None)
+    shared = len(name) - (4 if width is None else width + 9)
+    return frozendict((file, file[shared:]) for file in (name, *files)) if name[-4:-3] == '.' else frozendict()
 
 
 def _decode(kind: int, data: bytes, expected: int, block_size: int) -> bytes:
@@ -200,4 +210,5 @@ def load_isz(file: FileObjectInfo, *, max_size: int, mode2: bool = False, allow_
         if image.size % track_type.sector_size:
             raise ValueError('ISZ image does not contain whole ISO sectors')
         source = block_disc_source(file, image, track_type=track_type)
-        return replace(source, auxiliary_files=frozendict(files))
+        names = isz_shared_names(file.path.name, (name for name, _ in files))
+        return replace(source, auxiliary_files=frozendict(files), shared_names=names)

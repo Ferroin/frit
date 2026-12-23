@@ -22,7 +22,7 @@ lazy import frit.core.formats.nintendo.wii as wii_module
 
 lazy from frit.core.file import open_file
 lazy from frit.core.formats._plugin.wii import WiiPlugin, WiiPluginConfig, wii_keys
-lazy from frit.core.formats.nintendo import NINTENDO_WII, WiiCISO, WiiGCZ, WiiISO, WiiNFS, WiiRVZ, WiiWBFS, WiiWIA
+lazy from frit.core.formats.nintendo import NINTENDO_WII, WiiCISO, WiiGCZ, WiiISO, WiiISZ, WiiNFS, WiiRVZ, WiiWBFS, WiiWIA
 lazy from frit.core.formats.nintendo.wii import WII_MAGIC, WII_SL_SIZE, LibRetroWiiSerial, RAWiiHash, WiiDisc, WiiPartitionType, WiiRegion
 lazy from frit.core.registry import ROMAutodetectionRegistry
 lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage, ROMViewRole
@@ -52,6 +52,7 @@ lazy from tests.dolphin_images import (
     nfs_header,
 )
 lazy from tests.helpers import private_rom_plugin
+lazy from tests.isz_images import build_isz
 lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_serial
 
 if TYPE_CHECKING:
@@ -648,6 +649,7 @@ def test_wii_wbfs_split(tmp_path: Path, wii_manager: PluginManager) -> None:
     assert rom._storage_hash_paths == tuple(paths)
     assert rom.primary_path == paths[0]
     assert rom.secondary_paths == (paths[1], paths[2])
+    assert rom.renamable_files == {paths[0]: '.wbfs', paths[1]: '.wbf1', paths[2]: '.wbf2'}
     serial = retroarch_serial(paths[0].read_bytes(), paths[0].name)
     assert serial == 'RSTE01'
     check_libretro_id(rom, f'{serial}|serial')
@@ -702,6 +704,7 @@ def test_wii_wbfs_split_opened_from_later_file(tmp_path: Path, wii_manager: Plug
     # The ROM is the one read from the .wbfs file, so the file it was loaded from is one of its secondary paths.
     assert rom.primary_path == paths[0]
     assert rom.secondary_paths == (paths[1], paths[2])
+    assert rom.renamable_files == {paths[0]: '.wbfs', paths[1]: '.wbf1', paths[2]: '.wbf2'}
 
     paths[0].unlink()
     assert WiiWBFS.file_match(paths[1]) is FormatMatch.BAD_STRUCTURE
@@ -785,6 +788,20 @@ def test_wii_wbfs_other_name(tmp_path: Path) -> None:
     assert 'file01' not in rom
     assert rom.primary_path == path
     assert rom.secondary_paths == ()
+    assert rom.renamable_files == {path: '.img'}
+
+
+def test_wii_isz_split(tmp_path: Path, wii_manager: PluginManager) -> None:
+    '''The files of a split ISZ image MUST be renamable together.'''
+    wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': DUMMY_COMMON_KEY_HEX})
+    iso_bytes, _, _ = _build_wii_iso()
+    paths = (tmp_path / 'game.isz', tmp_path / 'game.i01')
+    for path, data in zip(paths, build_isz(iso_bytes, split=True), strict=True):
+        path.write_bytes(data)
+    rom = WiiISZ(paths[0])
+
+    assert (rom.primary_path, *rom.secondary_paths) == paths
+    assert rom.renamable_files == {paths[0]: '.isz', paths[1]: '.i01'}
 
 
 def test_wii_disc_base_load_files(tmp_path: Path) -> None:
@@ -913,6 +930,8 @@ def test_wii_nfs(tmp_path: Path) -> None:
     assert NINTENDO_WII.file_match(path) is FormatMatch.FULL_MATCH
 
     rom = WiiNFS(path)
+    # The names of the files of the image are fixed, so none of them can be renamed.
+    assert rom.renamable_files == {}
     assert rom.game_id == 'RSTE01'
     assert rom.media is OpticalMedia.WOD_SL
     _check_boot_file(rom)

@@ -155,6 +155,7 @@ def test_whole_disc(whole_disc: Path, tmp_path: Path) -> None:
 
 def test_cci(tmp_path: Path) -> None:
     path = _write(tmp_path / 'Test Game (USA).cci', build_cci(_xiso()))
+    assert XboxCCI(path).renamable_files == {path: '.cci'}
 
     assert XboxCCI.file_match(path) is FormatMatch.FULL_MATCH
     assert MICROSOFT_XBOX.file_match(path) is FormatMatch.FULL_MATCH
@@ -218,6 +219,7 @@ def test_split_cci(tmp_path: Path) -> None:
     assert rom['file01'].read() == second.read_bytes()
     assert rom.primary_path == first
     assert rom.secondary_paths == (second,)
+    assert rom.renamable_files == {first: '.1.cci', second: '.2.cci'}
     assert rom['data'].read() == data
     assert rom.hashes['libretro_crc'] == f'{zlib.crc32(first.read_bytes()):08X}|crc'
 

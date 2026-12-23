@@ -43,7 +43,7 @@ lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import copy_file_data, stream_lock
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterator, Sequence
+    from collections.abc import Collection, Iterator, Mapping, Sequence
     from typing import Any, BinaryIO, Final, Self
 
     from ...file import FileObjectInfo
@@ -706,6 +706,13 @@ class XboxCCI(
     __slots__ = ()
 
     _PARTITION_OFFSETS = (0, GAME_PARTITION_OFFSET)
+
+    @property
+    def _shared_names(self: Self) -> Mapping[str, str]:
+        name = self.path.name
+        split = split_part_name(name)
+        shared = len(self.path.stem if split is None else split[0])
+        return frozendict((file, file[shared:]) for file in (name, *self._separate_names))
 
     @classmethod
     def _load(

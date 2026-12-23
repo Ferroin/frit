@@ -118,6 +118,27 @@ An optical format that loads its image as a `frit.core.rom.optical.base.DiscSour
 separate files whose data is decoded rather than presented as stored in `decoded_files`, and companion files such as
 subchannel data in `auxiliary_files`.
 
+## Files that can be renamed together
+
+`frit.core.rom.base.ROM.renamable_files` says which files of a ROM made up of several files can be renamed without
+breaking the ROM, so that tools can give them the name of a game. It maps the path of each such file to the end of its
+name, which is what follows the part of the name that these files share:
+
+- Include files that the format finds by the name of another file, such as the parts of a split image, and files that no
+  other file refers to, such as a CUE sheet.
+- Leave out files whose names are recorded in another file, such as the tracks named by a CUE sheet.
+
+```python
+@property
+def renamable_files(self) -> Mapping[Path, str]:
+    # For example, `Game.abc` and `Game.ab2`, whose shared part is `Game`.
+    return frozendict((path, path.suffix) for path in (self.primary_path, *self.secondary_paths))
+```
+
+The default is an empty mapping, which means that every file has to keep its name. This is always safe, so formats whose
+ROMs are single files do not have to override it. The function that loads a `DiscSource` can give the same information
+in its `shared_names` field.
+
 ## ROM format tuning
 
 ROM format classes can declare a `tuning` metadata key with a `frit.core.rom.base.ROMTuning` value. For a
