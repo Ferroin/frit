@@ -20,6 +20,7 @@ lazy from click.testing import CliRunner
 from tests.core.dat.retroachievements.helpers import seed_cache
 lazy from frit.core.dat.retroachievements.api import Game, GameHash, HTTPReply, RetroAchievementsClient
 lazy from frit.frontend.cli.core import CLI
+lazy from tests.frontend.report_library import make_report_library
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -226,3 +227,22 @@ def test_describe_without_ra_target_and_rows_filtering(tmp_path: Path, monkeypat
     assert (rows, matched, filtered) == ([('a.bin', 'abc123', 'unverified', None, None)], 0, 1)
     rows, matched, filtered = ra_report._rows(roms, cast('Any', SimpleNamespace()), None, entry_filter)
     assert (rows, matched, filtered) == ([('a.bin', 'abc123', 'supported', 1, False)], 1, 0)
+
+
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)))
+def test_recorded_output(workers: int, tmp_path: Path) -> None:
+    '''The full output for the report library MUST be as recorded.'''
+    library = make_report_library(tmp_path / 'library')
+    library.seed_retroachievements(tmp_path / 'state')
+    config = tmp_path / 'config.json'
+    config.write_text(json.dumps({**_config(tmp_path), 'concurrency': {'workers': workers}}))
+    output = tmp_path / 'report.json'
+    result = CliRunner().invoke(CLI, (
+        '-c', str(config), '--output-format', 'json', 'ra', 'report', '--report-format', 'json', str(library.roms), str(output),
+    ))
+    assert result.exit_code == 0, result.output
+    library.check('cli-ra', {
+        'errors': sorted(result.stderr.splitlines()),
+        'rows': json.loads(output.read_text(encoding='utf-8')),
+        'summary': json.loads(result.stdout),
+    })

@@ -1,0 +1,792 @@
+{
+    "errors": [
+        {
+            "error": "NBZ image does not decompress to a NIB image",
+            "path": "broken.nbz"
+        }
+    ],
+    "ignored": 2,
+    "report": {
+        "rows": [
+            {
+                "format": "unknown-cue",
+                "format_match": "FULL_MATCH",
+                "path": "disc/game.cue",
+                "rom": {
+                    "filename": [],
+                    "format": "Generic BIN/CUE disc image",
+                    "hashes": {
+                        "components": {
+                            "game.cue": {
+                                "crc32": "<crc32 of game.cue>",
+                                "md5": "<md5 of game.cue>",
+                                "sha1": "<sha1 of game.cue>",
+                                "sha256": "<sha256 of game.cue>"
+                            },
+                            "track01": {
+                                "crc32": "<crc32 of game.bin>",
+                                "md5": "<md5 of game.bin>",
+                                "sha1": "<sha1 of game.bin>",
+                                "sha256": "<sha256 of game.bin>"
+                            }
+                        },
+                        "container": {},
+                        "crc32": "<crc32 of game.bin>",
+                        "libretro_crc": "Not Supported",
+                        "md5": "<md5 of game.bin>",
+                        "retroachievements_hash": "Not Supported",
+                        "sha1": "<sha1 of game.bin>",
+                        "sha256": "<sha256 of game.bin>"
+                    },
+                    "media": "CD-ROM",
+                    "path": "<library>/roms/disc/game.cue",
+                    "paths": {
+                        "auxiliary_paths": [],
+                        "primary_path": "<library>/roms/disc/game.cue",
+                        "secondary_paths": [
+                            "<library>/roms/disc/game.bin"
+                        ]
+                    },
+                    "platform": "Unknown",
+                    "serial": null,
+                    "tracks": 1
+                }
+            },
+            {
+                "format": "m3u",
+                "format_match": "HEURISTIC_MATCH",
+                "path": "list.m3u",
+                "rom": {
+                    "entries": [
+                        "nested/inner.sms"
+                    ],
+                    "file_size": 17,
+                    "filename": [],
+                    "format": "M3U Playlist",
+                    "hashes": {
+                        "components": {},
+                        "container": {},
+                        "crc32": "<crc32 of list.m3u>",
+                        "libretro_crc": "00000000|crc",
+                        "md5": "<md5 of list.m3u>",
+                        "retroachievements_hash": "",
+                        "sha1": "<sha1 of list.m3u>",
+                        "sha256": "<sha256 of list.m3u>"
+                    },
+                    "headers": {},
+                    "media": "Digital File",
+                    "patches": [],
+                    "path": "<library>/roms/list.m3u",
+                    "paths": {
+                        "auxiliary_paths": [],
+                        "primary_path": "<library>/roms/list.m3u",
+                        "secondary_paths": []
+                    },
+                    "platform": "Unknown",
+                    "rom_size": 17
+                }
+            },
+            {
+                "format": "nintendo-entertainment-system-ines",
+                "format_match": "FULL_MATCH",
+                "path": "loose.nes",
+                "rom": {
+                    "file_size": 24592,
+                    "filename": [],
+                    "format": "Nintendo Entertainment System / Family Computer Cartridge Dump (iNES Format)",
+                    "hashes": {
+                        "components": {
+                            "raw": {
+                                "crc32": "<crc32 of loose.nes, unheadered>",
+                                "md5": "<md5 of loose.nes, unheadered>",
+                                "sha1": "<sha1 of loose.nes, unheadered>",
+                                "sha256": "<sha256 of loose.nes, unheadered>"
+                            }
+                        },
+                        "container": {},
+                        "crc32": "<crc32 of loose.nes>",
+                        "libretro_crc": "<crc32 of loose.nes>|crc",
+                        "md5": "<md5 of loose.nes>",
+                        "retroachievements_hash": "<md5 of loose.nes, unheadered>",
+                        "sha1": "<sha1 of loose.nes>",
+                        "sha256": "<sha256 of loose.nes>"
+                    },
+                    "headers": {
+                        "iNES/NES 2.0 ROM header": {
+                            "data": {
+                                "512-Byte Trainer at 0x7000": {
+                                    "value": false
+                                },
+                                "Alternative Nametable Layout": {
+                                    "value": false
+                                },
+                                "CHR NVRAM Size": {
+                                    "value": null
+                                },
+                                "CHR RAM Size": {
+                                    "value": null
+                                },
+                                "CHR ROM Size": {
+                                    "value": 8192
+                                },
+                                "CPU/PPU Timing": {
+                                    "value": null
+                                },
+                                "Console Type": {
+                                    "valid": true,
+                                    "value": "Nintendo Entertainment System / Family Computer"
+                                },
+                                "Default Expansion Device": {
+                                    "value": null
+                                },
+                                "Expected ROM Size": {
+                                    "valid": true,
+                                    "value": 24592
+                                },
+                                "Mapper ID": {
+                                    "value": 0
+                                },
+                                "Miscellaneous ROMs": {
+                                    "value": null
+                                },
+                                "NES 2.0": {
+                                    "value": false
+                                },
+                                "NES 2.0 Identifier": {
+                                    "value": 0
+                                },
+                                "Nametable Layout": {
+                                    "value": "Mirrored Horizontally"
+                                },
+                                "PRG NVRAM/EEPROM Size": {
+                                    "value": null
+                                },
+                                "PRG RAM Size": {
+                                    "value": null
+                                },
+                                "PRG ROM Size": {
+                                    "value": 16384
+                                },
+                                "Persistent Memory": {
+                                    "value": false
+                                },
+                                "Submapper ID": {
+                                    "value": null
+                                },
+                                "iNES magic number": {
+                                    "valid": true,
+                                    "value": "0x4e45531a"
+                                }
+                            },
+                            "fields": {
+                                "CHR RAM Size": {
+                                    "CHR NVRAM Shift Count": 0,
+                                    "CHR RAM Shift Count": 0
+                                },
+                                "CHR ROM Size": 1,
+                                "CPU/PPU Timing": 0,
+                                "Default Expansion Device": 0,
+                                "Extended Console Type": 0,
+                                "Flags 6": {
+                                    "512-Byte Trainer at 0x7000": false,
+                                    "Alternative Nametable Layout": false,
+                                    "Mapper ID Low Nybble": 0,
+                                    "Nametable Layout": false,
+                                    "Persistent Memory": false
+                                },
+                                "Flags 7": {
+                                    "Console Type": 0,
+                                    "Mapper ID Mid Nybble": 0,
+                                    "NES 2.0 Identifier": 0
+                                },
+                                "Mapper/Submapper": {
+                                    "Mapper ID High Nybble": 0,
+                                    "Submapper ID": 0
+                                },
+                                "Miscellaneous ROMs": 0,
+                                "PRG RAM/EEPROM Size": {
+                                    "PRG NVRAM/EEPROM Shift Count": 0,
+                                    "PRG RAM Shift Count": 0
+                                },
+                                "PRG ROM Size": 1,
+                                "PRG/CHR ROM Size MSB": {
+                                    "CHR ROM Size MSB": 0,
+                                    "PRG ROM Size MSB": 0
+                                },
+                                "iNES magic number": "0x4e45531a"
+                            },
+                            "name": "iNES/NES 2.0 ROM header"
+                        }
+                    },
+                    "media": "Cartridge",
+                    "original_rom_size": 24576,
+                    "patches": [],
+                    "path": "<library>/roms/loose.nes",
+                    "paths": {
+                        "auxiliary_paths": [],
+                        "primary_path": "<library>/roms/loose.nes",
+                        "secondary_paths": []
+                    },
+                    "platform": "Nintendo Entertainment System / Family Computer",
+                    "rom_size": 24576
+                }
+            },
+            {
+                "format": "sega-master-system-modern",
+                "format_match": "FULL_MATCH",
+                "path": "nested/inner.sms",
+                "rom": {
+                    "file_size": 32768,
+                    "filename": [],
+                    "format": "Sega Master System / Mark III cartridge dump (with TMR SEGA header)",
+                    "hashes": {
+                        "components": {},
+                        "container": {},
+                        "crc32": "<crc32 of inner.sms>",
+                        "libretro_crc": "<crc32 of inner.sms>|crc",
+                        "md5": "<md5 of inner.sms>",
+                        "retroachievements_hash": "<md5 of inner.sms>",
+                        "sha1": "<sha1 of inner.sms>",
+                        "sha256": "<sha256 of inner.sms>"
+                    },
+                    "headers": {
+                        "Sega Master System / Game Gear SDSC header": {
+                            "data": {
+                                "Author": {
+                                    "value": "FRIT Test Author"
+                                },
+                                "Build Date": {
+                                    "valid": true,
+                                    "value": "2026-11-10"
+                                },
+                                "Description": {
+                                    "value": "Synthetic ROM\nfor testing"
+                                },
+                                "Name": {
+                                    "value": "FRIT Test ROM"
+                                },
+                                "SDSC Marker": {
+                                    "valid": true,
+                                    "value": "SDSC"
+                                },
+                                "Sega Logo": {
+                                    "valid": true,
+                                    "value": "TMR SEGA"
+                                },
+                                "Version": {
+                                    "valid": true,
+                                    "value": "1.05"
+                                }
+                            },
+                            "fields": {
+                                "Author Pointer": 32512,
+                                "Build Day": 10,
+                                "Build Month": 11,
+                                "Build Year 1": 26,
+                                "Build Year 2": 20,
+                                "Description Pointer": 32543,
+                                "Major Version": 1,
+                                "Minor Version": 5,
+                                "Name Pointer": 32529,
+                                "SDSC Marker": "0x53445343",
+                                "Sega Logo": "0x544d522053454741"
+                            },
+                            "name": "Sega Master System / Game Gear SDSC header"
+                        },
+                        "Sega Master System / Game Gear cartridge header": {
+                            "data": {
+                                "Checksum": {
+                                    "valid": true,
+                                    "value": 26749
+                                },
+                                "Product Code": {
+                                    "valid": true,
+                                    "value": 11234
+                                },
+                                "ROM Size": {
+                                    "valid": true,
+                                    "value": 32768
+                                },
+                                "ROM Version": {
+                                    "value": 0
+                                },
+                                "Region": {
+                                    "valid": true,
+                                    "value": "Export"
+                                },
+                                "Sega Logo": {
+                                    "valid": true,
+                                    "value": "TMR SEGA"
+                                },
+                                "System Type": {
+                                    "valid": true,
+                                    "value": "Master System"
+                                }
+                            },
+                            "fields": {
+                                "Checksum": 26749,
+                                "Data 0": {
+                                    "Product Code": 1,
+                                    "Version": 0
+                                },
+                                "Data 1": {
+                                    "ROM Size": 12,
+                                    "Region": 4
+                                },
+                                "Product Code": "0x3412",
+                                "Reserved Bytes": "0x0000",
+                                "Sega Logo": "0x544d522053454741"
+                            },
+                            "name": "Sega Master System / Game Gear cartridge header"
+                        }
+                    },
+                    "media": "Cartridge",
+                    "patches": [],
+                    "path": "<library>/roms/nested/inner.sms",
+                    "paths": {
+                        "auxiliary_paths": [],
+                        "primary_path": "<library>/roms/nested/inner.sms",
+                        "secondary_paths": []
+                    },
+                    "platform": "Sega Master System / Mark III",
+                    "rom_size": 32768
+                }
+            },
+            {
+                "format": "nintendo-entertainment-system-ines",
+                "format_match": "FULL_MATCH",
+                "path": "pack.zip/first.nes",
+                "rom": {
+                    "file_size": 24592,
+                    "filename": [],
+                    "format": "Nintendo Entertainment System / Family Computer Cartridge Dump (iNES Format)",
+                    "hashes": {
+                        "components": {
+                            "raw": {
+                                "crc32": "<crc32 of first.nes, unheadered>",
+                                "md5": "<md5 of first.nes, unheadered>",
+                                "sha1": "<sha1 of first.nes, unheadered>",
+                                "sha256": "<sha256 of first.nes, unheadered>"
+                            }
+                        },
+                        "container": {
+                            "first.nes:crc32": {
+                                "type": "crc32",
+                                "valid": null,
+                                "value": "<crc32 of first.nes>"
+                            }
+                        },
+                        "crc32": "<crc32 of first.nes>",
+                        "libretro_crc": "<crc32 of first.nes>|crc",
+                        "md5": "<md5 of first.nes>",
+                        "retroachievements_hash": "<md5 of first.nes, unheadered>",
+                        "sha1": "<sha1 of first.nes>",
+                        "sha256": "<sha256 of first.nes>"
+                    },
+                    "headers": {
+                        "iNES/NES 2.0 ROM header": {
+                            "data": {
+                                "512-Byte Trainer at 0x7000": {
+                                    "value": false
+                                },
+                                "Alternative Nametable Layout": {
+                                    "value": false
+                                },
+                                "CHR NVRAM Size": {
+                                    "value": null
+                                },
+                                "CHR RAM Size": {
+                                    "value": null
+                                },
+                                "CHR ROM Size": {
+                                    "value": 8192
+                                },
+                                "CPU/PPU Timing": {
+                                    "value": null
+                                },
+                                "Console Type": {
+                                    "valid": true,
+                                    "value": "Nintendo Entertainment System / Family Computer"
+                                },
+                                "Default Expansion Device": {
+                                    "value": null
+                                },
+                                "Expected ROM Size": {
+                                    "valid": true,
+                                    "value": 24592
+                                },
+                                "Mapper ID": {
+                                    "value": 0
+                                },
+                                "Miscellaneous ROMs": {
+                                    "value": null
+                                },
+                                "NES 2.0": {
+                                    "value": false
+                                },
+                                "NES 2.0 Identifier": {
+                                    "value": 0
+                                },
+                                "Nametable Layout": {
+                                    "value": "Mirrored Horizontally"
+                                },
+                                "PRG NVRAM/EEPROM Size": {
+                                    "value": null
+                                },
+                                "PRG RAM Size": {
+                                    "value": null
+                                },
+                                "PRG ROM Size": {
+                                    "value": 16384
+                                },
+                                "Persistent Memory": {
+                                    "value": false
+                                },
+                                "Submapper ID": {
+                                    "value": null
+                                },
+                                "iNES magic number": {
+                                    "valid": true,
+                                    "value": "0x4e45531a"
+                                }
+                            },
+                            "fields": {
+                                "CHR RAM Size": {
+                                    "CHR NVRAM Shift Count": 0,
+                                    "CHR RAM Shift Count": 0
+                                },
+                                "CHR ROM Size": 1,
+                                "CPU/PPU Timing": 0,
+                                "Default Expansion Device": 0,
+                                "Extended Console Type": 0,
+                                "Flags 6": {
+                                    "512-Byte Trainer at 0x7000": false,
+                                    "Alternative Nametable Layout": false,
+                                    "Mapper ID Low Nybble": 0,
+                                    "Nametable Layout": false,
+                                    "Persistent Memory": false
+                                },
+                                "Flags 7": {
+                                    "Console Type": 0,
+                                    "Mapper ID Mid Nybble": 0,
+                                    "NES 2.0 Identifier": 0
+                                },
+                                "Mapper/Submapper": {
+                                    "Mapper ID High Nybble": 0,
+                                    "Submapper ID": 0
+                                },
+                                "Miscellaneous ROMs": 0,
+                                "PRG RAM/EEPROM Size": {
+                                    "PRG NVRAM/EEPROM Shift Count": 0,
+                                    "PRG RAM Shift Count": 0
+                                },
+                                "PRG ROM Size": 1,
+                                "PRG/CHR ROM Size MSB": {
+                                    "CHR ROM Size MSB": 0,
+                                    "PRG ROM Size MSB": 0
+                                },
+                                "iNES magic number": "0x4e45531a"
+                            },
+                            "name": "iNES/NES 2.0 ROM header"
+                        }
+                    },
+                    "media": "Cartridge",
+                    "original_rom_size": 24576,
+                    "patches": [],
+                    "path": "<library>/roms/pack.zip/first.nes",
+                    "paths": {
+                        "auxiliary_paths": [],
+                        "primary_path": "<library>/roms/pack.zip/first.nes",
+                        "secondary_paths": []
+                    },
+                    "platform": "Nintendo Entertainment System / Family Computer",
+                    "rom_size": 24576
+                }
+            },
+            {
+                "format": "sega-master-system-modern",
+                "format_match": "PARTIAL_STRUCTURE_MATCH",
+                "path": "pack.zip/second.sms",
+                "rom": {
+                    "file_size": 32768,
+                    "filename": [],
+                    "format": "Sega Master System / Mark III cartridge dump (with TMR SEGA header)",
+                    "hashes": {
+                        "components": {},
+                        "container": {
+                            "second.sms:crc32": {
+                                "type": "crc32",
+                                "valid": null,
+                                "value": "<crc32 of second.sms>"
+                            }
+                        },
+                        "crc32": "<crc32 of second.sms>",
+                        "libretro_crc": "<crc32 of second.sms>|crc",
+                        "md5": "<md5 of second.sms>",
+                        "retroachievements_hash": "<md5 of second.sms>",
+                        "sha1": "<sha1 of second.sms>",
+                        "sha256": "<sha256 of second.sms>"
+                    },
+                    "headers": {
+                        "Sega Master System / Game Gear SDSC header": {
+                            "data": {
+                                "Author": {
+                                    "value": "FRIT Test Author"
+                                },
+                                "Build Date": {
+                                    "valid": true,
+                                    "value": "2026-11-10"
+                                },
+                                "Description": {
+                                    "value": "Synthetic ROM\nfor testing"
+                                },
+                                "Name": {
+                                    "value": "FRIT Test ROM"
+                                },
+                                "SDSC Marker": {
+                                    "valid": true,
+                                    "value": "SDSC"
+                                },
+                                "Sega Logo": {
+                                    "valid": true,
+                                    "value": "TMR SEGA"
+                                },
+                                "Version": {
+                                    "valid": true,
+                                    "value": "1.05"
+                                }
+                            },
+                            "fields": {
+                                "Author Pointer": 32512,
+                                "Build Day": 10,
+                                "Build Month": 11,
+                                "Build Year 1": 26,
+                                "Build Year 2": 20,
+                                "Description Pointer": 32543,
+                                "Major Version": 1,
+                                "Minor Version": 5,
+                                "Name Pointer": 32529,
+                                "SDSC Marker": "0x53445343",
+                                "Sega Logo": "0x544d522053454741"
+                            },
+                            "name": "Sega Master System / Game Gear SDSC header"
+                        },
+                        "Sega Master System / Game Gear cartridge header": {
+                            "data": {
+                                "Checksum": {
+                                    "valid": false,
+                                    "validation_status": "Actual checksum: 26750",
+                                    "value": 26749
+                                },
+                                "Product Code": {
+                                    "valid": true,
+                                    "value": 11234
+                                },
+                                "ROM Size": {
+                                    "valid": true,
+                                    "value": 32768
+                                },
+                                "ROM Version": {
+                                    "value": 0
+                                },
+                                "Region": {
+                                    "valid": true,
+                                    "value": "Export"
+                                },
+                                "Sega Logo": {
+                                    "valid": true,
+                                    "value": "TMR SEGA"
+                                },
+                                "System Type": {
+                                    "valid": true,
+                                    "value": "Master System"
+                                }
+                            },
+                            "fields": {
+                                "Checksum": 26749,
+                                "Data 0": {
+                                    "Product Code": 1,
+                                    "Version": 0
+                                },
+                                "Data 1": {
+                                    "ROM Size": 12,
+                                    "Region": 4
+                                },
+                                "Product Code": "0x3412",
+                                "Reserved Bytes": "0x0000",
+                                "Sega Logo": "0x544d522053454741"
+                            },
+                            "name": "Sega Master System / Game Gear cartridge header"
+                        }
+                    },
+                    "media": "Cartridge",
+                    "patches": [],
+                    "path": "<library>/roms/pack.zip/second.sms",
+                    "paths": {
+                        "auxiliary_paths": [],
+                        "primary_path": "<library>/roms/pack.zip/second.sms",
+                        "secondary_paths": []
+                    },
+                    "platform": "Sega Master System / Mark III",
+                    "rom_size": 32768
+                }
+            },
+            {
+                "format": "sega-master-system-modern",
+                "format_match": "PARTIAL_STRUCTURE_MATCH",
+                "path": "patched.sms",
+                "rom": {
+                    "file_size": 32768,
+                    "filename": [],
+                    "format": "Sega Master System / Mark III cartridge dump (with TMR SEGA header)",
+                    "hashes": {
+                        "components": {},
+                        "container": {},
+                        "crc32": "<crc32 of patched.sms>",
+                        "libretro_crc": "<crc32 of patched.sms>|crc",
+                        "md5": "<md5 of patched.sms>",
+                        "retroachievements_hash": "<md5 of patched.sms>",
+                        "sha1": "<sha1 of patched.sms>",
+                        "sha256": "<sha256 of patched.sms>"
+                    },
+                    "headers": {
+                        "Sega Master System / Game Gear SDSC header": {
+                            "data": {
+                                "Author": {
+                                    "value": "FRIT Test Author"
+                                },
+                                "Build Date": {
+                                    "valid": true,
+                                    "value": "2026-11-10"
+                                },
+                                "Description": {
+                                    "value": "Synthetic ROM\nfor testing"
+                                },
+                                "Name": {
+                                    "value": "FRIT Test ROM"
+                                },
+                                "SDSC Marker": {
+                                    "valid": true,
+                                    "value": "SDSC"
+                                },
+                                "Sega Logo": {
+                                    "valid": true,
+                                    "value": "TMR SEGA"
+                                },
+                                "Version": {
+                                    "valid": true,
+                                    "value": "1.05"
+                                }
+                            },
+                            "fields": {
+                                "Author Pointer": 32512,
+                                "Build Day": 10,
+                                "Build Month": 11,
+                                "Build Year 1": 26,
+                                "Build Year 2": 20,
+                                "Description Pointer": 32543,
+                                "Major Version": 1,
+                                "Minor Version": 5,
+                                "Name Pointer": 32529,
+                                "SDSC Marker": "0x53445343",
+                                "Sega Logo": "0x544d522053454741"
+                            },
+                            "name": "Sega Master System / Game Gear SDSC header"
+                        },
+                        "Sega Master System / Game Gear cartridge header": {
+                            "data": {
+                                "Checksum": {
+                                    "valid": false,
+                                    "validation_status": "Actual checksum: 26751",
+                                    "value": 26749
+                                },
+                                "Product Code": {
+                                    "valid": true,
+                                    "value": 11234
+                                },
+                                "ROM Size": {
+                                    "valid": true,
+                                    "value": 32768
+                                },
+                                "ROM Version": {
+                                    "value": 0
+                                },
+                                "Region": {
+                                    "valid": true,
+                                    "value": "Export"
+                                },
+                                "Sega Logo": {
+                                    "valid": true,
+                                    "value": "TMR SEGA"
+                                },
+                                "System Type": {
+                                    "valid": true,
+                                    "value": "Master System"
+                                }
+                            },
+                            "fields": {
+                                "Checksum": 26749,
+                                "Data 0": {
+                                    "Product Code": 1,
+                                    "Version": 0
+                                },
+                                "Data 1": {
+                                    "ROM Size": 12,
+                                    "Region": 4
+                                },
+                                "Product Code": "0x3412",
+                                "Reserved Bytes": "0x0000",
+                                "Sega Logo": "0x544d522053454741"
+                            },
+                            "name": "Sega Master System / Game Gear cartridge header"
+                        }
+                    },
+                    "media": "Cartridge",
+                    "patches": [],
+                    "path": "<library>/roms/patched.sms",
+                    "paths": {
+                        "auxiliary_paths": [
+                            "<library>/roms/patched.ips"
+                        ],
+                        "primary_path": "<library>/roms/patched.sms",
+                        "secondary_paths": []
+                    },
+                    "platform": "Sega Master System / Mark III",
+                    "rom_size": 32768
+                }
+            },
+            {
+                "format": "atari-2600",
+                "format_match": "POSSIBLE_MATCH",
+                "path": "tied.bin",
+                "rom": {
+                    "file_size": 16384,
+                    "filename": [],
+                    "format": "Atari 2600 Cartridge Dump",
+                    "hashes": {
+                        "components": {},
+                        "container": {},
+                        "crc32": "<crc32 of tied.bin>",
+                        "libretro_crc": "<crc32 of tied.bin>|crc",
+                        "md5": "<md5 of tied.bin>",
+                        "retroachievements_hash": "<md5 of tied.bin>",
+                        "sha1": "<sha1 of tied.bin>",
+                        "sha256": "<sha256 of tied.bin>"
+                    },
+                    "headers": {},
+                    "media": "Cartridge",
+                    "patches": [],
+                    "path": "<library>/roms/tied.bin",
+                    "paths": {
+                        "auxiliary_paths": [],
+                        "primary_path": "<library>/roms/tied.bin",
+                        "secondary_paths": []
+                    },
+                    "platform": "Atari 2600",
+                    "rom_size": 16384
+                }
+            }
+        ]
+    },
+    "reported": 8
+}

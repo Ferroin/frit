@@ -1,0 +1,112 @@
+{
+    "errors": [
+        "Failed to process <library>/roms/broken.nbz: NBZ image does not decompress to a NIB image",
+        "Failed to process <library>/roms/disc/game.bin: formats atari-2600, atari-5200-raw, emerson-arcadia2001, fairchild-channel-f-raw, interton-vc4000, mattel-intellivision-raw match it equally well, and one of them has to be chosen interactively",
+        "Failed to process <library>/roms/tied.bin: formats atari-2600, atari-5200-raw, atari-7800-raw, emerson-arcadia2001, fairchild-channel-f-raw, magnavox-odyssey2, mattel-intellivision-raw, sega-master-system-legacy, sega-sg-1000, welback-megaduck match it equally well, and one of them has to be chosen interactively"
+    ],
+    "rows": [
+        {
+            "autopatched": false,
+            "crc32": "<crc32 of game.bin>",
+            "formats": "unknown-cue",
+            "libretro_id": "Not Supported",
+            "match": "FULL_MATCH",
+            "md5": "<md5 of game.bin>",
+            "media": "CD-ROM",
+            "path": "disc/game.cue",
+            "retroachievements_hash": "Not Supported",
+            "sha1": "<sha1 of game.bin>",
+            "sha256": "<sha256 of game.bin>",
+            "size": 2352
+        },
+        {
+            "autopatched": false,
+            "crc32": "<crc32 of list.m3u>",
+            "formats": "m3u",
+            "libretro_id": "00000000|crc",
+            "match": "HEURISTIC_MATCH",
+            "md5": "<md5 of list.m3u>",
+            "media": "Digital File",
+            "path": "list.m3u",
+            "retroachievements_hash": "<md5 of inner.sms>",
+            "sha1": "<sha1 of list.m3u>",
+            "sha256": "<sha256 of list.m3u>",
+            "size": 17
+        },
+        {
+            "autopatched": false,
+            "crc32": "<crc32 of loose.nes>",
+            "formats": "nintendo-entertainment-system-ines",
+            "libretro_id": "<crc32 of loose.nes>|crc",
+            "match": "FULL_MATCH",
+            "md5": "<md5 of loose.nes>",
+            "media": "Cartridge",
+            "path": "loose.nes",
+            "retroachievements_hash": "<md5 of loose.nes, unheadered>",
+            "sha1": "<sha1 of loose.nes>",
+            "sha256": "<sha256 of loose.nes>",
+            "size": 24592
+        },
+        {
+            "autopatched": false,
+            "crc32": "<crc32 of inner.sms>",
+            "formats": "sega-master-system-modern",
+            "libretro_id": "<crc32 of inner.sms>|crc",
+            "match": "FULL_MATCH",
+            "md5": "<md5 of inner.sms>",
+            "media": "Cartridge",
+            "path": "nested/inner.sms",
+            "retroachievements_hash": "<md5 of inner.sms>",
+            "sha1": "<sha1 of inner.sms>",
+            "sha256": "<sha256 of inner.sms>",
+            "size": 32768
+        },
+        {
+            "autopatched": false,
+            "crc32": "<crc32 of first.nes>",
+            "formats": "nintendo-entertainment-system-ines",
+            "libretro_id": "<crc32 of first.nes>|crc",
+            "match": "FULL_MATCH",
+            "md5": "<md5 of first.nes>",
+            "media": "Cartridge",
+            "path": "pack.zip/first.nes",
+            "retroachievements_hash": "<md5 of first.nes, unheadered>",
+            "sha1": "<sha1 of first.nes>",
+            "sha256": "<sha256 of first.nes>",
+            "size": 24592
+        },
+        {
+            "autopatched": false,
+            "crc32": "<crc32 of second.sms>",
+            "formats": "sega-master-system-modern",
+            "libretro_id": "<crc32 of second.sms>|crc",
+            "match": "PARTIAL_STRUCTURE_MATCH",
+            "md5": "<md5 of second.sms>",
+            "media": "Cartridge",
+            "path": "pack.zip/second.sms",
+            "retroachievements_hash": "<md5 of second.sms>",
+            "sha1": "<sha1 of second.sms>",
+            "sha256": "<sha256 of second.sms>",
+            "size": 32768
+        },
+        {
+            "autopatched": true,
+            "crc32": "<crc32 of patched.sms, patched>",
+            "formats": "sega-master-system-modern",
+            "libretro_id": "<crc32 of patched.sms, patched>|crc",
+            "match": "PARTIAL_STRUCTURE_MATCH",
+            "md5": "<md5 of patched.sms, patched>",
+            "media": "Cartridge",
+            "path": "patched.sms",
+            "retroachievements_hash": "<md5 of patched.sms, patched>",
+            "sha1": "<sha1 of patched.sms, patched>",
+            "sha256": "<sha256 of patched.sms, patched>",
+            "size": 32768
+        }
+    ],
+    "summary": {
+        "errors": 2,
+        "ignored": 2,
+        "matched": 7
+    }
+}

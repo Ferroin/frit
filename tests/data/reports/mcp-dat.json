@@ -1,0 +1,291 @@
+{
+    "dat_errors": [],
+    "errors": [
+        {
+            "error": "NBZ image does not decompress to a NIB image",
+            "path": "broken.nbz"
+        }
+    ],
+    "filtered": 0,
+    "filtered_entries": 0,
+    "ignored": 5,
+    "report": {
+        "rows": [
+            {
+                "format": "unknown-cue",
+                "format_match": "FULL_MATCH",
+                "matches": [
+                    {
+                        "bad_dump": false,
+                        "database": "Library",
+                        "details": {},
+                        "entry": "Disc",
+                        "identifiers": [],
+                        "index": 1,
+                        "items": [
+                            {
+                                "item": {
+                                    "dump_status": "good",
+                                    "extra": {},
+                                    "hashes": {
+                                        "crc32": "<crc32 of game.cue>",
+                                        "sha1": "<sha1 of game.cue>"
+                                    },
+                                    "kind": "rom",
+                                    "name": "game.cue",
+                                    "serial": null,
+                                    "size": 67,
+                                    "support": null
+                                },
+                                "matched": [
+                                    "crc32",
+                                    "sha1"
+                                ],
+                                "view": {
+                                    "derivations": [],
+                                    "name": "game.cue",
+                                    "part": "raw",
+                                    "role": "stored",
+                                    "size": 67
+                                }
+                            },
+                            {
+                                "item": {
+                                    "dump_status": "good",
+                                    "extra": {},
+                                    "hashes": {
+                                        "crc32": "<crc32 of game.bin>",
+                                        "sha1": "<sha1 of game.bin>"
+                                    },
+                                    "kind": "rom",
+                                    "name": "game.bin",
+                                    "serial": null,
+                                    "size": 2352,
+                                    "support": null
+                                },
+                                "matched": [
+                                    "crc32",
+                                    "sha1"
+                                ],
+                                "view": {
+                                    "derivations": [],
+                                    "name": "game.bin",
+                                    "part": "file01",
+                                    "role": "stored",
+                                    "size": 2352
+                                }
+                            }
+                        ],
+                        "kind": "EXACT",
+                        "support": "recognized",
+                        "weak": false
+                    }
+                ],
+                "path": "disc/game.cue"
+            },
+            {
+                "format": "nintendo-entertainment-system-ines",
+                "format_match": "FULL_MATCH",
+                "matches": [
+                    {
+                        "bad_dump": false,
+                        "database": "Library",
+                        "details": {},
+                        "entry": "Loose",
+                        "identifiers": [],
+                        "index": 3,
+                        "items": [
+                            {
+                                "item": {
+                                    "dump_status": "good",
+                                    "extra": {},
+                                    "hashes": {
+                                        "crc32": "<crc32 of loose.nes>",
+                                        "sha1": "<sha1 of loose.nes>"
+                                    },
+                                    "kind": "rom",
+                                    "name": "loose.nes",
+                                    "serial": null,
+                                    "size": 24592,
+                                    "support": null
+                                },
+                                "matched": [
+                                    "crc32",
+                                    "sha1"
+                                ],
+                                "view": {
+                                    "derivations": [],
+                                    "name": "loose.nes",
+                                    "part": "raw",
+                                    "role": "stored",
+                                    "size": 24592
+                                }
+                            }
+                        ],
+                        "kind": "EXACT",
+                        "support": "recognized",
+                        "weak": false
+                    }
+                ],
+                "path": "loose.nes"
+            },
+            {
+                "format": "nintendo-entertainment-system-ines",
+                "format_match": "FULL_MATCH",
+                "matches": [
+                    {
+                        "bad_dump": false,
+                        "database": "Library",
+                        "details": {},
+                        "entry": "First",
+                        "identifiers": [],
+                        "index": 2,
+                        "items": [
+                            {
+                                "item": {
+                                    "dump_status": "good",
+                                    "extra": {},
+                                    "hashes": {
+                                        "crc32": "<crc32 of first.nes>",
+                                        "sha1": "<sha1 of first.nes>"
+                                    },
+                                    "kind": "rom",
+                                    "name": "first.nes",
+                                    "serial": null,
+                                    "size": 24592,
+                                    "support": null
+                                },
+                                "matched": [
+                                    "crc32",
+                                    "sha1"
+                                ],
+                                "view": {
+                                    "derivations": [],
+                                    "name": "first.nes",
+                                    "part": "raw",
+                                    "role": "stored",
+                                    "size": 24592
+                                }
+                            }
+                        ],
+                        "kind": "EXACT",
+                        "support": "recognized",
+                        "weak": false
+                    }
+                ],
+                "path": "pack.zip/first.nes"
+            },
+            {
+                "format": "sega-master-system-modern",
+                "format_match": "PARTIAL_STRUCTURE_MATCH",
+                "matches": [
+                    {
+                        "bad_dump": false,
+                        "database": "Library",
+                        "details": {},
+                        "entry": "Unpatched",
+                        "identifiers": [],
+                        "index": 7,
+                        "items": [
+                            {
+                                "item": {
+                                    "dump_status": "good",
+                                    "extra": {},
+                                    "hashes": {
+                                        "crc32": "<crc32 of patched.sms>",
+                                        "sha1": "<sha1 of patched.sms>"
+                                    },
+                                    "kind": "rom",
+                                    "name": "patched.sms",
+                                    "serial": null,
+                                    "size": 32768,
+                                    "support": null
+                                },
+                                "matched": [
+                                    "crc32",
+                                    "sha1"
+                                ],
+                                "view": {
+                                    "derivations": [],
+                                    "name": "patched.sms",
+                                    "part": "raw",
+                                    "role": "stored",
+                                    "size": 32768
+                                }
+                            }
+                        ],
+                        "kind": "EXACT",
+                        "support": "recognized",
+                        "weak": false
+                    }
+                ],
+                "path": "patched.sms"
+            },
+            {
+                "format": "atari-2600",
+                "format_match": "POSSIBLE_MATCH",
+                "matches": [
+                    {
+                        "bad_dump": false,
+                        "database": "Library",
+                        "details": {},
+                        "entry": "Tied",
+                        "identifiers": [],
+                        "index": 6,
+                        "items": [
+                            {
+                                "item": {
+                                    "dump_status": "good",
+                                    "extra": {},
+                                    "hashes": {
+                                        "crc32": "<crc32 of tied.bin>",
+                                        "sha1": "<sha1 of tied.bin>"
+                                    },
+                                    "kind": "rom",
+                                    "name": "tied.bin",
+                                    "serial": null,
+                                    "size": 16384,
+                                    "support": null
+                                },
+                                "matched": [
+                                    "crc32",
+                                    "sha1"
+                                ],
+                                "view": {
+                                    "derivations": [],
+                                    "name": "tied.bin",
+                                    "part": "raw",
+                                    "role": "stored",
+                                    "size": 16384
+                                }
+                            }
+                        ],
+                        "kind": "EXACT",
+                        "support": "recognized",
+                        "weak": false
+                    }
+                ],
+                "path": "tied.bin"
+            },
+            {
+                "database": "Library",
+                "entry": "Broken",
+                "kind": "MISSING",
+                "path": ""
+            },
+            {
+                "database": "Library",
+                "entry": "Lost",
+                "kind": "MISSING",
+                "path": ""
+            },
+            {
+                "database": "Library",
+                "entry": "Patched",
+                "kind": "MISSING",
+                "path": ""
+            }
+        ]
+    },
+    "reported": 8
+}

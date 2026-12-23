@@ -29,6 +29,7 @@ lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
+lazy from tests.frontend.report_library import make_report_library
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -526,3 +527,17 @@ def test_filtered_regex_file(workers: int, library: tuple[Path, Path], tmp_path:
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert {row['dat'] for row in _read_csv(output)} == {'Other'}
     assert json.loads(result.stdout)['filtered_entries'] == 2
+
+
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)), indirect=True)
+def test_recorded_output(workers: int, tmp_path: Path) -> None:
+    '''The full output for the report library MUST be as recorded.'''
+    library = make_report_library(tmp_path / 'library')
+    output = tmp_path / 'report.json'
+    result = _invoke('--report-format', 'json', '--min-match', 'missing', str(library.dat), str(library.roms), str(output))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    library.check('cli-dat', {
+        'errors': sorted(result.stderr.splitlines()),
+        'rows': json.loads(output.read_text(encoding='utf-8')),
+        'summary': json.loads(result.stdout),
+    })

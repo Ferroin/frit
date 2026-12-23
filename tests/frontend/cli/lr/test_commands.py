@@ -27,6 +27,7 @@ lazy from frit.core.rom.hash import LibRetroCRC
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.rom.info import info
 lazy from frit.frontend.cli.util import ExitStatus
+lazy from tests.frontend.report_library import make_report_library
 lazy from tests.helpers import FetchGeneration
 
 if TYPE_CHECKING:
@@ -453,3 +454,22 @@ def test_filtered(workers: int, lr_config: Path, get_test_data: Callable[[str], 
     assert json.loads((tmp / 'none.json').read_text(encoding='utf-8')) == [
         {'path': 'game.sms', 'libretro_id': f'{crc.hex().upper()}|crc', 'database': None, 'name': None, 'rom_name': None},
     ]
+
+
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)))
+def test_recorded_report(workers: int, lr_config: Path, tmp_path: Path) -> None:
+    '''The full output of the report for the report library MUST be as recorded.'''
+    library = make_report_library(tmp_path / 'library')
+    config = json.loads(lr_config.read_text()) | {'concurrency': {'workers': workers}}
+    lr_config.write_text(json.dumps(config), encoding='utf-8')
+    output = tmp_path / 'report.json'
+    result = CliRunner().invoke(CLI, (
+        '-c', str(lr_config), '--output-format', 'json', 'lr', 'report', '--report-format', 'json',
+        '--database-path', str(library.rdbs), str(library.roms), str(output),
+    ))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    library.check('cli-lr', {
+        'errors': sorted(result.stderr.splitlines()),
+        'rows': json.loads(output.read_text(encoding='utf-8')),
+        'summary': json.loads(result.stdout),
+    })
