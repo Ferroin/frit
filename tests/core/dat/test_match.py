@@ -11,6 +11,8 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
+lazy import gzip
+
 lazy from io import BytesIO
 
 import pytest
@@ -19,7 +21,7 @@ from frit.core.dat.types import DatabaseEntry, DumpStatus, EntryItem, ItemKind
 from frit.core.rom.base import ROMFile, ROMView, ROMViewRole, ViewDerivation
 lazy from frit.core.dat.match import IDENTIFIERS, ItemMatch, MatchKind, MatchSubject, ROMMatcher, SubjectView, entry_kind, item_matches_view
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_companion_cue
+lazy from tests.disc_descriptors import DescriptorTrack, cbn_image, write_ccd, write_companion_cue
 
 if TYPE_CHECKING:
     from typing import Final, Self
@@ -120,6 +122,29 @@ def test_match_companion_files(sheet: str, companions: str, tmp_path: Path) -> N
     assert entry_kind(DatabaseEntry(name='Game', items=tuple(items)), matches, subject.unreproducible) is (
         MatchKind.PARTIAL if companions == 'different' else MatchKind.EXACT
     )
+
+
+@pytest.mark.parametrize(('name', 'kind'), (('disc.cbn', 'DERIVED'), ('disc.bin.gz', 'EXACT')))
+def test_match_compressed_track(name: str, kind: str, tmp_path: Path) -> None:
+    '''A track MUST match by its decompressed data, as DERIVED if FRIT decodes it from another disc image format.'''
+    from tests.core.formats.sony.conftest import Disc, build_track, exe
+
+    data = build_track(Disc(files={'PSX.EXE': exe()}))
+    (tmp_path / name).write_bytes(cbn_image(data) if name.endswith('.cbn') else gzip.compress(data))
+    cue = tmp_path / 'disc.cue'
+    cue.write_text(f'FILE "{name}" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding='ascii')
+    items = tuple(
+        EntryItem(name=item, size=len(content), hashes=frozendict({'sha1': hashlib.sha1(content, usedforsecurity=False).hexdigest()}))
+        for item, content in (('Game.cue', cue.read_bytes()), ('Game.bin', data))
+    )
+
+    subject = MatchSubject(FORMAT_REGISTRY['sony-playstation-1-cue'](cue))
+    matches = tuple(
+        ItemMatch(item=item, view=view, matched=matched)
+        for item in items for view in subject.views if (matched := item_matches_view(item, view)) is not None
+    )
+    assert [match.item.name for match in matches] == ['Game.cue', 'Game.bin']
+    assert entry_kind(DatabaseEntry(name='Game', items=items), matches, subject.unreproducible) is MatchKind[kind]
 
 
 def test_match_subject() -> None:

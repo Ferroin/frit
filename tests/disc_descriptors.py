@@ -88,6 +88,31 @@ def _msf(lba: int) -> tuple[int, int, int]:
     return minutes, seconds, frames
 
 
+def cbn_image(data: bytes, *, header_size: int = 32, block_size: int = RAW_SECTOR, shift: int = 2) -> bytes:
+    '''Compress a disc image to CBN format.
+
+       The CISO v1 layout and stored-block flag are from PCSX ReARMed's handlecbin().'''
+    count = (len(data) + block_size - 1) // block_size
+    alignment = 1 << shift
+    start = (header_size or 24) + (count + 1) * 4
+    payload = bytearray(-start % alignment)
+    offsets = []
+    for index in range(count):
+        sector_data = data[index * block_size:(index + 1) * block_size]
+        flag = 0
+        if index % 2 == 0:
+            compressor = zlib.compressobj(wbits=-15)
+            sector_data = compressor.compress(sector_data) + compressor.flush()
+        else:
+            flag = 1 << 31
+        offsets.append(((start + len(payload)) >> shift) | flag)
+        payload.extend(sector_data)
+        payload.extend(bytes(-len(sector_data) % alignment))
+    offsets.append((start + len(payload)) >> shift)
+    header = struct.pack('<4sIQIBB2x', b'CISO', header_size, len(data), block_size, 1, shift)
+    return header.ljust(header_size, b'\0') + struct.pack(f'<{len(offsets)}I', *offsets) + payload
+
+
 def write_companion_cue(directory: Path) -> Path:
     '''Write a CUE sheet with one raw track, a CD-TEXT file it names, and an SBI file, and return the path of the sheet.
 

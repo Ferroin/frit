@@ -18,7 +18,6 @@
 from typing import TYPE_CHECKING, cast
 lazy import hashlib
 lazy import shutil
-lazy import struct
 lazy import zlib
 
 lazy from zipfile import ZipFile
@@ -48,7 +47,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMViewRole, ViewDerivation
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
-lazy from tests.disc_descriptors import check_descriptor_formats
+lazy from tests.disc_descriptors import cbn_image, check_descriptor_formats
 lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_serial
 
 if TYPE_CHECKING:
@@ -216,33 +215,10 @@ def test_iso_not_bootable(tmp_path: Path) -> None:
         PlayStationISO(missing)
 
 
-def _cbn(data: bytes, *, header_size: int = 32, block_size: int = RAW_SECTOR, shift: int = 2) -> bytes:
-    # CISO v1 layout and stored-block flag from PCSX ReARMed's handlecbin().
-    count = (len(data) + block_size - 1) // block_size
-    alignment = 1 << shift
-    start = (header_size or 24) + (count + 1) * 4
-    payload = bytearray(-start % alignment)
-    offsets = []
-    for index in range(count):
-        sector_data = data[index * block_size:(index + 1) * block_size]
-        flag = 0
-        if index % 2 == 0:
-            compressor = zlib.compressobj(wbits=-15)
-            sector_data = compressor.compress(sector_data) + compressor.flush()
-        else:
-            flag = 1 << 31
-        offsets.append(((start + len(payload)) >> shift) | flag)
-        payload.extend(sector_data)
-        payload.extend(bytes(-len(sector_data) % alignment))
-    offsets.append((start + len(payload)) >> shift)
-    header = struct.pack('<4sIQIBB2x', b'CISO', header_size, len(data), block_size, 1, shift)
-    return header.ljust(header_size, b'\0') + struct.pack(f'<{len(offsets)}I', *offsets) + payload
-
-
 @pytest.mark.parametrize(('suffix', 'header_size', 'block_size'), (('.cbn', 0, RAW_SECTOR), ('.cbin', 32, RAW_SECTOR * 4)))
 def test_cbn(tmp_path: Path, suffix: str, header_size: int, block_size: int) -> None:
     track = build_track(_bootable())
-    encoded = _cbn(track, header_size=header_size, block_size=block_size)
+    encoded = cbn_image(track, header_size=header_size, block_size=block_size)
     path = tmp_path / f'game{suffix}'
     path.write_bytes(encoded)
 
@@ -268,14 +244,14 @@ def test_cbn(tmp_path: Path, suffix: str, header_size: int, block_size: int) -> 
 def test_cbn_ra_hash(tmp_path: Path, get_test_data: Callable[[str], Path]) -> None:
     name = REAL_DISCS[0]
     path = tmp_path / 'test.cbn'
-    path.write_bytes(_cbn(get_test_data(f'{name}.bin').read_bytes()))
+    path.write_bytes(cbn_image(get_test_data(f'{name}.bin').read_bytes()))
     assert PlayStationCBN(path).hashes['retroachievements_hash'] == RA_HASHES[name]
 
 
 def test_cbn_cue(tmp_path: Path) -> None:
     track = build_track(_bootable())
     audio = bytes([0x37]) * RAW_SECTOR
-    encoded = _cbn(track + audio)
+    encoded = cbn_image(track + audio)
     cue = tmp_path / 'game.cue'
     (tmp_path / 'game.cbin').write_bytes(encoded)
     frames = len(track) // RAW_SECTOR
@@ -300,7 +276,7 @@ def test_cbn_cue(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize('problem', ('bad-header', 'bad-offset', 'bad-deflate', 'truncated-index'))
 def test_bad_cbn(tmp_path: Path, problem: str) -> None:
-    data = bytearray(_cbn(build_track(_bootable())))
+    data = bytearray(cbn_image(build_track(_bootable())))
     if problem == 'bad-header':
         data[16:20] = (2048).to_bytes(4, 'little')
     elif problem == 'bad-offset':
