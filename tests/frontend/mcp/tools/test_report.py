@@ -3,14 +3,14 @@
 
 '''Tests for the MCP directory report tools.'''
 
+from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 lazy import base64
 lazy import csv
 lazy import json
 lazy import zlib
 
-lazy from functools import partial
 lazy from io import BytesIO, StringIO
 
 import pytest
@@ -19,24 +19,28 @@ lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy import frit.core.dat.libretro as libretro_module
 lazy import frit.core.dat.retroachievements.lookup as ra_lookup_module
-lazy import frit.core.file.node as node_module
+lazy import frit.frontend._common.scan as scan_module
 lazy import frit.frontend.mcp._worker as worker_module
 lazy import frit.frontend.mcp.tools.report as report_module
 
 lazy from frit.config import Config
 lazy from frit.core.dat.collection import FilteredMatches
 lazy from frit.core.file.patch.ips import IPSPatch
-lazy from frit.frontend.mcp.tools import create_tools
+lazy from frit.frontend._common.scan import load_rom
+lazy from frit.frontend.mcp.tools import ToolState, create_tools
 lazy from tests.frontend.report_library import make_report_library
 lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
     from typing import Any, Final, Self
+
+    from frit.core.rom.base import ROM
+    from frit.core.rom.flat import FlatROM
 
     type Tools = dict[str, Callable[..., dict[str, Any]]]
 
+NES_FORMATS: Final = ('nintendo-entertainment-system-nes2.0', 'nintendo-entertainment-system-ines')
 NES: Final = b'NES\x1a' + bytes((1, 1)) + bytes(10 + 24 * 1024)
 
 
@@ -96,14 +100,14 @@ def test_unrecognized_files_ignored(tools: Tools, roms: Path) -> None:
 def test_errors_collected(tools: Tools, roms: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''An error opening one entry MUST be reported without ending the scan.'''
     (roms / 'bad.nes').write_bytes(NES)
-    get_node = node_module.get_node
+    get_node = scan_module.get_node
 
     def failing(path: Path, **kwargs: Any) -> object:
         if path.name == 'bad.nes':
             raise OSError('unreadable')
         return get_node(path, **kwargs)
 
-    monkeypatch.setattr(node_module, 'get_node', failing)
+    monkeypatch.setattr(scan_module, 'get_node', failing)
     result = tools['rom_report'](str(roms), hashes=[])['result']
     assert result['reported'] == 1
     assert result['errors'] == [{'path': 'bad.nes', 'error': 'unreadable'}]
@@ -117,13 +121,10 @@ def test_dat_report_unmatched_ignored(tools: Tools, roms: Path) -> None:
 
 
 @pytest.mark.parametrize('include_patched', (False, True))
-def test_dat_report_patched_data_only(tools: Tools, roms: Path, include_patched: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''MCP DAT reports MUST match a ROM using only its patched contents when a patch is applied.'''
+def test_dat_report_patched_data_only(tools: Tools, roms: Path, include_patched: bool) -> None:
+    '''MCP DAT reports MUST match a ROM using only its patched contents when a patch is applied, and its own without autopatch.'''
     patched = NES[:0x20] + b'\xff' + NES[0x21:]
-    patch = tmp_path / 'test.ips'
-    patch.write_bytes(IPSPatch.generate(BytesIO(NES), BytesIO(patched)))
-    # Report tools currently load without automatic patch discovery.
-    monkeypatch.setattr(worker_module, '_load_rom', partial(worker_module._load_rom, patches=(IPSPatch(patch),)))
+    (roms / 'test.ips').write_bytes(IPSPatch.generate(BytesIO(NES), BytesIO(patched)))
     games = [('Original', NES)]
     if include_patched:
         games.append(('Patched', patched))
@@ -132,11 +133,17 @@ def test_dat_report_patched_data_only(tools: Tools, roms: Path, include_patched:
         for name, data in games
     )
     dat = f'<?xml version="1.0"?><datafile><header><name>Test</name></header>{entries}</datafile>'
-    result = tools['dat_report'](str(roms), dat_data=base64.b64encode(dat.encode()).decode('ascii'), dat_filename='t.dat')['result']
-    assert result['errors'] == []
-    assert result['reported'] == int(include_patched)
-    matches = [match for row in json.loads(result['report'])['rows'] for match in row['matches']]
-    assert [(match['entry'], match['kind']) for match in matches] == ([('Patched', 'DERIVED')] if include_patched else [])
+    submission = {'dat_data': base64.b64encode(dat.encode()).decode('ascii'), 'dat_filename': 't.dat'}
+
+    def matches(**arguments: Any) -> list[tuple[str, str]]:
+        result = tools['dat_report'](str(roms), **submission, **arguments)['result']
+        assert result['errors'] == []
+        rows = json.loads(result['report'])['rows']
+        assert result['reported'] == len(rows)
+        return [(match['entry'], match['kind']) for row in rows for match in row['matches']]
+
+    assert matches() == ([('Patched', 'DERIVED')] if include_patched else [])
+    assert matches(autopatch=False) == [('Original', 'EXACT')]
 
 
 def test_dat_report_source_conflict(tools: Tools, roms: Path) -> None:
@@ -285,9 +292,79 @@ def test_recorded_output(kind: str, tmp_path: Path, database_manager: object) ->
     library.check(f'mcp-{kind}', {**result, 'report': json.loads(result['report'])})
 
 
-@pytest.mark.parametrize('failing', ('nintendo-entertainment-system-nes2.0', 'nintendo-entertainment-system-ines'))
+@pytest.mark.parametrize('kind', ('rom', 'dat', 'lr', 'ra'))
+def test_autopatch_disabled(kind: str, tools: Tools, roms: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Each report tool MUST apply the patches beside a ROM only when autopatch is true.'''
+    (roms / 'test.ips').write_bytes(IPSPatch.generate(BytesIO(NES), BytesIO(NES[:-1] + b'\x01')))
+    monkeypatch.setattr(report_module, '_database', lambda _db_id: FakeRAPlugin())
+    seen: list[ROM] = []
+
+    def load(*args: Any, **kwargs: Any) -> ROM:
+        seen.append(load_rom(*args, **kwargs))
+        return seen[-1]
+
+    monkeypatch.setattr(report_module, 'load_rom', load)
+    monkeypatch.setattr(ra_lookup_module, 'lookup', lambda _rom, **_kwargs: [])
+    monkeypatch.setattr(report_module, '_database_collection', lambda _db_id: FakeCollection())
+    arguments: dict[str, Any] = {'dat_path': str(tmp_path / 'dats')} if kind == 'dat' else {}
+    (tmp_path / 'dats').mkdir()
+
+    for autopatch in (True, False):
+        tools[f'{kind}_report'](str(roms), autopatch=autopatch, **arguments)
+
+    assert [len(cast('FlatROM', rom).patches) for rom in seen] == [1, 0]
+
+
+def test_excluded_patch_formats(tmp_path: Path, roms: Path) -> None:
+    '''Patches in the patch formats excluded by the configuration MUST NOT be applied.'''
+    (roms / 'test.ips').write_bytes(IPSPatch.generate(BytesIO(NES), BytesIO(NES[:-1] + b'\x01')))
+    hashes = []
+
+    for excluded in ([], ['ips']):
+        tools = create_tools(Config.model_validate({
+            'version': 1, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')}, 'exclude-formats': {'patch': excluded},
+        }))
+        row, = json.loads(tools['rom_report'](str(roms), hashes=['crc32'])['result']['report'])['rows']
+        hashes.append(row['rom']['hashes']['crc32'])
+
+    assert hashes == [f'{zlib.crc32(data):08x}' for data in (NES[:-1] + b'\x01', NES)]
+
+
+def test_scan_keeps_rom_cache(tmp_path: Path, roms: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A scan MUST NOT change which ROMs the server keeps loaded for its other tools.'''
+    config = Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')}})
+    state = ToolState(config)
+    submitted = tmp_path / 'submitted.nes'
+    submitted.write_bytes(NES)
+    options = (None, (), ())
+
+    def load() -> ROM:
+        return worker_module._load_rom(submitted, submitted.name, options)
+
+    with state.roms.use(submitted, options, load) as rom:
+        pass
+
+    # More ROMs than the cache can hold, so that loading them through it would push out the submitted one.
+    for index in range(state.submissions.max_entries + 1):
+        (roms / f'{index}.nes').write_bytes(NES)
+
+    monkeypatch.setattr(type(state.roms), 'use', lambda *_args, **_kwargs: pytest.fail('The scan used the cache of loaded ROMs'))
+    result = create_tools(config, state=state)['rom_report'](str(roms), hashes=[])['result']
+    assert (result['reported'], result['errors']) == (state.submissions.max_entries + 2, [])
+    monkeypatch.undo()
+
+    with state.roms.use(submitted, options, lambda: pytest.fail('The ROM was loaded again')) as again:
+        assert again is rom
+
+
+def test_first_format() -> None:
+    '''The format whose ID sorts first MUST be chosen when several match equally well.'''
+    assert report_module._first_format(Path('game.bin'), ('b', 'a', 'c')) == 'a'
+
+
+@pytest.mark.parametrize('failing', NES_FORMATS)
 def test_load_failure(failing: str, tools: Tools, tmp_path: Path, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
-    '''A ROM that cannot be loaded as the best format that matches it MUST be an error.'''
+    '''A ROM that cannot be loaded as the best format that matches it MUST be loaded as the next one.'''
     from frit.core.registry import FORMAT_REGISTRY
     from frit.core.types.exceptions import FRITException
 
@@ -300,5 +377,6 @@ def test_load_failure(failing: str, tools: Tools, tmp_path: Path, get_test_data:
 
     monkeypatch.setattr(FORMAT_REGISTRY[failing], '__init__', fail)
     result = tools['rom_report'](str(roms), hashes=[])['result']
-    assert result['reported'] == int(failing == 'nintendo-entertainment-system-ines')
-    assert len(result['errors']) == int(failing == 'nintendo-entertainment-system-nes2.0')
+    assert result['errors'] == []
+    row, = json.loads(result['report'])['rows']
+    assert row['format'] == ({*NES_FORMATS} - {failing}).pop()

@@ -67,7 +67,8 @@ arguments = {'data': data, 'filename': 'game.nes'}
 Send `arguments` to `rom_info` using your MCP client's tool-call interface.
 Successful tool results contain a `result` field in structured content. Invalid Base64, unknown selected formats,
 and failed loading produce tool errors. If loading finds multiple candidate formats, specify `format` and retry;
-the server never prompts interactively. ROM loading disables automatic patch discovery and inspects the submitted bytes.
+the server never prompts interactively. ROM loading disables automatic patch discovery and inspects the submitted bytes,
+except in the [report tools](#reports), which scan a directory on the server.
 There is no `--output-format` equivalent for MCP tools.
 
 Each Base64 upload has its own cache directory. A child CHD submitted on its own needs a sibling parent, which
@@ -284,6 +285,25 @@ others.
 - `ra_report` accepts `api_key` and `console`, which work as for `ra_lookup`. The CLI `ra report` command has no
   equivalent of `console`.
 
+The report tools scan in the same way as the CLI commands:
+
+- A directory is scanned level by level: the files in it are reported before those in its subdirectories and archives.
+- If a ROM cannot be loaded as the format that matches it best, the next format that matches it equally well is tried, in
+  order of priority. It is only listed in `errors` if none of them can load it.
+- If several formats with the same priority match a ROM equally well, the format whose ID sorts first is used, where the
+  CLI asks which one to use.
+- A fallback format, such as a generic disc image, is only used for a file that no other format matches. A file that another
+  format matches less well than `min_match` is ignored, even if a fallback format matches it better.
+- The first file that a playlist names is opened to compute the RetroAchievements hash of the playlist.
+
+The report tools also find the patches stored beside a ROM and apply them, as `patch_auto_list` and `patch_auto_apply`
+do. The report then describes the patched ROM. Set `autopatch` to `false` to report on the ROMs as they are stored.
+Patches in the formats listed in [`exclude-formats`](../CONFIG.md#exclude-formats) are not applied. Finding patches needs
+access to the files on the server, so it is only available in tools that need
+[`mcp.local-files`](../CONFIG.md#mcp-server-options). Files that a client sends are never patched automatically, and
+neither are ROMs that other tools, such as `rom_info` and `dat_match`, load with `file_path`. Send the patches together
+with the ROM to the tools that accept them instead.
+
 `dat_match` and `dat_report` compare a patched ROM using only its patched data.
 
 The companion files loaded with a disc in separate files are compared as well: the `.sub` file of a CloneCD image, and
@@ -398,6 +418,6 @@ console ID, such as 59 for ZX Spectrum DSK images. Lookup and reports share the 
 [CLI](../cli/README.md#retroachievements). A missing or expired entry requires Web API access.
 For an M3U playlist submitted as Base64 data, submit the media named by its first entry to `ra_hash` or `ra_lookup`
 instead; the server does not open the files that a submitted playlist names. A playlist given with `file_path`, and
-playlists found by `ra_report`, are followed as the CLI does. `ra_hash` reports a tool error when no hash can be
+playlists found by the report tools, are followed as the CLI does. `ra_hash` reports a tool error when no hash can be
 computed for a playlist.
 Use `db_update` with the `retroachievements` database ID to revalidate selected console inventories ahead of lookup.

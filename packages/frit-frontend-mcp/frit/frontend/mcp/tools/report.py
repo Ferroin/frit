@@ -6,14 +6,15 @@
 import contextlib
 import os
 
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal, cast
+lazy from functools import partial
 
 lazy from frit.core.dat.match import MatchKind
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
-lazy from frit.core.file.node import Archive
-lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.hash import apply_hash_selection
-lazy from frit.core.types.exceptions import FRITException
+lazy from frit.core.types.format import FormatMatch
+lazy from frit.frontend._common.scan import ScanOptions, load_rom, run_scan, scan_path
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from ._context import _database, _database_collection, _database_collections
@@ -31,6 +32,25 @@ if TYPE_CHECKING:
     from ._context import ToolContext, ToolFunction
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Described:
+    '''What a report tool reports about a ROM.
+
+       `row` holds the values of its row that are specific to the tool, or
+       None if it gets no row. `filtered` says that the only entries it
+       matched were left out by the filters of the tool. `entries` holds
+       keys of the DAT entries it matched. A ROM without a row that is not
+       filtered is ignored.'''
+    row: dict[str, Any] | None
+    filtered: bool = False
+    entries: tuple[tuple[int, int], ...] = ()
+
+
+def _first_format(_path: Path, formats: tuple[str, ...], /) -> str:
+    '''Return the format ID that sorts first, as there is nobody to ask which of the formats to load a ROM as.'''
+    return min(formats)
+
+
 def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
     '''Return the report tools, using the state and helpers of `context`.'''
     state = context.state
@@ -39,22 +59,19 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
     container_exclusions = context.inputs.container_exclusions
     output_file = context.outputs.file
     rom_options = context.rom_options
+    patch_exclusions = context.inputs.patch_exclusions
     dat_disk_cache = context.dat_disk_cache
 
     def scan_report(
-        directory: str, describe: Callable[[ROM], dict[str, Any]], report_format: Literal['json', 'yaml', 'csv'], output_path: str | None,
-        *, min_match: str = 'POSSIBLE_MATCH', additional_rows: Callable[[], list[dict[str, Any]]] | None = None,
-        follow_playlists: bool = False, filtered: set[Path] | None = None,
+        directory: str, describe: Callable[[ROM], _Described], report_format: Literal['json', 'yaml', 'csv'], output_path: str | None,
+        *, autopatch: bool, min_match: str = 'POSSIBLE_MATCH', count_filtered: bool = True,
+        additional_rows: Callable[[set[tuple[int, int]]], list[dict[str, Any]]] | None = None,
     ) -> dict[str, Any]:
-        # With filtered, describe adds the paths of the ROMs whose only matches were left out by the filters of the tool
-        # to it, and they are counted as filtered instead of ignored when they have no row.
+        # additional_rows is given the keys of the entries matched by the ROMs in the report.
         import csv
         import json
 
         from io import StringIO
-
-        from frit.core.file.node import Directory, DirectoryBase, get_node
-        from frit.core.types.format import FormatMatch
 
         from .._configuration import serialize_config
 
@@ -64,66 +81,32 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         minimum = FormatMatch.__members__.get(min_match.upper())
         if minimum is None or minimum is FormatMatch.UNDETECTABLE:
             raise ToolError(f'{min_match} is not a recognized detection level')
-        # The outcome of each path scanned, which is a row, an error, or None for a path that was ignored. Paths claimed
-        # as secondary files of the ROMs found are files of those ROMs, so they are left out, whenever they were scanned.
-        outcomes: dict[Path, tuple[str, dict[str, Any]] | None] = {}
-        claimed: set[Path] = set()
         _, skip_rom, skip_container = rom_options(None, None, None)
-        archive_skip = tuple(key for key, value in FORMAT_REGISTRY.formats.items() if not value.META.multi_file)
-        pending = [root]
-        seen = set()
+        options = ScanOptions(
+            root=root, autopatch=autopatch, skip_formats=skip_rom, skip_patch_formats=patch_exclusions(None),
+            skip_container_formats=skip_container, patch_limits=state.snapshot.patch_limits,
+        )
 
-        while pending:
-            path = pending.pop()
-            if path in claimed:
-                continue
-            relative = str(path.relative_to(root))
-            try:
-                node = get_node(path, skip_container_formats=skip_container)
-                threshold = max(minimum, FormatMatch.POSSIBLE_MATCH) if isinstance(node, DirectoryBase) else minimum
-                excluded = (*skip_rom, *archive_skip) if isinstance(node, Archive) else skip_rom
-                detected = FORMAT_REGISTRY.detect_format(
-                    path, return_all=True, skip_formats=excluded, skip_container_formats=skip_container, autopatch=False,
-                )
-                candidates = [(cls, score) for cls, score in detected if score >= threshold and score is not FormatMatch.UNDETECTABLE]
-                nonfallback = [(cls, score) for cls, score in candidates if not cls.META.fallback]
-                if candidates:
-                    cls, score = min(
-                        nonfallback or candidates, key=lambda x: (-x[1], FORMAT_REGISTRY.priority(x[0]), x[0].META.id),
-                    )
-                    options = (cls.META.id, skip_rom, skip_container)
-                    with _worker._rom(state.roms, path, path.name, options, follow_playlists=follow_playlists) as rom:
-                        if rom.primary_path == rom.path:
-                            claimed.update(rom.secondary_paths)
-                        row = describe(rom)
-                        if filtered is not None and rom.path in filtered:
-                            filtered.discard(rom.path)
-                            filtered.add(path)
-                    if row:
-                        outcomes[path] = ('row', {**row, 'path': relative, 'format': cls.META.id, 'format_match': score.name})
-                    else:
-                        outcomes[path] = None
-                elif isinstance(node, Directory):
-                    info = path.stat()
-                    key = (info.st_dev, info.st_ino)
-                    if key not in seen:
-                        seen.add(key)
-                        pending.extend(sorted((item for item in path.iterdir() if item.is_file() or item.is_dir()), reverse=True))
-                elif isinstance(node, DirectoryBase):
-                    pending.extend(sorted((child.path for child in node.children), reverse=True))
-                else:
-                    outcomes[path] = None
-            except (ToolError, FRITException, OSError, ValueError) as error:
-                outcomes[path] = ('error', {'path': relative, 'error': str(error)})
+        def describe_path(
+            path: Path, level: FormatMatch, formats: tuple[type[ROM], ...], /, *, chosen: str | None,
+        ) -> tuple[_Described, ...]:
+            rom = load_rom(path, formats, options, chosen=chosen)
+            described = describe(rom)
+            if described.row is None:
+                return (described,) if described.filtered else ()
+            row = {**described.row, 'path': str(path.relative_to(root)), 'format': rom.META.id, 'format_match': level.name}
+            return (replace(described, row=row),)
 
-        counted = [outcome for path, outcome in outcomes.items() if path not in claimed]
-        rows = [outcome[1] for outcome in counted if outcome is not None and outcome[0] == 'row']
-        errors = [outcome[1] for outcome in counted if outcome is not None and outcome[0] == 'error']
-        found = filtered or set()
-        ignored = sum(1 for path, outcome in outcomes.items() if path not in claimed and outcome is None and path not in found)
+        # The tool already runs in a worker process, so the scan does not use any.
+        scan = run_scan(
+            root, partial(scan_path, options=options, minimum=minimum, describe=describe_path), None, choose_format=_first_format,
+        )
+        found = scan.items
+        rows = [described.row for described in found if described.row is not None]
+        errors = [{'path': str(failure.path.relative_to(root)), 'error': failure.error} for failure in scan.errors]
 
         if additional_rows is not None:
-            rows.extend(additional_rows())
+            rows.extend(additional_rows({key for described in found for key in described.entries}))
         if report_format == 'csv':
             buffer = StringIO(newline='')
             fields = ['path', *sorted({key for row in rows for key in row if key != 'path'})]
@@ -134,9 +117,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             report = buffer.getvalue()
         else:
             report = serialize_config({'rows': rows}, report_format)
-        result: dict[str, Any] = {'reported': len(rows), 'ignored': ignored, 'errors': errors}
-        if filtered is not None:
-            result['filtered'] = len(found - claimed)
+        result: dict[str, Any] = {'reported': len(rows), 'ignored': scan.ignored, 'errors': errors}
+        if count_filtered:
+            result['filtered'] = sum(1 for described in found if described.filtered)
         if output_path is None:
             result['report'] = report
         else:
@@ -147,32 +130,36 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
     def rom_report(
         directory: str, min_match: str = 'POSSIBLE_MATCH', hashes: list[str] | None = None,
-        report_format: Literal['json', 'yaml', 'csv'] = 'json', output_path: str | None = None,
+        report_format: Literal['json', 'yaml', 'csv'] = 'json', output_path: str | None = None, *, autopatch: bool = True,
     ) -> dict[str, Any]:
         '''Scan a local directory for ROMs and report their format, metadata, and hashes.
 
         JSON and YAML reports hold the rows under rows.
+
+        Patches found beside a ROM are applied to it, unless autopatch is false.
 
         Return report text as JSON, YAML, or CSV, or write it to a new local output_path.
         '''
         configured = state.snapshot.default_hashes
         selected = configured if hashes is None else apply_hash_selection(hashes, configured)
 
-        def describe(rom: ROM) -> dict[str, Any]:
-            return {'rom': rom.serializable_info_with_hashes(selected)}
+        def describe(rom: ROM) -> _Described:
+            return _Described(row={'rom': rom.serializable_info_with_hashes(selected)})
 
-        return scan_report(directory, describe, report_format, output_path, min_match=min_match)
+        return scan_report(directory, describe, report_format, output_path, autopatch=autopatch, min_match=min_match, count_filtered=False)
 
     def dat_report(
         directory: str, dat_data: str | None = None, dat_filename: str | None = None, dat_path: str | None = None,
         db_ids: list[str] | None = None, min_match: str = 'IDENTIFIER',
         report_format: Literal['json', 'yaml', 'csv'] = 'json', output_path: str | None = None, *,
         dat_formats: list[str] | None = None, exclude_dat_formats: list[str] | None = None,
-        recursive: bool = True, strict: bool = False, filters: DatFilters | None = None,
+        recursive: bool = True, strict: bool = False, filters: DatFilters | None = None, autopatch: bool = True,
     ) -> dict[str, Any]:
         '''Scan a local directory for ROMs and match them against DATs or managed databases.
 
         JSON and YAML reports hold the rows under rows. ROMs without matches are counted as ignored.
+
+        Patches found beside a ROM are applied to it, unless autopatch is false.
 
         Supply DATs by path or Base64 data and filename, or use managed db_ids. With no source, use configured DATs.
         min_match accepts NAME, IDENTIFIER, PARTIAL, DERIVED, EXACT, or MISSING (include unmatched DAT entries).
@@ -187,7 +174,6 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         from frit.core.dat.match import MatchSubject
 
         selected = entry_filter(filters)
-        filtered: set[Path] = set()
 
         cfg = state.snapshot.config
         custom = any(value is not None for value in (dat_data, dat_filename, dat_path))
@@ -198,21 +184,21 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         if kind is None and not include_missing:
             raise ToolError(f'{min_match} is not a recognized match kind')
         minimum = MatchKind.NAME if include_missing or kind is None else kind
-        found: set[tuple[int, int]] = set()
 
-        def describe(rom: ROM) -> dict[str, Any]:
+        def describe(rom: ROM) -> _Described:
             result = collection.match_subject_filtered(MatchSubject(rom), minimum=minimum)
             matches = result.matches
-            if not matches and result.filtered:
-                filtered.add(rom.path)
+            if not matches:
+                return _Described(row=None, filtered=bool(result.filtered))
             strongest = [match for match in matches if match.kind == matches[0].kind]
-            if include_missing:
-                found.update((id(match.database), match.index) for match in strongest)
-            return {'matches': [match.serializable_info for match in strongest]} if strongest else {}
+            return _Described(
+                row={'matches': [match.serializable_info for match in strongest]},
+                entries=tuple((id(match.database), match.index) for match in strongest),
+            )
 
         rejected = 0
 
-        def missing() -> list[dict[str, Any]]:
+        def missing(found: set[tuple[int, int]]) -> list[dict[str, Any]]:
             # Counts the entries the filter rejects in the same pass, so that it is applied to each entry once.
             nonlocal rejected
             rows = []
@@ -247,8 +233,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                 )
             collection = collection.with_filter(selected)
             report = scan_report(
-                directory, describe, report_format, output_path, additional_rows=missing if include_missing or selected else None,
-                filtered=filtered,
+                directory, describe, report_format, output_path, autopatch=autopatch,
+                additional_rows=missing if include_missing or selected else None,
             )
             report['result']['filtered_entries'] = rejected
             dat_errors = [error.serializable_info for error in collection.errors]
@@ -261,10 +247,13 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
     def lr_report(
         directory: str, min_match: str = 'POSSIBLE_MATCH', report_format: Literal['json', 'yaml', 'csv'] = 'json',
         output_path: str | None = None, database_path: str | None = None, *, filters: LibretroFilters | None = None,
+        autopatch: bool = True,
     ) -> dict[str, Any]:
         '''Scan a local directory and report libretro database matches as JSON, YAML, or CSV.
 
         JSON and YAML reports hold the rows under rows. ROMs without matches get a row with no matches.
+
+        Patches found beside a ROM are applied to it, unless autopatch is false.
 
         Optionally use a local database_path of RDB files in place of the managed libretro database.
         filters selects the database records that ROMs are matched against, with the ROM filtering options of igir
@@ -277,7 +266,6 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         from frit.core.dat.match import MatchSubject
 
         selected = entry_filter(filters, LibretroFilters)
-        filtered: set[Path] = set()
 
         if database_path is None:
             collection = _database_collection('libretro')
@@ -288,25 +276,27 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             )
         collection = collection.with_filter(selected)
 
-        def describe(rom: ROM) -> dict[str, Any]:
+        def describe(rom: ROM) -> _Described:
             subject = MatchSubject(rom)
             result = collection.match_subject_filtered(subject)
-            if not result.matches and result.filtered:
-                filtered.add(rom.path)
-            return {'libretro_id': subject.identifier('libretro_crc'),
-                    'matches': [match.serializable_info for match in result.matches]}
+            return _Described(
+                row={'libretro_id': subject.identifier('libretro_crc'), 'matches': [match.serializable_info for match in result.matches]},
+                filtered=bool(result.filtered) and not result.matches,
+            )
 
-        return scan_report(directory, describe, report_format, output_path, min_match=min_match, filtered=filtered)
+        return scan_report(directory, describe, report_format, output_path, autopatch=autopatch, min_match=min_match)
 
     def ra_report(
         directory: str, min_match: str = 'POSSIBLE_MATCH',
         api_key: str | None = None, console: int | None = None,
         report_format: Literal['json', 'yaml', 'csv'] = 'json', output_path: str | None = None, *,
-        filters: NameFilters | None = None,
+        filters: NameFilters | None = None, autopatch: bool = True,
     ) -> dict[str, Any]:
         '''Scan a local directory and report RetroAchievements matches as JSON, YAML, or CSV.
 
         JSON and YAML reports hold the rows under rows. ROMs without matches get a row with no matches.
+
+        Patches found beside a ROM are applied to it, unless autopatch is false.
 
         The cache, api_key, and console work as in ra_lookup.
         filters selects the games that ROMs are matched against by their titles, with filter_regex and
@@ -317,22 +307,16 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         from frit.core.dat.retroachievements.lookup import lookup
 
         selected = entry_filter(filters, NameFilters)
-        filtered: set[Path] = set()
 
         plugin = cast('RetroAchievementsDatabasePlugin', _database('retroachievements'))
         cache = plugin.cache(api_key=api_key)
 
-        def describe(rom: ROM) -> dict[str, Any]:
+        def describe(rom: ROM) -> _Described:
             matches = lookup(rom, cache=cache, consoles=plugin.config.consoles, console=console)
             kept = [match for match in matches if selected is None or selected(match.entry)]
-            if matches and not kept:
-                filtered.add(rom.path)
-            return {'matches': [match.serializable_info for match in kept]}
+            return _Described(row={'matches': [match.serializable_info for match in kept]}, filtered=bool(matches) and not kept)
 
-        # The directory is server-local, so playlists in it are followed, as the CLI does.
-        return scan_report(
-            directory, describe, report_format, output_path, min_match=min_match, follow_playlists=True, filtered=filtered,
-        )
+        return scan_report(directory, describe, report_format, output_path, autopatch=autopatch, min_match=min_match)
 
     return {
         'rom_report': rom_report,
