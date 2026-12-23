@@ -1,0 +1,865 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for the selection of the games to copy, shared by the frontends.'''
+
+from typing import TYPE_CHECKING, cast
+lazy import gzip
+lazy import hashlib
+lazy import os
+lazy import pickle
+lazy import shutil
+
+lazy from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+lazy from io import BytesIO
+lazy from pathlib import Path
+lazy from xml.sax.saxutils import quoteattr
+lazy from zipfile import ZipFile
+
+import pytest
+
+lazy from frit.core.dat.collection import DatabaseCollection
+lazy from frit.core.file.patch import DEFAULT_LIMITS
+lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROM
+lazy from frit.core.types.exceptions import FRITException
+lazy from frit.core.util import path_dependencies_unchanged
+lazy from frit.frontend._common import selection
+lazy from frit.frontend._common.dat_filter import build_filter
+lazy from frit.frontend._common.dat_load import DatSources
+lazy from frit.frontend._common.scan import ScanOptions
+lazy from frit.frontend._common.selection import GameKind, SelectionResult, SkipReason
+lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_companion_cue
+lazy from tests.dolphin_images import build_gamecube_image
+lazy from tests.helpers import synthetic_gb_rom, wait_for_new_timestamp
+lazy from tests.isz_images import build_isz
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+    from concurrent.futures import Executor
+    from typing import Any, Final, Self
+
+    from frit.core.dat.filter import EntryFilter
+    from frit.frontend._common.scan import ChooseFormat
+    from frit.frontend._common.selection import SelectedGame
+
+type Items = Mapping[str, bytes | str]
+
+#: Names that make a directory or archive an arcade ROM set.
+ARCADE: Final = ('201-p1.p1', '201-c1.c1', '201-m1.m1')
+TIED: Final = bytes(0x4000)
+'''Data that several formats match equally well in a file with the extension `.bin`.'''
+
+
+def _never(path: Path, formats: tuple[str, ...], /) -> str:
+    '''Fail a test in which no format has to be chosen.'''
+    pytest.fail(f'Asked to choose between {formats} for {path}')
+
+
+def _rom(name: str, data: bytes | str) -> str:
+    '''Return the XML element of a file with the given data, or of a MAME disk if the SHA-1 is given instead.'''
+    if isinstance(data, str):
+        return f'<disk name={quoteattr(name)} sha1="{data}"/>'
+    return f'<rom name={quoteattr(name)} size="{len(data)}" sha1="{hashlib.sha1(data, usedforsecurity=False).hexdigest()}"/>'
+
+
+class Library:
+    '''A directory of ROMs, `roms`, and the DATs written by dat(), which select() selects games with.'''
+    __slots__ = ('__dats', 'roms')
+
+    def __init__(self: Self, directory: Path) -> None:
+        self.roms = directory / 'roms'
+        self.roms.mkdir()
+        self.__dats = directory / 'dats'
+        self.__dats.mkdir()
+
+    def write(self: Self, name: str, data: bytes) -> Path:
+        '''Write a file below `roms`.'''
+        path = self.roms / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def zip(self: Self, name: str, members: Mapping[str, bytes]) -> Path:
+        '''Write a ZIP archive below `roms`.'''
+        path = self.roms / name
+        with ZipFile(path, 'w') as archive:
+            for member, data in members.items():
+                archive.writestr(member, data)
+        return path
+
+    def dat(self: Self, name: str, games: Mapping[str, Items]) -> Path:
+        '''Write a DAT listing games by name, each with its files, whose names sorts it among the other DATs.'''
+        entries = ''.join(
+            f'<game name={quoteattr(game)}>{"".join(_rom(*item) for item in items.items())}</game>' for game, items in games.items()
+        )
+        path = self.__dats / f'{name}.dat'
+        path.write_text(f'<?xml version="1.0"?><datafile><header><name>{name}</name></header>{entries}</datafile>', encoding='utf-8')
+        return path
+
+    def options(self: Self, *, last_resort: bool) -> ScanOptions:
+        return ScanOptions(
+            root=self.roms, autopatch=True, skip_formats=(), skip_patch_formats=(), skip_container_formats=(),
+            patch_limits=DEFAULT_LIMITS, last_resort=last_resort,
+        )
+
+    def collection(self: Self, entry_filter: EntryFilter | None = None) -> tuple[DatabaseCollection, DatSources]:
+        '''Load the DATs, returning them with their description for worker processes.'''
+        collection = DatabaseCollection.scan(self.__dats).with_filter(entry_filter)
+        assert not collection.errors
+        return collection, DatSources(
+            databases=tuple((cast('Any', database).path, 'logiqx-xml') for database in collection), skip_container_formats=(), mem_entries=None,
+            disk_cache=None, entry_filter=entry_filter,
+        )
+
+    def select(
+        self: Self, *, last_resort: bool = True, choose_format: ChooseFormat = _never, entry_filter: EntryFilter | None = None,
+        executor: Executor | None = None,
+    ) -> SelectionResult:
+        '''Select games with the DATs, recognizing every file unless `last_resort` is False.'''
+        collection, sources = self.collection(entry_filter)
+        return selection.select_with_dats(
+            collection, options=self.options(last_resort=last_resort), sources=sources, choose_format=choose_format,
+            executor=executor,
+        )
+
+    def detect(
+        self: Self, *, last_resort: bool = False, choose_format: ChooseFormat = _never, entry_filter: EntryFilter | None = None,
+        executor: Executor | None = None,
+    ) -> SelectionResult:
+        '''Select games without DATs.'''
+        return selection.select_by_detection(
+            options=self.options(last_resort=last_resort), choose_format=choose_format, entry_filter=entry_filter,
+            executor=executor,
+        )
+
+    def skipped(self: Self, result: SelectionResult) -> dict[str, list[str]]:
+        '''Return the skipped files by reason, relative to `roms`.'''
+        return {reason.value: [path.relative_to(self.roms).as_posix() for path in paths] for reason, paths in result.skipped.items()}
+
+    def files(self: Self, game: SelectedGame) -> dict[str, str]:
+        '''Map the names of the files of a game to the paths of their preferred sources, with the names of the parts used.'''
+        return {
+            file.name: file.sources[0].path.relative_to(self.roms).as_posix() + (f'#{file.sources[0].part}' if file.sources[0].part else '')
+            for file in game.files
+        }
+
+
+@pytest.fixture
+def library(tmp_path: Path) -> Library:
+    return Library(tmp_path)
+
+
+def _read(source: selection.SourceRef) -> bytes:
+    '''Read the data of a source as described for SourceRef.'''
+    from frit.core.file.node import FileBase, get_node
+
+    assert path_dependencies_unchanged(source.fingerprints)
+    if source.part is None:
+        node = get_node(source.path)
+        assert isinstance(node, FileBase)
+        if node.path.is_file():
+            return node.path.read_bytes()
+        with node.open('r') as stream:
+            return stream.read()
+
+    fmt = cast('Callable[..., ROM]', FORMAT_REGISTRY[source.format])
+    return fmt(source.path, patches=source.patches)[source.part].read()
+
+
+def test_items(library: Library) -> None:
+    '''Games MUST be put together from several files, in the order of the DATs and their entries, and list what matched.'''
+    library.dat('b', {'Last': {'x': b'x'}})
+    library.dat('a', {'Two': {'sub/one': b'one', 'two': b'two'}, 'First': {'two': b'two'}, 'Partial': {'x': b'x', 'gone': b'gone', 'lost': b'lost'}})
+    one, two, x = library.write('d/1.dat', b'one'), library.write('2.dat', b'two'), library.write('x.dat', b'x')
+    extra = library.write('extra', b'extra')
+    result = library.select()
+
+    assert [(game.group, game.name, game.kind) for game in result.games] == [
+        ('a', 'Two', GameKind.ITEMS), ('a', 'First', GameKind.ITEMS), ('b', 'Last', GameKind.ITEMS),
+    ]
+    assert [(file.name, file.size, [source.path for source in file.sources]) for file in result.games[0].files] == [
+        ('sub/one', 3, [one]), ('two', 3, [two]),
+    ]
+    assert result.games[2].files[0].sources[0].path == x
+    assert all(file.matched == {'sha1'} and file.ending is None and not file.disk for game in result.games for file in game.files)
+    assert result.incomplete == (selection.UnselectedGame(group='a', name='Partial', missing=('gone', 'lost')),)
+    assert result.skipped == {SkipReason.UNMATCHED: (extra,)}
+    assert result.errors == ()
+
+
+def test_source_data(library: Library, get_test_data: Callable[[str], Path]) -> None:
+    '''The data described by a source MUST be the data that matched, whichever container or patch it comes from.'''
+    original = get_test_data('240pee.nes').read_bytes()
+    patched = original[:-1] + b'?'
+    contents = {'plain': b'plain', 'zipped': b'zipped', 'gz': b'compressed', 'patched': patched}
+    library.dat('dat', {name: {name: data} for name, data in contents.items()})
+    library.write('plain', contents['plain'])
+    library.zip('archive.zip', {'zipped': contents['zipped'], 'other': b'other'})
+    library.write('game.gz', gzip.compress(contents['gz']))
+    library.write('hack.nes', original)
+    library.write('hack.ips', IPSPatch.generate(BytesIO(original), BytesIO(patched)))
+    result = library.select()
+
+    assert {game.name: library.files(game) for game in result.games} == {
+        'plain': {'plain': 'plain'}, 'zipped': {'zipped': 'archive.zip/zipped'}, 'gz': {'gz': 'game.gz#raw'},
+        'patched': {'patched': 'hack.nes#patched'},
+    }
+    assert {game.name: _read(game.files[0].sources[0]) for game in result.games} == contents
+    assert {game.name: game.files[0].size for game in result.games} == {name: len(data) for name, data in contents.items()}
+    assert {game.name: game.files[0].sources[0].contained for game in result.games} == {
+        'plain': False, 'zipped': True, 'gz': True, 'patched': False,
+    }
+    # The patch is used for a game, so it is not skipped.
+    assert library.skipped(result) == {'unmatched': ['archive.zip/other']}
+    source = result.games[-1].files[0].sources[0]
+    assert source.patches == (library.roms / 'hack.ips',)
+    assert {library.roms / 'hack.nes', library.roms / 'hack.ips'} <= {path for path, _ in source.fingerprints}
+
+
+def test_choice_of_source(library: Library) -> None:
+    '''Files on disk MUST be preferred to members of containers, and then the lowest path by its components.'''
+    library.dat('dat', {'Game': {'item': b'item'}})
+    library.zip('0.zip', {'0': b'item', 'other': b'other'})
+    library.write('0.gz', gzip.compress(b'item'))
+    # Compared as strings, `a-b/x` would sort before `a/x`.
+    for name in ('a-b/x', 'a/x', 'b'):
+        library.write(name, b'item')
+    result = library.select()
+
+    assert [source.path.relative_to(library.roms).as_posix() for source in result.games[0].files[0].sources] == [
+        'a/x', 'a-b/x', 'b', '0.gz', '0.zip/0',
+    ]
+    assert library.skipped(result) == {'duplicate': ['0.gz', '0.zip/0', 'a-b/x', 'b'], 'unmatched': ['0.zip/other']}
+
+
+def _write_disc(directory: Path, *, name: str = 'disc') -> dict[str, bytes]:
+    '''Write a CloneCD image with one track and subchannel data, returning its files by extension.'''
+    directory.mkdir(parents=True, exist_ok=True)
+    write_ccd(directory, (DescriptorTrack(number=1, mode='MODE1', data=b'\x01' * 2352, lba=0),), name=name, sub=bytes(96))
+    return {ending: (directory / f'{name}{ending}').read_bytes() for ending in ('.ccd', '.img', '.sub')}
+
+
+def test_sheet_preference(library: Library) -> None:
+    '''A ROM whose sheet matches MUST be preferred to one whose sheet does not, even if it is in a container.'''
+    disc = _write_disc(library.roms / 'z')
+    library.zip('z.zip', {f'disc{ending}': data for ending, data in disc.items()})
+    library.dat('dat', {'Game': {f'Game{ending}': data for ending, data in disc.items()}})
+    (library.roms / 'z' / 'disc.ccd').write_bytes(disc['.ccd'] + b'\n')
+    result = library.select()
+
+    assert [game.kind for game in result.games] == [GameKind.ITEMS]
+    assert library.files(result.games[0])['Game.ccd'] == 'z.zip/disc.ccd'
+
+
+def test_other_sheet(library: Library) -> None:
+    '''A ROM whose sheet does not match MUST be copied whole, with the names its files can be given.'''
+    disc = _write_disc(library.roms / 'b')
+    _write_disc(library.roms / 'a' / 'x')
+    for directory in ('b', 'a/x'):
+        (library.roms / directory / 'disc.ccd').write_bytes(disc['.ccd'] + b'\n')
+    library.dat('dat', {'Game': {f'Game{ending}': data for ending, data in disc.items()}})
+    result = library.select()
+
+    assert [(game.name, game.kind, library.files(game)) for game in result.games] == [
+        ('Game', GameKind.IMAGE, {f'disc{ending}': f'a/x/disc{ending}' for ending in disc}),
+    ]
+    assert [(file.ending, file.matched) for file in result.games[0].files] == [(ending, {'sha1'}) for ending in disc]
+    assert library.skipped(result) == {'duplicate': [f'b/disc{ending}' for ending in disc]}
+
+
+def test_named_tracks(library: Library) -> None:
+    '''Files that a sheet names MUST keep their names in a game that is copied whole.'''
+    write_companion_cue(library.roms)
+    library.dat('dat', {'Game': {
+        'Game.cue': b'other', **{name: (library.roms / name).read_bytes() for name in ('disc.bin', 'disc.cdt', 'disc.sbi')},
+    }})
+    game, = library.select().games
+
+    assert {file.name: file.ending for file in game.files} == {'disc.cue': '.cue', 'disc.bin': None, 'disc.cdt': None, 'disc.sbi': '.sbi'}
+
+
+def test_disc_image(library: Library, get_test_data: Callable[[str], Path]) -> None:
+    '''A disc image MUST be copied whole if it supplies a game, and MUST NOT be used if it lacks a file.'''
+    chd = library.roms / 'image.chd'
+    shutil.copyfile(get_test_data('dreamcast-synthetic.chd'), chd)
+    views = [view for view in cast('Callable[[Path], ROM]', FORMAT_REGISTRY['sega-dreamcast-chd'])(chd).match_views if view.derivations]
+    tracks = {f'track{index}.bin': view.data.read() for index, view in enumerate(views, 1)}
+    assert len(tracks) > 1
+    library.dat('dat', {'Lacking': tracks | {'more.bin': b'more'}, 'Game': tracks | {'Game.gdi': b'sheet'}})
+    result = library.select()
+
+    assert [(game.name, game.kind, library.files(game)) for game in result.games] == [('Game', GameKind.IMAGE, {'image.chd': 'image.chd'})]
+    assert (result.games[0].files[0].ending, result.games[0].files[0].size) == ('.chd', chd.stat().st_size)
+    assert result.skipped == {}
+    assert result.incomplete == (selection.UnselectedGame(group='dat', name='Lacking', missing=('more.bin',)),)
+
+    library.dat('dat', {'Lacking': tracks | {'more.bin': b'more'}})
+    assert library.skipped(library.select()) == {'incomplete': ['image.chd']}
+
+
+def test_unneeded_files_of_image_game(library: Library, get_test_data: Callable[[str], Path]) -> None:
+    '''Files that cannot complete a game which only a disc image supplies MUST NOT be reported as duplicates.'''
+    chd = library.roms / 'image.chd'
+    shutil.copyfile(get_test_data('dreamcast-synthetic.chd'), chd)
+    views = [view for view in cast('Callable[[Path], ROM]', FORMAT_REGISTRY['sega-dreamcast-chd'])(chd).match_views if view.derivations]
+    tracks = {f'track{index}.bin': view.data.read() for index, view in enumerate(views, 1)}
+    library.write('loose.bin', tracks['track1.bin'])
+    library.dat('dat', {'Game': tracks | {'Game.gdi': b'sheet'}})
+    result = library.select()
+
+    assert [(game.name, game.kind, library.files(game)) for game in result.games] == [('Game', GameKind.IMAGE, {'image.chd': 'image.chd'})]
+    assert library.skipped(result) == {'incomplete': ['loose.bin']}
+
+
+def test_disk(library: Library, get_test_data: Callable[[str], Path]) -> None:
+    '''A MAME disk MUST be marked as a disk that matched only by its header.'''
+    disk = library.roms / 'disk.chd'
+    shutil.copyfile(get_test_data('chd-raw.chd'), disk)
+    library.dat('dat', {'Game': {'disk': bytes.fromhex('6c96e06d b071f85d a8bb601b e46c1e67 974a65c5').hex()}})
+    file, = library.select().games[0].files
+
+    assert (file.name, file.size, file.disk, file.header_only) == ('disk', disk.stat().st_size, True, True)
+    assert (file.sources[0].path, file.sources[0].part) == (disk, None)
+
+
+def test_skip_reasons(library: Library, get_test_data: Callable[[str], Path]) -> None:
+    '''Each skipped file MUST be counted once, for the first reason that applies.'''
+    nes = get_test_data('240pee.nes').read_bytes()
+    patched = nes[:-1] + b'?'
+    contents = {
+        'duplicate/1': b'full', 'duplicate/2': b'full', 'filtered': b'filtered', 'incomplete': b'part', 'header.nes': nes,
+        'patched.sfc': b'?' * 0x8000, 'unmatched': b'nothing', 'both': b'both',
+    }
+    for name, data in contents.items():
+        library.write(name, data)
+    library.write('patched.ips', IPSPatch.generate(BytesIO(contents['patched.sfc']), BytesIO(b'!' + contents['patched.sfc'][1:])))
+    library.dat('dat', {
+        'Full': {'full': b'full'}, 'Out': {'filtered': b'filtered', 'both': b'both'}, 'Partial': {'part': b'part', 'both': b'both', 'gone': b'gone'},
+        'Headerless': {'headerless': nes[16:]}, 'Unpatched': {'unpatched': contents['patched.sfc']},
+        'Headerless Out': {'headerless': patched[16:]},
+    })
+    library.write('header-out.nes', patched)
+    result = library.select(entry_filter=build_filter(filter_regex_exclude=['Out']))
+
+    assert [game.name for game in result.games] == ['Full']
+    assert library.skipped(result) == {
+        'duplicate': ['duplicate/2'], 'filtered': ['both', 'filtered'], 'incomplete': ['incomplete'], 'header': ['header-out.nes', 'header.nes'],
+        'patched': ['patched.sfc'], 'unmatched': ['patched.ips', 'unmatched'],
+    }
+    assert list(result.skipped) == sorted(result.skipped, key=list(SkipReason).index)
+
+    # Without the final fallback format, files that no format recognizes are not matched at all.
+    assert set(library.skipped(library.select(last_resort=False))['unrecognized']) >= {'filtered', 'unmatched'}
+
+
+def test_unsupported(library: Library, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Derived data that a format does not explain, as those of plugins may, MUST NOT be used.'''
+    from dataclasses import replace
+
+    nes = get_test_data('240pee.nes').read_bytes()
+    library.write('game.nes', nes)
+    library.dat('dat', {'Game': {'headerless': nes[16:]}})
+    describe = selection.match_records
+    monkeypatch.setattr(selection, 'match_records', lambda *args: tuple(replace(x, derivations=frozenset()) for x in describe(*args)))
+    result = library.select()
+
+    assert result.games == ()
+    assert library.skipped(result) == {'unsupported': ['game.nes']}
+
+
+def test_unreadable_record(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Data that cannot be read again because it is neither a file nor a part MUST NOT be used.'''
+    from dataclasses import replace
+
+    library.write('game', b'game')
+    library.dat('dat', {'Game': {'game': b'game'}})
+    describe = selection.match_records
+    monkeypatch.setattr(selection, 'match_records', lambda *args: tuple(replace(x, path=None, part=None) for x in describe(*args)))
+    result = library.select()
+
+    assert result.games == ()
+    assert library.skipped(result) == {'unmatched': ['game']}
+
+
+def test_compressed_track(library: Library) -> None:
+    '''A compressed track that a sheet names MUST be decompressed for its item, and only its own file MUST count as used.'''
+    track = b'\x01' * 2352
+    library.write('disc.bin.gz', gzip.compress(track))
+    library.write('disc.cue', b'FILE "disc.bin.gz" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n')
+    library.dat('dat', {'Game': {'track': track, 'second': b'second'}})
+    library.write('second', b'second')
+    result = library.select()
+
+    assert [library.files(game) for game in result.games] == [{'track': 'disc.cue#file01', 'second': 'second'}]
+    assert result.games[0].files[0].sources[0].contained
+    assert _read(result.games[0].files[0].sources[0]) == track
+    assert library.skipped(result) == {'unmatched': ['disc.cue']}
+
+
+def test_archive_with_unrecognized_member(library: Library, get_test_data: Callable[[str], Path]) -> None:
+    '''The members of an archive MUST each be counted, and archives in it MUST NOT be opened.'''
+    nested = BytesIO()
+    with ZipFile(nested, 'w') as archive:
+        archive.writestr('game.nes', get_test_data('240pee.nes').read_bytes())
+        archive.writestr('inner', b'inner')
+    library.zip('outer.zip', {'nested.zip': nested.getvalue(), 'game.gb': synthetic_gb_rom(0), 'readme.txt': b'text'})
+    library.dat('dat', {'Inner': {'inner': b'inner'}, 'Nested': {'nested.zip': nested.getvalue()}, 'Game': {'game.gb': synthetic_gb_rom(0)}})
+
+    result = library.select()
+    assert [library.files(game) for game in result.games] == [{'nested.zip': 'outer.zip/nested.zip'}, {'game.gb': 'outer.zip/game.gb'}]
+    assert library.skipped(result) == {'unmatched': ['outer.zip/readme.txt']}
+
+    detected = library.detect()
+    assert [(game.group, game.name, library.files(game)) for game in detected.games] == [
+        ('Nintendo Game Boy', 'game', {'game.gb': 'outer.zip/game.gb'}),
+    ]
+    assert library.skipped(detected) == {'unrecognized': ['outer.zip/nested.zip', 'outer.zip/readme.txt']}
+
+
+def test_arcade_set_with_dat(library: Library) -> None:
+    '''The files of an arcade set MUST be usable one by one for clones and parents, wherever the set is.'''
+    parent = {name: name.encode() for name in ARCADE}
+    library.dat('dat', {'parent': parent, 'clone': parent | {'extra.p1': b'extra'}})
+    library.zip('set.zip', parent | {'unused': b'unused'})
+    library.write('other/extra', b'extra')
+    result = library.select()
+
+    assert [library.files(game) for game in result.games] == [
+        {name: f'set.zip/{name}' for name in ARCADE}, {name: f'set.zip/{name}' for name in ARCADE} | {'extra.p1': 'other/extra'},
+    ]
+    assert library.skipped(result) == {'unmatched': ['set.zip/unused']}
+
+
+@pytest.mark.parametrize('archive', (False, True))
+def test_detected_arcade_set(archive: bool, library: Library) -> None:
+    '''An arcade set MUST be one game with all of its files, named after its directory or archive.'''
+    members = {name: name.encode() for name in (*ARCADE, 'sub/extra.txt')}
+    if archive:
+        library.zip('mslug.v1.zip', members)
+    else:
+        for name, data in members.items():
+            library.write(f'mslug.v1/{name}', data)
+    game, = library.detect().games
+
+    root = 'mslug.v1.zip' if archive else 'mslug.v1'
+    assert (game.group, game.name, game.kind) == ('Arcade', 'mslug.v1', GameKind.SET)
+    assert library.files(game) == {name: f'{root}/{name}' for name in members}
+    assert {file.name: (_read(file.sources[0]), file.size, file.matched) for file in game.files} == {
+        name: (data, len(data), frozenset()) for name, data in members.items()
+    }
+
+
+def test_detected_root_set(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A set in the scanned directory itself MUST have the name of the directory, even if that is given without its name.'''
+    for name in ARCADE:
+        library.write(name, name.encode())
+    (library.roms / 'sub').mkdir()
+
+    for directory, root in ((library.roms, Path()), (library.roms / 'sub', Path('..'))):
+        monkeypatch.chdir(directory)
+        library.roms = root
+        assert [game.name for game in library.detect().games] == ['roms']
+
+
+def test_detected_member_without_path(library: Library) -> None:
+    '''A member of a set whose name is not a path in the archive MUST be read as a part of the set.'''
+    path = library.zip('set.zip', {name: name.encode() for name in (*ARCADE, '../evil.p1')})
+    game, = library.detect().games
+    source = next(file.sources[0] for file in game.files if file.name == '../evil.p1')
+
+    assert (source.path, source.part, _read(source)) == (path, '../evil.p1', b'../evil.p1')
+
+
+def test_set_member_names(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The names of the members of a set MUST NOT be changed, even if they start with `./`.'''
+    from dataclasses import replace
+
+    library.zip('set.zip', {name: name.encode() for name in ARCADE})
+    fmt = cast('type[ROM]', FORMAT_REGISTRY['arcade'])
+    views = cast('property', fmt.match_views).fget
+    assert views is not None
+    monkeypatch.setattr(fmt, 'match_views', property(lambda self: tuple(replace(view, name=f'./{view.name}') for view in views(self))))
+    game, = library.detect().games
+
+    assert {file.name for file in game.files} == {f'./{name}' for name in ARCADE}
+
+
+def test_detected_game_folders(library: Library, get_test_data: Callable[[str], Path]) -> None:
+    '''Each SNES game folder MUST be a game named after the folder, although their files have the same names.'''
+    program = get_test_data('240pSuite.sfc').read_bytes()
+    manifest = b'game\n  name: Test Game\n  board: TEST\n'
+    for name in ('B Game', 'A Game'):
+        library.write(f'{name}/manifest.bml', manifest)
+        library.write(f'{name}/program.rom', program)
+    library.zip('C Game.zip', {'manifest.bml': manifest, 'program.rom': program})
+    result = library.detect()
+
+    assert [(game.name, game.kind, library.files(game)) for game in result.games] == [
+        (name.removesuffix('.zip'), GameKind.SET, {file: f'{name}/{file}' for file in ('manifest.bml', 'program.rom')})
+        for name in ('A Game', 'B Game', 'C Game.zip')
+    ]
+
+
+@pytest.mark.parametrize('extension', ('.part01.isz', '.isz'))
+def test_detected_split_image(extension: str, library: Library) -> None:
+    '''A split image MUST be one game named after the part of the names that its files share.'''
+    first, second = build_isz(build_gamecube_image(), split=True)
+    other = '.part02.isz' if extension.startswith('.part') else '.i01'
+    library.write(f'Game (USA){extension}', first)
+    library.write(f'Game (USA){other}', second)
+    result = library.detect()
+
+    assert [(game.group, game.name, library.files(game)) for game in result.games] == [
+        ('Nintendo GameCube', 'Game (USA)', {f'Game (USA){name}': f'Game (USA){name}' for name in (extension, other)}),
+    ]
+    assert result.skipped == {}
+
+
+def test_detected_folders(library: Library) -> None:
+    '''The files of a ROM MUST keep their folders relative to the closest folder that holds all of them.'''
+    library.write('Game/tracks/1.bin', b'\x01' * 2352)
+    library.write('Game/sheet/disc.cue', b'FILE "../tracks/1.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n')
+    game, = library.detect().games
+
+    assert (game.group, game.name) == ('Unknown', 'disc')
+    assert library.files(game) == {'sheet/disc.cue': 'Game/sheet/disc.cue', 'tracks/1.bin': 'Game/tracks/1.bin'}
+
+
+@pytest.mark.parametrize('patched', (False, True))
+def test_detected_compressed(patched: bool, library: Library, get_test_data: Callable[[str], Path]) -> None:
+    '''Compressed data MUST be written decompressed and patched data patched, both under the source name.'''
+    data = expected = get_test_data('240pee.nes').read_bytes()
+    for name, contents in (('Game v1.0.nes.gz', gzip.compress(data)), ('Plain.nes', data)):
+        library.write(name, contents)
+    if patched:
+        expected = data[:-1] + b'?'
+        for name in ('Game v1.0.ips', 'Plain.ips'):
+            library.write(name, IPSPatch.generate(BytesIO(data), BytesIO(expected)))
+    result = library.detect()
+
+    part = '#patched' if patched else ''
+    assert [(game.name, game.kind, library.files(game)) for game in result.games] == [
+        ('Game v1.0', GameKind.ROM, {'Game v1.0.nes': f'Game v1.0.nes.gz{part or "#raw"}'}),
+        ('Plain', GameKind.ROM, {'Plain.nes': f'Plain.nes{part}'}),
+    ]
+    assert all((_read(game.files[0].sources[0]), game.files[0].size) == (expected, len(data)) for game in result.games)
+    assert result.skipped == {}
+
+
+def test_compressed_sheet(library: Library) -> None:
+    '''A compressed sheet MUST be decompressed, and named without the extension of the compression.'''
+    library.write('disc.bin', b'\x01' * 2352)
+    library.write('disc.cue.gz', gzip.compress(b'FILE "disc.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'))
+    library.dat('dat', {'Game': {'Game.cue': b'other', 'Game.bin': b'\x01' * 2352}})
+    game, = library.select().games
+
+    assert library.files(game) == {'disc.cue': 'disc.cue.gz#raw', 'disc.bin': 'disc.bin'}
+    # Only the sheet has to be decompressed, although the ROM was loaded from a compressed file.
+    assert [file.sources[0].contained for file in game.files] == [True, False]
+    assert [file.ending for file in game.files] == ['.cue', None]
+    assert library.detect().games[0].name == 'disc'
+
+
+def test_loose_track_of_compressed_sheet(library: Library) -> None:
+    '''A file on disk MUST be preferred to a member of an archive, even if a compressed sheet refers to it.'''
+    track = b'\x01' * 2352
+    library.write('z.bin', track)
+    library.write('z.cue.gz', gzip.compress(b'FILE "z.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'))
+    library.zip('a.zip', {'track': track, 'other': b'other'})
+    library.dat('dat', {'Game': {'track': track, 'second': b'second'}})
+    library.write('second', b'second')
+    game, = library.select().games
+
+    assert [(source.path.name, source.contained) for source in game.files[0].sources] == [('z.bin', False), ('track', True)]
+
+
+def test_detected_order(library: Library, get_test_data: Callable[[str], Path]) -> None:
+    '''Games MUST be ordered by the components of the paths of their primary files, and grouped by platform.'''
+    nes = get_test_data('240pee.nes').read_bytes()
+    for name in ('b.nes', 'a/z.nes', 'a-b/a.nes'):
+        library.write(name, nes)
+    library.write('c.gb', synthetic_gb_rom(0))
+    result = library.detect()
+
+    assert [(game.group, game.name) for game in result.games] == [
+        ('Nintendo Entertainment System / Family Computer', 'z'), ('Nintendo Entertainment System / Family Computer', 'a'),
+        ('Nintendo Entertainment System / Family Computer', 'b'),
+        ('Nintendo Game Boy', 'c'),
+    ]
+
+
+def test_detected_filters(library: Library) -> None:
+    '''Filters MUST be applied to the names of the games.'''
+    for name in ('Game (USA).gb', 'Game (Japan).gb', 'Game (USA) (Beta).gb'):
+        library.write(name, synthetic_gb_rom(0))
+    result = library.detect(entry_filter=build_filter(filter_region=['USA'], no=['beta']))
+
+    assert [game.name for game in result.games] == ['Game (USA)']
+    assert library.skipped(result) == {'filtered': ['Game (Japan).gb', 'Game (USA) (Beta).gb']}
+
+
+def test_detected_unrecognized(library: Library) -> None:
+    '''Unrecognized files MUST only be games if the final fallback format is on, and have no known platform then.'''
+    library.write('notes.txt', b'notes')
+
+    assert library.skipped(library.detect()) == {'unrecognized': ['notes.txt']}
+    assert [(game.group, game.name) for game in library.detect(last_resort=True).games] == [('Unknown', 'notes')]
+
+
+def test_detection_does_not_hash(library: Library, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''No data MUST be hashed without a DAT.'''
+    library.write('game.nes', get_test_data('240pee.nes').read_bytes())
+    write_companion_cue(library.roms)
+    for name in ('frit.core.rom.hash._hash_stream', 'frit.core.dat.match.hash_data'):
+        monkeypatch.setattr(name, lambda *_args: pytest.fail('Data was hashed'))
+    monkeypatch.setattr(ROM, 'hashes', property(lambda self: pytest.fail('Hashes were requested')))
+
+    assert len(library.detect().games) == 2
+
+
+def test_playlists(library: Library, tmp_path: Path) -> None:
+    '''Playlists MUST be skipped without a DAT and matched with one, and MUST NOT add the files they name.'''
+    outside = tmp_path / 'outside.gb'
+    outside.write_bytes(synthetic_gb_rom(0))
+    library.write('inside.gb', synthetic_gb_rom(0xc0))
+    playlist = library.write('games.m3u', b'inside.gb\n../outside.gb\n').read_bytes()
+    detected = library.detect()
+
+    assert [library.files(game) for game in detected.games] == [{'inside.gb': 'inside.gb'}]
+    assert library.skipped(detected) == {'playlist': ['games.m3u']}
+
+    library.dat('dat', {'List': {'list.m3u': playlist}, 'Outside': {'outside.gb': synthetic_gb_rom(0)}})
+    result = library.select()
+
+    assert [library.files(game) for game in result.games] == [{'list.m3u': 'games.m3u'}]
+    assert library.skipped(result) == {'unmatched': ['inside.gb']}
+
+
+def _tied_formats(library: Library) -> tuple[str, ...]:
+    '''Return the IDs of the formats that TIED matches equally well.'''
+    formats: list[tuple[str, ...]] = []
+
+    def choose(path: Path, tied: tuple[str, ...], /) -> str:
+        formats.append(tied)
+        return tied[0]
+
+    library.write('tied.bin', TIED)
+    assert len(library.detect(choose_format=choose).games) == 1
+    assert len(formats) == 1 and len(formats[0]) > 1
+    return formats[0]
+
+
+def test_tied_equal(library: Library) -> None:
+    '''No format MUST be asked for if the matches are the same in all of them, whether or not there are any.'''
+    first = _tied_formats(library)[0]
+    library.dat('dat', {'Other': {'other': b'other'}})
+    assert library.skipped(library.select()) == {'unmatched': ['tied.bin']}
+
+    library.dat('dat', {'Game': {'item': TIED}})
+    assert [file.sources[0].format for game in library.select().games for file in game.files] == [first]
+
+
+def test_tied_detected(library: Library) -> None:
+    '''Without a DAT, a format MUST always be asked for, as it decides the platform.'''
+    formats = _tied_formats(library)
+    groups = {library.detect(choose_format=lambda path, tied, fmt=fmt: fmt).games[0].group for fmt in formats}
+
+    assert len(groups) > 1
+
+
+@pytest.mark.parametrize('chosen', (0, 1))
+@pytest.mark.parametrize('difference', ('records', 'claims'))
+def test_tied_different(difference: str, chosen: int, library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A format MUST be asked for if the matches or the claimed files differ, and only its claims MUST count.'''
+    formats = _tied_formats(library)
+    extra = library.write('extra.dat', b'extra')
+    library.dat('dat', {'Extra': {'extra': b'extra'}, 'Game': {'item': TIED}})
+    fmt = FORMAT_REGISTRY[formats[1]]
+    if difference == 'claims':
+        monkeypatch.setattr(fmt, 'secondary_paths', property(lambda self: (extra,)))
+    else:
+        monkeypatch.setattr(fmt, 'match_views', property(lambda self: ()))
+    asked = []
+
+    def choose(path: Path, tied: tuple[str, ...], /) -> str:
+        asked.append((path.name, tied))
+        return tied[chosen]
+
+    result = library.select(choose_format=choose)
+
+    assert asked == [('tied.bin', formats)]
+    names = {('records', 0): ['Extra', 'Game'], ('records', 1): ['Extra'], ('claims', 0): ['Extra', 'Game'], ('claims', 1): ['Game']}
+    assert [game.name for game in result.games] == names[difference, chosen]
+    assert library.skipped(result) == ({'unmatched': ['extra.dat' if difference == 'claims' else 'tied.bin']} if chosen else {})
+
+
+def test_tied_not_chosen(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A file for which no format can be chosen MUST be an error.'''
+    monkeypatch.setattr(FORMAT_REGISTRY[_tied_formats(library)[1]], 'match_views', property(lambda self: ()))
+    library.dat('dat', {'Game': {'item': TIED}})
+
+    def refuse(path: Path, formats: tuple[str, ...], /) -> str:
+        raise FRITException('no choice')
+
+    result = library.select(choose_format=refuse)
+    assert [(failure.path.name, failure.error) for failure in result.errors] == [('tied.bin', 'no choice')]
+    assert (result.games, result.skipped) == ((), {})
+
+
+@pytest.mark.parametrize('broken', (1, None))
+def test_tied_unusable(broken: int | None, library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Tied formats that a file cannot be loaded in MUST NOT be chosen from, unless there are no others.'''
+    def fail(self: ROM) -> tuple[Path, ...]:
+        raise FRITException('broken')
+
+    formats = _tied_formats(library)
+    for fmt in formats[:broken]:
+        monkeypatch.setattr(FORMAT_REGISTRY[fmt], 'secondary_paths', property(fail))
+    library.dat('dat', {'Game': {'item': TIED}})
+    result = library.select(last_resort=False)
+
+    assert [game.files[0].sources[0].format for game in result.games] == ([formats[1]] if broken else [])
+    assert [failure.error for failure in result.errors] == ([] if broken else ['broken'])
+
+
+def test_errors(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A ROM that cannot be matched or described MUST be an error without affecting the others.'''
+    library.write('a', b'a')
+    library.write('b', b'b')
+    library.dat('dat', {'A': {'a': b'a'}, 'B': {'b': b'b'}})
+    match = DatabaseCollection.match_subject_filtered
+
+    def one(self: DatabaseCollection, subject: Any, /, **kwargs: Any) -> Any:
+        if subject.rom.path.name == 'a':
+            raise OSError('unreadable')
+        return match(self, subject, **kwargs)
+
+    def batch(*_args: object, **_kwargs: object) -> None:
+        raise OSError('unreadable')
+
+    monkeypatch.setattr(DatabaseCollection, 'match_subject_filtered', one)
+    monkeypatch.setattr(DatabaseCollection, 'match_subjects_filtered', batch)
+    result = library.select()
+
+    assert [game.name for game in result.games] == ['B']
+    assert [(failure.path.name, failure.error) for failure in result.errors] == [('a', 'unreadable')]
+    assert result.skipped == {}
+
+    monkeypatch.setattr(selection, '_stored_size', batch)
+    assert [failure.path.name for failure in library.detect(last_resort=True).errors] == ['a', 'b']
+
+
+def test_member_without_recorded_size(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The size of an archive member MUST be determined from its data if the archive does not record it.'''
+    data = synthetic_gb_rom(0)
+    library.zip('games.zip', {'game.gb': data, 'readme.txt': b'text'})
+    monkeypatch.setattr('frit.core.file.node.ArchiveMemberFile.recorded_size', lambda self: None)
+
+    assert library.detect().games[0].files[0].size == len(data)
+
+
+def test_later_part_found_first() -> None:
+    '''A ROM that was loaded from two of its files MUST be one game, and prefer the one loaded from its primary file.'''
+    reference = selection.SourceRef(path=Path('b'), format='x')
+    first = selection._FoundROM(path=Path('a'), source=Path('b'), paths=(), reference=reference, group='', name='', kind=GameKind.ROM)
+    primary = selection._FoundROM(path=Path('b'), source=Path('b'), paths=(), reference=reference, group='', name='', kind=GameKind.ROM)
+
+    assert selection._unique_roms((first, primary)) == selection._unique_roms((primary, first)) == (primary,)
+
+
+def test_dat_changed_before_scan(library: Library) -> None:
+    '''A DAT that changed after it was loaded MUST stop the run.'''
+    library.write('game', b'game')
+    path = library.dat('dat', {'Game': {'item': b'game'}})
+    collection, sources = library.collection()
+    wait_for_new_timestamp(path)
+    library.dat('dat', {'Another': {'item': b'another'}, 'Game': {'item': b'game'}})
+
+    with pytest.raises(selection.DatChanged, match=r'dat\.dat changed during the scan') as info:
+        selection.select_with_dats(collection, options=library.options(last_resort=True), sources=sources, choose_format=_never)
+
+    assert info.value.path == path
+    copy = pickle.loads(pickle.dumps(info.value))
+    assert (type(copy), copy.path, str(copy)) == (selection.DatChanged, path, str(info.value))
+
+
+@pytest.mark.parametrize('stage', ('match', 'assembly', 'unrelated'))
+def test_dat_changed_during_scan(stage: str, library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A DAT that changes while ROMs are matched or games are assembled MUST stop the run, however it is noticed.'''
+    from frit.core.dat.assembly import GameAssembler
+    from frit.core.dat.base import SourceChanged
+
+    library.write('game', b'game')
+    path = library.dat('dat', {'Game': {'item': b'game'}})
+
+    def change(*_args: object, **_kwargs: object) -> None:
+        if stage != 'unrelated':
+            wait_for_new_timestamp(path)
+            library.dat('dat', {'Another': {}})
+        raise SourceChanged('changed')
+
+    if stage == 'match':
+        for name in ('match_subject_filtered', 'match_subjects_filtered'):
+            monkeypatch.setattr(DatabaseCollection, name, change)
+    else:
+        monkeypatch.setattr(GameAssembler, 'games', change)
+
+    with pytest.raises(SourceChanged if stage == 'unrelated' else selection.DatChanged):
+        library.select()
+
+
+def test_unloadable_dats(library: Library) -> None:
+    '''DATs that a worker cannot load MUST be an error for each ROM, but not for files that are skipped anyway.'''
+    library.write('game.gb', synthetic_gb_rom(0))
+    library.write('notes.txt', b'notes')
+    path = library.dat('dat', {'Game': {'item': synthetic_gb_rom(0)}})
+    collection, _ = library.collection()
+    missing = DatSources(databases=((path.with_name('gone.dat'), 'logiqx-xml'),), skip_container_formats=(), mem_entries=None, disk_cache=None)
+
+    with ThreadPoolExecutor(1) as executor:
+        result = selection.select_with_dats(
+            collection, options=library.options(last_resort=False), sources=missing, choose_format=_never, executor=executor,
+        )
+
+    assert [failure.path.name for failure in result.errors] == ['game.gb']
+    assert library.skipped(result) == {'unrecognized': ['notes.txt']}
+
+
+@pytest.mark.sandbox_unsafe
+def test_workers(library: Library, get_test_data: Callable[[str], Path]) -> None:
+    '''The result MUST be the same with worker processes, which MUST notice DATs that changed.'''
+    nes = get_test_data('240pee.nes').read_bytes()
+    disc = _write_disc(library.roms / 'disc')
+    for index in range(20):
+        library.write(f'{index:02}.dat', str(index % 7).encode())
+    library.write('game.nes', nes)
+    library.write('tied.bin', TIED)
+    library.zip('set.zip', {name: name.encode() for name in ARCADE})
+    path = library.dat('dat', {
+        **{f'Game {index}': {'a': str(index).encode(), 'b': str(index + 1).encode()} for index in range(9)},
+        'Headerless': {'a': nes[16:]}, 'Tied': {'tied': TIED}, 'Set': {name: name.encode() for name in ARCADE},
+        'Disc': {f'Disc{ending}': data for ending, data in disc.items()} | {'Disc.ccd': b'other'},
+    })
+
+    def choose(path: Path, formats: tuple[str, ...], /) -> str:
+        return formats[0]
+
+    alone, detected = library.select(), library.detect(choose_format=choose)
+    assert [game.kind for game in alone.games][-1] is GameKind.IMAGE
+    assert len(alone.games) == 9
+    assert set(alone.skipped) == {SkipReason.DUPLICATE, SkipReason.HEADER}
+
+    with ProcessPoolExecutor(2) as executor:
+        assert library.select(executor=executor) == alone
+        assert library.detect(executor=executor, choose_format=choose) == detected
+
+        collection, sources = library.collection()
+        wait_for_new_timestamp(path)
+        os.utime(path)
+
+        with pytest.raises(selection.DatChanged):
+            selection.select_with_dats(
+                collection, options=library.options(last_resort=True), sources=sources, choose_format=choose, executor=executor,
+            )

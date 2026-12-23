@@ -128,7 +128,11 @@ class ScanResult[T]:
        identifies it by its device and inode numbers if it is a
        directory on the filesystem. `tied` holds the IDs of the formats
        that the path is a ROM in, as given by FormatChoiceRequired, when
-       one of them has to be chosen before it can be loaded. `error`
+       one of them has to be chosen before it can be loaded. If the path
+       was already scanned in some of them, `alternatives` holds their IDs
+       and the results, as pairs, and the result for the chosen format is
+       used without scanning the path again. Only the chosen format then
+       claims paths. `error`
        describes why the path could not be scanned, without naming it.
 
        `claims` holds the secondary paths of the ROMs that were loaded
@@ -140,6 +144,7 @@ class ScanResult[T]:
     filtered: bool = False
     error: str | None = None
     tied: tuple[str, ...] = ()
+    alternatives: tuple[tuple[str, ScanResult[T]], ...] = ()
     children: tuple[Path, ...] = ()
     directory: tuple[int, int] | None = None
     claims: tuple[Path, ...] = ()
@@ -442,8 +447,9 @@ def run_scan[T](
 
        When the scan of a path returns several formats in
        ScanResult.tied, `choose_format` chooses the format to use, and the
-       path is scanned again with it. If it raises FRITException, the path
-       is counted as an error.
+       path is scanned again with it, unless ScanResult.alternatives already
+       holds the result for it. If it raises FRITException, the path is
+       counted as an error.
 
        The result of a path that a ROM claims while the path is being
        scanned is dropped, as if the path had not been scanned.'''
@@ -469,9 +475,16 @@ def run_scan[T](
 
             if result.tied:
                 try:
-                    return (), choose_format(path, result.tied)
+                    chosen = choose_format(path, result.tied)
                 except FRITException as exc:
                     result = ScanResult(error=str(exc))
+                else:
+                    alternative = dict(result.alternatives).get(chosen)
+
+                    if alternative is None:
+                        return (), chosen
+
+                    result = alternative
 
             children = report.add(path, result)
 
