@@ -33,7 +33,7 @@ from ...plugin import PluginKind, format_plugin
 from ...version import VERSION
 lazy from . import aps, bps, bsdiff, ips, pmsr, ppf, rup, ups, vcdiff, xdelta1
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError, UnreadablePatch
-lazy from ..node import Archive, ArchiveMemberBase, CompressedFile, Node, get_node
+lazy from ..node import Archive, ArchiveMemberBase, CompressedFile, DirectoryBase, Node, get_node
 lazy from ...registry import PATCH_REGISTRY as REGISTRY
 lazy from ...types.format import CompoundFormat, FormatMatch, InvalidFormat
 lazy from ...util import record_path_dependency
@@ -127,9 +127,10 @@ def _autopatch_base(node: Node) -> Path | None:
 
        Archive members use the member name next to the archive, and
        compressed files use the name of the uncompressed file. Archives
-       as a whole have no content of their own.'''
+       as a whole and directories have no content of their own. The path
+       of a directory may also lack a name, as `.` does.'''
     match node:
-        case Archive():
+        case Archive() | DirectoryBase():
             return None
         case ArchiveMemberBase():
             directory, name = node.archive.path.parent, PurePath(node.member_path).name

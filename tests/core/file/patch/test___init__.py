@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Final, cast
 lazy import gzip
 
 lazy from io import BytesIO
+lazy from pathlib import Path
 lazy from zipfile import ZipFile
 
 import pytest
@@ -29,8 +30,6 @@ lazy from frit.core.types.format import LiteAutodetectionRegistry
 lazy from .helpers import detection_only_format
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from frit.core.file.patch.base import CreatablePatch
     from frit.core.types.file import RWBinaryFile
 
@@ -68,6 +67,20 @@ def test_get_autopatches_excludes_self(name: str, files: tuple[str, ...], expect
     for file in files:
         (tmp_path / file).touch()
     assert tuple(x.name for x in get_autopatches(tmp_path / name)) == expected
+
+
+def test_get_autopatches_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Directories MUST NOT have softpatches, including those whose paths have no name, or are in an archive.'''
+    directory = tmp_path / 'test'
+    directory.mkdir()
+    archive = tmp_path / 'test.zip'
+    with ZipFile(archive, 'w') as file:
+        file.writestr('test/file', b'data')
+    (tmp_path / 'test.ips').touch()
+    monkeypatch.chdir(directory)
+
+    for path in (directory, Path(), Path('..'), Path(directory.anchor), archive / 'test'):
+        assert get_autopatches(path) == ()
 
 
 @pytest.mark.parametrize('files, skip, expected', (
