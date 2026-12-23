@@ -2425,7 +2425,6 @@ def test_deferred_dependency_module_and_reload_while_incomplete(
             manager.reload_plugin_module(_MODNAME)
 
 
-
 def test_generation(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
     '''The generation MUST increase with every change to a module or plugin, and MUST NOT change when nothing does.'''
     events: list[tuple[str, str]] = []
