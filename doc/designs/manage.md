@@ -1,7 +1,7 @@
 # `frit manage`: organizing ROM collections
 
 - **Author:** Austin S. Hemmelgarn
-- **Status:** Draft
+- **Status:** Accepted
 - **Date:** 2026-12-22
 
 --------------------------------------------------------------------------------
