@@ -13,6 +13,7 @@ lazy import importlib
 lazy import importlib.util
 lazy import json
 lazy import pkgutil
+lazy import shutil
 lazy import sys
 
 import pytest
@@ -27,9 +28,12 @@ lazy from frit.core.file.node import Archive
 lazy from frit.core.formats import FRIT_PLUGINS
 lazy from frit.core.plugin import BUILTIN_MODULES, PLUGIN_MANAGER, FormatPlugin, FritPluginModule, ROMInfoCacheAction, validate_plugin_module
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
-lazy from frit.core.rom.base import ROM, CompoundROMFormat
+lazy from frit.core.rom.base import ROM, CompoundROMFormat, ROMViewRole
+lazy from frit.core.types.format import FormatMatch
+lazy from tests.helpers import SYNTHETIC_ROMS
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from typing import Any, Final
 
 _SNAPSHOT: Final = Path(__file__).parents[1] / 'data' / 'builtin-formats.json'
@@ -365,6 +369,34 @@ def test_test_rom_formats() -> None:
     '''Each ROM recorded in tests/data/roms.json MUST name the canonical ID of a registered format.'''
     roms = json.loads((_SNAPSHOT.parent / 'roms.json').read_text(encoding='utf-8'))
     assert [rom['format'] for rom in roms if rom['format'] not in FORMAT_REGISTRY.formats] == []
+
+
+@pytest.mark.romtest
+def test_view_derivations(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Every DERIVED view of the test data in each built-in ROM format it matches MUST state how it was derived.'''
+    data = _SNAPSHOT.parent
+    files = [path.relative_to(data).as_posix() for path in data.rglob('*') if path.is_file() and path.suffix not in ('.json', '.md')]
+    # Sheets need the files they name next to them, so the test data is unpacked into one directory.
+    for name in (*files, *SYNTHETIC_ROMS):
+        target = tmp_path / name.removesuffix('.zst')
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(get_test_data(name.removesuffix('.zst')), target)
+
+    derived = set()
+    # Patches and the audio tracks of discs are not ROMs, and probing the tracks as cassette recordings is slow.
+    skipped = ('.bps', '.fdat', '.ips', '.ups', '.wav')
+    for path in sorted(path for path in tmp_path.rglob('*') if path.is_file() and path.suffix not in skipped):
+        for fmt, match in FORMAT_REGISTRY.detect_format(path, return_all=True):
+            # Weaker matches, such as by extension only, may not be loadable.
+            if match < FormatMatch.STRUCTURE_MATCH:
+                continue
+            for view in fmt(path).match_views:
+                assert (view.role is ROMViewRole.STORED) is not bool(view.derivations), (path.name, fmt.META.id, view)
+                assert view.role is ROMViewRole.STORED or view.path is None, (path.name, fmt.META.id, view)
+                if view.derivations:
+                    derived.add(fmt.META.id)
+
+    assert {'nintendo-entertainment-system-ines', 'sony-playstation-1-chd'} <= derived
 
 
 @pytest.mark.parametrize(('plugin_id', 'format_id'), (

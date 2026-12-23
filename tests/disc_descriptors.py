@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING
 lazy from frit.core.file import open_file
 lazy from frit.core.rom.optical.base import load_cue
 lazy from frit.core.rom.optical.cue import CUETrackType
+lazy from frit.core.rom.optical.subchannel import sbi_data
 lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -85,6 +86,18 @@ def _msf(lba: int) -> tuple[int, int, int]:
     minutes, rest = divmod(lba + 150, 75 * 60)
     seconds, frames = divmod(rest, 75)
     return minutes, seconds, frames
+
+
+def write_companion_cue(directory: Path) -> Path:
+    '''Write a CUE sheet with one raw track, a CD-TEXT file it names, and an SBI file, and return the path of the sheet.
+
+       The files are named `disc.cue`, `disc.bin`, `disc.cdt`, and `disc.sbi`.'''
+    (directory / 'disc.bin').write_bytes(b'\x01' * RAW_SECTOR)
+    (directory / 'disc.cdt').write_bytes(b'CD-TEXT packs')
+    (directory / 'disc.sbi').write_bytes(sbi_data({0: bytes(range(10))}))
+    cue = directory / 'disc.cue'
+    cue.write_text('CDTEXTFILE "disc.cdt"\nFILE "disc.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n', encoding='ascii')
+    return cue
 
 
 def write_ccd(

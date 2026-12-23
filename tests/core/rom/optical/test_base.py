@@ -12,8 +12,10 @@
    written by `database_info_list_iterate_found_match()` in
    `tasks/task_database.c`.'''
 
+from dataclasses import replace
 from io import BytesIO
 from typing import TYPE_CHECKING, cast
+lazy import gzip
 lazy import hashlib
 lazy import zlib
 
@@ -38,15 +40,17 @@ from frit.core.rom.optical.base import (
 from frit.core.rom.optical.cue import CUETrack, CUETrackType
 lazy from frit.core.formats.fallback.disc import GenericCUE
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.base import ROM, ROMFile, ROMPart, ROMViewRole
+lazy from frit.core.rom.base import ROM, ROMFile, ROMPart, ROMViewRole, ViewDerivation
 lazy from frit.core.rom.optical.chd import _native
 lazy from frit.core.types.format import FormatMatch
+lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_companion_cue
 lazy from tests.helpers import LockCheckedStream, assert_stream_lock_held
 
 if TYPE_CHECKING:
     from typing import Final, Self
 
     from frit.core.file import FileObjectInfo
+    from frit.core.types.file import ROBinary
     from frit.core.types.info import InfoDict
 
 _CD: Final = (OpticalMedia.CD,)
@@ -564,6 +568,8 @@ def test_match_views_separate_files() -> None:
     )
     assert views[1].data is rom['file01']
     assert views[2].data.read() == b'two'
+    # The files the streams present are not known.
+    assert all((view.derivations, view.path) == (frozenset(), None) for view in views)
     assert rom.match_unreproducible == frozenset()
 
 
@@ -578,7 +584,64 @@ def test_match_views_extracted_files() -> None:
         ('track02.bin', ROMViewRole.DERIVED, None),
     )
     assert views[1].data.read() == b'one'
+    assert tuple(view.derivations for view in views) == (frozenset(), {ViewDerivation.EXTRACTED}, {ViewDerivation.EXTRACTED})
     assert rom.match_unreproducible == frozenset({'.cue', '.gdi'})
+
+
+def test_match_views_decoded_files() -> None:
+    '''Separate files decoded when loading the image MUST be DERIVED views of decompressed data.'''
+    rom = _disc_rom(replace(_source(separate_files=True), decoded_files=frozenset({'track02.bin'})))
+
+    assert tuple((view.name, view.role, view.derivations) for view in rom.match_views) == (
+        ('disc.cue', ROMViewRole.STORED, frozenset()),
+        ('track01.bin', ROMViewRole.STORED, frozenset()),
+        ('track02.bin', ROMViewRole.DERIVED, {ViewDerivation.DECOMPRESSED}),
+    )
+
+
+@pytest.mark.parametrize('separate_files', (False, True))
+def test_match_views_auxiliary_files(separate_files: bool) -> None:
+    '''Companion files MUST be views only if the files are separate, even if they are empty.'''
+    auxiliary: frozendict[str, ROBinary] = frozendict({'disc.sbi': BytesIO(b'sbi'), 'disc.cdt': BytesIO()})
+    rom = _disc_rom(replace(_source(separate_files=separate_files), auxiliary_files=auxiliary))
+    views = rom.match_views[3:]
+
+    assert tuple((view.name, view.role, view.part, view.data.read()) for view in views) == ((
+        ('disc.sbi', ROMViewRole.STORED, None, b'sbi'), ('disc.cdt', ROMViewRole.STORED, None, b''),
+    ) if separate_files else ())
+
+
+def test_match_views_companion_files(tmp_path: Path) -> None:
+    '''The companion files of CUE and CCD images MUST be STORED views with their paths, after the tracks.'''
+    cue = write_companion_cue(tmp_path)
+    for sheet, fmt, extensions in (
+        (cue, 'unknown-cue', ('.cue', '.bin', '.cdt', '.sbi')),
+        (write_ccd(tmp_path, (DescriptorTrack(number=1, mode='MODE1', data=bytes(2352), lba=0),), sub=bytes(96)), 'unknown-ccd',
+         ('.ccd', '.img', '.sub')),
+    ):
+        rom = FORMAT_REGISTRY[fmt](sheet)
+        paths = tuple(sheet.with_suffix(extension) for extension in extensions)
+        assert tuple((view.name, view.role, view.derivations, view.path) for view in rom.match_views) == tuple(
+            (path.name, ROMViewRole.STORED, frozenset(), path) for path in paths
+        )
+        assert tuple(view.data.read() for view in rom.match_views) == tuple(path.read_bytes() for path in paths)
+        assert (rom.primary_path, *rom.secondary_paths) == paths
+
+    # A companion file that is already a view, such as the sheet itself, is not repeated.
+    cue.write_text(cue.read_text().replace('disc.cdt', 'disc.cue'))
+    assert [view.name for view in FORMAT_REGISTRY['unknown-cue'](cue).match_views] == ['disc.cue', 'disc.bin', 'disc.sbi']
+
+
+def test_match_views_compressed_track(tmp_path: Path) -> None:
+    '''A track in a compressed file MUST stay a STORED view, like other files FRIT decompresses, but MUST NOT have a path.'''
+    (tmp_path / 'disc.bin.gz').write_bytes(gzip.compress(bytes(2352)))
+    cue = tmp_path / 'disc.cue'
+    cue.write_text('FILE "disc.bin.gz" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n')
+    sheet, track = FORMAT_REGISTRY['unknown-cue'](cue).match_views
+
+    assert sheet.path == cue
+    assert (track.role, track.derivations, track.path) == (ROMViewRole.STORED, frozenset(), None)
+    assert track.data.read() == bytes(2352)
 
 
 def test_libretro_descriptor_crc() -> None:

@@ -79,7 +79,7 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
     their default memory rollover and compression settings.
 - `frit.core.rom`: ROM model classes and media helpers.
   - `frit.core.rom.base`: `ROM`, `CompoundROMFormat`, `ROMPart`, `ROMFile`, `ROMFSImage`, `ROMFSDir`, `ROMFSFile`,
-    `ROMMedia`, and `ROMView`.
+    `ROMMedia`, `ROMView`, and `ViewDerivation`.
   - `frit.core.rom.flat`, `frit.core.rom.optical`, `frit.core.rom.magnetic`, `frit.core.rom.helpers.executable`, and
     `frit.core.rom.helpers.riff`: base classes and readers for cartridge/flat images, optical disc images (including
     CHD, RVZ, WIA, ISO, BIN/CUE, GDI, CDI, MDS/MDF, NRG, TOC, CloneCD, and ECM), magnetic disk images, executables, and
@@ -307,6 +307,9 @@ matches = collection.match(rom, minimum=MatchKind.IDENTIFIER)
   parsed databases in a `DiskCache`. When matching a single `ROM` against several databases or collections separately,
   wrap it in `frit.core.dat.match.MatchSubject(rom)` so its digests and identifiers are computed at most once.
 - DAT matching uses only the patched data of a patched ROM, including any match views derived from that data.
+- The `view` of each `ItemMatch` says where the matched data came from: `derivations` holds the `ViewDerivation` values
+  that describe how it differs from the stored files, and `path` is the file it presents unchanged, if there is one.
+  Format plugins should state the derivations of every derived view they provide.
 - Managed databases configured on a `PluginManager` are returned by `frit.core.dat.plugin.database_plugins()`, keyed by
   database ID; each `DatabasePlugin` exposes `fetch()`, `populate()`, `status()`, `export()`, and `collection`
   and `remote_collection` properties returning a `DatabaseCollection` for the local copy and for remote lookups, or

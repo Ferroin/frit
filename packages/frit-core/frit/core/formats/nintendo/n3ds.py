@@ -15,7 +15,7 @@ lazy from compression.zstd import CompressionParameter, ZstdDecompressor, ZstdEr
 lazy from pathlib import Path
 
 from ..platform import Platform
-from ...rom.base import ROM, ROMFile, ROMMedia
+from ...rom.base import ROM, ROMFile, ROMMedia, ViewDerivation
 from ...rom.convert import ROMConverter
 from ...rom.hash import DeferredHash, RANotSupported
 from ...types.format import PRIORITY_DIRECTORY
@@ -726,6 +726,8 @@ class Nintendo3DSZCCI(
 
     __slots__ = ()
 
+    _DATA_DERIVATION = ViewDerivation.DECOMPRESSED
+
     @classmethod
     def _load(cls: type[Nintendo3DSZCCI], file: ROBinary) -> ROBinary:
         return _Z3DSStream(file, b'NCSD')
@@ -764,6 +766,8 @@ class Nintendo3DSZCXI(
 
     __slots__ = ()
 
+    _DATA_DERIVATION = ViewDerivation.DECOMPRESSED
+
     @classmethod
     def _load(cls: type[Nintendo3DSZCXI], file: ROBinary) -> ROBinary:
         return _Z3DSStream(file, b'NCCH')
@@ -801,6 +805,8 @@ class Nintendo3DSZ3DSX(
     '''A 3DSX homebrew executable stored in an Azahar Z3DS wrapper.'''
 
     __slots__ = ()
+
+    _DATA_DERIVATION = ViewDerivation.DECOMPRESSED
 
     @classmethod
     def _load(cls: type[Nintendo3DSZ3DSX], file: ROBinary) -> ROBinary:
@@ -845,6 +851,8 @@ class Nintendo3DSZCIA(
        Decryption of encrypted CIA content is not implemented in this version and is planned for a future version.'''
 
     __slots__ = ()
+
+    _DATA_DERIVATION = ViewDerivation.DECOMPRESSED
 
     @classmethod
     def _load(cls: type[Nintendo3DSZCIA], file: ROBinary) -> ROBinary:

@@ -285,6 +285,11 @@ others.
 
 `dat_match` and `dat_report` compare a patched ROM using only its patched data.
 
+The companion files loaded with a disc in separate files are compared as well: the `.sub` file of a CloneCD image, and
+the `.sbi` file and CD-TEXT files of a BIN/CUE image. An entry that lists such a file is only matched completely if the
+file matches too. A track that FRIT decodes from another format, such as a CBN image named by a CUE sheet, gives at most a
+`DERIVED` match.
+
 `dat_report`, `lr_report`, and `ra_report` also accept [`filters`](#filtering-database-entries).
 
 The result holds the number of `reported` rows, the number of `ignored` ROMs, the `errors` for files that could not be

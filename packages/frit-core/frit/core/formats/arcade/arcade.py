@@ -195,6 +195,18 @@ class _SetFile(ROMPart):
         return open_shared(self.__path)
 
     @property
+    def path(self: Self) -> Path | None:
+        '''The path of the file holding the part, or None if it is an archive member that no path within the archive refers to.'''
+        if self.__archive is None:
+            return self.__path
+
+        # Absolute names and names with `..` components would refer to files outside the archive.
+        member = Path(self.__member)
+        if member.anchor or '..' in member.parts or self.__member not in (str(member), member.as_posix()):
+            return None
+        return self.__archive.path / member
+
+    @property
     def name(self: Self) -> str:
         return self.__name
 
@@ -317,7 +329,10 @@ class ArcadeROM(
 
     @property
     def match_views(self: Self) -> tuple[ROMView, ...]:
-        return tuple(ROMView(name=name, role=ROMViewRole.STORED, data=part, part=name) for name, part in self.items())
+        return tuple(
+            ROMView(name=name, role=ROMViewRole.STORED, data=part, part=name, path=part.path)
+            for name, part in self.items() if isinstance(part, _SetFile)
+        )
 
     @property
     def info(self: Self) -> InfoDict:

@@ -17,9 +17,10 @@ from .types import FILE_HASHES, DumpStatus, ItemKind, SupportStatus, info_mappin
 lazy from ..util import preserve_stream_position
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from typing import Final, Self
 
-    from frit.core.rom.base import ROM, ROMView
+    from frit.core.rom.base import ROM, ROMView, ViewDerivation
     from frit.core.types.info import InfoDict, InfoProp
 
     from .base import ROMDatabase
@@ -83,6 +84,16 @@ class SubjectView(ObjectInfo):
         return self.__view.role
 
     @property
+    def derivations(self: Self) -> frozenset[ViewDerivation]:
+        '''How the data differs from the stored files, as described for frit.core.rom.base.ROMView.'''
+        return self.__view.derivations
+
+    @property
+    def path(self: Self) -> Path | None:
+        '''The path of the file the view presents unchanged, as described for frit.core.rom.base.ROMView.'''
+        return self.__view.path
+
+    @property
     def size(self: Self) -> int:
         return self.__view.data.size
 
@@ -119,6 +130,7 @@ class SubjectView(ObjectInfo):
         return {
             'name': self.name,
             'role': self.role,
+            'derivations': tuple(sorted(self.derivations)),
             'part': self.__view.part,
             'size': self.size,
         }

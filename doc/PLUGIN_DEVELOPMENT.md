@@ -85,6 +85,35 @@ Formats based on `frit.core.rom.flat.FlatROM` can override
 [`FlatROM._probe_structure()`](../packages/frit-core/frit/core/rom/flat.py)
 to screen files cheaply before parsing headers during autodetection without a matching extension.
 
+## ROM match views
+
+`frit.core.rom.base.ROM.match_views` lists the data of a ROM that can be compared with the files recorded in a DAT, as
+`ROMView` objects. The default implementation suits most formats. A format that overrides it should fill in two fields
+that say where the data of each view comes from:
+
+- `derivations` holds the `ViewDerivation` values that say how the data differs from the stored files: `PATCHED`,
+  `HEADER_REMOVED`, `EXTRACTED`, or `DECOMPRESSED`. A `DERIVED` view should always state at least one, and states several
+  if several apply, such as for patched data without its header. Leave it empty for `STORED` views.
+- `path` is the path of the file whose whole contents the view presents unchanged. Leave it as `None` for `DERIVED`
+  views, and for data that FRIT decompresses from a file, such as a gzip file.
+
+```python
+ROMView(
+    name=data.name,
+    role=ROMViewRole.DERIVED,
+    data=data,
+    part='data',
+    derivations=frozenset({ViewDerivation.HEADER_REMOVED}),
+)
+```
+
+The default implementation gives the `data` part the derivation `EXTRACTED`. Override `match_views` if the part differs
+from the stored files in another way.
+
+An optical format that loads its image as a `frit.core.rom.optical.base.DiscSource` gets its views from it. Name
+separate files whose data is decoded rather than presented as stored in `decoded_files`, and companion files such as
+subchannel data in `auxiliary_files`.
+
 ## ROM format tuning
 
 ROM format classes can declare a `tuning` metadata key with a `frit.core.rom.base.ROMTuning` value. For a

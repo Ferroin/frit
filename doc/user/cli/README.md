@@ -123,6 +123,11 @@ with `DATPATH`.
 `dat match` and `dat report` compare a patched ROM using only its patched data. Use `--no-autopatch` to match the
 stored data when a sidecar patch would otherwise be applied.
 
+The companion files loaded with a disc in separate files are compared as well: the `.sub` file of a CloneCD image, and
+the `.sbi` file and CD-TEXT files of a BIN/CUE image. An entry that lists such a file is only matched completely if the
+file matches too. A track that FRIT decodes from another format, such as a CBN image named by a CUE sheet, gives at most a
+`DERIVED` match.
+
 Each DAT entry that a ROM matches at least as strongly as `--min-match` is listed once for each such ROM. A ROM that
 matches several entries is only listed with the entries it matches most strongly. `--min-match` takes a `dat match`
 match strength (`NAME`, `IDENTIFIER`, `PARTIAL`, `DERIVED`, or `EXACT`), ignoring case, and defaults to `IDENTIFIER`.
