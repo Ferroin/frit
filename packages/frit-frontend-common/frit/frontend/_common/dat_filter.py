@@ -120,7 +120,22 @@ def build_filter(
     return EntryFilter(include=tuple(include), exclude=tuple(exclude))
 
 
+def dat_only_filters(*, filter_category_regex: Iterable[str] = (), no: Collection[str] = (), only: Collection[str] = ()) -> tuple[str, ...]:
+    '''Return the names of the given filters that need data from a DAT, so that they cannot select ROMs by their names alone.
+
+       The arguments are those of the same names of build_filter(), whose
+       other arguments only need names. The names returned are
+       `filter_category_regex`, `no_device`, and `only_device`.'''
+    given = (
+        ('filter_category_regex', any(True for _ in filter_category_regex)),
+        ('no_device', 'device' in no),
+        ('only_device', 'device' in only),
+    )
+    return tuple(name for name, used in given if used)
+
+
 __all__: Final = (
     'KINDS',
     'build_filter',
+    'dat_only_filters',
 )
