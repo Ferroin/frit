@@ -821,7 +821,8 @@ class DATCache(
         if minimum <= MatchKind.IDENTIFIER and (identifier or (serial and subject.serial is not None)):
             return True
 
-        return any(view.size in sizes or view.disk_sha1 is not None for view in subject.views)
+        check_disks = minimum <= MatchKind.DERIVED
+        return any(view.size in sizes or (check_disks and view.disk_sha1 is not None) for view in subject.views)
 
     def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
         '''Match a ROM as described for frit.core.dat.base.ROMDatabase.match_subject(), reading only the chunks that may match.
