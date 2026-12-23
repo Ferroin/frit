@@ -239,6 +239,10 @@ def test_cdf_basic_and_convert(tmp_path: Path) -> None:
     out = tmp_path / 'converted.a78'
     a78.Atari7800Headerless.convert(rom, out)
     assert out.read_bytes() == rom_data
+    out.write_bytes(b'existing output')
+    with pytest.raises(FileExistsError):
+        a78.Atari7800Headerless.convert(rom, out)
+    assert out.read_bytes() == b'existing output'
 
 
 def test_cdf_with_coretone(tmp_path: Path) -> None:

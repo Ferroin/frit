@@ -670,16 +670,251 @@ def _link_error(monkeypatch: pytest.MonkeyPatch, code: int) -> None:
     monkeypatch.setattr(os, 'link', link)
 
 
-@pytest.mark.parametrize('code', (errno.EPERM, errno.EOPNOTSUPP, errno.ENOSYS, errno.EMLINK, errno.EXDEV))
+@pytest.mark.parametrize('code', sorted({errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS, errno.EMLINK, errno.EXDEV}))
 def test_publish_new_output_without_links(code: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''On POSIX missing hard-link support MUST fail before creating the destination.'''
-    from frit.core import util
-
-    monkeypatch.setattr(util.sys, 'platform', 'linux')
+    '''Unavailable hard links MUST allow publication, while a late destination collision MUST fail.'''
     _link_error(monkeypatch, code)
-    with pytest.raises(OSError, match='Cannot publish output atomically without hard links'), util.new_output(tmp_path / 'output') as output:
+    path = tmp_path / 'output'
+    with export_module.new_output(path) as output:
         output.write(b'complete')
+    assert path.read_bytes() == b'complete'
+    assert list(tmp_path.iterdir()) == [path]
+
+    path.unlink()
+    with pytest.raises(FileExistsError), export_module.new_output(path) as output:
+        output.write(b'complete')
+        path.write_bytes(b'other writer')
+    assert path.read_bytes() == b'other writer'
+    assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize('code', [None, *sorted({errno.ENOSYS, errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP})])
+def test_publish_new_output_without_exclusive_rename(code: int | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A missing symbol or unsupported native rename MUST fall back to checking and renaming.'''
+    import ctypes
+
+    _link_error(monkeypatch, errno.EPERM)
+    monkeypatch.setattr(sys, 'platform', 'linux')
+
+    def rename_at2(*args: object) -> int:
+        assert code is not None
+        ctypes.set_errno(code)
+        return -1
+
+    library = SimpleNamespace() if code is None else SimpleNamespace(renameat2=rename_at2)
+    monkeypatch.setattr(ctypes, 'CDLL', lambda *args, **kwargs: library)
+
+    target = tmp_path / 'output'
+    with export_module.new_output(target) as output:
+        output.write(b'complete')
+    assert target.read_bytes() == b'complete'
+
+    temporary = tmp_path / 'temporary'
+    temporary.write_bytes(b'new')
+    with pytest.raises(FileExistsError):
+        export_module.publish_new_output(temporary, target)
+    assert target.read_bytes() == b'complete'
+    assert temporary.read_bytes() == b'new'
+
+
+@pytest.mark.parametrize(('platform', 'symbol', 'cwd', 'flags'), (
+    ('linux', 'renameat2', -100, 0x1),
+    ('darwin', 'renameatx_np', -2, 0x4),
+))
+@pytest.mark.parametrize('dir_fd', (None, 42))
+@pytest.mark.parametrize('code', (0, errno.EEXIST, errno.EACCES))
+def test_exclusive_rename_call(
+    platform: str, symbol: str, cwd: int, flags: int, dir_fd: int | None, code: int, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Each native rename MUST encode the paths and propagate collisions and other errors.'''
+    import ctypes
+
+    from pathlib import Path
+
+    calls = []
+
+    def rename(*args: object) -> int:
+        calls.append(args)
+        ctypes.set_errno(code)
+        return -1 if code else 0
+
+    library = SimpleNamespace(**{symbol: rename})
+    monkeypatch.setattr(sys, 'platform', platform)
+    monkeypatch.setattr(ctypes, 'CDLL', lambda name, *, use_errno: library if name is None and use_errno else None)
+    _link_error(monkeypatch, errno.EPERM)
+
+    if code:
+        with pytest.raises(OSError) as exc:
+            export_module.publish_new_output('temporary', Path('output'), dir_fd=dir_fd)
+        assert exc.value.errno == code
+        assert isinstance(exc.value, FileExistsError) == (code == errno.EEXIST)
+    else:
+        export_module.publish_new_output('temporary', Path('output'), dir_fd=dir_fd)
+    fd = cwd if dir_fd is None else dir_fd
+    assert calls == [(fd, b'temporary', fd, b'output', flags)]
+
+
+@pytest.mark.parametrize('fallback', (False, True))
+def test_new_output_dir_fd(fallback: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Publication without hard links MUST resolve both paths against the anchored directory.'''
+    from pathlib import Path
+
+    if os.rename not in os.supports_dir_fd:
+        pytest.skip('Directory-relative rename is unavailable')
+    _link_error(monkeypatch, errno.EPERM)
+    if fallback:
+        monkeypatch.setattr(sys, 'platform', 'other')
+    directory = tmp_path / 'destination'
+    directory.mkdir()
+    monkeypatch.chdir(tmp_path)
+    local_target = tmp_path / 'output'
+    local_target.write_bytes(b'outside')
+    dir_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        with export_module.new_output(Path('output'), dir_fd=dir_fd) as output:
+            output.write(b'complete')
+        (directory / 'temporary').write_bytes(b'new')
+        with pytest.raises(FileExistsError):
+            export_module.publish_new_output('temporary', Path('output'), dir_fd=dir_fd)
+        assert (directory / 'temporary').read_bytes() == b'new'
+        (directory / 'temporary').unlink()
+    finally:
+        os.close(dir_fd)
+    assert local_target.read_bytes() == b'outside'
+    assert (directory / 'output').read_bytes() == b'complete'
+    assert list(directory.iterdir()) == [directory / 'output']
+
+
+@pytest.mark.parametrize('exists', (False, True))
+def test_new_output_replace(exists: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Replacement MUST skip hard links and publish atomically after closing the output.'''
+    target = tmp_path / 'output'
+    if exists:
+        target.write_bytes(b'original')
+    _link_error(monkeypatch, errno.EIO)
+    with export_module.new_output(target, replace=True) as output:
+        output.write(b'complete')
+        if exists:
+            assert target.read_bytes() == b'original'
+        else:
+            assert not target.exists()
+    assert target.read_bytes() == b'complete'
+    assert list(tmp_path.iterdir()) == [target]
+
+
+@pytest.mark.parametrize(('kind', 'error'), (
+    ('directory', IsADirectoryError),
+    ('symlink', FileExistsError),
+    ('dangling', FileExistsError),
+))
+def test_new_output_replace_rejects_nonfiles(kind: str, error: type[OSError], tmp_path: Path) -> None:
+    '''Both entry and publication MUST reject a directory or symbolic link, even a dangling one.'''
+    target = tmp_path / 'output'
+    referent = tmp_path / 'referent'
+
+    def create_target() -> None:
+        if kind == 'directory':
+            target.mkdir()
+        else:
+            require_symlinks()
+            if kind == 'symlink':
+                referent.write_bytes(b'original')
+            target.symlink_to(referent)
+
+    with pytest.raises(error), export_module.new_output(target, replace=True) as output:
+        output.write(b'complete')
+        create_target()
+    with pytest.raises(error), export_module.new_output(target, replace=True):
+        pytest.fail('invalid destination was accepted')
+    assert target.is_dir() if kind == 'directory' else target.is_symlink()
+    assert not list(tmp_path.glob('.frit-*'))
+    if kind == 'symlink':
+        assert referent.read_bytes() == b'original'
+
+
+def test_output_replace_rejects_dir_fd(tmp_path: Path) -> None:
+    target = tmp_path / 'output'
+    with pytest.raises(ValueError, match='replace cannot be combined'), export_module.new_output(target, dir_fd=0, replace=True):
+        pytest.fail('replacement with dir_fd was accepted')
+    with pytest.raises(ValueError, match='replace cannot be combined'):
+        export_module.publish_new_output(tmp_path / 'temporary', target, dir_fd=0, replace=True)
+
+
+def test_set_aside_outputs_commit(tmp_path: Path) -> None:
+    '''Successful replacement MUST remove the backup and keep the replacement.'''
+    target = tmp_path / 'game.bin'
+    target.write_bytes(b'original')
+    with export_module.set_aside_outputs() as set_aside:
+        assert not set_aside(tmp_path / 'missing')
+        assert set_aside(target)
+        assert not target.exists()
+        backup, = tmp_path.iterdir()
+        assert backup.name.startswith('.frit-backup-')
+        assert backup.name.endswith('-game.bin')
+        assert backup.read_bytes() == b'original'
+        with export_module.new_output(target) as output:
+            output.write(b'replacement')
+        with pytest.raises(ValueError, match='already set aside'):
+            set_aside(target)
+    assert target.read_bytes() == b'replacement'
+    assert not backup.exists()
+
+
+def test_set_aside_outputs_long_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An overlong backup name MUST be retried without the original name.'''
+    target = tmp_path / 'game.bin'
+    target.write_bytes(b'original')
+    real_rename = export_module._rename_new_output
+
+    def rename(source: Path, destination: Path) -> None:
+        if destination.name.endswith('-game.bin'):
+            raise OSError(errno.ENAMETOOLONG, os.strerror(errno.ENAMETOOLONG), destination)
+        real_rename(source, destination)
+
+    monkeypatch.setattr(export_module, '_rename_new_output', rename)
+    with export_module.set_aside_outputs() as set_aside:
+        assert set_aside(target)
+        backup, = tmp_path.iterdir()
+        assert backup.name.startswith('.frit-backup-')
+        assert not backup.name.endswith('-game.bin')
+        assert backup.read_bytes() == b'original'
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize('restore_error', (False, True))
+def test_set_aside_outputs_rollback(restore_error: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Rollback MUST restore originals and preserve any backup it cannot restore.'''
+    primary = tmp_path / 'primary'
+    secondary = tmp_path / 'secondary'
+    primary.write_bytes(b'old primary')
+    secondary.write_bytes(b'old secondary')
+
+    real_rename = export_module._rename_new_output
+
+    def rename(source: Path, destination: Path) -> None:
+        if restore_error and destination == secondary:
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), source, None, destination)
+        real_rename(source, destination)
+
+    monkeypatch.setattr(export_module, '_rename_new_output', rename)
+    failure = RuntimeError('publishing failed')
+    with pytest.raises(ExceptionGroup if restore_error else RuntimeError) as exc, export_module.set_aside_outputs() as set_aside:
+        assert set_aside(primary)
+        with export_module.new_output(primary) as output:
+            output.write(b'new primary')
+        assert set_aside(secondary)
+        raise failure
+
+    assert primary.read_bytes() == b'old primary'
+    if restore_error:
+        backup, = tmp_path.glob('.frit-backup-*-secondary')
+        assert backup.read_bytes() == b'old secondary'
+        assert not secondary.exists()
+        assert exc.value.__context__ is failure
+    else:
+        assert exc.value is failure
+        assert secondary.read_bytes() == b'old secondary'
+        assert not list(tmp_path.glob('.frit-backup-*'))
 
 
 @pytest.mark.parametrize('code', (errno.EACCES, errno.ENOSPC, errno.EIO))

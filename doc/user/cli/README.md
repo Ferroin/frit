@@ -235,9 +235,11 @@ or guarantee emulator compatibility. Arcade sets do not store NeoSD menu metadat
 
 ## Output and configuration
 
-Output files appear at their final paths only once complete. Commands preserve existing files. On non-Windows systems,
-publishing a new output requires hard-link support from the destination filesystem. Windows can publish by renaming
-the completed file when hard links are unavailable. When a command copies several files, a failure can leave earlier
+Output files appear at their final paths only once complete. Commands preserve existing files.
+On filesystems without hard links, FRIT uses an exclusive rename when available.
+If the filesystem supports neither operation, FRIT checks that the destination is free and then renames the completed
+file. Another program that creates the destination between those steps can have its file replaced.
+When a command copies several files, a failure can leave earlier
 completed files and directories in place.
 
 Global options precede the command group, for example `frit --output-format json rom info game.nes`.

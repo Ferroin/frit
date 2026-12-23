@@ -146,25 +146,24 @@ def _no_links(monkeypatch: pytest.MonkeyPatch) -> None:
     def link(*args: object, **kwargs: object) -> None:
         raise PermissionError(errno.EPERM, 'Operation not permitted')
 
-    monkeypatch.setattr(sys, 'platform', 'linux')
     monkeypatch.setattr(os, 'link', link)
 
 
 def test_new_output_without_links(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''A POSIX link failure MUST report the publication error and remove temporary data.'''
+    '''Publication without hard links MUST create the output and remove temporary data.'''
     _no_links(monkeypatch)
     path = tmp_path / 'output'
-    with pytest.raises(click.ClickException, match='Cannot publish output atomically without hard links'):
-        with new_output(path) as stream:
-            stream.write(b'complete')
-    assert not tuple(tmp_path.iterdir())
+    with new_output(path) as stream:
+        stream.write(b'complete')
+    assert path.read_bytes() == b'complete'
+    assert tuple(tmp_path.iterdir()) == (path,)
 
 
 def test_new_output_without_links_race(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Without hard links, a destination created during processing MUST survive unchanged.'''
     _no_links(monkeypatch)
     path = tmp_path / 'output'
-    with pytest.raises(click.ClickException, match='Cannot publish output atomically without hard links'):
+    with pytest.raises(click.ClickException, match='Output already exists'):
         with new_output(path) as stream:
             stream.write(b'new')
             path.write_bytes(b'concurrent')
