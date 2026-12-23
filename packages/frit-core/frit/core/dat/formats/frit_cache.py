@@ -313,8 +313,8 @@ def write_index(index: _DatabaseIndex, path: Path, /, *, chunks: Iterable[tuple[
        - `chunks`: The compressed entry chunks from `chunks`, as pairs of
          zero-based `id` and a `data` BLOB.
        - `meta`: `key` and `value` pairs, with `format` set to FORMAT, and
-         `unsized` set to 1 if any file is recorded without a size, and
-         otherwise to 0.
+         `unsized` set to 1 if any non-disk file has a hash and no size, and
+         otherwise to 0. Older indexes may set it to 1 for any unsized file.
        - `hash_names`: The names of the hashes and identifiers recorded,
          as `name`, numbered by `id`.
        - `hashes`: The hashes and identifiers of files, as the `id` of
@@ -821,7 +821,7 @@ class DATCache(
         if minimum <= MatchKind.IDENTIFIER and (identifier or (serial and subject.serial is not None)):
             return True
 
-        return any(view.size in sizes for view in subject.views)
+        return any(view.size in sizes or view.disk_sha1 is not None for view in subject.views)
 
     def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
         '''Match a ROM as described for frit.core.dat.base.ROMDatabase.match_subject(), reading only the chunks that may match.

@@ -486,6 +486,19 @@ def read_header(file: ROBinary) -> CHDHeader:
         return header_type.parse(prefix + read_exact(file, length - 0x10))
 
 
+def read_header_sha1(file: ROBinary) -> str | None:
+    '''Return the overall SHA-1 recorded in a CHD header, preserving the stream position.
+
+       Missing, invalid, and unsupported headers and absent or zero hashes
+       return None. The map, metadata, parent, and hunks are not read.'''
+    try:
+        sha1 = read_header(file).sha1
+    except (OSError, ValueError, NotImplementedError):
+        return None
+
+    return sha1.hex() if sha1 is not None and any(sha1) else None
+
+
 def _read_metadata(file: ROBinary, offset: int) -> tuple[MetadataEntry, ...]:
     entries = []
     seen = set()

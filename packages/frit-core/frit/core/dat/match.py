@@ -12,13 +12,14 @@ lazy from threading import Lock
 from frit.core.types.info import ObjectInfo
 lazy from frit.core.rom.base import ROMViewRole
 lazy from frit.core.rom.hash import CRC32, HashlibHash
+lazy from frit.core.rom.optical.chd.file import read_header_sha1
 
 from .types import FILE_HASHES, DumpStatus, ItemKind, SupportStatus, info_mapping
 lazy from ..util import preserve_stream_position
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final, Self
+    from typing import Final, Literal, Self
 
     from frit.core.rom.base import ROM, ROMView, ViewDerivation
     from frit.core.types.info import InfoDict, InfoProp
@@ -46,8 +47,9 @@ class MatchKind(IntEnum):
        entry matched. `DERIVED` means the data of all of the files of the
        entry matched, but at least one only through data derived from the
        stored files, such as patched or header-stripped data, or files
-       extracted from a disc image. `EXACT` means the data of all of the
-       files of the entry matched the files of the ROM as they are stored.'''
+       extracted from a disc image, or through a CHD header SHA-1. `EXACT`
+       means the data of all of the files of the entry matched the files
+       of the ROM as they are stored.'''
     NAME = auto()
     IDENTIFIER = auto()
     PARTIAL = auto()
@@ -61,6 +63,7 @@ class SubjectView(ObjectInfo):
        The FILE_HASHES of the data are computed together the first time any
        of them is needed, and are kept for the life of the view.'''
     __slots__ = (
+        '__disk_sha1',
         '__hashes',
         '__lock',
         '__view',
@@ -68,6 +71,7 @@ class SubjectView(ObjectInfo):
 
     def __init__(self: Self, view: ROMView, /) -> None:
         self.__view = view
+        self.__disk_sha1: str | None | Literal[False] = False
         self.__hashes: frozendict[str, str] | None = None
         self.__lock = Lock()
 
@@ -96,6 +100,18 @@ class SubjectView(ObjectInfo):
     @property
     def size(self: Self) -> int:
         return self.__view.data.size
+
+    @property
+    def disk_sha1(self: Self) -> str | None:
+        '''The overall SHA-1 recorded in a stored CHD view's header, if present.'''
+        if self.role is not ROMViewRole.STORED:
+            return None
+
+        with self.__lock:
+            if self.__disk_sha1 is False:
+                self.__disk_sha1 = read_header_sha1(self.__view.data)
+
+            return self.__disk_sha1
 
     @property
     def hashes(self: Self) -> frozendict[str, str]:
@@ -264,7 +280,12 @@ def item_matches_view(item: EntryItem, view: SubjectView) -> frozenset[str] | No
        Returns the names of the FILE_HASHES that matched, or None if the
        file does not match. A file matches if its size, when known, is the
        size of the view, every one of the FILE_HASHES recorded for it
-       matches, and at least one of them is recorded.'''
+       matches, and at least one of them is recorded. Disk items compare
+       only their SHA-1 to the overall SHA-1 in a stored CHD header.'''
+    if item.kind is ItemKind.DISK:
+        sha1 = item.hashes.get('sha1')
+        return frozenset({'sha1'}) if sha1 is not None and sha1 == view.disk_sha1 else None
+
     if item.size is not None and item.size != view.size:
         return None
 
@@ -297,7 +318,10 @@ def entry_kind(entry: DatabaseEntry, matches: tuple[ItemMatch, ...], unreproduci
     if len(skipped) != len(missing):
         return MatchKind.PARTIAL
 
-    if skipped or any(match.view.role is not ROMViewRole.STORED for match in by_data if match.view is not None):
+    if skipped or any(
+        match.item.kind is ItemKind.DISK or match.view.role is not ROMViewRole.STORED
+        for match in by_data if match.view is not None
+    ):
         return MatchKind.DERIVED
 
     return MatchKind.EXACT

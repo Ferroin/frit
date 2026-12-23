@@ -21,3 +21,7 @@ with their sizes, CRC32 and SHA-1 hashes, and dump status. The `year`, `manufact
 `device_ref`, `feature`, and `softwarelist` elements and other attributes are kept as extra data. Elements describing
 the emulated hardware, such as `chip`, `display`, `input`, and `dipswitch`, are left out. Entity definitions and
 external references are rejected.
+
+For `disk` items, FRIT matches the recorded SHA-1 to the overall SHA-1 in the header of a stored CHD. A complete
+match that uses a CHD header is `DERIVED`. This checks only the header, so a damaged CHD can match.
+Use `frit rom verify` to check the data of a CHD FRIT can decode.

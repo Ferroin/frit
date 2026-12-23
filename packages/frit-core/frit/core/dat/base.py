@@ -21,7 +21,7 @@ lazy from frit.core.file.node import Archive, ArchiveMemberFile, get_node
 lazy from frit.core.util import has_extension, path_fingerprint, record_path_dependency, stream_lock, track_path_dependencies
 
 from .match import IDENTIFIERS, DatabaseMatch, ItemMatch, MatchKind, MatchSubject, ROMMatcher, entry_kind, item_matches_view
-from .types import FILE_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, SupportStatus
+from .types import FILE_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, ItemKind, SupportStatus
 lazy from .write import WritableDatabase
 lazy from ..util import open_shared
 
@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from frit.core.util import PathDependency, PathFingerprint
 
     from .lru import LRUCache
+    from .match import SubjectView
 
 
 type _ProbePrefix = tuple[Path | FileObjectInfo, frozenset[str], int, bytes, frozenset[PathDependency]]
@@ -129,7 +130,7 @@ class _MatchIndex(ABC):
     @property
     @abstractmethod
     def unsized(self: Self) -> bool:
-        '''True if any file is recorded without a size.'''
+        '''True if the index requires whole-file hash lookups without a size match.'''
 
     @abstractmethod
     def has_size(self: Self, size: int, /) -> bool:
@@ -147,13 +148,20 @@ class _MatchIndex(ABC):
     def name_entries(self: Self, name: str, /) -> Sequence[int]:
         '''Return the indexes of the entries with the given casefolded name, or files with it, without extensions.'''
 
+    def view_hash_keys(self: Self, view: SubjectView, /) -> Iterator[tuple[str, str]]:
+        '''Yield lookup keys for a view's CHD header and whole-file hashes.'''
+        if 'sha1' in self.hash_names and (disk_sha1 := view.disk_sha1) is not None:
+            yield 'sha1', disk_sha1
+
+        if self.unsized or self.has_size(view.size):
+            for name in FILE_HASHES:
+                if name in self.hash_names:
+                    yield name, view.hashes[name]
+
     def hash_keys(self: Self, subject: MatchSubject, /) -> Iterator[tuple[str, str]]:
         '''Yield lookup keys for hashes and identifiers supported by the index.'''
         for view in subject.views:
-            if self.unsized or self.has_size(view.size):
-                for name in FILE_HASHES:
-                    if name in self.hash_names:
-                        yield name, view.hashes[name]
+            yield from self.view_hash_keys(view)
 
         for name in IDENTIFIERS:
             if name in self.hash_names and (value := subject.identifier(name)) is not None:
@@ -179,8 +187,8 @@ class _DatabaseIndex(_MatchIndex):
        `hashes` maps pairs of hash or identifier names and values to the
        indexes of the entries and files they are recorded for, and
        `hash_names` holds the names that appear in it. `sizes` holds the
-       recorded file sizes, and `unsized` is True if any file is recorded
-       without a size. `serials` and `names` map casefolded serial numbers
+       recorded file sizes, and `unsized` is True if any non-disk file has
+       a hash and no size. `serials` and `names` map casefolded serial numbers
        and names of entries and of their files, without extensions, to the
        indexes of the entries they are recorded for.'''
     hashes: dict[tuple[str, str], list[tuple[int, int]]]
@@ -213,10 +221,10 @@ class _DatabaseIndex(_MatchIndex):
                     entry_serials.add(item.serial.casefold())
                     serials[item.serial.casefold()].append(e)
 
-                if item.size is None:
-                    unsized = True
-                else:
+                if item.size is not None:
                     sizes.add(item.size)
+                elif item.kind is not ItemKind.DISK and item.hashes:
+                    unsized = True
 
                 entry_names.add(PurePosixPath(item.name).stem.casefold())
 
@@ -348,16 +356,10 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
         identified: defaultdict[int, set[str]] = defaultdict(set)
 
         for view in subject.views:
-            if not index.unsized and not index.has_size(view.size):
-                continue
-
             checked = set()
 
-            for name in FILE_HASHES:
-                if name not in index.hash_names:
-                    continue
-
-                for e, i in index.locations(name, view.hashes[name]):
+            for name, digest in index.view_hash_keys(view):
+                for e, i in index.locations(name, digest):
                     if (e, i) in checked:
                         continue
 

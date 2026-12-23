@@ -24,6 +24,7 @@ lazy from frit.core.dat.diskcache import DIR_LOCK_SUFFIX, INDEX_FILE, CacheStats
 lazy from frit.core.dat.formats import _bizhawk
 lazy from frit.core.dat.formats.bizhawk_gamedb import BizHawkGameDB
 lazy from frit.core.dat.formats.frit_cache import HEADER, INDEX, DATCache
+lazy from frit.core.dat.formats.logiqx import LogiqxDAT
 lazy from frit.core.util import replace_file
 
 if TYPE_CHECKING:
@@ -122,6 +123,27 @@ def test_outdated_entry(test_format: type[FileDatabase], tmp_path: Path) -> None
     reloaded = cache.load(dat, test_format)
     assert [entry.name for entry in reloaded] == ['Changed']
     assert len(_index(tmp_path / 'cache')) == 1
+
+
+def test_outdated_disk_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A source cache made before disks were excluded from unsized MUST be rebuilt.'''
+    path = tmp_path / 'disk.xml'
+    path.write_text(
+        '<datafile><header><name>Disks</name></header><game name="game">'
+        f'<disk name="disk" sha1="{"1" * 40}"/></game></datafile>',
+    )
+    directory = tmp_path / 'cache'
+    cache = DiskCache(directory)
+    with monkeypatch.context() as old:
+        old.setattr(diskcache, '_FORMAT_REVISIONS', frozendict())
+        cache.store(LogiqxDAT(path))
+
+    assert cache.lookup(path, 'logiqx-xml') is None
+    assert isinstance(cache.load(path, LogiqxDAT), LogiqxDAT)
+    reloaded = cache.load(path, LogiqxDAT)
+    assert isinstance(reloaded, DATCache)
+    with reloaded._open_index() as index:
+        assert not index.unsized
 
 
 @pytest.mark.parametrize('missing', ('header.json', 'index.sqlite'))

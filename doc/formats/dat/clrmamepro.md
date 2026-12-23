@@ -25,3 +25,7 @@ Quoted values have no escape syntax.
 Files are written as UTF-8 text, with values in the order SabreTools writes them. Values other than sizes and hashes are
 quoted, and double quotes in values are replaced with two single quotes, as SabreTools does. Only the first `serial`
 value of an entry is read back as its serial number.
+
+For `disk` items, FRIT matches the recorded SHA-1 to the overall SHA-1 in the header of a stored CHD. A complete
+match that uses a CHD header is `DERIVED`. This checks only the header, so a damaged CHD can match.
+Use `frit rom verify` to check the data of a CHD FRIT can decode.

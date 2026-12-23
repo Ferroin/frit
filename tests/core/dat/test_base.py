@@ -21,11 +21,12 @@ import pytest
 from frit.core.dat import collection
 lazy from frit.core.dat.base import FileDatabase, ROMDatabase, SourceChanged
 lazy from frit.core.dat.lru import LRUCache
-lazy from frit.core.dat.match import MatchKind, MatchSubject
+lazy from frit.core.dat.match import MatchKind, MatchSubject, SubjectView
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, ItemKind, SupportStatus
 lazy from frit.core.file import open_file
 lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.core.formats.arcade.arcade import ArcadeROM
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
@@ -296,6 +297,39 @@ def test_match_rom_size_filter(test_format: type[FileDatabase], get_test_data: C
 
     database = test_format(_write(tmp_path / 'support.testdb', 'entry|Game|||no-content', f'item|game.sms||crc32={crc}|||'))
     assert database.match(rom)[0].support is SupportStatus.NO_CONTENT
+
+
+@pytest.mark.parametrize(('fixture', 'overall'), (
+    ('chd-raw.chd', bytes.fromhex('6c96e06d b071f85d a8bb601b e46c1e67 974a65c5').hex()),
+    ('chd-hard-disk.chd', bytes.fromhex('35ab87fb 6232a836 2085d92e 4fa38b56 9103cb2d').hex()),
+))
+def test_match_disk_without_whole_file_hash(
+    test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    fixture: str, overall: str,
+) -> None:
+    '''Disks MUST match by header at unlisted sizes without causing other unlisted sizes to be hashed.'''
+    game = tmp_path / 'game'
+    game.mkdir()
+    copyfile(get_test_data(fixture), game / 'disk.chd')
+    (game / 'chip.bin').write_bytes(b'unlisted size')
+    database = test_format(_write(
+        tmp_path / 'db.testdb',
+        'entry|Disk|||', f'item|disk||sha1={overall}|||disk',
+        'entry|Mixed|||', f'item|disk||sha1={overall}|||disk', 'item|chip.bin|1|crc32=00000000|||',
+        'entry|Hashless|||', 'item|undumped.bin|||nodump||',
+    ))
+
+    def unexpected_hash(view: SubjectView) -> None:
+        pytest.fail(f'Unexpected whole-file hash of {view.name}')
+
+    monkeypatch.setattr(SubjectView, 'hashes', property(unexpected_hash))
+    rom = ArcadeROM(game)
+    matches = database.match(rom)
+    assert [(match.entry.name, match.kind) for match in matches] == [
+        ('Disk', MatchKind.DERIVED), ('Mixed', MatchKind.PARTIAL),
+    ]
+    assert matches[0].items[0].matched == frozenset({'sha1'})
+    assert database.match(rom, minimum=MatchKind.EXACT) == ()
 
 
 def test_match_derived(test_format: type[FileDatabase], tmp_path: Path) -> None:
