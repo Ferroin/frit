@@ -210,9 +210,12 @@ def current_environment() -> Environment:
         if _counters(manager) == counters:
             break
 
-    if configs is not None:
-        with _KEPT_LOCK:
+    with _KEPT_LOCK:
+        if configs is not None:
             _KEPT[manager] = _Kept(environment=environment, counters=counters, configs=configs)
+        elif kept is not None and _KEPT.get(manager) is kept:
+            # The old environment would keep unloaded plugins alive. One stored by another thread in the meantime is left alone.
+            del _KEPT[manager]
     return environment
 
 
