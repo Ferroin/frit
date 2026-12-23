@@ -57,11 +57,11 @@ if TYPE_CHECKING:
 def new_output(path: Path) -> Generator[IO[bytes], None, None]:
     '''Write a new output and publish it once complete, reporting failures as command errors.
 
-       This is frit.core.util.new_output(): the output is written to a
-       temporary file beside `path` and published without replacing an
-       existing destination, so `path` only appears once the output is
-       complete. Publication requires hard links or a Windows no-replace
-       rename. Temporary data is removed when the context exits.'''
+       Like frit.core.util.new_output(), this writes to a temporary file
+       beside `path` and publishes the completed file. If hard links and
+       exclusive renames are unavailable, a file created by another
+       program between the destination check and rename can be replaced.
+       Temporary data is removed when the context exits.'''
     if os.path.lexists(path):
         raise click.ClickException(f'Output already exists: {path}')
 

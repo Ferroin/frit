@@ -172,9 +172,10 @@ also requires a local output. With `output_path`, tools that write a single file
 output format writer as the CLI `--flags` option does. `dat_cache` accepts `formats`, `exclude_dat_formats`,
 `exclude_container_formats`, `recursive` (default `true`), `strict` (default `false`), and `force` (default `false`).
 
-Files written to an `output_path` appear only once complete, and existing files are preserved. On non-Windows systems,
-publishing a new output requires hard-link support from the destination filesystem. Windows can publish by renaming
-the completed file when hard links are unavailable.
+Files written to an `output_path` appear only once complete, and existing files are preserved.
+On filesystems without hard links, FRIT uses an exclusive rename when available.
+If the filesystem supports neither operation, FRIT checks that the destination is free and then renames the completed
+file. Another program that creates the destination between those steps can have its file replaced.
 
 `config_get` and `config_set` read and update individual configuration keys or sections using the same
 Python/JSON-style key paths as [`frit config get` and `frit config set`](../cli/README.md#output-and-configuration):

@@ -469,15 +469,11 @@ def test_toml_config_setup_can_clear_a_nullable_plugin_option(tmp_path: Path) ->
     assert tomllib.loads(path.read_text())['plugins']['frit.core.formats']['nintendo_ds'] == {}
 
 
-@pytest.mark.parametrize(('code', 'message'), (
-    (errno.EPERM, 'Cannot publish output atomically without hard links'),
-    (errno.EOPNOTSUPP, 'Cannot publish output atomically without hard links'),
-    (errno.EACCES, None),
-))
+@pytest.mark.parametrize(('code', 'unsupported'), ((errno.EPERM, True), (errno.EOPNOTSUPP, True), (errno.EACCES, False)))
 def test_output_file_without_links(
-    code: int, message: str | None, workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path,
+    code: int, unsupported: bool, workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path,
 ) -> None:
-    '''A POSIX publication failure MUST leave no output or temporary file.'''
+    '''Publication MUST fall back for unsupported links and clean up after other link errors.'''
     original = {'data': 'YWJj', 'filename': 'game.bin'}
     bps = workflows['patch_create']('bps', **original, target_data='YWJk', target_filename='changed.bin')['result']
     output = tmp_path / 'out' / 'patched.bin'
@@ -486,14 +482,15 @@ def test_output_file_without_links(
     def link(*args: object, **kwargs: object) -> None:
         raise OSError(code, os.strerror(code))
 
-    from frit.core import util
-
     with pytest.MonkeyPatch.context() as monkeypatch:
-        monkeypatch.setattr(util.sys, 'platform', 'linux')
         monkeypatch.setattr(os, 'link', link)
-        with pytest.raises(ToolError, match=message or os.strerror(code)):
+        if unsupported:
             workflows['patch_apply'](**original, patch_data=bps, patch_filename='game.bps', output_path=str(output))
-    assert not list(output.parent.iterdir())
+            assert output.read_bytes() == b'abd'
+        else:
+            with pytest.raises(ToolError, match=os.strerror(code)):
+                workflows['patch_apply'](**original, patch_data=bps, patch_filename='game.bps', output_path=str(output))
+    assert list(output.parent.iterdir()) == ([output] if unsupported else [])
 
 
 

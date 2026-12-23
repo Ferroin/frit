@@ -23,7 +23,7 @@ from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.heuristics.mos6502 import ABS_STORE, ENTRY_OPCODES, ZP_STORE, has_matches, read_vector
 from ...types.format import PRIORITY_HEURISTIC, PRIORITY_MULTI_FILE
 lazy from ...types.format import FormatMatch, InvalidFormat
-lazy from ...util import copy_file_data, file_size
+lazy from ...util import copy_file_data, file_size, new_output
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -645,7 +645,7 @@ def _convert_cdf_to_raw(source: ROM, target: Path, /) -> None:
         raise TypeError(f'Expected Atari7800CDF, got {type(source).__name__}')
     rom_part = source[source.rom_part_name]
     rom_part.seek(0)
-    with target.open('wb') as out:
+    with new_output(target) as out:
         copy_file_data(rom_part, out)
 
 

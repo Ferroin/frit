@@ -15,6 +15,7 @@ lazy import errno
 lazy import functools
 lazy import inspect
 lazy import os
+lazy import stat
 lazy import sys
 lazy import warnings
 lazy import weakref
@@ -574,14 +575,88 @@ def _links_unsupported(error: OSError, /) -> bool:
     }
 
 
-def publish_new_output(temporary: str | Path, target: Path, *, dir_fd: int | None = None) -> None:
-    '''Publish a closed temporary output file atomically without replacing an existing destination.
+class _ExclusiveRenameUnsupported(OSError):
+    '''An exclusive rename is unavailable on the host system or filesystem.'''
+
+
+def _rename_no_replace(source: str | Path, target: Path, *, dir_fd: int | None = None) -> None:
+    '''Atomically rename a file, raising FileExistsError if target exists.'''
+    import ctypes
+
+    if sys.platform == 'win32':
+        if dir_fd is not None:
+            raise NotImplementedError('Rename relative to a directory descriptor is unavailable on Windows')
+        rename_path(source, target)
+        return
+
+    if sys.platform == 'linux':
+        symbol, cwd_fd, flags = 'renameat2', -100, 0x1  # AT_FDCWD, RENAME_NOREPLACE
+    elif sys.platform == 'darwin':
+        symbol, cwd_fd, flags = 'renameatx_np', -2, 0x4  # AT_FDCWD, RENAME_EXCL
+    else:
+        raise _ExclusiveRenameUnsupported(errno.ENOSYS, os.strerror(errno.ENOSYS), source, None, target)
+
+    rename = getattr(ctypes.CDLL(None, use_errno=True), symbol, None)
+    if rename is None:
+        raise _ExclusiveRenameUnsupported(errno.ENOSYS, os.strerror(errno.ENOSYS), source, None, target)
+    rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+    rename.restype = ctypes.c_int
+    fd = cwd_fd if dir_fd is None else dir_fd
+    if rename(fd, os.fsencode(source), fd, os.fsencode(target), flags) == 0:
+        return
+
+    code = ctypes.get_errno()
+    if code in {errno.ENOSYS, errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP}:
+        raise _ExclusiveRenameUnsupported(code, os.strerror(code), source, None, target)
+    raise OSError(code, os.strerror(code), source, None, target)
+
+
+def _check_output_target(target: Path, *, dir_fd: int | None = None, replace: bool = False) -> bool:
+    '''Validate the destination and return whether it already exists.'''
+    if replace and dir_fd is not None:
+        raise ValueError('replace cannot be combined with dir_fd')
+    try:
+        mode = os.lstat(target, dir_fd=dir_fd).st_mode
+    except FileNotFoundError:
+        return False
+    if not replace or stat.S_ISLNK(mode):
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), target)
+    if stat.S_ISDIR(mode):
+        raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), target)
+    return True
+
+
+def _rename_new_output(source: str | Path, target: Path, *, dir_fd: int | None = None) -> None:
+    '''Rename a file to a free name, using an exclusive rename where available.'''
+    try:
+        _rename_no_replace(source, target, dir_fd=dir_fd)
+    except _ExclusiveRenameUnsupported:
+        _check_output_target(target, dir_fd=dir_fd)
+        os.rename(source, target, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+
+
+def publish_new_output(
+    temporary: str | Path, target: Path, *, dir_fd: int | None = None, replace: bool = False,
+) -> None:
+    '''Publish a closed temporary output file at its final path.
 
        Both paths MUST be on the same filesystem. When dir_fd is supplied,
        both paths are relative to that open directory. A successful hard
-       link leaves the temporary file for the caller to remove. On Windows,
-       a no-replace rename is used if hard links are unavailable. Elsewhere,
-       failure to create a hard link leaves the destination untouched.'''
+       link leaves the temporary file for the caller to remove.
+
+       By default this raises FileExistsError for an existing destination.
+       If hard links and exclusive renames are both unavailable, a rename
+       follows a check for an existing destination. Another program that
+       creates the destination between the check and the rename can have
+       its file replaced.
+
+       With replace=True, publication uses an atomic replacement. Existing
+       directories and symbolic links are rejected. This option cannot be
+       combined with dir_fd.'''
+    if replace:
+        _check_output_target(target, dir_fd=dir_fd, replace=True)
+        replace_file(temporary, target)
+        return
     try:
         if dir_fd is None:
             os.link(temporary, target)
@@ -590,12 +665,7 @@ def publish_new_output(temporary: str | Path, target: Path, *, dir_fd: int | Non
     except OSError as exc:
         if not _links_unsupported(exc):
             raise
-        if sys.platform == 'win32':
-            rename_path(temporary, target)
-        else:
-            raise OSError(
-                exc.errno, 'Cannot publish output atomically without hard links', target,
-            ) from exc
+        _rename_new_output(temporary, target, dir_fd=dir_fd)
 
 
 class _WinApi(Protocol):
@@ -765,36 +835,90 @@ def refuse_existing_path(path: Path) -> None:
 
 
 @contextmanager
-def new_output(target: Path, *, dir_fd: int | None = None) -> Iterator[BinaryIO]:
-    '''Write a temporary file beside target and publish it atomically on successful exit.
+def new_output(target: Path, *, dir_fd: int | None = None, replace: bool = False) -> Iterator[BinaryIO]:
+    '''Write a temporary file beside target and publish it on successful exit.
 
        The stream supports reads, writes, and seeks. The temporary file is
-       removed on exit. Raises FileExistsError if target already exists.
-       When supplied, dir_fd anchors all operations to an open directory
-       and target MUST be a single filename.'''
-    if dir_fd is None:
-        exists = os.path.lexists(target)
-    else:
-        try:
-            os.stat(target, dir_fd=dir_fd, follow_symlinks=False)
-        except FileNotFoundError:
-            exists = False
-        else:
-            exists = True
-    if exists:
-        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), target)
+       removed on exit. When supplied, dir_fd anchors all operations to an
+       open directory and target MUST be a single filename.
+
+       The rules for existing destinations and replace apply as in
+       publish_new_output(). If hard links and exclusive renames are both
+       unavailable, another program can create a file after the destination
+       is checked and have it replaced by the subsequent rename.'''
+    _check_output_target(target, dir_fd=dir_fd, replace=replace)
 
     temporary = target.with_name(f'.frit-{uuid4().hex}')
     fd = os.open(temporary, os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0), 0o666, dir_fd=dir_fd)
     try:
         with os.fdopen(fd, 'w+b') as stream:
             yield stream
-        publish_new_output(temporary, target, dir_fd=dir_fd)
+        publish_new_output(temporary, target, dir_fd=dir_fd, replace=replace)
     finally:
         try:
             os.unlink(temporary, dir_fd=dir_fd)
         except FileNotFoundError:
             pass
+
+
+@contextmanager
+def set_aside_outputs() -> Iterator[Callable[[Path], bool]]:
+    '''Temporarily move existing outputs aside before replacing them.
+
+       Call the yielded function once per path, just before publishing
+       its replacement. It returns whether an existing file was moved to
+       a .frit-backup-* path in the same directory. The caller MUST
+       coordinate other writers to the paths it sets aside.
+
+       On success, delete the backups. If the block raises, remove any
+       replacements for files that were set aside, then restore the
+       originals in reverse order. If a restore fails, keep its backup
+       and report the failure while still attempting the remaining
+       restores. The caller manages outputs that had no original.'''
+    backups: dict[Path, Path] = {}
+
+    def set_aside(target: Path) -> bool:
+        target = target.absolute()
+        if target in backups:
+            raise ValueError(f'Output already set aside for replacement {target}')
+        if not _check_output_target(target, replace=True):
+            return False
+
+        prefix = f'.frit-backup-{uuid4().hex}'
+        backup = target.with_name(f'{prefix}-{target.name}')
+        try:
+            _rename_new_output(target, backup)
+        except OSError as error:
+            if error.errno != errno.ENAMETOOLONG and getattr(error, 'winerror', None) != 206:
+                raise
+            backup = target.with_name(prefix)
+            _rename_new_output(target, backup)
+        backups[target] = backup
+        return True
+
+    try:
+        yield set_aside
+    except BaseException:
+        errors = []
+        for target, backup in reversed(backups.items()):
+            try:
+                target.unlink(missing_ok=True)
+                _rename_new_output(backup, target)
+            except OSError as error:
+                error.add_note(f'Could not restore {target} from {backup}')
+                errors.append(error)
+        if errors:
+            raise ExceptionGroup('Could not restore all outputs', errors)
+        raise
+    else:
+        errors = []
+        for backup in backups.values():
+            try:
+                backup.unlink()
+            except OSError as error:
+                errors.append(error)
+        if errors:
+            raise ExceptionGroup('Could not remove all output backups', errors)
 
 
 def record_path_dependency(path: Path, fingerprint: PathFingerprint | EllipsisType = ...) -> None:
@@ -843,6 +967,7 @@ __all__: Final = (
     'read_shared_bytes',
     'read_shared_text',
     'record_path_dependency',
+    'set_aside_outputs',
     'skip_bounded',
     'stream_lock',
     'track_path_dependencies',
