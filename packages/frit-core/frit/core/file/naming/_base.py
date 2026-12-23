@@ -43,13 +43,14 @@ class NameInfoRegistry:
        after parsers were registered or unregistered, and are kept until
        that happens again. init() loads the plugins and works them out at
        once, so that later reads do not have to.'''
-    __slots__ = ('__registrations', '__lock', '__active', '__ordered', '_plugin_manager', '__weakref__')
+    __slots__ = ('__registrations', '__lock', '__active', '__ordered', '__generation', '_plugin_manager', '__weakref__')
 
     def __init__(self: Self, *, plugin_manager: PluginManager | None = None) -> None:
         self.__registrations: list[_Registration] = []
         self.__lock = RLock()
         self.__active: frozendict[str, _Registration] | None = None
         self.__ordered: tuple[_Registration, ...] = ()
+        self.__generation = 0
         self._plugin_manager: PluginManager | None = None
         self.plugin_manager = plugin_manager
 
@@ -70,6 +71,12 @@ class NameInfoRegistry:
 
         if manager is not None:
             manager.track_registry(self)
+
+    @property
+    def generation(self: Self) -> int:
+        '''A counter that increases whenever parsers are registered or unregistered. Reading it does not load plugins.'''
+        with self.__lock:
+            return self.__generation
 
     def init(self: Self) -> None:
         '''Load the naming plugins, if a plugin manager is set, and work out the active parsers.
@@ -138,6 +145,7 @@ class NameInfoRegistry:
 
             self.__registrations.append(_Registration(fmt=fmt, owner=owner, priority=priority))
             self.__active = None
+            self.__generation += 1
 
     def unregister_owner(self: Self, owner: object, /) -> tuple[str, ...]:
         '''Remove all registrations owned by owner, comparing owners by identity.'''
@@ -147,6 +155,7 @@ class NameInfoRegistry:
 
             if removed:
                 self.__active = None
+                self.__generation += 1
 
             return removed
 

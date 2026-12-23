@@ -6,23 +6,17 @@
 import logging
 
 from typing import TYPE_CHECKING
-lazy import json
 lazy import sqlite3
 
-lazy from collections.abc import Mapping, Sequence
-lazy from dataclasses import fields, is_dataclass
-lazy from hashlib import sha256
-
 from frit.core.rom.hash import HASH_SELECTORS
-lazy from frit.core.file.expansion import get_max_expanded_size
-lazy from frit.core.file.naming import REGISTRY as NAME_REGISTRY
-lazy from frit.core.plugin import PluginState, ROMInfoCacheAction, active_plugin_manager
-lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
+lazy from frit.core.plugin import ROMInfoCacheAction
 lazy from frit.core.rom.flat import FlatROM
 lazy from frit.core.rom.hash import SKIPPED, get_verify_recorded_hashes, normalize_hash_names
 lazy from frit.core.rom.infocache import ROMInfoCache, ROMInfoEntry, canonical_rom_info_path
 lazy from frit.core.util import record_path_dependency, track_path_dependencies
 lazy from frit.core.version import VERSION
+
+lazy from .rom_environment import _action, _digest, current_environment
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -31,7 +25,6 @@ if TYPE_CHECKING:
     from typing import Final
 
     from frit.config.model import CacheConfig
-    from frit.core.plugin import FritPlugin
     from frit.core.rom.base import ROM
     from frit.core.rom.infocache import CachedHashes, HashLocation
     from frit.core.types.info import SafeInfoProp
@@ -39,109 +32,6 @@ if TYPE_CHECKING:
 _LOGGER: Final = logging.getLogger(__name__)
 _ALGORITHMS: Final = tuple(HASH_SELECTORS.values())
 _IDENTIFIERS: Final = ('retroachievements_hash', 'libretro_crc')
-# Increment when changes to core-owned report, detection, or hash semantics invalidate old reports.
-# Revision 4 also invalidates reports whose signatures omitted hidden plugin configuration fields.
-_REPORT_COMPATIBILITY: Final = 4
-
-
-def _config_value(value: object, active: set[int]) -> object:
-    '''Describe a configuration value for hashing, including dataclass fields hidden from repr.'''
-    if value is None or isinstance(value, (str, int, float)):
-        return value
-    identity = id(value)
-    if identity in active:
-        return ('repr', repr(value))
-    active.add(identity)
-    try:
-        if is_dataclass(value) and not isinstance(value, type):
-            config_type = type(value)
-            values = {field.name: _config_value(getattr(value, field.name), active) for field in fields(value)}
-            return ('dataclass', config_type.__module__, config_type.__qualname__, values)
-        if isinstance(value, Mapping):
-            # Normalize and sort entries so non-string keys and mapping iteration order are both supported.
-            entries = [(_config_value(key, active), _config_value(item, active)) for key, item in value.items()]
-            return ('mapping', sorted(entries, key=lambda entry: json.dumps(entry, sort_keys=True)))
-        if isinstance(value, Sequence) and not isinstance(value, (bytes, bytearray, memoryview)):
-            return ('sequence', [_config_value(item, active) for item in value])
-        return ('repr', repr(value))
-    finally:
-        active.remove(identity)
-
-
-def _snapshot() -> tuple[str, dict[str, str], dict[str, tuple[FritPlugin, tuple[str, ...]]]]:
-    '''Capture active formats, plugin configuration, and separately comparable plugin versions.'''
-    registries = (FORMAT_REGISTRY, CONTAINER_REGISTRY, PATCH_REGISTRY, NAME_REGISTRY)
-    for registry in registries:
-        registry.init()
-
-    formats = tuple(registry.detection_signature() for registry in registries)
-    manager = active_plugin_manager()
-    modules = {module.module: module.version for module in manager.modules()}
-    versions = {}
-    plugins = {}
-    configs = {}
-    loaded = {
-        f'{info.module}:{info.plugin_id}': info for info in manager.plugins()
-        if info.state is PluginState.LOADED
-    }
-    pending = list(loaded)
-    dependencies = set()
-    while pending:
-        ident = pending.pop()
-        if ident in plugins or ident not in loaded:
-            continue
-        info = loaded[ident]
-        plugin = manager.loaded_plugin(info.module, info.plugin_id)
-        if plugin is None:
-            continue
-        registrations = tuple(sorted({name for registry in registries for name in registry.registrations(plugin)}))
-        if not registrations and ident not in dependencies and not (
-            plugin.plugin_provides_rom_formats or plugin.plugin_provides_patch_formats
-            or plugin.plugin_provides_container_formats or plugin.plugin_provides_naming_formats
-        ):
-            continue
-        versions[ident] = modules[info.module]
-        config = info.config
-        configs[ident] = _config_value(config, set()) if is_dataclass(config) and not isinstance(config, type) else repr(config)
-        plugins[ident] = (plugin, registrations)
-        for ref in info.requires:
-            dependency = str(ref)
-            dependencies.add(dependency)
-            pending.append(dependency)
-    signature = _digest((formats, configs, get_max_expanded_size(), get_verify_recorded_hashes()))
-    return signature, versions, plugins
-
-
-def _digest(value: object) -> str:
-    return sha256(json.dumps(value, sort_keys=True, ensure_ascii=True).encode()).hexdigest()
-
-
-def _action(
-    entry: ROMInfoEntry, versions: dict[str, str], plugins: dict[str, tuple[FritPlugin, tuple[str, ...]]],
-) -> ROMInfoCacheAction:
-    if entry.plugins.keys() != versions.keys():
-        return ROMInfoCacheAction.REFRESH_ALL
-    if entry.version != VERSION:
-        try:
-            if tuple(map(int, entry.version.split('.'))) >= tuple(map(int, VERSION.split('.'))):
-                return ROMInfoCacheAction.REFRESH_ALL
-        except ValueError:
-            return ROMInfoCacheAction.REFRESH_ALL
-    result = ROMInfoCacheAction.KEEP
-    for ident, version in versions.items():
-        previous = entry.plugins[ident]
-        if version == previous:
-            continue
-        plugin, formats = plugins[ident]
-        relevant = (entry.format_id,) if entry.format_id in formats else formats
-        for format_id in relevant or (entry.format_id,):
-            action = plugin.rom_info_cache_action(format_id, previous, version)
-            if action is ROMInfoCacheAction.REFRESH_ALL:
-                return action
-            if action is ROMInfoCacheAction.REFRESH_METADATA:
-                result = action
-    return result
-
 
 def _hash_section(
     section: dict[str | int, SafeInfoProp], location: HashLocation, hashes: CachedHashes,
@@ -207,21 +97,22 @@ def rom_info(
             return rom.serializable_info_without_hashes() if selected is None else rom.serializable_info_with_hashes(selected)
 
     required = (source, *patches)
-    options = (options, raw_fallback)
-    signature, versions, plugins = _snapshot()
+    # Whether recorded hashes are verified changes the hashes reported for the same ROM.
+    options = (options, raw_fallback, get_verify_recorded_hashes())
+    environment = current_environment()
     cache = ROMInfoCache(
         config.rom_info_path, max_entries=config.rom_info.disk_entries, compression=config.rom_info.compression,
     )
     try:
         paths = tuple(str(canonical_rom_info_path(path)) for path in required)
         # The supplied spelling can affect report fields and format detection.
-        key = _digest((str(source), tuple(map(str, patches)), paths, options, signature, _REPORT_COMPATIBILITY))
+        key = _digest((str(source), tuple(map(str, patches)), paths, options, environment.selection_signature))
         lookup = cache.lookup(key)
     except (OSError, RuntimeError, ValueError, sqlite3.Error) as error:
         _LOGGER.debug('Cannot read ROM info cache: %s', error)
         lookup = None
     previous, entry = (None, None) if lookup is None else lookup
-    action = ROMInfoCacheAction.REFRESH_ALL if entry is None else _action(entry, versions, plugins)
+    action = ROMInfoCacheAction.REFRESH_ALL if entry is None else _action(entry, environment)
     if action is ROMInfoCacheAction.REFRESH_ALL:
         entry = None
     if entry is not None and action is ROMInfoCacheAction.KEEP and (
@@ -258,11 +149,11 @@ def rom_info(
         try:
             # Loading the ROM or computing its info may lazy-load format, patch, or naming plugins.
             # Store the entry under the post-load snapshot so subsequent lookups in the same process hit.
-            post_signature, post_versions, _ = _snapshot()
-            post_key = _digest((str(source), tuple(map(str, patches)), paths, options, post_signature, _REPORT_COMPATIBILITY))
+            post_environment = current_environment()
+            post_key = _digest((str(source), tuple(map(str, patches)), paths, options, post_environment.selection_signature))
             cache.put(
                 post_key, required[0], ROMInfoEntry(
-                    revision='', version=VERSION, format_id=format_id, plugins=post_versions, dependencies=tuple(observed),
+                    revision='', version=VERSION, format_id=format_id, plugins=dict(post_environment.versions), dependencies=tuple(observed),
                     required=required, report=template, selected=names, hashes=prior_hashes, bindings=() if entry is None else entry.bindings,
                 ), previous=previous if post_key == key else None,
             )

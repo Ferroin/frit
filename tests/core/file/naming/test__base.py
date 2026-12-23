@@ -77,6 +77,32 @@ def test_registry_init_and_cache() -> None:
     assert registry.parse_names('Example (USA)')[0].ID == 'no-intro'
 
 
+def test_registry_generation() -> None:
+    '''The generation MUST increase when parsers are registered or unregistered, and MUST NOT change otherwise.'''
+    from frit.core.file.naming._base import NameInfoRegistry
+    registry = NameInfoRegistry()
+    owner = object()
+    fmt = REGISTRY['no-intro']
+    initial = registry.generation
+
+    registry.register(fmt, owner=owner)
+    registered = registry.generation
+    assert registered > initial
+
+    registry.init()
+    assert tuple(registry) == ('no-intro',)
+    assert registry.parse_names('Example (USA)')
+    assert registry.detection_signature()
+    assert registry.registrations(owner) == ('no-intro',)
+    assert registry.unregister_owner(object()) == ()
+    with pytest.raises(ValueError, match='Duplicate name format ID no-intro'):
+        registry.register(fmt, owner=owner)
+    assert registry.generation == registered
+
+    assert registry.unregister_owner(owner) == ('no-intro',)
+    assert registry.generation > registered
+
+
 def test_explicit_format_parse_failure() -> None:
     assert REGISTRY.parse_name('example', 'missing-format') is None
     assert REGISTRY.parse_name('', 'no-intro') is None

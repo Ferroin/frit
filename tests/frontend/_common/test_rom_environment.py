@@ -1,0 +1,398 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for the environment that cached ROM information depends on.'''
+
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Any, Final, Self
+lazy import gc
+lazy import sys
+
+lazy from threading import Barrier, Thread
+lazy from types import ModuleType, SimpleNamespace
+
+import pytest
+
+from frit.core.plugin import FormatPlugin, FritPlugin, PluginKind, ROMInfoCacheAction
+lazy from frit.core.file.container.zip import Zip
+lazy from frit.core.file.expansion import get_max_expanded_size, set_max_expanded_size
+lazy from frit.core.file.naming import REGISTRY as NAME_REGISTRY
+lazy from frit.core.file.naming._base import NameInfoRegistry
+lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.core.formats.nintendo.nes import iNES
+lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginInfo, PluginManager, PluginRef, PluginState
+lazy from frit.core.registry import ROMAutodetectionRegistry
+lazy from frit.core.rom.infocache import ROMInfoEntry
+lazy from frit.core.types.format import AutodetectionRegistry, LiteAutodetectionRegistry
+lazy from frit.core.version import VERSION
+lazy from frit.frontend._common import rom_environment as module
+lazy from frit.frontend._common.rom_environment import Environment, current_environment
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+
+_MODNAME: Final = '_frit_test_environment'
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _FixedConfig:
+    value: object = 0
+
+
+@dataclass(kw_only=True, slots=True)
+class _MutableConfig:
+    value: object = 0
+
+
+@dataclass(kw_only=True, frozen=True, slots=True, eq=False)
+class _IdentityConfig:
+    '''Configuration that can be hashed whatever its fields hold.'''
+    value: object = 0
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _IgnoringConfig:
+    '''Configuration whose hash leaves out a field.'''
+    value: object = field(default=0, compare=False)
+
+
+class _Plugin(FritPlugin[_FixedConfig], name='Fixed', config=_FixedConfig):
+    __slots__ = ()
+
+    @property
+    def plugin_provides_rom_formats(self: Self) -> bool:
+        return True
+
+    def plugin_load(self: Self) -> None:
+        pass
+
+
+class _MutablePlugin(_Plugin, name='Mutable', config=_MutableConfig):
+    __slots__ = ()
+
+
+class _IdentityPlugin(_Plugin, name='Identity', config=_IdentityConfig):
+    __slots__ = ()
+
+
+class _IgnoringPlugin(_Plugin, name='Ignoring', config=_IgnoringConfig):
+    __slots__ = ()
+
+
+class _BarePlugin(FritPlugin, name='Bare'):
+    __slots__ = ()
+
+    @property
+    def plugin_provides_rom_formats(self: Self) -> bool:
+        return True
+
+    def plugin_load(self: Self) -> None:
+        pass
+
+
+class _NESPlugin(
+    FormatPlugin, name='NES', kind=PluginKind.ROM, registry=lambda: module.FORMAT_REGISTRY, modules=('frit.core.formats.nintendo.nes',),
+):
+    __slots__ = ()
+
+
+@pytest.fixture
+def isolated(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    '''Give the module empty registries, and forget the kept environments before and after the test.'''
+    module._clear()
+    monkeypatch.setattr(module, 'FORMAT_REGISTRY', ROMAutodetectionRegistry())
+    monkeypatch.setattr(module, 'CONTAINER_REGISTRY', LiteAutodetectionRegistry())
+    monkeypatch.setattr(module, 'PATCH_REGISTRY', AutodetectionRegistry())
+    monkeypatch.setattr(module, 'NAME_REGISTRY', NameInfoRegistry())
+    yield
+    module._clear()
+
+
+def _manager(monkeypatch: pytest.MonkeyPatch, plugin: type[FritPlugin[Any]], **config: object) -> PluginManager:
+    '''Create a manager that has loaded one plugin, with the ID `test`.'''
+    plugins = ModuleType(_MODNAME)
+    vars(plugins).update(
+        FRIT_PLUGIN_API_MIN_VERSION=PLUGIN_API_VERSION, FRIT_PLUGINS={'test': plugin}, FRIT_PLUGIN_VERSION='1.0',
+        FRIT_PLUGIN_MODULE_NAME='Test Plugins',
+    )
+    monkeypatch.setitem(sys.modules, _MODNAME, plugins)
+    manager = PluginManager()
+    manager.load_plugin_module(_MODNAME, {'test': config})
+    manager.load_plugins(PluginKind.ROM)
+    assert manager.loaded_plugin(_MODNAME, 'test') is not None
+    return manager
+
+
+def test_builtin_plugins_are_kept() -> None:
+    '''The environment of the built-in plugins MUST be kept, so none of them may have configuration that can change unnoticed.'''
+    module._clear()
+    environment = current_environment()
+    assert current_environment() is environment
+    assert 'frit.core.formats:nintendo_nes' in environment.plugins
+    assert environment.plugins.keys() == environment.versions.keys()
+    assert environment.selection_signature != environment.content_signature
+
+
+@pytest.mark.usefixtures('isolated')
+def test_kept_until_a_part_changes(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The same object MUST be returned until the manager, a registry, or the expanded size limit changes.'''
+    limit = get_max_expanded_size()
+    owner = object()
+    with _manager(monkeypatch, _Plugin).activate() as manager:
+        selection: tuple[Callable[[], object], ...] = (
+            lambda: module.FORMAT_REGISTRY.register(iNES, owner=owner),
+            lambda: module.CONTAINER_REGISTRY.register(Zip, owner=owner),
+            lambda: module.PATCH_REGISTRY.register(IPSPatch, owner=owner),
+            lambda: module.NAME_REGISTRY.register(NAME_REGISTRY['no-intro'], owner=owner),
+        )
+        both: tuple[Callable[[], object], ...] = (
+            lambda: manager.reload_plugin(_MODNAME, 'test', {'value': 1}),
+            lambda: set_max_expanded_size(12345),
+            lambda: manager.unload_plugin(_MODNAME, 'test'),
+        )
+        previous = current_environment()
+        try:
+            for change in (*selection, *both):
+                assert current_environment() is previous
+                change()
+                environment = current_environment()
+                assert environment.selection_signature != previous.selection_signature
+                assert (environment.content_signature != previous.content_signature) is (change in both)
+                previous = environment
+        finally:
+            set_max_expanded_size(limit)
+    assert previous.plugins == {}
+
+
+@pytest.mark.usefixtures('isolated')
+def test_new_object_without_a_relevant_change(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A reload with the same configuration MUST give a new environment with the new instance, and the same signatures.'''
+    with _manager(monkeypatch, _Plugin).activate() as manager:
+        first = current_environment()
+        manager.reload_plugin(_MODNAME, 'test')
+        second = current_environment()
+        assert second is not first
+        assert second.plugins[f'{_MODNAME}:test'][0] is manager.loaded_plugin(_MODNAME, 'test')
+    assert (second.selection_signature, second.content_signature) == (first.selection_signature, first.content_signature)
+
+
+@pytest.mark.usefixtures('isolated')
+def test_replaced_config_is_noticed(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A plugin that replaces its configuration MUST be noticed, and the environment MUST NOT be kept from then on.'''
+    with _manager(monkeypatch, _Plugin).activate() as manager:
+        first = current_environment()
+        assert current_environment() is first
+        plugin = manager.loaded_plugin(_MODNAME, 'test')
+        assert plugin is not None
+        plugin.config = _FixedConfig(value=1)
+        second = current_environment()
+        assert second.selection_signature != first.selection_signature
+        assert second.content_signature != first.content_signature
+        assert current_environment() is not second
+        assert current_environment() == second
+
+
+@pytest.mark.usefixtures('isolated')
+@pytest.mark.parametrize('plugin_class', (_MutablePlugin, _Plugin, _IdentityPlugin, _IgnoringPlugin))
+def test_modified_config_is_noticed(monkeypatch: pytest.MonkeyPatch, plugin_class: type[FritPlugin[Any]]) -> None:
+    '''Configuration that can be modified MUST be described again for each call, even if its own hash hides that.'''
+    value = [1]
+    with _manager(monkeypatch, plugin_class, value=value).activate():
+        first = current_environment()
+        assert current_environment() is not first
+        assert current_environment() == first
+        value.append(2)
+        assert current_environment().selection_signature != first.selection_signature
+
+
+@pytest.mark.usefixtures('isolated')
+def test_config_that_is_not_a_dataclass(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Plugins without configuration MUST allow keeping the environment, and those with an unknown kind of it MUST NOT.'''
+    with _manager(monkeypatch, _BarePlugin).activate() as manager:
+        first = current_environment()
+        assert current_environment() is first
+        plugin = manager.loaded_plugin(_MODNAME, 'test')
+        assert plugin is not None
+        plugin.config = SimpleNamespace(value=1)
+        second = current_environment()
+        assert second.content_signature != first.content_signature
+        assert current_environment() is not second
+    assert not module._is_fixed(SimpleNamespace())
+    assert not module._is_fixed(_FixedConfig)
+
+
+@pytest.mark.usefixtures('isolated')
+def test_priorities_only_affect_the_selection(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Changed format priorities MUST change the selection signature, and MUST NOT change the content signature.'''
+    environments = []
+    for priorities in ({}, {iNES.META.id: 123}):
+        manager = _manager(monkeypatch, _NESPlugin, priorities=priorities)
+        with manager.activate():
+            environments.append(current_environment())
+        plugin = manager.loaded_plugin(_MODNAME, 'test')
+        module.FORMAT_REGISTRY.unregister_owner(plugin)
+    first, second = environments
+    assert first.selection_signature != second.selection_signature
+    assert first.content_signature == second.content_signature
+
+
+@pytest.mark.usefixtures('isolated')
+def test_built_again_if_changed_meanwhile(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A change while the environment is worked out MUST cause it to be worked out again.'''
+    snapshot = module._snapshot
+    calls = 0
+
+    def changing(manager: PluginManager) -> object:
+        nonlocal calls
+        calls += 1
+        result = snapshot(manager)
+        if calls == 1:
+            manager.reload_plugin(_MODNAME, 'test', {'value': 1})
+        return result
+
+    monkeypatch.setattr(module, '_snapshot', changing)
+    with _manager(monkeypatch, _Plugin).activate() as manager:
+        environment = current_environment()
+        assert calls == 2
+        assert environment.plugins[f'{_MODNAME}:test'][0] is manager.loaded_plugin(_MODNAME, 'test')
+        assert current_environment() is environment
+    assert calls == 2
+
+
+@pytest.mark.usefixtures('isolated')
+def test_threads_with_different_managers(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Threads with different active managers MUST each get the environment of their own manager.'''
+    managers = tuple(_manager(monkeypatch, _Plugin, value=value) for value in range(2))
+    barrier = Barrier(4)
+    results: list[tuple[int, Environment]] = []
+
+    def run(index: int) -> None:
+        with managers[index].activate():
+            barrier.wait()
+            results.extend((index, current_environment()) for _ in range(20))
+
+    threads = tuple(Thread(target=run, args=(index % 2,)) for index in range(4))
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert len(results) == 80
+    for index, environment in results:
+        assert environment.plugins[f'{_MODNAME}:test'][0] is managers[index].loaded_plugin(_MODNAME, 'test')
+    assert len({environment.selection_signature for _, environment in results}) == 2
+
+
+@pytest.mark.usefixtures('isolated')
+def test_managers_are_not_kept_alive(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The kept environment MUST be dropped with its manager.'''
+    manager = _manager(monkeypatch, _Plugin)
+    with manager.activate():
+        current_environment()
+    assert len(module._KEPT) == 1
+    del manager
+    gc.collect()
+    assert len(module._KEPT) == 0
+
+
+class _FakePlugin:
+    __slots__ = ('plugin_provides_rom_formats', 'plugin_provides_patch_formats',
+                 'plugin_provides_container_formats', 'plugin_provides_naming_formats', '_action')
+
+    def __init__(self: Self, *, provides_rom: bool = False, action: ROMInfoCacheAction | None = None) -> None:
+        self.plugin_provides_rom_formats = provides_rom
+        self.plugin_provides_patch_formats = False
+        self.plugin_provides_container_formats = False
+        self.plugin_provides_naming_formats = False
+        self._action = ROMInfoCacheAction.KEEP if action is None else action
+
+    def rom_info_cache_action(self: Self, format_id: str, old_version: str, new_version: str) -> ROMInfoCacheAction:
+        return self._action
+
+
+def test_snapshot_follows_dependencies_and_skips_unloaded() -> None:
+    '''_snapshot MUST follow plugin dependencies, skip already-visited/missing entries, and skip None loaded plugins.'''
+    dep_ref = PluginRef(module='mod.dep', plugin_id='dep')
+    missing_ref = PluginRef(module='mod.missing', plugin_id='missing')
+    config = SimpleNamespace(setting='first')
+    main_info = PluginInfo(
+        module='mod.main', plugin_id='main', name='Main', state=PluginState.LOADED, config=config, requires=(dep_ref, missing_ref),
+    )
+    dep_info = PluginInfo(
+        module='mod.dep', plugin_id='dep', name='Dep', state=PluginState.LOADED, config=None, requires=(),
+    )
+    gone_info = PluginInfo(
+        module='mod.gone', plugin_id='gone', name='Gone', state=PluginState.LOADED, config=None, requires=(),
+    )
+    main_plugin = _FakePlugin(provides_rom=True)
+    dep_plugin = _FakePlugin(provides_rom=False)
+    manager: Any = SimpleNamespace(
+        modules=lambda: tuple(SimpleNamespace(module=f'mod.{name}', version='1.0.0') for name in ('main', 'dep', 'gone')),
+        plugins=lambda: (main_info, dep_info, gone_info),
+        loaded_plugin=lambda name, plugin_id: {'main': main_plugin, 'dep': dep_plugin}.get(plugin_id),
+    )
+
+    environment, configs = module._snapshot(manager)
+    assert set(environment.versions) == {'mod.main:main', 'mod.dep:dep'}
+    assert set(environment.plugins) == {'mod.main:main', 'mod.dep:dep'}
+    assert configs is None
+
+    config.setting = 'second'
+    assert module._snapshot(manager)[0].selection_signature != environment.selection_signature
+
+
+def test_config_value_handles_a_cycle_inside_a_dataclass() -> None:
+    '''A self-referential configuration field can be fingerprinted consistently.'''
+    first: list[object] = []
+    first.append(first)
+    second: list[object] = []
+    second.append(second)
+
+    first_signature = module._digest(module._config_value(_FixedConfig(value=first), set()))
+    second_signature = module._digest(module._config_value(_FixedConfig(value=second), set()))
+    assert first_signature == second_signature
+
+
+def test_config_value_distinguishes_dataclass_types() -> None:
+    '''Dataclass types with identical field names and values have different fingerprints.'''
+    first_signature = module._digest(module._config_value(_FixedConfig(), set()))
+    second_signature = module._digest(module._config_value(_MutableConfig(), set()))
+    assert first_signature != second_signature
+
+
+def test_action_handles_mismatched_plugins_and_versions() -> None:
+    '''_action MUST return REFRESH_ALL when plugin sets differ, cached version is >= current, or version is invalid.'''
+    entry = ROMInfoEntry(
+        revision='1', version=VERSION, format_id='raw', plugins={'m:p': '1.0.0'},
+        dependencies=(), required=(), report={}, selected=None, hashes={}, bindings=(),
+    )
+    plugin: Any = _FakePlugin()
+    environment = Environment(
+        selection_signature='', content_signature='', versions=frozendict({'m:p': '1.0.0'}),
+        plugins=frozendict({'m:p': (plugin, ('raw',))}),
+    )
+    assert module._action(entry, environment) is ROMInfoCacheAction.KEEP
+
+    # Mismatched plugin keys
+    other = replace(environment, versions=frozendict({'m:other': '1.0.0'}), plugins=frozendict({'m:other': (plugin, ('raw',))}))
+    assert module._action(entry, other) is ROMInfoCacheAction.REFRESH_ALL
+
+    # Cached version newer than current VERSION
+    assert module._action(replace(entry, version='999.0.0'), environment) is ROMInfoCacheAction.REFRESH_ALL
+
+    # Non-numeric version string
+    assert module._action(replace(entry, version='not-a-version'), environment) is ROMInfoCacheAction.REFRESH_ALL
+
+
+@pytest.mark.parametrize('action', tuple(ROMInfoCacheAction))
+def test_action_uses_the_plugin_decision(action: ROMInfoCacheAction) -> None:
+    '''_action MUST return what a plugin with another version decides.'''
+    entry = ROMInfoEntry(
+        revision='1', version=VERSION, format_id='raw', plugins={'m:p': '1.0.0'},
+        dependencies=(), required=(), report={}, selected=None, hashes={}, bindings=(),
+    )
+    plugin: Any = _FakePlugin(action=action)
+    environment = Environment(
+        selection_signature='', content_signature='', versions=frozendict({'m:p': '2.0.0'}), plugins=frozendict({'m:p': (plugin, ())}),
+    )
+    assert module._action(entry, environment) is action
