@@ -14,8 +14,18 @@ from frit.core.dat.match import MatchKind
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection
 
-from .util import DAT_ID_TYPE, DATABASE_OPTION, EXCLUDE_DAT_FORMATS, dat_disk_cache, dat_filter_options, database_collections, resolve_dat_path
+from .util import (
+    DAT_ID_TYPE,
+    DATABASE_OPTION,
+    DATPATH_TYPE,
+    EXCLUDE_DAT_FORMATS,
+    dat_disk_cache,
+    dat_filter_options,
+    database_collections,
+    resolve_dat_path,
+)
 from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
@@ -25,13 +35,15 @@ lazy from .util import dat_load_progress
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from typing import Final
+    from typing import Final, Literal
 
     from frit.core.dat.filter import EntryFilter
     from frit.core.rom.base import ROM
+    from frit.frontend._common.dat_source import DatSource
 
 _LOGGER: Final = logging.getLogger(__name__)
 
+_ROMFILE_TYPE: Final = ArchivePath(exists=True, file_okay=True, dir_okay=True, readable=True, allow_dash=False, path_type=Path)
 _MATCH_KIND_TYPE: Final = click.Choice(tuple(m.name for m in MatchKind), case_sensitive=False)
 
 
@@ -90,18 +102,11 @@ _MATCH_KIND_TYPE: Final = click.Choice(tuple(m.name for m in MatchKind), case_se
 )
 @DATABASE_OPTION
 @dat_filter_options()
-@click.argument('ARGS', nargs=-1, required=True, metavar='[DATPATH] ROMFILE', type=ArchivePath(
-    exists=True,
-    file_okay=True,
-    dir_okay=True,
-    readable=True,
-    allow_dash=False,
-    path_type=Path,
-))
+@click.argument('ARGS', nargs=-1, required=True, metavar='[DATPATH] ROMFILE')
 @click.pass_context
 def match(
     ctx: click.Context,
-    args: tuple[Path, ...],
+    args: tuple[str, ...],
     patch: Sequence[Path] = (),
     fmt: str | None = None,
     pfmt: str | None = None,
@@ -115,16 +120,17 @@ def match(
     recursive: bool = True,
     strict: bool = False,
     quiet: bool = False,
-    db_ids: Sequence[str] = (),
+    db_ids: Sequence[DatabaseID] = (),
     entry_filter: EntryFilter | None = None,
 ) -> None:
     '''Match a ROM against a DAT file or directory of DAT files.
 
-       If DATPATH is omitted, the `dats` path from the configuration is
-       used instead. With `--db`, the ROM is matched against the given
-       databases that FRIT manages instead, as listed by `frit db list`,
-       and DATPATH must be omitted. They are parsed first if their files
-       changed.
+       DATPATH accepts a path, `default` for the configured `dats` path,
+       `db:ID` for one managed database, or `db:all` for all available
+       managed databases. Omitting DATPATH uses `default` unless `--db`
+       selects databases. See `frit db list` for IDs. Databases can
+       overlap, so the same ROM may match entries from several databases.
+       Use a path such as `./default` to select a file with a reserved name.
 
        When several DAT entries match the ROM, the order in which the
        matches are listed is not guaranteed.
@@ -153,19 +159,27 @@ def match(
     if db_ids and len(args) > 1:
         raise click.UsageError('DATPATH cannot be given together with --db', ctx=ctx)
 
+    param = next(param for param in ctx.command.params if param.name == 'args')
     match args:
-        case (romfile,):
-            datpath: Path | None = None
-        case (datpath, romfile):
-            pass
+        case (rom_arg,):
+            datpath: DatSource | None = None
+        case (dat_arg, rom_arg):
+            datpath = DATPATH_TYPE.convert(dat_arg, param, ctx)
         case _:
-            raise click.UsageError(f'Got unexpected extra arguments ({", ".join(str(p) for p in args[2:])})', ctx=ctx)
+            raise click.UsageError(f'Got unexpected extra arguments ({", ".join(args[2:])})', ctx=ctx)
 
-    if db_ids:
+    romfile = _ROMFILE_TYPE.convert(rom_arg, param, ctx)
+    if isinstance(datpath, DatabaseID) or datpath is DatSelection.ALL:
+        database_sources: Sequence[DatabaseID | Literal[DatSelection.ALL]] = (datpath,)
+        datpath = None
+    else:
+        database_sources = db_ids
+
+    if database_sources:
         rom = get_rom(
             ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats, quiet=quiet,
         )
-        collection = database_collections(ctx, db_ids).with_filter(entry_filter)
+        collection = database_collections(ctx, database_sources).with_filter(entry_filter)
         _emit_matches(ctx, collection, rom, min_match, quiet)
         return
 

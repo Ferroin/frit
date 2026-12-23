@@ -130,6 +130,12 @@ def test_invalid_class_parameters(params: dict[str, str]) -> None:
         type('Bad', (DatabasePlugin,), {'__slots__': (), '_fetch': lambda *a: None}, name='Bad', **params)
 
 
+def test_reserved_database_id() -> None:
+    '''The database ID all must be reserved for selecting every database.'''
+    with pytest.raises(PluginException, match='reserved'):
+        type('Bad', (_TestDatabase,), {'__slots__': ()}, name='Bad', db_id='all', description='d', dat_format='f', homepage='h')
+
+
 def test_missing_class_parameters() -> None:
     '''Named database plugins MUST give database metadata, unless they inherit it.'''
     with pytest.raises(PluginException):

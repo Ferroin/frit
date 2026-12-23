@@ -7,11 +7,10 @@ import functools
 import logging
 
 from contextlib import contextmanager
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 lazy import os
 lazy import sys
-
-lazy from pathlib import Path
 
 import rich_click as click
 
@@ -22,12 +21,15 @@ from frit.core.dat.registry import DATABASE_REGISTRY
 from frit.frontend._common.dat_filter import KINDS
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.diskcache import DiskCache
-lazy from frit.core.threads import map_parallel
+lazy from frit.core.dat.plugin import DatabaseError
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import read_shared_text
 lazy from frit.frontend._common.dat_filter import build_filter
+lazy from frit.frontend._common.dat_load import load_dat_sources
+lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection, parse_dat_source, resolve_dat_sources
 
 from .._databases import split_database_ids
+from .._paths import ArchivePath
 from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message
 lazy from .._databases import database_collection, databases_progress, get_database
@@ -36,9 +38,10 @@ lazy from ..util import make_progress, show_progress
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
-    from typing import Any, Final, TypeVar
+    from typing import Any, Final, Literal, Self, TypeVar
 
     from frit.core.dat.base import FileDatabase
+    from frit.frontend._common.dat_source import DatSource
 
     _F = TypeVar('_F', bound=Callable[..., Any])
 
@@ -50,6 +53,30 @@ DAT_ID_TYPE: Final = FormatIDType(lambda: DATABASE_REGISTRY, 'dat')
 EXCLUDE_DAT_FORMATS: Final = exclude_formats_option(
     lambda: DATABASE_REGISTRY, 'dat', lambda config: config.exclude_formats.dat,
 )
+
+
+_DAT_ARCHIVE_PATH: Final = ArchivePath(exists=True, file_okay=True, dir_okay=True, readable=True, allow_dash=False, path_type=Path)
+
+
+class DatPathType(click.ParamType):
+    '''Accept DAT selections and validate other arguments as archive-aware paths.'''
+    __slots__ = ()
+    name = 'DAT path'
+
+    def convert(self: Self, value: str | DatSource, param: click.Parameter | None, ctx: click.Context | None) -> DatSource:
+        if isinstance(value, (Path, DatabaseID, DatSelection)):
+            return value
+
+        try:
+            source = parse_dat_source(value)
+        except ValueError as exc:
+            self.fail(str(exc), param, ctx)
+
+        # ArchivePath needs the original spelling to distinguish archive roots and members.
+        return _DAT_ARCHIVE_PATH.convert(value, param, ctx) if isinstance(source, Path) else source
+
+
+DATPATH_TYPE: Final = DatPathType()
 
 
 @contextmanager
@@ -81,9 +108,9 @@ def dat_disk_cache() -> DiskCache:
     return DiskCache(config.cache.dat_path, max_entries=config.cache.dat.disk_entries)
 
 
-def resolve_dat_path(ctx: click.Context, datpath: Path | None) -> Path:
+def resolve_dat_path(ctx: click.Context, datpath: Path | DatSelection | None) -> Path:
     '''Return `datpath` if given, or the configured `dats` path after verifying it exists and is readable.'''
-    if datpath is not None:
+    if isinstance(datpath, Path):
         return datpath
 
     configured_dats = get_config().dats
@@ -241,39 +268,39 @@ def dat_filter_options(*, name_only: bool = False, category: bool = True, kinds:
 
 #: Decorator adding the `--db` option to a command, which selects databases managed by database plugins to match against.
 DATABASE_OPTION: Final = click.option(
-    '--db', 'db_ids', multiple=True, default=(), metavar='DB_IDS', callback=split_database_ids,
+    '--db', 'db_ids', multiple=True, default=(), metavar='DB_IDS', callback=lambda ctx, param, value: tuple(
+        DatabaseID(id=db_id) for db_id in split_database_ids(ctx, param, value)
+    ),
     help='Match against the databases with these comma-separated IDs that FRIT manages, as listed by `frit db list`, instead '
          'of DAT files. May be given more than once.',
 )
 
 
-def database_collections(ctx: click.Context, db_ids: Sequence[str]) -> DatabaseCollection:
-    '''Return the parsed collections of the databases with the given IDs, parsing them first if their files changed.
+def database_collections(ctx: click.Context, sources: Sequence[DatabaseID | Literal[DatSelection.ALL]]) -> DatabaseCollection:
+    '''Load the selected managed databases in parallel, in selection order.'''
+    try:
+        resolved = resolve_dat_sources(sources)
+    except DatabaseError as exc:
+        log_message(_LOGGER, logging.ERROR, str(exc))
+        ctx.exit(ExitStatus.BAD_DAT)
 
-       Several databases are loaded in parallel. Exit if a database is
-       unknown or has not been fetched.'''
-    ids = tuple(dict.fromkeys(db_ids))
+    databases = tuple(source for source in resolved if isinstance(source, DatabaseID))
+    ids = tuple(source.id for source in databases)
 
     with databases_progress(ids, f'Loading {len(ids)} databases') as display:
-        def load(db_id: str) -> DatabaseCollection | None:
+        def load(source: DatabaseID) -> DatabaseCollection:
+            db_id = source.id
             with ctx.scope(cleanup=False):
                 try:
                     return database_collection(get_database(db_id), label=f'Parsing {db_id} database', display=display, quiet=len(ids) > 1)
                 except (FRITException, OSError, ValueError) as exc:
                     log_message(_LOGGER, logging.ERROR, f'Failed to load the {db_id} database: {exc}')
-                    return None
+                    raise DatabaseError(str(exc)) from exc
 
-        loaded = map_parallel(load, ids, name='frit-db')
-
-    collection = DatabaseCollection()
-
-    for source in loaded:
-        if source is None:
+        try:
+            return load_dat_sources(databases, load, parallel=True)
+        except DatabaseError:
             ctx.exit(ExitStatus.BAD_DAT)
-
-        collection += source
-
-    return collection
 
 
 def load_dat(fmt: type[FileDatabase], path: Path, skip_container_formats: Sequence[str] = (), *, cached: bool = True) -> FileDatabase:

@@ -16,9 +16,10 @@ lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.dat.lru import LRUCache
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
+lazy from frit.core.threads import map_parallel
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
     from contextlib import AbstractContextManager
     from pathlib import Path
     from typing import Any, Final, Self
@@ -28,12 +29,15 @@ if TYPE_CHECKING:
     from frit.core.dat.plugin import DatabasePlugin, PopulateProgress
     from frit.core.dat.types import DatabaseEntry
 
+    from .dat_source import ResolvedDatSource
+
 __all__: Final = (
     'DatSources',
     'DatabaseProblem',
     'DatabaseUnavailable',
     'database_collection',
     'load_collection',
+    'load_dat_sources',
     'worker_collection',
 )
 
@@ -47,13 +51,16 @@ class DatSources:
        `databases` lists the path and format ID of each DAT, in the order
        of the collection they were loaded into. `disk_cache` is the
        directory and largest number of entries of the DAT disk cache, or
-       None if the DATs are loaded directly. `entry_filter` is the filter
+       None if all DATs are loaded directly. `direct_paths` lists paths
+       that bypass the cache, such as parsed managed databases.
+       `entry_filter` is the filter
        of the collection, if any.'''
     databases: tuple[tuple[Path, str], ...]
     skip_container_formats: tuple[str, ...]
     mem_entries: int | None
     disk_cache: tuple[Path, int] | None
     entry_filter: EntryFilter | None = None
+    direct_paths: frozenset[Path] = frozenset()
 
 
 _WORKER_LOCK: Final = Lock()
@@ -70,7 +77,7 @@ def load_collection(sources: DatSources) -> DatabaseCollection:
     for path, fmt_id in sources.databases:
         fmt = DATABASE_REGISTRY[fmt_id]
 
-        if cache is None:
+        if cache is None or path in sources.direct_paths:
             databases.append(fmt(path, skip_container_formats=skip, entry_cache=entry_cache, mem_entries=sources.mem_entries))
         else:
             databases.append(cache.load(path, fmt, skip_container_formats=skip, entry_cache=entry_cache, mem_entries=sources.mem_entries))
@@ -82,6 +89,21 @@ def load_collection(sources: DatSources) -> DatabaseCollection:
             _LOGGER.warning(f'Could not update the DAT cache in {cache.directory}: {exc}')
 
     return DatabaseCollection(databases, entry_filter=sources.entry_filter)
+
+
+def load_dat_sources[Source: ResolvedDatSource](
+    sources: Iterable[Source],
+    load: Callable[[Source], DatabaseCollection],
+    /,
+    *,
+    parallel: bool = False,
+) -> DatabaseCollection:
+    '''Load ordered DAT sources with the caller's loader, preserving database and error order.'''
+    collections = map_parallel(load, sources, name='frit-db') if parallel else tuple(map(load, sources))
+    return DatabaseCollection(
+        (database for collection in collections for database in collection),
+        errors=(error for collection in collections for error in collection.errors),
+    )
 
 
 def worker_collection(sources: DatSources) -> DatabaseCollection:
