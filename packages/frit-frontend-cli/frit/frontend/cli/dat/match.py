@@ -12,11 +12,11 @@ import rich_click as click
 
 from frit.core.dat.match import MatchKind
 from frit.core.dat.types import FILE_HASHES
-from frit.frontend._common.scan import raw_fallback_exclusions
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection
+lazy from frit.frontend._common.scan import raw_fallback_exclusions
 
 from .util import (
     DAT_ID_TYPE,

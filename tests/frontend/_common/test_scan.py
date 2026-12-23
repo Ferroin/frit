@@ -14,7 +14,7 @@ import pytest
 import frit.frontend._common.scan as scan_module
 
 from frit.core.types.exceptions import FRITException
-from frit.core.types.format import FormatMatch
+from frit.core.types.format import PRIORITY_LAST_RESORT, FormatMatch
 lazy from frit.core.file.patch import DEFAULT_LIMITS
 lazy from frit.core.registry import FORMAT_REGISTRY
 
@@ -69,6 +69,14 @@ def _fake_format(fmt_id: str, priority: int, fallback: bool = False) -> type[ROM
         FormatMatch.NO_MATCH, ('f', 'a'),
     ),
     ((('f', 0, True, FormatMatch.INVALID),), FormatMatch.INVALID, ('f',)),
+    (
+        (('f', 1000, True, FormatMatch.POSSIBLE_MATCH), ('z', PRIORITY_LAST_RESORT, False, FormatMatch.FULL_MATCH)),
+        FormatMatch.POSSIBLE_MATCH, ('f',),
+    ),
+    (
+        (('a', 9998, False, FormatMatch.NO_MATCH), ('z', PRIORITY_LAST_RESORT, True, FormatMatch.POSSIBLE_MATCH)),
+        FormatMatch.POSSIBLE_MATCH, ('z',),
+    ),
     (
         (('c', 1, False, FormatMatch.FULL_MATCH), ('b', 0, False, FormatMatch.FULL_MATCH), ('a', 1, False, FormatMatch.FULL_MATCH)),
         FormatMatch.FULL_MATCH, ('b', 'a', 'c'),
@@ -482,3 +490,31 @@ def test_load_rom_raw_fallback(tmp_path: Path, caplog: pytest.LogCaptureFixture)
 
     with pytest.raises(FRITException, match='broken format'):
         scan_module.load_rom(path, formats, replace(options, skip_formats=('unknown-raw',)))
+
+
+
+@pytest.mark.parametrize('last_resort', (False, None))
+def test_scan_raw_fallback_with_configured_priority(
+    last_resort: bool | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''An explicit opt-out MUST win over the priority override, while omission follows the priority.'''
+    from dataclasses import replace
+
+    from frit.core.formats.fallback.raw import UnknownRaw
+    from frit.core.registry import ROMAutodetectionRegistry
+
+    registry = ROMAutodetectionRegistry()
+    registry.register(UnknownRaw, priority=9998)
+    monkeypatch.setattr(scan_module, 'FORMAT_REGISTRY', registry)
+    path = tmp_path / 'raw'
+    path.write_bytes(b'raw data')
+    options = replace(_options(tmp_path), last_resort=last_resort)
+
+    def describe(_path: Path, level: FormatMatch, formats: tuple[type[ROM], ...], /, *, chosen: str | None) -> tuple[str, ...]:
+        assert level is FormatMatch.POSSIBLE_MATCH
+        assert chosen is None
+        return tuple(fmt.META.id for fmt in formats)
+
+    result = scan_module.scan_path(path, options, FormatMatch.POSSIBLE_MATCH, describe)
+    expected = scan_module.ScanResult(ignored=True) if last_resort is False else scan_module.ScanResult(items=('unknown-raw',))
+    assert result == expected

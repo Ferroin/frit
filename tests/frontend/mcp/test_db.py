@@ -221,6 +221,15 @@ def test_lr_lookup_database_errors(
             tools['lr_lookup'](data=data, filename='game.sms')
 
 
+def test_lr_lookup_unrecognized_file(tools: dict[str, Callable[..., dict[str, object]]], tmp_path: Path) -> None:
+    '''Libretro lookup MUST reject unknown inputs even when the raw fallback is enabled for ROM info.'''
+    (tmp_path / 'lr_db').mkdir()
+    (tmp_path / 'lr_db' / 'A.rdb').write_bytes(_make_rdb('A'))
+    data = base64.b64encode(b'raw data').decode('ascii')
+    with pytest.raises(ToolError, match='Could not determine format'):
+        tools['lr_lookup'](data=data, filename='unknown')
+
+
 @pytest.mark.parametrize('tool', ('lr_lookup', 'dat_match'))
 def test_database_lookup_reuses_connections(
     tools: dict[str, Callable[..., dict[str, object]]], get_test_data: Callable[[str], Path], tmp_path: Path,

@@ -375,7 +375,7 @@ say that a format is not tied to any extension (PR 8).
 These settings apply to `dat match`, `dat report`, `rom info` and `manage`. In `manage` without a DAT, the format is off
 unless the option is given, whatever the configuration says, so that only recognized ROMs are copied by default.
 
-`rom info` reports the format ID `unknown-raw` and exits with success. Scripts that use its exit status to test for a
+`rom info` uses the `unknown-raw` format, reports `Unrecognized file` and exits with success. Scripts that use its exit status to test for a
 ROM need `--no-raw-fallback`, and the release notes say so. The setting is part of the key of the ROM information cache.
 
 ### Part B: Putting games together

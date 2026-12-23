@@ -1533,6 +1533,33 @@ def test_last_resort_detection(
     assert registry.detect_format(source, formats=(_SecondFormat.META.id,)) == [(_SecondFormat, FormatMatch.FULL_MATCH)]
 
 
+@pytest.mark.parametrize('return_all', (False, True))
+def test_explicit_last_resort_is_checked_after_earlier_match(
+    return_all: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Explicit final-tier matches MUST be checked even when an earlier format fully matches.'''
+    checked: list[Path | FileObjectInfo] = []
+
+    def final(file: Path | FileObjectInfo) -> FormatMatch:
+        checked.append(file)
+        return FormatMatch.FULL_MATCH
+
+    monkeypatch.setattr(_FirstFormat, 'MATCH', FormatMatch.FULL_MATCH)
+    monkeypatch.setattr(_SecondFormat, '_match_format', staticmethod(final))
+    registry = LiteAutodetectionRegistry[_FirstFormat]()
+    registry.register(_FirstFormat, priority=9998)
+    registry.register(_SecondFormat, priority=9999)
+    source = tmp_path / 'source.test'
+    source.touch()
+
+    results = registry.detect_format(source, formats=(_FirstFormat.META.id, _SecondFormat.META.id), return_all=return_all)
+    assert checked == [source]
+    assert results == (
+        [(_FirstFormat, FormatMatch.FULL_MATCH), (_SecondFormat, FormatMatch.FULL_MATCH)]
+        if return_all else [(_FirstFormat, FormatMatch.FULL_MATCH)]
+    )
+
+
 def test_format_constraints() -> None:
     '''Format classes MUST opt into absent extensions, and the registry MUST enforce its priority limit.'''
     with pytest.raises(ValueError, match='file_extensions must be defined'):

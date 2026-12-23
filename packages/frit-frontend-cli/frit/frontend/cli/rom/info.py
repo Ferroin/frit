@@ -13,10 +13,10 @@ from typing import TYPE_CHECKING
 import rich_click as click
 
 from frit.core.rom.hash import ALL_SELECTION, DEFAULT_HASHES, DEFAULT_SELECTION, HASH_SELECTORS, OPTIONAL_HASHES, parse_hash_selection
-from frit.frontend._common.scan import raw_fallback_exclusions
 lazy from frit.core.rom.header.exceptions import BadHeader
 lazy from frit.core.verify import Step, Verification, failed_rom_verification, verify_rom
 lazy from frit.frontend._common.rom_info import rom_info
+lazy from frit.frontend._common.scan import raw_fallback_exclusions
 
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from .._paths import ArchivePath

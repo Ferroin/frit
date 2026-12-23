@@ -500,7 +500,7 @@ def test_info_raw_fallback(
         result = CliRunner().invoke(CLI, (*prefix, 'rom', 'info', *flag, str(path)))
         assert result.exit_code == (ExitStatus.SUCCESS if enabled else ExitStatus.AUTODETECTION_FAILED), result.output
         if enabled:
-            assert json.loads(result.stdout)['format_id'] == 'unknown-raw'
+            assert json.loads(result.stdout)['format'] == 'Unrecognized file'
         if lower_priority:
             assert FORMAT_REGISTRY.priority(FORMAT_REGISTRY['unknown-raw']) == 9998
             ordinary = CliRunner().invoke(CLI, (*prefix, 'rom', 'format', 'detect', str(path)))
@@ -526,4 +526,4 @@ def test_info_raw_archive(extra_file: bool, tmp_path: Path) -> None:
         assert 'the archive holds more than one file' in result.stderr
     else:
         assert result.exit_code == ExitStatus.SUCCESS, result.output
-        assert json.loads(result.stdout)['format_id'] == 'unknown-raw'
+        assert json.loads(result.stdout)['format'] == 'Unrecognized file'

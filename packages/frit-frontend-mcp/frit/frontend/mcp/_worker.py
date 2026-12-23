@@ -322,8 +322,8 @@ def rom_info(
     skip_hashes: bool,
     hashes: tuple[str, ...],
     *,
+    raw_fallback: bool,
     cache: CacheConfig | None = None,
-    raw_fallback: bool = True,
 ) -> dict[str, Any]:
     '''Dump all information about a ROM, reporting only the hashes named in `hashes`, or none if `skip_hashes` is true.'''
     if cache is None or cache.rom_info.disk_entries == 0:
@@ -359,7 +359,7 @@ def database_match(
     entry_filter: EntryFilter | None = None,
     match_hashes: Sequence[str] | None = None,
     *,
-    raw_fallback: bool = True,
+    raw_fallback: bool | None = None,
 ) -> dict[str, Any]:
     '''Match a ROM against the parsed collections of managed databases.
 
@@ -697,8 +697,8 @@ def dat_match(
     min_match: str,
     match_hashes: Sequence[str],
     *,
+    raw_fallback: bool,
     hide_root: bool = False,
-    raw_fallback: bool = True,
     entry_filter: EntryFilter | None = None,
 ) -> dict[str, Any]:
     '''Match a ROM against the DATs at `dat_path`, only counting matches of entries that `entry_filter` rejects.

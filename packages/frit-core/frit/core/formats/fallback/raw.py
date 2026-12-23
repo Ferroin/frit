@@ -3,22 +3,22 @@
 
 '''Final fallback for files without a recognized ROM format.'''
 
-from pathlib import Path
 from typing import TYPE_CHECKING
+lazy from pathlib import Path
 
 from ..platform import Platform
-from ...file.node import Archive, FileBase, get_node
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import RANotSupported
-from ...types.format import PRIORITY_LAST_RESORT, FormatMatch
+from ...types.format import PRIORITY_LAST_RESORT
+lazy from ...file.node import Archive, FileBase, get_node
+lazy from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Collection
-    from typing import Any
+    from typing import Any, Final
 
     from ...file import FileObjectInfo
-    from ...types.info import InfoDict
 
 
 class UnknownRaw(
@@ -36,10 +36,6 @@ class UnknownRaw(
 ):
     '''Expose a file as raw bytes for hashing and softpatching.'''
     __slots__ = ()
-
-    @property
-    def info(self: UnknownRaw) -> InfoDict:
-        return super().info | {'format_id': self.META.id}
 
     @classmethod
     def _primary_member(cls: type[UnknownRaw], archive: Archive) -> str | None:
@@ -61,4 +57,4 @@ class UnknownRaw(
         return FormatMatch.POSSIBLE_MATCH if isinstance(node, FileBase) else FormatMatch.INVALID
 
 
-FORMATS = (UnknownRaw,)
+FORMATS: Final = (UnknownRaw,)

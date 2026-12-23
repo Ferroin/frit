@@ -89,6 +89,12 @@ def test_builtin_formats(kind: str) -> None:
     assert _snapshot(registry) == expected
 
 
+def test_raw_fallback_has_no_extension() -> None:
+    '''The raw fallback MUST be registered without an entry in the extension index.'''
+    raw = FORMAT_REGISTRY.formats['unknown-raw']
+    assert all(raw not in formats for formats in FORMAT_REGISTRY.extensions.values())
+
+
 def _declared_formats(package: str) -> list[Any]:
     '''Return the formats listed in the FORMATS tuples of all modules in a package.'''
     ret: list[Any] = []
