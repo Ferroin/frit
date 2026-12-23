@@ -457,3 +457,36 @@ def test_raw_dat_tools(tools: Tools, tmp_path: Path) -> None:
     assert tools['dat_match'](**args)['result']['matches'][0]['entry'] == 'Raw game'
     with pytest.raises(ToolError, match='Could not determine format'):
         tools['dat_match'](**args, raw_fallback=False)
+
+
+@pytest.mark.parametrize('error', ('FRITException', 'ValueError'))
+def test_dat_report_raw_after_load_failure(
+    error: str, tools: Tools, tmp_path: Path, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''A ROM that no matching format can load MUST be matched as raw data, at the match level of the raw format.'''
+    from frit.core.registry import FORMAT_REGISTRY
+    from frit.core.types.exceptions import FRITException
+
+    roms = tmp_path / 'roms'
+    roms.mkdir()
+    content = get_test_data('240pee.nes').read_bytes()
+    (roms / 'game.nes').write_bytes(content)
+    dat = tmp_path / 'raw.dat'
+    dat.write_text(
+        f'<datafile><header><name>Raw data</name></header><game name="Raw game">'
+        f'<rom name="game.nes" size="{len(content)}" crc="{zlib.crc32(content):08x}"/></game></datafile>',
+    )
+
+    def fail(*_args: Any, **_kwargs: Any) -> None:
+        raise {'FRITException': FRITException, 'ValueError': ValueError}[error]('broken')
+
+    for fmt in NES_FORMATS:
+        monkeypatch.setattr(FORMAT_REGISTRY[fmt], '__init__', fail)
+
+    result = tools['dat_report'](str(roms), dat_path=str(dat), raw_fallback=True)['result']
+    assert result['errors'] == []
+    row, = json.loads(result['report'])['rows']
+    assert (row['path'], row['format'], row['format_match']) == ('game.nes', 'unknown-raw', 'POSSIBLE_MATCH')
+
+    result = tools['dat_report'](str(roms), dat_path=str(dat), raw_fallback=False)['result']
+    assert (result['reported'], len(result['errors'])) == (0, 1)

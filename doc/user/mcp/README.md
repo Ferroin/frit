@@ -294,7 +294,8 @@ The report tools scan in the same way as the CLI commands:
 
 - A directory is scanned level by level: the files in it are reported before those in its subdirectories and archives.
 - If a ROM cannot be loaded as the format that matches it best, the next format that matches it equally well is tried, in
-  order of priority. It is only listed in `errors` if none of them can load it.
+  order of priority. If none of them can load it, `dat_report` uses the `unknown-raw` format when `raw_fallback` is
+  enabled, and reports a `format_match` of `POSSIBLE_MATCH`. Otherwise, it is listed in `errors`.
 - If several formats with the same priority match a ROM equally well, the format whose ID sorts first is used, where the
   CLI asks which one to use.
 - A fallback format, such as a generic disc image, is only used for a file that no other format matches. A file that another

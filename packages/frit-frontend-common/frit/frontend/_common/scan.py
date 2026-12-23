@@ -185,12 +185,13 @@ def load_rom(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, *
        chosen format is then tried first, followed by the formats with
        other priorities, and the other formats it tied with are not tried.
 
-       If the ROM cannot be loaded as any of the formats and
+       A format cannot load the ROM if it raises FRITException or
+       ValueError. If none of the formats can load it and
        `options.last_resort` is True, try the raw fallback. If loading
-       still fails, raise the error from the first format. When called while scan_path() scans a
-       path, the secondary paths of a ROM loaded from its primary path are
-       recorded in ScanResult.claims.'''
-    error: FRITException | None = None
+       still fails, raise the error from the first format. When called
+       while scan_path() scans a path, the secondary paths of a ROM loaded
+       from its primary path are recorded in ScanResult.claims.'''
+    error: FRITException | ValueError | None = None
     top = FORMAT_REGISTRY.priority(formats[0]) if formats else None
     tied = tuple(f for f in formats if FORMAT_REGISTRY.priority(f) == top)
 
@@ -220,7 +221,7 @@ def load_rom(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, *
     for fmt in formats:
         try:
             return load(fmt)
-        except FRITException as exc:
+        except (FRITException, ValueError) as exc:
             error = exc if error is None else error
 
     if error is not None and options.last_resort and all(fmt.META.id != _RAW_FORMAT for fmt in formats):
@@ -230,7 +231,7 @@ def load_rom(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, *
         if detected and detected[0][1] >= FormatMatch.POSSIBLE_MATCH:
             try:
                 rom = load(detected[0][0])
-            except FRITException:
+            except (FRITException, ValueError):
                 pass
             else:
                 _LOGGER.info(f'Using {_RAW_FORMAT} for {path} after loading failed: {error}')

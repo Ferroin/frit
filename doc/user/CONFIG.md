@@ -625,10 +625,11 @@ to be told apart from the others in their tier use values 10, 20, and so on abov
 | 1000 | Fallback formats |
 | 9999 | Final fallback, used by `unknown-raw` |
 
-9999 is the highest allowed priority. Setting a format to 9999 puts it in the final tier. Commands with the raw
-fallback enabled check this tier when no earlier format reports `POSSIBLE_MATCH` or better and the input, if an
-archive, has exactly one file. Explicitly naming a format in this tier checks it regardless of these conditions. Lowering the priority
-of `unknown-raw` below 9999 makes it eligible for autodetection in every command unless excluded.
+9999 is the highest allowed priority. Setting a format to 9999 puts it in the final tier. For ROM formats, commands with
+the raw fallback enabled check this tier when no earlier format reports `POSSIBLE_MATCH` or better and the input, if an
+archive, has exactly one file. Container, patch, and DAT formats in this tier are never autodetected. Explicitly naming
+a format in this tier checks it regardless of these conditions. Lowering the priority of `unknown-raw` below 9999 makes
+it eligible for autodetection in every command unless excluded.
 
 When more than one tier applies to a format, it uses the tier with the highest value. For example:
 
@@ -643,9 +644,10 @@ plugins:
 Filename parsing plugins also accept `priorities`, keyed by naming format ID. The built-in plugin IDs `nointro`,
 `redump`, and `tosec` provide the naming format IDs `no-intro`, `redump`, and `tosec`, respectively. Their default
 priorities are 500, 490, and 500. Every enabled parser is tried, and the ROM's `filename` information lists the
-results of all parsers that match, in ascending numeric priority order and then by naming format ID. Parsers sharing an
-ID use the lowest numeric priority; equal-priority duplicate IDs fail the later plugin load. For example, this lists
-No-Intro results before Redump results:
+results of all parsers that match, in ascending numeric priority order and then by naming format ID. The highest allowed
+priority is also 9999, but parsers with that priority are still tried. Parsers sharing an ID use the lowest numeric
+priority; equal-priority duplicate IDs fail the later plugin load. For example, this lists No-Intro results before Redump
+results:
 
 ```yaml
 plugins:

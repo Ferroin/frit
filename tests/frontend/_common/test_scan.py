@@ -97,7 +97,7 @@ def test_best_formats(
     assert tuple(f.META.id for f in best) == expected_ids
 
 
-def _loader(fmt_id: str, priority: int, tried: list[str], error: FRITException | None = None) -> type[ROM]:
+def _loader(fmt_id: str, priority: int, tried: list[str], error: Exception | None = None) -> type[ROM]:
     '''Return a stand-in for an unregistered ROM format that records being tried, and raises `error` if it is given.'''
     class Loader:
         __slots__ = ()
@@ -475,22 +475,22 @@ def test_run_scan_cancels_pending_futures_on_error(tmp_path: Path) -> None:
     assert cancelled == [True]
 
 
-def test_load_rom_raw_fallback(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+@pytest.mark.parametrize('error', (FRITException('broken format'), ValueError('broken format')), ids=('frit', 'value'))
+def test_load_rom_raw_fallback(error: Exception, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     '''The scan MUST retry a failed load as raw when enabled and preserve format exclusions.'''
     from dataclasses import replace
     from logging import INFO
 
     path = tmp_path / 'source'
     path.write_bytes(b'raw data')
-    formats = (_loader('broken', 1, [], FRITException('broken format')),)
+    formats = (_loader('broken', 1, [], error),)
     options = replace(_options(tmp_path), last_resort=True)
     with caplog.at_level(INFO):
         assert scan_module.load_rom(path, formats, options).META.id == 'unknown-raw'
     assert 'after loading failed: broken format' in caplog.text
 
-    with pytest.raises(FRITException, match='broken format'):
+    with pytest.raises(type(error), match='broken format'):
         scan_module.load_rom(path, formats, replace(options, skip_formats=('unknown-raw',)))
-
 
 
 @pytest.mark.parametrize('last_resort', (False, None))
