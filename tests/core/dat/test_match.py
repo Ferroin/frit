@@ -24,6 +24,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from tests.disc_descriptors import DescriptorTrack, cbn_image, write_ccd, write_companion_cue
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from typing import Final, Self
 
     from frit.core.rom.base import ROM
@@ -195,6 +196,32 @@ def test_identifiers() -> None:
 def test_item_matches_view(item: EntryItem, expected: frozenset[str] | None) -> None:
     '''Files MUST match only if their size and every recorded file hash match, and at least one hash is recorded.'''
     assert item_matches_view(item, view()) == expected
+
+
+def test_disk_item_matches_only_stored_header(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Only a stored overall CHD SHA-1 must match a disk, regardless of the disk's other hashes or size.'''
+    data = get_test_data('chd-raw.chd').read_bytes()
+    overall = bytes.fromhex('6c96e06d b071f85d a8bb601b e46c1e67 974a65c5').hex()
+    raw = bytes.fromhex('c18822bb d0420690 23d56c79 e4ad8f10 d40ed433').hex()
+    file_hash = hashlib.sha1(data, usedforsecurity=False).hexdigest()
+    stored, derived = view(data), view(data, role=ROMViewRole.DERIVED)
+
+    def disk(**hashes: str) -> EntryItem:
+        return EntryItem(name='disk', kind=ItemKind.DISK, size=1, hashes=frozendict(hashes))
+
+    assert item_matches_view(EntryItem(name='file', hashes=frozendict(sha1=overall)), stored) is None
+    assert item_matches_view(EntryItem(name='file', hashes=frozendict(sha1=file_hash)), stored) == frozenset({'sha1'})
+
+    def unexpected_read(*args: object) -> None:
+        pytest.fail('CHD header was read a second time or from a derived view')
+
+    assert stored.disk_sha1 == overall
+    monkeypatch.setattr('frit.core.dat.match.read_header_sha1', unexpected_read)
+    assert item_matches_view(disk(sha1=overall, md5='0' * 32), stored) == frozenset({'sha1'})
+    assert item_matches_view(disk(sha1=file_hash), stored) is None
+    assert item_matches_view(disk(sha1=raw), stored) is None
+    assert item_matches_view(disk(md5='0' * 32), stored) is None
+    assert item_matches_view(disk(sha1=overall), derived) is None
 
 
 def _matches(entry: DatabaseEntry, *pairs: tuple[int, SubjectView | None]) -> tuple[ItemMatch, ...]:

@@ -128,6 +128,10 @@ the `.sbi` file and CD-TEXT files of a BIN/CUE image. An entry that lists such a
 file matches too. A track that FRIT decodes from another format, such as a CBN image named by a CUE sheet, gives at most a
 `DERIVED` match.
 
+A DAT `disk` item matches the overall SHA-1 recorded in the header of a stored CHD. A complete entry matched this
+way is reported as `DERIVED`. FRIT reads only the header for this match, so a damaged CHD can still match.
+Use `frit rom verify` to check the data of a CHD FRIT can decode.
+
 Each DAT entry that a ROM matches at least as strongly as `--min-match` is listed once for each such ROM. A ROM that
 matches several entries is only listed with the entries it matches most strongly. `--min-match` takes a `dat match`
 match strength (`NAME`, `IDENTIFIER`, `PARTIAL`, `DERIVED`, or `EXACT`), ignoring case, and defaults to `IDENTIFIER`.

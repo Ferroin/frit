@@ -125,7 +125,15 @@ _LOGGER: Final = logging.getLogger(__name__)
 # Libretro RDB caches written before revision 1 may substitute a missing name or ROM name.
 # RetroAchievements snapshots cached before revision 1 did not track their chunk files.
 # ClrMamePro and DOSCenter caches written before revision 1 lack the nested blocks of headers and entries.
-_FORMAT_REVISIONS: Final = frozendict({'clrmamepro-txt': 1, 'doscenter': 1, 'frit-ra-json': 1, 'libretro-rdb': 1})
+_FORMAT_REVISIONS: Final = frozendict({
+    'clrmamepro-txt': 2,
+    'doscenter': 1,
+    'fdat': 1,
+    'frit-ra-json': 1,
+    'libretro-rdb': 1,
+    'logiqx-xml': 1,
+    'mame-listxml': 1,
+})
 
 # The name of the detection manifest written by earlier versions, which is removed when detection results are recorded.
 _LEGACY_DETECTION_FILE: Final = '.detection.json'

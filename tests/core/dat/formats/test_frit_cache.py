@@ -38,6 +38,7 @@ lazy from frit.core.dat.formats.frit_cache import (
 )
 lazy from frit.core.dat.match import MatchKind, MatchSubject
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus
+lazy from frit.core.formats.arcade.arcade import ArcadeROM
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
@@ -438,6 +439,46 @@ def test_match_size_prefilter(
     subject = SerialSubject(rom)
     assert [match.kind for match in serial_cache.match_subject(subject)] == [MatchKind.IDENTIFIER]
     assert serial_cache.match_subject(subject, minimum=MatchKind.PARTIAL) == ()
+
+
+@pytest.mark.parametrize('legacy', (False, True))
+def test_match_disk_at_unlisted_size(
+    test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, legacy: bool,
+) -> None:
+    '''Scalar and batch lookups MUST find header matches with both current and older unsized indexes.'''
+    import sqlite3
+
+    from contextlib import closing
+
+    game = tmp_path / 'game'
+    game.mkdir()
+    copyfile(get_test_data('chd-hard-disk.chd'), game / 'disk.chd')
+    (game / 'chip.bin').write_bytes(b'unlisted size')
+    overall = bytes.fromhex('35ab87fb 6232a836 2085d92e 4fa38b56 9103cb2d').hex()
+    path = _write(
+        tmp_path / 'db.testdb',
+        'entry|Disk|||', f'item|disk||sha1={overall}|||disk',
+        'entry|ROM with same digest|||', f'item|chip.bin|1|sha1={overall}|||',
+    )
+    disk = DiskCache(tmp_path / 'cache')
+    header = disk.store(test_format(path))
+    if legacy:
+        with closing(sqlite3.connect(header.parent / INDEX)) as db, db:
+            db.execute("UPDATE meta SET value = 1 WHERE key = 'unsized'")
+        contents = json.loads(header.read_text())
+        contents['match']['sizes'] = None
+        header.write_text(json.dumps(contents))
+
+    cache = disk.load_cached(((path, test_format),))[0]
+    with cache._open_index() as index:
+        assert index.unsized is legacy
+
+    subjects = tuple(MatchSubject(ArcadeROM(game)) for _ in range(2))
+    expected = [('Disk', MatchKind.DERIVED)]
+    assert [(match.entry.name, match.kind) for match in cache.match_subject(subjects[0])] == expected
+    assert [
+        [(match.entry.name, match.kind) for match in result] for result in cache.match_subjects(subjects)
+    ] == [expected, expected]
 
 
 def test_match_reads_only_candidates(test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path,

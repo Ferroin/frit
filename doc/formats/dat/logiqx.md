@@ -25,3 +25,7 @@ Files are written as UTF-8 XML 1.0, with the Logiqx document type declaration un
 off. Data is placed by name, following the DTD and the extensions written by SabreTools: unknown entry data is written as
 child elements and unknown file data as attributes, so a nonstandard entry attribute is read back as an element.
 Characters that XML 1.0 cannot hold are replaced with U+FFFD.
+
+For `disk` items, FRIT matches the recorded SHA-1 to the overall SHA-1 in the header of a stored CHD. A complete
+match that uses a CHD header is `DERIVED`. This checks only the header, so a damaged CHD can match.
+Use `frit rom verify` to check the data of a CHD FRIT can decode.

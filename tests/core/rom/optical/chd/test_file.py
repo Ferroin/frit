@@ -19,7 +19,17 @@ lazy from io import BytesIO
 
 import pytest
 
-from frit.core.rom.optical.chd.file import CHDFile, CHDHeaderV3, CHDHeaderV4, CHDHeaderV5, CHDLogicalFile, ChecksumType, HunkStorage, read_header
+from frit.core.rom.optical.chd.file import (
+    CHDFile,
+    CHDHeaderV3,
+    CHDHeaderV4,
+    CHDHeaderV5,
+    CHDLogicalFile,
+    ChecksumType,
+    HunkStorage,
+    read_header,
+    read_header_sha1,
+)
 lazy from frit.core.rom.optical.chd._native import NativeHunks
 
 from .builder import LegacyHunk, V5Hunk, build_legacy, build_v5, build_v5_uncompressed, compressed_hunk, deflate, metadata_chain
@@ -28,6 +38,7 @@ pytestmark = pytest.mark.usefixtures('chd_backend')
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+    from pathlib import Path
     from typing import BinaryIO, Final
 
 HUNK: Final = 0x100
@@ -145,6 +156,35 @@ def test_header_errors() -> None:
         read_header(BytesIO(b'MComprHD' + struct.pack('>II', 120, 4)))
     with pytest.raises(OSError):
         read_header(BytesIO(b'MComprHD' + struct.pack('>II', 120, 3)))
+
+
+@pytest.mark.parametrize(('case', 'matches'), (
+    ('header only', True), ('missing parent', True), ('unknown codec', True),
+    ('zero', False), ('truncated', False), ('invalid', False), ('unsupported version', False),
+))
+def test_read_header_sha1(case: str, matches: bool, get_test_data: Callable[[str], Path]) -> None:
+    '''The header SHA-1 reader MUST preserve the cursor and work without decoding the CHD.'''
+    header = bytearray(get_test_data('chd-raw.chd').read_bytes()[:124])
+    if case == 'missing parent':
+        header[104:124] = PARENT_SHA1
+        with pytest.raises(ValueError, match='requires a parent'):
+            CHDFile(BytesIO(header))
+    elif case == 'unknown codec':
+        header[16:20] = b'????'
+    elif case == 'zero':
+        header[84:104] = bytes(20)
+    elif case == 'truncated':
+        del header[-1]
+    elif case == 'invalid':
+        header[0] = 0
+    elif case == 'unsupported version':
+        header[15] = 2
+
+    stream = BytesIO(header)
+    stream.seek(9)
+    expected = bytes.fromhex('6c96e06d b071f85d a8bb601b e46c1e67 974a65c5').hex() if matches else None
+    assert read_header_sha1(stream) == expected
+    assert stream.tell() == 9
 
 
 def test_metadata_loop() -> None:
