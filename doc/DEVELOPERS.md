@@ -306,6 +306,7 @@ matches = collection.match(rom, minimum=MatchKind.IDENTIFIER)
 - `DatabaseCollection.scan()` discovers and loads DAT files from a file, directory, or archive, optionally caching
   parsed databases in a `DiskCache`. When matching a single `ROM` against several databases or collections separately,
   wrap it in `frit.core.dat.match.MatchSubject(rom)` so its digests and identifiers are computed at most once.
+- DAT matching uses only the patched data of a patched ROM, including any match views derived from that data.
 - Managed databases configured on a `PluginManager` are returned by `frit.core.dat.plugin.database_plugins()`, keyed by
   database ID; each `DatabasePlugin` exposes `fetch()`, `populate()`, `status()`, `export()`, and `collection`
   and `remote_collection` properties returning a `DatabaseCollection` for the local copy and for remote lookups, or

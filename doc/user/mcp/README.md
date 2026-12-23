@@ -283,6 +283,8 @@ others.
 - `ra_report` accepts `api_key` and `console`, which work as for `ra_lookup`. The CLI `ra report` command has no
   equivalent of `console`.
 
+`dat_match` and `dat_report` compare a patched ROM using only its patched data.
+
 `dat_report`, `lr_report`, and `ra_report` also accept [`filters`](#filtering-database-entries).
 
 The result holds the number of `reported` rows, the number of `ignored` ROMs, the `errors` for files that could not be

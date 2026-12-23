@@ -298,10 +298,14 @@ def test_match_rom_size_filter(test_format: type[FileDatabase], get_test_data: C
     assert database.match(rom)[0].support is SupportStatus.NO_CONTENT
 
 
-def test_match_derived(test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
-    '''Patched ROMs MUST match by their stored and patched data, the latter as DERIVED matches.'''
-    path = _rom(get_test_data, tmp_path)
-    original = path.read_bytes()
+def test_match_derived(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Patched ROMs MUST match only by their patched data as DERIVED matches.'''
+    path = tmp_path / 'game.sms'
+    data = bytearray(0x8000)
+    data[0x7ff0:0x7ff8] = b'TMR SEGA'
+    data[0x7fff] = 0x4c
+    original = bytes(data)
+    path.write_bytes(original)
     patched = b'\xff' + original[1:]
     patch = tmp_path / 'fix.ips'
     patch.write_bytes(IPSPatch.generate(BytesIO(original), BytesIO(patched)))
@@ -313,7 +317,6 @@ def test_match_derived(test_format: type[FileDatabase], get_test_data: Callable[
     ))
 
     assert [(match.entry.name, match.kind) for match in database.match(rom)] == [
-        ('Clean', MatchKind.EXACT),
         ('Patched', MatchKind.DERIVED),
     ]
 

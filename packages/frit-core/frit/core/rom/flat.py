@@ -244,14 +244,12 @@ class FlatROM(
     def match_views(self: Self) -> tuple[ROMView, ...]:
         '''The data of the ROM that may be compared against records of individual files, as described for ROM.
 
-           The `raw` part is provided as a STORED view, followed by the
-           `patched` part as a DERIVED view if any patches were applied.'''
-        views = [ROMView(name=self._parts['raw'].name, role=ROMViewRole.STORED, data=self._parts['raw'], part='raw')]
-
-        if self.patches:
-            views.append(ROMView(name=self._parts['patched'].name, role=ROMViewRole.DERIVED, data=self._parts['patched'], part='patched'))
-
-        return tuple(views)
+           If patches were applied, the `patched` part is provided as a
+           DERIVED view. Otherwise, the `raw` part is provided as a
+           STORED view.'''
+        part, role = ('patched', ROMViewRole.DERIVED) if self.patches else ('raw', ROMViewRole.STORED)
+        data = self._parts[part]
+        return (ROMView(name=data.name, role=role, data=data, part=part),)
 
     @property
     def patches(self: Self) -> Sequence[Patch]:

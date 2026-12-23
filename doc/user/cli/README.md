@@ -120,6 +120,9 @@ are matched against [databases](#databases) that FRIT manages instead, and `DATP
 [`dats`](../CONFIG.md#dats) path, and `DATPATH` is omitted; two or more arguments without `--default-dats` always start
 with `DATPATH`.
 
+`dat match` and `dat report` compare a patched ROM using only its patched data. Use `--no-autopatch` to match the
+stored data when a sidecar patch would otherwise be applied.
+
 Each DAT entry that a ROM matches at least as strongly as `--min-match` is listed once for each such ROM. A ROM that
 matches several entries is only listed with the entries it matches most strongly. `--min-match` takes a `dat match`
 match strength (`NAME`, `IDENTIFIER`, `PARTIAL`, `DERIVED`, or `EXACT`), ignoring case, and defaults to `IDENTIFIER`.

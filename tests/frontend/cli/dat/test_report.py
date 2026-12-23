@@ -229,20 +229,25 @@ def test_archives_and_rom_directories(workers: int, nes_data: bytes, tmp_path: P
     assert [row['path'] for row in _read_csv(output)] == ['boards', os.path.join('zips', 'games.zip', 'game.nes')]
 
 
-def test_autopatch(workers: int, nes_data: bytes, tmp_path: Path) -> None:
-    '''ROMs MUST be autopatched before matching unless autopatching is disabled.'''
-    patched = bytearray(nes_data)
-    patched[0x20] ^= 0xFF
-    dat = _write_dat(tmp_path / 'test.dat', 'Test', (('Patched', _rom_xml('patched.nes', bytes(patched))),))
+@pytest.mark.parametrize('include_patched', (False, True))
+def test_autopatch(workers: int, tmp_path: Path, include_patched: bool) -> None:
+    '''A DAT report MUST use only the patched contents unless autopatching is disabled.'''
+    original = b'NES\x1a' + bytes((1, 1)) + bytes(10 + 24 * 1024)
+    patched = original[:0x20] + b'\xff' + original[0x21:]
+    games: tuple[tuple[str, str], ...] = (('Original', _rom_xml('original.nes', original)),)
+    if include_patched:
+        games += (('Patched', _rom_xml('patched.nes', patched)),)
+    dat = _write_dat(tmp_path / 'test.dat', 'Test', games)
     roms = tmp_path / 'roms'
     roms.mkdir()
-    (roms / 'game.nes').write_bytes(nes_data)
-    (roms / 'game.ips').write_bytes(IPSPatch.generate(BytesIO(nes_data), BytesIO(bytes(patched))))
+    (roms / 'game.nes').write_bytes(original)
+    (roms / 'game.ips').write_bytes(IPSPatch.generate(BytesIO(original), BytesIO(patched)))
 
-    assert _summary(_invoke(str(dat), str(roms), str(tmp_path / 'on.csv'))) == (1, 1, 0, 0)
-    assert [(row['game'], row['path']) for row in _read_csv(tmp_path / 'on.csv')] == [('Patched', 'game.nes')]
+    assert _summary(_invoke(str(dat), str(roms), str(tmp_path / 'on.csv'))) == (int(include_patched), 2 - int(include_patched), 0, 0)
+    assert [(row['game'], row['path']) for row in _read_csv(tmp_path / 'on.csv')] == ([('Patched', 'game.nes')] if include_patched else [])
 
-    assert _summary(_invoke('--no-autopatch', str(dat), str(roms), str(tmp_path / 'off.csv'))) == (0, 2, 0, 0)
+    assert _summary(_invoke('--no-autopatch', str(dat), str(roms), str(tmp_path / 'off.csv'))) == (1, 1, 0, 0)
+    assert [(row['game'], row['path']) for row in _read_csv(tmp_path / 'off.csv')] == [('Original', 'game.nes')]
 
 
 def test_exclude_formats(workers: int, library: tuple[Path, Path], tmp_path: Path) -> None:
