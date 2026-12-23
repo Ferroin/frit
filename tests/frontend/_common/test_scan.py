@@ -223,6 +223,33 @@ def test_run_scan_tied(threads: int, batch_size: int, tmp_path: Path) -> None:
     assert report.errors == (scan_module.ScanFailure(path=tmp_path / 'b', error='no choice'),)
 
 
+@pytest.mark.parametrize('chosen', ('x', 'y', 'z'))
+def test_run_scan_alternatives(chosen: str, tmp_path: Path) -> None:
+    '''The result for the chosen format MUST be used without another scan if there is one, and only its claims MUST count.'''
+    scanned: list[tuple[str, str | None]] = []
+    claimed = tmp_path / 'claimed'
+
+    def scan(path: Path, *, chosen: str | None = None) -> scan_module.ScanResult[str]:
+        scanned.append((path.name, chosen))
+
+        if path == tmp_path:
+            return scan_module.ScanResult(children=(tmp_path / 'a', claimed))
+        if path == claimed:
+            return scan_module.ScanResult(items=('claimed',))
+        if chosen is not None:
+            return scan_module.ScanResult(items=(chosen,))
+
+        return scan_module.ScanResult(tied=('x', 'y', 'z'), alternatives=(
+            ('x', scan_module.ScanResult(items=('first',), claims=(claimed,))), ('y', scan_module.ScanResult(items=('second',))),
+        ))
+
+    report = scan_module.run_scan(tmp_path, scan, None, choose_format=lambda path, formats: chosen)
+
+    assert sorted(report.items) == {'x': ['first'], 'y': ['claimed', 'second'], 'z': ['claimed', 'z']}[chosen]
+    assert (('a', 'z') in scanned) is (chosen == 'z')
+    assert ('a', 'x') not in scanned and ('a', 'y') not in scanned
+
+
 class _Recorder(scan_module.ScanObserver):
     '''Observer recording the calls of its methods.'''
     __slots__ = ('calls',)

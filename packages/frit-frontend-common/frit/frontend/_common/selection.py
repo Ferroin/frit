@@ -1,0 +1,814 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Selection of the games to copy from a directory of ROMs, shared by the frontends.
+
+   select_with_dats() selects the entries of DATs that the ROMs under a
+   directory complete, and select_by_detection() selects every ROM that
+   FRIT recognizes. Both return a SelectionResult, which says where the
+   data of each file of each game comes from without holding any of the
+   data, so that the later steps do not depend on how a game was found.'''
+
+from dataclasses import dataclass
+from enum import StrEnum, unique
+from typing import TYPE_CHECKING, cast
+lazy import os
+
+lazy from collections import defaultdict
+lazy from functools import partial
+lazy from pathlib import Path, PurePath
+lazy from stat import S_ISREG
+
+from frit.core.dat.types import FILE_HASHES
+from frit.core.rom.base import ViewDerivation
+from frit.core.types.exceptions import FRITException
+lazy from frit.core.dat.assembly import GameAssembler, UnusedReason, match_records, record_refusal
+lazy from frit.core.dat.base import SourceChanged
+lazy from frit.core.dat.match import MatchKind, MatchSubject
+lazy from frit.core.dat.types import DatabaseEntry, ItemKind
+lazy from frit.core.file.node import Archive, ArchiveMemberBase, ArchiveMemberFile, CompressedFile, DirectoryBase, get_node
+lazy from frit.core.rom.base import ROMViewRole
+lazy from frit.core.rom.helpers.playlist import PlaylistROM
+lazy from frit.core.types.format import FormatMatch
+lazy from frit.core.util import file_size, path_fingerprint, record_path_dependency, track_path_dependencies
+
+lazy from .dat_load import worker_collection
+lazy from .scan import ScanResult, load_rom, run_scan, scan_path
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator, Mapping, Sequence
+    from concurrent.futures import Executor
+    from typing import Final, Self
+
+    from frit.core.dat.assembly import AssembledGame, MatchRecord
+    from frit.core.dat.base import FileDatabase
+    from frit.core.dat.collection import DatabaseCollection, FilteredMatches
+    from frit.core.dat.filter import EntryFilter
+    from frit.core.dat.types import EntryItem
+    from frit.core.rom.base import ROM, ROMView
+    from frit.core.util import PathDependency
+
+    from .dat_load import DatSources
+    from .scan import ChooseFormat, ScanFailure, ScanObserver, ScanOptions, ScanRequest
+
+ACCEPTED_DERIVATIONS: Final = frozenset({ViewDerivation.PATCHED, ViewDerivation.EXTRACTED, ViewDerivation.DECOMPRESSED})
+'''The ways in which data may differ from the stored files and still supply a file of a DAT, as described for GameAssembler.'''
+
+_BATCH_SIZE: Final = 8
+
+
+class DatChanged(FRITException):
+    '''Raised when a DAT changed while ROMs were matched against it, so that the matches may no longer agree.
+
+       `path` is the path of the DAT, or of another file it is read from.'''
+    __slots__ = ('path',)
+
+    def __init__(self: Self, path: Path, /) -> None:
+        super().__init__(path)
+        self.path = path
+
+    def __str__(self: Self) -> str:
+        return f'{self.path} changed during the scan'
+
+
+@unique
+class SkipReason(StrEnum):
+    '''Why a file is not used for any game, in the order in which they apply if there are several.
+
+       `CLASH` and `FIXED_NAME` are only found when the paths of the
+       selected games are planned, so a SelectionResult never holds them.'''
+    CLASH = 'clash'
+    FIXED_NAME = 'fixed-name'
+    DUPLICATE = 'duplicate'
+    FILTERED = 'filtered'
+    INCOMPLETE = 'incomplete'
+    HEADER = 'header'
+    UNSUPPORTED = 'unsupported'
+    PATCHED = 'patched'
+    UNMATCHED = 'unmatched'
+    PLAYLIST = 'playlist'
+    UNRECOGNIZED = 'unrecognized'
+
+
+@unique
+class GameKind(StrEnum):
+    '''What a SelectedGame is made of.
+
+       An `ITEMS` game is put together from the files a DAT lists, and an
+       `IMAGE` game is a disc image or other ROM that is copied whole for an
+       entry of a DAT. `ROM` and `SET` games are ROMs detected without a
+       DAT, where a `SET` consists of all files of a directory or archive.'''
+    ITEMS = 'items'
+    IMAGE = 'image'
+    ROM = 'rom'
+    SET = 'set'
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SourceRef:
+    '''How to read the data of one file again.
+
+       If `part` is None, the data is that of the file at `path`, which may
+       be a member of an archive, without any change. Otherwise, it is the
+       part of that name of the ROM loaded from `path` in the format with
+       the ID `format`, with `patches` applied in order. `contained` is True
+       if the data has to be read from an archive or a compressed file, so
+       it is False for a separate file on disk of a ROM loaded from one.
+
+       `fingerprints` holds the files that were read to load the ROM, with
+       their state at that time, as for
+       frit.core.util.path_dependencies_unchanged().'''
+    path: Path
+    format: str
+    patches: tuple[Path, ...] = ()
+    part: str | None = None
+    contained: bool = False
+    fingerprints: tuple[PathDependency, ...] = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SelectedFile:
+    '''A file of a SelectedGame.
+
+       `name` is the name that the DAT or the source gives the file, which
+       may include folders separated by `/`. `sources` lists the sources
+       that all hold its data, with the one to use first. `matched` holds
+       the names of the hashes that matched, and is empty without a DAT.
+
+       For the files of an `IMAGE` game, `ending` is what follows the name
+       of the game if the file is named after it, and None if the file has
+       to keep its own name because another file may refer to it. `disk` is
+       True for MAME disks, and `header_only` if only the SHA-1 in the
+       header of the disk was compared.'''
+    name: str
+    size: int
+    sources: tuple[SourceRef, ...]
+    matched: frozenset[str] = frozenset()
+    ending: str | None = None
+    disk: bool = False
+    header_only: bool = False
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SelectedGame:
+    '''A game to copy. `group` is the name of its DAT, or its platform without a DAT.'''
+    group: str
+    name: str
+    kind: GameKind
+    files: tuple[SelectedFile, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class UnselectedGame:
+    '''An entry of a DAT that some files match, but that is not complete.
+
+       `missing` names the required files that nothing matches. It is empty
+       if they all match, but some only in disc images that lack others.'''
+    group: str
+    name: str
+    missing: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SelectionResult:
+    '''The games found in a directory, in order, and everything in it that is not used.
+
+       `skipped` maps the reasons that apply, in the order of SkipReason, to
+       the sorted paths of the files skipped for them. Each file is listed
+       once. `errors` holds the paths that could not be scanned.'''
+    games: tuple[SelectedGame, ...]
+    skipped: frozendict[SkipReason, tuple[Path, ...]]
+    incomplete: tuple[UnselectedGame, ...] = ()
+    errors: tuple[ScanFailure, ...] = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _LoadedROM:
+    '''A ROM loaded by a scan, with the paths of its files and the state of the files that were read.'''
+    rom: ROM
+    paths: tuple[Path, ...]
+    fingerprints: tuple[PathDependency, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _FoundROM:
+    '''What a scan returns for a ROM, which can be sent between processes.
+
+       `path` is the path the ROM was loaded from, and `source` its primary
+       path, which identifies it. `paths` lists all of its files, and
+       `files` describes them if the ROM may be copied whole. `archived` is
+       True if these files are members of an archive. `parts` maps
+       the parts that present the data of a compressed file to the path of
+       that file. `reference` refers to the file at `path`. `records` and
+       `filtered` hold the matches with the entries that pass the filter,
+       and with those that do not.'''
+    path: Path
+    source: Path
+    paths: tuple[Path, ...]
+    reference: SourceRef
+    group: str
+    name: str
+    kind: GameKind
+    archived: bool = False
+    files: tuple[SelectedFile, ...] = ()
+    parts: frozendict[str, Path] = frozendict()
+    records: tuple[MatchRecord, ...] = ()
+    filtered: tuple[MatchRecord, ...] = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _SkippedFile:
+    '''What a scan returns for a file that is not a ROM to select or match.'''
+    path: Path
+    reason: SkipReason
+
+
+type _Item = _FoundROM | _SkippedFile
+
+
+def _set_root(rom: ROM) -> Path:
+    '''Return the path of the directory or archive that holds a whole set.
+
+       A format may also accept a directory that only wraps the one with the
+       files, which is the one returned.'''
+    primary = rom.primary_path
+    node = get_node(primary, skip_container_formats=rom.skip_container_formats)
+
+    if isinstance(node, Archive):
+        return primary
+    if isinstance(node, DirectoryBase):
+        parents = {view.path.parent for view in rom.match_views if view.path is not None}
+        return Path(os.path.commonpath(parents)) if parents else primary
+
+    return primary.parent
+
+
+def _set_members(rom: ROM) -> tuple[tuple[Path, ROMView], ...]:
+    '''Return the files of a whole set, with a path for each even if it cannot be opened by one.'''
+    root = _set_root(rom)
+    return tuple((root / view.name if view.path is None else view.path, view) for view in rom.match_views)
+
+
+def _load(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, chosen: str | None) -> _LoadedROM:
+    '''Load a ROM as load_rom() does, recording the state of its files before their data is used.'''
+    with track_path_dependencies() as dependencies:
+        rom = load_rom(path, formats, options, chosen=chosen)
+        paths = tuple(dict.fromkeys(file for file, _ in _set_members(rom))) if rom.whole_set else (rom.primary_path, *rom.secondary_paths)
+
+        for file in paths:
+            record_path_dependency(file)
+
+    # Directories are left out, as files that have nothing to do with the ROM may be added to them.
+    states = {(state[0], state) for _, state in dependencies if state is not None and S_ISREG(state[3])}
+    return _LoadedROM(rom=rom, paths=paths, fingerprints=tuple(sorted(states)))
+
+
+def _strip_extension(name: str, extensions: Iterable[str]) -> str:
+    '''Remove the longest of the given extensions that a file name has, or its last one if it has none of them.'''
+    found = max((extension for extension in extensions if name.lower().endswith(extension.lower())), key=len, default='')
+    return name[:-len(found)] if 0 < len(found) < len(name) else PurePath(name).stem
+
+
+def _stored_size(path: Path, skip_container_formats: frozenset[str]) -> int:
+    '''Return the size of a file on disk, or of a member of an archive, without reading it if the archive records it.'''
+    node = get_node(path, skip_container_formats=skip_container_formats)
+
+    if not isinstance(node, ArchiveMemberFile):
+        return path.stat().st_size
+
+    size = node.recorded_size()
+
+    if size is None:
+        with node.open('r') as stream:
+            size = file_size(stream)
+
+    return size
+
+
+def _set_files(rom: ROM, reference: SourceRef, archived: bool) -> tuple[SelectedFile, ...]:
+    '''Describe the files of a whole set, named by their paths in the set.'''
+    root = _set_root(rom)
+    prefix = ''
+
+    if root != rom.primary_path and root.is_relative_to(rom.primary_path):
+        prefix = f'{root.relative_to(rom.primary_path).as_posix()}/'
+
+    return tuple(
+        SelectedFile(name=view.name.removeprefix(prefix), size=view.data.size, sources=(SourceRef(
+            path=rom.path if view.path is None else view.path, part=view.part if view.path is None else None,
+            format=reference.format, contained=reference.contained if view.path is None else archived, fingerprints=reference.fingerprints,
+        ),))
+        for _, view in _set_members(rom)
+    )
+
+
+def _rom_files(rom: ROM, paths: tuple[Path, ...], reference: SourceRef, archived: bool) -> tuple[SelectedFile, ...]:
+    '''Describe the files of a ROM that is not a whole set.
+
+       Names are relative to the closest directory that holds all of the
+       files. The data of the primary file is decompressed and has the
+       patches applied. The other files are always copied unchanged, as the
+       primary file may refer to them by their names.'''
+    parents = tuple(os.path.normpath(path.parent) for path in paths)
+    root = Path(os.path.commonpath(parents))
+    renamable = rom.renamable_files
+    files = []
+
+    for path, parent in zip(paths, parents, strict=True):
+        name = path.name
+        ending = renamable.get(path)
+        part = None
+
+        if path == rom.path:
+            node = get_node(path, skip_container_formats=rom.skip_container_formats)
+
+            if isinstance(node, CompressedFile):
+                name, part = node.file_name, 'raw'
+                ending = None if ending is None else PurePath(name).suffix
+            if reference.patches:
+                part = 'patched'
+
+        if len(paths) == 1:
+            ending = name.removeprefix(_strip_extension(name, rom.META.file_extensions))
+
+        source = SourceRef(
+            path=path, part=part, format=reference.format, patches=() if part is None else reference.patches,
+            contained=archived if part is None else reference.contained, fingerprints=reference.fingerprints,
+        )
+        files.append(SelectedFile(
+            name=(Path(parent).relative_to(root) / name).as_posix(),
+            size=_stored_size(path, rom.skip_container_formats) if part is None else rom[part].size,
+            sources=(source,),
+            ending=ending,
+        ))
+
+    return tuple(files)
+
+
+def _set_name(rom: ROM) -> str:
+    '''Return the name of the directory or archive that holds a whole set, without the extension of an archive.'''
+    root = _set_root(rom)
+    node = get_node(root, skip_container_formats=rom.skip_container_formats)
+    name = os.path.basename(os.path.abspath(root))
+    return _strip_extension(name, node.META.file_extensions) if isinstance(node, Archive) else name
+
+
+def _rom_name(rom: ROM) -> str:
+    '''Return the name of the primary file of a ROM without its extension, which includes the number of a part of a split image.'''
+    primary = rom.primary_path
+    node = get_node(primary, skip_container_formats=rom.skip_container_formats)
+    renamable = rom.renamable_files
+
+    if len(renamable) > 1 and primary in renamable and not isinstance(node, CompressedFile):
+        return primary.name.removesuffix(renamable[primary])
+
+    return _strip_extension(node.file_name, rom.META.file_extensions)
+
+
+def _describe(
+    loaded: _LoadedROM, *, whole: bool, records: tuple[MatchRecord, ...] = (), filtered: tuple[MatchRecord, ...] = (),
+) -> _FoundROM:
+    '''Describe a loaded ROM without keeping it open, including its files if it may be copied `whole`.'''
+    rom = loaded.rom
+    node = get_node(rom.path, skip_container_formats=rom.skip_container_formats)
+    archived = isinstance(node, (Archive, ArchiveMemberBase))
+    reference = SourceRef(
+        path=rom.path,
+        format=rom.META.id,
+        patches=tuple(patch.path for patch in getattr(rom, 'patches', ())),
+        contained=archived or isinstance(node, CompressedFile),
+        fingerprints=loaded.fingerprints,
+    )
+    parts = {}
+
+    for view in rom.match_views:
+        if view.part is not None and view.path is None and view.role is ROMViewRole.STORED:
+            path = rom.path if view.name == rom.path.name else Path(os.path.normpath(rom.path.parent / view.name))
+
+            if path in loaded.paths:
+                parts[view.part] = path
+
+    files: tuple[SelectedFile, ...] = ()
+
+    if whole:
+        files = _set_files(rom, reference, archived) if rom.whole_set else _rom_files(rom, loaded.paths, reference, archived)
+
+    return _FoundROM(
+        path=rom.path,
+        source=rom.primary_path,
+        paths=loaded.paths,
+        reference=reference,
+        group=rom.META.platform,
+        name=_set_name(rom) if rom.whole_set else _rom_name(rom),
+        kind=GameKind.SET if rom.whole_set else GameKind.ROM,
+        archived=archived,
+        files=files,
+        parts=frozendict(parts),
+        records=records,
+        filtered=filtered,
+    )
+
+
+def _scan(path: Path, options: ScanOptions, chosen: str | None) -> ScanResult[_LoadedROM]:
+    '''Scan a path, loading the ROM at it if there is one.'''
+    def describe(path: Path, _level: FormatMatch, formats: tuple[type[ROM], ...], /, *, chosen: str | None) -> tuple[_LoadedROM, ...]:
+        return (_load(path, formats, options, chosen),)
+
+    return scan_path(path, options, FormatMatch.POSSIBLE_MATCH, describe, chosen=chosen)
+
+
+def _convert(path: Path, result: ScanResult[_LoadedROM], items: tuple[_Item, ...] = ()) -> ScanResult[_Item]:
+    '''Return the result of a scan with `items` in place of the loaded ROM, and an item for the path if it was ignored.'''
+    if result.ignored:
+        items = (_SkippedFile(path=path, reason=SkipReason.UNRECOGNIZED),)
+
+    return ScanResult(
+        items=items, error=result.error, tied=result.tied, children=result.children, directory=result.directory, claims=result.claims,
+    )
+
+
+def _sorted_skipped(reasons: Mapping[Path, SkipReason]) -> frozendict[SkipReason, tuple[Path, ...]]:
+    '''Group skipped files by reason.'''
+    grouped: defaultdict[SkipReason, list[Path]] = defaultdict(list)
+
+    for path in sorted(reasons):
+        grouped[reasons[path]].append(path)
+
+    return frozendict((reason, tuple(grouped[reason])) for reason in SkipReason if reason in grouped)
+
+
+def _unique_roms(items: Iterable[_Item]) -> tuple[_FoundROM, ...]:
+    '''Return the ROMs found, sorted by primary path, listing a ROM that was loaded from several of its files once.'''
+    roms: dict[Path, _FoundROM] = {}
+
+    for rom in sorted((item for item in items if isinstance(item, _FoundROM)), key=lambda x: (x.source, x.path != x.source, x.path)):
+        roms.setdefault(rom.source, rom)
+
+    return tuple(roms.values())
+
+
+def _detect_path(path: Path, /, *, options: ScanOptions, chosen: str | None = None) -> ScanResult[_Item]:
+    '''Scan a path for select_by_detection().'''
+    result = _scan(path, options, chosen)
+
+    if not result.items:
+        return _convert(path, result)
+
+    loaded = result.items[0]
+
+    if isinstance(loaded.rom, PlaylistROM):
+        return _convert(path, result, (_SkippedFile(path=loaded.rom.path, reason=SkipReason.PLAYLIST),))
+
+    try:
+        return _convert(path, result, (_describe(loaded, whole=True),))
+    except (FRITException, OSError, ValueError) as exc:
+        return ScanResult(error=str(exc), claims=result.claims)
+
+
+def select_by_detection(
+    *,
+    options: ScanOptions,
+    choose_format: ChooseFormat,
+    entry_filter: EntryFilter | None = None,
+    executor: Executor | None = None,
+    observer: ScanObserver | None = None,
+    max_pending: int = 16,
+) -> SelectionResult:
+    '''Select every ROM found under `options.root` that FRIT recognizes, ordered by the paths of their primary files.
+
+       The ROMs are only loaded, and none of their data is hashed. Each
+       game is grouped by its platform, and named after its primary file, or
+       after the directory or archive that holds it if it is a whole set.
+       Files keep the names they have in the source, but the data of a
+       compressed file is named without the extension of its compression.
+
+       Playlists are skipped, and the files they name are only selected if
+       the scan finds them by itself. Files that no format recognizes are
+       skipped unless `options.last_resort` is True. `entry_filter` is
+       applied to an entry that only has the name of the game, so it should
+       not use the filters named by dat_only_filters().
+
+       The other arguments are those of run_scan().'''
+    report = run_scan(
+        options.root, partial(_detect_path, options=options), executor, choose_format=choose_format, observer=observer, max_pending=max_pending,
+    )
+    reasons = {item.path: item.reason for item in report.items if isinstance(item, _SkippedFile)}
+    games = []
+    used: set[Path] = set()
+
+    for rom in _unique_roms(report.items):
+        if entry_filter is None or entry_filter(DatabaseEntry(name=rom.name)):
+            files = tuple(SelectedFile(name=file.name, size=file.size, sources=file.sources) for file in rom.files)
+            games.append(SelectedGame(group=rom.group, name=rom.name, kind=rom.kind, files=files))
+            used.update(rom.paths, rom.reference.patches)
+        else:
+            reasons.update(dict.fromkeys(rom.paths, SkipReason.FILTERED))
+
+    return SelectionResult(
+        games=tuple(games),
+        skipped=_sorted_skipped({path: reason for path, reason in reasons.items() if path not in used}),
+        errors=report.errors,
+    )
+
+
+def _check_dats(dats: Iterable[PathDependency]) -> None:
+    '''Raise DatChanged if any of the files that the DATs were read from is no longer in its recorded state.'''
+    for path, state in dats:
+        if path_fingerprint(path) != state:
+            raise DatChanged(path)
+
+
+def _is_usable(record: MatchRecord) -> bool:
+    '''Whether the data of a record can be read again, by its path, as a part of its ROM, or by copying its ROM whole.'''
+    return record.path is not None or record.part is not None or record.image
+
+
+def _match(loaded: tuple[_LoadedROM, ...], hashes: tuple[str, ...], collection: DatabaseCollection) -> Iterator[_FoundROM | Exception]:
+    '''Match ROMs together, or one by one if that fails, so that one bad ROM does not affect the others.'''
+    subjects = tuple(MatchSubject(found.rom, hashes) for found in loaded)
+    together: tuple[FilteredMatches, ...] | None
+
+    try:
+        together = collection.match_subjects_filtered(subjects, minimum=MatchKind.PARTIAL)
+    except (FRITException, OSError, ValueError):
+        together = None
+
+    for index, (found, subject) in enumerate(zip(loaded, subjects, strict=True)):
+        try:
+            matches = collection.match_subject_filtered(subject, minimum=MatchKind.PARTIAL) if together is None else together[index]
+            records, filtered = (
+                tuple(filter(_is_usable, match_records(subject, group, collection, found.rom.primary_path)))
+                for group in (matches.matches, matches.filtered)
+            )
+            whole = any(record.image or record.sheet is not None for record in records)
+            yield _describe(found, whole=whole, records=records, filtered=filtered)
+        except (FRITException, OSError, ValueError) as exc:
+            yield exc
+
+
+def _equivalence(result: ScanResult[_Item]) -> tuple[frozenset[MatchRecord], frozenset[Path]]:
+    '''Return what must be equal for two formats of a file to be equivalent: the records that are accepted, and the files claimed.'''
+    records = (record for item in result.items if isinstance(item, _FoundROM) for record in item.records)
+    return frozenset(record for record in records if record_refusal(record, ACCEPTED_DERIVATIONS) is None), frozenset(result.claims)
+
+
+def _resolve_tie(alternatives: tuple[tuple[str, ScanResult[_Item]], ...]) -> ScanResult[_Item]:
+    '''Combine the results of a path in each of several formats that match it equally well, sorted by ID.
+
+       Formats that the file cannot be loaded or matched in are left out.
+       If the others are equivalent, the first of them is used, and
+       otherwise one of them has to be chosen.'''
+    usable = tuple((fmt, result) for fmt, result in alternatives if result.error is None)
+
+    if not usable:
+        return alternatives[0][1]
+    if len({_equivalence(result) for _, result in usable}) == 1:
+        return usable[0][1]
+    return ScanResult(tied=tuple(fmt for fmt, _ in usable), alternatives=usable)
+
+
+def _match_batch(
+    requests: tuple[ScanRequest, ...],
+    /,
+    *,
+    options: ScanOptions,
+    sources: DatSources,
+    dats: tuple[PathDependency, ...],
+    hashes: tuple[str, ...],
+    collection: DatabaseCollection | None,
+) -> tuple[ScanResult[_Item], ...]:
+    '''Scan paths for select_with_dats(), matching the ROMs at them together. Paths with tied formats are loaded in all of them.'''
+    scanned: list[tuple[tuple[str, ScanResult[_LoadedROM]], ...]] = []
+
+    for path, chosen in requests:
+        result = _scan(path, options, chosen)
+        scanned.append(tuple((fmt, _scan(path, options, fmt)) for fmt in result.tied) if result.tied else (('', result),))
+
+    loaded = tuple(result.items[0] for group in scanned for _, result in group if result.items)
+    found: tuple[_FoundROM | Exception, ...] = ()
+
+    if loaded:
+        # The positions of entries are only the same as in the main process if the DATs are.
+        _check_dats(dats)
+
+        try:
+            databases = worker_collection(sources) if collection is None else collection
+        except (FRITException, OSError, ValueError) as exc:
+            found = (exc,) * len(loaded)
+        else:
+            found = tuple(_match(loaded, hashes, databases))
+
+        _check_dats(dats)
+
+    remaining = iter(found)
+
+    def convert(path: Path, result: ScanResult[_LoadedROM]) -> ScanResult[_Item]:
+        if not result.items:
+            return _convert(path, result)
+
+        item = next(remaining)
+        return ScanResult(error=str(item), claims=result.claims) if isinstance(item, Exception) else _convert(path, result, (item,))
+
+    results = []
+
+    for (path, _), group in zip(requests, scanned, strict=True):
+        converted = tuple((fmt, convert(path, result)) for fmt, result in group)
+        results.append(converted[0][1] if len(converted) == 1 else _resolve_tie(converted))
+
+    return tuple(results)
+
+
+def _preference(source: SourceRef) -> tuple[bool, Path, str]:
+    '''Return the key that sorts sources of the same data by preference: files on disk come first, and then the lowest path.'''
+    return source.contained, source.path, source.part or ''
+
+
+def _record_source(rom: _FoundROM, record: MatchRecord) -> SourceRef:
+    '''Return how to read the data of a record that supplies a file on its own.'''
+    reference = rom.reference
+
+    if record.path is not None:
+        return SourceRef(path=record.path, format=reference.format, contained=rom.archived, fingerprints=reference.fingerprints)
+
+    return SourceRef(
+        path=reference.path, format=reference.format, patches=reference.patches, part=record.part,
+        # Stored data only lacks a path if it is in a compressed file, such as a track of an image that is not compressed itself.
+        contained=reference.contained or record.role is ROMViewRole.STORED, fingerprints=reference.fingerprints,
+    )
+
+
+def _record_paths(rom: _FoundROM, record: MatchRecord) -> tuple[Path, ...]:
+    '''Return the files of a ROM that the data of a record comes from, which are all of them for data inside a disc image.'''
+    if record.path in rom.paths:
+        return (record.path,)
+    if record.part in rom.parts:
+        return (rom.parts[record.part],)
+    return rom.paths
+
+
+class _Selector:
+    '''Turns complete entries into games by choosing between their sources, keeping track of the files that are used.'''
+    __slots__ = (
+        '__collection',
+        '__roms',
+        'used',
+    )
+
+    def __init__(self: Self, collection: DatabaseCollection, roms: Mapping[Path, _FoundROM]) -> None:
+        self.__collection = collection
+        self.__roms = roms
+        self.used: set[Path] = set()
+
+    def __rom(self: Self, source: object) -> _FoundROM:
+        return self.__roms[cast('Path', source)]
+
+    def select(self: Self, game: AssembledGame) -> SelectedGame:
+        '''Choose the sources of a game.
+
+           Files that match every file of the game are preferred to a ROM
+           that is copied whole. Sources that are alike in this are chosen
+           by _preference().'''
+        database = self.__collection[game.database]
+        entry = database[game.entry]
+
+        if game.direct:
+            files = tuple(self.__item(entry.items[position], records) for position, records in game.items.items())
+            return SelectedGame(group=database.name, name=entry.name, kind=GameKind.ITEMS, files=files)
+
+        rom = min(map(self.__rom, game.images), key=lambda x: _preference(x.files[0].sources[0]))
+        matched = frozenset(name for record in game.images[rom.source] for name in record.matched)
+        self.used.update(rom.paths, rom.reference.patches)
+        return SelectedGame(group=database.name, name=entry.name, kind=GameKind.IMAGE, files=tuple(
+            SelectedFile(name=file.name, size=file.size, sources=file.sources, matched=matched, ending=file.ending) for file in rom.files
+        ))
+
+    def __item(self: Self, item: EntryItem, records: Iterable[MatchRecord]) -> SelectedFile:
+        '''Choose the source of a file listed by a DAT.'''
+        found = sorted(((_record_source(self.__rom(record.source), record), record) for record in records), key=lambda x: _preference(x[0]))
+        source, record = found[0]
+        self.used.update(_record_paths(self.__rom(record.source), record), source.patches)
+        return SelectedFile(
+            name=item.name,
+            size=record.size,
+            sources=tuple(dict.fromkeys(source for source, _ in found)),
+            matched=record.matched,
+            disk=item.kind is ItemKind.DISK,
+            header_only=record.disk,
+        )
+
+
+def _skip_reasons(rom: _FoundROM, games: Mapping[tuple[int, int], AssembledGame]) -> Iterator[tuple[Path, SkipReason]]:
+    '''Return the reasons that apply to each file of a ROM if it is not used, given the complete games by position.'''
+    matched: set[Path] = set()
+
+    for record, passed in (*((record, True) for record in rom.records), *((record, False) for record in rom.filtered)):
+        paths = _record_paths(rom, record)
+        refusal = record_refusal(record, ACCEPTED_DERIVATIONS)
+        game = games.get((record.database, record.entry)) if passed else None
+
+        if refusal is not None:
+            reason = SkipReason.HEADER if refusal is UnusedReason.HEADER else SkipReason.UNSUPPORTED
+        elif not passed:
+            reason = SkipReason.FILTERED
+        elif game is not None and rom.source in game.images:
+            # The ROM could have been copied whole, including the files that did not match, such as its sheet.
+            paths, reason = rom.paths, SkipReason.DUPLICATE
+        elif game is not None and game.direct and record in game.items.get(record.item, ()):
+            reason = SkipReason.DUPLICATE
+        else:
+            reason = SkipReason.INCOMPLETE
+
+        matched.update(paths)
+        yield from ((path, reason) for path in paths)
+
+    rest = SkipReason.PATCHED if rom.reference.patches else SkipReason.UNMATCHED
+    yield from ((path, rest) for path in rom.paths if path not in matched)
+
+
+def select_with_dats(
+    collection: DatabaseCollection,
+    /,
+    *,
+    options: ScanOptions,
+    sources: DatSources,
+    choose_format: ChooseFormat,
+    hashes: Iterable[str] = FILE_HASHES,
+    executor: Executor | None = None,
+    observer: ScanObserver | None = None,
+    max_pending: int = 16,
+) -> SelectionResult:
+    '''Select the entries of DATs that the ROMs found under `options.root` complete, in the order of the DATs and their entries.
+
+       `collection` holds the DATs, which MUST be FileDatabase objects, and
+       only entries that pass its filter are selected. `sources` describes
+       the same DATs, in the same order and with the same filter, for the
+       worker processes, which load them again if `executor` is given.
+       `hashes` selects the hashes that files are matched by, as for
+       MatchSubject.
+
+       When several formats match a file equally well, the file is loaded in
+       each of them. `choose_format` is only called if their accepted
+       matches or the other files they claim differ, and otherwise the
+       format whose ID sorts first is used. The other arguments are those of
+       run_scan().
+
+       Raises DatChanged if a file that a DAT was read from changes before
+       the games are selected.'''
+    dats = tuple(dict.fromkeys(
+        dependency for database in cast('Sequence[FileDatabase]', collection)
+        for dependency in ((database.path, database.source_fingerprint), *database.dependencies)
+    ))
+    report = run_scan(
+        options.root, None, executor, choose_format=choose_format, observer=observer, max_pending=max_pending, batch_size=_BATCH_SIZE,
+        scan_batch=partial(
+            _match_batch, options=options, sources=sources, dats=dats, hashes=tuple(hashes), collection=None if executor is not None else collection,
+        ),
+    )
+    _check_dats(dats)
+    roms = {rom.source: rom for rom in _unique_roms(report.items)}
+    assembler = GameAssembler(collection, ACCEPTED_DERIVATIONS)
+
+    for rom in roms.values():
+        assembler.add(rom.records)
+
+    selector = _Selector(collection, roms)
+
+    try:
+        complete = {(game.database, game.entry): game for game in assembler.games()}
+        games = tuple(map(selector.select, complete.values()))
+        incomplete = tuple(
+            UnselectedGame(group=collection[game.database].name, name=entry.name, missing=tuple(entry.items[item].name for item in game.missing))
+            for game in assembler.incomplete() for entry in (collection[game.database][game.entry],)
+        )
+    except SourceChanged:
+        _check_dats(dats)
+        raise
+
+    order = tuple(SkipReason).index
+    reasons = {item.path: item.reason for item in report.items if isinstance(item, _SkippedFile)}
+
+    for rom in roms.values():
+        for path, reason in _skip_reasons(rom, complete):
+            reasons[path] = min(reason, reasons.get(path, reason), key=order)
+
+    return SelectionResult(
+        games=games,
+        skipped=_sorted_skipped({path: reason for path, reason in reasons.items() if path not in selector.used}),
+        incomplete=incomplete,
+        errors=report.errors,
+    )
+
+
+__all__: Final = (
+    'ACCEPTED_DERIVATIONS',
+    'DatChanged',
+    'GameKind',
+    'SelectedFile',
+    'SelectedGame',
+    'SelectionResult',
+    'SkipReason',
+    'SourceRef',
+    'UnselectedGame',
+    'select_by_detection',
+    'select_with_dats',
+)
