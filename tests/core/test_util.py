@@ -6,6 +6,7 @@
 import errno
 import sys
 
+from contextlib import ExitStack
 from io import BytesIO, UnsupportedOperation
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Final, Self, cast
@@ -860,7 +861,8 @@ def test_set_aside_outputs_commit(tmp_path: Path) -> None:
     assert not backup.exists()
 
 
-def test_set_aside_outputs_long_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(('code', 'winerror'), ((errno.ENAMETOOLONG, None), (errno.EINVAL, 123), (errno.ENOENT, 206)))
+def test_set_aside_outputs_long_name(code: int, winerror: int | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''An overlong backup name MUST be retried without the original name.'''
     target = tmp_path / 'game.bin'
     target.write_bytes(b'original')
@@ -868,7 +870,9 @@ def test_set_aside_outputs_long_name(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
     def rename(source: Path, destination: Path) -> None:
         if destination.name.endswith('-game.bin'):
-            raise OSError(errno.ENAMETOOLONG, os.strerror(errno.ENAMETOOLONG), destination)
+            error = OSError(code, os.strerror(code), destination)
+            setattr(error, 'winerror', winerror)
+            raise error
         real_rename(source, destination)
 
     monkeypatch.setattr(export_module, '_rename_new_output', rename)
@@ -881,40 +885,92 @@ def test_set_aside_outputs_long_name(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert not list(tmp_path.iterdir())
 
 
+def test_set_aside_outputs_commit_cleanup_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Failed cleanup MUST preserve its backup and continue removing the other backups.'''
+    primary = tmp_path / 'primary'
+    secondary = tmp_path / 'secondary'
+    primary.write_bytes(b'old primary')
+    secondary.write_bytes(b'old secondary')
+    original_unlink = type(primary).unlink
+    failure = PermissionError(errno.EACCES, os.strerror(errno.EACCES))
+
+    def unlink(path: Path, missing_ok: bool = False) -> None:
+        if path.name.endswith('-primary'):
+            raise failure
+        original_unlink(path, missing_ok=missing_ok)
+
+    monkeypatch.setattr(type(primary), 'unlink', unlink)
+    with pytest.raises(ExceptionGroup, match='Could not remove all output backups') as exc, export_module.set_aside_outputs() as set_aside:
+        for target in (primary, secondary):
+            assert set_aside(target)
+            with export_module.new_output(target) as output:
+                output.write(b'replacement')
+
+    assert exc.value.exceptions == (failure,)
+    assert primary.read_bytes() == secondary.read_bytes() == b'replacement'
+    backup, = tmp_path.glob('.frit-backup-*')
+    assert backup.name.endswith('-primary')
+    assert backup.read_bytes() == b'old primary'
+
+
 @pytest.mark.parametrize('restore_error', (False, True))
 def test_set_aside_outputs_rollback(restore_error: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Rollback MUST restore originals and preserve any backup it cannot restore.'''
+    '''Rollback MUST restore originals and retain both files if an atomic restore fails.'''
     primary = tmp_path / 'primary'
     secondary = tmp_path / 'secondary'
     primary.write_bytes(b'old primary')
     secondary.write_bytes(b'old secondary')
 
-    real_rename = export_module._rename_new_output
+    real_replace = export_module.replace_file
 
-    def rename(source: Path, destination: Path) -> None:
+    def replace(source: Path, destination: Path) -> None:
         if restore_error and destination == secondary:
+            assert destination.read_bytes() == b'new secondary'
             raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), source, None, destination)
-        real_rename(source, destination)
+        real_replace(source, destination)
 
-    monkeypatch.setattr(export_module, '_rename_new_output', rename)
+    monkeypatch.setattr(export_module, 'replace_file', replace)
     failure = RuntimeError('publishing failed')
     with pytest.raises(ExceptionGroup if restore_error else RuntimeError) as exc, export_module.set_aside_outputs() as set_aside:
         assert set_aside(primary)
-        with export_module.new_output(primary) as output:
-            output.write(b'new primary')
         assert set_aside(secondary)
+        if restore_error:
+            with export_module.new_output(secondary) as output:
+                output.write(b'new secondary')
         raise failure
 
     assert primary.read_bytes() == b'old primary'
     if restore_error:
+        assert isinstance(exc.value, ExceptionGroup)
+        restore_failure, = exc.value.exceptions
+        assert isinstance(restore_failure, PermissionError)
         backup, = tmp_path.glob('.frit-backup-*-secondary')
         assert backup.read_bytes() == b'old secondary'
-        assert not secondary.exists()
+        assert secondary.read_bytes() == b'new secondary'
         assert exc.value.__context__ is failure
     else:
         assert exc.value is failure
         assert secondary.read_bytes() == b'old secondary'
         assert not list(tmp_path.glob('.frit-backup-*'))
+
+
+def test_set_aside_outputs_rollback_with_reader(tmp_path: Path) -> None:
+    '''A reader with shared delete access MUST remain able to read through rollback.'''
+    target = tmp_path / 'output'
+    target.write_bytes(b'original')
+
+    with ExitStack() as readers:
+        with pytest.raises(RuntimeError, match='publishing failed'), export_module.set_aside_outputs() as set_aside:
+            assert set_aside(target)
+            with export_module.new_output(target) as output:
+                output.write(b'replacement')
+            reader = readers.enter_context(export_module.open_shared(target))
+            raise RuntimeError('publishing failed')
+
+        assert reader.read() == b'replacement'
+        assert export_module.read_shared_bytes(target) == b'original'
+
+    assert list(tmp_path.iterdir()) == [target]
 
 
 @pytest.mark.parametrize('code', (errno.EACCES, errno.ENOSPC, errno.EIO))
