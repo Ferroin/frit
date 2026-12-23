@@ -194,7 +194,8 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
     ) -> tuple[str, ...]:
         '''Return the members of an archive to check against a single-file format, in the order they are checked.
 
-           Directories are never included.
+           Directories are never included. For a format without declared
+           extensions, its primary member is the only candidate.
 
            When `ignore_extensions` is False (the default), members with an
            extension of a registered container or patch format, members with
@@ -217,6 +218,10 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
 
     def _candidates(self: Self, fmt: type[ROM], archive: Archive, ignore_extensions: bool) -> tuple[tuple[int, str], ...]:
         '''Return the position in the archive listing and the name of each member archive_candidates() returns.'''
+        if not fmt.META.file_extensions:
+            member = fmt._primary_member(archive)
+            return () if member is None else ((archive.members.index(member), member),)
+
         index = _index_members(tuple(archive.members), self._extension_tables())
 
         if ignore_extensions:

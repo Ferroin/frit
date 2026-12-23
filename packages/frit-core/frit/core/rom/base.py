@@ -300,6 +300,7 @@ class ROMFile(ROMPart):
         name: str,
         start: int = 0,
         size: int = -1,
+        allow_empty: bool = False,
     ) -> None:
         if start < 0 or (size < 0 and size != -1):
             raise ValueError('Start and size must be nonnegative, or size must be -1')
@@ -318,7 +319,7 @@ class ROMFile(ROMPart):
             finally:
                 file.seek(cur, 0)
 
-        if start > file_sz or (start == file_sz and (size > 0 or file_sz == 0 and size != 0)):
+        if start > file_sz or (start == file_sz and (size > 0 or file_sz == 0 and size != 0 and not allow_empty)):
             raise ROMTooSmall
 
         max_size = file_sz - start
@@ -1018,9 +1019,9 @@ class ROM(
            Paths that do not refer to an archive as a whole are returned
            unchanged. Whole-set formats also preserve the archive path.
 
-           For other multi-file formats, the path of the member found by
-           _primary_member() is returned. For other formats, the members
-           of the archive are checked with the scan_archive() method of
+           For multi-file formats and formats without declared extensions,
+           the path of the member found by _primary_member() is returned.
+           For other formats, archive members are checked with the scan_archive() method of
            frit.core.registry.FORMAT_REGISTRY, passing `kwargs` on to the
            checks, and the path of the member with the strongest match is
            returned, preferring the member listed first in the archive if
@@ -1039,7 +1040,7 @@ class ROM(
         if not isinstance(node, Archive):
             return path
 
-        if cls.META.multi_file:
+        if cls.META.multi_file or not cls.META.file_extensions:
             member = cls._primary_member(node)
         else:
             member, _ = FORMAT_REGISTRY.scan_archive(cls, node, first_listed=True, **kwargs)

@@ -123,6 +123,7 @@ The plugins of `frit.core.formats` are:
 | Uzebox | `uzebox_uzebox` |
 | Vircon32 | `vircon32_vircon32` |
 | VM Labs | `vmlabs_nuon` |
+| Unrecognized file | `fallback_raw` |
 | WASM-4 | `wasm4_wasm4` |
 | Watara | `watara_supervision` |
 | Welback | `welback_megaduck` |

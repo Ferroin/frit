@@ -161,6 +161,7 @@ _BUILTIN_PLUGINS: Final = {
         'fallback_elf',
         'fallback_mfm',
         'fallback_psf',
+        'fallback_raw',
         'fallback_td0',
         'fallback_tzx',
         'fallback_voc',

@@ -650,6 +650,18 @@ def warn_match_hashes(collection: DatabaseCollection, hashes: Sequence[str]) -> 
         click.echo(message, err=True)
 
 
+def raw_fallback_option() -> Callable[[_F], _F]:
+    '''Return a decorator adding the raw fallback option, defaulting to the configuration.'''
+
+    def parse(ctx: click.Context, param: click.Parameter, value: bool | None) -> bool:
+        return get_config().raw_fallback if value is None else value
+
+    return click.option(
+        '--raw-fallback/--no-raw-fallback', default=None, callback=parse,
+        help='Use the raw format for unrecognized files. Defaults to the raw-fallback configuration key.',
+    )
+
+
 def autopatch_option() -> Callable[[_F], _F]:
     '''Return a decorator adding the `--autopatch/--no-autopatch` option to a command.
 

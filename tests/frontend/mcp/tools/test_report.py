@@ -319,9 +319,11 @@ def test_recorded_output(kind: str, tmp_path: Path, database_manager: object) ->
         'version': 1, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')}, 'state-dir': str(tmp_path / 'state'),
     })
     load_plugin_modules(config)
-    arguments: dict[str, Any] = {
-        'dat': {'dat_path': str(library.dat), 'min_match': 'MISSING'}, 'lr': {'database_path': str(library.rdbs)},
-    }.get(kind, {})
+    options: dict[str, dict[str, Any]] = {
+        'dat': {'dat_path': str(library.dat), 'min_match': 'MISSING', 'raw_fallback': False},
+        'lr': {'database_path': str(library.rdbs)},
+    }
+    arguments = options.get(kind, {})
     result = create_tools(config)[f'{kind}_report'](str(library.roms), **arguments)['result']
     library.check(f'mcp-{kind}', {**result, 'report': json.loads(result['report'])})
 
@@ -340,7 +342,7 @@ def test_autopatch_disabled(kind: str, tools: Tools, roms: Path, tmp_path: Path,
     monkeypatch.setattr(report_module, 'load_rom', load)
     monkeypatch.setattr(ra_lookup_module, 'lookup', lambda _rom, **_kwargs: [])
     monkeypatch.setattr(report_module, '_database_collection', lambda _db_id: FakeCollection())
-    arguments: dict[str, Any] = {'dat_path': str(tmp_path / 'dats')} if kind == 'dat' else {}
+    arguments: dict[str, Any] = {'dat_path': str(tmp_path / 'dats'), 'raw_fallback': False} if kind == 'dat' else {}
     (tmp_path / 'dats').mkdir()
 
     for autopatch in (True, False):
@@ -433,3 +435,25 @@ def test_load_failure(failing: str, tools: Tools, tmp_path: Path, get_test_data:
     assert result['errors'] == []
     row, = json.loads(result['report'])['rows']
     assert row['format'] == ({*NES_FORMATS} - {failing}).pop()
+
+
+def test_raw_dat_tools(tools: Tools, tmp_path: Path) -> None:
+    '''DAT tools MUST match raw input when enabled, using the same data in both commands.'''
+    roms = tmp_path / 'roms'
+    roms.mkdir()
+    content = b'abc'
+    (roms / 'data').write_bytes(content)
+    dat = tmp_path / 'raw.dat'
+    dat.write_text(
+        '<datafile><header><name>Raw data</name></header>'
+        '<game name="Raw game"><rom name="data" size="3" crc="352441c2"/></game></datafile>',
+    )
+
+    for enabled in (True, False):
+        report = tools['dat_report'](str(roms), dat_path=str(dat), raw_fallback=enabled)['result']
+        assert report['reported'] == int(enabled)
+
+    args = {'data': base64.b64encode(content).decode('ascii'), 'filename': 'data', 'dat_path': str(dat)}
+    assert tools['dat_match'](**args)['result']['matches'][0]['entry'] == 'Raw game'
+    with pytest.raises(ToolError, match='Could not determine format'):
+        tools['dat_match'](**args, raw_fallback=False)

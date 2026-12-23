@@ -443,3 +443,22 @@ def test_match_hashes_missing_package(dat_file: Path, sample_rom: Path) -> None:
     result = CliRunner().invoke(match, ('--match-hashes', '+blake3', str(dat_file), str(sample_rom)))
     assert result.exit_code == 2
     assert 'frit-core[blake3]' in result.stderr
+
+
+def test_match_raw_archive(tmp_path: Path) -> None:
+    '''A lone unrecognized archive member MUST match a DAT by its raw bytes.'''
+    path = tmp_path / 'unknown.zip'
+    content = b'arbitrary data'
+    with zipfile.ZipFile(path, 'w') as archive:
+        archive.writestr('data', content)
+    dat = tmp_path / 'raw.dat'
+    dat.write_text(
+        f'<datafile><header><name>Raw data</name></header><game name="Raw game">'
+        f'<rom name="data" size="{len(content)}" crc="{zlib.crc32(content):08x}"/></game></datafile>',
+    )
+    arguments = ('--output-format', 'json', 'dat', 'match')
+    result = CliRunner().invoke(CLI, (*arguments, str(dat), str(path)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert json.loads(result.stdout)['matches'][0]['entry'] == 'Raw game'
+    result = CliRunner().invoke(CLI, (*arguments, '--no-raw-fallback', str(dat), str(path)))
+    assert result.exit_code == ExitStatus.AUTODETECTION_FAILED, result.output

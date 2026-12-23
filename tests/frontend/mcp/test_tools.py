@@ -152,7 +152,7 @@ def test_rom_info() -> None:
         tools['rom_info'](data=rom_data, filename='game.lnx', format='bogus_format')
 
     with pytest.raises(ToolError, match='Could not determine format'):
-        tools['rom_info'](data=base64.b64encode(b'garbage').decode('ascii'), filename='game.bin')
+        tools['rom_info'](data=base64.b64encode(b'garbage').decode('ascii'), filename='game.bin', raw_fallback=False)
 
 
 def test_rom_info_skip_hashes(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1555,3 +1555,17 @@ def test_local_directory_rom(tmp_path: Path) -> None:
     assert tools['rom_fs_list'](file_path=str(source), path='/')['result'] == []
     info = tools['rom_info'](file_path=str(source))['result']
     assert isinstance(info, dict)
+
+
+@pytest.mark.parametrize('configured', (False, True))
+def test_rom_info_raw_fallback(configured: bool) -> None:
+    '''The per-call fallback option MUST override configuration, including for a previously cached file.'''
+    tools = create_tools(Config.model_validate({'version': 1, 'concurrency': IN_PROCESS, 'raw-fallback': configured}))
+    args = {'data': base64.b64encode(b'raw data').decode('ascii'), 'filename': 'data'}
+
+    for option in ({}, {'raw_fallback': not configured}, {}):
+        if option.get('raw_fallback', configured):
+            assert tools['rom_info'](**args, **option)['result']['format_id'] == 'unknown-raw'
+        else:
+            with pytest.raises(ToolError, match='Could not determine format'):
+                tools['rom_info'](**args, **option)

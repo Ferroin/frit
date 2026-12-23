@@ -165,11 +165,12 @@ def _report_hashes(
 def rom_info(
     config: CacheConfig, source: Path, load: Callable[[], AbstractContextManager[ROM]], *,
     options: object, hashes: Iterable[str] | None, patches: tuple[Path, ...] = (),
-    cacheable: Callable[[], bool] | None = None,
+    cacheable: Callable[[], bool] | None = None, raw_fallback: bool = True,
 ) -> SafeInfoProp:
     '''Return the ROM report, reusing valid metadata and the hashes already computed.
 
        A None hash selection means the caller requested empty hash mappings.
+       The effective `raw_fallback` setting is part of the cache key.
        The loader owns the ROM's lifetime and any frontend-specific errors.
     '''
     selected = None if hashes is None else normalize_hash_names(hashes)
@@ -178,6 +179,7 @@ def rom_info(
             return rom.serializable_info_without_hashes() if selected is None else rom.serializable_info_with_hashes(selected)
 
     required = (source, *patches)
+    options = (options, raw_fallback)
     signature, versions, plugins = _snapshot()
     cache = ROMInfoCache(
         config.rom_info_path, max_entries=config.rom_info.disk_entries, compression=config.rom_info.compression,

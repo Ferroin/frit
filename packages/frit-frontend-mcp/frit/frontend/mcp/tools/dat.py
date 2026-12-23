@@ -128,6 +128,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         dat_path: str | None = None,
         filters: DatFilters | None = None,
         match_hashes: list[str] | None = None,
+        raw_fallback: bool | None = None,
     ) -> dict[str, Any]:
         '''Match a ROM from submitted file data against a submitted DAT file, managed databases, or the configured dats path.
 
@@ -138,6 +139,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         To match against databases that FRIT manages, list their IDs from db_list in db_ids instead; they are parsed
         first if their files changed, and dat_formats, exclude_dat_formats, recursive, and strict do not apply.
         If all are omitted, the configured `dats` path is used instead, and the DAT files under it are cached on disk.
+        raw_fallback enables the raw format for unrecognized files. If omitted, use the raw-fallback configuration key.
         When several DAT entries match the ROM, the order of the entries in matches is not guaranteed.
         For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
         its Base64 data instead of data, with filename naming the primary file.
@@ -171,6 +173,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         if normalized_min not in MatchKind.__members__:
             raise ToolError(f'{min_match} is not a recognized match kind')
 
+        snap = state.snapshot
+        use_raw = snap.config.raw_fallback if raw_fallback is None else raw_fallback
+
         if db_ids:
             from frit.core.dat.collection import DatabaseCollection
 
@@ -181,9 +186,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             with submitted_source(data, filename, file_path, files) as (path, name):
                 return _worker.database_match(
                     state.roms, path, name, db_options, collection, 'managed databases', normalized_min, selected, hashes,
+                    raw_fallback=use_raw,
                 )
 
-        snap = state.snapshot
         cfg = snap.config
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
         scan = {
@@ -219,7 +224,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             path, name = stack.enter_context(submitted_source(data, filename, file_path, files))
             return _worker.dat_match(
                 state.roms, path, name, options, dat_file, dat_label, dat_filename, scan, disk_cache, normalized_min, hashes,
-                hide_root=dat_filename is None and not snap.local_files, entry_filter=selected,
+                hide_root=dat_filename is None and not snap.local_files, entry_filter=selected, raw_fallback=use_raw,
             )
 
     def dat_cache(

@@ -213,6 +213,11 @@ select a format directly. Detection tools instead take optional `formats` (a lis
 checks the normal set. `include_all: true` includes detection statuses beyond the best matches; a normal detection with
 no matches returns an empty mapping.
 
+The `rom_info`, `dat_match`, and `dat_report` tools accept `raw_fallback`. Omit it to use the
+[raw-fallback setting](../CONFIG.md#raw-fallback), which is enabled by default. When enabled, `rom_info` returns a
+successful report with format ID `unknown-raw` for an unrecognized file, including the sole file of an archive.
+Set `raw_fallback` to `false` when checking whether a file has a recognized ROM format.
+
 Set the optional `rom_info` argument `skip_hashes` to `true` to skip computing hashes. The result contains an empty
 `hashes` mapping, including for any arcade set members. The default is `false`.
 The optional `rom_info` argument `hashes` selects the hashes to compute with a list of strings, such as

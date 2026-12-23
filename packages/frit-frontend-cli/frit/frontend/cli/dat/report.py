@@ -47,6 +47,7 @@ from ..util import (
     log_message,
     match_hashes_option,
     progress_option,
+    raw_fallback_option,
     warn_match_hashes,
 )
 lazy from .util import dat_load_progress
@@ -220,6 +221,7 @@ def _paths(ctx: click.Context, args: tuple[str, ...], databases: bool) -> tuple[
 )
 @match_hashes_option()
 @autopatch_option()
+@raw_fallback_option()
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
@@ -240,6 +242,7 @@ def report(
     min_match: str = MatchKind.IDENTIFIER.name,
     match_hashes: Sequence[str] = FILE_HASHES,
     autopatch: bool = True,
+    raw_fallback: bool = True,
     exclude_rom_formats: Sequence[str] = (),
     exclude_patch_formats: Sequence[str] = (),
     exclude_container_formats: Sequence[str] = (),
@@ -356,6 +359,7 @@ def report(
     options = ScanOptions(
         root=directory,
         autopatch=autopatch,
+        last_resort=raw_fallback,
         skip_formats=tuple(exclude_rom_formats),
         skip_patch_formats=tuple(exclude_patch_formats),
         skip_container_formats=tuple(exclude_container_formats),

@@ -13,6 +13,7 @@ lazy from .dsk import GenericDSK, GenericExtendedDSK
 lazy from .elf import GenericELF, GenericELFHeader
 lazy from .mfm import GenericMFM
 lazy from .psf import GenericPSF, GenericPSFHeader
+lazy from .raw import UnknownRaw
 lazy from .td0 import GenericTD0
 lazy from .tzx import GenericTZX
 lazy from .voc import GenericVOC
@@ -46,4 +47,5 @@ __all__: Final = (
     'GenericISO9660',
     'GenericISZ',
     'GenericUDF',
+    'UnknownRaw',
 )

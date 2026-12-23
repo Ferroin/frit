@@ -93,10 +93,12 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         *,
         file_path: str | None = None,
         files: dict[str, str] | None = None,
+        raw_fallback: bool | None = None,
     ) -> dict[str, Any]:
         '''Dump all information about a ROM from submitted file data.
 
         Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
+        raw_fallback enables the raw format for unrecognized files. If omitted, use the raw-fallback configuration key.
         Set skip_hashes to True to skip computing hashes and return empty hash mappings; it takes precedence over hashes.
         hashes is a list of strings selecting the hashes to compute for the ROM and its components, from crc32, md5,
         sha1, sha224, sha256, sha384, sha512, sha3_224, sha3_256, sha3_384, sha3_512, blake2b, blake2b_256, blake2s, blake3,
@@ -114,7 +116,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         its Base64 data instead of data, with filename naming the primary file.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
-        configured = state.snapshot.default_hashes
+        snap = state.snapshot
+        configured = snap.default_hashes
+        use_raw = snap.config.raw_fallback if raw_fallback is None else raw_fallback
 
         try:
             selected = configured if hashes is None else apply_hash_selection(hashes, configured)
@@ -122,8 +126,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             raise ToolError(str(e)) from e
 
         with submitted_source(data, filename, file_path, files) as (path, name):
-            cache = state.snapshot.config.cache if file_path is not None else None
-            return _worker.rom_info(state.roms, path, name, options, skip_hashes, selected, cache=cache)
+            cache = snap.config.cache if file_path is not None else None
+            return _worker.rom_info(state.roms, path, name, options, skip_hashes, selected, cache=cache, raw_fallback=use_raw)
 
     def rom_verify(
         data: str | None = None,

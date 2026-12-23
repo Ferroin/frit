@@ -192,6 +192,12 @@ This list is the default for the CLI `rom info --hashes` option and for the `has
 `rom_report` tools, which can add hashes to it, remove hashes from it, select the default hashes with `default`, or select all
 available hashes with `all`. Unlike those, this option does not accept `+` or `-` prefixes, `default`, or `all`.
 
+### `raw-fallback`
+
+Defaults to `true`. Use the `unknown-raw` format for unrecognized files in the CLI commands `rom info`, `dat match`,
+and `dat report` and the corresponding MCP tools. A command's explicit option overrides this setting. Disabling it
+excludes `unknown-raw` from autodetection even if its plugin priority was lowered.
+
 ### `verify-container-hashes`
 
 Whether digests that a container records for the data it stores are verified before they are used. ZIP and 7-Zip
@@ -617,6 +623,12 @@ to be told apart from the others in their tier use values 10, 20, and so on abov
 | 800 | Formats that are only ever detected by heuristics |
 | 900 | Formats that are only ever detected by their file extension |
 | 1000 | Fallback formats |
+| 9999 | Final fallback, used by `unknown-raw` |
+
+9999 is the highest allowed priority. Setting a format to 9999 puts it in the final tier. Commands with the raw
+fallback enabled check this tier only when no earlier format reports `POSSIBLE_MATCH` or better and the input, if an
+archive, has exactly one file. Explicitly selecting a format can also select it from this tier. Lowering the priority
+of `unknown-raw` below 9999 makes it eligible for autodetection in every command unless excluded.
 
 When more than one tier applies to a format, it uses the tier with the highest value. For example:
 

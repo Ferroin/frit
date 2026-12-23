@@ -370,6 +370,23 @@ reported as tags.
 [libmirage-nrg-parser]:
   https://github.com/cdemu/cdemu/blob/master/libmirage/images/image-nrg/parser.c
 
+## `fallback_raw` plugin
+
+### Unrecognized file
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires the final fallback tier to be enabled, a priority override, or explicit selection.
+- **Verified Against Real Dumps**: No
+- **Detection**: Any regular file, including the sole file in an archive
+- **File Extensions**: Any, including files without an extension
+- **Format ID**: `unknown-raw`
+- **Converts From**: None
+
+The format exposes the entire file for hashing and softpatching. Empty files are supported.
+
 ## `fallback_td0` plugin
 
 ### Generic TeleDisk (TD0) floppy disk images

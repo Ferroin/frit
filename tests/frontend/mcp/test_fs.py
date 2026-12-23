@@ -190,10 +190,10 @@ def test_container_exclusions(data: str, monkeypatch: pytest.MonkeyPatch) -> Non
 
     def detect(
         self: ROMAutodetectionRegistry, file: Path | FileObjectInfo, *,
-        skip_formats: tuple[str, ...], skip_container_formats: tuple[str, ...],
+        skip_formats: tuple[str, ...], skip_container_formats: tuple[str, ...], last_resort: bool = False,
     ) -> list[tuple[type[ROM], FormatMatch]]:
         calls.append(skip_container_formats)
-        return original(self, file, skip_formats=skip_formats, skip_container_formats=skip_container_formats)
+        return original(self, file, skip_formats=skip_formats, skip_container_formats=skip_container_formats, last_resort=last_resort)
 
     monkeypatch.setattr(type(FORMAT_REGISTRY), 'detect_format', detect)
     config = Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'exclude-formats': {'container': ['zip']}})
