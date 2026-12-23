@@ -5,10 +5,10 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Never
+lazy from dataclasses import dataclass, field
 
 lazy import pytest
 
@@ -142,6 +142,37 @@ def test_rom_info_invalidates_cache_when_hidden_plugin_config_changes(
     database = read_shared_bytes(cache_config.rom_info_path)
     assert first_value not in signature.encode() and first_value not in database
     assert second_value not in updated_signature.encode() and second_value not in database
+
+
+def test_config_value_handles_a_cycle_inside_a_dataclass() -> None:
+    '''A self-referential configuration field can be fingerprinted consistently.'''
+    @dataclass(kw_only=True, frozen=True, slots=True)
+    class _Config:
+        items: list[object]
+
+    first: list[object] = []
+    first.append(first)
+    second: list[object] = []
+    second.append(second)
+
+    first_signature = rom_info_module._digest(rom_info_module._config_value(_Config(items=first), set()))
+    second_signature = rom_info_module._digest(rom_info_module._config_value(_Config(items=second), set()))
+    assert first_signature == second_signature
+
+
+def test_config_value_distinguishes_dataclass_types() -> None:
+    '''Dataclass types with identical field names and values have different fingerprints.'''
+    @dataclass(kw_only=True, frozen=True, slots=True)
+    class _First:
+        pass
+
+    @dataclass(kw_only=True, frozen=True, slots=True)
+    class _Second:
+        pass
+
+    first_signature = rom_info_module._digest(rom_info_module._config_value(_First(), set()))
+    second_signature = rom_info_module._digest(rom_info_module._config_value(_Second(), set()))
+    assert first_signature != second_signature
 
 
 def test_action_handles_mismatched_plugins_and_versions() -> None:
