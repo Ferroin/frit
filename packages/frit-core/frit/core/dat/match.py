@@ -107,6 +107,9 @@ class SubjectView(ObjectInfo):
         if self.role is not ROMViewRole.STORED:
             return None
 
+        if (disk_sha1 := self.__disk_sha1) is not False:
+            return disk_sha1
+
         with self.__lock:
             if self.__disk_sha1 is False:
                 self.__disk_sha1 = read_header_sha1(self.__view.data)

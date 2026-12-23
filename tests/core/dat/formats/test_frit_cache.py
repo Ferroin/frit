@@ -444,6 +444,7 @@ def test_match_size_prefilter(
 @pytest.mark.parametrize('legacy', (False, True))
 def test_match_disk_at_unlisted_size(
     test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, legacy: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     '''Scalar and batch lookups MUST find header matches with both current and older unsized indexes.'''
     import sqlite3
@@ -479,6 +480,16 @@ def test_match_disk_at_unlisted_size(
     assert [
         [(match.entry.name, match.kind) for match in result] for result in cache.match_subjects(subjects)
     ] == [expected, expected]
+
+    if not legacy:
+        def unexpected_lookup(*args: object) -> None:
+            pytest.fail('EXACT matching with unlisted sizes must skip the CHD header and cache index')
+
+        monkeypatch.setattr('frit.core.dat.match.read_header_sha1', unexpected_lookup)
+        monkeypatch.setattr(DATCache, '_open_index', unexpected_lookup)
+        fresh = tuple(MatchSubject(ArcadeROM(game)) for _ in range(2))
+        assert cache.match_subject(fresh[0], minimum=MatchKind.EXACT) == ()
+        assert cache.match_subjects(fresh, minimum=MatchKind.EXACT) == ((), ())
 
 
 def test_match_reads_only_candidates(test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path,
