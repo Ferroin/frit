@@ -991,7 +991,7 @@ Rules that apply to every PR:
   its dataclass, not by its `repr`. Fields that are hidden from the `repr` are included. Dataclasses, mappings and
   sequences inside it are followed in the same way. If the configuration is not a dataclass, or a value cannot be
   written as JSON, the `repr` is used for that part. Only the digest of the result leaves the function.
-  `_REPORT_COMPATIBILITY` becomes 3.
+  `_REPORT_COMPATIBILITY` becomes 4.
 - **Why**: The Wii, DSi and PSP keys are hidden from the `repr`, so a changed key does not change the cache key today.
   The higher revision drops entries that may have been made with other keys.
 
