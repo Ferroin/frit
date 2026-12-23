@@ -193,6 +193,35 @@ def test_replaced_config_is_noticed(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.usefixtures('isolated')
+def test_outdated_environment_is_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An outdated environment MUST be dropped even if the new one cannot be kept, so that unloaded plugins are not kept alive.'''
+    with _manager(monkeypatch, _Plugin).activate() as manager:
+        current_environment()
+        assert manager in module._KEPT
+        manager.reload_plugin(_MODNAME, 'test', {'value': [1]})
+        current_environment()
+        assert manager not in module._KEPT
+
+
+@pytest.mark.usefixtures('isolated')
+def test_newer_environment_is_not_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An environment stored by another thread in the meantime MUST NOT be dropped.'''
+    snapshot = module._snapshot
+    with _manager(monkeypatch, _Plugin).activate() as manager:
+        current_environment()
+        newer = replace(module._KEPT[manager])
+
+        def storing(manager: PluginManager) -> object:
+            module._KEPT[manager] = newer
+            return snapshot(manager)
+
+        monkeypatch.setattr(module, '_snapshot', storing)
+        manager.reload_plugin(_MODNAME, 'test', {'value': [1]})
+        current_environment()
+        assert module._KEPT[manager] is newer
+
+
+@pytest.mark.usefixtures('isolated')
 @pytest.mark.parametrize('plugin_class', (_MutablePlugin, _Plugin, _IdentityPlugin, _IgnoringPlugin))
 def test_modified_config_is_noticed(monkeypatch: pytest.MonkeyPatch, plugin_class: type[FritPlugin[Any]]) -> None:
     '''Configuration that can be modified MUST be described again for each call, even if its own hash hides that.'''
