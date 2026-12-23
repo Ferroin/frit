@@ -378,7 +378,9 @@ def test_scan_batch_worker_collection_and_row_errors(library: tuple[Path, Path],
         raise FRITException('worker dat failure')
 
     monkeypatch.setattr(report_module, 'worker_collection', fail_collection)
-    results = report_module._scan_batch(((game, None),), options=options, sources=sources, minimum=RuntimeMatchKind.EXACT, collection=None)
+    results = report_module._scan_batch(
+        ((game, None),), options=options, sources=sources, minimum=RuntimeMatchKind.EXACT, match_hashes=('sha1',), collection=None,
+    )
     assert len(results) == 1
     assert results[0].error is not None and 'worker dat failure' in results[0].error
 
@@ -386,7 +388,7 @@ def test_scan_batch_worker_collection_and_row_errors(library: tuple[Path, Path],
     collection = DatabaseCollection.scan(dats)
     monkeypatch.setattr(report_module, '_row', lambda *_args: (_ for _ in ()).throw(ValueError('bad row')))
     results = report_module._scan_batch(
-        ((game, None),), options=options, sources=sources, minimum=RuntimeMatchKind.EXACT, collection=collection,
+        ((game, None),), options=options, sources=sources, minimum=RuntimeMatchKind.EXACT, match_hashes=('sha1',), collection=collection,
     )
     assert len(results) == 1
     assert results[0].error is not None and 'bad row' in results[0].error
@@ -498,3 +500,24 @@ def test_recorded_output(workers: int, tmp_path: Path) -> None:
         'rows': json.loads(output.read_text(encoding='utf-8')),
         'summary': json.loads(result.stdout),
     }, concurrent=workers > 0)
+
+
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)), indirect=True)
+def test_match_hashes(workers: int, nes_data: bytes, tmp_path: Path) -> None:
+    '''The selected hashes MUST be used by every process, and DATs recording none of them MUST be named on stderr.'''
+    dats, roms = tmp_path / 'dats', tmp_path / 'roms'
+    roms.mkdir()
+    (roms / 'game.nes').write_bytes(nes_data)
+    file = f'<rom name="g.nes" size="{len(nes_data)}" sha1="{"0" * 40}"'
+    _write_dat(dats / 'a.dat', 'Both', (('Game', f'{file} crc="{zlib.crc32(nes_data):08x}"/>'),))
+    _write_dat(dats / 'b.dat', 'Only SHA1', (('Other', f'{file}/>'),))
+
+    default = _invoke(str(dats), str(roms), str(tmp_path / 'default.csv'))
+    assert _summary(default) == (0, 1, 0, 0)
+    assert 'none of the hashes' not in default.stderr
+
+    selected = _invoke('--match-hashes', 'crc32', str(dats), str(roms), str(tmp_path / 'selected.csv'))
+    assert _summary(selected) == (1, 0, 0, 0)
+    assert [(row['dat'], row['game']) for row in _read_csv(tmp_path / 'selected.csv')] == [('Both', 'Game')]
+    assert 'Only SHA1 records none of the hashes selected for matching (crc32)' in selected.stderr
+    assert 'Both records' not in selected.stderr

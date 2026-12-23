@@ -147,6 +147,31 @@ def test_dat_report_patched_data_only(tools: Tools, roms: Path, include_patched:
     assert matches(autopatch=False) == [('Original', 'EXACT')]
 
 
+def test_match_hashes(tools: Tools, roms: Path, tmp_path: Path) -> None:
+    '''dat_report and dat_match MUST match by the selected hashes, and warn about DATs that record none of them.'''
+    dat = tmp_path / 'hashes.dat'
+    dat.write_text(
+        '<?xml version="1.0"?>\n<datafile><header><name>Hashes</name></header><game name="Game"><description>Game</description>'
+        f'<rom name="test.nes" size="{len(NES)}" crc="{zlib.crc32(NES):08x}" sha1="{"0" * 40}"/></game></datafile>\n', encoding='utf-8',
+    )
+
+    def call(match_hashes: list[str] | None) -> tuple[int, bool, list[str]]:
+        report = tools['dat_report'](str(roms), dat_path=str(dat), match_hashes=match_hashes)['result']
+        match = tools['dat_match'](file_path=str(roms / 'test.nes'), dat_path=str(dat), match_hashes=match_hashes)['result']
+        assert report['warnings'] == match['warnings']
+        return report['reported'], match['matched'], [warning.partition(' records none')[0] for warning in match['warnings']]
+
+    assert call(None) == (0, False, [])
+    assert call(['crc32']) == (1, True, [])
+    assert call(['sha512']) == (0, False, ['Hashes'])
+
+    for invalid in ([], ['shake_128']):
+        with pytest.raises((ToolError, ValueError), match='hash'):
+            tools['dat_report'](str(roms), dat_path=str(dat), match_hashes=invalid)
+        with pytest.raises((ToolError, ValueError), match='hash'):
+            tools['dat_match'](file_path=str(roms / 'test.nes'), dat_path=str(dat), match_hashes=invalid)
+
+
 def test_dat_report_source_conflict(tools: Tools, roms: Path) -> None:
     with pytest.raises(ToolError, match='Specify a DAT submission or db_ids'):
         tools['dat_report'](str(roms), dat_path=str(roms), db_ids=['redump'])

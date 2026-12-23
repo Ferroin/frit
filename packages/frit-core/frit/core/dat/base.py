@@ -20,8 +20,8 @@ lazy from frit.core.file import FileObjectInfo, open_file
 lazy from frit.core.file.node import Archive, ArchiveMemberFile, get_node
 lazy from frit.core.util import has_extension, path_fingerprint, record_path_dependency, stream_lock, track_path_dependencies
 
-from .match import IDENTIFIERS, DatabaseMatch, ItemMatch, MatchKind, MatchSubject, ROMMatcher, entry_kind, item_matches_view
-from .types import FILE_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, ItemKind, SupportStatus
+from .match import IDENTIFIERS, WEAK_HASHES, DatabaseMatch, ItemMatch, MatchKind, MatchSubject, ROMMatcher, entry_kind, item_matches_view
+from .types import DatabaseEntry, DatabaseMetadata, DumpStatus, ItemKind, SupportStatus
 lazy from .write import WritableDatabase
 lazy from ..util import open_shared
 
@@ -149,12 +149,12 @@ class _MatchIndex(ABC):
         '''Return the indexes of the entries with the given casefolded name, or files with it, without extensions.'''
 
     def view_hash_keys(self: Self, view: SubjectView, /) -> Iterator[tuple[str, str]]:
-        '''Yield lookup keys for a view's CHD header and whole-file hashes.'''
-        if 'sha1' in self.hash_names and (disk_sha1 := view.disk_sha1) is not None:
+        '''Yield lookup keys for a view's CHD header and whole-file hashes, using only the hashes selected for matching.'''
+        if 'sha1' in view.hash_names and 'sha1' in self.hash_names and (disk_sha1 := view.disk_sha1) is not None:
             yield 'sha1', disk_sha1
 
         if self.unsized or self.has_size(view.size):
-            for name in FILE_HASHES:
+            for name in view.hash_names:
                 if name in self.hash_names:
                     yield name, view.hashes[name]
 
@@ -312,11 +312,17 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
     def _index(self: Self) -> _DatabaseIndex:
         return _DatabaseIndex.build(self._entries)
 
+    @property
+    def recorded_hashes(self: Self) -> frozenset[str]:
+        '''The names of the hashes and identifiers recorded for any file in the database.'''
+        return self._index.hash_names
+
     def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
         '''Match a prepared ROM against the entries of the database.
 
            The views of the ROM are compared against the files of each
-           entry by their data, as described for
+           entry by their data, using the hashes selected by the subject,
+           as described for
            frit.core.dat.match.item_matches_view(), and the strength of the
            match is determined as described for frit.core.dat.match.entry_kind().
            Entries whose files did not match by data are IDENTIFIER matches
@@ -411,7 +417,7 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
                 items=items,
                 identifiers=frozenset(identified.get(e, ())),
                 support=SupportStatus.RECOGNIZED if support is None else support,
-                weak=bool(data_matches) and all(match.matched <= {'crc32'} for match in data_matches),
+                weak=bool(data_matches) and all(match.matched <= WEAK_HASHES for match in data_matches),
                 bad_dump=any(match.item.dump_status is DumpStatus.BAD for match in items),
             ))
 

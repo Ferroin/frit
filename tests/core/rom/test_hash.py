@@ -1007,3 +1007,27 @@ def test_recorded_component_digests_unselected(verify_recorded: None) -> None:
         container = hashes.container
     assert container['part.bin:crc32'].valid is True
     assert container['all.bin:other'].valid is False
+
+
+@pytest.mark.parametrize(('value', 'current', 'expected'), (
+    ('+sha512', None, ('crc32', 'md5', 'sha512')),
+    ('-md5', None, ('crc32',)),
+    ('-md5', ('md5', 'sha1'), ('sha1',)),
+    ('sha1', None, ('sha1',)),
+    ('sha1,default', None, ('crc32', 'md5')),
+    ('all', None, ('crc32', 'md5', 'sha1', 'sha512')),
+    ('', None, ()),
+))
+def test_hash_selection_allowed(value: str, current: tuple[str, ...] | None, expected: tuple[str, ...]) -> None:
+    '''Selections MUST use the given default, and only the given names.'''
+    allowed, default = ('sha512', 'sha1', 'md5', 'crc32'), ('md5', 'crc32')
+    items = [item for item in value.split(',') if item]
+    assert parse_hash_selection(value, current, allowed=allowed, default=default) == expected
+    assert apply_hash_selection(items, current, allowed=allowed, default=default) == expected
+
+
+@pytest.mark.parametrize('value', ('sha256', '+ra_hash', '-lr_crc'))
+def test_hash_selection_not_allowed(value: str) -> None:
+    '''Names that are not allowed MUST be rejected, listing only the allowed ones.'''
+    with pytest.raises(ValueError, match=re.escape('(known names: crc32, md5)')):
+        parse_hash_selection(value, allowed=('md5', 'crc32'), default=('md5',))

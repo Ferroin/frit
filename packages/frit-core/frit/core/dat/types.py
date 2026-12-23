@@ -20,6 +20,28 @@ FILE_HASHES: Final = ('sha256', 'sha1', 'md5', 'crc32')
 
    These are the names used for the same hashes by frit.core.rom.hash.Hashes.'''
 
+MATCH_HASHES: Final = (
+    'sha3_512',
+    'blake2b',
+    'sha512',
+    'sha3_384',
+    'sha3_256',
+    'blake3',
+    'blake2b_256',
+    'blake2s',
+    'sha256',
+    'sha3_224',
+    'sha1',
+    'md5',
+    'xxh3_128',
+    'xxh3_64',
+    'crc32',
+)
+'''Names of the hashes that can be selected for matching files by their data, strongest first.
+
+   These are the hashes of the FDAT hash registry. The FILE_HASHES are the
+   ones used by default.'''
+
 
 @unique
 class DumpStatus(StrEnum):
@@ -84,7 +106,7 @@ class EntryItem(ObjectInfo):
     '''A file recorded in a ROM database.
 
        `hashes` maps hash names to values, as lowercase hexadecimal for the
-       FILE_HASHES. Hash names match those used by frit.core.rom.hash.Hashes,
+       MATCH_HASHES. Hash names match those used by frit.core.rom.hash.Hashes,
        so that identifiers such as `retroachievements_hash` and
        `libretro_crc` can be recorded alongside the hashes of the data.
        `extra` holds any other data recorded for the file, such as the name
@@ -177,6 +199,7 @@ class DatabaseMetadata(ObjectInfo):
 
 __all__: Final = (
     'FILE_HASHES',
+    'MATCH_HASHES',
     'DatabaseEntry',
     'DatabaseMetadata',
     'DumpStatus',

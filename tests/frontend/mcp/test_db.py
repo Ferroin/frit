@@ -271,6 +271,12 @@ def test_dat_match_db_ids(tools: dict[str, Callable[..., dict[str, object]]], ge
         call = tools['dat_match'](data=data, filename='game.sms', db_ids=['libretro', 'libretro'])
         result = cast('dict[str, object]', call['result'])
         assert [match['entry'] for match in cast('list[dict[str, object]]', result['matches'])] == ['Synthetic Game']
+        assert result['warnings'] == []
+
+    call = tools['dat_match'](data=data, filename='game.sms', db_ids=['libretro'], match_hashes=['sha512'])
+    result = cast('dict[str, object]', call['result'])
+    assert [match['kind'] for match in cast('list[dict[str, object]]', result['matches'])] == ['IDENTIFIER']
+    assert len(cast('list[str]', result['warnings'])) == 1
 
     with pytest.raises(ToolError, match='db_ids cannot be given together with dat_data'):
         tools['dat_match'](data=data, filename='game.sms', dat_data=data, dat_filename='x.dat', db_ids=['libretro'])

@@ -13,6 +13,7 @@ import rich_click as click
 
 from frit.core.dat.flags import EntryFlag
 from frit.core.dat.match import MatchKind
+from frit.core.dat.types import FILE_HASHES
 from frit.core.types.format import FormatMatch
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.flags import entry_flags
@@ -37,7 +38,17 @@ from .._report import REPORT_FORMAT_OPTION, report_output, run_scan, write_repor
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..rom.util import EXCLUDE_ROM_FORMATS
-from ..util import ExitStatus, autopatch_option, emit_output, get_config, get_executor, log_message, progress_option
+from ..util import (
+    ExitStatus,
+    autopatch_option,
+    emit_output,
+    get_config,
+    get_executor,
+    log_message,
+    match_hashes_option,
+    progress_option,
+    warn_match_hashes,
+)
 lazy from .util import dat_load_progress
 
 if TYPE_CHECKING:
@@ -85,11 +96,12 @@ def _scan_batch(
     options: ScanOptions,
     sources: DatSources,
     minimum: MatchKind,
+    match_hashes: Sequence[str],
     collection: DatabaseCollection | None,
 ) -> tuple[ScanResult[_Found], ...]:
     '''Load ROMs and match them together in this process, preserving per-path scan errors.'''
     def prepare(path: Path, level: FormatMatch, formats: tuple[type[ROM], ...], /, *, chosen: str | None) -> tuple[MatchSubject, ...]:
-        return (MatchSubject(load_rom(path, formats, options, chosen=chosen)),)
+        return (MatchSubject(load_rom(path, formats, options, chosen=chosen), match_hashes),)
 
     scanned = tuple(
         scan_path(path, options, FormatMatch.POSSIBLE_MATCH, prepare, chosen=chosen) for path, chosen in requests
@@ -206,6 +218,7 @@ def _paths(ctx: click.Context, args: tuple[str, ...], databases: bool) -> tuple[
     type=_MATCH_LEVEL_TYPE,
     help=f'Minimum match strength for a ROM to be listed in the report. {MISSING} also lists the DAT entries that no ROM matched.',
 )
+@match_hashes_option()
 @autopatch_option()
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
@@ -225,6 +238,7 @@ def report(
     args: tuple[str, ...],
     report_format: str = 'csv',
     min_match: str = MatchKind.IDENTIFIER.name,
+    match_hashes: Sequence[str] = FILE_HASHES,
     autopatch: bool = True,
     exclude_rom_formats: Sequence[str] = (),
     exclude_patch_formats: Sequence[str] = (),
@@ -256,6 +270,11 @@ def report(
        entries it matches most strongly are listed. With a minimum match
        strength of MISSING, the entries of the DATs that no listed ROM
        matched are listed as well, without a path.
+
+       A file matches if every hash selected by the --match-hashes option
+       that a DAT records for it is equal, and it records at least one of
+       them. A message on stderr names each DAT that records none of
+       them.
 
        A directory, or an archive that matches a ROM format whose ROMs may
        consist of more than one file, that matches a ROM format itself is
@@ -331,6 +350,7 @@ def report(
     if not collection:
         log_message(_LOGGER, logging.WARNING, f'No DATs found in {datpath}' if datpath is not None else 'No databases found')
 
+    warn_match_hashes(collection, match_hashes)
     collection = collection.with_filter(entry_filter)
 
     options = ScanOptions(
@@ -352,7 +372,8 @@ def report(
     min_match = min_match.upper()
     minimum = MatchKind.NAME if min_match == MISSING else MatchKind[min_match]
     scan = functools.partial(
-        _scan_batch, options=options, sources=sources, minimum=minimum, collection=None if executor is not None else collection,
+        _scan_batch, options=options, sources=sources, minimum=minimum, match_hashes=match_hashes,
+        collection=None if executor is not None else collection,
     )
     result = run_scan(
         directory, None, executor, scan_batch=scan, batch_size=_BATCH_SIZE, max_pending=max(1, 4 * config.concurrency.worker_processes),

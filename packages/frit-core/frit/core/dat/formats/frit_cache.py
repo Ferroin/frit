@@ -762,6 +762,11 @@ class DATCache(
         return tuple(entry for entry in self if entry.name == name)
 
     @property
+    def recorded_hashes(self: Self) -> frozenset[str]:
+        with self._open_index() as index:
+            return index.hash_names
+
+    @property
     def _entries(self: Self) -> tuple[DatabaseEntry, ...]:
         '''Every entry of the cache. This reads every chunk, and the entries are not kept.'''
         return tuple(self)
@@ -821,7 +826,7 @@ class DATCache(
         if minimum <= MatchKind.IDENTIFIER and (identifier or (serial and subject.serial is not None)):
             return True
 
-        check_disks = minimum <= MatchKind.DERIVED
+        check_disks = minimum <= MatchKind.DERIVED and 'sha1' in subject.hashes
         return any(view.size in sizes or (check_disks and view.disk_sha1 is not None) for view in subject.views)
 
     def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:

@@ -289,5 +289,6 @@
             }
         ]
     },
-    "reported": 8
+    "reported": 8,
+    "warnings": []
 }

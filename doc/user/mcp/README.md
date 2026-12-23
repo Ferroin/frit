@@ -306,6 +306,13 @@ with the ROM to the tools that accept them instead.
 
 `dat_match` and `dat_report` compare a patched ROM using only its patched data.
 
+Both tools match a file by its SHA256, SHA1, MD5, and CRC32. Set `match_hashes` to select other hashes, as a list of
+items with the names and prefixes accepted by the CLI option
+[`--match-hashes`](../cli/README.md#report-on-a-directory-of-roms-against-dats), such as `["crc32"]` or `["+blake3"]`. A
+file matches if every selected hash that the DAT records for it is equal, and the DAT records at least one of them. An
+empty selection is an error. The `warnings` list in the result has a message for each DAT that records none of the
+selected hashes, in which no file can match by hash.
+
 The companion files loaded with a disc in separate files are compared as well: the `.sub` file of a CloneCD image, and
 the `.sbi` file and CD-TEXT files of a BIN/CUE image. An entry that lists such a file is only matched completely if the
 file matches too. A track that FRIT decodes from another format, such as a CBN image named by a CUE sheet, gives at most a
@@ -313,7 +320,8 @@ file matches too. A track that FRIT decodes from another format, such as a CBN i
 
 A DAT `disk` item matches the overall SHA-1 recorded in the header of a stored CHD. A complete entry matched this
 way is reported as `DERIVED`. FRIT reads only the header for this match, so a damaged CHD can still match.
-Use `frit rom verify` to check the data of a CHD FRIT can decode.
+Use `frit rom verify` to check the data of a CHD FRIT can decode. Disk items cannot match if `match_hashes` leaves out
+`sha1`.
 
 `dat_report`, `lr_report`, and `ra_report` also accept [`filters`](#filtering-database-entries).
 

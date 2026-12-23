@@ -152,6 +152,44 @@ def test_match(test_format: type[FileDatabase], tmp_path: Path) -> None:
     ]
 
 
+def test_without_hashes(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The databases recording none of the given hashes MUST be found from the match index, also in the disk cache.'''
+    root = tmp_path / 'dats'
+    root.mkdir()
+    (root / 'a.testdb').write_bytes(_db('A', 'entry|G|||', 'item|a.bin|1|crc32=00000000;md5=0|||', 'item|b.bin|1|sha512=0|||'))
+    (root / 'b.testdb').write_bytes(_db('B', 'entry|G|||', 'item|a.bin|1|crc32=00000000|||'))
+    (root / 'c.testdb').write_bytes(_db('Identifiers', 'entry|G|||', 'item|a.bin||retroachievements_hash=0|||'))
+    (root / 'd.testdb').write_bytes(_db('Empty'))
+    disk_cache = DiskCache(tmp_path / 'cache')
+    direct = DatabaseCollection.scan(root)
+    DatabaseCollection.scan(root, disk_cache=disk_cache)
+    cached = DatabaseCollection.scan(root, disk_cache=disk_cache)
+    assert all(isinstance(database, DATCache) for database in cached)
+    monkeypatch.setattr(DATCache, '_entries', property(lambda _self: pytest.fail('Entries were read')))
+
+    for databases in (direct, cached):
+        found = {
+            hashes: [database.name for database in databases.without_hashes(hashes)]
+            for hashes in (('sha512',), ('md5', 'crc32'), ('sha256',), ())
+        }
+        assert found == {
+            ('sha512',): ['B', 'Empty'],
+            ('md5', 'crc32'): ['Empty'],
+            ('sha256',): ['A', 'B', 'Empty'],
+            (): ['A', 'B', 'Empty'],
+        }
+
+
+def test_without_hashes_unreadable(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Databases that cannot be read MUST be left out, as matching against them reports the error.'''
+    path = tmp_path / 'a.testdb'
+    path.write_bytes(_db('A', 'entry|G|||', 'item|a.bin|1|crc32=00000000|||'))
+    databases = DatabaseCollection((test_format(path),))
+    path.unlink()
+
+    assert databases.without_hashes(('md5',)) == ()
+
+
 def test_filtered_match(test_format: type[FileDatabase], tmp_path: Path) -> None:
     '''Matches of entries rejected by the filter MUST be left out, and found separately in their order.'''
     root = tmp_path / 'dats'

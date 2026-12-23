@@ -11,13 +11,13 @@ lazy from threading import Lock
 
 from frit.core.types.info import ObjectInfo
 lazy from frit.core.rom.base import ROMViewRole
-lazy from frit.core.rom.hash import CRC32, HashlibHash
+lazy from frit.core.rom.hash import hash_data, normalize_hash_names
 lazy from frit.core.rom.optical.chd.file import read_header_sha1
 
-from .types import FILE_HASHES, DumpStatus, ItemKind, SupportStatus, info_mapping
-lazy from ..util import preserve_stream_position
+from .types import FILE_HASHES, MATCH_HASHES, DumpStatus, ItemKind, SupportStatus, info_mapping
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
     from typing import Final, Literal, Self
 
@@ -33,7 +33,8 @@ IDENTIFIERS: Final = ('retroachievements_hash', 'libretro_crc')
 INVALID_IDENTIFIERS: Final = frozenset({'', 'Not Supported', 'Requires Encryption Key'})
 '''Identifier values that indicate that a ROM has no usable identifier.'''
 
-_BLOCK_SIZE: Final = 0x10_0000
+WEAK_HASHES: Final = frozenset({'crc32', 'xxh3_64', 'xxh3_128'})
+'''Names of the MATCH_HASHES that are not cryptographic hashes, so that a match by them alone is weak.'''
 
 
 @unique
@@ -60,17 +61,21 @@ class MatchKind(IntEnum):
 class SubjectView(ObjectInfo):
     '''A frit.core.rom.base.ROMView of a ROM being matched, with the hashes of its data.
 
-       The FILE_HASHES of the data are computed together the first time any
-       of them is needed, and are kept for the life of the view.'''
+       `hash_names` holds the names of the hashes selected for matching,
+       which are some of the MATCH_HASHES whose optional dependencies are
+       installed. They are computed together the first time any of them is
+       needed, and are kept for the life of the view.'''
     __slots__ = (
         '__disk_sha1',
+        '__hash_names',
         '__hashes',
         '__lock',
         '__view',
     )
 
-    def __init__(self: Self, view: ROMView, /) -> None:
+    def __init__(self: Self, view: ROMView, /, hash_names: tuple[str, ...] = FILE_HASHES) -> None:
         self.__view = view
+        self.__hash_names = hash_names
         self.__disk_sha1: str | None | Literal[False] = False
         self.__hashes: frozendict[str, str] | None = None
         self.__lock = Lock()
@@ -117,8 +122,13 @@ class SubjectView(ObjectInfo):
             return self.__disk_sha1
 
     @property
+    def hash_names(self: Self) -> tuple[str, ...]:
+        '''The names of the hashes selected for matching.'''
+        return self.__hash_names
+
+    @property
     def hashes(self: Self) -> frozendict[str, str]:
-        '''A mapping of the names of the FILE_HASHES to their values for the data of the view.'''
+        '''A mapping of the names in `hash_names` to the values of the hashes for the data of the view.'''
         hashes = self.__hashes
 
         if hashes is not None:
@@ -126,21 +136,7 @@ class SubjectView(ObjectInfo):
 
         with self.__lock:
             if self.__hashes is None:
-                states = {
-                    'sha256': HashlibHash('sha256'),
-                    'sha1': HashlibHash('sha1'),
-                    'md5': HashlibHash('md5'),
-                    'crc32': CRC32(),
-                }
-                data = self.__view.data
-                with preserve_stream_position(data):
-                    data.seek(0)
-
-                    while block := data.read(_BLOCK_SIZE):
-                        for state in states.values():
-                            state.update(block)
-
-                self.__hashes = frozendict({k: v.value for k, v in states.items()})
+                self.__hashes = hash_data(self.__view.data, self.__hash_names)
 
             return self.__hashes
 
@@ -160,23 +156,39 @@ class MatchSubject:
 
        A single MatchSubject can be matched against any number of
        databases, and computes the hashes and identifiers of the ROM at
-       most once, only when a database needs them.'''
+       most once, only when a database needs them.
+
+       `hashes` selects the MATCH_HASHES that files are matched by, and is
+       the FILE_HASHES by default. Databases MUST NOT match files by other
+       hashes. If it is empty, no file matches by its data. The
+       identifiers of the ROM are not affected by it.
+
+       Raises ValueError if `hashes` holds a name that is not one of the
+       MATCH_HASHES, or one whose optional dependency is not installed.'''
     __slots__ = (
+        '__hashes',
         '__identifiers',
         '__lock',
         '__rom',
         '__views',
     )
 
-    def __init__(self: Self, rom: ROM, /) -> None:
+    def __init__(self: Self, rom: ROM, /, hashes: Iterable[str] = FILE_HASHES) -> None:
+        selected = normalize_hash_names(hashes, allowed=MATCH_HASHES)
+        self.__hashes = tuple(name for name in MATCH_HASHES if name in selected)
         self.__rom = rom
-        self.__views = tuple(SubjectView(view) for view in rom.match_views)
+        self.__views = tuple(SubjectView(view, self.__hashes) for view in rom.match_views)
         self.__identifiers: dict[str, str | None] = {}
         self.__lock = Lock()
 
     @property
     def rom(self: Self) -> ROM:
         return self.__rom
+
+    @property
+    def hashes(self: Self) -> tuple[str, ...]:
+        '''The names of the hashes that files are matched by, in the order of MATCH_HASHES.'''
+        return self.__hashes
 
     @property
     def views(self: Self) -> tuple[SubjectView, ...]:
@@ -233,9 +245,9 @@ class DatabaseMatch(ObjectInfo):
        `database` is the database the entry came from, and `index` is the
        index of the entry in it. `items` holds the files of the entry that
        matched. `identifiers` holds the names of the identifiers of the ROM
-       as a whole that matched the entry or its files. `weak` is True if every file that matched
-       by its data matched only by CRC32. `bad_dump` is True if any matched
-       file is recorded as a bad dump. `details` holds information specific
+       as a whole that matched the entry or its files. `weak` is True if
+       every file that matched by its data matched only by WEAK_HASHES.
+       `bad_dump` is True if any matched file is recorded as a bad dump. `details` holds information specific
        to the type of database.'''
     database: ROMDatabase
     entry: DatabaseEntry
@@ -280,19 +292,24 @@ class ROMMatcher(ABC):
 def item_matches_view(item: EntryItem, view: SubjectView) -> frozenset[str] | None:
     '''Compare a recorded file against a view of a ROM.
 
-       Returns the names of the FILE_HASHES that matched, or None if the
-       file does not match. A file matches if its size, when known, is the
-       size of the view, every one of the FILE_HASHES recorded for it
-       matches, and at least one of them is recorded. Disk items compare
-       only their SHA-1 to the overall SHA-1 in a stored CHD header.'''
+       Returns the names of the selected hashes, as given by the
+       `hash_names` of the view, that matched, or None if the file does not
+       match. A file matches if its size, when known, is the size of the
+       view, every one of the selected hashes recorded for it matches, and
+       at least one of them is recorded. Disk items compare only their
+       SHA-1 to the overall SHA-1 in a stored CHD header, and only match if
+       SHA-1 is selected.'''
     if item.kind is ItemKind.DISK:
+        if 'sha1' not in view.hash_names:
+            return None
+
         sha1 = item.hashes.get('sha1')
         return frozenset({'sha1'}) if sha1 is not None and sha1 == view.disk_sha1 else None
 
     if item.size is not None and item.size != view.size:
         return None
 
-    names = [name for name in FILE_HASHES if name in item.hashes]
+    names = [name for name in view.hash_names if name in item.hashes]
 
     if not names or any(item.hashes[name] != view.hashes[name] for name in names):
         return None
@@ -333,6 +350,7 @@ def entry_kind(entry: DatabaseEntry, matches: tuple[ItemMatch, ...], unreproduci
 __all__: Final = (
     'IDENTIFIERS',
     'INVALID_IDENTIFIERS',
+    'WEAK_HASHES',
     'DatabaseMatch',
     'ItemMatch',
     'MatchKind',

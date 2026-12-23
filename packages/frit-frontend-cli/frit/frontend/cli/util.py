@@ -30,8 +30,11 @@ lazy from rich.text import Text
 lazy from rich.tree import Tree
 
 lazy from frit.config import CONFIG_VERSION, Config
+lazy from frit.core.dat.types import FILE_HASHES, MATCH_HASHES
 lazy from frit.core.file.patch import observe_patching
+lazy from frit.core.rom.hash import ALL_SELECTION, DEFAULT_SELECTION, OPTIONAL_HASHES
 lazy from frit.core.util import new_output as core_new_output, publish_new_output as publish_core_output
+lazy from frit.frontend._common.match_hashes import match_hash_warnings, select_match_hashes
 lazy from frit.frontend._common.workers import ForwardHandler, initialize_worker
 lazy from frit.frontend.cli._progress import GroupedProgress, ReportingProgress
 lazy from frit.frontend.cli._status import get_status
@@ -45,6 +48,7 @@ if TYPE_CHECKING:
     from rich.status import Status
 
     from frit.config import SizeUnit
+    from frit.core.dat.collection import DatabaseCollection
     from frit.core.file.node import CreateFlag, CreateFlagValue
     from frit.core.file.patch import PatchStage
 
@@ -613,6 +617,37 @@ def exclude_formats_option(
             f'or {NO_FORMATS!r} to exclude no formats. Defaults to the exclude-formats.{name} configuration key.'
         ),
     )
+
+
+def match_hashes_option() -> Callable[[_F], _F]:
+    '''Return a decorator adding the `--match-hashes` option to a command.
+
+       The names of the selected hashes are passed to the command as the
+       `match_hashes` parameter. Invalid and empty selections are usage
+       errors.'''
+    def parse(ctx: click.Context, param: click.Parameter, value: str | None) -> tuple[str, ...]:
+        try:
+            return select_match_hashes(None if value is None else [item for item in value.split(',') if item.strip()])
+        except ValueError as e:
+            raise click.BadParameter(str(e)) from e
+
+    return click.option(
+        '--match-hashes', 'match_hashes', default=None, callback=parse, metavar='[+|-]HASH[,...]',
+        help=(
+            f'Comma-separated list of the hashes to match files by, from {", ".join(MATCH_HASHES)}. '
+            f'{", ".join(OPTIONAL_HASHES)} need optional packages; run `frit features` to see which hashes are available. '
+            'Every selected hash that a DAT records for a file must be equal. '
+            f'Prefix a hash with + to add it to the default hashes ({", ".join(FILE_HASHES)}), or with - to remove it, '
+            f'use {DEFAULT_SELECTION!r} to select the default hashes, and use {ALL_SELECTION!r} to select all available hashes. '
+            'DAT disk items only match if sha1 is selected.'
+        ),
+    )
+
+
+def warn_match_hashes(collection: DatabaseCollection, hashes: Sequence[str]) -> None:
+    '''Name the DATs that record none of the selected hashes on stderr, whatever the log level is.'''
+    for message in match_hash_warnings(collection, hashes):
+        click.echo(message, err=True)
 
 
 def autopatch_option() -> Callable[[_F], _F]:

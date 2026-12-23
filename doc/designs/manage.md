@@ -324,6 +324,8 @@ change the default. `--hashes` is not reused, because it selects the hashes that
 
 If a DAT records none of the selected hashes, nothing in it can match by hash. The command then prints a message naming
 the DAT, whatever the log level is.
+Databases that record only identifiers, such as the RetroAchievements database, are not named, because they never match
+by the hashes of files.
 
 #### A4. MAME disks
 

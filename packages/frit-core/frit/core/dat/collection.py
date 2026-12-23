@@ -26,7 +26,7 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint, record_path_dependency, track_path_dependencies
 lazy from frit.core.version import VERSION
 
-from .match import DatabaseMatch, MatchKind, MatchSubject, ROMMatcher
+from .match import IDENTIFIERS, DatabaseMatch, MatchKind, MatchSubject, ROMMatcher
 lazy from .diskcache import DiskCache, source_file
 lazy from .formats.frit_cache import DATCache
 lazy from .lru import LRUCache
@@ -349,6 +349,28 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
     def by_name(self: Self, name: str) -> tuple[ROMDatabase, ...]:
         '''Return the databases with the given name, in order.'''
         return tuple(database for database in self.__databases if database.name == name)
+
+    def without_hashes(self: Self, names: Collection[str]) -> tuple[ROMDatabase, ...]:
+        '''Return the databases in which no file is recorded with any of the hashes in `names`, in order.
+
+           A MatchSubject using only these hashes cannot match any file of
+           these databases by its data. Databases that record only
+           IDENTIFIERS are left out, since they never match by the data of
+           files. So are databases that cannot be read, since matching
+           against them raises the error.'''
+        ret = []
+
+        for database in self.__databases:
+            try:
+                recorded = database.recorded_hashes
+            except (FRITException, OSError, ValueError) as exc:
+                _LOGGER.debug(f'Could not read the hashes recorded in {database.name}: {exc}')
+                continue
+
+            if recorded.isdisjoint(names) and not (recorded and recorded.issubset(IDENTIFIERS)):
+                ret.append(database)
+
+        return tuple(ret)
 
     def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
         '''Match a prepared ROM against the entries of every database in the collection that pass its filter.

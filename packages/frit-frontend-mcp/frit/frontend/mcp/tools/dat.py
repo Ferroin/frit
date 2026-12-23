@@ -18,6 +18,7 @@ lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.node import Archive
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.frontend._common.match_hashes import select_match_hashes
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from ._context import _database, _database_collections, _for_databases
@@ -126,6 +127,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         files: dict[str, str] | None = None,
         dat_path: str | None = None,
         filters: DatFilters | None = None,
+        match_hashes: list[str] | None = None,
     ) -> dict[str, Any]:
         '''Match a ROM from submitted file data against a submitted DAT file, managed databases, or the configured dats path.
 
@@ -139,12 +141,18 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         When several DAT entries match the ROM, the order of the entries in matches is not guaranteed.
         For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
         its Base64 data instead of data, with filename naming the primary file.
+match_hashes selects the hashes that files are matched by, from the hashes that FDAT records: crc32, md5, sha1,
+        sha256, sha512, sha3_224, sha3_256, sha3_384, sha3_512, blake2b, blake2b_256, blake2s, blake3, xxh3_64, and
+        xxh3_128. Its items are applied as for hashes in rom_info, starting from sha256, sha1, md5, and crc32, which are
+        also used if it is omitted. Every selected hash that a DAT records for a file must be equal. warnings in the
+        result names the DATs that record none of the selected hashes.
         filters selects the DAT entries to match against, with the ROM filtering options of igir
         (https://igir.io/roms/filtering/) as keys. Matches of the other entries are counted in filtered. Regular
         expressions in filters use Python syntax (https://docs.python.org/3/library/re.html), not the JavaScript syntax
         of igir.
         '''
         selected = entry_filter(filters)
+        hashes = select_match_hashes(match_hashes)
 
         if (dat_data is None) != (dat_filename is None):
             raise ToolError('Both dat_data and dat_filename must be specified when providing a custom DAT file')
@@ -168,7 +176,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
             with submitted_source(data, filename, file_path, files) as (path, name):
                 return _worker.database_match(
-                    state.roms, path, name, db_options, collection, 'managed databases', normalized_min, selected,
+                    state.roms, path, name, db_options, collection, 'managed databases', normalized_min, selected, hashes,
                 )
 
         snap = state.snapshot
@@ -206,7 +214,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
             path, name = stack.enter_context(submitted_source(data, filename, file_path, files))
             return _worker.dat_match(
-                state.roms, path, name, options, dat_file, dat_label, dat_filename, scan, disk_cache, normalized_min,
+                state.roms, path, name, options, dat_file, dat_label, dat_filename, scan, disk_cache, normalized_min, hashes,
                 hide_root=dat_filename is None and not snap.local_files, entry_filter=selected,
             )
 
