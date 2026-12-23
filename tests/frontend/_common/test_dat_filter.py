@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.dat.types import DatabaseEntry
-from frit.frontend._common.dat_filter import KINDS, build_filter
+from frit.frontend._common.dat_filter import KINDS, build_filter, dat_only_filters
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -28,6 +28,14 @@ _NAMES: Final = (
     'Game (U) [b1]',
     'Game (USA) (Hack)',
 )
+
+
+def test_dat_only_filters() -> None:
+    '''Exactly those given filters that need more than a name MUST be returned.'''
+    assert dat_only_filters() == ()
+    assert dat_only_filters(no=[kind for kind in KINDS if kind != 'device'], only=['bios']) == ()
+    assert dat_only_filters(filter_category_regex=['Games'], no=['device', 'bios']) == ('filter_category_regex', 'no_device')
+    assert dat_only_filters(only=['device']) == ('only_device',)
 
 
 def test_empty() -> None:
