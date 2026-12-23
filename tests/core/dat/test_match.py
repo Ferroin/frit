@@ -16,8 +16,10 @@ lazy from io import BytesIO
 import pytest
 
 from frit.core.dat.types import DatabaseEntry, DumpStatus, EntryItem, ItemKind
-from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
+from frit.core.rom.base import ROMFile, ROMView, ROMViewRole, ViewDerivation
 lazy from frit.core.dat.match import IDENTIFIERS, ItemMatch, MatchKind, MatchSubject, ROMMatcher, SubjectView, entry_kind, item_matches_view
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_companion_cue
 
 if TYPE_CHECKING:
     from typing import Final, Self
@@ -70,7 +72,54 @@ def test_subject_view() -> None:
         'crc32': f'{zlib.crc32(DATA):08x}',
     }
     assert subject.hashes is subject.hashes
-    assert subject.info == {'name': 'file.bin', 'role': ROMViewRole.DERIVED, 'part': 'raw', 'size': len(DATA)}
+    assert subject.derivations == frozenset()
+    assert subject.path is None
+    assert subject.info == {'name': 'file.bin', 'role': ROMViewRole.DERIVED, 'derivations': (), 'part': 'raw', 'size': len(DATA)}
+
+
+def test_subject_view_origin() -> None:
+    '''Subject views MUST expose the derivations and path of their view, and list the derivations in a fixed order.'''
+    data = ROMFile(file=BytesIO(DATA), name='game.bin')
+    derivations = frozenset({ViewDerivation.PATCHED, ViewDerivation.HEADER_REMOVED})
+    derived = SubjectView(ROMView(name='game.bin', role=ROMViewRole.DERIVED, data=data, derivations=derivations))
+    stored = SubjectView(ROMView(name='game.bin', role=ROMViewRole.STORED, data=data, path=Path('game.bin')))
+
+    assert (derived.derivations, derived.path) == (derivations, None)
+    assert derived.info['derivations'] == (ViewDerivation.HEADER_REMOVED, ViewDerivation.PATCHED)
+    assert (stored.derivations, stored.path) == (frozenset(), Path('game.bin'))
+
+
+@pytest.mark.parametrize('sheet', ('cue', 'ccd'))
+@pytest.mark.parametrize('companions', ('listed', 'unlisted', 'different'))
+def test_match_companion_files(sheet: str, companions: str, tmp_path: Path) -> None:
+    '''The companion files of a disc MUST match by their own data, and be required if the entry lists them.'''
+    if sheet == 'cue':
+        path = write_companion_cue(tmp_path)
+        extensions, extra = ('.cue', '.bin'), ['.cdt', '.sbi']
+    else:
+        track = DescriptorTrack(number=1, mode='MODE1', data=bytes(2352), lba=0)
+        path = write_ccd(tmp_path, (track,), sub=bytes(96))
+        extensions, extra = ('.ccd', '.img'), ['.sub']
+
+    items = []
+    for extension in (*extensions, *(() if companions == 'unlisted' else extra)):
+        data = path.with_suffix(extension).read_bytes()
+        if companions == 'different' and extension == extra[-1]:
+            data = data[:-1] + b'?'
+        digest = hashlib.sha1(data, usedforsecurity=False).hexdigest()
+        items.append(EntryItem(name=f'Game{extension}', size=len(data), hashes=frozendict({'sha1': digest})))
+
+    subject = MatchSubject(FORMAT_REGISTRY[f'unknown-{sheet}'](path))
+    matches = tuple(
+        ItemMatch(item=item, view=view, matched=matched)
+        for item in items for view in subject.views if (matched := item_matches_view(item, view)) is not None
+    )
+    expected = [item.name for item in items if companions != 'different' or not item.name.endswith(extra[-1])]
+    assert [match.item.name for match in matches] == expected
+    assert [match.view.path for match in matches if match.view is not None] == [path.with_suffix(Path(name).suffix) for name in expected]
+    assert entry_kind(DatabaseEntry(name='Game', items=tuple(items)), matches, subject.unreproducible) is (
+        MatchKind.PARTIAL if companions == 'different' else MatchKind.EXACT
+    )
 
 
 def test_match_subject() -> None:

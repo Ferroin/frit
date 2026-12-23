@@ -45,7 +45,7 @@ lazy from frit.core.formats.sony.ps1 import (
     serial_from_executable,
 )
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.base import ROM
+lazy from frit.core.rom.base import ROM, ROMViewRole, ViewDerivation
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import check_descriptor_formats
@@ -285,6 +285,10 @@ def test_cbn_cue(tmp_path: Path) -> None:
         encoding='ascii',
     )
     rom = PlayStationCUE(cue)
+    assert tuple((view.name, view.role, view.part, view.derivations, view.path) for view in rom.match_views) == (
+        ('game.cue', ROMViewRole.STORED, 'raw', frozenset(), cue),
+        ('game.cbin', ROMViewRole.DERIVED, 'file01', frozenset({ViewDerivation.DECOMPRESSED}), None),
+    )
     assert rom['file01'].read() == track + audio
     assert rom['track02'].read() == audio
     output = tmp_path / 'expanded.cue'

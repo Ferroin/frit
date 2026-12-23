@@ -201,7 +201,24 @@ def test_part_access_and_hash_position(tmp_path: Path) -> None:
         part.seek(-1)
     with pytest.raises(ValueError):
         part.seek(0, 3)
-    assert [view.part for view in rom.match_views] == ['chip']
+    assert [(view.part, view.path) for view in rom.match_views] == [('chip', rom.path / 'chip')]
+
+
+def test_view_paths(tmp_path: Path) -> None:
+    '''The view of each file of a set MUST give its path, unless no path within the archive refers to the file.'''
+    directory = tmp_path / 'board'
+    (directory / 'sub').mkdir(parents=True)
+    (directory / 'sub' / 'a.u1').write_bytes(b'abc')
+    path = tmp_path / 'board.zip'
+    with zipfile.ZipFile(path, 'w') as archive:
+        for name in ('sub/a.u1', '../b.u2', '/c.u3', './d.u4', 'sub//e.u5'):
+            archive.writestr(name, name.encode())
+
+    assert {view.name: view.path for view in ArcadeROM(directory).match_views} == {'sub/a.u1': directory / 'sub' / 'a.u1'}
+    assert {view.name: view.path for view in ArcadeROM(path).match_views} == {
+        'sub/a.u1': path / 'sub' / 'a.u1', '../b.u2': None, '/c.u3': None, './d.u4': None, 'sub//e.u5': None,
+    }
+    assert {view.name: view.path for view in ArcadeROM(path / 'sub').match_views}['a.u1'] == path / 'sub' / 'a.u1'
 
 
 def test_optional_compressor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

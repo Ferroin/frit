@@ -14,7 +14,7 @@ lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.rom.base import ROM, FileSizeConstraint, ROMFile, ROMMedia, ROMPart, ROMView, ROMViewRole
+from frit.core.rom.base import ROM, FileSizeConstraint, ROMFile, ROMMedia, ROMPart, ROMView, ROMViewRole, ViewDerivation
 from frit.core.rom.hash import LibRetroCRC, RAFullMD5
 from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from frit.core.file import file_source, open_file
@@ -631,7 +631,9 @@ def test_file_size_constraint_equality_and_hash() -> None:
 @pytest.mark.parametrize('extend_views', (False, True))
 @pytest.mark.parametrize('source', ('absent', 'same', 'same_object', 'different', 'unknown', 'unknown_raw'))
 def test_default_match_views(source: str, extend_views: bool, tmp_path: Path) -> None:
-    '''A distinct patched part MUST replace the stored match views while preserving storage components.'''
+    '''A distinct patched part MUST replace the stored match views while preserving storage components.
+
+       Only views presenting a whole file unchanged have a path, and derived views MUST state their derivations.'''
     class Unregistered(
         ROM, media_types=(ROMMedia.CARTRIDGE,), multi_file=True, supports_softpatching=False, **_MEDIA_KWARGS,
     ):
@@ -680,15 +682,22 @@ def test_default_match_views(source: str, extend_views: bool, tmp_path: Path) ->
         rom._parts['patched'] = ROMFile(file=info.file, name='game.bin')
 
     stored = (
-        ROMView(name='game.bin', role=ROMViewRole.STORED, data=raw, part='raw'),
+        ROMView(
+            name='game.bin', role=ROMViewRole.STORED, data=raw, part='raw', path=None if source in ('same_object', 'unknown_raw') else path,
+        ),
         ROMView(name='first.bin', role=ROMViewRole.STORED, data=first, part='file01'),
         ROMView(name='second.bin', role=ROMViewRole.STORED, data=second, part='file02'),
     )
     views: tuple[ROMView, ...] = stored
+    patched: frozenset[ViewDerivation] = frozenset()
     if source in ('different', 'unknown', 'unknown_raw'):
-        views = (ROMView(name='game.bin', role=ROMViewRole.DERIVED, data=rom['patched'], part='patched'),)
+        patched = frozenset({ViewDerivation.PATCHED})
+        views = (ROMView(name='game.bin', role=ROMViewRole.DERIVED, data=rom['patched'], part='patched', derivations=patched),)
+    data_view = ROMView(
+        name='ROM data', role=ROMViewRole.DERIVED, data=derived, part='data', derivations=patched | {ViewDerivation.EXTRACTED},
+    )
     optional = (ROMView(name='extra.bin', role=ROMViewRole.STORED, data=extra, part='extra'),) if extend_views else ()
-    assert rom.match_views == (*views, ROMView(name='ROM data', role=ROMViewRole.DERIVED, data=derived, part='data'), *optional)
+    assert rom.match_views == (*views, data_view, *optional)
     assert rom._hash_components == {view.name: view.data for view in (*stored, *optional)}
     secondary: tuple[Path, ...] = (tmp_path / 'first.bin', tmp_path / 'second.bin')
     if extend_views:
@@ -701,6 +710,46 @@ def test_default_match_views(source: str, extend_views: bool, tmp_path: Path) ->
 
     expected = ('patched', 'data') if views != stored else ('raw', 'file01', 'file02')
     assert tuple(view.part for view in rom.match_views) == (*expected, *(view.part for view in optional))
+
+
+def test_stored_path(tmp_path: Path) -> None:
+    '''Only streams presenting a whole file unchanged MUST have a path, given as for the secondary paths of the ROM.'''
+    class Unregistered(ROM, base=True):
+        __slots__ = ()
+
+        @property
+        def _hash_data(self: Self) -> None:
+            return None
+
+    folder = tmp_path / 'folder'
+    folder.mkdir()
+    path = folder / 'game.bin'
+    sibling = tmp_path / 'sibling.bin'
+    compressed = folder / 'game.bin.gz'
+    archive = tmp_path / 'games.zip'
+    for file in (path, sibling):
+        file.write_bytes(b'rom data')
+    compressed.write_bytes(gzip.compress(b'rom data'))
+    with ZipFile(archive, 'w') as output:
+        output.writestr('game.bin', b'rom data')
+
+    rom = Unregistered(path)
+    assert rom._stored_path(open_file(path).file) == path
+    assert rom._stored_path(open_file(folder / '..' / 'sibling.bin').file) == sibling
+    assert rom._stored_path(open_file(archive / 'game.bin').file) == archive / 'game.bin'
+    assert rom._stored_path(ROMFile(file=open_file(path).file, name='part', size=3)) is None
+    assert rom._stored_path(BytesIO(b'rom data')) is None
+    # The compressed file is not presented unchanged unless its container format is excluded.
+    assert rom._stored_path(open_file(compressed).file) is None
+    assert rom._stored_path(open_file(compressed, skip_container_formats=('gzip',)).file) == compressed
+    # Autopatching could have changed the data.
+    assert rom._stored_path(open_file(path, autopatch=True).file) is None
+    assert rom._stored_path(open_file(path, autopatch=True).unpatched_file) == path
+
+    member = open_file(archive / 'game.bin').file
+    with ZipFile(archive, 'w') as output:
+        output.writestr('another.bin', b'other data')
+    assert rom._stored_path(member) is None
 
 
 @pytest.mark.parametrize('data', (b'r', b'rom data', None))

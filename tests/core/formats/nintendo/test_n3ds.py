@@ -29,7 +29,7 @@ lazy from frit.core.formats.nintendo.n3ds import (
     _ZCCIStream,
 )
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
+lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage, ROMViewRole, ViewDerivation
 lazy from frit.core.rom.fs.access import resolve_path
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
@@ -681,6 +681,26 @@ def test_bcci_and_bcxi_bundles(tmp_path: Path) -> None:
     assert 'fs0' in bcxi
     assert bcxi['cia0'].read() == cia_data
     assert bcxi.hashes['libretro_crc'] == f'{zlib.crc32(bcxi_bytes):08X}|crc'
+
+
+@pytest.mark.parametrize(('format_id', 'image_type'), (
+    ('nintendo-3ds-zcci', b'NCSD'),
+    ('nintendo-3ds-zcxi', b'NCCH'),
+    ('nintendo-3ds-z3dsx', b'3DSX'),
+    ('nintendo-3ds-zcia', b'CIA\0'),
+    ('nintendo-3ds-bcci', None),
+))
+def test_view_derivations(tmp_path: Path, format_id: str, image_type: bytes | None) -> None:
+    '''The data of Z3DS files MUST be decompressed data, and that of bundles MUST be extracted data.'''
+    data = {b'NCSD': _cci, b'NCCH': _cxi, b'3DSX': _3dsx, b'CIA\0': _cia, None: _cci}[image_type]()
+    path = tmp_path / f'game.{format_id.rpartition("-")[2]}'
+    path.write_bytes(_tar_bundle((('game.cci', data),)) if image_type is None else _z3ds(data, image_type))
+    derivation = ViewDerivation.EXTRACTED if image_type is None else ViewDerivation.DECOMPRESSED
+
+    stored, derived = FORMAT_REGISTRY[format_id](path).match_views
+    assert (stored.role, stored.derivations, stored.path) == (ROMViewRole.STORED, frozenset(), path)
+    assert (derived.role, derived.derivations, derived.path) == (ROMViewRole.DERIVED, {derivation}, None)
+    assert derived.data.read() == data
 
 
 def test_invalid_bundles(tmp_path: Path) -> None:

@@ -1260,7 +1260,9 @@ class SNESBML(
 
     @property
     def match_views(self: Self) -> tuple[ROMView, ...]:
-        return tuple(ROMView(name=name, role=ROMViewRole.STORED, data=part, part=name) for name, part in self.items())
+        return tuple(
+            ROMView(name=name, role=ROMViewRole.STORED, data=part, part=name, path=self._stored_path(part)) for name, part in self.items()
+        )
 
     @property
     def info(self: Self) -> InfoDict:

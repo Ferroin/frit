@@ -27,6 +27,7 @@ lazy from ..file import FileObjectInfo, FileSource, file_source
 lazy from ..file.naming import REGISTRY as NAME_REGISTRY
 lazy from ..file.node import Archive, ArchiveMemberFile, CompressedFile, Node, get_node
 lazy from ..registry import FORMAT_REGISTRY
+lazy from ..types.exceptions import FRITException
 lazy from ..util import _read_ahead, file_size, has_extension, stream_lock
 
 if TYPE_CHECKING:
@@ -407,6 +408,21 @@ class ROMViewRole(StrEnum):
     DERIVED = 'derived'
 
 
+@unique
+class ViewDerivation(StrEnum):
+    '''How the data presented by a DERIVED ROMView differs from the files the ROM was loaded from.
+
+       `PATCHED` data has patches applied. `HEADER_REMOVED` data leaves out
+       a header or other structure added to the ROM data, such as a copier
+       header or footer. `EXTRACTED` data comes from inside a disc image or
+       bundle. `DECOMPRESSED` data comes from a compressed file that is not
+       a disc image.'''
+    PATCHED = 'patched'
+    HEADER_REMOVED = 'header_removed'
+    EXTRACTED = 'extracted'
+    DECOMPRESSED = 'decompressed'
+
+
 @dataclass(kw_only=True, frozen=True, slots=True)
 class ROMView:
     '''Data of a ROM that may be compared against records of individual files, such as those in DAT files.
@@ -415,11 +431,23 @@ class ROMView:
        would be extracted to, and is informational only. `role` indicates
        how the data relates to the stored files. `data` presents the data
        itself. `part` is the name of the ROM part presenting the data, or
-       None if the data is not exposed as a part.'''
+       None if the data is not exposed as a part.
+
+       `derivations` holds every way in which the data differs from the
+       stored files, such as both `PATCHED` and `HEADER_REMOVED` for
+       patched data without its copier header. It is empty for STORED
+       views, and DERIVED views should always state at least one.
+
+       `path` is the path of the file, which may be a member of an archive,
+       whose whole contents the view presents unchanged. It is None if
+       there is no such file or it is not known, as for DERIVED views and
+       for the data of a file in a compressed format such as gzip.'''
     name: str
     role: ROMViewRole
     data: ROMPart
     part: str | None = None
+    derivations: frozenset[ViewDerivation] = frozenset()
+    path: Path | None = None
 
 
 def _is_file_part(name: str) -> bool:
@@ -546,6 +574,9 @@ class ROM(
     #: FormatBase.file_match(), their _match_format() MUST record every path it reads without get_node(), such as
     #: nested directories it lists, with frit.core.util.record_path_dependency().
     whole_set: ClassVar[bool] = False
+
+    #: How the `data` part differs from the stored files, for the views provided by the default match_views.
+    _DATA_DERIVATION: ClassVar[ViewDerivation] = ViewDerivation.EXTRACTED
 
     def __init__(
         self: Self,
@@ -743,6 +774,27 @@ class ROM(
            at when the directory holding it is listed.'''
         return Path(os.path.normpath(self.path.parent / name))
 
+    def _stored_path(self: Self, stream: object) -> Path | None:
+        '''The path of the file whose whole contents `stream` presents unchanged, or None if there is none or it is not known.
+
+           The file is identified by the data source of the stream, as
+           described for frit.core.file.file_source(). Files other than
+           the one at the path of the ROM are given as for _sibling_path().'''
+        source = file_source(stream)
+        if source is None or source[2] or source[3]:
+            return None
+
+        path = source[0]
+        try:
+            node = get_node(path, skip_container_formats=source[5])
+        except (FRITException, OSError, ValueError):
+            # The file was changed or removed after it was opened.
+            return None
+
+        if isinstance(node, CompressedFile):
+            return None
+        return path if path == self.path else Path(os.path.normpath(path))
+
     @property
     def _storage_hash_paths(self: Self) -> tuple[Path, ...]:
         '''The source paths of the files that make up the ROM.'''
@@ -776,6 +828,11 @@ class ROM(
            the parts are distinct if they are different objects.
            The `data` part remains eligible as a DERIVED view.
 
+           STORED views have a `path` if they present a whole file
+           unchanged. The derivation of the `data` part is `EXTRACTED`
+           unless the format sets another one, together with `PATCHED`
+           if there is a distinct `patched` part.
+
            Absent parts and parts with the same object or known data
            source as an earlier view are omitted (see
            frit.core.file.file_source()). Subclasses should override this
@@ -789,6 +846,8 @@ class ROM(
             candidates.append(('raw', ROMViewRole.STORED))
             candidates.extend((name, ROMViewRole.STORED) for name in sorted(filter(_is_file_part, self._parts)))
         candidates.extend((('patched', ROMViewRole.DERIVED), ('data', ROMViewRole.DERIVED)))
+        patched = frozenset({ViewDerivation.PATCHED}) if self._has_distinct_patch() else frozenset()
+        derivations = {'patched': patched, 'data': patched | {self._DATA_DERIVATION}}
         views: list[ROMView] = []
         seen: set[FileSource] = set()
 
@@ -806,7 +865,14 @@ class ROM(
 
                 seen.add(source)
 
-            views.append(ROMView(name=part.name, role=role, data=part, part=name))
+            views.append(ROMView(
+                name=part.name,
+                role=role,
+                data=part,
+                part=name,
+                derivations=derivations.get(name, frozenset()),
+                path=self._stored_path(part) if role is ROMViewRole.STORED else None,
+            ))
 
         return tuple(views)
 

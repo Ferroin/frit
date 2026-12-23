@@ -19,7 +19,7 @@ lazy import zlib
 lazy from pathlib import Path
 
 from .cue import CUESheet, CUETrack, CUETrackType, _iter_sector_data
-from ..base import ROM, ROMConverter, ROMFile, ROMPart, ROMView, ROMViewRole, _ROMMeta
+from ..base import ROM, ROMConverter, ROMFile, ROMPart, ROMView, ROMViewRole, ViewDerivation, _ROMMeta
 from ..hash import DeferredHash, FullHash
 lazy from .ccd import CCDImage
 lazy from .cdi import read_cdi
@@ -32,7 +32,7 @@ lazy from .subchannel import SUBCHANNEL_SIZE, channel_subchannel, parse_sbi, syn
 lazy from .toc import TOCSheet
 lazy from ...file import file_source, open_file, retain_loaded_resources
 lazy from ...types.exceptions import FRITException
-lazy from ...util import preserve_stream_position, stream_lock
+lazy from ...util import file_size, preserve_stream_position, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -822,33 +822,65 @@ class OpticalROM(
 
            If `_disc_source` is None, this is the default implementation
            of the ROM base class. Otherwise, the `raw` data of the source is
-           provided as a STORED view, followed by its files. The files are
-           STORED views if they are separate from the file the image was
-           loaded from, and are otherwise DERIVED views of the files the
-           image would be extracted to, leaving out any file with the same
-           data source as the `raw` data.'''
+           provided as a STORED view, followed by its files.
+
+           Files separate from the file the image was loaded from are
+           STORED views, followed by the companion files of the image, such
+           as subchannel and CD-TEXT files. Files decoded when loading the
+           image are instead DERIVED views with the derivation
+           `DECOMPRESSED`. Companion files with the same data source as an
+           earlier view are left out.
+
+           If the files are not separate, they are DERIVED views of the
+           files the image would be extracted to, with the derivation
+           `EXTRACTED`, leaving out any file with the same data source as
+           the `raw` data.'''
         source = self._disc_source
 
         if source is None:
             return super().match_views
 
         parts = {id(part): name for name, part in self._parts.items()}
-        views = [ROMView(name=source.raw.name, role=ROMViewRole.STORED, data=source.raw, part=parts.get(id(source.raw)))]
+        views = [ROMView(
+            name=source.raw.name, role=ROMViewRole.STORED, data=source.raw, part=parts.get(id(source.raw)), path=self._stored_path(source.raw),
+        )]
         raw_source = file_source(source.raw)
 
         for index, (name, stream) in enumerate(source.files.items(), 1):
             if source.separate_files:
                 part = f'file{index:02}'
-                views.append(ROMView(
-                    name=name,
-                    role=ROMViewRole.STORED,
-                    data=self._parts[part] if part in self._parts else ROMFile(file=stream, name=name),
-                    part=part if part in self._parts else None,
+                views.append(self._separate_file_view(
+                    source, name,
+                    self._parts[part] if part in self._parts else ROMFile(file=stream, name=name),
+                    part if part in self._parts else None,
                 ))
             elif raw_source is None or file_source(stream) != raw_source:
-                views.append(ROMView(name=name, role=ROMViewRole.DERIVED, data=ROMFile(file=stream, name=name)))
+                views.append(ROMView(
+                    name=name, role=ROMViewRole.DERIVED, data=ROMFile(file=stream, name=name),
+                    derivations=frozenset({ViewDerivation.EXTRACTED}),
+                ))
+
+        if source.separate_files:
+            seen = {raw_source, *map(file_source, source.files.values())} - {None}
+
+            for name, stream in source.auxiliary_files.items():
+                stream_source = file_source(stream)
+
+                if stream_source not in seen:
+                    if stream_source is not None:
+                        seen.add(stream_source)
+
+                    # Companion files may be empty, which ROMFile only accepts if the size is given.
+                    views.append(self._separate_file_view(source, name, ROMFile(file=stream, name=name, size=file_size(stream))))
 
         return tuple(views)
+
+    def _separate_file_view(self: Self, source: DiscSource, name: str, data: ROMPart, part: str | None = None) -> ROMView:
+        '''The view of a file separate from the one the image was loaded from.'''
+        if name in source.decoded_files:
+            derivations = frozenset({ViewDerivation.DECOMPRESSED})
+            return ROMView(name=name, role=ROMViewRole.DERIVED, data=data, part=part, derivations=derivations)
+        return ROMView(name=name, role=ROMViewRole.STORED, data=data, part=part, path=self._stored_path(data))
 
     @property
     def match_unreproducible(self: Self) -> frozenset[str]:
@@ -924,6 +956,7 @@ class DiscSource:
        it is of a DVD. `gd_rom` indicates that a TOC descriptor marks a high-density area.
        `session_starts` holds the number of the first track of each recorded CD session.
        `auxiliary_files` holds companion files other than the track data or descriptor.
+       `decoded_files` holds the names of the separate files whose data was decoded, rather than presented as stored.
        `chd` is the CHD reader when the image was loaded from a CHD.
        `has_raw_sectors` indicates that the tracks expose sector data.'''
     raw: ROMPart
@@ -936,6 +969,7 @@ class DiscSource:
     gd_rom: bool = False
     session_starts: tuple[int, ...] = ()
     auxiliary_files: frozendict[str, ROBinary] = frozendict()
+    decoded_files: frozenset[str] = frozenset()
     chd: CHDFile | None = None
     has_raw_sectors: bool = True
 
@@ -966,8 +1000,9 @@ class SiblingFiles(Mapping[str, 'ROBinary']):
 
        Files are kept in the order they are first opened. Files that cannot be opened raise KeyError. Files are
        opened with the container formats listed in `skip_container_formats` excluded, as described for
-       frit.core.file.node.get_node().'''
-    __slots__ = ('__directory', '__files', '__skip_container_formats', '__decode')
+       frit.core.file.node.get_node(). If `decode` is given, it returns the stream to use for each opened file, and
+       `decoded` holds the names of the files for which it returned another stream than that of the file.'''
+    __slots__ = ('__directory', '__files', '__skip_container_formats', '__decode', '__decoded')
 
     def __init__(
         self: Self, directory: Path, skip_container_formats: Collection[str] = (), *,
@@ -977,14 +1012,19 @@ class SiblingFiles(Mapping[str, 'ROBinary']):
         self.__files: dict[str, ROBinary] = {}
         self.__skip_container_formats = frozenset(skip_container_formats)
         self.__decode = decode
+        self.__decoded: set[str] = set()
 
     def __getitem__(self: Self, key: str) -> ROBinary:
         if key not in self.__files:
             try:
                 opened = open_file(self.__directory / key, skip_container_formats=self.__skip_container_formats)
-                self.__files[key] = opened.file if self.__decode is None else self.__decode(opened)
+                stream = opened.file if self.__decode is None else self.__decode(opened)
             except (FRITException, OSError, ValueError) as exc:
                 raise KeyError(key) from exc
+
+            if stream is not opened.file:
+                self.__decoded.add(key)
+            self.__files[key] = stream
 
         return self.__files[key]
 
@@ -993,6 +1033,11 @@ class SiblingFiles(Mapping[str, 'ROBinary']):
 
     def __len__(self: Self) -> int:
         return len(self.__files)
+
+    @property
+    def decoded(self: Self) -> frozenset[str]:
+        '''The names of the opened files whose data was decoded.'''
+        return frozenset(self.__decoded)
 
     def path(self: Self, name: str) -> Path:
         '''The path of the file with the given name.'''
@@ -1086,6 +1131,7 @@ def _load_sheet(
         raw=ROMFile(file=file.unpatched_file, name=file.path.name),
         files=track_files,
         auxiliary_files=frozendict(auxiliary),
+        decoded_files=files.decoded,
         has_raw_sectors=not isinstance(sheet, CUESheet) or sheet.has_raw_sectors,
         separate_files=True,
         tracks=sheet.tracks,

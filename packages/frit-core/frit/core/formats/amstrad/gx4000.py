@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ..platform import Platform
-from ...rom.base import FileSizeConstraint, ROMMedia, ROMPart, ROMView, ROMViewRole
+from ...rom.base import FileSizeConstraint, ROMMedia, ROMPart, ROMView
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
@@ -351,11 +351,11 @@ class GX4000CPR(
 
            In addition to the views provided by FlatROM, the cartridge ROM
            in the `data` part is provided as a DERIVED view if it is not
-           empty.'''
+           empty. The RIFF structure of the image counts as a header.'''
         views = super().match_views
 
         if self._parts['data'].size:
-            views += (ROMView(name=self._parts['data'].name, role=ROMViewRole.DERIVED, data=self._parts['data'], part='data'),)
+            views += (self._headerless_view(),)
 
         return views
 

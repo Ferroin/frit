@@ -16,6 +16,7 @@ lazy import frit.core.formats.nintendo.gameboy as format_module
 
 lazy from frit.core.file import file_source, open_file
 lazy from frit.core.formats.nintendo.gameboy import GameBoy, GameBoyCGBSupported, GameBoyCGBUnsupported, GameBoyColor
+lazy from frit.core.rom.base import ViewDerivation
 lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -346,7 +347,9 @@ def test_gbx_detection_and_conversion(
     assert header['Mapper Data'].value == bytes(range(32))
     assert rom.info['file_size'] == len(payload) + len(footer)
     assert rom.info['rom_size'] == len(payload)
-    assert tuple(view.part for view in rom.match_views) == ('raw', 'data')
+    assert tuple((view.part, view.derivations, view.path) for view in rom.match_views) == (
+        ('raw', frozenset(), path), ('data', frozenset({ViewDerivation.HEADER_REMOVED}), None),
+    )
 
     target = tmp_path / fixture
     output_format: type[FlatROM] = getattr(gb, destination)

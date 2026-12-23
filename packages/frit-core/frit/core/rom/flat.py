@@ -12,7 +12,7 @@ lazy import os
 
 lazy from pathlib import Path
 
-from .base import ROM, FileSizeConstraint, ROMConverter, ROMFile, ROMPart, ROMView, ROMViewRole, _ROMMeta
+from .base import ROM, FileSizeConstraint, ROMConverter, ROMFile, ROMPart, ROMView, ROMViewRole, ViewDerivation, _ROMMeta
 from ..file.patch import DEFAULT_LIMITS
 lazy from .header.exceptions import BadHeader
 lazy from ..file import FileObjectInfo, open_file
@@ -245,11 +245,23 @@ class FlatROM(
         '''The data of the ROM that may be compared against records of individual files, as described for ROM.
 
            If patches were applied, the `patched` part is provided as a
-           DERIVED view. Otherwise, the `raw` part is provided as a
-           STORED view.'''
-        part, role = ('patched', ROMViewRole.DERIVED) if self.patches else ('raw', ROMViewRole.STORED)
-        data = self._parts[part]
-        return (ROMView(name=data.name, role=role, data=data, part=part),)
+           DERIVED view with the derivation `PATCHED`. Otherwise, the
+           `raw` part is provided as a STORED view.'''
+        if self.patches:
+            data = self._parts['patched']
+            derivations = frozenset({ViewDerivation.PATCHED})
+            return (ROMView(name=data.name, role=ROMViewRole.DERIVED, data=data, part='patched', derivations=derivations),)
+
+        data = self._parts['raw']
+        return (ROMView(name=data.name, role=ROMViewRole.STORED, data=data, part='raw', path=self._stored_path(data)),)
+
+    def _headerless_view(self: Self) -> ROMView:
+        '''The view of the `data` part, for formats where it is the ROM data without a header or other added structure.'''
+        data = self._parts['data']
+        derivations = frozenset({ViewDerivation.HEADER_REMOVED})
+        if self.patches:
+            derivations |= {ViewDerivation.PATCHED}
+        return ROMView(name=data.name, role=ROMViewRole.DERIVED, data=data, part='data', derivations=derivations)
 
     @property
     def patches(self: Self) -> Sequence[Patch]:
@@ -663,11 +675,13 @@ class HeaderROM(
         '''The data of the ROM that may be compared against records of individual files, as described for ROM.
 
            In addition to the views provided by FlatROM, the `data` part is
-           provided as a DERIVED view if the copier header is not empty.'''
+           provided as a DERIVED view if the copier header is not empty.
+           Its derivations are `HEADER_REMOVED`, and `PATCHED` if patches
+           were applied.'''
         views = super().match_views
 
         if self._parts['data'].size != self._parts['patched'].size:
-            views += (ROMView(name=self._parts['data'].name, role=ROMViewRole.DERIVED, data=self._parts['data'], part='data'),)
+            views += (self._headerless_view(),)
 
         return views
 

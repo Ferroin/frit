@@ -260,6 +260,8 @@ def test_cdf_with_coretone(tmp_path: Path) -> None:
     assert a78.Atari7800CDF.file_match(cdf) == FormatMatch.FULL_MATCH
     rom = a78.Atari7800CDF(cdf)
     assert set(rom) == {'game.cdf', 'game.bin', 'samples.dat', 'instruments.dat', 'song1.dat'}
+    assert {view.name: view.path for view in rom.match_views} == {name: tmp_path / name for name in rom}
+    assert not any(view.derivations for view in rom.match_views)
 
 
 @pytest.mark.parametrize('content', (

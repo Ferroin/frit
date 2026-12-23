@@ -28,7 +28,7 @@ lazy from frit.core.formats.atari.a5200 import Atari5200
 lazy from frit.core.formats.bandai.wonderswan import WonderSwanWSR
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom import flat
-lazy from frit.core.rom.base import ROMViewRole
+lazy from frit.core.rom.base import ROMViewRole, ViewDerivation
 lazy from frit.core.rom.hash import ContainerHash, RecordedDigest
 
 if TYPE_CHECKING:
@@ -177,6 +177,8 @@ def test_match_views_unpatched(tmp_path: Path) -> None:
 
     assert tuple((view.part, view.role, view.name) for view in rom.match_views) == (('raw', ROMViewRole.STORED, 'game.sms'),)
     assert rom.match_views[0].data is rom['raw']
+    assert rom.match_views[0].derivations == frozenset()
+    assert rom.match_views[0].path == rom.path
     assert rom.match_unreproducible == frozenset()
 
 
@@ -191,6 +193,8 @@ def test_match_views_patched(tmp_path: Path) -> None:
 
     view, = rom.match_views
     assert (view.part, view.role) == ('patched', ROMViewRole.DERIVED)
+    assert view.derivations == {ViewDerivation.PATCHED}
+    assert view.path is None
     view.data.seek(0)
     assert view.data.read() == patched
 
@@ -210,6 +214,9 @@ def test_match_views_patched_copier_header(tmp_path: Path) -> None:
         ('patched', ROMViewRole.DERIVED), ('data', ROMViewRole.DERIVED),
     )
     whole, payload = rom.match_views
+    assert whole.derivations == {ViewDerivation.PATCHED}
+    assert payload.derivations == {ViewDerivation.PATCHED, ViewDerivation.HEADER_REMOVED}
+    assert whole.path is payload.path is None
     whole.data.seek(0)
     payload.data.seek(0)
     assert whole.data.read() == patched
@@ -222,6 +229,9 @@ def test_match_views_copier_header(get_test_data: Callable[[str], Path]) -> None
 
     assert tuple((view.part, view.role) for view in rom.match_views) == (('raw', ROMViewRole.STORED), ('data', ROMViewRole.DERIVED))
     assert rom.match_views[1].data.size == rom['raw'].size - 0x10
+    assert tuple((view.derivations, view.path) for view in rom.match_views) == (
+        (frozenset(), rom.path), (frozenset({ViewDerivation.HEADER_REMOVED}), None),
+    )
     data = rom.path.read_bytes()
     assert rom.hashes['sha256'] == hashlib.sha256(data).hexdigest()
     assert set(rom.hashes.components) == {'raw'}

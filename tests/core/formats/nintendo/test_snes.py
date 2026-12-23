@@ -442,6 +442,8 @@ def test_bml_game_folder(tmp_path: Path, get_test_data: Callable[[str], Path]) -
     rom = snes.SNESBML(folder)
     assert rom.primary_path == manifest
     assert set(rom) == {'manifest.bml', 'program.rom', 'data.rom', 'track-1.pcm'}
+    assert {view.name: view.path for view in rom.match_views} == {name: folder / name for name in rom}
+    assert not any(view.derivations for view in rom.match_views)
     assert rom['data.rom'].read() == b'extra cartridge data'
     assert rom.info['manifest'] == {'name': 'Test Game', 'board': 'TEST'}
 
@@ -455,6 +457,7 @@ def test_bml_game_archive(tmp_path: Path, get_test_data: Callable[[str], Path]) 
     assert (snes.SNESBML, FormatMatch.FULL_MATCH) in FORMAT_REGISTRY.detect_format(path)
     rom = snes.SNESBML(path)
     assert rom.primary_path == path / 'game.sfc' / 'manifest.bml'
+    assert {view.path for view in rom.match_views} == {rom.primary_path, *rom.secondary_paths}
     assert rom['dsp1.program.rom'].read() == b'firmware'
     assert set(rom.hashes.components) == {'manifest.bml', 'program.rom', 'dsp1.program.rom'}
 

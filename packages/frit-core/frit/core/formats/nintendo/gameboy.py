@@ -10,7 +10,7 @@ from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING
 
 from ..platform import Platform
-from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia, ROMView, ROMViewRole
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia, ROMView
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
@@ -638,8 +638,7 @@ class GameBoyGBX(
 
     @property
     def match_views(self: Self) -> tuple[ROMView, ...]:
-        data = self._parts['data']
-        return super().match_views + (ROMView(name=data.name, role=ROMViewRole.DERIVED, data=data, part='data'),)
+        return (*super().match_views, self._headerless_view())
 
 
 class GameBoyCGBUnsupported(
