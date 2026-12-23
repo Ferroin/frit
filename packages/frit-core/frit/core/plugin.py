@@ -328,6 +328,8 @@ class FormatPluginConfig:
     ))
 
     def __post_init__(self: Self) -> None:
+        from .types.format import PRIORITY_LAST_RESORT
+
         if not isinstance(self.priorities, Mapping):
             raise TypeError(f'priorities must be a mapping of format IDs to integers, not {self.priorities!r}')
 
@@ -337,6 +339,8 @@ class FormatPluginConfig:
 
             if isinstance(priority, bool) or not isinstance(priority, int):
                 raise TypeError(f'the priority of format {fmt_id} must be an integer, not {priority!r}')
+            if priority > PRIORITY_LAST_RESORT:
+                raise ValueError(f'the priority of format {fmt_id} must be at most {PRIORITY_LAST_RESORT}, not {priority}')
 
         object.__setattr__(self, 'priorities', frozendict(self.priorities))
 
@@ -770,8 +774,9 @@ def _read_plugin_module(name: str) -> ValidatedPluginModule | None:
 def _build_config(plugin: type[FritPlugin[Any]], values: Mapping[str, Any] | None) -> object:
     '''Construct the configuration for a plugin from the given values.
 
-       Raises PluginException if the plugin does not accept configuration but some was given, and TypeError if the configuration
-       dataclass cannot be constructed from the values.'''
+       Raises PluginException if the plugin does not accept configuration
+       but some was given, and TypeError or ValueError if the schema
+       rejects the configuration values.'''
     schema = plugin.META.config
 
     if schema is None:
@@ -1205,7 +1210,7 @@ class PluginManager:
 
         try:
             config = _build_config(plugin, values)
-        except (PluginException, TypeError) as e:
+        except (PluginException, TypeError, ValueError) as e:
             raise _ConfigError(str(e)) from e
 
         pref = plugin(config)

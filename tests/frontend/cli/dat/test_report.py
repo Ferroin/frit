@@ -354,7 +354,7 @@ def test_error_during_batch_match(
     monkeypatch.setattr(shared_module, 'log_message', lambda log, level, msg: messages.append(msg))
     output = tmp_path / 'report.csv'
 
-    assert _summary(_invoke(str(dats), str(roms), str(output))) == (2, 1, 0, 1)
+    assert _summary(_invoke('--no-raw-fallback', str(dats), str(roms), str(output))) == (2, 1, 0, 1)
     assert 2 in sizes
     assert {row['path'] for row in _read_csv(output)} == {'game.nes', str(Path('sub') / 'copy.nes')}
     assert messages == [f'Failed to process {broken}: broken hash']
@@ -493,7 +493,7 @@ def test_recorded_output(workers: int, tmp_path: Path) -> None:
     '''The full output for the report library MUST be as recorded.'''
     library = make_report_library(tmp_path / 'library')
     output = tmp_path / 'report.json'
-    result = _invoke('--report-format', 'json', '--min-match', 'missing', str(library.dat), str(library.roms), str(output))
+    result = _invoke('--no-raw-fallback', '--report-format', 'json', '--min-match', 'missing', str(library.dat), str(library.roms), str(output))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     library.check('cli-dat', {
         'errors': sorted(result.stderr.splitlines()),
@@ -521,3 +521,15 @@ def test_match_hashes(workers: int, nes_data: bytes, tmp_path: Path) -> None:
     assert [(row['dat'], row['game']) for row in _read_csv(tmp_path / 'selected.csv')] == [('Both', 'Game')]
     assert 'Only SHA1 records none of the hashes selected for matching (crc32)' in selected.stderr
     assert 'Both records' not in selected.stderr
+
+
+def test_report_raw_file(tmp_path: Path) -> None:
+    '''DAT reports MUST include raw matches by default and omit them when disabled.'''
+    roms = tmp_path / 'roms'
+    roms.mkdir()
+    (roms / 'data').write_bytes(b'raw data')
+    dat = _write_dat(tmp_path / 'raw.dat', 'Raw data', (('Raw game', f'<rom name="data" size="8" crc="{zlib.crc32(b"raw data"):08x}"/>'),))
+    output = tmp_path / 'report.csv'
+    assert _summary(_invoke(str(dat), str(roms), str(output))) == (1, 0, 0, 0)
+    assert _read_csv(output)[0]['game'] == 'Raw game'
+    assert _summary(_invoke('--no-raw-fallback', str(dat), str(roms), str(tmp_path / 'disabled.csv'))) == (0, 1, 0, 0)

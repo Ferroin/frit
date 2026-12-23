@@ -498,6 +498,13 @@ Run `frit hash sha256 game.zip` to hash the bytes of a file as stored on disk. T
 hexadecimal digest and a newline to stdout in every output mode. Run `frit hash --help` to see the algorithms available
 in your installation. Use `frit ra hash` and `frit lr crc` for the corresponding ROM identifiers.
 
+### Unrecognized files
+
+By default, `rom info` reports an unrecognized file as `unknown-raw` and exits successfully. This includes empty files
+and archives containing exactly one file. Scripts that use the exit status to check for a recognized ROM should pass
+`--no-raw-fallback`. The `dat match` and `dat report` commands also accept `--raw-fallback/--no-raw-fallback`.
+When omitted, the option follows the [raw-fallback setting](../CONFIG.md#raw-fallback).
+
 ### ROM hashes
 
 Use `rom info --skip-hashes ROMFILE` to skip computing hashes. The output contains an empty `hashes` mapping,
@@ -862,7 +869,7 @@ frit ra lookup game.nes
 frit ra report --report-format json /path/to/roms report.json
 ```
 
-`ra lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info`, and the name
+`ra lookup` accepts format selection, softpatching, and format exclusion options, and the name
 [filtering options](#filter-dat-entries). It returns the `dat match` structure: `matched`, `matches`, `filtered`, and
 `errors`. Match records include game ID, achievements, leaderboards,
 points, hash details, and support status. No match returns `matched: false` with a successful exit status. Lookup
@@ -904,7 +911,7 @@ frit lr lookup game.nes
 frit lr report --database-path /path/to/lr_db /path/to/roms
 ```
 
-`lr lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info`. It matches against the
+`lr lookup` accepts format selection, softpatching, and format exclusion options. It matches against the
 `libretro` database, as fetched by `db update libretro`, or kept by RetroArch if it has not been fetched, parsing its
 files first if they changed since they were last parsed, and returns the `dat match` structure: `matched`, `matches`,
 `filtered`, and `errors`. It fails if there is no copy of the database. Both `lr lookup` and `lr report` accept the

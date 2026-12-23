@@ -154,9 +154,10 @@ class FlatROM(
             patch_limits=patch_limits,
         )
 
-        self._parts['raw'] = ROMFile(file=self.__foi.unpatched_file, name=path.name)
-        self._parts['patched'] = ROMFile(file=self.__foi.file, name=path.name)
-        self._parts['data'] = ROMFile(file=self.__foi.file, name='ROM data')
+        allow_empty = 0 in self.META.file_size
+        self._parts['raw'] = ROMFile(file=self.__foi.unpatched_file, name=path.name, allow_empty=allow_empty)
+        self._parts['patched'] = ROMFile(file=self.__foi.file, name=path.name, allow_empty=allow_empty)
+        self._parts['data'] = ROMFile(file=self.__foi.file, name='ROM data', allow_empty=allow_empty)
 
         headers = []
 

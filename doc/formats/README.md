@@ -851,6 +851,7 @@ FRIT uses these formats to match unrecognized ROMs and provide as much functiona
 | [Generic UDF filesystem images](./rom/fallback.md#generic-udf-filesystem-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Generic VOC audio files](./rom/fallback.md#generic-voc-audio-files) | ✅ | ✅ | ❌ | — | ❌ |
 | [Generic WAV audio files](./rom/fallback.md#generic-wav-audio-files) | ⚠️ | ⚠️ | ❌ | — | ❌ |
+| [Unrecognized file](./rom/fallback.md#unrecognized-file) | ⚠️ | ✅ | ❌ | — | ❌ |
 
 ## Filesystem Formats
 

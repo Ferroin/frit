@@ -637,3 +637,11 @@ def test_sqlite_config_invalid(options: dict[str, object]) -> None:
     '''The SQLite settings MUST reject disabling journaling and invalid size limits.'''
     with pytest.raises(ValidationError):
         Config.model_validate({'version': 1, 'sqlite': options})
+
+
+def test_raw_fallback_configuration() -> None:
+    '''The top-level raw-fallback setting MUST be a boolean that defaults to true.'''
+    assert Config(version=1).raw_fallback
+    assert not Config.model_validate({'version': 1, 'raw-fallback': False}).raw_fallback
+    with pytest.raises(ValidationError):
+        Config.model_validate({'version': 1, 'raw-fallback': 'false'})

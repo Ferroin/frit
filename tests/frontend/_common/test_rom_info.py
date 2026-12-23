@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Never
 
 lazy import pytest
 
@@ -147,3 +147,22 @@ def test_rom_info_drops_cached_entry_when_format_id_changes(tmp_path: Path) -> N
     # Requesting an additional hash triggers a load; changing format_id must discard fmt_a's cached crc32.
     second = rom_info_module.rom_info(config, rom_path, lambda: _load('fmt_b', 'bbbb'), options={}, hashes=('crc32', 'sha1'))
     assert second == {'format': 'fmt_b', 'hashes': {'crc32': 'bbbb', 'sha1': 'bbbb'}}
+
+
+def test_cache_raw_fallback(tmp_path: Path) -> None:
+    '''The effective raw fallback option MUST distinguish otherwise identical keys.'''
+    from contextlib import nullcontext
+
+    from frit.core.formats.fallback.raw import UnknownRaw
+
+    path = tmp_path / 'source'
+    path.write_bytes(b'raw data')
+    config = CacheConfig(path=tmp_path / 'cache')
+
+    def fail() -> Never:
+        raise ValueError('loader used')
+
+    result = rom_info_module.rom_info(config, path, lambda: nullcontext(UnknownRaw(path)), options=(), hashes=None, raw_fallback=True)
+    assert rom_info_module.rom_info(config, path, fail, options=(), hashes=None, raw_fallback=True) == result
+    with pytest.raises(ValueError, match='loader used'):
+        rom_info_module.rom_info(config, path, fail, options=(), hashes=None, raw_fallback=False)

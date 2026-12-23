@@ -469,3 +469,61 @@ def test_info_cache_io_error_falls_back(
     assert result.exit_code == 0, result.output
     assert result.stdout == healthy.stdout
     assert faults == [stage]
+
+
+@pytest.mark.parametrize('configured, lower_priority, flag, enabled', (
+    (True, False, (), True),
+    (False, False, (), False),
+    (False, False, ('--raw-fallback',), True),
+    (True, True, ('--no-raw-fallback',), False),
+))
+def test_info_raw_fallback(
+    configured: bool, lower_priority: bool, flag: tuple[str, ...], enabled: bool, tmp_path: Path,
+) -> None:
+    '''An explicit switch MUST override configuration and disabling MUST exclude a reprioritized raw format.'''
+    from frit.config import load_plugin_modules
+    from frit.config.model import Config
+    from frit.core.plugin import PLUGIN_MANAGER
+    from frit.core.registry import FORMAT_REGISTRY
+
+    config = tmp_path / 'config.yaml'
+    config.write_text(f'version: 1\nraw-fallback: {str(configured).lower()}\ncache: {{path: cache}}\n')
+    path = tmp_path / 'plain'
+    path.touch()
+    prefix = ('-c', str(config), '--output-format', 'json')
+    plugin = ('frit.core.formats', 'fallback_raw')
+    load_plugin_modules(Config(version=1))
+    if lower_priority:
+        PLUGIN_MANAGER.reload_plugins({plugin: {'priorities': {'unknown-raw': 9998}}})
+
+    try:
+        result = CliRunner().invoke(CLI, (*prefix, 'rom', 'info', *flag, str(path)))
+        assert result.exit_code == (ExitStatus.SUCCESS if enabled else ExitStatus.AUTODETECTION_FAILED), result.output
+        if enabled:
+            assert json.loads(result.stdout)['format_id'] == 'unknown-raw'
+        if lower_priority:
+            assert FORMAT_REGISTRY.priority(FORMAT_REGISTRY['unknown-raw']) == 9998
+            ordinary = CliRunner().invoke(CLI, (*prefix, 'rom', 'format', 'detect', str(path)))
+            assert ordinary.exit_code == ExitStatus.SUCCESS, ordinary.output
+            assert 'unknown-raw' in json.loads(ordinary.stdout)
+    finally:
+        if lower_priority:
+            PLUGIN_MANAGER.reload_plugins({plugin: {}})
+
+
+@pytest.mark.parametrize('extra_file', (False, True))
+def test_info_raw_archive(extra_file: bool, tmp_path: Path) -> None:
+    '''Raw fallback MUST load a single-member ZIP and preserve the error for multi-file ZIPs.'''
+    path = tmp_path / 'unknown.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('file.unknown', b'data')
+        if extra_file:
+            archive.writestr('readme.txt', b'other')
+
+    result = CliRunner().invoke(CLI, ('--output-format', 'json', 'rom', 'info', str(path)))
+    if extra_file:
+        assert result.exit_code == ExitStatus.AUTODETECTION_FAILED, result.output
+        assert 'the archive holds more than one file' in result.stderr
+    else:
+        assert result.exit_code == ExitStatus.SUCCESS, result.output
+        assert json.loads(result.stdout)['format_id'] == 'unknown-raw'

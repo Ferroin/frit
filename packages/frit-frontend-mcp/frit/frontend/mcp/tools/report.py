@@ -65,7 +65,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
     def scan_report(
         directory: str, describe: Callable[[ROM], _Described], report_format: Literal['json', 'yaml', 'csv'], output_path: str | None,
-        *, autopatch: bool, min_match: str = 'POSSIBLE_MATCH', count_filtered: bool = True,
+        *, autopatch: bool, last_resort: bool | None = None, min_match: str = 'POSSIBLE_MATCH', count_filtered: bool = True,
         additional_rows: Callable[[set[tuple[int, int]]], list[dict[str, Any]]] | None = None,
     ) -> dict[str, Any]:
         # additional_rows is given the keys of the entries matched by the ROMs in the report.
@@ -85,7 +85,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         _, skip_rom, skip_container = rom_options(None, None, None)
         options = ScanOptions(
             root=root, autopatch=autopatch, skip_formats=skip_rom, skip_patch_formats=patch_exclusions(None),
-            skip_container_formats=skip_container, patch_limits=state.snapshot.patch_limits,
+            skip_container_formats=skip_container, patch_limits=state.snapshot.patch_limits, last_resort=last_resort,
         )
 
         def describe_path(
@@ -95,6 +95,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             described = describe(rom)
             if described.row is None:
                 return (described,) if described.filtered else ()
+            if type(rom) not in formats:
+                # A raw fallback loaded after the detected formats failed.
+                level = FormatMatch.POSSIBLE_MATCH
             row = {**described.row, 'path': str(path.relative_to(root)), 'format': rom.META.id, 'format_match': level.name}
             return (replace(described, row=row),)
 
@@ -160,11 +163,13 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         dat_formats: list[str] | None = None, exclude_dat_formats: list[str] | None = None,
         recursive: bool = True, strict: bool = False, filters: DatFilters | None = None, autopatch: bool = True,
         match_hashes: list[str] | None = None,
+        raw_fallback: bool | None = None,
     ) -> dict[str, Any]:
         '''Scan a local directory for ROMs and match them against DATs or managed databases.
 
         JSON and YAML reports hold the rows under rows. ROMs without matches are counted as ignored.
 
+        raw_fallback enables the raw format for unrecognized files. If omitted, use the raw-fallback configuration key.
         Patches found beside a ROM are applied to it, unless autopatch is false.
 
         Supply DATs by path or Base64 data and filename, or use managed db_ids. With no source, use configured DATs.
@@ -250,6 +255,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             collection = collection.with_filter(selected)
             report = scan_report(
                 directory, describe, report_format, output_path, autopatch=autopatch,
+                last_resort=cfg.raw_fallback if raw_fallback is None else raw_fallback,
                 additional_rows=missing if include_missing or selected else None,
             )
             report['result']['filtered_entries'] = rejected

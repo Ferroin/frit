@@ -465,3 +465,20 @@ def test_run_scan_cancels_pending_futures_on_error(tmp_path: Path) -> None:
         scan_module.run_scan(tmp_path, scan, cast('Executor', FakeExecutor()), max_pending=2, choose_format=_never)
 
     assert cancelled == [True]
+
+
+def test_load_rom_raw_fallback(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''The scan MUST retry a failed load as raw when enabled and preserve format exclusions.'''
+    from dataclasses import replace
+    from logging import INFO
+
+    path = tmp_path / 'source'
+    path.write_bytes(b'raw data')
+    formats = (_loader('broken', 1, [], FRITException('broken format')),)
+    options = replace(_options(tmp_path), last_resort=True)
+    with caplog.at_level(INFO):
+        assert scan_module.load_rom(path, formats, options).META.id == 'unknown-raw'
+    assert 'after loading failed: broken format' in caplog.text
+
+    with pytest.raises(FRITException, match='broken format'):
+        scan_module.load_rom(path, formats, replace(options, skip_formats=('unknown-raw',)))

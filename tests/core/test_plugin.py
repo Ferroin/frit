@@ -996,6 +996,7 @@ def test_format_plugin_priorities_unknown(monkeypatch: pytest.MonkeyPatch) -> No
     pytest.param({'priorities': 5}, id='not-mapping'),
     pytest.param({'priorities': {'a1': '5'}}, id='string'),
     pytest.param({'priorities': {'a1': True}}, id='bool'),
+    pytest.param({'priorities': {'a1': 10000}}, id='above-maximum'),
     pytest.param({'priorities': {1: 5}}, id='non-string-id'),
     pytest.param({'priority': 5}, id='global-priority'),
 ))

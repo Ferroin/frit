@@ -46,6 +46,7 @@ def get_rom(
     skip_patch_formats: Sequence[str] = (),
     skip_container_formats: Sequence[str] = (),
     *,
+    last_resort: bool = False,
     quiet: bool = False,
     raise_header_errors: bool = False,
     on_ambiguous: Callable[[], None] | None = None,
@@ -62,7 +63,8 @@ def get_rom(
        of the formats of the patches given in patches, and softpatch
        files in those formats are not used for autopatching. Container
        formats listed in skip_container_formats are never used when
-       detecting or loading the ROM.
+       detecting or loading the ROM. Set `last_resort` to include the
+       final fallback tier during autodetection.
 
        pfmt is the format ID of the patches given in patches, which are
        detected if it is None. autopatch enables applying softpatch files
@@ -116,6 +118,7 @@ def get_rom(
                 skip_patch_formats=skip_patch_formats,
                 skip_container_formats=skip_container_formats,
                 skip_formats=skip_formats,
+                last_resort=last_resort,
                 patch_limits=patch_limits,
             )
 

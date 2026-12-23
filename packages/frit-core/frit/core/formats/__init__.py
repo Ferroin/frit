@@ -122,6 +122,7 @@ _MODULES: Final = (
     ('fallback', 'elf'),
     ('fallback', 'mfm'),
     ('fallback', 'psf'),
+    ('fallback', 'raw'),
     ('fallback', 'td0'),
     ('fallback', 'tzx'),
     ('fallback', 'voc'),

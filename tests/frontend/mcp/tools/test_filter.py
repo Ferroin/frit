@@ -128,7 +128,8 @@ def test_dat_match_db_ids(tools: Tools, monkeypatch: pytest.MonkeyPatch) -> None
 
     calls: list[object] = []
 
-    def database_match(*args: object) -> dict[str, Any]:
+    def database_match(*args: object, raw_fallback: bool) -> dict[str, Any]:
+        assert raw_fallback
         calls.append(args[-1])
         return {'result': {}}
 

@@ -51,6 +51,8 @@ PRIORITY_EXTENSION: Final = 900
 '''Default priority of formats that never match better than FormatMatch.EXTENSION_MATCH.'''
 PRIORITY_FALLBACK: Final = 1000
 '''Default priority of fallback formats.'''
+PRIORITY_LAST_RESORT: Final = 9999
+'''Highest allowed priority and the opt-in final tier of format autodetection.'''
 PRIORITY_STEP: Final = 10
 '''Difference between the priorities of formats that share a default priority but have to be told apart.'''
 
@@ -139,7 +141,7 @@ class _FormatMeta(_BaseMetaInfo):
     '''Meta information about a format.'''
     id: str
     aliases: frozenset[str] = frozenset()
-    file_extensions: frozenset[str]
+    file_extensions: frozenset[str] = frozenset()
     priority: int = PRIORITY_DEFAULT
     fallback: bool = False
 
@@ -172,7 +174,8 @@ class FormatBase(
          lowercase ASCII characters, the ASCII digits 0-9, '-', '_', or
          '.', and the first character must be a letter or digit.
        - `file_extensions`: Specifies a frozen set of file extensions
-         for the format.
+         for the format. Set `any_extension` to True and leave this set
+         empty for a format that can use any extension.
        - `priority`: Specifies the priority of the format for
          autodetection. When several formats match a file equally well,
          autodetection reports all of those with the lowest priority
@@ -206,6 +209,7 @@ class FormatBase(
         aliases: frozenset[str] = frozenset(),
         file_extensions: frozenset[str] = frozenset(),
         priority: int = PRIORITY_DEFAULT,
+        any_extension: bool = False,
         **kwargs: Any,
     ) -> None:
         super().__init_subclass__(
@@ -220,6 +224,11 @@ class FormatBase(
         )
 
         if not base:
+            if any_extension and file_extensions:
+                raise ValueError(f'file_extensions must be empty for class {cls.__name__} with any_extension')
+            if not any_extension and not file_extensions:
+                raise ValueError(f'file_extensions must be defined for class {cls.__name__}')
+
             cls._MATCH_CACHE = Cache(maxsize=256)
 
     @classmethod
@@ -877,8 +886,9 @@ class _RegistryBase(Generic[T, M]):
         '''Register a format, as described for register().'''
         if priority is not None and (isinstance(priority, bool) or not isinstance(priority, int)):
             raise TypeError(f'Format priorities must be integers, not {priority!r}.')
-
         priority = fmt.META.priority if priority is None else priority
+        if priority > PRIORITY_LAST_RESORT:
+            raise ValueError(f'Format priorities must be at most {PRIORITY_LAST_RESORT}, not {priority}.')
 
         with self._lock:
             reg = self._find(fmt)
@@ -1104,6 +1114,7 @@ class _RegistryBase(Generic[T, M]):
         formats: Sequence[str] = (),
         skip_formats: Sequence[str] | Set[str] = (),
         return_all: bool = False,
+        last_resort: bool = False,
         ignore_extensions: bool = False,
         **kwargs: Any,
     ) -> list[tuple[type[T], FormatMatch]]:
@@ -1149,6 +1160,12 @@ class _RegistryBase(Generic[T, M]):
            FormatMatch.POSSIBLE_MATCH. When fallbacks are checked, they
            all compete on match quality and priority.
 
+           Formats registered at PRIORITY_LAST_RESORT are checked after
+           both groups, only if neither group returned POSSIBLE_MATCH or
+           better, including with `return_all`. They are considered when
+           `last_resort` is True or explicitly selected in `formats`.
+           An archive must contain exactly one file for this tier.
+
            Compound IDs and aliases in `formats` or `skip_formats`
            select their member formats. Autodetection results contain
            only concrete formats.
@@ -1168,6 +1185,7 @@ class _RegistryBase(Generic[T, M]):
            each file again for every format.'''
         # Imported here because frit.core.file depends on this module.
         from ..file import hold_open_files
+        from ..file.node import Archive, get_node
 
         self._load_plugins()
         ret: list[tuple[type[T], FormatMatch]] = []
@@ -1196,8 +1214,10 @@ class _RegistryBase(Generic[T, M]):
                 and f.META.id not in skipped_formats and f.META.aliases.isdisjoint(skipped_formats)
             ]
 
-        primary = [c for c in candidates if not c[0].META.fallback]
-        fallbacks = [c for c in candidates if c[0].META.fallback]
+        primary = [c for c in candidates if c[1] < PRIORITY_LAST_RESORT and not c[0].META.fallback]
+        fallbacks = [c for c in candidates if c[1] < PRIORITY_LAST_RESORT and c[0].META.fallback]
+        final = [c for c in candidates if c[1] == PRIORITY_LAST_RESORT] if last_resort or match_formats else []
+        matched = False
         best_priority: int | None = None
         priorities: dict[type[T], int] = {}
 
@@ -1206,7 +1226,17 @@ class _RegistryBase(Generic[T, M]):
             match_kwargs['ignore_extensions'] = True
 
         with _shared_match_states(), hold_open_files():
-            for group in (primary, fallbacks):
+            for group in (primary, fallbacks, final):
+                if group is final and final:
+                    if matched:
+                        break
+                    node = (
+                        get_node(file, skip_container_formats=kwargs.get('skip_container_formats', ()))
+                        if isinstance(file, Path) else file.node
+                    )
+                    if isinstance(node, Archive) and sum(not member.endswith('/') for member in node.members) != 1:
+                        break
+
                 for f, priority in group:
                     # Formats are checked in priority order, so once a format fully matches, formats with a higher
                     # priority value can neither match better nor be kept by the priority filter below.
@@ -1214,6 +1244,8 @@ class _RegistryBase(Generic[T, M]):
                         break
 
                     r = self.match(f, file, *args, **match_kwargs)
+
+                    matched |= r >= FormatMatch.POSSIBLE_MATCH
 
                     if return_all:
                         ret.append((f, r))
@@ -1298,8 +1330,9 @@ class AutodetectionRegistry(_RegistryBase[T, M], Mapping[str, type[T] | Compound
 
            `priority` overrides the priority the format is registered
            under, which defaults to its `META.priority` value. TypeError is
-           raised if it is not an integer, and FormatConflict if the format
-           is already registered under a different priority.
+           raised if it is not an integer, ValueError if it is above
+           PRIORITY_LAST_RESORT, and FormatConflict if the format is
+           already registered under a different priority.
 
            A format may claim the same ID or alias as another registered
            format. The one with the higher priority (the lower registered
@@ -1347,8 +1380,9 @@ class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type
 
            `priority` overrides the priority the format is registered
            under, which defaults to its `META.priority` value. TypeError is
-           raised if it is not an integer, and FormatConflict if the format
-           is already registered under a different priority.
+           raised if it is not an integer, ValueError if it is above
+           PRIORITY_LAST_RESORT, and FormatConflict if the format is
+           already registered under a different priority.
 
            A format may claim the same ID or alias as another registered
            format. The one with the higher priority (the lower registered

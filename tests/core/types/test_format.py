@@ -1509,3 +1509,48 @@ def test_file_match_cache_concurrent_eviction(tmp_path: Path) -> None:
         thread.join()
 
     assert errors == []
+
+
+@pytest.mark.parametrize('ordinary, priority, expected', (
+    (FormatMatch.POSSIBLE_MATCH, 9998, ()),
+    (FormatMatch.NO_MATCH, 9998, (_SecondFormat,)),
+    (FormatMatch.POSSIBLE_MATCH, 9999, (_FirstFormat, _SecondFormat)),
+))
+def test_last_resort_detection(
+    ordinary: FormatMatch, priority: int, expected: tuple[type[_FirstFormat], ...], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Final-tier formats MUST only be checked when enabled and no earlier tier matched, including with return_all.'''
+    monkeypatch.setattr(_FirstFormat, 'MATCH', ordinary)
+    monkeypatch.setattr(_SecondFormat, 'MATCH', FormatMatch.FULL_MATCH)
+    registry = LiteAutodetectionRegistry[_FirstFormat]()
+    registry.register(_FirstFormat, priority=priority)
+    registry.register(_SecondFormat, priority=9999)
+    source = tmp_path / 'source.test'
+    source.touch()
+
+    assert all(fmt is not _SecondFormat for fmt, _ in registry.detect_format(source, return_all=True))
+    assert {fmt for fmt, _ in registry.detect_format(source, return_all=True, last_resort=True) if registry.priority(fmt) == 9999} == set(expected)
+    assert registry.detect_format(source, formats=(_SecondFormat.META.id,)) == [(_SecondFormat, FormatMatch.FULL_MATCH)]
+
+
+def test_format_constraints() -> None:
+    '''Format classes MUST opt into absent extensions, and the registry MUST enforce its priority limit.'''
+    with pytest.raises(ValueError, match='file_extensions must be defined'):
+        class Missing(_FirstFormat, meta=_FormatMeta, name='Missing extensions', id='missing-extensions'):
+            __slots__ = ()
+
+    with pytest.raises(ValueError, match='file_extensions must be empty'):
+        class Conflicting(
+            _FirstFormat, meta=_FormatMeta, name='Conflicting extensions', id='conflicting-extensions',
+            any_extension=True, file_extensions=frozenset({'.test'}),
+        ):
+            __slots__ = ()
+
+    class TooLate(_FirstFormat, meta=_FormatMeta, name='Too late', id='too-late', any_extension=True, priority=10000):
+        __slots__ = ()
+
+    registry = LiteAutodetectionRegistry[_FirstFormat]()
+    with pytest.raises(ValueError, match='at most 9999'):
+        registry.register(TooLate)
+    with pytest.raises(ValueError, match='at most 9999'):
+        registry.register(_FirstFormat, priority=10000)

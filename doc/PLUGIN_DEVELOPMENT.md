@@ -79,6 +79,10 @@ Several formats can match equally well at the same priority, and their relative 
 Choose a format's `priority` from the `PRIORITY_*` constants in `frit.core.types.format`, following the tiers described
 in [Format priorities](user/CONFIG.md#format-priorities).
 
+`PRIORITY_LAST_RESORT` (9999) is reserved for the built-in raw fallback. This is also the largest priority accepted by
+the registry or plugin configuration. For a format with no declared extensions, use the `any_extension=True` class
+parameter and leave `file_extensions` empty. All other formats must declare at least one extension.
+
 ## ROM structure probes
 
 Formats based on `frit.core.rom.flat.FlatROM` can override

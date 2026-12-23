@@ -586,6 +586,9 @@ class Config(_Model):
         'them is installed. The default for the `hashes` option of the CLI `rom info` command and of the MCP `rom_info` '
         'and `rom_report` tools.'
     ))
+    raw_fallback: StrictBool = Field(default=True, alias='raw-fallback', description=(
+        'Whether rom info, dat match, and dat report use the unrecognized file fallback.'
+    ))
     verify_container_hashes: StrictBool = Field(default=False, alias='verify-container-hashes', description=(
         'Whether digests that a container records for a ROM or its component files, such as the CRC32 of a ZIP or 7-Zip '
         'member, are verified '

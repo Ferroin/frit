@@ -1,0 +1,83 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for hashing unrecognized files.'''
+
+import hashlib
+
+from io import BytesIO
+from typing import TYPE_CHECKING
+from zipfile import ZipFile
+
+import pytest
+
+from frit.core.file import open_file
+from frit.core.file.node import Archive, get_node
+from frit.core.file.patch.ips import IPSPatch
+from frit.core.formats.fallback.raw import UnknownRaw
+from frit.core.formats.nintendo.nes import iNES
+from frit.core.registry import FORMAT_REGISTRY
+from frit.core.rom.exceptions import ROMTooSmall
+from frit.core.types.format import FormatMatch, InvalidFormat
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+@pytest.mark.parametrize('content', (b'', b'arbitrary data'))
+def test_raw_file(content: bytes, tmp_path: Path) -> None:
+    '''The fallback MUST match and hash extensionless files, including empty files.'''
+    source = tmp_path / 'source'
+    source.write_bytes(content)
+    assert UnknownRaw.file_match(source) is FormatMatch.POSSIBLE_MATCH
+    assert UnknownRaw.file_match(open_file(source)) is FormatMatch.POSSIBLE_MATCH
+    assert FORMAT_REGISTRY.detect_format(source, formats=('unknown-raw',)) == [(UnknownRaw, FormatMatch.POSSIBLE_MATCH)]
+    assert not FORMAT_REGISTRY.detect_format(source)
+    assert FORMAT_REGISTRY.detect_format(source, last_resort=True) == [(UnknownRaw, FormatMatch.POSSIBLE_MATCH)]
+    digest = hashlib.sha1(content, usedforsecurity=False).hexdigest()
+    report = UnknownRaw(source).serializable_info_with_hashes(('sha1',))
+    assert isinstance(report, dict)
+    hashes = report['hashes']
+    assert isinstance(hashes, dict)
+    assert hashes['sha1'] == digest
+    assert UnknownRaw.file_match(tmp_path) is FormatMatch.INVALID
+
+    if not content:
+        with pytest.raises(ROMTooSmall):
+            iNES(source)
+
+
+def test_raw_patches(tmp_path: Path) -> None:
+    '''The raw part MUST preserve stored bytes when a softpatch is applied.'''
+    source = tmp_path / 'source.unknown'
+    source.write_bytes(b'old')
+    patch = source.with_suffix('.ips')
+    patch.write_bytes(IPSPatch.generate(BytesIO(b'old'), BytesIO(b'new')))
+    rom = UnknownRaw(source, autopatch=True)
+    assert rom['raw'].read() == b'old'
+    assert rom['data'].read() == b'new'
+
+
+@pytest.mark.parametrize('extra_file', (False, True))
+def test_raw_archive(extra_file: bool, tmp_path: Path) -> None:
+    '''Only a lone non-directory member can be detected and loaded as raw.'''
+    source = tmp_path / 'archive.zip'
+    with ZipFile(source, 'w') as archive:
+        archive.writestr('folder/', b'')
+        archive.writestr('folder/readme.txt', b'data')
+        if extra_file:
+            archive.writestr('second', b'other')
+
+    match = FormatMatch.UNDETECTABLE if extra_file else FormatMatch.POSSIBLE_MATCH
+    assert UnknownRaw.file_match(source) is match
+    detected = FORMAT_REGISTRY.detect_format(source, formats=('unknown-raw',), return_all=True)
+    node = get_node(source)
+    assert isinstance(node, Archive)
+    assert FORMAT_REGISTRY.archive_candidates(UnknownRaw, node) == (() if extra_file else ('folder/readme.txt',))
+    if extra_file:
+        assert detected == []
+        with pytest.raises(InvalidFormat):
+            UnknownRaw(source)
+    else:
+        assert detected == [(UnknownRaw, FormatMatch.POSSIBLE_MATCH)]
+        assert UnknownRaw(source)['raw'].read() == b'data'

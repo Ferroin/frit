@@ -33,14 +33,15 @@ of the packages other than `frit.core.formats` are symbolic links to `packages/f
 - Every format, including compound formats and filename parsers, MUST have the default priority of the first of the
   following tiers that applies to it, written with the matching `PRIORITY_*` constant from `frit.core.types.format`
   rather than as a literal number:
-  1. Fallback formats: 1000 (`PRIORITY_FALLBACK`).
-  2. Formats that never return a match better than `FormatMatch.EXTENSION_MATCH`: 900 (`PRIORITY_EXTENSION`).
-  3. Formats that never return a match better than `FormatMatch.HEURISTIC_MATCH`: 800 (`PRIORITY_HEURISTIC`).
-  4. Media formats, those under `frit.core.formats.media` and others with a `media-` ID: 700 (`PRIORITY_MEDIA`).
-  5. Multi-file formats: 400 (`PRIORITY_MULTI_FILE`).
-  6. Formats that inherently consist of a directory or archive, including all container formats: 300
+  1. Final fallback: 9999 (`PRIORITY_LAST_RESORT`). Only `unknown-raw` may use this priority by default.
+  2. Fallback formats: 1000 (`PRIORITY_FALLBACK`).
+  3. Formats that never return a match better than `FormatMatch.EXTENSION_MATCH`: 900 (`PRIORITY_EXTENSION`).
+  4. Formats that never return a match better than `FormatMatch.HEURISTIC_MATCH`: 800 (`PRIORITY_HEURISTIC`).
+  5. Media formats, those under `frit.core.formats.media` and others with a `media-` ID: 700 (`PRIORITY_MEDIA`).
+  6. Multi-file formats: 400 (`PRIORITY_MULTI_FILE`).
+  7. Formats that inherently consist of a directory or archive, including all container formats: 300
      (`PRIORITY_DIRECTORY`).
-  7. All other formats: 500 (`PRIORITY_DEFAULT`).
+  8. All other formats: 500 (`PRIORITY_DEFAULT`).
 - When formats in the same tier have to be disambiguated, the level holding the largest number of formats in that tier
   MUST use the tier's priority. Each level that is more preferred MUST subtract `PRIORITY_STEP` (10) once more, and each
   level that is less preferred MUST add it once more, such as `PRIORITY_DEFAULT - PRIORITY_STEP` for the level just

@@ -24,6 +24,7 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint, record_path_dependency, track_path_dependencies
 lazy from frit.core.verify import failed_rom_verification, failed_verification, verify_container, verify_rom
 lazy from frit.frontend._common.match_hashes import match_hash_warnings
+lazy from frit.frontend._common.scan import raw_fallback_exclusions
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from .submissions import safe_filename
@@ -48,7 +49,7 @@ if TYPE_CHECKING:
 #: Options a ROM is loaded from a submitted file with: the format, and the ROM and container format IDs to exclude.
 type ROMOptions = tuple[str | None, tuple[str, ...], tuple[str, ...]]
 #: Key identifying a ROM loaded from a submitted file: the path of the file, then the options it was loaded with.
-type _ROMKey = tuple[Path, str | None, tuple[str, ...], tuple[str, ...], bool]
+type _ROMKey = tuple[Path, str | None, tuple[str, ...], tuple[str, ...], bool, bool | None]
 #: The kinds of formats detect() detects.
 type FormatKind = Literal['rom', 'patch', 'container', 'dat']
 
@@ -109,12 +110,13 @@ class ROMCache:
 
     @contextlib.contextmanager
     def use(
-        self: Self, path: Path, options: ROMOptions, load: Callable[[], ROM], *, follow_playlists: bool = False,
+        self: Self, path: Path, options: ROMOptions, load: Callable[[], ROM], *,
+        follow_playlists: bool = False, raw_fallback: bool | None = None,
     ) -> Generator[ROM, None, None]:
         '''Provide the ROM loaded from `path` with `options`, loading it with `load` if it is not cached or is stale.
 
            ROMs loaded with and without `follow_playlists` are cached separately.'''
-        key: _ROMKey = (path, *options, follow_playlists)
+        key: _ROMKey = (path, *options, follow_playlists, raw_fallback)
 
         with self.__loading.hold(key):
             cached = self.__cache.get(key, None)
@@ -241,13 +243,14 @@ def detect(
 
 def _load_rom(
     path: Path, filename: str, options: ROMOptions, patches: tuple[Patch, ...] = (), limits: PatchLimits = DEFAULT_LIMITS,
-    *, follow_playlists: bool = False,
+    *, follow_playlists: bool = False, raw_fallback: bool | None = None,
 ) -> ROM:
     '''Load a ROM from a submitted file, converting errors to ToolError.
 
        Playlists only open the files they name with `follow_playlists`,
        which is only for server-local files.'''
     format, skip_rom, skip_container = options
+    skip_rom = raw_fallback_exclusions(skip_rom, raw_fallback)
 
     def load(rom_cls: type[ROM] | CompoundFormat[ROM, _CompoundROMMeta]) -> ROM:
         if isinstance(rom_cls, type) and issubclass(rom_cls, PlaylistROM):
@@ -273,10 +276,13 @@ def _load_rom(
     try:
         if patches:
             detected = FORMAT_REGISTRY.detect_format(
-                path, patches=patches, autopatch=False, skip_formats=skip_rom, skip_container_formats=skip_container, patch_limits=limits,
+                path, patches=patches, autopatch=False, skip_formats=skip_rom, skip_container_formats=skip_container,
+                patch_limits=limits, last_resort=raw_fallback is True,
             )
         else:
-            detected = FORMAT_REGISTRY.detect_format(path, skip_formats=skip_rom, skip_container_formats=skip_container)
+            detected = FORMAT_REGISTRY.detect_format(
+                path, skip_formats=skip_rom, skip_container_formats=skip_container, last_resort=raw_fallback is True,
+            )
     except OSError as e:
         raise ToolError(f'Failed to open file {filename}: {e}') from e
 
@@ -296,14 +302,15 @@ def _load_rom(
 
 
 def _rom(
-    roms: ROMCache, path: Path, filename: str, options: ROMOptions, *, follow_playlists: bool = False,
+    roms: ROMCache, path: Path, filename: str, options: ROMOptions, *, follow_playlists: bool = False, raw_fallback: bool | None = None,
 ) -> contextlib.AbstractContextManager[ROM]:
     '''Provide the ROM loaded from a submitted file, opening the files a playlist names only with `follow_playlists`.
 
        ROMs are reused by later calls in the same process with the same
        file and options, and calls using the same ROM are serialized.'''
     return roms.use(
-        path, options, lambda: _load_rom(path, filename, options, follow_playlists=follow_playlists), follow_playlists=follow_playlists,
+        path, options, lambda: _load_rom(path, filename, options, follow_playlists=follow_playlists, raw_fallback=raw_fallback),
+        follow_playlists=follow_playlists, raw_fallback=raw_fallback,
     )
 
 
@@ -316,17 +323,18 @@ def rom_info(
     hashes: tuple[str, ...],
     *,
     cache: CacheConfig | None = None,
+    raw_fallback: bool = True,
 ) -> dict[str, Any]:
     '''Dump all information about a ROM, reporting only the hashes named in `hashes`, or none if `skip_hashes` is true.'''
     if cache is None or cache.rom_info.disk_entries == 0:
-        with _rom(roms, path, filename, options) as rom:
+        with _rom(roms, path, filename, options, raw_fallback=raw_fallback) as rom:
             info = rom.serializable_info_without_hashes() if skip_hashes else rom.serializable_info_with_hashes(hashes)
     else:
         from frit.frontend._common.rom_info import rom_info as cached_rom_info
 
         info = cached_rom_info(
-            cache, path, lambda: contextlib.nullcontext(_load_rom(path, filename, options)),
-            options=('mcp', options), hashes=None if skip_hashes else hashes,
+            cache, path, lambda: contextlib.nullcontext(_load_rom(path, filename, options, raw_fallback=raw_fallback)),
+            options=('mcp', options), hashes=None if skip_hashes else hashes, raw_fallback=raw_fallback,
         )
     return {'result': sanitize_paths(info, path, filename)}
 
@@ -350,6 +358,8 @@ def database_match(
     min_match: str = 'IDENTIFIER',
     entry_filter: EntryFilter | None = None,
     match_hashes: Sequence[str] | None = None,
+    *,
+    raw_fallback: bool = True,
 ) -> dict[str, Any]:
     '''Match a ROM against the parsed collections of managed databases.
 
@@ -363,7 +373,7 @@ def database_match(
     from frit.core.dat.match import MatchKind, MatchSubject
     from frit.core.dat.types import FILE_HASHES
 
-    with _rom(roms, path, filename, options) as rom:
+    with _rom(roms, path, filename, options, raw_fallback=raw_fallback) as rom:
         try:
             subject = MatchSubject(rom, FILE_HASHES if match_hashes is None else match_hashes)
             result = collection.with_filter(entry_filter).match_subject_filtered(subject, minimum=MatchKind[min_match])
@@ -688,6 +698,7 @@ def dat_match(
     match_hashes: Sequence[str],
     *,
     hide_root: bool = False,
+    raw_fallback: bool = True,
     entry_filter: EntryFilter | None = None,
 ) -> dict[str, Any]:
     '''Match a ROM against the DATs at `dat_path`, only counting matches of entries that `entry_filter` rejects.
@@ -712,7 +723,7 @@ def dat_match(
         raise ToolError(relative_paths({'error': message}, dat_path)['error'] if hide_root else message) from e
 
     # Concurrent calls in one process share the threads they may use through frit.core.threads.reserve_threads().
-    with _rom(roms, path, filename, options) as rom:
+    with _rom(roms, path, filename, options, raw_fallback=raw_fallback) as rom:
         result = collection.match_subject_filtered(MatchSubject(rom, match_hashes), minimum=MatchKind[min_match])
 
     output: dict[str, Any] = {

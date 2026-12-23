@@ -20,7 +20,7 @@ lazy from functools import partial
 lazy from frit.core.file.node import Archive, Directory, DirectoryBase, get_node
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.core.types.format import FormatMatch
+lazy from frit.core.types.format import PRIORITY_LAST_RESORT, FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -44,11 +44,13 @@ __all__: Final = (
     'ScanResult',
     'best_formats',
     'load_rom',
+    'raw_fallback_exclusions',
     'run_scan',
     'scan_path',
 )
 
 _LOGGER: Final = logging.getLogger(__name__)
+_RAW_FORMAT: Final = 'unknown-raw'
 
 #: A path to scan, and the ID of the format chosen to load it as, if any.
 type ScanRequest = tuple[Path, str | None]
@@ -112,6 +114,7 @@ class ScanOptions:
     skip_patch_formats: tuple[str, ...]
     skip_container_formats: tuple[str, ...]
     patch_limits: PatchLimits
+    last_resort: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -142,6 +145,12 @@ class ScanResult[T]:
     claims: tuple[Path, ...] = ()
 
 
+def raw_fallback_exclusions(skip_formats: Sequence[str], last_resort: bool | None) -> tuple[str, ...]:
+    '''Exclude the raw format when a command explicitly disables it.'''
+
+    return (*skip_formats, _RAW_FORMAT) if last_resort is False and _RAW_FORMAT not in skip_formats else tuple(skip_formats)
+
+
 def best_formats(results: Sequence[tuple[type[ROM], FormatMatch]]) -> tuple[FormatMatch | None, tuple[type[ROM], ...]]:
     '''Return the best match level among the detection results for a path, and the formats with that level.
 
@@ -151,8 +160,11 @@ def best_formats(results: Sequence[tuple[type[ROM], FormatMatch]]) -> tuple[Form
        ordered by their registered priority, lowest value first, and then
        by ID.'''
     usable = tuple(r for r in results if r[1] is not FormatMatch.UNDETECTABLE)
-    candidates = tuple(r for r in usable if not r[0].META.fallback)
+    ordinary = tuple(r for r in usable if FORMAT_REGISTRY.priority(r[0]) < PRIORITY_LAST_RESORT)
+    candidates = tuple(r for r in ordinary if not r[0].META.fallback)
 
+    if not candidates or max(m for _, m in candidates) <= FormatMatch.NO_MATCH:
+        candidates = ordinary
     if not candidates or max(m for _, m in candidates) <= FormatMatch.NO_MATCH:
         candidates = usable
 
@@ -173,8 +185,9 @@ def load_rom(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, *
        chosen format is then tried first, followed by the formats with
        other priorities, and the other formats it tied with are not tried.
 
-       If the ROM cannot be loaded as any of the formats, the error from
-       the first format is raised. When called while scan_path() scans a
+       If the ROM cannot be loaded as any of the formats and
+       `options.last_resort` is True, try the raw fallback. If loading
+       still fails, raise the error from the first format. When called while scan_path() scans a
        path, the secondary paths of a ROM loaded from its primary path are
        recorded in ScanResult.claims.'''
     error: FRITException | None = None
@@ -189,24 +202,39 @@ def load_rom(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, *
 
         formats = (fmt, *(f for f in formats if f not in tied))
 
+    def load(fmt: type[ROM]) -> ROM:
+        rom = fmt(
+            path,
+            autopatch=options.autopatch,
+            skip_patch_formats=options.skip_patch_formats,
+            skip_container_formats=options.skip_container_formats,
+            patch_limits=options.patch_limits,
+        )
+        claims = _CLAIMS.get()
+
+        if claims is not None and rom.primary_path == rom.path:
+            claims.extend(rom.secondary_paths)
+
+        return rom
+
     for fmt in formats:
         try:
-            rom = fmt(
-                path,
-                autopatch=options.autopatch,
-                skip_patch_formats=options.skip_patch_formats,
-                skip_container_formats=options.skip_container_formats,
-                patch_limits=options.patch_limits,
-            )
+            return load(fmt)
         except FRITException as exc:
             error = exc if error is None else error
-        else:
-            claims = _CLAIMS.get()
 
-            if claims is not None and rom.primary_path == rom.path:
-                claims.extend(rom.secondary_paths)
-
-            return rom
+    if error is not None and options.last_resort and all(fmt.META.id != _RAW_FORMAT for fmt in formats):
+        detected = FORMAT_REGISTRY.detect_format(
+            path, formats=(_RAW_FORMAT,), skip_formats=options.skip_formats, skip_container_formats=options.skip_container_formats,
+        )
+        if detected and detected[0][1] >= FormatMatch.POSSIBLE_MATCH:
+            try:
+                rom = load(detected[0][0])
+            except FRITException:
+                pass
+            else:
+                _LOGGER.info(f'Using {_RAW_FORMAT} for {path} after loading failed: {error}')
+                return rom
 
     raise error if error is not None else FRITException(f'No format to load {path} as')
 
@@ -243,7 +271,7 @@ def scan_path[T](
 
     try:
         node = get_node(path, skip_container_formats=options.skip_container_formats)
-        skip_formats = options.skip_formats
+        skip_formats = raw_fallback_exclusions(options.skip_formats, options.last_resort)
 
         if isinstance(node, Archive):
             skip_formats += tuple(fmt_id for fmt_id, fmt in FORMAT_REGISTRY.formats.items() if not fmt.META.multi_file)
@@ -251,6 +279,7 @@ def scan_path[T](
         level, formats = best_formats(FORMAT_REGISTRY.detect_format(
             path,
             return_all=True,
+            last_resort=options.last_resort is True,
             skip_formats=skip_formats,
             autopatch=options.autopatch,
             skip_patch_formats=options.skip_patch_formats,

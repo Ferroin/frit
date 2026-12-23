@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 import rich_click as click
 
 from frit.core.rom.hash import ALL_SELECTION, DEFAULT_HASHES, DEFAULT_SELECTION, HASH_SELECTORS, OPTIONAL_HASHES, parse_hash_selection
+from frit.frontend._common.scan import raw_fallback_exclusions
 lazy from frit.core.rom.header.exceptions import BadHeader
 lazy from frit.core.verify import Step, Verification, failed_rom_verification, verify_rom
 lazy from frit.frontend._common.rom_info import rom_info
@@ -21,7 +22,7 @@ from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
-from ..util import ExitStatus, autopatch_option, emit_output, get_config, log_message, processing_status, progress_option
+from ..util import ExitStatus, autopatch_option, emit_output, get_config, log_message, processing_status, progress_option, raw_fallback_option
 lazy from .._verify import run_verification
 
 if TYPE_CHECKING:
@@ -84,6 +85,7 @@ def _parse_hashes(ctx: click.Context, param: click.Parameter, value: str | None)
     help='Assume that any patches are in the specified format instead of attempting to auto-detect.',
 )
 @autopatch_option()
+@raw_fallback_option()
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
@@ -103,6 +105,7 @@ def info(
     fmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,
+    raw_fallback: bool = True,
     exclude_rom_formats: Sequence[str] = (),
     exclude_patch_formats: Sequence[str] = (),
     exclude_container_formats: Sequence[str] = (),
@@ -134,6 +137,7 @@ def info(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     config = get_config()
+    skip_rom = raw_fallback_exclusions(exclude_rom_formats, raw_fallback)
     ambiguous = False
 
     def mark_ambiguous() -> None:
@@ -143,8 +147,8 @@ def info(
     @contextmanager
     def load() -> Iterator[ROM]:
         rom = get_rom(
-            ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats,
-            on_ambiguous=mark_ambiguous,
+            ctx, romfile, fmt, pfmt, patch, autopatch, skip_rom, exclude_patch_formats, exclude_container_formats,
+            last_resort=raw_fallback, on_ambiguous=mark_ambiguous,
         )
         with processing_status('Hashing ROM', quiet=skip_hashes):
             yield rom
@@ -156,7 +160,7 @@ def info(
             asdict(config.limits.patch.to_patch_limits()),
         ),
         hashes=None if skip_hashes else config.hashes if hashes is None else hashes,
-        patches=tuple(patch), cacheable=lambda: not ambiguous,
+        patches=tuple(patch), cacheable=lambda: not ambiguous, raw_fallback=raw_fallback,
     )
     emit_output(output)
 

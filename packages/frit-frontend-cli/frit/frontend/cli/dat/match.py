@@ -12,6 +12,7 @@ import rich_click as click
 
 from frit.core.dat.match import MatchKind
 from frit.core.dat.types import FILE_HASHES
+from frit.frontend._common.scan import raw_fallback_exclusions
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.types.exceptions import FRITException
@@ -41,6 +42,7 @@ from ..util import (
     match_hashes_option,
     processing_status,
     progress_option,
+    raw_fallback_option,
     warn_match_hashes,
 )
 lazy from .util import dat_load_progress
@@ -85,6 +87,7 @@ _MATCH_KIND_TYPE: Final = click.Choice(tuple(m.name for m in MatchKind), case_se
     help='Assume that any patches are in the specified format instead of attempting to auto-detect.',
 )
 @autopatch_option()
+@raw_fallback_option()
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
@@ -124,6 +127,7 @@ def match(
     fmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,
+    raw_fallback: bool = True,
     exclude_rom_formats: Sequence[str] = (),
     exclude_patch_formats: Sequence[str] = (),
     exclude_container_formats: Sequence[str] = (),
@@ -194,9 +198,12 @@ def match(
     else:
         database_sources = db_ids
 
+    skip_rom = raw_fallback_exclusions(exclude_rom_formats, raw_fallback)
+
     if database_sources:
         rom = get_rom(
-            ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats, quiet=quiet,
+            ctx, romfile, fmt, pfmt, patch, autopatch, skip_rom, exclude_patch_formats, exclude_container_formats,
+            quiet=quiet, last_resort=raw_fallback,
         )
         collection = database_collections(ctx, database_sources).with_filter(entry_filter)
         _emit_matches(ctx, collection, rom, min_match, match_hashes, quiet)
@@ -205,7 +212,8 @@ def match(
     datpath = resolve_dat_path(ctx, datpath)
 
     rom = get_rom(
-        ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats, quiet=quiet,
+        ctx, romfile, fmt, pfmt, patch, autopatch, skip_rom, exclude_patch_formats, exclude_container_formats,
+        quiet=quiet, last_resort=raw_fallback,
     )
     config = get_config()
 
