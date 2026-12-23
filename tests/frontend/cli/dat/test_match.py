@@ -9,7 +9,9 @@ from typing import TYPE_CHECKING
 lazy import os
 lazy import shutil
 lazy import zipfile
+lazy import zlib
 
+lazy from io import BytesIO
 lazy from pathlib import Path
 
 import pytest
@@ -180,6 +182,30 @@ def test_match_rom_options_patch_and_container(dat_file: Path, sample_rom: Path,
     )
     assert excluded.exit_code == ExitStatus.SUCCESS, excluded.output
     assert yaml.safe_load(excluded.stdout)['matched'] is False
+
+
+@pytest.mark.parametrize('include_patched', (False, True))
+def test_match_patched_data_only(dat_file: Path, sample_rom: Path, tmp_path: Path, include_patched: bool) -> None:
+    '''DAT matching MUST use the patched data when a sidecar patch is applied.'''
+    patched = sample_rom.read_bytes()
+    original = b'X' + patched[1:]
+    sample_rom.write_bytes(original)
+    sample_rom.with_suffix('.ips').write_bytes(IPSPatch.generate(BytesIO(original), BytesIO(patched)))
+    game = (f'<game name="Original"><rom name="sample.bin" size="{len(original)}" '
+            f'crc="{zlib.crc32(original):08x}"/></game>')
+    contents = dat_file.read_text(encoding='utf-8') if include_patched else '<datafile><header><name>Test</name></header></datafile>'
+    dat = tmp_path / 'variants.dat'
+    dat.write_text(contents.replace('</datafile>', game + '</datafile>'), encoding='utf-8')
+
+    args = ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600')
+    result = CliRunner().invoke(CLI, (*args, str(dat), str(sample_rom)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    matches = yaml.safe_load(result.stdout)['matches']
+    assert [(match['entry'], match['kind']) for match in matches] == ([('Sample Game', 'DERIVED')] if include_patched else [])
+
+    result = CliRunner().invoke(CLI, (*args, '--no-autopatch', str(dat), str(sample_rom)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert [match['entry'] for match in yaml.safe_load(result.stdout)['matches']] == ['Original']
 
 
 def test_match_configured_dats(dat_file: Path, sample_rom: Path, config_home: Path) -> None:

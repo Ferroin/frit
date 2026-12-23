@@ -8,8 +8,10 @@ from typing import TYPE_CHECKING
 lazy import base64
 lazy import csv
 lazy import json
+lazy import zlib
 
-lazy from io import StringIO
+lazy from functools import partial
+lazy from io import BytesIO, StringIO
 
 import pytest
 
@@ -18,10 +20,12 @@ lazy from mcp.server.mcpserver.exceptions import ToolError
 lazy import frit.core.dat.libretro as libretro_module
 lazy import frit.core.dat.retroachievements.lookup as ra_lookup_module
 lazy import frit.core.file.node as node_module
+lazy import frit.frontend.mcp._worker as worker_module
 lazy import frit.frontend.mcp.tools.report as report_module
 
 lazy from frit.config import Config
 lazy from frit.core.dat.collection import FilteredMatches
+lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.frontend.mcp.tools import create_tools
 lazy from tests.helpers import require_symlinks
 
@@ -109,6 +113,29 @@ def test_dat_report_unmatched_ignored(tools: Tools, roms: Path) -> None:
            '<game name="Other"><rom name="other.bin" size="3" crc="352441c2"/></game></datafile>')
     result = tools['dat_report'](str(roms), dat_data=base64.b64encode(dat.encode()).decode('ascii'), dat_filename='t.dat')['result']
     assert (result['reported'], result['ignored']) == (0, 1)
+
+
+@pytest.mark.parametrize('include_patched', (False, True))
+def test_dat_report_patched_data_only(tools: Tools, roms: Path, include_patched: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''MCP DAT reports MUST match a ROM using only its patched contents when a patch is applied.'''
+    patched = NES[:0x20] + b'\xff' + NES[0x21:]
+    patch = tmp_path / 'test.ips'
+    patch.write_bytes(IPSPatch.generate(BytesIO(NES), BytesIO(patched)))
+    # Report tools currently load without automatic patch discovery.
+    monkeypatch.setattr(worker_module, '_load_rom', partial(worker_module._load_rom, patches=(IPSPatch(patch),)))
+    games = [('Original', NES)]
+    if include_patched:
+        games.append(('Patched', patched))
+    entries = ''.join(
+        f'<game name="{name}"><rom name="test.nes" size="{len(data)}" crc="{zlib.crc32(data):08x}"/></game>'
+        for name, data in games
+    )
+    dat = f'<?xml version="1.0"?><datafile><header><name>Test</name></header>{entries}</datafile>'
+    result = tools['dat_report'](str(roms), dat_data=base64.b64encode(dat.encode()).decode('ascii'), dat_filename='t.dat')['result']
+    assert result['errors'] == []
+    assert result['reported'] == int(include_patched)
+    matches = [match for row in json.loads(result['report'])['rows'] for match in row['matches']]
+    assert [(match['entry'], match['kind']) for match in matches] == ([('Patched', 'DERIVED')] if include_patched else [])
 
 
 def test_dat_report_source_conflict(tools: Tools, roms: Path) -> None:

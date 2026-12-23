@@ -400,7 +400,9 @@ class ROMViewRole(StrEnum):
 
        `DERIVED` views present data that is not stored as a file as-is, such
        as the ROM data with a copier header removed, the data with patches
-       applied, or files extracted from a compressed disc image.'''
+       applied, or files extracted from a compressed disc image. When
+       patches are applied, matching uses derived views of the patched
+       data.'''
     STORED = 'stored'
     DERIVED = 'derived'
 
@@ -639,7 +641,10 @@ class ROM(
         '''The streams for individually hashed components of this ROM.'''
         if not self.META.multi_file:
             return {}
-        return {view.name: view.data for view in self.match_views if view.role is ROMViewRole.STORED}
+        # Preserve stored components for the default implementation and
+        # honor formats that supply their own views, such as arcade sets.
+        views = self._default_views() if type(self).match_views is ROM.match_views else self.match_views
+        return {view.name: view.data for view in views if view.role is ROMViewRole.STORED}
 
     @property
     def _stores_whole_hash_data(self: Self) -> bool:
@@ -750,18 +755,29 @@ class ROM(
            that the same data does not have to be hashed twice.
 
            The default implementation provides the `raw` part and the
-           `file01` through `file99` parts, in order, as STORED views, and
-           then the `patched` and `data` parts as DERIVED views. Parts that
-           do not exist are left out, as are parts that are the same object
-           as, or have the same data source as, a part already included
-           (see frit.core.file.file_source()). Subclasses should override
-           this where it does not describe their data accurately.'''
-        candidates = [
-            ('raw', ROMViewRole.STORED),
-            *((name, ROMViewRole.STORED) for name in sorted(filter(_is_file_part, self._parts))),
-            ('patched', ROMViewRole.DERIVED),
-            ('data', ROMViewRole.DERIVED),
-        ]
+           `file01` through `file99` parts in order as STORED views. A
+           `patched` part with a different data source replaces all of
+           these with a DERIVED view. Unknown data sources count as
+           different. The `data` part remains eligible as a DERIVED view.
+
+           Absent parts and parts with the same object or known data
+           source as an earlier view are omitted (see
+           frit.core.file.file_source()). Subclasses should override this
+           property where it does not describe their data accurately.'''
+        patched = self._parts.get('patched')
+        if patched is not None:
+            source = file_source(patched)
+            if source is None or source != file_source(self._parts.get('raw')):
+                return self._default_views(include_stored=False)
+        return self._default_views()
+
+    def _default_views(self: Self, *, include_stored: bool = True) -> tuple[ROMView, ...]:
+        '''Build and deduplicate the views for the default ROM parts.'''
+        candidates = []
+        if include_stored:
+            candidates.append(('raw', ROMViewRole.STORED))
+            candidates.extend((name, ROMViewRole.STORED) for name in sorted(filter(_is_file_part, self._parts)))
+        candidates.extend((('patched', ROMViewRole.DERIVED), ('data', ROMViewRole.DERIVED)))
         views: list[ROMView] = []
         seen: set[FileSource] = set()
 

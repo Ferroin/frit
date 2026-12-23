@@ -181,7 +181,7 @@ def test_match_views_unpatched(tmp_path: Path) -> None:
 
 
 def test_match_views_patched(tmp_path: Path) -> None:
-    '''A patched flat ROM MUST provide its patched data as a DERIVED view after its stored file.'''
+    '''A patched flat ROM MUST provide only its patched data as a DERIVED view.'''
     path = _sms_rom(tmp_path, 0x8000)
     original = path.read_bytes()
     patched = b'\xff' + original[1:]
@@ -189,9 +189,31 @@ def test_match_views_patched(tmp_path: Path) -> None:
     patch.write_bytes(IPSPatch.generate(BytesIO(original), BytesIO(patched)))
     rom = SMSModern(path, patches=(patch,))
 
-    assert tuple((view.part, view.role) for view in rom.match_views) == (('raw', ROMViewRole.STORED), ('patched', ROMViewRole.DERIVED))
-    rom.match_views[1].data.seek(0)
-    assert rom.match_views[1].data.read() == patched
+    view, = rom.match_views
+    assert (view.part, view.role) == ('patched', ROMViewRole.DERIVED)
+    view.data.seek(0)
+    assert view.data.read() == patched
+
+
+def test_match_views_patched_copier_header(tmp_path: Path) -> None:
+    '''A patched ROM with a copier header MUST provide both the patched image and its patched payload.'''
+    header = b'NES\x1a' + bytes((1, 1)) + bytes(10)
+    original = header + bytes(24 * 1024)
+    patched = header + b'\xff' + original[len(header) + 1:]
+    path = tmp_path / 'game.nes'
+    path.write_bytes(original)
+    patch = tmp_path / 'fix.ips'
+    patch.write_bytes(IPSPatch.generate(BytesIO(original), BytesIO(patched)))
+    rom = FORMAT_REGISTRY['nintendo-entertainment-system-ines'](path, patches=(patch,))
+
+    assert tuple((view.part, view.role) for view in rom.match_views) == (
+        ('patched', ROMViewRole.DERIVED), ('data', ROMViewRole.DERIVED),
+    )
+    whole, payload = rom.match_views
+    whole.data.seek(0)
+    payload.data.seek(0)
+    assert whole.data.read() == patched
+    assert payload.data.read() == patched[len(header):]
 
 
 def test_match_views_copier_header(get_test_data: Callable[[str], Path]) -> None:
