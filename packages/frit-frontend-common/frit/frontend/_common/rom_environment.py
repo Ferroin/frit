@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, cast
 from weakref import WeakKeyDictionary
 lazy import json
 
-lazy from collections.abc import Mapping, Sequence
+lazy from collections.abc import Mapping, Sequence, Set
 lazy from dataclasses import fields, is_dataclass
 lazy from hashlib import sha256
 
@@ -103,19 +103,26 @@ def _digest(value: object) -> str:
     return sha256(json.dumps(value, sort_keys=True, ensure_ascii=True).encode()).hexdigest()
 
 
-def _is_fixed(config: object) -> bool:
-    '''Return whether a plugin configuration cannot be modified: it is None, or a frozen dataclass whose values can all be hashed.'''
-    if config is None:
+def _is_fixed(value: object) -> bool:
+    '''Return whether a plugin configuration, or a value in one, cannot be modified.
+
+       This is checked for everything _config_value() describes, as the
+       hash of a value may leave out parts of it, or be based on its
+       identity. Other values are trusted if their type defines a hash.'''
+    if value is None or isinstance(value, (str, bytes, int, float)):
         return True
-    if not is_dataclass(config) or isinstance(config, type) or not cast('Any', config).__dataclass_params__.frozen:
+    if is_dataclass(value) and not isinstance(value, type):
+        frozen = cast('Any', value).__dataclass_params__.frozen
+        return frozen and all(_is_fixed(getattr(value, field.name)) for field in fields(value))
+    if type(value).__hash__ is object.__hash__:
         return False
     try:
-        # The hash of the configuration itself may leave out fields, or be based on its identity.
-        hash(config)
-        hash(tuple(getattr(config, field.name) for field in fields(config)))
+        hash(value)
     except TypeError:
         return False
-    return True
+    if isinstance(value, Mapping):
+        return all(_is_fixed(key) and _is_fixed(item) for key, item in value.items())
+    return not isinstance(value, (Sequence, Set)) or all(map(_is_fixed, value))
 
 
 def _counters(manager: PluginManager) -> _Counters:
@@ -193,9 +200,9 @@ def current_environment() -> Environment:
        The same object is returned until the active plugin manager, the
        state or configuration of its plugins, the registered formats, or
        the expanded size limit changes. If a plugin that is part of the
-       environment has configuration that is not a frozen dataclass with
-       hashable values, or has replaced its configuration, the environment
-       is worked out again for each call.'''
+       environment has configuration that can be modified, including any
+       value nested in it, or has replaced its configuration, the
+       environment is worked out again for each call.'''
     manager = active_plugin_manager()
     with _KEPT_LOCK:
         kept = _KEPT.get(manager)

@@ -4,6 +4,7 @@
 '''Tests for the environment that cached ROM information depends on.'''
 
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Self
 lazy import gc
 lazy import sys
@@ -368,6 +369,28 @@ def test_snapshot_follows_dependencies_and_skips_unloaded() -> None:
 
     config.setting = 'second'
     assert module._snapshot(manager)[0].selection_signature != environment.selection_signature
+
+
+@pytest.mark.parametrize(('value', 'fixed'), (
+    (None, True),
+    (('a', b'b', 1, 2.5, True), True),
+    (Path('a'), True),
+    (PluginKind.ROM, True),
+    (frozendict({'a': (1, frozenset({2}))}), True),
+    (_IdentityConfig(value=_IgnoringConfig(value=1)), True),
+    ([1], False),
+    (([1],), False),
+    (_MutableConfig(), False),
+    ((_IdentityConfig(value=[1]),), False),
+    (frozendict({'a': _IgnoringConfig(value=[1])}), False),
+    (frozendict({_IdentityConfig(value=[1]): 'a'}), False),
+    (frozenset({_IdentityConfig(value=[1])}), False),
+    (object(), False),
+    (_FixedConfig, False),
+))
+def test_nested_values_are_checked(value: object, fixed: bool) -> None:
+    '''Configuration MUST only count as fixed if nothing in it can be modified, even if its hash hides that.'''
+    assert module._is_fixed(_FixedConfig(value=value)) is fixed
 
 
 def test_config_value_handles_a_cycle_inside_a_dataclass() -> None:
