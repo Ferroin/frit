@@ -62,11 +62,11 @@ base classes, the plugin lifecycle, dependencies between plugins, and how a plug
 Plugins that accept configuration declare it as a dataclass. Describe each field for users with the `doc` argument of
 `dataclasses.field()`, which `frit config setup` shows when the plugin is configured.
 
-Make the dataclass frozen, use only hashable values in it, such as tuples and `frozendict`, and do not replace
-`self.config` once the plugin is initialized. This matters for plugins that provide ROM, container, or patch formats or
-filename parsers, and for plugins they require. FRIT then only describes the installed plugins once to look up cached ROM
-reports. If the configuration could change unnoticed, FRIT has to do this again for each lookup, which makes each of them
-slower by tens of milliseconds.
+Make the dataclass frozen, use only immutable values in it, such as tuples, `frozendict` and other frozen dataclasses,
+and do not replace `self.config` once the plugin is initialized. Values nested in others must be immutable too. This
+matters for plugins that provide ROM, container, or patch formats or filename parsers, and for plugins they require.
+FRIT then only describes the installed plugins once to look up cached ROM reports. If the configuration could change
+unnoticed, FRIT has to do this again for each lookup, which makes each of them slower by tens of milliseconds.
 
 Give fields that hold a path, or a sequence of paths, `metadata=frit.core.plugin.PATH_OPTION`. Frontends resolve
 relative paths given for them in a configuration file against the directory of that file, and pass on paths starting
