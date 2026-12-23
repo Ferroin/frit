@@ -1565,7 +1565,9 @@ def test_rom_info_raw_fallback(configured: bool) -> None:
 
     for option in ({}, {'raw_fallback': not configured}, {}):
         if option.get('raw_fallback', configured):
-            assert tools['rom_info'](**args, **option)['result']['format_id'] == 'unknown-raw'
+            result = tools['rom_info'](**args, **option)['result']
+            assert result['format'] == 'Unrecognized file'
+            assert 'format_id' not in result
         else:
             with pytest.raises(ToolError, match='Could not determine format'):
                 tools['rom_info'](**args, **option)

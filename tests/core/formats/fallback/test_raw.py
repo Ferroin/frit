@@ -70,14 +70,18 @@ def test_raw_archive(extra_file: bool, tmp_path: Path) -> None:
 
     match = FormatMatch.UNDETECTABLE if extra_file else FormatMatch.POSSIBLE_MATCH
     assert UnknownRaw.file_match(source) is match
-    detected = FORMAT_REGISTRY.detect_format(source, formats=('unknown-raw',), return_all=True)
+    for return_all in (False, True):
+        assert FORMAT_REGISTRY.detect_format(
+            source, formats=('unknown-raw',), return_all=return_all,
+        ) == [(UnknownRaw, match)]
     node = get_node(source)
     assert isinstance(node, Archive)
     assert FORMAT_REGISTRY.archive_candidates(UnknownRaw, node) == (() if extra_file else ('folder/readme.txt',))
     if extra_file:
-        assert detected == []
+        assert UnknownRaw not in {
+            fmt for fmt, _ in FORMAT_REGISTRY.detect_format(source, last_resort=True, return_all=True)
+        }
         with pytest.raises(InvalidFormat):
             UnknownRaw(source)
     else:
-        assert detected == [(UnknownRaw, FormatMatch.POSSIBLE_MATCH)]
         assert UnknownRaw(source)['raw'].read() == b'data'

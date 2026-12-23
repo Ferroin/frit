@@ -1124,11 +1124,11 @@ class _RegistryBase(Generic[T, M]):
            with match(), in the order given by _detection_order(),
            returning a list of tuples consisting of a format class and
            the FormatMatch value returned by match(). Unless
-           `return_all` is True, formats that come after a
-           FormatMatch.FULL_MATCH in that order and have a higher
-           registered priority value are not checked, as they cannot be
-           among the results. _detection_order() MUST therefore order
-           formats by registered priority, lowest value first.
+           `return_all` is True, a FormatMatch.FULL_MATCH lets detection
+           skip formats of higher registered priority in the same group.
+           _detection_order() MUST therefore order formats by registered
+           priority, lowest value first. Explicit final-tier requests
+           still run as described below.
 
            Only formats with their ID or an alias listed in `formats`
            will be checked. If `formats` is empty (the default), then all
@@ -1161,10 +1161,12 @@ class _RegistryBase(Generic[T, M]):
            all compete on match quality and priority.
 
            Formats registered at PRIORITY_LAST_RESORT are checked after
-           both groups, only if neither group returned POSSIBLE_MATCH or
-           better, including with `return_all`. They are considered when
-           `last_resort` is True or explicitly selected in `formats`.
-           An archive must contain exactly one file for this tier.
+           both groups. With automatic selection, the tier requires
+           `last_resort` to be True, neither earlier group to have
+           returned POSSIBLE_MATCH or better, and archives to contain
+           exactly one file. Explicitly selecting these formats in
+           `formats` bypasses those checks. Matches from earlier
+           groups still take precedence unless `return_all` is True.
 
            Compound IDs and aliases in `formats` or `skip_formats`
            select their member formats. Autodetection results contain
@@ -1227,20 +1229,26 @@ class _RegistryBase(Generic[T, M]):
 
         with _shared_match_states(), hold_open_files():
             for group in (primary, fallbacks, final):
-                if group is final and final:
-                    if matched:
+                if group is final:
+                    if not final:
                         break
-                    node = (
-                        get_node(file, skip_container_formats=kwargs.get('skip_container_formats', ()))
-                        if isinstance(file, Path) else file.node
-                    )
-                    if isinstance(node, Archive) and sum(not member.endswith('/') for member in node.members) != 1:
-                        break
+                    if not match_formats:
+                        if matched:
+                            break
+                        node = (
+                            get_node(file, skip_container_formats=kwargs.get('skip_container_formats', ()))
+                            if isinstance(file, Path) else file.node
+                        )
+                        if isinstance(node, Archive) and sum(not member.endswith('/') for member in node.members) != 1:
+                            break
+                elif ret and not return_all:
+                    continue
 
+                prefer_earlier = group is final and matched
                 for f, priority in group:
                     # Formats are checked in priority order, so once a format fully matches, formats with a higher
                     # priority value can neither match better nor be kept by the priority filter below.
-                    if best_priority is not None and priority > best_priority:
+                    if group is not final and best_priority is not None and priority > best_priority:
                         break
 
                     r = self.match(f, file, *args, **match_kwargs)
@@ -1249,6 +1257,8 @@ class _RegistryBase(Generic[T, M]):
 
                     if return_all:
                         ret.append((f, r))
+                    elif prefer_earlier:
+                        continue
                     elif r == FormatMatch.UNDETECTABLE:
                         undetectable.append((f, r))
                     else:
@@ -1262,9 +1272,6 @@ class _RegistryBase(Generic[T, M]):
 
                             if r == FormatMatch.FULL_MATCH and best_priority is None:
                                 best_priority = priority
-
-                if ret and not return_all:
-                    break
 
         if ret and not return_all:
             top = min(priorities[f] for f, _ in ret)

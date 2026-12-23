@@ -120,10 +120,10 @@ The plugins of `frit.core.formats` are:
 | SNK | `snk_neocd`, `snk_neosd`, `snk_ngp` |
 | Sony | `sony_ps1`, `sony_ps2`, `sony_psp` |
 | TIC-80 | `tic80_tic80` |
+| Unrecognized file | `fallback_raw` |
 | Uzebox | `uzebox_uzebox` |
 | Vircon32 | `vircon32_vircon32` |
 | VM Labs | `vmlabs_nuon` |
-| Unrecognized file | `fallback_raw` |
 | WASM-4 | `wasm4_wasm4` |
 | Watara | `watara_supervision` |
 | Welback | `welback_megaduck` |

@@ -38,7 +38,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 _ALGORITHMS: Final = tuple(HASH_SELECTORS.values())
 _IDENTIFIERS: Final = ('retroachievements_hash', 'libretro_crc')
 # Increment when core-owned report, detection, or hash semantics invalidate old reports.
-_REPORT_COMPATIBILITY: Final = 2
+_REPORT_COMPATIBILITY: Final = 3
 
 
 def _snapshot() -> tuple[str, dict[str, str], dict[str, tuple[FritPlugin, tuple[str, ...]]]]:

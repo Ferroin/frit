@@ -150,11 +150,11 @@ def _index_members(members: tuple[str, ...], tables: _ExtensionTables) -> _Membe
 class ROMAutodetectionRegistry(_ROMRegistryBase):
     '''Autodetection registry for ROM formats.
 
-       Formats that consist of a single file cannot be matched against
-       an archive as a whole. When such a format is checked against an
-       archive, every member of the archive that may hold a ROM in the
-       format is checked instead, as described for scan_archive(), and
-       the strongest match found is used for the format.'''
+       When a single-file format with declared extensions is checked
+       against an archive, every member that may hold a ROM in the format
+       is checked, as described for scan_archive(). The strongest match
+       found is used for the format. Formats without declared extensions
+       check the archive themselves.'''
     __slots__ = ()
 
     def match(
@@ -180,7 +180,7 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
         if ignore_extensions:
             kwargs['ignore_extensions'] = True
 
-        if not isinstance(node, Archive) or fmt.META.multi_file:
+        if not isinstance(node, Archive) or fmt.META.multi_file or not fmt.META.file_extensions:
             return fmt.file_match(file, *args, **kwargs)
 
         return self.scan_archive(fmt, node, *args, **kwargs)[1]

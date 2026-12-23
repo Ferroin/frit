@@ -11,6 +11,7 @@ lazy from threading import RLock
 from ...plugin import PLUGIN_MANAGER, PluginKind
 from ...types.format import PRIORITY_DEFAULT
 from ...types.info import InfoDict, ObjectInfo
+lazy from ...types.format import PRIORITY_LAST_RESORT
 
 if TYPE_CHECKING:
     import re
@@ -121,12 +122,15 @@ class NameInfoRegistry:
     def register(self: Self, fmt: type[NameInfo], /, *, owner: object = None, priority: int | None = None) -> None:
         '''Register a parser, optionally overriding its priority for this registry.
 
-           Equal priorities for the same ID raise ValueError without changing
-           the registry. Parser definitions and imports never register parsers.'''
+           Priorities above PRIORITY_LAST_RESORT and equal priorities
+           for the same ID raise ValueError without changing the registry.
+           Parser definitions and imports never register parsers.'''
         priority = fmt._PRIO if priority is None else priority
 
         if isinstance(priority, bool) or not isinstance(priority, int):
             raise TypeError('Name format priorities must be integers')
+        if priority > PRIORITY_LAST_RESORT:
+            raise ValueError(f'Name format priorities must be at most {PRIORITY_LAST_RESORT}, not {priority}.')
 
         with self.__lock:
             if any(x.fmt.ID == fmt.ID and x.priority == priority for x in self.__registrations):

@@ -626,8 +626,8 @@ to be told apart from the others in their tier use values 10, 20, and so on abov
 | 9999 | Final fallback, used by `unknown-raw` |
 
 9999 is the highest allowed priority. Setting a format to 9999 puts it in the final tier. Commands with the raw
-fallback enabled check this tier only when no earlier format reports `POSSIBLE_MATCH` or better and the input, if an
-archive, has exactly one file. Explicitly selecting a format can also select it from this tier. Lowering the priority
+fallback enabled check this tier when no earlier format reports `POSSIBLE_MATCH` or better and the input, if an
+archive, has exactly one file. Explicitly naming a format in this tier checks it regardless of these conditions. Lowering the priority
 of `unknown-raw` below 9999 makes it eligible for autodetection in every command unless excluded.
 
 When more than one tier applies to a format, it uses the tier with the highest value. For example:

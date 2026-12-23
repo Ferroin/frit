@@ -83,6 +83,22 @@ def test_equal_priority_order(reverse: bool) -> None:
     assert _types(registry.parse_names('Example')) == (_Other, _Short)
 
 
+def test_name_format_priority_limit() -> None:
+    '''Direct registration MUST enforce the same priority cap as plugin configuration.'''
+    class TooLate(NameInfo, id='too-late', priority=10000):
+        __slots__ = ()
+
+    registry = NameInfoRegistry()
+    with pytest.raises(ValueError, match='at most 9999'):
+        registry.register(TooLate)
+    with pytest.raises(ValueError, match='at most 9999'):
+        registry.register(_Short, priority=10000)
+    assert len(registry) == 0
+
+    registry.register(_Short, priority=9999)
+    assert registry.parse_name('Example', 'short') is not None
+
+
 def test_nonmatches_left_out() -> None:
     '''Parsers that do not match MUST be left out of the results.'''
     registry = NameInfoRegistry()

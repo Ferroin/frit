@@ -500,7 +500,8 @@ in your installation. Use `frit ra hash` and `frit lr crc` for the corresponding
 
 ### Unrecognized files
 
-By default, `rom info` reports an unrecognized file as `unknown-raw` and exits successfully. This includes empty files
+By default, `rom info` uses the `unknown-raw` format for an unrecognized file. It reports `Unrecognized file`
+and exits successfully. This includes empty files
 and archives containing exactly one file. Scripts that use the exit status to check for a recognized ROM should pass
 `--no-raw-fallback`. The `dat match` and `dat report` commands also accept `--raw-fallback/--no-raw-fallback`.
 When omitted, the option follows the [raw-fallback setting](../CONFIG.md#raw-fallback).
