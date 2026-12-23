@@ -142,7 +142,11 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         Return report text as JSON, YAML, or CSV, or write it to a new local output_path.
         '''
         configured = state.snapshot.default_hashes
-        selected = configured if hashes is None else apply_hash_selection(hashes, configured)
+
+        try:
+            selected = configured if hashes is None else apply_hash_selection(hashes, configured)
+        except ValueError as e:
+            raise ToolError(str(e)) from e
 
         def describe(rom: ROM) -> _Described:
             return _Described(row={'rom': rom.serializable_info_with_hashes(selected)})

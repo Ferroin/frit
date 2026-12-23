@@ -148,6 +148,12 @@ def test_dat_report_patched_data_only(tools: Tools, roms: Path, include_patched:
     assert matches(autopatch=False) == [('Original', 'EXACT')]
 
 
+def test_rom_report_invalid_hashes(tools: Tools, roms: Path) -> None:
+    '''rom_report MUST raise ToolError itself for unknown hashes, as its wrapper only converts other errors without workers.'''
+    with pytest.raises(ToolError, match='Unknown hash names'):
+        unwrap(tools['rom_report'])(str(roms), hashes=['bogus'])
+
+
 def test_match_hashes(tools: Tools, roms: Path, tmp_path: Path) -> None:
     '''dat_report and dat_match MUST match by the selected hashes, and warn about DATs that record none of them.'''
     dat = tmp_path / 'hashes.dat'
