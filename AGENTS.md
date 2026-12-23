@@ -127,7 +127,7 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
   matching. If a plugin also contributes to ROM info (including as another plugin's dependency), the required
   action MUST follow the rules for the affected contribution.
 - For incompatible changes to core-owned report, detection, or hash semantics that no plugin hook covers, the ROM
-  report compatibility revision in `frit.frontend._common.rom_info` MUST be incremented.
+  report compatibility revision in `frit.frontend._common.rom_environment` MUST be incremented.
 
 ## Repository structure
 

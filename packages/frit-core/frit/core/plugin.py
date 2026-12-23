@@ -686,6 +686,8 @@ class PluginInfo:
     '''The required plugins the plugin is waiting for, which is empty unless the plugin is BLOCKED.'''
     config_requirements: frozendict[str, PluginConfigRequirement] = frozendict()
     '''Configuration requirements and their input status, keyed by option name.'''
+    config_replaced: bool = False
+    '''Whether the current instance of the plugin has another object as its configuration than the one it was initialized with.'''
 
 
 def _validate_plugin(modname: str, pid: object, plugin: object) -> None:
@@ -914,12 +916,14 @@ class PluginManager:
         '_advertised',
         '_blocked_on',
         '_closed',
+        '_config_objects',
         '_configs',
         '_defaults',
         '_defaults_changed',
         '_defaults_lock',
         '_depth',
         '_disabled',
+        '_generation',
         '_hooks',
         '_load_order',
         '_lock',
@@ -931,18 +935,21 @@ class PluginManager:
         '_registries_lock',
         '_resume',
         '_states',
+        '__weakref__',
     )
 
     def __init__(self: Self) -> None:
         self._advertised: frozenset[str] | None = None
         self._blocked_on: dict[_Ident, tuple[PluginRef, ...]] = dict()
         self._closed = False
+        self._config_objects: dict[_Ident, object] = dict()
         self._configs: dict[_Ident, _ConfigValues] = dict()
         self._defaults: list[str] = list()
         self._defaults_changed = False
         self._defaults_lock = Lock()
         self._depth = 0
         self._disabled: set[str] = set()
+        self._generation = 0
         self._hooks = 0
         self._load_order: list[_Ident] = list()
         self._lock = RLock()
@@ -954,6 +961,33 @@ class PluginManager:
         self._registries_lock = Lock()
         self._resume: set[_Ident] = set()
         self._states: dict[_Ident, PluginState] = dict()
+
+    @property
+    def generation(self: Self) -> int:
+        '''A counter that increases whenever the state or the configuration of a plugin module or plugin changes.
+
+           This includes modules being loaded, unloaded, disabled, enabled,
+           or added as default modules, and the manager being shut down.
+           Reading information from the manager does not change it.'''
+        with self._locked():
+            return self._generation
+
+    def _set_state(self: Self, ident: _Ident, state: PluginState) -> None:
+        '''Set the state of a plugin. The caller MUST hold the lock.'''
+        self._states[ident] = state
+        self._generation += 1
+
+    def _set_disabled(self: Self, modname: str, disabled: bool) -> None:
+        '''Set whether a plugin module is disabled. The caller MUST hold the lock.'''
+        if disabled is (modname in self._disabled):
+            return
+
+        if disabled:
+            self._disabled.add(modname)
+        else:
+            self._disabled.remove(modname)
+
+        self._generation += 1
 
     @contextmanager
     def _locked(self: Self) -> Iterator[None]:
@@ -1107,6 +1141,7 @@ class PluginManager:
                 self._defaults_changed = False
 
             if changed:
+                self._generation += 1
                 self._retry_blocked()
 
             if self._pending:
@@ -1136,6 +1171,7 @@ class PluginManager:
                     return
                 with self._defaults_lock:
                     self._defaults_changed = False
+                self._generation += 1
                 self._retry_blocked()
                 pending = bool(self._pending)
             finally:
@@ -1207,6 +1243,7 @@ class PluginManager:
         plugin = self._check_plugin(ident)
         values = None if values is None else frozendict(values)
         self._configs[ident] = values
+        self._generation += 1
 
         try:
             config = _build_config(plugin, values)
@@ -1215,7 +1252,8 @@ class PluginManager:
 
         pref = plugin(config)
         self._plugins[ident] = pref
-        self._states[ident] = PluginState.UNLOADED
+        self._config_objects[ident] = config
+        self._set_state(ident, PluginState.UNLOADED)
         self._blocked_on.pop(ident, None)
 
     def _available(self: Self, ref: PluginRef) -> bool:
@@ -1240,7 +1278,7 @@ class PluginManager:
                     continue
 
                 _LOGGER.debug(f'Plugin {ident[1]} from {ident[0]} is no longer blocked')
-                self._states[ident] = PluginState.UNLOADED
+                self._set_state(ident, PluginState.UNLOADED)
                 del self._blocked_on[ident]
                 changed = True
 
@@ -1317,6 +1355,7 @@ class PluginManager:
             _LOGGER.warning(f'Plugin module "{modname}" does not provide a plugin with ID "{pid}".')
 
         self._modules[modname] = ref
+        self._generation += 1
 
         for pid, plugin in ref.FRIT_PLUGINS.items():
             if pid in exclude:
@@ -1365,7 +1404,7 @@ class PluginManager:
             if modname in self._modules:
                 raise PluginException(f'Plugin module "{modname}" is already loaded.')
 
-            self._disabled.add(modname)
+            self._set_disabled(modname, True)
 
     def enable_module(self: Self, modname: str) -> None:
         '''Undo `disable_module()`. Enabling a module that is not disabled does nothing.
@@ -1373,7 +1412,7 @@ class PluginManager:
            Plugins whose required plugins become available as a result are
            unblocked, as described for the class.'''
         with self._operation():
-            self._disabled.discard(modname)
+            self._set_disabled(modname, False)
             self._retry_blocked()
 
     def load_default_modules(self: Self) -> None:
@@ -1393,7 +1432,7 @@ class PluginManager:
                     self._load_module(modname)
                 except Exception:
                     _LOGGER.exception(f'Exception encountered while loading default plugin module {modname}')
-                    self._disabled.add(modname)
+                    self._set_disabled(modname, True)
 
     def _resolve(self: Self, dep: _Ident, stack: tuple[_Ident, ...]) -> _Result:
         '''Load a plugin required by the plugin on top of `stack`, which lists the plugins being loaded, outermost first.'''
@@ -1420,7 +1459,7 @@ class PluginManager:
             _LOGGER.error(f'Plugin dependency cycle: {" -> ".join(str(_ref(x)) for x in (*cycle, dep))}')
 
             for ident in cycle:
-                self._states[ident] = PluginState.FAILED
+                self._set_state(ident, PluginState.FAILED)
 
             return _Result.BLOCKED
 
@@ -1454,12 +1493,12 @@ class PluginManager:
 
         if missing := [str(ref) for ref, result in results.items() if result is _Result.MISSING]:
             _LOGGER.error(f'Plugin {pid} from {modname} requires plugins that do not exist: {", ".join(missing)}')
-            self._states[ident] = PluginState.FAILED
+            self._set_state(ident, PluginState.FAILED)
             return
 
         if blocked := tuple(ref for ref, result in results.items() if result is _Result.BLOCKED):
             _LOGGER.info(f'Plugin {pid} from {modname} is blocked on {", ".join(map(str, blocked))}')
-            self._states[ident] = PluginState.BLOCKED
+            self._set_state(ident, PluginState.BLOCKED)
             self._blocked_on[ident] = blocked
 
             if immediate:
@@ -1473,7 +1512,7 @@ class PluginManager:
         _LOGGER.info(f'Loading plugin {pid} from {modname}')
         # Mark the plugin first, so that a call made while plugin_load() runs, such as by a registry the plugin registers formats with,
         # does not load it again.
-        self._states[ident] = PluginState.LOADING
+        self._set_state(ident, PluginState.LOADING)
         self._hooks += 1
 
         token = _FORMAT_IMPORTS.set(self._prepared.formats)
@@ -1481,14 +1520,14 @@ class PluginManager:
             plugin.plugin_load()
         except PluginUnavailable as e:
             _LOGGER.info(f'Plugin {pid} from {modname} is unavailable: {e}')
-            self._states[ident] = PluginState.FAILED
+            self._set_state(ident, PluginState.FAILED)
             self._cleanup(plugin)
         except Exception:
             _LOGGER.exception(f'Exception encountered while loading plugin {pid} from {modname}')
-            self._states[ident] = PluginState.FAILED
+            self._set_state(ident, PluginState.FAILED)
             self._cleanup(plugin)
         else:
-            self._states[ident] = PluginState.LOADED
+            self._set_state(ident, PluginState.LOADED)
             self._load_order.append(ident)
         finally:
             _FORMAT_IMPORTS.reset(token)
@@ -1522,7 +1561,7 @@ class PluginManager:
                     provides = any(getattr(self._plugins[ident], _PROVIDES_PROPERTIES[kind]) for kind in kinds)
                 except Exception:
                     _LOGGER.exception(f'Exception encountered while loading plugin {pid} from {modname}')
-                    self._states[ident] = PluginState.FAILED
+                    self._set_state(ident, PluginState.FAILED)
                     continue
 
                 if provides:
@@ -1533,7 +1572,7 @@ class PluginManager:
         modname, pid = ident
         plugin = self._plugins[ident]
         _LOGGER.debug(f'Unloading plugin {pid} from {modname}')
-        self._states[ident] = PluginState.UNLOADING
+        self._set_state(ident, PluginState.UNLOADING)
         self._hooks += 1
 
         try:
@@ -1545,7 +1584,7 @@ class PluginManager:
 
         self._cleanup(plugin)
         self._load_order.remove(ident)
-        self._states[ident] = state
+        self._set_state(ident, state)
 
     def _dependents(self: Self, targets: Collection[_Ident]) -> set[_Ident]:
         '''Return the plugins with a current instance that require any of `targets`, directly or indirectly, excluding `targets`.'''
@@ -1574,7 +1613,8 @@ class PluginManager:
 
         for ident in [x for x in self._states if x in targets]:
             self._plugins.pop(ident, None)
-            self._states[ident] = PluginState.REMOVED
+            self._config_objects.pop(ident, None)
+            self._set_state(ident, PluginState.REMOVED)
             self._blocked_on.pop(ident, None)
             self._resume.discard(ident)
 
@@ -1588,12 +1628,13 @@ class PluginManager:
                 except Exception:
                     _LOGGER.exception(f'Exception encountered while initializing plugin {ident[1]} from {ident[0]} again')
                     self._plugins.pop(ident, None)
-                    self._states[ident] = PluginState.FAILED
+                    self._config_objects.pop(ident, None)
+                    self._set_state(ident, PluginState.FAILED)
                     continue
 
                 self._resume.add(ident)
 
-            self._states[ident] = PluginState.BLOCKED
+            self._set_state(ident, PluginState.BLOCKED)
 
         # Recorded once every plugin affected has its new state.
         for ident in dependents:
@@ -1660,7 +1701,7 @@ class PluginManager:
                 except Exception as e:
                     _LOGGER.error(f'Failed to initialize plugin {ident[1]} from {ident[0]}: {e}')
                     errors[_ref(ident)] = str(e)
-                    self._states[ident] = PluginState.FAILED
+                    self._set_state(ident, PluginState.FAILED)
                 else:
                     loaded.append(ident)
 
@@ -1708,9 +1749,10 @@ class PluginManager:
                     self._configs.pop(ident, None)
 
                 del self._modules[modname]
+                self._generation += 1
 
             if disable:
-                self._disabled.add(modname)
+                self._set_disabled(modname, True)
 
     def reload_plugin_module(
         self: Self,
@@ -1754,6 +1796,7 @@ class PluginManager:
                 return
 
             self._closed = True
+            self._generation += 1
 
             for ident in reversed(tuple(self._load_order)):
                 self._unload_instance(ident, PluginState.SHUT_DOWN)
@@ -1828,6 +1871,7 @@ class PluginManager:
                         option: PluginConfigRequirement(description=description, specified=values is not None and option in values)
                         for option, description in cls.META.config_requirements.items()
                     }),
+                    config_replaced=instance is not None and instance.config is not self._config_objects[ident],
                 ))
 
             return tuple(ret)

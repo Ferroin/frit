@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 lazy import json
 lazy import os
 
+lazy from dataclasses import replace
 lazy from io import BytesIO
 lazy from types import SimpleNamespace
 lazy from zipfile import ZipFile
@@ -22,16 +23,26 @@ lazy import frit.frontend.cli.rom.info as info_module
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.nintendo.nes import iNES
 lazy from frit.core.plugin import FormatPlugin, ROMInfoCacheAction
-lazy from frit.frontend._common import rom_info as rom_cache_module
+lazy from frit.frontend._common import rom_environment as rom_environment_module, rom_info as rom_cache_module
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from pathlib import Path
     from typing import Final
 
+    from frit.core.plugin import PluginManager
+
 INES: Final = 'nintendo-entertainment-system-ines'
+
+
+@pytest.fixture
+def clear_environments() -> Iterator[None]:
+    '''Forget the kept environments before and after a test that replaces how they are worked out.'''
+    rom_environment_module._clear()
+    yield
+    rom_environment_module._clear()
 
 
 def test_lrid(get_test_data: Callable[[str], Path]) -> None:
@@ -325,6 +336,7 @@ def test_info_cache_detects_new_automatic_patch(
     ('REFRESH_METADATA', [()]),
     ('REFRESH_ALL', [('crc32',)]),
 ))
+@pytest.mark.usefixtures('clear_environments')
 def test_info_cache_plugin_transition(
     get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, action: str,
     expected: list[tuple[str, ...]],
@@ -340,16 +352,17 @@ def test_info_cache_plugin_transition(
     )
     runner = CliRunner()
     monkeypatch.setattr(rom_cache_module, 'VERSION', '1000.0.0')
+    monkeypatch.setattr(rom_environment_module, 'VERSION', '1000.0.0')
     first = runner.invoke(CLI, args)
     assert first.exit_code == 0, first.output
-    snapshot = rom_cache_module._snapshot
+    snapshot = rom_environment_module._snapshot
     serialize = iNES.serializable_info_with_hashes
     selections = []
 
-    def newer() -> object:
-        signature, versions, plugins = snapshot()
-        owner = next(ident for ident, (_, formats) in plugins.items() if INES in formats)
-        return signature, versions | {owner: 'new-version'}, plugins
+    def newer(manager: PluginManager) -> object:
+        environment, configs = snapshot(manager)
+        owner = next(ident for ident, (_, formats) in environment.plugins.items() if INES in formats)
+        return replace(environment, versions=environment.versions | {owner: 'new-version'}), configs
 
     def observe(self: iNES, names: tuple[str, ...]) -> object:
         selections.append(tuple(names))
@@ -362,9 +375,11 @@ def test_info_cache_plugin_transition(
         assert previous != current == 'new-version'
         return ROMInfoCacheAction[action]
 
-    monkeypatch.setattr(rom_cache_module, '_snapshot', newer)
+    rom_environment_module._clear()
+    monkeypatch.setattr(rom_environment_module, '_snapshot', newer)
     monkeypatch.setattr(iNES, 'serializable_info_with_hashes', observe)
     monkeypatch.setattr(rom_cache_module, 'VERSION', '1000.0.1')
+    monkeypatch.setattr(rom_environment_module, 'VERSION', '1000.0.1')
     if action != 'default':
         monkeypatch.setattr(FormatPlugin, 'rom_info_cache_action', transition)
     changed = runner.invoke(CLI, args)

@@ -5,7 +5,7 @@
 
 import logging
 
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 lazy import gc
 lazy import sys
@@ -13,6 +13,7 @@ lazy import sys
 lazy from importlib import import_module
 lazy from importlib.metadata import EntryPoint
 lazy from types import ModuleType, SimpleNamespace
+lazy from weakref import ref
 
 import pytest
 
@@ -2423,3 +2424,112 @@ def test_deferred_dependency_module_and_reload_while_incomplete(
         with pytest.raises(PluginException, match='Cannot reload a plugin module while its declarations are being imported'):
             manager.reload_plugin_module(_MODNAME)
 
+
+
+def test_generation(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''The generation MUST increase with every change to a module or plugin, and MUST NOT change when nothing does.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'a': _dep(), 'b': _dep('a'), 'bad': _dep(), 'waiting': _dep('_frit_test_other:c')})
+    _install_module(monkeypatch, {'c': _dep()}, '_frit_test_other')
+    config = _deps(events, 'a', 'b', 'bad', 'waiting', bad={'fail_load': True})
+    last = manager.generation
+
+    def changed() -> bool:
+        nonlocal last
+        previous, last = last, manager.generation
+        assert last >= previous
+        return last != previous
+
+    def read() -> None:
+        manager.plugins()
+        manager.modules()
+        manager.loaded_plugin(_MODNAME, 'a')
+        assert not manager.closed
+        assert manager.default_modules is not None
+
+    manager.load_plugin_module(_MODNAME, config)
+    assert changed()
+    manager.disable_module('_frit_test_other')
+    assert changed()
+    manager.disable_module('_frit_test_other')
+    assert not changed()
+
+    # Loads a and b, fails to load bad, and blocks waiting.
+    manager.load_plugins(PluginKind.ROM)
+    assert changed()
+    assert _state(manager, 'bad') is PluginState.FAILED
+    assert _state(manager, 'waiting') is PluginState.BLOCKED
+    read()
+    manager.load_plugins(PluginKind.ROM)
+    manager.load_plugin_module(_MODNAME)
+    assert not changed()
+
+    manager.add_default_module('_frit_test_other')
+    assert changed()
+    manager.add_default_module('_frit_test_other')
+    assert not changed()
+    manager.enable_module('_frit_test_other')
+    assert changed()
+    assert _state(manager, 'waiting') is not PluginState.BLOCKED
+    manager.enable_module('_frit_test_other')
+    assert not changed()
+
+    manager.load_plugins(PluginKind.ROM)
+    assert changed()
+    manager.reload_plugin(_MODNAME, 'a')
+    assert changed()
+    with pytest.raises(PluginException):
+        manager.reload_plugin(_MODNAME, 'a', {'unknown': True})
+    assert changed()
+    manager.unload_plugin(_MODNAME, 'b')
+    assert changed()
+    manager.unload_plugin_module('_frit_test_other', disable=True)
+    assert changed()
+
+    read()
+    assert not changed()
+    manager.shutdown()
+    assert changed()
+    manager.shutdown()
+    assert not changed()
+
+
+def test_generation_failed_default_module(manager: PluginManager) -> None:
+    '''The generation MUST increase when a default module that cannot be loaded is disabled.'''
+    manager.add_default_module('_frit_test_missing_module')
+    generation = manager.generation
+    manager.load_default_modules()
+    assert manager.generation > generation
+
+
+def test_manager_weak_reference() -> None:
+    '''Plugin managers MUST support weak references, which do not keep them alive.'''
+    manager = PluginManager()
+    reference = ref(manager)
+    assert reference() is manager
+    del manager
+    gc.collect()
+    assert reference() is None
+
+
+def test_config_replaced(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''A plugin MUST be reported to have replaced its configuration only until it gets a new instance.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'a': _dep(), 'b': _dep('a'), 'good': _GoodPlugin})
+    manager.load_plugin_module(_MODNAME, _deps(events, 'a', 'b'))
+    manager.load_plugins(PluginKind.ROM)
+    assert not any(info.config_replaced for info in manager.plugins())
+
+    for pid in ('a', 'b'):
+        plugin = _plugin(manager, pid, _DepBase)
+        plugin.config = replace(plugin.config)
+    assert {info.plugin_id for info in manager.plugins() if info.config_replaced} == {'a', 'b'}
+
+    # The plugin and its dependent both get new instances.
+    manager.reload_plugin(_MODNAME, 'a')
+    assert not any(info.config_replaced for info in manager.plugins())
+
+    plugin = _plugin(manager, 'a', _DepBase)
+    plugin.config = replace(plugin.config)
+    manager.unload_plugin(_MODNAME, 'a')
+    assert not any(info.config_replaced for info in manager.plugins())
