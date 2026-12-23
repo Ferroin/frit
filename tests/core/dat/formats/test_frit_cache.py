@@ -380,6 +380,22 @@ def test_match_selected_hashes(
     assert cache.recorded_hashes == database.recorded_hashes == {'crc32', 'md5', 'sha1', 'sha3_256', 'sha512'}
 
 
+def test_match_without_hashes_skips_index(
+    test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''The index MUST NOT be opened when no hashes are selected and nothing else can match, even at a recorded size.'''
+    rom, data = _rom(get_test_data, tmp_path)
+    path = _write(tmp_path / 'db.testdb', 'entry|Game|||', f'item|game.sms|{len(data)}|crc32={_hashes(data)["crc32"]}|||')
+    disk = DiskCache(tmp_path / 'cache')
+    disk.store(test_format(path))
+    cache = disk.load_cached(((path, test_format),))[0]
+
+    assert [match.entry.name for match in cache.match_subject(MatchSubject(rom))] == ['Game']
+    monkeypatch.setattr(DATCache, '_open_index', lambda *_args: pytest.fail('The index was opened'))
+    assert cache.match_subject(MatchSubject(rom, ())) == ()
+    assert cache.match_subjects((MatchSubject(rom, ()), MatchSubject(rom, ()))) == ((), ())
+
+
 def test_match_disk_without_sha1(
     test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

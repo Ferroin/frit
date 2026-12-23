@@ -826,6 +826,9 @@ class DATCache(
         if minimum <= MatchKind.IDENTIFIER and (identifier or (serial and subject.serial is not None)):
             return True
 
+        if not subject.hashes:
+            return False
+
         check_disks = minimum <= MatchKind.DERIVED and 'sha1' in subject.hashes
         return any(view.size in sizes or (check_disks and view.disk_sha1 is not None) for view in subject.views)
 

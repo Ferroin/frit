@@ -181,7 +181,11 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         from frit.core.dat.match import MatchSubject
 
         selected = entry_filter(filters)
-        hashes = select_match_hashes(match_hashes)
+
+        try:
+            hashes = select_match_hashes(match_hashes)
+        except ValueError as e:
+            raise ToolError(str(e)) from e
 
         cfg = state.snapshot.config
         custom = any(value is not None for value in (dat_data, dat_filename, dat_path))

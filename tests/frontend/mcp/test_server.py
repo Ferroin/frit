@@ -100,6 +100,16 @@ def test_tool_names() -> None:
     assert TOOL_NAMES == _ALL_TOOL_NAMES
 
 
+def test_tool_description_indentation() -> None:
+    '''No line of the description of a tool MUST be indented, as happens to all of them if one is not indented in the docstring.'''
+    from inspect import getdoc
+
+    from frit.frontend.mcp.tools import create_tools
+
+    tools = create_tools(Config.model_validate({'version': 1, 'concurrency': {'workers': 0}}))
+    assert {name for name, tool in tools.items() if any(line[:1].isspace() for line in (getdoc(tool) or '').splitlines())} == set()
+
+
 @pytest.mark.parametrize(('local_files', 'disabled', 'unknown'), (
     (True, ('rom_info', 'no_such_tool', 'Rom_Info'), ('Rom_Info', 'no_such_tool')),
     (False, ('rom_report', 'db_update'), ()),
