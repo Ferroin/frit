@@ -125,6 +125,11 @@ class RetroAchievementsDatabase(ROMDatabase):
     def _fallback_name(self: Self) -> str:
         return f'RetroAchievements - {self.console.name}'
 
+    @property
+    def recorded_hashes(self: Self) -> frozenset[str]:
+        # Known without the games, which may have to be read or fetched.
+        return frozenset({HASH})
+
     def _hash_details(self: Self, game: Game, md5: str) -> GameHash:
         '''Return the details of a hash of a game.
 
@@ -143,7 +148,7 @@ class RetroAchievementsDatabase(ROMDatabase):
         if target is None or not self._for_console(target):
             return None
 
-        return subject if target is subject.rom else MatchSubject(target)
+        return subject if target is subject.rom else MatchSubject(target, subject.hashes)
 
     def _for_console(self: Self, rom: ROM) -> bool:
         '''Return True if the platform of a ROM maps to the console of the database.'''

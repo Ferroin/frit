@@ -29,6 +29,7 @@ lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.arcade.arcade import ArcadeROM
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
+lazy from frit.core.rom.hash import hash_data
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from frit.core.util import path_fingerprint, replace_file
 
@@ -412,6 +413,49 @@ def test_match_serial_and_name(test_format: type[FileDatabase], tmp_path: Path) 
         ('Game', MatchKind.NAME),
         ('Other', MatchKind.NAME),
     ]
+
+
+@pytest.mark.parametrize(('recorded', 'selected', 'weak'), (
+    (('crc32',), ('crc32',), True),
+    (('xxh3_64',), ('xxh3_64',), True),
+    (('crc32', 'xxh3_64', 'xxh3_128'), ('crc32', 'xxh3_64', 'xxh3_128'), True),
+    (('crc32', 'xxh3_128', 'md5'), ('crc32', 'xxh3_128', 'md5'), False),
+    (('crc32', 'md5'), ('crc32',), True),
+    (('sha3_224',), ('sha3_224', 'crc32'), False),
+))
+def test_match_weak(
+    test_format: type[FileDatabase], tmp_path: Path, recorded: tuple[str, ...], selected: tuple[str, ...], weak: bool,
+) -> None:
+    '''Matches MUST be weak if only CRC32 and XXH3 hashes matched, alone or together.'''
+    if any(name.startswith('xxh3') for name in recorded):
+        pytest.importorskip('xxhash')
+
+    data = b'weak match data'
+    part = ROMFile(file=BytesIO(data), name='game.bin')
+    values = ';'.join(f'{name}={value}' for name, value in hash_data(part, recorded).items())
+    database = test_format(_write(tmp_path / 'db.testdb', 'entry|Game|||', f'item|game.bin|{len(data)}|{values}|||'))
+    rom = cast('ROM', _FakeROM(tmp_path / 'game.bin', (ROMView(name='game.bin', role=ROMViewRole.STORED, data=part),)))
+    match = database.match_subject(MatchSubject(rom, selected))[0]
+
+    assert match.kind is MatchKind.EXACT
+    assert match.items[0].matched == frozenset(recorded).intersection(selected)
+    assert match.weak is weak
+
+
+def test_match_disk_without_sha1(
+    test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Lookups MUST NOT read CHD headers or find disks unless SHA-1 is selected.'''
+    game = tmp_path / 'game'
+    game.mkdir()
+    copyfile(get_test_data('chd-raw.chd'), game / 'disk.chd')
+    overall = bytes.fromhex('6c96e06d b071f85d a8bb601b e46c1e67 974a65c5').hex()
+    database = test_format(_write(tmp_path / 'db.testdb', 'entry|Disk|||', f'item|disk||sha1={overall}|||disk'))
+    rom = ArcadeROM(game)
+
+    assert [match.entry.name for match in database.match_subject(MatchSubject(rom, ('sha1',)))] == ['Disk']
+    monkeypatch.setattr('frit.core.dat.match.read_header_sha1', lambda *_args: pytest.fail('CHD header was read'))
+    assert database.match_subject(MatchSubject(rom, ('sha256', 'md5'))) == ()
 
 
 def test_match_unreproducible(test_format: type[FileDatabase], tmp_path: Path) -> None:

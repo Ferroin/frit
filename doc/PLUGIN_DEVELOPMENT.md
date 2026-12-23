@@ -141,6 +141,11 @@ change which entries are written, which by default are those with a file that ha
 SHA-256 hash. A format that only FRIT itself writes and reads passes `internal=True`, so that its databases are not
 converted to other formats.
 
+The default `match_subject()` compares files by the hashes that the user selected. A database that implements its own
+lookup should read them from the `hashes` property of the `frit.core.dat.match.MatchSubject` it is given, and must not
+match files by any other hashes. If it creates a `MatchSubject` for another ROM, it should pass them on. If finding the
+recorded hashes from its entries is slow, it should also override `recorded_hashes`.
+
 ## Database plugins
 
 Database plugins let FRIT manage a ROM database itself, so that users do not need to supply their own DAT files. They

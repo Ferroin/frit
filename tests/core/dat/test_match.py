@@ -17,10 +17,11 @@ lazy from io import BytesIO
 
 import pytest
 
-from frit.core.dat.types import DatabaseEntry, DumpStatus, EntryItem, ItemKind
+from frit.core.dat.types import FILE_HASHES, MATCH_HASHES, DatabaseEntry, DumpStatus, EntryItem, ItemKind
 from frit.core.rom.base import ROMFile, ROMView, ROMViewRole, ViewDerivation
 lazy from frit.core.dat.match import IDENTIFIERS, ItemMatch, MatchKind, MatchSubject, ROMMatcher, SubjectView, entry_kind, item_matches_view
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.hash import OPTIONAL_HASHES
 lazy from tests.disc_descriptors import DescriptorTrack, cbn_image, write_ccd, write_companion_cue
 
 if TYPE_CHECKING:
@@ -50,8 +51,25 @@ class FakeROM:
         return self.unreproducible
 
 
-def view(data: bytes = DATA, *, name: str = 'game.bin', role: ROMViewRole = ROMViewRole.STORED) -> SubjectView:
-    return SubjectView(ROMView(name=name, role=role, data=ROMFile(file=BytesIO(data), name=name), part='raw'))
+def view(
+    data: bytes = DATA, *, name: str = 'game.bin', role: ROMViewRole = ROMViewRole.STORED, hashes: tuple[str, ...] = FILE_HASHES,
+) -> SubjectView:
+    return SubjectView(ROMView(name=name, role=role, data=ROMFile(file=BytesIO(data), name=name), part='raw'), hashes)
+
+
+def digest(name: str) -> str:
+    '''Return the value of one of the MATCH_HASHES for DATA, skipping the test if the package it needs is missing.'''
+    if name in OPTIONAL_HASHES:
+        module = pytest.importorskip(OPTIONAL_HASHES[name])
+        return cast('str', getattr(module, name)(DATA).hexdigest())
+
+    if name == 'crc32':
+        return f'{zlib.crc32(DATA):08x}'
+
+    if name == 'blake2b_256':
+        return hashlib.blake2b(DATA, digest_size=32).hexdigest()
+
+    return hashlib.new(name, DATA, usedforsecurity=False).hexdigest()
 
 
 def test_match_kind_order() -> None:
@@ -196,6 +214,93 @@ def test_identifiers() -> None:
 def test_item_matches_view(item: EntryItem, expected: frozenset[str] | None) -> None:
     '''Files MUST match only if their size and every recorded file hash match, and at least one hash is recorded.'''
     assert item_matches_view(item, view()) == expected
+
+
+@pytest.mark.parametrize('name', MATCH_HASHES)
+def test_match_single_hash(name: str) -> None:
+    '''Every hash MUST be usable on its own, without computing or comparing the others.'''
+    value = digest(name)
+    subject = MatchSubject(cast('ROM', FakeROM(views=(view().view,))), (name,))
+    selected, = subject.views
+    others = dict.fromkeys(MATCH_HASHES, '0')
+
+    assert subject.hashes == selected.hash_names == (name,)
+    assert selected.hashes == {name: value}
+    assert item_matches_view(EntryItem(name='a', hashes=frozendict(others | {name: value})), selected) == frozenset({name})
+    assert item_matches_view(EntryItem(name='a', hashes=frozendict(others)), selected) is None
+    assert item_matches_view(EntryItem(name='a', hashes=frozendict({k: v for k, v in others.items() if k != name})), selected) is None
+
+
+def test_match_selected_hashes() -> None:
+    '''Every selected hash that is recorded MUST be equal, and at least one MUST be recorded.'''
+    selected = view(hashes=('sha512', 'md5'))
+
+    def matched(**hashes: str) -> frozenset[str] | None:
+        return item_matches_view(EntryItem(name='a', hashes=frozendict(hashes)), selected)
+
+    assert matched(sha512=digest('sha512')) == frozenset({'sha512'})
+    assert matched(sha512=digest('sha512'), md5=digest('md5'), sha1='0') == frozenset({'sha512', 'md5'})
+    assert matched(sha512=digest('sha512'), md5='0') is None
+    assert matched(sha512='0', md5=digest('md5')) is None
+    assert matched(sha1=digest('sha1')) is None
+    assert matched() is None
+
+
+def test_selected_hashes_single_pass() -> None:
+    '''All of the selected hashes MUST be computed together, keeping the position of the data.'''
+    reads: list[int] = []
+
+    class Counted(BytesIO):
+        __slots__ = ()
+
+        def read(self: Self, size: int | None = -1) -> bytes:
+            ret = super().read(size)
+            reads.append(len(ret))
+            return ret
+
+    names = tuple(name for name in MATCH_HASHES if name not in OPTIONAL_HASHES)
+    subject = SubjectView(ROMView(name='a', role=ROMViewRole.STORED, data=ROMFile(file=Counted(DATA), name='a')), names)
+    subject.view.data.seek(3)
+    reads.clear()
+
+    assert subject.hashes == {name: digest(name) for name in names}
+    assert sum(reads) == len(DATA)
+    assert subject.view.data.tell() == 3
+
+
+def test_match_subject_hashes() -> None:
+    '''Subjects MUST use the default hashes unless told otherwise, check the names, and list them strongest first.'''
+    rom = cast('ROM', FakeROM(views=(view().view,), hashes={'libretro_crc': 'ABC|crc'}))
+
+    assert MatchSubject(rom).hashes == MatchSubject(rom).views[0].hash_names == FILE_HASHES
+    assert MatchSubject(rom, ['crc32', 'SHA512', 'md5', 'crc32']).hashes == ('sha512', 'md5', 'crc32')
+
+    for name in ('bogus', 'shake_128', 'sha224', 'ra_hash', 'libretro_crc', ''):
+        with pytest.raises(ValueError, match='Unknown hash names'):
+            MatchSubject(rom, ('md5', name))
+
+    empty = MatchSubject(rom, ())
+    assert empty.hashes == ()
+    assert item_matches_view(EntryItem(name='a', hashes=frozendict({'md5': digest('md5')})), empty.views[0]) is None
+    assert empty.identifier('libretro_crc') == 'ABC|crc'
+
+
+@pytest.mark.usefixtures('missing_optional_hashes')
+def test_match_subject_missing_package() -> None:
+    '''Selecting a hash whose package is not installed MUST fail with an error naming the package.'''
+    with pytest.raises(ValueError, match=r'frit-core\[blake3\]'):
+        MatchSubject(cast('ROM', FakeROM()), ('md5', 'blake3'))
+
+
+def test_disk_item_needs_sha1(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Disks MUST NOT match, and CHD headers MUST NOT be read for them, unless SHA-1 is selected.'''
+    data = get_test_data('chd-raw.chd').read_bytes()
+    overall = bytes.fromhex('6c96e06d b071f85d a8bb601b e46c1e67 974a65c5').hex()
+    disk = EntryItem(name='disk', kind=ItemKind.DISK, hashes=frozendict({'sha1': overall, 'md5': '0' * 32}))
+
+    assert item_matches_view(disk, view(data, hashes=('sha1',))) == frozenset({'sha1'})
+    monkeypatch.setattr('frit.core.dat.match.read_header_sha1', lambda *_args: pytest.fail('CHD header was read'))
+    assert item_matches_view(disk, view(data, hashes=('sha256', 'md5'))) is None
 
 
 def test_disk_item_matches_only_stored_header(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:

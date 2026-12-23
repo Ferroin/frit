@@ -23,12 +23,13 @@ lazy from frit.core.types.cache import Cache, KeyedLock
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint, record_path_dependency, track_path_dependencies
 lazy from frit.core.verify import failed_rom_verification, failed_verification, verify_container, verify_rom
+lazy from frit.frontend._common.match_hashes import match_hash_warnings
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from .submissions import safe_filename
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Iterable
+    from collections.abc import Callable, Generator, Iterable, Sequence
     from pathlib import Path
     from typing import Final, Literal, Self
 
@@ -348,6 +349,7 @@ def database_match(
     label: str,
     min_match: str = 'IDENTIFIER',
     entry_filter: EntryFilter | None = None,
+    match_hashes: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     '''Match a ROM against the parsed collections of managed databases.
 
@@ -355,21 +357,30 @@ def database_match(
        calling process, so the connections to the match indexes of its
        caches are reused across calls. `label` names the databases in
        errors. Matches of entries that `entry_filter` rejects are only
-       counted.'''
+       counted. If `match_hashes` is given, it names the hashes to match
+       files by instead of the FILE_HASHES, and the result has a list of
+       `warnings` naming the databases that record none of them.'''
     from frit.core.dat.match import MatchKind, MatchSubject
+    from frit.core.dat.types import FILE_HASHES
 
     with _rom(roms, path, filename, options) as rom:
         try:
-            result = collection.with_filter(entry_filter).match_subject_filtered(MatchSubject(rom), minimum=MatchKind[min_match])
+            subject = MatchSubject(rom, FILE_HASHES if match_hashes is None else match_hashes)
+            result = collection.with_filter(entry_filter).match_subject_filtered(subject, minimum=MatchKind[min_match])
         except (FRITException, OSError, ValueError) as error:
             raise ToolError(f'Matching against the {label} failed: {error}') from error
 
-    return {'result': {
+    output: dict[str, Any] = {
         'matched': bool(result.matches),
         'matches': [match.serializable_info for match in result.matches],
         'filtered': len(result.filtered),
         'errors': [],
-    }}
+    }
+
+    if match_hashes is not None:
+        output['warnings'] = list(match_hash_warnings(collection, match_hashes))
+
+    return {'result': output}
 
 
 def ra_hash(roms: ROMCache, path: Path, filename: str, options: ROMOptions, *, follow_playlists: bool = False) -> dict[str, Any]:
@@ -674,6 +685,7 @@ def dat_match(
     scan: dict[str, Any],
     disk_cache: tuple[Path, int] | None,
     min_match: str,
+    match_hashes: Sequence[str],
     *,
     hide_root: bool = False,
     entry_filter: EntryFilter | None = None,
@@ -682,7 +694,8 @@ def dat_match(
 
        `scan` holds keyword arguments for DatabaseCollection.scan(), and
        `disk_cache` the directory and largest number of entries of the DAT
-       disk cache to use, if any. `dat_filename` is the filename of a
+       disk cache to use, if any. `match_hashes` names the hashes to match
+       files by. `dat_filename` is the filename of a
        submitted DAT, whose path is replaced with it in the result. With
        `hide_root`, paths are shown relative to `dat_path`, or as its name
        when it is a file, as described for relative_paths().'''
@@ -700,13 +713,14 @@ def dat_match(
 
     # Concurrent calls in one process share the threads they may use through frit.core.threads.reserve_threads().
     with _rom(roms, path, filename, options) as rom:
-        result = collection.match_subject_filtered(MatchSubject(rom), minimum=MatchKind[min_match])
+        result = collection.match_subject_filtered(MatchSubject(rom, match_hashes), minimum=MatchKind[min_match])
 
     output: dict[str, Any] = {
         'matched': bool(result.matches),
         'matches': [m.serializable_info for m in result.matches],
         'filtered': len(result.filtered),
         'errors': [e.serializable_info for e in collection.errors],
+        'warnings': list(match_hash_warnings(collection, match_hashes)),
     }
 
     if dat_filename is not None:

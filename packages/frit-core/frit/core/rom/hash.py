@@ -618,16 +618,29 @@ def hash_stream(stream: ROBinary, algorithm: str) -> str:
     return digest.value
 
 
-def normalize_hash_names(names: Iterable[str]) -> tuple[str, ...]:
+def hash_data(stream: ROBinary, algorithms: Iterable[str]) -> frozendict[str, str]:
+    '''Hash the whole of a stream with several algorithms in a single pass, keeping the position of the stream.
+
+       Returns a mapping of the names in `algorithms`, which are those
+       returned by available_file_hashes(), to lowercase hexadecimal
+       digests. The stream is locked while it is read, as described for
+       frit.core.util.stream_lock().'''
+    digests = {name: _DIGESTS[name]() for name in algorithms}
+    _hash_stream(stream, digests.values())
+    return frozendict({name: digest.value for name, digest in digests.items()})
+
+
+def normalize_hash_names(names: Iterable[str], *, allowed: Collection[str] = HASH_SELECTORS) -> tuple[str, ...]:
     '''Return the hash names in `names`, matched ignoring case, without duplicates, in their canonical order.
 
-       Raises ValueError if any of the names is not a key of
-       HASH_SELECTORS, or names a hash whose optional dependency is not
-       installed.'''
+       Raises ValueError if any of the names is not in `allowed`, which
+       holds keys of HASH_SELECTORS, or names a hash whose optional
+       dependency is not installed.'''
     selected = {name.lower() for name in names}
+    known = tuple(name for name in HASH_SELECTORS if name in allowed)
 
-    if unknown := sorted(selected - HASH_SELECTORS.keys()):
-        raise ValueError(f'Unknown hash names: {", ".join(map(repr, unknown))} (known names: {", ".join(HASH_SELECTORS)})')
+    if unknown := sorted(selected.difference(known)):
+        raise ValueError(f'Unknown hash names: {", ".join(map(repr, unknown))} (known names: {", ".join(known)})')
 
     if missing := sorted(name for name in selected & OPTIONAL_HASHES.keys() if not _module_available(OPTIONAL_HASHES[name])):
         extras = ', '.join(sorted({f'frit-core[{OPTIONAL_HASHES[name]}]' for name in missing}))
@@ -636,59 +649,73 @@ def normalize_hash_names(names: Iterable[str]) -> tuple[str, ...]:
     return tuple(name for name in HASH_SELECTORS if name in selected)
 
 
-def apply_hash_selection(items: Iterable[str], current: Iterable[str] = DEFAULT_HASHES) -> tuple[str, ...]:
+def apply_hash_selection(
+    items: Iterable[str],
+    current: Iterable[str] | None = None,
+    *,
+    allowed: Collection[str] = HASH_SELECTORS,
+    default: Iterable[str] = DEFAULT_HASHES,
+) -> tuple[str, ...]:
     '''Apply a sequence of hash selection items, returning the selected hash names in their canonical order.
 
-       Each item is a hash name, which is a key of HASH_SELECTORS,
-       optionally prefixed with `+` to add it to the selection or `-` to
-       remove it, DEFAULT_SELECTION, which replaces the selection with
-       DEFAULT_HASHES, or ALL_SELECTION, which replaces the selection with
-       the hash names returned by available_hashes(). Items are applied in order, starting from the hash
-       names in `current`, except that the selection starts out empty if
-       the first item is a hash name without a prefix. Names are matched
-       ignoring case and whitespace around items is ignored. No items
-       select nothing.
+       Each item is a hash name from `allowed`, which holds keys of
+       HASH_SELECTORS, optionally prefixed with `+` to add it to the
+       selection or `-` to remove it, DEFAULT_SELECTION, which replaces
+       the selection with the hash names in `default`, or ALL_SELECTION,
+       which replaces the selection with the allowed hash names returned
+       by available_hashes(). Items are applied in order, starting from
+       the hash names in `current`, or those in `default` if it is None,
+       except that the selection starts out empty if the first item is a
+       hash name without a prefix. Names are matched ignoring case and
+       whitespace around items is ignored. No items select nothing.
 
-       Raises ValueError for unknown hash names, including empty items,
-       and for hashes whose optional dependency is not installed.'''
+       Raises ValueError for hash names that are not allowed, including
+       empty items, and for hashes whose optional dependency is not
+       installed.'''
     items = [item.strip() for item in items]
 
     if not items:
         return ()
 
     replace = items[0][:1] not in ('+', '-') and items[0].lower() not in (DEFAULT_SELECTION, ALL_SELECTION)
-    selected = set() if replace else set(normalize_hash_names(current))
+    selected = set() if replace else set(normalize_hash_names(default if current is None else current, allowed=allowed))
 
     for item in items:
         if item.lower() == DEFAULT_SELECTION:
-            selected = set(DEFAULT_HASHES)
+            selected = set(default)
             continue
 
         if item.lower() == ALL_SELECTION:
-            selected = set(available_hashes())
+            selected = {name for name in available_hashes() if name in allowed}
             continue
 
         prefix = item[:1]
-        names = normalize_hash_names((item[1:] if prefix in ('+', '-') else item,))
+        names = normalize_hash_names((item[1:] if prefix in ('+', '-') else item,), allowed=allowed)
 
         if prefix == '-':
             selected.difference_update(names)
         else:
             selected.update(names)
 
-    return normalize_hash_names(selected)
+    return normalize_hash_names(selected, allowed=allowed)
 
 
-def parse_hash_selection(value: str, current: Iterable[str] = DEFAULT_HASHES) -> tuple[str, ...]:
+def parse_hash_selection(
+    value: str,
+    current: Iterable[str] | None = None,
+    *,
+    allowed: Collection[str] = HASH_SELECTORS,
+    default: Iterable[str] = DEFAULT_HASHES,
+) -> tuple[str, ...]:
     '''Parse a comma-separated hash selection, returning the selected hash names in their canonical order.
 
        The items of `value` are applied as described for
-       apply_hash_selection(). Empty items are skipped, so an empty
-       `value` selects nothing.
+       apply_hash_selection(), which also describes the other parameters.
+       Empty items are skipped, so an empty `value` selects nothing.
 
-       Raises ValueError for unknown hash names and for hashes whose
-       optional dependency is not installed.'''
-    return apply_hash_selection([item for item in value.split(',') if item.strip()], current)
+       Raises ValueError for hash names that are not allowed and for
+       hashes whose optional dependency is not installed.'''
+    return apply_hash_selection([item for item in value.split(',') if item.strip()], current, allowed=allowed, default=default)
 
 
 @contextlib.contextmanager

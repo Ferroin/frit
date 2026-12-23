@@ -23,6 +23,8 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final
 
+    import pytest
+
     from frit.core.dat.retroachievements.api import RetroAchievementsClient
     from frit.core.rom.base import ROM
 
@@ -114,6 +116,29 @@ def test_cached(client: RetroAchievementsClient, fake_api: FakeAPI, get_test_dat
         ('API_GetGameHashes.php', {'i': '3'}),
     ]
     assert len([request for request in fake_api.requests if request[0] == 'API_GetGameList.php']) == 1
+
+
+def test_target_keeps_selected_hashes(
+    client: RetroAchievementsClient, get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''The subject made for the target of a playlist MUST use the hashes selected for the playlist.'''
+    rom, _ = _rom(get_test_data, tmp_path)
+    target, _ = _rom(get_test_data, tmp_path)
+    monkeypatch.setattr('frit.core.dat.retroachievements.database.retroachievements_target', lambda _rom: target)
+    database = RetroAchievementsCached(RetroAchievementsCache(tmp_path, lambda: client), MASTER_SYSTEM)
+    subject = database._target_subject(MatchSubject(rom, ('sha512', 'md5')))
+
+    assert subject is not None
+    assert subject.rom is target
+    assert subject.hashes == ('sha512', 'md5')
+
+
+def test_recorded_hashes(client: RetroAchievementsClient, fake_api: FakeAPI, tmp_path: Path) -> None:
+    '''The recorded identifiers MUST be known without fetching any games.'''
+    database = RetroAchievementsCached(RetroAchievementsCache(tmp_path, lambda: client), MASTER_SYSTEM)
+
+    assert database.recorded_hashes == {'retroachievements_hash'}
+    assert fake_api.requests == []
 
 
 def test_cached_other_console(client: RetroAchievementsClient, fake_api: FakeAPI, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:

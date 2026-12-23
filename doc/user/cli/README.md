@@ -133,6 +133,24 @@ Without `--db`, the first of two or three positional arguments is always `DATPAT
 `dat match` and `dat report` compare a patched ROM using only its patched data. Use `--no-autopatch` to match the
 stored data when a sidecar patch would otherwise be applied.
 
+`dat match` and `dat report` match a file by its SHA256, SHA1, MD5, and CRC32. Use `--match-hashes` to select other
+hashes: `crc32`, `md5`, `sha1`, `sha256`, `sha512`, `sha3_224`, `sha3_256`, `sha3_384`, `sha3_512`, `blake2b`,
+`blake2b_256`, `blake2s`, `blake3`, `xxh3_64`, or `xxh3_128`. It takes a comma-separated list with the same syntax as
+the `--hashes` option of [`rom info`](#rom-hashes), but always starts from the four default hashes:
+
+```sh
+frit dat match --match-hashes crc32 /path/to/dats game.sfc
+frit dat report --match-hashes +blake3,-md5 /path/to/dats /path/to/roms
+```
+
+A file matches if every selected hash that the DAT records for it is equal, and the DAT records at least one of them.
+The size must also be equal if the DAT records it. If a DAT records none of the selected hashes, no file in it can match
+by hash, and the command names the DAT on stderr, whatever the log level is. Databases that only record identifiers,
+such as `retroachievements`, are not named. The option does not affect matches by identifiers, serial numbers, or names.
+
+`blake3`, `xxh3_64`, and `xxh3_128` need [optional packages](#rom-hashes). `dat match` reports a match as `weak` if only
+`crc32`, `xxh3_64`, and `xxh3_128` matched, since these are not cryptographic hashes.
+
 The companion files loaded with a disc in separate files are compared as well: the `.sub` file of a CloneCD image, and
 the `.sbi` file and CD-TEXT files of a BIN/CUE image. An entry that lists such a file is only matched completely if the
 file matches too. A track that FRIT decodes from another format, such as a CBN image named by a CUE sheet, gives at most a
@@ -140,7 +158,8 @@ file matches too. A track that FRIT decodes from another format, such as a CBN i
 
 A DAT `disk` item matches the overall SHA-1 recorded in the header of a stored CHD. A complete entry matched this
 way is reported as `DERIVED`. FRIT reads only the header for this match, so a damaged CHD can still match.
-Use `frit rom verify` to check the data of a CHD FRIT can decode.
+Use `frit rom verify` to check the data of a CHD FRIT can decode. Disk items cannot match if `--match-hashes` leaves out
+`sha1`.
 
 Each DAT entry that a ROM matches at least as strongly as `--min-match` is listed once for each such ROM. A ROM that
 matches several entries is only listed with the entries it matches most strongly. `--min-match` takes a `dat match`

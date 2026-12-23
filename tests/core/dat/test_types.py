@@ -4,7 +4,18 @@
 '''Tests for frit.core.dat.types.'''
 
 
-lazy from frit.core.dat.types import FILE_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus, normalize_hashes
+lazy from frit.core.dat.formats.fdat import HASH_REGISTRY
+lazy from frit.core.dat.types import (
+    FILE_HASHES,
+    MATCH_HASHES,
+    DatabaseEntry,
+    DatabaseMetadata,
+    DumpStatus,
+    EntryItem,
+    ItemKind,
+    SupportStatus,
+    normalize_hashes,
+)
 
 
 def test_file_hashes() -> None:
@@ -51,3 +62,10 @@ def test_info() -> None:
         'comment': None, 'category': None, 'extra': {'email': 'none'},
     }
     assert metadata.json
+
+
+def test_match_hashes() -> None:
+    '''The hashes that can be selected for matching MUST be those of the FDAT registry, with the default ones in the same order.'''
+    assert len(MATCH_HASHES) == 15
+    assert set(MATCH_HASHES) == set(HASH_REGISTRY)
+    assert tuple(name for name in MATCH_HASHES if name in FILE_HASHES) == FILE_HASHES

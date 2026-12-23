@@ -394,3 +394,52 @@ def test_match_filter_regex_file_lines(dat_file: Path, sample_rom: Path, tmp_pat
 
     result = CliRunner().invoke(CLI, (*args, '-X', '/Sample  # a comment\n | Nothing/x', str(dat_file), str(sample_rom)))
     assert json.loads(result.stdout)['filtered'] == 1
+
+
+@pytest.mark.parametrize(('selection', 'matched'), (
+    ('sha1', ['sha1']),
+    ('crc32,md5', ['crc32', 'md5']),
+    ('-sha256,-sha1', ['crc32', 'md5']),
+    ('+sha512', ['crc32', 'md5', 'sha1', 'sha256']),
+))
+def test_match_hashes(selection: str, matched: list[str], dat_file: Path, sample_rom: Path) -> None:
+    '''The --match-hashes option MUST change the hashes that files are matched by.'''
+    result = CliRunner().invoke(CLI, (
+        '--output-format', 'json', 'dat', 'match', '--match-hashes', selection, '--format', 'a2600', str(dat_file), str(sample_rom),
+    ))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert sorted(json.loads(result.stdout)['matches'][0]['items'][0]['matched']) == matched
+    assert 'none of the hashes' not in result.stderr
+
+
+@pytest.mark.parametrize('quiet', (False, True))
+def test_match_hashes_not_recorded(quiet: bool, dat_file: Path, sample_rom: Path) -> None:
+    '''DATs that record none of the selected hashes MUST be named on stderr, even if warnings are not logged.'''
+    result = CliRunner().invoke(CLI, (
+        '--log-level', 'critical', '--output-format', 'json', 'dat', 'match', '--match-hashes', 'sha512',
+        *(('--quiet',) if quiet else ()), '--format', 'a2600', str(dat_file), str(sample_rom),
+    ))
+    assert result.exit_code == (ExitStatus.NO_MATCH if quiet else ExitStatus.SUCCESS), result.output
+    assert 'Test System records none of the hashes selected for matching (sha512)' in result.stderr
+    assert quiet or json.loads(result.stdout) == {'matched': False, 'matches': [], 'filtered': 0, 'errors': []}
+
+
+@pytest.mark.parametrize(('selection', 'message'), (
+    ('', 'No hashes are selected'),
+    ('-sha256,-sha1,-md5,-crc32', 'No hashes are selected'),
+    ('shake_128', 'Unknown hash names'),
+    ('+ra_hash', 'Unknown hash names'),
+))
+def test_match_hashes_invalid(selection: str, message: str, dat_file: Path, sample_rom: Path) -> None:
+    '''Empty selections and names that are not hashes for matching MUST be usage errors.'''
+    result = CliRunner().invoke(match, ('--match-hashes', selection, str(dat_file), str(sample_rom)))
+    assert result.exit_code == 2
+    assert message in result.stderr
+
+
+@pytest.mark.usefixtures('missing_optional_hashes')
+def test_match_hashes_missing_package(dat_file: Path, sample_rom: Path) -> None:
+    '''Selecting a hash whose package is missing MUST be a usage error naming the package.'''
+    result = CliRunner().invoke(match, ('--match-hashes', '+blake3', str(dat_file), str(sample_rom)))
+    assert result.exit_code == 2
+    assert 'frit-core[blake3]' in result.stderr

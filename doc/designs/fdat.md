@@ -183,7 +183,7 @@ This design starts again from the current FRIT code.
 
 - **A native (Rust) FDAT parser.** Extending `frit.native.dat` to read FDAT is a later goal.
 - **Changes to matching.** FDAT stores the extra hashes, but FRIT keeps matching on its current fixed set of hashes (`FILE_HASHES`).
-  Matching on the extra hashes will be a separate change, made as part of the ROM manager work.
+  Matching on the extra hashes is a separate change, described in [the design of `frit manage`](manage.md#a3-hash-selection).
 - **Changes to the CLI, the MCP server or the configuration file**, beyond what registering a new DAT format plugin already gives them.
 - **Parse modes, JSONL, or any other storage form** besides the single JSON object.
 - **New runtime dependencies** such as Pydantic, orjson or msgspec.

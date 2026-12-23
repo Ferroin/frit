@@ -14,6 +14,7 @@ lazy from frit.core.dat.match import MatchKind
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.rom.hash import apply_hash_selection
 lazy from frit.core.types.format import FormatMatch
+lazy from frit.frontend._common.match_hashes import match_hash_warnings, select_match_hashes
 lazy from frit.frontend._common.scan import ScanOptions, load_rom, run_scan, scan_path
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
@@ -154,6 +155,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         report_format: Literal['json', 'yaml', 'csv'] = 'json', output_path: str | None = None, *,
         dat_formats: list[str] | None = None, exclude_dat_formats: list[str] | None = None,
         recursive: bool = True, strict: bool = False, filters: DatFilters | None = None, autopatch: bool = True,
+        match_hashes: list[str] | None = None,
     ) -> dict[str, Any]:
         '''Scan a local directory for ROMs and match them against DATs or managed databases.
 
@@ -164,6 +166,11 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         Supply DATs by path or Base64 data and filename, or use managed db_ids. With no source, use configured DATs.
         min_match accepts NAME, IDENTIFIER, PARTIAL, DERIVED, EXACT, or MISSING (include unmatched DAT entries).
         Return report text as JSON, YAML, or CSV, or write it to a new local output_path.
+        match_hashes selects the hashes that files are matched by, from the hashes that FDAT records: crc32, md5, sha1,
+        sha256, sha512, sha3_224, sha3_256, sha3_384, sha3_512, blake2b, blake2b_256, blake2s, blake3, xxh3_64, and
+        xxh3_128. Its items are applied as for hashes in rom_info, starting from sha256, sha1, md5, and crc32, which are
+        also used if it is omitted. Every selected hash that a DAT records for a file must be equal. warnings in the
+        result names the DATs that record none of the selected hashes.
         filters selects the DAT entries that ROMs are matched against and that are listed as missing, with the ROM
         filtering options of igir (https://igir.io/roms/filtering/) as keys. ROMs whose only matches are of the other
         entries are counted in filtered instead of ignored, and the entries left out in filtered_entries. Regular
@@ -174,6 +181,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         from frit.core.dat.match import MatchSubject
 
         selected = entry_filter(filters)
+        hashes = select_match_hashes(match_hashes)
 
         cfg = state.snapshot.config
         custom = any(value is not None for value in (dat_data, dat_filename, dat_path))
@@ -186,7 +194,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         minimum = MatchKind.NAME if include_missing or kind is None else kind
 
         def describe(rom: ROM) -> _Described:
-            result = collection.match_subject_filtered(MatchSubject(rom), minimum=minimum)
+            result = collection.match_subject_filtered(MatchSubject(rom, hashes), minimum=minimum)
             matches = result.matches
             if not matches:
                 return _Described(row=None, filtered=bool(result.filtered))
@@ -237,6 +245,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                 additional_rows=missing if include_missing or selected else None,
             )
             report['result']['filtered_entries'] = rejected
+            report['result']['warnings'] = list(match_hash_warnings(collection, hashes))
             dat_errors = [error.serializable_info for error in collection.errors]
             report['result']['dat_errors'] = (
                 _worker.sanitize_paths(dat_errors, path, dat_filename)

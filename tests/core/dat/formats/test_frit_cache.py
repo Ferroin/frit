@@ -345,6 +345,61 @@ def test_match(test_format: type[FileDatabase], get_test_data: Callable[[str], P
     assert all(match.database is cache for match in cache.match(rom))
 
 
+@pytest.mark.parametrize('selected', (('crc32',), ('sha512',), ('md5', 'sha512'), ('sha3_256', 'sha1'), ('sha256',), ()))
+def test_match_selected_hashes(
+    test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, small_chunks: int, selected: tuple[str, ...],
+) -> None:
+    '''Matching by selected hashes MUST give the same results from the cache as from the source, alone and in batches.'''
+    rom, data = _rom(get_test_data, tmp_path)
+    values = {name: hashlib.new(name, data, usedforsecurity=False).hexdigest() for name in ('md5', 'sha1', 'sha512', 'sha3_256')}
+    values['crc32'] = _hashes(data)['crc32']
+    recorded: tuple[dict[str, str], ...] = (
+        {'crc32': values['crc32'], 'sha512': values['sha512']},
+        {'md5': '0' * 32, 'sha512': values['sha512']},
+        {'sha3_256': values['sha3_256']},
+        {'sha1': '0' * 40, 'crc32': values['crc32']},
+    )
+    lines = []
+    for i, hashes in enumerate(recorded):
+        lines += [f'entry|{i}|||', f'item|x.sms|{len(data)}|{";".join(f"{k}={v}" for k, v in hashes.items())}|||']
+
+    database = test_format(_write(tmp_path / 'db.testdb', *lines))
+    disk = DiskCache(tmp_path / 'cache')
+    disk.store(database)
+    cache = disk.load_cached(((database.path, test_format),))[0]
+    expected = [
+        str(i) for i, hashes in enumerate(recorded)
+        if (common := hashes.keys() & set(selected)) and all(hashes[name] == values[name] for name in common)
+    ]
+
+    matches = database.match_subject(MatchSubject(rom, selected))
+    assert [match.entry.name for match in matches] == expected
+    assert _summary(cache.match_subject(MatchSubject(rom, selected))) == _summary(matches)
+    batch = cache.match_subjects(tuple(MatchSubject(rom, selected) for _ in range(2)))
+    assert [_summary(result) for result in batch] == [_summary(matches)] * 2
+    assert cache.recorded_hashes == database.recorded_hashes == {'crc32', 'md5', 'sha1', 'sha3_256', 'sha512'}
+
+
+def test_match_disk_without_sha1(
+    test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''The cache MUST NOT read CHD headers or open its index for disks unless SHA-1 is selected.'''
+    game = tmp_path / 'game'
+    game.mkdir()
+    copyfile(get_test_data('chd-hard-disk.chd'), game / 'disk.chd')
+    overall = bytes.fromhex('35ab87fb 6232a836 2085d92e 4fa38b56 9103cb2d').hex()
+    path = _write(tmp_path / 'db.testdb', 'entry|Disk|||', f'item|disk||sha1={overall}|||disk')
+    disk = DiskCache(tmp_path / 'cache')
+    disk.store(test_format(path))
+    cache = disk.load_cached(((path, test_format),))[0]
+    rom = ArcadeROM(game)
+
+    assert [match.entry.name for match in cache.match_subject(MatchSubject(rom, ('sha1',)))] == ['Disk']
+    monkeypatch.setattr('frit.core.dat.match.read_header_sha1', lambda *_args: pytest.fail('CHD header was read'))
+    monkeypatch.setattr(DATCache, '_open_index', lambda *_args: pytest.fail('The index was opened'))
+    assert cache.match_subject(MatchSubject(rom, ('md5',))) == ()
+
+
 def test_disk_cache_chunks(
     test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, small_chunks: int,
     monkeypatch: pytest.MonkeyPatch,

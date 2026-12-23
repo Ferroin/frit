@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import rich_click as click
 
 from frit.core.dat.match import MatchKind
+from frit.core.dat.types import FILE_HASHES
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.types.exceptions import FRITException
@@ -30,7 +31,18 @@ from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
-from ..util import ExitStatus, autopatch_option, emit_output, get_config, get_executor, log_message, processing_status, progress_option
+from ..util import (
+    ExitStatus,
+    autopatch_option,
+    emit_output,
+    get_config,
+    get_executor,
+    log_message,
+    match_hashes_option,
+    processing_status,
+    progress_option,
+    warn_match_hashes,
+)
 lazy from .util import dat_load_progress
 
 if TYPE_CHECKING:
@@ -87,6 +99,7 @@ _MATCH_KIND_TYPE: Final = click.Choice(tuple(m.name for m in MatchKind), case_se
     type=_MATCH_KIND_TYPE,
     help='Minimum match strength to report.',
 )
+@match_hashes_option()
 @click.option(
     '--recursive/--no-recursive',
     default=True,
@@ -117,6 +130,7 @@ def match(
     dat_fmt: Sequence[str] = (),
     exclude_dat_formats: Sequence[str] = (),
     min_match: str = MatchKind.IDENTIFIER.name,
+    match_hashes: Sequence[str] = FILE_HASHES,
     recursive: bool = True,
     strict: bool = False,
     quiet: bool = False,
@@ -134,6 +148,11 @@ def match(
 
        When several DAT entries match the ROM, the order in which the
        matches are listed is not guaranteed.
+
+       A file matches if every hash selected by the --match-hashes option
+       that the DAT records for it is equal, and it records at least one
+       of them. A message on stderr names each DAT that records none of
+       them, even with --quiet.
 
        The ROM filtering options select the DAT entries to match against,
        as the options of the same names of igir do; see
@@ -180,7 +199,7 @@ def match(
             ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats, quiet=quiet,
         )
         collection = database_collections(ctx, database_sources).with_filter(entry_filter)
-        _emit_matches(ctx, collection, rom, min_match, quiet)
+        _emit_matches(ctx, collection, rom, min_match, match_hashes, quiet)
         return
 
     datpath = resolve_dat_path(ctx, datpath)
@@ -208,13 +227,17 @@ def match(
         log_message(_LOGGER, logging.ERROR, f'Failed to load DATs from {datpath}: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)
 
-    _emit_matches(ctx, collection.with_filter(entry_filter), rom, min_match, quiet)
+    _emit_matches(ctx, collection.with_filter(entry_filter), rom, min_match, match_hashes, quiet)
 
 
-def _emit_matches(ctx: click.Context, collection: DatabaseCollection, rom: ROM, min_match: str, quiet: bool) -> None:
+def _emit_matches(
+    ctx: click.Context, collection: DatabaseCollection, rom: ROM, min_match: str, match_hashes: Sequence[str], quiet: bool,
+) -> None:
     '''Match a ROM against a collection and report the matches, or exit with the status for `--quiet`.'''
+    warn_match_hashes(collection, match_hashes)
+
     with processing_status('Hashing ROM', quiet=quiet):
-        result = collection.match_subject_filtered(MatchSubject(rom), minimum=MatchKind[min_match.upper()])
+        result = collection.match_subject_filtered(MatchSubject(rom, match_hashes), minimum=MatchKind[min_match.upper()])
 
     if quiet:
         ctx.exit(ExitStatus.SUCCESS if result.matches else ExitStatus.NO_MATCH)

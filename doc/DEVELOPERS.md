@@ -306,6 +306,8 @@ matches = collection.match(rom, minimum=MatchKind.IDENTIFIER)
 - `DatabaseCollection.scan()` discovers and loads DAT files from a file, directory, or archive, optionally caching
   parsed databases in a `DiskCache`. When matching a single `ROM` against several databases or collections separately,
   wrap it in `frit.core.dat.match.MatchSubject(rom)` so its digests and identifiers are computed at most once.
+- `MatchSubject(rom, hashes)` matches files by the given hashes from `frit.core.dat.types.MATCH_HASHES` instead of the
+  default `FILE_HASHES`. `DatabaseCollection.without_hashes()` returns the databases that record none of them.
 - DAT matching uses only the patched data of a patched ROM, including any match views derived from that data.
 - The `view` of each `ItemMatch` says where the matched data came from: `derivations` holds the `ViewDerivation` values
   that describe how it differs from the stored files, and `path` is the file it presents unchanged, if there is one.
