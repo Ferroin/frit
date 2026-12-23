@@ -746,6 +746,13 @@ def test_stored_path(tmp_path: Path) -> None:
     assert rom._stored_path(open_file(path, autopatch=True).file) is None
     assert rom._stored_path(open_file(path, autopatch=True).unpatched_file) == path
 
+    patch = tmp_path / 'fix.ips'
+    patch.write_bytes(IPSPatch.generate(BytesIO(b'rom data'), BytesIO(b'ROM data')))
+    patched = open_file(path, patches=(patch,))
+    assert patched.file.read() == b'ROM data'
+    assert rom._stored_path(patched.file) is None
+    assert rom._stored_path(patched.unpatched_file) == path
+
     member = open_file(archive / 'game.bin').file
     with ZipFile(archive, 'w') as output:
         output.writestr('another.bin', b'other data')
