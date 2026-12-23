@@ -110,6 +110,7 @@ path = [
     "tests/data/dreamcast-*.chd",
     "tests/data/iso9660-*.iso.zst",
     "tests/data/mcd-*.chd",
+    "tests/data/reports/*.json",
     "tests/data/saturn-*.chd",
     "tests/data/3do-*.chd",
     "tests/data/udf-*.img.zst",

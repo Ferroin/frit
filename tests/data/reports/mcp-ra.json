@@ -1,0 +1,201 @@
+{
+    "errors": [
+        {
+            "error": "NBZ image does not decompress to a NIB image",
+            "path": "broken.nbz"
+        }
+    ],
+    "filtered": 0,
+    "ignored": 2,
+    "report": {
+        "rows": [
+            {
+                "format": "unknown-cue",
+                "format_match": "FULL_MATCH",
+                "matches": [],
+                "path": "disc/game.cue"
+            },
+            {
+                "format": "m3u",
+                "format_match": "HEURISTIC_MATCH",
+                "matches": [
+                    {
+                        "bad_dump": false,
+                        "database": "RetroAchievements - Sega Master System / Mark III",
+                        "details": {
+                            "achievements": 5,
+                            "game_id": 11,
+                            "hash_name": null,
+                            "labels": [],
+                            "leaderboards": 0,
+                            "patch_required": false,
+                            "patch_url": null,
+                            "points": 0
+                        },
+                        "entry": "inner.sms",
+                        "identifiers": [
+                            "retroachievements_hash"
+                        ],
+                        "index": 0,
+                        "items": [
+                            {
+                                "item": {
+                                    "dump_status": "good",
+                                    "extra": {
+                                        "labels": [],
+                                        "patch_url": null
+                                    },
+                                    "hashes": {
+                                        "retroachievements_hash": "<md5 of inner.sms>"
+                                    },
+                                    "kind": "rom",
+                                    "name": "<md5 of inner.sms>",
+                                    "serial": null,
+                                    "size": null,
+                                    "support": "supported"
+                                },
+                                "matched": [
+                                    "retroachievements_hash"
+                                ],
+                                "view": null
+                            }
+                        ],
+                        "kind": "IDENTIFIER",
+                        "support": "supported",
+                        "weak": false
+                    }
+                ],
+                "path": "list.m3u"
+            },
+            {
+                "format": "nintendo-entertainment-system-ines",
+                "format_match": "FULL_MATCH",
+                "matches": [
+                    {
+                        "bad_dump": false,
+                        "database": "RetroAchievements - Nintendo Entertainment System / Family Computer",
+                        "details": {
+                            "achievements": 5,
+                            "game_id": 1,
+                            "hash_name": null,
+                            "labels": [],
+                            "leaderboards": 0,
+                            "patch_required": false,
+                            "patch_url": null,
+                            "points": 0
+                        },
+                        "entry": "loose.nes, unheadered",
+                        "identifiers": [
+                            "retroachievements_hash"
+                        ],
+                        "index": 0,
+                        "items": [
+                            {
+                                "item": {
+                                    "dump_status": "good",
+                                    "extra": {
+                                        "labels": [],
+                                        "patch_url": null
+                                    },
+                                    "hashes": {
+                                        "retroachievements_hash": "<md5 of loose.nes, unheadered>"
+                                    },
+                                    "kind": "rom",
+                                    "name": "<md5 of loose.nes, unheadered>",
+                                    "serial": null,
+                                    "size": null,
+                                    "support": "supported"
+                                },
+                                "matched": [
+                                    "retroachievements_hash"
+                                ],
+                                "view": null
+                            }
+                        ],
+                        "kind": "IDENTIFIER",
+                        "support": "supported",
+                        "weak": false
+                    }
+                ],
+                "path": "loose.nes"
+            },
+            {
+                "format": "sega-master-system-modern",
+                "format_match": "FULL_MATCH",
+                "matches": [
+                    {
+                        "bad_dump": false,
+                        "database": "RetroAchievements - Sega Master System / Mark III",
+                        "details": {
+                            "achievements": 5,
+                            "game_id": 11,
+                            "hash_name": null,
+                            "labels": [],
+                            "leaderboards": 0,
+                            "patch_required": false,
+                            "patch_url": null,
+                            "points": 0
+                        },
+                        "entry": "inner.sms",
+                        "identifiers": [
+                            "retroachievements_hash"
+                        ],
+                        "index": 0,
+                        "items": [
+                            {
+                                "item": {
+                                    "dump_status": "good",
+                                    "extra": {
+                                        "labels": [],
+                                        "patch_url": null
+                                    },
+                                    "hashes": {
+                                        "retroachievements_hash": "<md5 of inner.sms>"
+                                    },
+                                    "kind": "rom",
+                                    "name": "<md5 of inner.sms>",
+                                    "serial": null,
+                                    "size": null,
+                                    "support": "supported"
+                                },
+                                "matched": [
+                                    "retroachievements_hash"
+                                ],
+                                "view": null
+                            }
+                        ],
+                        "kind": "IDENTIFIER",
+                        "support": "supported",
+                        "weak": false
+                    }
+                ],
+                "path": "nested/inner.sms"
+            },
+            {
+                "format": "nintendo-entertainment-system-ines",
+                "format_match": "FULL_MATCH",
+                "matches": [],
+                "path": "pack.zip/first.nes"
+            },
+            {
+                "format": "sega-master-system-modern",
+                "format_match": "PARTIAL_STRUCTURE_MATCH",
+                "matches": [],
+                "path": "pack.zip/second.sms"
+            },
+            {
+                "format": "sega-master-system-modern",
+                "format_match": "PARTIAL_STRUCTURE_MATCH",
+                "matches": [],
+                "path": "patched.sms"
+            },
+            {
+                "format": "atari-2600",
+                "format_match": "POSSIBLE_MATCH",
+                "matches": [],
+                "path": "tied.bin"
+            }
+        ]
+    },
+    "reported": 8
+}

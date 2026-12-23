@@ -24,6 +24,7 @@ lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.nintendo.nes import iNES
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
+lazy from tests.frontend.report_library import make_report_library
 lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
@@ -542,3 +543,17 @@ def test_existing_output(workers: int, nes_data: bytes, tmp_path: Path, monkeypa
     result = _invoke(str(roms), str(tmp_path / 'missing' / 'report.csv'))
     assert result.exit_code == ExitStatus.BAD_ARGUMENTS
     assert 'Output directory does not exist' in result.output
+
+
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)), indirect=True)
+def test_recorded_output(workers: int, tmp_path: Path) -> None:
+    '''The full output for the report library MUST be as recorded.'''
+    library = make_report_library(tmp_path / 'library')
+    output = tmp_path / 'report.json'
+    result = _invoke('--report-format', 'json', str(library.roms), str(output))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    library.check('cli-rom', {
+        'errors': sorted(result.stderr.splitlines()),
+        'rows': json.loads(output.read_text(encoding='utf-8')),
+        'summary': json.loads(result.stdout),
+    })

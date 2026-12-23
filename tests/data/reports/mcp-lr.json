@@ -1,0 +1,191 @@
+{
+    "errors": [
+        {
+            "error": "NBZ image does not decompress to a NIB image",
+            "path": "broken.nbz"
+        }
+    ],
+    "filtered": 0,
+    "ignored": 2,
+    "report": {
+        "rows": [
+            {
+                "format": "unknown-cue",
+                "format_match": "FULL_MATCH",
+                "libretro_id": null,
+                "matches": [],
+                "path": "disc/game.cue"
+            },
+            {
+                "format": "m3u",
+                "format_match": "HEURISTIC_MATCH",
+                "libretro_id": "00000000|crc",
+                "matches": [],
+                "path": "list.m3u"
+            },
+            {
+                "format": "nintendo-entertainment-system-ines",
+                "format_match": "FULL_MATCH",
+                "libretro_id": "<crc32 of loose.nes>|crc",
+                "matches": [],
+                "path": "loose.nes"
+            },
+            {
+                "format": "sega-master-system-modern",
+                "format_match": "FULL_MATCH",
+                "libretro_id": "<crc32 of inner.sms>|crc",
+                "matches": [
+                    {
+                        "bad_dump": false,
+                        "database": "Synthetic",
+                        "details": {},
+                        "entry": "Inner",
+                        "identifiers": [
+                            "libretro_crc"
+                        ],
+                        "index": 0,
+                        "items": [
+                            {
+                                "item": {
+                                    "dump_status": "good",
+                                    "extra": {},
+                                    "hashes": {
+                                        "crc32": "<crc32 of inner.sms>",
+                                        "libretro_crc": "<crc32 of inner.sms>|crc"
+                                    },
+                                    "kind": "rom",
+                                    "name": "inner.sms",
+                                    "serial": null,
+                                    "size": 32768,
+                                    "support": null
+                                },
+                                "matched": [
+                                    "crc32"
+                                ],
+                                "view": {
+                                    "derivations": [],
+                                    "name": "inner.sms",
+                                    "part": "raw",
+                                    "role": "stored",
+                                    "size": 32768
+                                }
+                            },
+                            {
+                                "item": {
+                                    "dump_status": "good",
+                                    "extra": {},
+                                    "hashes": {
+                                        "crc32": "<crc32 of inner.sms>",
+                                        "libretro_crc": "<crc32 of inner.sms>|crc"
+                                    },
+                                    "kind": "rom",
+                                    "name": "inner.sms",
+                                    "serial": null,
+                                    "size": 32768,
+                                    "support": null
+                                },
+                                "matched": [
+                                    "libretro_crc"
+                                ],
+                                "view": null
+                            }
+                        ],
+                        "kind": "EXACT",
+                        "support": "recognized",
+                        "weak": true
+                    }
+                ],
+                "path": "nested/inner.sms"
+            },
+            {
+                "format": "nintendo-entertainment-system-ines",
+                "format_match": "FULL_MATCH",
+                "libretro_id": "<crc32 of first.nes>|crc",
+                "matches": [],
+                "path": "pack.zip/first.nes"
+            },
+            {
+                "format": "sega-master-system-modern",
+                "format_match": "PARTIAL_STRUCTURE_MATCH",
+                "libretro_id": "<crc32 of second.sms>|crc",
+                "matches": [],
+                "path": "pack.zip/second.sms"
+            },
+            {
+                "format": "sega-master-system-modern",
+                "format_match": "PARTIAL_STRUCTURE_MATCH",
+                "libretro_id": "<crc32 of patched.sms>|crc",
+                "matches": [
+                    {
+                        "bad_dump": false,
+                        "database": "Synthetic",
+                        "details": {},
+                        "entry": "Unpatched",
+                        "identifiers": [
+                            "libretro_crc"
+                        ],
+                        "index": 2,
+                        "items": [
+                            {
+                                "item": {
+                                    "dump_status": "good",
+                                    "extra": {},
+                                    "hashes": {
+                                        "crc32": "<crc32 of patched.sms>",
+                                        "libretro_crc": "<crc32 of patched.sms>|crc"
+                                    },
+                                    "kind": "rom",
+                                    "name": "patched.sms",
+                                    "serial": null,
+                                    "size": 32768,
+                                    "support": null
+                                },
+                                "matched": [
+                                    "crc32"
+                                ],
+                                "view": {
+                                    "derivations": [],
+                                    "name": "patched.sms",
+                                    "part": "raw",
+                                    "role": "stored",
+                                    "size": 32768
+                                }
+                            },
+                            {
+                                "item": {
+                                    "dump_status": "good",
+                                    "extra": {},
+                                    "hashes": {
+                                        "crc32": "<crc32 of patched.sms>",
+                                        "libretro_crc": "<crc32 of patched.sms>|crc"
+                                    },
+                                    "kind": "rom",
+                                    "name": "patched.sms",
+                                    "serial": null,
+                                    "size": 32768,
+                                    "support": null
+                                },
+                                "matched": [
+                                    "libretro_crc"
+                                ],
+                                "view": null
+                            }
+                        ],
+                        "kind": "EXACT",
+                        "support": "recognized",
+                        "weak": true
+                    }
+                ],
+                "path": "patched.sms"
+            },
+            {
+                "format": "atari-2600",
+                "format_match": "POSSIBLE_MATCH",
+                "libretro_id": "<crc32 of tied.bin>|crc",
+                "matches": [],
+                "path": "tied.bin"
+            }
+        ]
+    },
+    "reported": 8
+}

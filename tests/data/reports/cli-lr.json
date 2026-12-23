@@ -1,0 +1,65 @@
+{
+    "errors": [
+        "Failed to process <library>/roms/broken.nbz: NBZ image does not decompress to a NIB image",
+        "Failed to process <library>/roms/disc/game.bin: formats atari-2600, atari-5200-raw, emerson-arcadia2001, fairchild-channel-f-raw, interton-vc4000, mattel-intellivision-raw match it equally well, and one of them has to be chosen interactively",
+        "Failed to process <library>/roms/tied.bin: formats atari-2600, atari-5200-raw, atari-7800-raw, emerson-arcadia2001, fairchild-channel-f-raw, magnavox-odyssey2, mattel-intellivision-raw, sega-master-system-legacy, sega-sg-1000, welback-megaduck match it equally well, and one of them has to be chosen interactively"
+    ],
+    "rows": [
+        {
+            "database": null,
+            "libretro_id": null,
+            "name": null,
+            "path": "disc/game.cue",
+            "rom_name": null
+        },
+        {
+            "database": null,
+            "libretro_id": "00000000|crc",
+            "name": null,
+            "path": "list.m3u",
+            "rom_name": null
+        },
+        {
+            "database": null,
+            "libretro_id": "<crc32 of loose.nes>|crc",
+            "name": null,
+            "path": "loose.nes",
+            "rom_name": null
+        },
+        {
+            "database": "Synthetic",
+            "libretro_id": "<crc32 of inner.sms>|crc",
+            "name": "Inner",
+            "path": "nested/inner.sms",
+            "rom_name": "inner.sms"
+        },
+        {
+            "database": null,
+            "libretro_id": "<crc32 of first.nes>|crc",
+            "name": null,
+            "path": "pack.zip/first.nes",
+            "rom_name": null
+        },
+        {
+            "database": null,
+            "libretro_id": "<crc32 of second.sms>|crc",
+            "name": null,
+            "path": "pack.zip/second.sms",
+            "rom_name": null
+        },
+        {
+            "database": "Synthetic",
+            "libretro_id": "<crc32 of patched.sms, patched>|crc",
+            "name": "Patched",
+            "path": "patched.sms",
+            "rom_name": "patched.sms"
+        }
+    ],
+    "summary": {
+        "errors": 2,
+        "filtered": 0,
+        "ignored": 2,
+        "matched": 2,
+        "reported": 7
+    }
+}

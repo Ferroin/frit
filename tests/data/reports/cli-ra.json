@@ -1,0 +1,65 @@
+{
+    "errors": [
+        "Failed to process <library>/roms/broken.nbz: NBZ image does not decompress to a NIB image",
+        "Failed to process <library>/roms/disc/game.bin: formats atari-2600, atari-5200-raw, emerson-arcadia2001, fairchild-channel-f-raw, interton-vc4000, mattel-intellivision-raw match it equally well, and one of them has to be chosen interactively",
+        "Failed to process <library>/roms/tied.bin: formats atari-2600, atari-5200-raw, atari-7800-raw, emerson-arcadia2001, fairchild-channel-f-raw, magnavox-odyssey2, mattel-intellivision-raw, sega-master-system-legacy, sega-sg-1000, welback-megaduck match it equally well, and one of them has to be chosen interactively"
+    ],
+    "rows": [
+        {
+            "game_id": null,
+            "patch_required": null,
+            "path": "disc/game.cue",
+            "retroachievements_hash": null,
+            "status": "unverified"
+        },
+        {
+            "game_id": 11,
+            "patch_required": false,
+            "path": "list.m3u",
+            "retroachievements_hash": "<md5 of inner.sms>",
+            "status": "supported"
+        },
+        {
+            "game_id": 1,
+            "patch_required": false,
+            "path": "loose.nes",
+            "retroachievements_hash": "<md5 of loose.nes, unheadered>",
+            "status": "supported"
+        },
+        {
+            "game_id": 11,
+            "patch_required": false,
+            "path": "nested/inner.sms",
+            "retroachievements_hash": "<md5 of inner.sms>",
+            "status": "supported"
+        },
+        {
+            "game_id": null,
+            "patch_required": null,
+            "path": "pack.zip/first.nes",
+            "retroachievements_hash": "<md5 of first.nes, unheadered>",
+            "status": "unverified"
+        },
+        {
+            "game_id": null,
+            "patch_required": null,
+            "path": "pack.zip/second.sms",
+            "retroachievements_hash": "<md5 of second.sms>",
+            "status": "unverified"
+        },
+        {
+            "game_id": 12,
+            "patch_required": false,
+            "path": "patched.sms",
+            "retroachievements_hash": "<md5 of patched.sms, patched>",
+            "status": "supported"
+        }
+    ],
+    "summary": {
+        "errors": 2,
+        "filtered": 0,
+        "ignored": 2,
+        "matched": 4,
+        "reported": 7
+    }
+}

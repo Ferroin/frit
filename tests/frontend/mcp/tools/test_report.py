@@ -27,6 +27,7 @@ lazy from frit.config import Config
 lazy from frit.core.dat.collection import FilteredMatches
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.frontend.mcp.tools import create_tools
+lazy from tests.frontend.report_library import make_report_library
 lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
@@ -264,3 +265,40 @@ def test_dat_report_unreadable_configured_path(tmp_path: Path, roms: Path, monke
     monkeypatch.setattr('os.access', lambda _path, _mode: False)
     with pytest.raises(ToolError, match='is not readable'):
         local_tools['dat_report'](str(roms))
+
+
+@pytest.mark.parametrize('kind', ('rom', 'dat', 'lr', 'ra'))
+def test_recorded_output(kind: str, tmp_path: Path, database_manager: object) -> None:
+    '''The full output of each report tool for the report library MUST be as recorded.'''
+    from frit.config import load_plugin_modules
+
+    library = make_report_library(tmp_path / 'library')
+    library.seed_retroachievements(tmp_path / 'state')
+    config = Config.model_validate({
+        'version': 1, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')}, 'state-dir': str(tmp_path / 'state'),
+    })
+    load_plugin_modules(config)
+    arguments: dict[str, Any] = {
+        'dat': {'dat_path': str(library.dat), 'min_match': 'MISSING'}, 'lr': {'database_path': str(library.rdbs)},
+    }.get(kind, {})
+    result = create_tools(config)[f'{kind}_report'](str(library.roms), **arguments)['result']
+    library.check(f'mcp-{kind}', {**result, 'report': json.loads(result['report'])})
+
+
+@pytest.mark.parametrize('failing', ('nintendo-entertainment-system-nes2.0', 'nintendo-entertainment-system-ines'))
+def test_load_failure(failing: str, tools: Tools, tmp_path: Path, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A ROM that cannot be loaded as the best format that matches it MUST be an error.'''
+    from frit.core.registry import FORMAT_REGISTRY
+    from frit.core.types.exceptions import FRITException
+
+    roms = tmp_path / 'roms'
+    roms.mkdir()
+    (roms / 'game.nes').write_bytes(get_test_data('240pee.nes').read_bytes())
+
+    def fail(*_args: Any, **_kwargs: Any) -> None:
+        raise FRITException('broken')
+
+    monkeypatch.setattr(FORMAT_REGISTRY[failing], '__init__', fail)
+    result = tools['rom_report'](str(roms), hashes=[])['result']
+    assert result['reported'] == int(failing == 'nintendo-entertainment-system-ines')
+    assert len(result['errors']) == int(failing == 'nintendo-entertainment-system-nes2.0')
