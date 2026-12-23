@@ -190,6 +190,17 @@ def test_min_match(workers: int, nes_data: bytes, tmp_path: Path, monkeypatch: p
     assert [row['path'] for row in _read_csv(tmp_path / 'full.csv')] == ['game.nes']
 
 
+def test_current_directory(workers: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A ROM set in the current directory MUST be reported when that directory is given as `.`.'''
+    roms = tmp_path / 'roms'
+    roms.mkdir()
+    for name in ('201-p1.p1', '201-c1.c1', '201-m1.m1'):
+        (roms / name).write_bytes(name.encode())
+    monkeypatch.chdir(roms)
+
+    assert _summary(_invoke('.', str(tmp_path / 'report.csv'))) == (1, 0, 0)
+
+
 @pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)), indirect=True)
 @pytest.mark.parametrize('stdout_terminal', (False, True))
 def test_tied_formats_prompt(workers: int, stdout_terminal: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
