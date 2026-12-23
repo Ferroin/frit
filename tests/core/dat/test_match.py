@@ -19,7 +19,17 @@ import pytest
 
 from frit.core.dat.types import FILE_HASHES, MATCH_HASHES, DatabaseEntry, DumpStatus, EntryItem, ItemKind
 from frit.core.rom.base import ROMFile, ROMView, ROMViewRole, ViewDerivation
-lazy from frit.core.dat.match import IDENTIFIERS, ItemMatch, MatchKind, MatchSubject, ROMMatcher, SubjectView, entry_kind, item_matches_view
+lazy from frit.core.dat.match import (
+    IDENTIFIERS,
+    ItemMatch,
+    MatchKind,
+    MatchSubject,
+    ROMMatcher,
+    SubjectView,
+    entry_kind,
+    item_matches_view,
+    required_items,
+)
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.hash import OPTIONAL_HASHES
 lazy from tests.disc_descriptors import DescriptorTrack, cbn_image, write_ccd, write_companion_cue
@@ -352,6 +362,19 @@ def test_entry_kind() -> None:
     assert entry_kind(entry, _matches(entry, (1, stored)), frozenset({'.cue'})) is MatchKind.DERIVED
     assert entry_kind(entry, _matches(entry, (1, derived)), frozenset({'.cue'})) is MatchKind.DERIVED
     assert entry_kind(entry, _matches(entry, (0, stored)), frozenset({'.cue'})) is MatchKind.PARTIAL
+
+
+def test_required_items() -> None:
+    '''Files that were not dumped and samples MUST NOT be required, and the order of the others MUST be kept.'''
+    entry = DatabaseEntry(name='Game', items=(
+        EntryItem(name='b.bin'),
+        EntryItem(name='missing.bin', dump_status=DumpStatus.NODUMP),
+        EntryItem(name='sample.wav', kind=ItemKind.SAMPLE),
+        EntryItem(name='a.chd', kind=ItemKind.DISK, dump_status=DumpStatus.BAD),
+    ))
+
+    assert required_items(entry) == (entry.items[0], entry.items[3])
+    assert required_items(DatabaseEntry(name='Empty')) == ()
 
 
 def test_item_match_info() -> None:

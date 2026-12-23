@@ -116,7 +116,9 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
   - `frit.core.dat.write`: `WritableDatabase`, `WriteReport`, `convert_database()`, `convert_collection()`, and
     `filter_entries()` for writing ROM databases as DAT files, optionally only the entries an `EntryFilter` selects, and
     converting them between DAT formats.
-  - `frit.core.dat.match`: `MatchSubject`, `ROMMatcher`, `DatabaseMatch`, and `MatchKind`.
+  - `frit.core.dat.match`: `MatchSubject`, `ROMMatcher`, `DatabaseMatch`, `MatchKind`, and `required_items()`.
+  - `frit.core.dat.assembly`: `GameAssembler`, `match_records()`, `MatchRecord`, and `AssembledGame` for finding the DAT
+    entries that several ROMs complete together.
   - `frit.core.dat.collection` and `frit.core.dat.diskcache`: `DatabaseCollection` (scanning directories or archives of
     DATs and matching against them together, optionally only against the entries an `EntryFilter` selects, with
     `FilteredMatches` holding the matches it leaves out) and `DiskCache` (persistent `frit-dat-cache-v0` cache).
@@ -316,6 +318,29 @@ matches = collection.match(rom, minimum=MatchKind.IDENTIFIER)
   database ID; each `DatabasePlugin` exposes `fetch()`, `populate()`, `status()`, `export()`, and `collection`
   and `remote_collection` properties returning a `DatabaseCollection` for the local copy and for remote lookups, or
   `None` when unavailable.
+
+`frit.core.dat.assembly` finds the entries whose files are supplied by several ROMs together, such as an arcade game
+spread over several files. `match_records()` reduces the matches of one ROM to records that can be pickled, so that ROMs
+can be matched in worker processes, and a `GameAssembler` combines them:
+
+```python
+from frit.core.dat.assembly import GameAssembler, match_records
+from frit.core.dat.match import MatchSubject
+from frit.core.rom.base import ViewDerivation
+
+assembler = GameAssembler(collection, {ViewDerivation.PATCHED, ViewDerivation.EXTRACTED})
+
+for rom in roms:
+    subject = MatchSubject(rom)
+    assembler.add(match_records(subject, collection.match_subject(subject), collection, str(rom.path)))
+
+for game in assembler.games():
+    print(collection[game.database][game.entry].name)
+```
+
+`AssembledGame.items` lists the records that can supply each file on its own, and `AssembledGame.images` the ROMs, such
+as disc images, that supply the whole game but only as a whole. The value passed as the source of the records, here the
+path, identifies the ROM in the results.
 
 ### Concurrency, resource limits, and exceptions
 
