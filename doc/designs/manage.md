@@ -348,6 +348,9 @@ missing, is not recognized as a ROM today. It can match once the final fallback 
 `unknown-raw` ("Unrecognized file") is a `FlatROM` with no headers and the platform `Unknown`. It matches every regular
 file as `POSSIBLE_MATCH`, and supports patches as other flat formats do.
 
+It has no file extensions. FRIT refuses to define such a format today, so the class parameters of formats get a way to
+say that a format is not tied to any extension (PR 8).
+
 - It has the priority 9999, called `PRIORITY_LAST_RESORT`, which is a new tier after `PRIORITY_FALLBACK` (1000). It is
   the only format FRIT gives this priority. Detection checks the tier only when no other format matched.
 - `detect_format()` gets a `last_resort` argument, off by default, that includes the tier. Naming a format explicitly
@@ -597,9 +600,8 @@ files. Building and publishing are separate steps, and the MCP server builds fil
 - **Free space:** before each file is written, its length is compared with the free space on the filesystem of its
   folder. If the space is not enough, the run stops as for a full disk, and nothing is written for that file. The check
   is skipped if the length cannot be known in advance, as for containers and converted files, and for a reflink, which
-  needs no new space. On Windows, `CopyFile2` does not tell FRIT in advance whether a copy will share storage, so the
-  check is always done there. If a reflink falls back to a normal copy, the check is done before that copy.
-  `--no-space-check` turns it off, for filesystems that report their free space wrongly.
+  needs no new space. If a reflink falls back to a normal copy, the check is done before that copy. `--no-space-check`
+  turns it off, for filesystems that report their free space wrongly.
 - **Errors:** a full disk stops the run, and the temporary file is deleted. This also applies if the disk becomes full
   after the check passed. Clashes and unsafe names are found before anything is written, except for the additional files
   of a conversion (E3). After any other error, the remaining files of that game are skipped, and the run continues with
@@ -800,18 +802,18 @@ data gets an explicit exception for `manage`, because the tool cannot work witho
 
 #### E1. Path options
 
-The path options use igir's names and are combined in this order:
+The path options use igir's names, and are combined in the same order as in igir 5.8.1:
 
 ```text
-[--dir-dat-mirror]/[--dir-dat-name]/[--dir-dat-description]/[--dir-mirror]/[--dir-letter]/[game folder]/<file>
+[--dir-mirror or --dir-dat-mirror]/[--dir-dat-name]/[--dir-dat-description]/[--dir-letter]/[game folder]/<file>
 ```
 
 | Option | Adds |
 |---|---|
+| `--dir-mirror` | the folders of the source of the first item in the DAT, or of the primary file without a DAT, relative to SOURCE |
 | `--dir-dat-mirror` | the folders of the DAT, relative to the directory given with `--dat`; nothing for a database |
 | `--dir-dat-name`, on by default | the DAT or platform name |
 | `--dir-dat-description` | the description of the DAT |
-| `--dir-mirror` | the folders of the source of the first item in the DAT, or of the primary file without a DAT, relative to SOURCE |
 | `--dir-letter`, with `--dir-letter-count` | the first letters of the name |
 | `--dir-game-subdir never\|multiple\|always`, default `multiple` | the game folder |
 
@@ -820,8 +822,7 @@ extension if there is no game folder. `--dir-letter-count` sets another number o
 `--dir-letter`. Letters are in upper case, short names are filled up with `A`, and any character other than `A` to `Z`
 becomes `#`.
 
-Two things differ from igir 5.8.1. igir puts the folders of `--dir-mirror` before the DAT name, and refuses
-`--dir-mirror` together with `--dir-dat-mirror`.
+`--dir-mirror` and `--dir-dat-mirror` fill the same place in the path, so giving both is a usage error, as in igir.
 
 igir's options that limit or group letter folders are left out. They make the folder of a game depend on all the other
 games, so adding one ROM could move others, and the old copies would stay.
@@ -889,10 +890,8 @@ TO for each FROM. A conversion FRIT does not support is a usage error, found bef
 to outputs that are one unchanged file on disk, including containers copied directly.
 
 - `auto`, the default, tries a reflink and falls back to a normal copy. `always` reports an error instead.
-- Linux uses the `FICLONE` call and macOS uses `clonefile`. On Windows, recent versions share storage in the system's
-  own file copy function (`CopyFile2`) where the filesystem supports it, such as ReFS. That function does not report
-  whether it did, so `always` is not available there. Windows also has a call that only makes reflinks and reports
-  failure (`FSCTL_DUPLICATE_EXTENTS_TO_FILE`), but the first version does not use it.
+- Linux uses the `FICLONE` call, macOS uses `clonefile`, and Windows uses `FSCTL_DUPLICATE_EXTENTS_TO_FILE`, which works
+  on ReFS. All three report an error if a reflink is not possible, so the option works in the same way on every system.
 - The source check is the same as for a normal copy (C6). The copied data is not hashed in either case.
 
 ## Alternatives Considered
@@ -1530,9 +1529,15 @@ Rules that apply to every PR:
   - The tier is checked only if no other format gave `POSSIBLE_MATCH` or better. This also applies with `return_all`,
     which then returns the results of the tier in addition to the others. `best_formats()` keeps them last.
   - For an archive, the tier is checked only if the archive holds exactly one file.
-- **Why**: A5. An archive with several files has a specific error in `rom info`, which the final fallback format must
-  not hide. The result `UNDETECTABLE` cannot be used to recognize this case, because formats with several files also
-  return it for an archive with one unknown file. Without an upper limit, a format could come after the final one.
+  - `FormatBase` gets the class parameter `any_extension`, false by default. If it is true, `file_extensions` must be
+    empty. If it is false, an empty `file_extensions` is refused with the same error as today. For this, the field gets
+    a default value in `_FormatMeta`, so that the general check in `MetaBase` skips it, and `FormatBase` checks it
+    instead.
+- **Why**: A5. `unknown-raw` has no extension to declare. An invented one would make FRIT list it as a format for that
+  extension. An explicit parameter still catches formats that leave out their extensions by mistake. An archive with
+  several files has a specific error in `rom info`, which the final fallback format must not hide. The result
+  `UNDETECTABLE` cannot be used to recognize this case, because formats with several files also return it for an archive
+  with one unknown file. Without an upper limit, a format could come after the final one.
 
 #### 2. `packages/frit-core/frit/core/plugin.py` (Modify)
 
@@ -1545,19 +1550,19 @@ Rules that apply to every PR:
 - **Proposed Changes**: `UnknownRaw` is a `FlatROM` with these properties:
   - the ID `unknown-raw`, the name `Unrecognized file`, the platform `Unknown` and the media type
     `ROMMedia.DIGITAL_FILE`;
-  - no extensions, which FRIT refuses today, so the check needs an exception (see the files below), and no support for
-    RetroAchievements or libretro;
+  - no extensions, with `any_extension` set to true;
+  - no support for RetroAchievements or libretro;
   - support for softpatching;
   - `fallback` set to true, and the priority `PRIORITY_LAST_RESORT`;
   - a minimum size of 0.
 
   It has its own match method, which returns `POSSIBLE_MATCH` for every regular file, including an empty one. For an
-  archive with exactly one file, it uses that file, whatever its extension is.
+  archive with exactly one file, it uses that file, whatever its extension is. Matching and loading both need this,
+  because FRIT finds the file of a ROM in an archive by the extensions of the format, in `ROM._primary_member()` and in
+  the registry. The class therefore overrides how the file is found.
 
 - **Files**: also `packages/frit-core/frit/core/rom/flat.py` and `packages/frit-core/frit/core/rom/base.py`. A format
-  that allows a size of 0 can have an empty `raw` part. In `packages/frit-core/frit/core/types/meta.py`, defining a
-  class with an empty value for a required field raises an error. A format in the final fallback tier may have an empty
-  set of extensions. Nothing changes for other formats.
+  that allows a size of 0 can have an empty `raw` part. Nothing changes for other formats.
 
 - **Why**: The format itself. Empty files occur in some DATs and have valid hashes. Today, FRIT refuses to load an empty
   file, and a flat format without headers does not match a file with an unknown extension.
@@ -1618,7 +1623,9 @@ Rules that apply to every PR:
   with `return_all`; an archive with several files keeps its error; an archive with one unknown file works in `rom info`
   and `dat match`; `--no-raw-fallback` with a lower priority in the configuration; an empty file is still refused by
   other formats; the option overrides the configuration in both directions; a lower priority in the configuration turns
-  the format on everywhere; another format set to 9999 joins the tier, and one set to 9998 does not; 10000 is refused.
+  the format on everywhere; another format set to 9999 joins the tier, and one set to 9998 does not; 10000 is refused; a
+  format class with neither extensions nor `any_extension` is refused, and so is one with both; `unknown-raw` is not
+  listed for any extension.
 
 #### 11. Documentation (Modify)
 
@@ -1627,7 +1634,7 @@ Rules that apply to every PR:
 - `doc/user/PLUGINS.md`: the `fallback_raw` plugin.
 - `doc/user/cli/README.md` and `doc/user/mcp/README.md`: the option, and the change to the exit status of `rom info`.
 - `doc/formats/rom/fallback.md` and `doc/formats/README.md`: the format.
-- `doc/PLUGIN_DEVELOPMENT.md`: the tier, and that plugins should not use it.
+- `doc/PLUGIN_DEVELOPMENT.md`: the tier, and that plugins should not use it; the `any_extension` parameter.
 - The description of the PR has a release note about the exit status, and one about the limit for priorities.
 
 ### PR 9: `feat(dat): assemble games from several sources`
@@ -2043,8 +2050,9 @@ Rules that apply to every PR:
 - `packages/frit-frontend-cli/frit/frontend/cli/manage.py` and
   `packages/frit-frontend-mcp/frit/frontend/mcp/tools/manage.py`: the options.
 - `tests/frontend/_common/test_output_path.py`, `tests/frontend/_common/test_manage.py`,
-  `tests/frontend/cli/test_manage.py` and `tests/frontend/mcp/tools/test_manage.py`: each option alone, all of them
-  together, and the letter folder for names that start with a digit, short names and non-Latin names.
+  `tests/frontend/cli/test_manage.py` and `tests/frontend/mcp/tools/test_manage.py`: each option alone, all options that
+  can be combined together, both mirror options, which is an error, and the letter folder for names that start with a
+  digit, short names and non-Latin names.
 - `doc/user/cli/manage.md` and `doc/user/mcp/README.md`: the options, with an example path for each.
 
 ### PR 14: `feat(frontend): write games to containers`
@@ -2163,27 +2171,29 @@ Rules that apply to every PR:
 #### 1. `packages/frit-core/frit/core/util.py` (Modify)
 
 - **Proposed Changes**: Add `reflink_file(source, target)`, which creates `target` as a reflink or raises an error that
-  says it is not supported. Linux uses `fcntl.FICLONE` and macOS uses `clonefile` through `ctypes`. Other systems always
-  raise the error. A failed call leaves no file.
+  says it is not supported. Linux uses `fcntl.FICLONE`, and macOS uses `clonefile` through `ctypes`. Windows uses
+  `FSCTL_DUPLICATE_EXTENTS_TO_FILE` through `ctypes`: the target first gets its full length, and the data is then shared
+  in pieces of less than 4 GiB that are whole clusters. The end of the last piece is rounded up to a whole cluster,
+  because the call refuses any other length. Other systems always raise the error. A failed call leaves no file.
 - **Why**: E4. Python has no public function that fails if a reflink is not possible.
 
 #### 2. `packages/frit-frontend-common/frit/frontend/_common/write.py` (Modify)
 
 - **Proposed Changes**: For an output that is one unchanged file on disk, create the temporary file with
   `reflink_file()`, check the fingerprint of the source, and publish it. If reflinks are not supported, `auto` copies
-  normally, and `always` gives an error. On Windows, `auto` calls `CopyFile2` through `ctypes`. `check_space()` runs
-  only after a reflink has failed, and on Windows before `CopyFile2` (C6). After the first failure for a pair of
-  filesystems, `auto` does not try again.
+  normally, and `always` gives an error. `check_space()` runs only after a reflink has failed (C6). After the first
+  failure for a pair of filesystems, `auto` does not try again.
 - **Why**: E4. The temporary file keeps the rule that a file under its final name is complete.
 
 #### 3. Frontends, tests and documentation (Modify)
 
 - `packages/frit-frontend-common/frit/frontend/_common/manage.py`,
   `packages/frit-frontend-cli/frit/frontend/cli/manage.py` and
-  `packages/frit-frontend-mcp/frit/frontend/mcp/tools/manage.py`: `--reflink`. `always` is a usage error on Windows.
+  `packages/frit-frontend-mcp/frit/frontend/mcp/tools/manage.py`: `--reflink`.
 - `tests/core/test_util.py` and `tests/frontend/_common/test_write.py`: simulated success and failure on each system;
-  too little free space, with a reflink that works and with one that fails. A test with a real reflink is skipped if the
-  temporary directory does not support them.
+  too little free space, with a reflink that works and with one that fails. A test with real reflinks covers an empty
+  file, files smaller and larger than a cluster, and sizes that are not whole clusters. It is skipped if the temporary
+  directory does not support reflinks. On the Windows test system, it runs on `D:`, which is ReFS.
 - `doc/user/cli/manage.md` and `doc/user/mcp/README.md`: the option and the systems it works on.
 
 ### Verification Plan
