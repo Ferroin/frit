@@ -6,9 +6,7 @@
 import functools
 import logging
 
-from dataclasses import dataclass
 from pathlib import Path
-from threading import Lock
 from typing import TYPE_CHECKING, cast
 
 import rich_click as click
@@ -17,16 +15,15 @@ from frit.core.dat.flags import EntryFlag
 from frit.core.dat.match import MatchKind
 from frit.core.types.format import FormatMatch
 lazy from frit.core.dat.collection import DatabaseCollection
-lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.dat.flags import entry_flags
-lazy from frit.core.dat.lru import LRUCache
 lazy from frit.core.dat.match import MatchSubject
-lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.frontend._common.dat_load import DatSources, worker_collection
+lazy from frit.frontend._common.scan import ScanOptions, ScanResult, load_rom, scan_path
 
 from .util import DAT_ID_TYPE, DATABASE_OPTION, EXCLUDE_DAT_FORMATS, dat_disk_cache, dat_filter_options, database_collections, resolve_dat_path
 from .._paths import ArchivePath
-from .._report import REPORT_FORMAT_OPTION, ScanOptions, ScanResult, load_rom, report_output, run_scan, scan_path, write_report
+from .._report import REPORT_FORMAT_OPTION, report_output, run_scan, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..rom.util import EXCLUDE_ROM_FORMATS
@@ -42,8 +39,9 @@ if TYPE_CHECKING:
     from frit.core.dat.filter import EntryFilter
     from frit.core.dat.types import DatabaseEntry
     from frit.core.rom.base import ROM
+    from frit.frontend._common.scan import ScanRequest
 
-    from .._report import Row, ScanRequest
+    from .._report import Row
 
 _LOGGER: Final = logging.getLogger(__name__)
 _BATCH_SIZE: Final = 8
@@ -63,65 +61,6 @@ _MATCH_LEVEL_TYPE: Final = click.Choice((MISSING, *(m.name for m in MatchKind)),
 type _Found = tuple[tuple[int, int], Row]
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class _Sources:
-    '''The DATs to match against, which worker processes load to match the ROMs they scan.
-
-       `databases` lists the path and format ID of each DAT, in the order
-       of the collection they were loaded into. `disk_cache` is the
-       directory and largest number of entries of the DAT disk cache, or
-       None if the DATs are loaded directly. `entry_filter` is the filter
-       of the collection, if any.'''
-    databases: tuple[tuple[Path, str], ...]
-    skip_container_formats: tuple[str, ...]
-    mem_entries: int | None
-    disk_cache: tuple[Path, int] | None
-    entry_filter: EntryFilter | None = None
-
-
-_WORKER_LOCK: Final = Lock()
-_WORKER_COLLECTION: Final[dict[_Sources, DatabaseCollection]] = {}
-
-
-def _load_collection(sources: _Sources) -> DatabaseCollection:
-    '''Load the DATs listed by `sources` into a new collection, in order, raising the error if any of them cannot be loaded.'''
-    cache = None if sources.disk_cache is None else DiskCache(sources.disk_cache[0], max_entries=sources.disk_cache[1])
-    entry_cache: LRUCache[FileDatabase, tuple[DatabaseEntry, ...]] | None = None if sources.mem_entries is None else LRUCache(sources.mem_entries)
-    skip = sources.skip_container_formats
-    databases = []
-
-    for path, fmt_id in sources.databases:
-        fmt = DATABASE_REGISTRY[fmt_id]
-
-        if cache is None:
-            databases.append(fmt(path, skip_container_formats=skip, entry_cache=entry_cache, mem_entries=sources.mem_entries))
-        else:
-            databases.append(cache.load(path, fmt, skip_container_formats=skip, entry_cache=entry_cache, mem_entries=sources.mem_entries))
-
-    if cache is not None:
-        try:
-            cache.flush()
-        except OSError as exc:
-            _LOGGER.warning(f'Could not update the DAT cache in {cache.directory}: {exc}')
-
-    return DatabaseCollection(databases, entry_filter=sources.entry_filter)
-
-
-def _worker_collection(sources: _Sources) -> DatabaseCollection:
-    '''Return the collection of the DATs listed by `sources` for this process, loading it the first time it is needed.
-
-       Only the collection last loaded is kept.'''
-    with _WORKER_LOCK:
-        collection = _WORKER_COLLECTION.get(sources)
-
-        if collection is None:
-            collection = _load_collection(sources)
-            _WORKER_COLLECTION.clear()
-            _WORKER_COLLECTION[sources] = collection
-
-        return collection
-
-
 def _row(dat: str, entry: DatabaseEntry, status: str, path: str) -> Row:
     '''Return the row of the report for an entry of a DAT with the given status and path.'''
     flags = entry_flags(entry)
@@ -133,7 +72,7 @@ def _scan_batch(
     /,
     *,
     options: ScanOptions,
-    sources: _Sources,
+    sources: DatSources,
     minimum: MatchKind,
     collection: DatabaseCollection | None,
 ) -> tuple[ScanResult[_Found], ...]:
@@ -151,7 +90,7 @@ def _scan_batch(
         if not subjects:
             return ()
         try:
-            databases = _worker_collection(sources) if collection is None else collection
+            databases = worker_collection(sources) if collection is None else collection
         except (FRITException, OSError, ValueError) as exc:
             return (exc,) * len(subjects)
 
@@ -181,7 +120,7 @@ def _scan_batch(
         result = next(matches)
         claims = scanned_path.claims
         if isinstance(result, Exception):
-            results.append(ScanResult(error=f'Failed to process {path}: {result}', claims=claims))
+            results.append(ScanResult(error=str(result), claims=claims))
         elif not result.matches:
             results.append(ScanResult(filtered=True, claims=claims) if result.filtered else ScanResult(ignored=True, claims=claims))
         else:
@@ -193,7 +132,7 @@ def _scan_batch(
                     for m in found if m.kind == found[0].kind
                 )
             except (FRITException, OSError, ValueError) as exc:
-                results.append(ScanResult(error=f'Failed to process {path}: {exc}', claims=claims))
+                results.append(ScanResult(error=str(exc), claims=claims))
             else:
                 results.append(ScanResult(items=items, claims=claims))
     return tuple(results)
@@ -390,7 +329,7 @@ def report(
         skip_container_formats=tuple(exclude_container_formats),
         patch_limits=config.limits.patch.to_patch_limits(),
     )
-    sources = _Sources(
+    sources = DatSources(
         databases=tuple((database.path, database.META.id) for database in cast('Sequence[FileDatabase]', collection)),
         skip_container_formats=tuple(exclude_container_formats),
         mem_entries=config.cache.dat.mem_entries,
@@ -418,6 +357,6 @@ def report(
         'filtered': result.filtered,
         'filtered_entries': filtered_entries,
         'missing': len(missing),
-        'errors': result.errors,
+        'errors': len(result.errors),
     }
     emit_output(summary)

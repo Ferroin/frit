@@ -17,6 +17,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.threads import map_parallel
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import copy_file_data
+lazy from frit.frontend._common import dat_load
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from .. import _worker
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
 
     from frit.core.dat.collection import DatabaseCollection
     from frit.core.dat.diskcache import DiskCache
-    from frit.core.dat.plugin import DatabasePlugin
+    from frit.core.dat.plugin import DatabaseParseError, DatabasePlugin
     from frit.frontend._common.container import Entry as ContainerEntry
 
     from .._dispatch import ToolState
@@ -57,45 +58,32 @@ def _database_collection(db_id: str) -> DatabaseCollection:
     If none of the changed files can be parsed, the previously parsed data is used, and a warning is logged, as it is when
     some files could not be parsed and the parsed data is incomplete.
     '''
-    from frit.core.dat.plugin import DatabaseParseError
-
     plugin = _database(db_id)
 
-    try:
-        if not plugin.fetched and not plugin.populated:
-            if not plugin.DB_INFO.fetchable:
-                raise ToolError(f'No local copy of the {db_id} database was found on the server; it cannot be fetched.')
-
-            raise ToolError(f'The {db_id} database has not been fetched. Fetch it with the db_update tool.')
-
-        failure: DatabaseParseError | None = None
-
-        if plugin.needs_update:
-            try:
-                plugin.populate()
-            except DatabaseParseError as error:
-                failure = error
-
-        collection = plugin.collection
-        incomplete = plugin.incomplete
-        failed = len(plugin.parse_errors)
-    except (FRITException, OSError, ValueError) as error:
-        raise ToolError(f'Could not load the {db_id} database: {error}') from error
-
-    if collection is None:
-        detail = '' if failure is None else f' ({failure})'
-        raise ToolError(f'The {db_id} database could not be parsed{detail}. Update it with the db_update tool.')
-
-    if failure is not None:
+    def outdated(failure: DatabaseParseError) -> None:
         _LOGGER.warning(f'None of the changed files of the {db_id} database could be parsed, so the previously parsed data is used: {failure}')
 
-    if incomplete:
+    def incomplete(failed: int) -> None:
         _LOGGER.warning(
             f'The parsed data of the {db_id} database is incomplete, as {failed} of its files could not be parsed; '
             'update it with the db_update tool to parse them again.',
         )
 
-    return collection
+    try:
+        return dat_load.database_collection(plugin, outdated=outdated, incomplete=incomplete)
+    except dat_load.DatabaseUnavailable as error:
+        match error.problem:
+            case dat_load.DatabaseProblem.NOT_FOUND:
+                message = f'No local copy of the {db_id} database was found on the server; it cannot be fetched.'
+            case dat_load.DatabaseProblem.NOT_FETCHED:
+                message = f'The {db_id} database has not been fetched. Fetch it with the db_update tool.'
+            case _:
+                detail = '' if error.failure is None else f' ({error.failure})'
+                message = f'The {db_id} database could not be parsed{detail}. Update it with the db_update tool.'
+
+        raise ToolError(message) from error
+    except (FRITException, OSError, ValueError) as error:
+        raise ToolError(f'Could not load the {db_id} database: {error}') from error
 
 
 def _for_databases(db_id: str | list[str], function: Callable[[str], dict[str, Any]]) -> dict[str, Any]:

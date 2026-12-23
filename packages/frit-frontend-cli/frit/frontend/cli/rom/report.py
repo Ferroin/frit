@@ -12,10 +12,11 @@ import rich_click as click
 
 from frit.core.types.format import FormatMatch
 lazy from frit.core.rom.flat import FlatROM
+lazy from frit.frontend._common.scan import ScanOptions, load_rom, scan_path
 
 from .util import EXCLUDE_ROM_FORMATS
 from .._paths import ArchivePath
-from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output, run_scan, scan_path, write_report
+from .._report import REPORT_FORMAT_OPTION, report_output, run_scan, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..util import autopatch_option, emit_output, get_config, get_executor, progress_option
@@ -53,7 +54,7 @@ _MATCH_LEVEL_TYPE: Final = click.Choice(tuple(m.name for m in FormatMatch if m i
 def _describe(
     path: Path, level: FormatMatch, formats: tuple[type[ROM], ...], options: ScanOptions, *, chosen: str | None,
 ) -> tuple[Row]:
-    '''Load the ROM at a path and return its row of the report, as described for frit.frontend.cli._report.load_rom().'''
+    '''Load the ROM at a path and return its row of the report, as described for frit.frontend._common.scan.load_rom().'''
     rom = load_rom(path, formats, options, chosen=chosen)
     hashes = rom.hashes
 
@@ -161,5 +162,5 @@ def report(
     result = run_scan(directory, scan, get_executor(), max_pending=max(1, 4 * config.concurrency.worker_processes))
     rows = sorted(result.items, key=lambda x: str(x[0]))
     write_report(output, report_format, COLUMNS, rows)
-    summary = {'matched': len(rows), 'ignored': result.ignored, 'errors': result.errors}
+    summary = {'matched': len(rows), 'ignored': result.ignored, 'errors': len(result.errors)}
     emit_output(summary)

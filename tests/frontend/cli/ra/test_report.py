@@ -189,7 +189,7 @@ def test_describe_without_ra_target_and_rows_filtering(tmp_path: Path, monkeypat
     from typing import Any, cast
 
     from frit.core.types.format import FormatMatch
-    from frit.frontend.cli._report import ScanOptions
+    from frit.frontend._common.scan import ScanOptions
     from frit.frontend.cli.ra import report as ra_report
 
     rom_path = tmp_path / 'game.bin'

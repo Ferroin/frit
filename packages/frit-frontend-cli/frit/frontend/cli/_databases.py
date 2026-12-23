@@ -16,8 +16,9 @@ import rich_click as click
 
 lazy from rich.progress import DownloadColumn, MofNCompleteColumn
 
-lazy from frit.core.dat.plugin import DatabaseError, DatabaseParseError, FetchOptions, ProgressUnit, database_plugin
+lazy from frit.core.dat.plugin import DatabaseError, FetchOptions, ProgressUnit, database_plugin
 lazy from frit.core.threads import map_parallel
+lazy from frit.frontend._common import dat_load
 
 lazy from ._progress import UnitCountColumn
 lazy from .util import emit_output, log_message, make_progress, processing_status, show_progress
@@ -29,7 +30,7 @@ if TYPE_CHECKING:
     from rich.progress import Progress, ProgressColumn, TaskID
 
     from frit.core.dat.collection import DatabaseCollection
-    from frit.core.dat.plugin import DatabasePlugin, FetchProgress, PopulateResult, ProgressStep
+    from frit.core.dat.plugin import DatabaseParseError, DatabasePlugin, FetchProgress, PopulateResult, ProgressStep
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -320,36 +321,30 @@ def database_collection(
        or if there is no parsed data to use.'''
     db_id = plugin.DB_INFO.db_id
 
-    if not plugin.fetched and not plugin.populated:
-        if not plugin.DB_INFO.fetchable:
-            raise DatabaseError(f'No local copy of the {db_id} database was found; set the discover_paths option of its plugin.')
-
-        raise DatabaseError(f'The {db_id} database has not been fetched; run `frit db update {db_id}` first.')
-
-    failure: DatabaseParseError | None = None
-
-    if plugin.needs_update:
-        try:
-            with populate_progress(label, display=display, quiet=quiet, group=db_id) as progress:
-                plugin.populate(progress)
-        except DatabaseParseError as exc:
-            failure = exc
-
-    collection = plugin.collection
-
-    if collection is None:
-        detail = '' if failure is None else f' ({failure})'
-        raise DatabaseError(f'The {db_id} database could not be parsed{detail}; run `frit db update {db_id}` first.')
-
-    if failure is not None:
+    def outdated(failure: DatabaseParseError) -> None:
         log_message(_LOGGER, logging.WARNING, (
             f'None of the changed files of the {db_id} database could be parsed, so the previously parsed data is used: {failure}'
         ))
 
-    if plugin.incomplete:
+    def incomplete(failed: int) -> None:
         log_message(_LOGGER, logging.WARNING, (
-            f'The parsed data of the {db_id} database is incomplete, as {len(plugin.parse_errors)} of its files could not be parsed; '
+            f'The parsed data of the {db_id} database is incomplete, as {failed} of its files could not be parsed; '
             f'run `frit db update {db_id}` to parse them again.'
         ))
 
-    return collection
+    try:
+        return dat_load.database_collection(
+            plugin, outdated=outdated, incomplete=incomplete,
+            progress=partial(populate_progress, label, display=display, quiet=quiet, group=db_id),
+        )
+    except dat_load.DatabaseUnavailable as exc:
+        match exc.problem:
+            case dat_load.DatabaseProblem.NOT_FOUND:
+                message = f'No local copy of the {db_id} database was found; set the discover_paths option of its plugin.'
+            case dat_load.DatabaseProblem.NOT_FETCHED:
+                message = f'The {db_id} database has not been fetched; run `frit db update {db_id}` first.'
+            case _:
+                detail = '' if exc.failure is None else f' ({exc.failure})'
+                message = f'The {db_id} database could not be parsed{detail}; run `frit db update {db_id}` first.'
+
+        raise DatabaseError(message) from exc
