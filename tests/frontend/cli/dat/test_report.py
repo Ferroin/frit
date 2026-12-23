@@ -25,8 +25,8 @@ import frit.frontend.cli.dat.report as report_module
 
 from frit.core.types.exceptions import FRITException
 lazy from frit.core.dat.collection import DatabaseCollection
-lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.frontend._common.scan import ScanOptions
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
 lazy from tests.frontend.report_library import make_report_library
@@ -367,7 +367,7 @@ def test_scan_batch_worker_collection_and_row_errors(library: tuple[Path, Path],
 
     dats, roms = library
     game = roms / 'game.nes'
-    options = shared_module.ScanOptions(
+    options = ScanOptions(
         root=roms, autopatch=False, skip_formats=(), skip_patch_formats=(), skip_container_formats=(),
         patch_limits=cast('Any', None),
     )
@@ -376,7 +376,7 @@ def test_scan_batch_worker_collection_and_row_errors(library: tuple[Path, Path],
     def fail_collection(*_args: Any, **_kwargs: Any) -> DatabaseCollection:
         raise FRITException('worker dat failure')
 
-    monkeypatch.setattr(report_module, '_worker_collection', fail_collection)
+    monkeypatch.setattr(report_module, 'worker_collection', fail_collection)
     results = report_module._scan_batch(((game, None),), options=options, sources=sources, minimum=RuntimeMatchKind.EXACT, collection=None)
     assert len(results) == 1
     assert results[0].error is not None and 'worker dat failure' in results[0].error
@@ -407,65 +407,6 @@ def test_existing_output(workers: int, library: tuple[Path, Path], tmp_path: Pat
     result = _invoke(str(dats), str(roms), str(tmp_path / 'missing' / 'report.csv'))
     assert result.exit_code == ExitStatus.BAD_ARGUMENTS
     assert 'Output directory does not exist' in result.output
-
-
-@pytest.mark.parametrize('cached', (True, False))
-def test_load_collection(cached: bool, library: tuple[Path, Path], tmp_path: Path) -> None:
-    '''The DATs MUST be loaded in order, through the disk cache when one is given.'''
-    dats, _ = library
-    sources = report_module._Sources(
-        databases=((dats / 'sub' / 'other.dat', 'logiqx-xml'), (dats / 'homebrew.dat', 'logiqx-xml')),
-        skip_container_formats=(),
-        mem_entries=None if cached else 1,
-        disk_cache=(tmp_path / 'cache', 4) if cached else None,
-    )
-    collection = report_module._load_collection(sources)
-
-    assert [database.name for database in collection] == ['Other', 'Homebrew']
-    assert (tmp_path / 'cache').is_dir() is cached
-
-
-def test_load_collection_cache_failure(
-    library: tuple[Path, Path],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    '''Failures to update the disk cache index MUST be logged without failing.'''
-    def fail(self: DiskCache) -> None:
-        raise OSError('read-only')
-
-    monkeypatch.setattr(DiskCache, 'flush', fail)
-    dats, _ = library
-    sources = report_module._Sources(
-        databases=((dats / 'homebrew.dat', 'logiqx-xml'),), skip_container_formats=(), mem_entries=None, disk_cache=(tmp_path / 'cache', 4),
-    )
-
-    assert len(report_module._load_collection(sources)) == 1
-    assert f'Could not update the DAT cache in {tmp_path / "cache"}: read-only' in caplog.text
-
-
-def test_worker_collection(library: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
-    '''The collection of a process MUST be loaded once for the same DATs, and only the last one MUST be kept.'''
-    dats, _ = library
-    loaded: list[report_module._Sources] = []
-    load = report_module._load_collection
-
-    def counting(sources: report_module._Sources) -> DatabaseCollection:
-        loaded.append(sources)
-        return load(sources)
-
-    monkeypatch.setattr(report_module, '_load_collection', counting)
-    monkeypatch.setattr(report_module, '_WORKER_COLLECTION', {})
-    first = report_module._Sources(databases=((dats / 'homebrew.dat', 'logiqx-xml'),), skip_container_formats=(), mem_entries=None, disk_cache=None)
-    second = report_module._Sources(databases=(), skip_container_formats=(), mem_entries=None, disk_cache=None)
-
-    collection = report_module._worker_collection(first)
-    assert report_module._worker_collection(first) is collection
-    assert len(report_module._worker_collection(second)) == 0
-    assert report_module._worker_collection(first) is not collection
-    assert loaded == [first, second, first]
-    assert tuple(report_module._WORKER_COLLECTION) == (first,)
 
 
 @pytest.mark.sandbox_unsafe

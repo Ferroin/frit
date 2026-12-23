@@ -21,9 +21,10 @@ lazy from frit.core.dat.retroachievements.lookup import console_database
 lazy from frit.core.dat.types import SupportStatus
 lazy from frit.core.rom.helpers.playlist import retroachievements_target
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.frontend._common.scan import ScanOptions, load_rom, scan_path
 
 from .._paths import ArchivePath
-from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output, run_scan, scan_path, write_report
+from .._report import REPORT_FORMAT_OPTION, report_output, run_scan, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..dat.util import dat_filter_options
 from ..patch.util import EXCLUDE_PATCH_FORMATS
@@ -200,5 +201,5 @@ def report(
         raise click.ClickException(f'RetroAchievements report failed: {exc}') from exc
 
     write_report(output, report_format, COLUMNS, rows)
-    summary = {'reported': len(result.items), 'matched': matched, 'filtered': filtered, 'ignored': result.ignored, 'errors': result.errors}
+    summary = {'reported': len(result.items), 'matched': matched, 'filtered': filtered, 'ignored': result.ignored, 'errors': len(result.errors)}
     emit_output(summary)

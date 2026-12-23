@@ -392,7 +392,7 @@ def test_worker_collection(lr_config: Path, tmp_path: Path) -> None:
 
         from frit.core.types.exceptions import FRITException
         from frit.core.types.format import FormatMatch
-        from frit.frontend.cli._report import ScanOptions
+        from frit.frontend._common.scan import ScanOptions
 
         rom_path = tmp_path / 'dummy.bin'
         rom_path.write_bytes(b'data')

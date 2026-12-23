@@ -16,10 +16,11 @@ lazy from frit.core.dat.libretro import load_database
 lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.dat.plugin import database_plugin
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.frontend._common.scan import ScanOptions, load_rom, scan_path
 
 from . import LIBRETRO_KINDS
 from .._paths import ArchivePath
-from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output, run_scan, scan_path, write_report
+from .._report import REPORT_FORMAT_OPTION, report_output, run_scan, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..dat.util import dat_disk_cache, dat_filter_options
 from ..patch.util import EXCLUDE_PATCH_FORMATS
@@ -197,6 +198,6 @@ def report(
         'matched': len(matched),
         'filtered': len(filtered),
         'ignored': result.ignored,
-        'errors': result.errors + len(collection.errors),
+        'errors': len(result.errors) + len(collection.errors),
     }
     emit_output(summary)
