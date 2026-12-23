@@ -100,6 +100,7 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `lr_lookup` | `data`, `filename` | Local libretro match results (`matched`, `matches`, `filtered`, `errors`). Accepts [`filters`](#filtering-database-entries). |
 | `db_list` | None | The databases that FRIT manages, keyed by database ID, with the state of their local copies. |
 | `db_update` | `db_id` (one ID or a list) | Fetch a database and parse it for matching; optional `force` and `match`. Returns whether the parsed data was updated, how many databases it holds, whether it is `incomplete`, and the files that could not be parsed. |
+| `hash_<algorithm>` | `data`, `filename` | Lowercase hexadecimal digest of the file bytes. |
 | `ra_hash` | `data`, `filename` | RetroAchievements hash string. |
 | `ra_lookup` | `data`, `filename` | RetroAchievements match results (`matched`, `matches`, `filtered`, `errors`). Accepts name [`filters`](#filtering-database-entries). |
 | `rom_info` | `data`, `filename` | ROM metadata. |
@@ -239,6 +240,13 @@ names use underscores, while configuration keys such as `exclude-formats` and `d
 See the [filesystem tools guide](rom-fs.md) for virtual paths and complete request/result examples, the
 [format catalog](../../formats/README.md) for supported data formats and limitations, and the
 [database catalog](../../databases/README.md) for managed databases.
+
+## File hashes
+
+Use tools such as `hash_sha256` or `hash_crc32` to hash the bytes of one file. Pass Base64 `data` and `filename`, or
+pass `file_path` when `features.local_files` is true. The `result` field contains the lowercase hexadecimal digest
+string. The server registers a tool for each available whole-file algorithm. The `ra_hash` and `lr_crc` tools
+compute the corresponding ROM identifiers.
 
 ## Verification
 

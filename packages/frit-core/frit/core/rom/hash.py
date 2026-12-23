@@ -606,6 +606,18 @@ def available_hashes() -> tuple[str, ...]:
     return tuple(name for name in HASH_SELECTORS if name not in OPTIONAL_HASHES or _module_available(OPTIONAL_HASHES[name]))
 
 
+def available_file_hashes() -> tuple[str, ...]:
+    '''Return the supported whole-file digest names in canonical order.'''
+    return tuple(name for name in available_hashes() if name in _DIGESTS)
+
+
+def hash_stream(stream: ROBinary, algorithm: str) -> str:
+    '''Hash the bytes from the stream's current position to EOF and return lowercase hexadecimal.'''
+    digest = _DIGESTS[algorithm]()
+    update_hashes(stream, (digest,))
+    return digest.value
+
+
 def normalize_hash_names(names: Iterable[str]) -> tuple[str, ...]:
     '''Return the hash names in `names`, matched ignoring case, without duplicates, in their canonical order.
 

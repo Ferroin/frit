@@ -10,8 +10,17 @@
 from typing import TYPE_CHECKING, TypedDict
 
 from ._context import ToolContext
-from .._dispatch import LOCAL_ONLY_TOOLS, TOOL_NAMES, ToolState, wrap_tool
-lazy from . import config as _config, container as _container, dat as _dat, lookup as _lookup, patch as _patch, report as _report, rom as _rom
+from .._dispatch import HASH_TOOL_NAMES, LOCAL_ONLY_TOOLS, TOOL_NAMES, ToolState, wrap_tool
+lazy from . import (
+    config as _config,
+    container as _container,
+    dat as _dat,
+    hash as _hash,
+    lookup as _lookup,
+    patch as _patch,
+    report as _report,
+    rom as _rom,
+)
 
 if TYPE_CHECKING:
     from typing import Final
@@ -23,6 +32,7 @@ if TYPE_CHECKING:
 #: The tools in the order they are registered.
 _TOOL_ORDER: Final = (
     'features',
+    *HASH_TOOL_NAMES,
     'rom_format_list',
     'rom_format_info',
     'rom_format_detect',
@@ -97,7 +107,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
     context = ToolContext(state)
     tools: dict[str, ToolFunction] = {}
 
-    for family in (_config, _rom, _patch, _container, _dat, _report, _lookup):
+    for family in (_config, _hash, _rom, _patch, _container, _dat, _report, _lookup):
         tools.update(family.tools(context))
 
     return {name: wrap_tool(state, name, tools[name]) for name in _TOOL_ORDER}

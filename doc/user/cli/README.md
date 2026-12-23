@@ -416,6 +416,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `config setup [PATH]` | Edit a configuration file interactively with menus. |
 | `cache stat` | Report the number of entries and total apparent size of each cache. |
 | `cache prune` | Remove outdated and excess cache entries, compact the ROM info cache, and report entries removed and space freed. |
+| `hash ALGORITHM FILE` | Print a lowercase hexadecimal digest of the file bytes. |
 | `ra hash ROMFILE` | Print the RetroAchievements hash. |
 | `ra lookup ROMFILE` | Look up a ROM in RetroAchievements data. |
 | `ra report DIRECTORY [REPORTFILE]` | Report RetroAchievements matches for ROMs under a directory. |
@@ -432,7 +433,7 @@ Detection commands accept repeatable `--format FORMAT_ID`, `--all` to show all d
 `--ignore-extensions`, and `--quiet` to use only the exit status. Detection failure is nonzero.
 Unlike loading commands, detection commands do not select a format interactively. Patch formats that can be detected
 but not read are reported by `patch format detect`, but other patch commands reject patches in them.
-Hash commands print raw strings in human mode and strings in structured modes.
+`ra hash` and `lr crc` print raw strings in human mode and strings in structured modes.
 
 ### Verification
 
@@ -447,6 +448,12 @@ the original stored data. The command accepts the format, exclusion, and softpat
 Both commands report each check and its result. A null result means the check could not be performed or did not
 apply to the input. If a check fails, the command exits with a nonzero status. For human output, progress is
 shown on stderr in a terminal. Use `--progress` to force it or `--no-progress` to hide it.
+
+### File hashes
+
+Run `frit hash sha256 game.zip` to hash the bytes of a file as stored on disk. The command writes the lowercase
+hexadecimal digest and a newline to stdout in every output mode. Run `frit hash --help` to see the algorithms available
+in your installation. Use `frit ra hash` and `frit lr crc` for the corresponding ROM identifiers.
 
 ### ROM hashes
 

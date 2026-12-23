@@ -1531,14 +1531,14 @@ def test_local_file_submission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
 def test_tool_families_cover_registered_tools(tmp_path: Path) -> None:
     '''Every tool of every family MUST be registered exactly once, in the documented order.'''
     from frit.frontend.mcp import tools as package
-    from frit.frontend.mcp.tools import config, container, dat, lookup, patch, report, rom
+    from frit.frontend.mcp.tools import config, container, dat, hash, lookup, patch, report, rom
     from frit.frontend.mcp.tools._context import ToolContext
 
     config_ = Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path)}})
     state = ToolState(config_)
     try:
         context = ToolContext(state)
-        names = [name for family in (config, rom, patch, container, dat, report, lookup) for name in family.tools(context)]
+        names = [name for family in (config, hash, rom, patch, container, dat, report, lookup) for name in family.tools(context)]
         assert sorted(names) == sorted(set(names)) == sorted(package._TOOL_ORDER)
         assert tuple(create_tools(config_, state=state)) == package._TOOL_ORDER
     finally:
