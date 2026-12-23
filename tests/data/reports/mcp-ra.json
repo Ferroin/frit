@@ -10,12 +10,6 @@
     "report": {
         "rows": [
             {
-                "format": "unknown-cue",
-                "format_match": "FULL_MATCH",
-                "matches": [],
-                "path": "disc/game.cue"
-            },
-            {
                 "format": "m3u",
                 "format_match": "HEURISTIC_MATCH",
                 "matches": [
@@ -121,6 +115,70 @@
             },
             {
                 "format": "sega-master-system-modern",
+                "format_match": "PARTIAL_STRUCTURE_MATCH",
+                "matches": [
+                    {
+                        "bad_dump": false,
+                        "database": "RetroAchievements - Sega Master System / Mark III",
+                        "details": {
+                            "achievements": 5,
+                            "game_id": 12,
+                            "hash_name": null,
+                            "labels": [],
+                            "leaderboards": 0,
+                            "patch_required": false,
+                            "patch_url": null,
+                            "points": 0
+                        },
+                        "entry": "patched.sms, patched",
+                        "identifiers": [
+                            "retroachievements_hash"
+                        ],
+                        "index": 0,
+                        "items": [
+                            {
+                                "item": {
+                                    "dump_status": "good",
+                                    "extra": {
+                                        "labels": [],
+                                        "patch_url": null
+                                    },
+                                    "hashes": {
+                                        "retroachievements_hash": "<md5 of patched.sms, patched>"
+                                    },
+                                    "kind": "rom",
+                                    "name": "<md5 of patched.sms, patched>",
+                                    "serial": null,
+                                    "size": null,
+                                    "support": "supported"
+                                },
+                                "matched": [
+                                    "retroachievements_hash"
+                                ],
+                                "view": null
+                            }
+                        ],
+                        "kind": "IDENTIFIER",
+                        "support": "supported",
+                        "weak": false
+                    }
+                ],
+                "path": "patched.sms"
+            },
+            {
+                "format": "atari-2600",
+                "format_match": "POSSIBLE_MATCH",
+                "matches": [],
+                "path": "tied.bin"
+            },
+            {
+                "format": "unknown-cue",
+                "format_match": "FULL_MATCH",
+                "matches": [],
+                "path": "disc/game.cue"
+            },
+            {
+                "format": "sega-master-system-modern",
                 "format_match": "FULL_MATCH",
                 "matches": [
                     {
@@ -182,18 +240,6 @@
                 "format_match": "PARTIAL_STRUCTURE_MATCH",
                 "matches": [],
                 "path": "pack.zip/second.sms"
-            },
-            {
-                "format": "sega-master-system-modern",
-                "format_match": "PARTIAL_STRUCTURE_MATCH",
-                "matches": [],
-                "path": "patched.sms"
-            },
-            {
-                "format": "atari-2600",
-                "format_match": "POSSIBLE_MATCH",
-                "matches": [],
-                "path": "tied.bin"
             }
         ]
     },

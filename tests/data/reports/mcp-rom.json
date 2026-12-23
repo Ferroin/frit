@@ -9,50 +9,6 @@
     "report": {
         "rows": [
             {
-                "format": "unknown-cue",
-                "format_match": "FULL_MATCH",
-                "path": "disc/game.cue",
-                "rom": {
-                    "filename": [],
-                    "format": "Generic BIN/CUE disc image",
-                    "hashes": {
-                        "components": {
-                            "game.cue": {
-                                "crc32": "<crc32 of game.cue>",
-                                "md5": "<md5 of game.cue>",
-                                "sha1": "<sha1 of game.cue>",
-                                "sha256": "<sha256 of game.cue>"
-                            },
-                            "track01": {
-                                "crc32": "<crc32 of game.bin>",
-                                "md5": "<md5 of game.bin>",
-                                "sha1": "<sha1 of game.bin>",
-                                "sha256": "<sha256 of game.bin>"
-                            }
-                        },
-                        "container": {},
-                        "crc32": "<crc32 of game.bin>",
-                        "libretro_crc": "Not Supported",
-                        "md5": "<md5 of game.bin>",
-                        "retroachievements_hash": "Not Supported",
-                        "sha1": "<sha1 of game.bin>",
-                        "sha256": "<sha256 of game.bin>"
-                    },
-                    "media": "CD-ROM",
-                    "path": "<library>/roms/disc/game.cue",
-                    "paths": {
-                        "auxiliary_paths": [],
-                        "primary_path": "<library>/roms/disc/game.cue",
-                        "secondary_paths": [
-                            "<library>/roms/disc/game.bin"
-                        ]
-                    },
-                    "platform": "Unknown",
-                    "serial": null,
-                    "tracks": 1
-                }
-            },
-            {
                 "format": "m3u",
                 "format_match": "HEURISTIC_MATCH",
                 "path": "list.m3u",
@@ -69,7 +25,7 @@
                         "crc32": "<crc32 of list.m3u>",
                         "libretro_crc": "00000000|crc",
                         "md5": "<md5 of list.m3u>",
-                        "retroachievements_hash": "",
+                        "retroachievements_hash": "<md5 of inner.sms>",
                         "sha1": "<sha1 of list.m3u>",
                         "sha256": "<sha256 of list.m3u>"
                     },
@@ -229,6 +185,214 @@
                     },
                     "platform": "Nintendo Entertainment System / Family Computer",
                     "rom_size": 24576
+                }
+            },
+            {
+                "format": "sega-master-system-modern",
+                "format_match": "PARTIAL_STRUCTURE_MATCH",
+                "path": "patched.sms",
+                "rom": {
+                    "file_size": 32768,
+                    "filename": [],
+                    "format": "Sega Master System / Mark III cartridge dump (with TMR SEGA header)",
+                    "hashes": {
+                        "components": {},
+                        "container": {},
+                        "crc32": "<crc32 of patched.sms, patched>",
+                        "libretro_crc": "<crc32 of patched.sms, patched>|crc",
+                        "md5": "<md5 of patched.sms, patched>",
+                        "retroachievements_hash": "<md5 of patched.sms, patched>",
+                        "sha1": "<sha1 of patched.sms, patched>",
+                        "sha256": "<sha256 of patched.sms, patched>"
+                    },
+                    "headers": {
+                        "Sega Master System / Game Gear SDSC header": {
+                            "data": {
+                                "Author": {
+                                    "value": "FRIT Test Author"
+                                },
+                                "Build Date": {
+                                    "valid": true,
+                                    "value": "2026-11-10"
+                                },
+                                "Description": {
+                                    "value": "Synthetic ROM\nfor testing"
+                                },
+                                "Name": {
+                                    "value": "FRIT Test ROM"
+                                },
+                                "SDSC Marker": {
+                                    "valid": true,
+                                    "value": "SDSC"
+                                },
+                                "Sega Logo": {
+                                    "valid": true,
+                                    "value": "TMR SEGA"
+                                },
+                                "Version": {
+                                    "valid": true,
+                                    "value": "1.05"
+                                }
+                            },
+                            "fields": {
+                                "Author Pointer": 32512,
+                                "Build Day": 10,
+                                "Build Month": 11,
+                                "Build Year 1": 26,
+                                "Build Year 2": 20,
+                                "Description Pointer": 32543,
+                                "Major Version": 1,
+                                "Minor Version": 5,
+                                "Name Pointer": 32529,
+                                "SDSC Marker": "0x53445343",
+                                "Sega Logo": "0x544d522053454741"
+                            },
+                            "name": "Sega Master System / Game Gear SDSC header"
+                        },
+                        "Sega Master System / Game Gear cartridge header": {
+                            "data": {
+                                "Checksum": {
+                                    "valid": false,
+                                    "validation_status": "Actual checksum: 26752",
+                                    "value": 26749
+                                },
+                                "Product Code": {
+                                    "valid": true,
+                                    "value": 11234
+                                },
+                                "ROM Size": {
+                                    "valid": true,
+                                    "value": 32768
+                                },
+                                "ROM Version": {
+                                    "value": 0
+                                },
+                                "Region": {
+                                    "valid": true,
+                                    "value": "Export"
+                                },
+                                "Sega Logo": {
+                                    "valid": true,
+                                    "value": "TMR SEGA"
+                                },
+                                "System Type": {
+                                    "valid": true,
+                                    "value": "Master System"
+                                }
+                            },
+                            "fields": {
+                                "Checksum": 26749,
+                                "Data 0": {
+                                    "Product Code": 1,
+                                    "Version": 0
+                                },
+                                "Data 1": {
+                                    "ROM Size": 12,
+                                    "Region": 4
+                                },
+                                "Product Code": "0x3412",
+                                "Reserved Bytes": "0x0000",
+                                "Sega Logo": "0x544d522053454741"
+                            },
+                            "name": "Sega Master System / Game Gear cartridge header"
+                        }
+                    },
+                    "media": "Cartridge",
+                    "original_file_size": 32768,
+                    "original_rom_size": 32768,
+                    "patches": [
+                        {
+                            "format": "IPS Patch",
+                            "name": "<library>/roms/patched.ips",
+                            "patched_file_size": null,
+                            "records": 1
+                        }
+                    ],
+                    "path": "<library>/roms/patched.sms",
+                    "paths": {
+                        "auxiliary_paths": [
+                            "<library>/roms/patched.ips"
+                        ],
+                        "primary_path": "<library>/roms/patched.sms",
+                        "secondary_paths": []
+                    },
+                    "platform": "Sega Master System / Mark III",
+                    "rom_size": 32768
+                }
+            },
+            {
+                "format": "atari-2600",
+                "format_match": "POSSIBLE_MATCH",
+                "path": "tied.bin",
+                "rom": {
+                    "file_size": 16384,
+                    "filename": [],
+                    "format": "Atari 2600 Cartridge Dump",
+                    "hashes": {
+                        "components": {},
+                        "container": {},
+                        "crc32": "<crc32 of tied.bin>",
+                        "libretro_crc": "<crc32 of tied.bin>|crc",
+                        "md5": "<md5 of tied.bin>",
+                        "retroachievements_hash": "<md5 of tied.bin>",
+                        "sha1": "<sha1 of tied.bin>",
+                        "sha256": "<sha256 of tied.bin>"
+                    },
+                    "headers": {},
+                    "media": "Cartridge",
+                    "patches": [],
+                    "path": "<library>/roms/tied.bin",
+                    "paths": {
+                        "auxiliary_paths": [],
+                        "primary_path": "<library>/roms/tied.bin",
+                        "secondary_paths": []
+                    },
+                    "platform": "Atari 2600",
+                    "rom_size": 16384
+                }
+            },
+            {
+                "format": "unknown-cue",
+                "format_match": "FULL_MATCH",
+                "path": "disc/game.cue",
+                "rom": {
+                    "filename": [],
+                    "format": "Generic BIN/CUE disc image",
+                    "hashes": {
+                        "components": {
+                            "game.cue": {
+                                "crc32": "<crc32 of game.cue>",
+                                "md5": "<md5 of game.cue>",
+                                "sha1": "<sha1 of game.cue>",
+                                "sha256": "<sha256 of game.cue>"
+                            },
+                            "track01": {
+                                "crc32": "<crc32 of game.bin>",
+                                "md5": "<md5 of game.bin>",
+                                "sha1": "<sha1 of game.bin>",
+                                "sha256": "<sha256 of game.bin>"
+                            }
+                        },
+                        "container": {},
+                        "crc32": "<crc32 of game.bin>",
+                        "libretro_crc": "Not Supported",
+                        "md5": "<md5 of game.bin>",
+                        "retroachievements_hash": "Not Supported",
+                        "sha1": "<sha1 of game.bin>",
+                        "sha256": "<sha256 of game.bin>"
+                    },
+                    "media": "CD-ROM",
+                    "path": "<library>/roms/disc/game.cue",
+                    "paths": {
+                        "auxiliary_paths": [],
+                        "primary_path": "<library>/roms/disc/game.cue",
+                        "secondary_paths": [
+                            "<library>/roms/disc/game.bin"
+                        ]
+                    },
+                    "platform": "Unknown",
+                    "serial": null,
+                    "tracks": 1
                 }
             },
             {
@@ -629,161 +793,6 @@
                     },
                     "platform": "Sega Master System / Mark III",
                     "rom_size": 32768
-                }
-            },
-            {
-                "format": "sega-master-system-modern",
-                "format_match": "PARTIAL_STRUCTURE_MATCH",
-                "path": "patched.sms",
-                "rom": {
-                    "file_size": 32768,
-                    "filename": [],
-                    "format": "Sega Master System / Mark III cartridge dump (with TMR SEGA header)",
-                    "hashes": {
-                        "components": {},
-                        "container": {},
-                        "crc32": "<crc32 of patched.sms>",
-                        "libretro_crc": "<crc32 of patched.sms>|crc",
-                        "md5": "<md5 of patched.sms>",
-                        "retroachievements_hash": "<md5 of patched.sms>",
-                        "sha1": "<sha1 of patched.sms>",
-                        "sha256": "<sha256 of patched.sms>"
-                    },
-                    "headers": {
-                        "Sega Master System / Game Gear SDSC header": {
-                            "data": {
-                                "Author": {
-                                    "value": "FRIT Test Author"
-                                },
-                                "Build Date": {
-                                    "valid": true,
-                                    "value": "2026-11-10"
-                                },
-                                "Description": {
-                                    "value": "Synthetic ROM\nfor testing"
-                                },
-                                "Name": {
-                                    "value": "FRIT Test ROM"
-                                },
-                                "SDSC Marker": {
-                                    "valid": true,
-                                    "value": "SDSC"
-                                },
-                                "Sega Logo": {
-                                    "valid": true,
-                                    "value": "TMR SEGA"
-                                },
-                                "Version": {
-                                    "valid": true,
-                                    "value": "1.05"
-                                }
-                            },
-                            "fields": {
-                                "Author Pointer": 32512,
-                                "Build Day": 10,
-                                "Build Month": 11,
-                                "Build Year 1": 26,
-                                "Build Year 2": 20,
-                                "Description Pointer": 32543,
-                                "Major Version": 1,
-                                "Minor Version": 5,
-                                "Name Pointer": 32529,
-                                "SDSC Marker": "0x53445343",
-                                "Sega Logo": "0x544d522053454741"
-                            },
-                            "name": "Sega Master System / Game Gear SDSC header"
-                        },
-                        "Sega Master System / Game Gear cartridge header": {
-                            "data": {
-                                "Checksum": {
-                                    "valid": false,
-                                    "validation_status": "Actual checksum: 26751",
-                                    "value": 26749
-                                },
-                                "Product Code": {
-                                    "valid": true,
-                                    "value": 11234
-                                },
-                                "ROM Size": {
-                                    "valid": true,
-                                    "value": 32768
-                                },
-                                "ROM Version": {
-                                    "value": 0
-                                },
-                                "Region": {
-                                    "valid": true,
-                                    "value": "Export"
-                                },
-                                "Sega Logo": {
-                                    "valid": true,
-                                    "value": "TMR SEGA"
-                                },
-                                "System Type": {
-                                    "valid": true,
-                                    "value": "Master System"
-                                }
-                            },
-                            "fields": {
-                                "Checksum": 26749,
-                                "Data 0": {
-                                    "Product Code": 1,
-                                    "Version": 0
-                                },
-                                "Data 1": {
-                                    "ROM Size": 12,
-                                    "Region": 4
-                                },
-                                "Product Code": "0x3412",
-                                "Reserved Bytes": "0x0000",
-                                "Sega Logo": "0x544d522053454741"
-                            },
-                            "name": "Sega Master System / Game Gear cartridge header"
-                        }
-                    },
-                    "media": "Cartridge",
-                    "patches": [],
-                    "path": "<library>/roms/patched.sms",
-                    "paths": {
-                        "auxiliary_paths": [
-                            "<library>/roms/patched.ips"
-                        ],
-                        "primary_path": "<library>/roms/patched.sms",
-                        "secondary_paths": []
-                    },
-                    "platform": "Sega Master System / Mark III",
-                    "rom_size": 32768
-                }
-            },
-            {
-                "format": "atari-2600",
-                "format_match": "POSSIBLE_MATCH",
-                "path": "tied.bin",
-                "rom": {
-                    "file_size": 16384,
-                    "filename": [],
-                    "format": "Atari 2600 Cartridge Dump",
-                    "hashes": {
-                        "components": {},
-                        "container": {},
-                        "crc32": "<crc32 of tied.bin>",
-                        "libretro_crc": "<crc32 of tied.bin>|crc",
-                        "md5": "<md5 of tied.bin>",
-                        "retroachievements_hash": "<md5 of tied.bin>",
-                        "sha1": "<sha1 of tied.bin>",
-                        "sha256": "<sha256 of tied.bin>"
-                    },
-                    "headers": {},
-                    "media": "Cartridge",
-                    "patches": [],
-                    "path": "<library>/roms/tied.bin",
-                    "paths": {
-                        "auxiliary_paths": [],
-                        "primary_path": "<library>/roms/tied.bin",
-                        "secondary_paths": []
-                    },
-                    "platform": "Atari 2600",
-                    "rom_size": 16384
                 }
             }
         ]
