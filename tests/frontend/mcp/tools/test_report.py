@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, cast
 lazy import base64
 lazy import csv
 lazy import json
+lazy import wave
 lazy import zlib
 
 lazy from io import BytesIO, StringIO
@@ -355,6 +356,25 @@ def test_scan_keeps_rom_cache(tmp_path: Path, roms: Path, monkeypatch: pytest.Mo
 
     with state.roms.use(submitted, options, lambda: pytest.fail('The ROM was loaded again')) as again:
         assert again is rom
+
+
+def test_fallback_format_below_min_match(tools: Tools, tmp_path: Path) -> None:
+    '''A file that another format matches below min_match MUST be ignored, even if a fallback format matches it well enough.'''
+    roms = tmp_path / 'roms'
+    roms.mkdir()
+
+    # Raw ROM formats possibly match any file with the extension .bin, while no format but the fallback one matches .wav.
+    for name in ('sound.bin', 'sound.wav'):
+        with wave.open(str(roms / name), 'wb') as sound:
+            sound.setnchannels(1)
+            sound.setsampwidth(1)
+            sound.setframerate(8000)
+            sound.writeframes(bytes(1024))
+
+    result = tools['rom_report'](str(roms), min_match='STRUCTURE_MATCH', hashes=[])['result']
+    assert (result['reported'], result['ignored'], result['errors']) == (1, 1, [])
+    row, = json.loads(result['report'])['rows']
+    assert (row['path'], row['format']) == ('sound.wav', 'unknown-wav')
 
 
 def test_first_format() -> None:
