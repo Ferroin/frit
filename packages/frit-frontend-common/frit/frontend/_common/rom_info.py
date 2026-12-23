@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 lazy import json
 lazy import sqlite3
 
+lazy from collections.abc import Mapping, Sequence
+lazy from dataclasses import fields, is_dataclass
 lazy from hashlib import sha256
 
 from frit.core.rom.hash import HASH_SELECTORS
@@ -37,8 +39,31 @@ if TYPE_CHECKING:
 _LOGGER: Final = logging.getLogger(__name__)
 _ALGORITHMS: Final = tuple(HASH_SELECTORS.values())
 _IDENTIFIERS: Final = ('retroachievements_hash', 'libretro_crc')
-# Increment when core-owned report, detection, or hash semantics invalidate old reports.
-_REPORT_COMPATIBILITY: Final = 3
+# Increment when changes to core-owned report, detection, or hash semantics invalidate old reports.
+# Revision 4 also invalidates reports whose signatures omitted hidden plugin configuration fields.
+_REPORT_COMPATIBILITY: Final = 4
+
+
+def _config_value(value: object, active: set[int]) -> object:
+    '''Describe a configuration value for hashing, including dataclass fields hidden from repr.'''
+    if value is None or isinstance(value, (str, int, float)):
+        return value
+    identity = id(value)
+    if identity in active:
+        return ('repr', repr(value))
+    active.add(identity)
+    try:
+        if is_dataclass(value) and not isinstance(value, type):
+            return ('dataclass', {field.name: _config_value(getattr(value, field.name), active) for field in fields(value)})
+        if isinstance(value, Mapping):
+            # Normalize and sort entries so non-string keys and mapping iteration order are both supported.
+            entries = [(_config_value(key, active), _config_value(item, active)) for key, item in value.items()]
+            return ('mapping', sorted(entries, key=lambda entry: json.dumps(entry, sort_keys=True)))
+        if isinstance(value, Sequence) and not isinstance(value, (bytes, bytearray, memoryview)):
+            return ('sequence', [_config_value(item, active) for item in value])
+        return ('repr', repr(value))
+    finally:
+        active.remove(identity)
 
 
 def _snapshot() -> tuple[str, dict[str, str], dict[str, tuple[FritPlugin, tuple[str, ...]]]]:
@@ -74,7 +99,8 @@ def _snapshot() -> tuple[str, dict[str, str], dict[str, tuple[FritPlugin, tuple[
         ):
             continue
         versions[ident] = modules[info.module]
-        configs[ident] = repr(info.config)
+        config = info.config
+        configs[ident] = _config_value(config, set()) if is_dataclass(config) and not isinstance(config, type) else repr(config)
         plugins[ident] = (plugin, registrations)
         for ref in info.requires:
             dependency = str(ref)
