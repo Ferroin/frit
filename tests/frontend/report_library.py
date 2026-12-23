@@ -31,6 +31,9 @@ if TYPE_CHECKING:
 
 _RECORDED: Final = Path(__file__).parents[1] / 'data' / 'reports'
 
+#: The part of an error message naming the file in the library that a ROM scanned after it claims.
+_CLAIMED: Final = '<library>/roms/disc/game.bin: '
+
 #: The RetroAchievements console IDs of the ROMs in the library.
 _CONSOLES: Final = frozendict({'atari-2600': 25, 'nes': 7, 'sms': 11})
 
@@ -99,10 +102,19 @@ class ReportLibrary:
 
         return convert(value)
 
-    def check(self: Self, name: str, output: object) -> None:
-        '''Check that report output is as recorded in the file with the given name, without its extension.'''
+    def check(self: Self, name: str, output: dict[str, object], *, concurrent: bool = False) -> None:
+        '''Check that report output is as recorded in the file with the given name, without its extension.
+
+           `concurrent` MUST be set if worker processes scanned the library.
+           The error for the disc image may then be missing, as it is only
+           shown if its scan ends before that of the CUE sheet claiming it.'''
         recorded = json.loads((_RECORDED / f'{name}.json').read_text(encoding='utf-8'))
-        assert self.normalize(output) == recorded
+        normalized = self.normalize(output)
+
+        if concurrent and not any(_CLAIMED in error for error in normalized['errors']):
+            recorded['errors'] = [error for error in recorded['errors'] if _CLAIMED not in error]
+
+        assert normalized == recorded
 
 
 def _rdb(*records: dict[str, object]) -> bytes:

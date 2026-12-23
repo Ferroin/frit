@@ -472,4 +472,4 @@ def test_recorded_report(workers: int, lr_config: Path, tmp_path: Path) -> None:
         'errors': sorted(result.stderr.splitlines()),
         'rows': json.loads(output.read_text(encoding='utf-8')),
         'summary': json.loads(result.stdout),
-    })
+    }, concurrent=workers > 0)
