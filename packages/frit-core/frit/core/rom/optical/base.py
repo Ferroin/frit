@@ -797,12 +797,32 @@ class OpticalROM(
         paths = [self.path]
         sources = self._hash_disc_sources
         if not sources:
-            paths.extend(self._sibling_path(part.name) for name, part in self.items() if name.startswith('file'))
+            paths.extend(map(self._sibling_path, self._separate_names))
         for source in sources:
             if source.separate_files:
                 paths.extend(self._sibling_path(name) for name in source.files)
             paths.extend(self._sibling_path(name) for name in source.auxiliary_files)
         return tuple(dict.fromkeys(paths))
+
+    @property
+    def _separate_names(self: Self) -> tuple[str, ...]:
+        '''The names of the `file01` part and onwards, which hold the other files of an image without a DiscSource.'''
+        return tuple(part.name for name, part in self.items() if name.startswith('file'))
+
+    @property
+    def _shared_names(self: Self) -> Mapping[str, str]:
+        '''The files given by renamable_files, by their names relative to the directory holding the path of the ROM.'''
+        return frozendict() if self._disc_source is None else self._disc_source.shared_names
+
+    @property
+    def renamable_files(self: Self) -> Mapping[Path, str]:
+        '''The files of the image that can be renamed together, as described for frit.core.rom.base.ROM.
+
+           These are the sheet of the image, if it has one, and the files
+           found by its name. Files that a sheet names are left out.'''
+        return frozendict(
+            (self.path if name == self.path.name else self._sibling_path(name), ending) for name, ending in self._shared_names.items()
+        )
 
     @property
     def _has_subcodes(self: Self) -> bool:
@@ -957,6 +977,8 @@ class DiscSource:
        `session_starts` holds the number of the first track of each recorded CD session.
        `auxiliary_files` holds companion files other than the track data or descriptor.
        `decoded_files` holds the names of the separate files whose data was decoded, rather than presented as stored.
+       `shared_names` maps the names of the files that can be renamed together to the ends of their names, as described
+       for frit.core.rom.base.ROM.renamable_files.
        `chd` is the CHD reader when the image was loaded from a CHD.
        `has_raw_sectors` indicates that the tracks expose sector data.'''
     raw: ROMPart
@@ -970,6 +992,7 @@ class DiscSource:
     session_starts: tuple[int, ...] = ()
     auxiliary_files: frozendict[str, ROBinary] = frozendict()
     decoded_files: frozenset[str] = frozenset()
+    shared_names: frozendict[str, str] = frozendict()
     chd: CHDFile | None = None
     has_raw_sectors: bool = True
 
@@ -1107,6 +1130,7 @@ def _load_sheet(
 
     track_files = frozendict(files)
     auxiliary = {}
+    shared = {file.path.name: file.path.suffix}
     if isinstance(sheet, CUESheet):
         for name in sheet.cd_text_files:
             if name not in track_files:
@@ -1122,6 +1146,7 @@ def _load_sheet(
                 pass
             else:
                 auxiliary[sbi_name] = sbi
+                shared[sbi_name] = '.sbi'
                 with stream_lock(sbi):
                     replacements = parse_sbi(sbi)
                 for track, lba in zip(sheet.tracks, sheet.lbas, strict=True):
@@ -1132,6 +1157,7 @@ def _load_sheet(
         files=track_files,
         auxiliary_files=frozendict(auxiliary),
         decoded_files=files.decoded,
+        shared_names=frozendict(shared),
         has_raw_sectors=not isinstance(sheet, CUESheet) or sheet.has_raw_sectors,
         separate_files=True,
         tracks=sheet.tracks,
@@ -1189,6 +1215,7 @@ def load_ccd(file: FileObjectInfo) -> DiscSource:
         raw=ROMFile(file=file.unpatched_file, name=file.path.name),
         files=frozendict(files),
         auxiliary_files=auxiliary,
+        shared_names=frozendict({file.path.name: file.path.suffix, name: '.img'} | dict.fromkeys(auxiliary, '.sub')),
         separate_files=True,
         tracks=ccd.tracks,
         libretro_source=str(file.path),
@@ -1222,6 +1249,7 @@ def load_mds(file: FileObjectInfo, *, dvd: bool | None = False) -> DiscSource:
     return DiscSource(
         raw=ROMFile(file=file.unpatched_file, name=file.path.name),
         files=frozendict((name, files[name]) for name in descriptor.files_used),
+        shared_names=frozendict({file.path.name: file.path.suffix} | descriptor.wildcard_files),
         separate_files=True,
         tracks=descriptor.tracks,
         libretro_source=str(file.path),

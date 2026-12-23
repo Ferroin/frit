@@ -921,6 +921,23 @@ class ROM(
         return tuple(dict.fromkeys(path for path in self._storage_hash_paths if path != primary))
 
     @property
+    def renamable_files(self: Self) -> Mapping[Path, str]:
+        '''The files of a ROM that can be renamed together, and what follows the part of the name that they share.
+
+           The keys are some of primary_path and secondary_paths, and each
+           value is the end of the name of the file, such as `.wbf1` or
+           `.part02.isz`. The ROM still loads if what comes before it is
+           replaced in the names of all of these files at once, and the
+           other files of the ROM keep their names. Formats should include
+           the files they find by the name of another file, and files whose
+           names nothing depends on, such as a CUE sheet, but not files
+           whose names are recorded in another file.
+
+           The default implementation returns an empty mapping, which means
+           that every file has to keep its name.'''
+        return frozendict()
+
+    @property
     def auxiliary_paths(self: Self) -> tuple[Path, ...]:
         '''The paths of auxiliary files associated with the ROM.
 

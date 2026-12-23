@@ -4,12 +4,10 @@
 '''Synthetic ISZ v1 images following the EZB specification and libMirage's table encoding.'''
 
 from typing import TYPE_CHECKING
-lazy import bz2
 lazy import hashlib
 lazy import struct
 lazy import zlib
 
-lazy from itertools import cycle
 lazy from zipfile import ZipFile
 
 import pytest
@@ -20,60 +18,16 @@ lazy from frit.core.formats.fallback import GenericCHD, GenericCUE, GenericISZ
 lazy from frit.core.formats.sony import PSPISO, PSPISZ, PlayStationISO, PlayStationISZ
 lazy from frit.core.formats.threedo import ThreeDOISO, ThreeDOISZ
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.optical.isz import load_isz, load_isz_image
+lazy from frit.core.rom.optical.isz import isz_shared_names, load_isz, load_isz_image
 lazy from frit.core.types.format import FormatMatch
 lazy from tests.core.formats.sony.conftest import Disc, build_track, exe
 lazy from tests.core.formats.sony.psp_builder import EXECUTABLE, image, sfo
 lazy from tests.core.formats.threedo.conftest import LAUNCHME, build_track as build_3do_track, user_data
+lazy from tests.isz_images import build_isz, mask
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-
-
-def _mask(data: bytes) -> bytes:
-    return bytes(value ^ (255 ^ key) for value, key in zip(data, cycle(b'IsZ!')))
-
-
-def _image(data: bytes, *, split: bool = False, plain: bool = False, encryption: int = 0, sector: int = 2048) -> tuple[bytes, bytes]:
-    blocks = tuple(data[offset:offset + sector] for offset in range(0, len(data), sector))
-    entries = bytearray()
-    stored = []
-    for index, block in enumerate(blocks):
-        if plain:
-            stored.append(block)
-            continue
-        if index == 0:
-            flag, payload = 2, zlib.compress(block)
-        elif index == 1:
-            flag, payload = 3, b'IsZ' + bz2.compress(block)[3:]
-        elif not any(block):
-            flag, payload = 0, b''
-        else:
-            flag, payload = 1, block
-        entries += ((flag << 22) | (len(payload) or sector)).to_bytes(3, 'little')
-        stored.append(payload)
-    segment_offset = 64 if split else 0
-    index_offset = 64 + (72 if split else 0)
-    data_offset = index_offset + len(entries)
-    payload = b''.join(stored)
-    table = b''
-    continuation = b''
-    if split:
-        left = len(stored[1]) // 2
-        cut = len(stored[0]) + len(stored[1]) - left
-        continuation = payload[cut:]
-        table = (
-            struct.pack('<QIIII', data_offset + cut, 2, 0, data_offset, left)
-            + struct.pack('<QIIII', len(continuation), len(blocks) - 2, 2, left, 0)
-            + bytes(24)
-        )
-        payload = payload[:cut]
-    header = struct.pack(
-        '<4sBBIHI B QII BB III x', b'IsZ!', 64, 1, 42, sector, len(blocks), encryption, 0,
-        len(blocks), sector, 3, 0, 0 if plain else index_offset, segment_offset, data_offset,
-    )
-    return header.ljust(64, b'\0') + _mask(table) + _mask(bytes(entries)) + payload, continuation
 
 
 @pytest.mark.parametrize(('first', 'second'), (
@@ -81,7 +35,7 @@ def _image(data: bytes, *, split: bool = False, plain: bool = False, encryption:
 ))
 def test_split_psp(tmp_path: Path, first: str, second: str) -> None:
     data = image()
-    primary, continuation = _image(data, split=True)
+    primary, continuation = build_isz(data, split=True)
     source = tmp_path / first
     source.write_bytes(primary)
     (tmp_path / second).write_bytes(continuation)
@@ -90,6 +44,7 @@ def test_split_psp(tmp_path: Path, first: str, second: str) -> None:
     assert FORMAT_REGISTRY.detect_format(source) == [(PSPISZ, FormatMatch.FULL_MATCH)]
     rom = PSPISZ(source)
     assert rom['data'].read() == data
+    assert rom.renamable_files == {source: first.removeprefix('game'), tmp_path / second: second.removeprefix('game')}
     # rcheevos hashes PARAM.SFO followed by EBOOT.BIN for the decoded UMD.
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(sfo() + EXECUTABLE, usedforsecurity=False).hexdigest()
     assert rom.hashes['libretro_crc'] == 'UCUS-00001|serial'
@@ -107,7 +62,7 @@ def test_generic_isz(
 ) -> None:
     data = get_test_data(fixture).read_bytes()
     source = tmp_path / 'disc.isz'
-    primary, continuation = _image(data, split=True)
+    primary, continuation = build_isz(data, split=True)
     source.write_bytes(primary)
     (tmp_path / 'disc.i01').write_bytes(continuation)
 
@@ -130,10 +85,10 @@ def test_generic_isz(
 
 
 @pytest.mark.parametrize('plain', (False, True))
-def test_single_image(tmp_path: Path, plain: bool) -> None:
+def test_singlebuild_isz(tmp_path: Path, plain: bool) -> None:
     data = b'A' * 2048 + b'B' * 2048 + bytes(2048) + b'C' * 2048
     path = tmp_path / 'game.isz'
-    path.write_bytes(_image(data, plain=plain)[0])
+    path.write_bytes(build_isz(data, plain=plain)[0])
     with open_file(path) as opened:
         decoded, files = load_isz_image(opened, max_size=len(data))
         assert not files
@@ -149,14 +104,14 @@ def test_single_image(tmp_path: Path, plain: bool) -> None:
 def test_unavailable_data(tmp_path: Path, split: bool, encryption: int, message: str) -> None:
     data = b'A' * 2048 + b'B' * 2048 + bytes(2048)
     path = tmp_path / 'game.isz'
-    path.write_bytes(_image(data, split=split, encryption=encryption)[0])
+    path.write_bytes(build_isz(data, split=split, encryption=encryption)[0])
     with open_file(path) as opened, pytest.raises(ValueError, match=message):
         load_isz_image(opened, max_size=len(data))
 
 
 def test_split_in_archive(tmp_path: Path) -> None:
     data = image()
-    primary, continuation = _image(data, split=True)
+    primary, continuation = build_isz(data, split=True)
     path = tmp_path / 'split.zip'
     with ZipFile(path, 'w') as archive:
         archive.writestr('disc/game.isz', primary)
@@ -166,7 +121,7 @@ def test_split_in_archive(tmp_path: Path) -> None:
 
 def test_corrupt_chunk(tmp_path: Path) -> None:
     data = b'A' * 2048 + b'B' * 2048 + bytes(2048)
-    primary, _ = _image(data)
+    primary, _ = build_isz(data)
     path = tmp_path / 'game.isz'
     offset = 64 + 3 * 3
     path.write_bytes(primary[:offset] + b'\0' + primary[offset + 1:])
@@ -180,7 +135,7 @@ def test_corrupt_chunk(tmp_path: Path) -> None:
 def test_3do_conversion(tmp_path: Path, raw: bool) -> None:
     data = build_3do_track() if raw else b''.join(user_data())
     path = tmp_path / 'game.isz'
-    path.write_bytes(_image(data, sector=2352 if raw else 2048)[0])
+    path.write_bytes(build_isz(data, sector=2352 if raw else 2048)[0])
     assert ThreeDOISZ.file_match(path) is FormatMatch.FULL_MATCH
     rom = ThreeDOISZ(path)
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(user_data()[0][:132] + LAUNCHME, usedforsecurity=False).hexdigest()
@@ -197,7 +152,7 @@ def test_playstation_mode2(tmp_path: Path) -> None:
     raw = build_track(Disc(files={boot_name: executable, 'SYSTEM.CNF': f'BOOT = cdrom:\\{boot_name};1\n'.encode()}))
     data = b''.join(raw[i + 24:i + 2072] for i in range(0, len(raw), 2352))
     source = tmp_path / 'game.isz'
-    source.write_bytes(_image(data)[0])
+    source.write_bytes(build_isz(data)[0])
     rom = PlayStationISZ(source)
     target = tmp_path / 'game.iso'
     PlayStationISO.convert(rom, target)
@@ -211,7 +166,7 @@ def test_playstation_mode2(tmp_path: Path) -> None:
 ))
 def test_invalid_header(tmp_path: Path, offset: int, value: int, message: str) -> None:
     data = b'A' * 2048 + b'B' * 2048 + bytes(2048)
-    primary, _ = _image(data)
+    primary, _ = build_isz(data)
     path = tmp_path / 'bad.isz'
     path.write_bytes(primary[:offset] + bytes((value,)) + primary[offset + 1:])
     with open_file(path) as opened, pytest.raises(ValueError, match=message):
@@ -239,14 +194,14 @@ def test_isz_edge_cases(tmp_path: Path) -> None:
     entries = ((2 << 22) | len(short_z)).to_bytes(3, 'little')
     header = struct.pack('<4sBBIHI B QII BB III x', b'IsZ!', 64, 1, 42, 2048, 1, 0, 0, 1, 2048, 3, 0, 64, 0, 67)
     p1 = tmp_path / 'short_dec.isz'
-    p1.write_bytes(header.ljust(64, b'\0') + _mask(entries) + short_z)
+    p1.write_bytes(header.ljust(64, b'\0') + mask(entries) + short_z)
     with open_file(p1) as opened:
         img, _ = load_isz_image(opened, max_size=2048)
         with pytest.raises(ValueError, match='Invalid decoded ISZ chunk size'):
             img.read(1)
 
     # 2. Split ISZ image has no segment table
-    primary, _ = _image(data)
+    primary, _ = build_isz(data)
     raw = bytearray(primary[:-10])
     struct.pack_into('<Q', raw, 17, 1024)
     p2 = tmp_path / 'no_seg_tbl.isz'
@@ -255,9 +210,9 @@ def test_isz_edge_cases(tmp_path: Path) -> None:
         load_isz_image(opened, max_size=len(data))
 
     # 3. Invalid ISZ segment table (empty first entry -> break -> raise)
-    split_img, _ = _image(data, split=True)
+    split_img, _ = build_isz(data, split=True)
     bad_seg_empty = bytearray(split_img)
-    bad_seg_empty[64:88] = _mask(bytes(24))
+    bad_seg_empty[64:88] = mask(bytes(24))
     p3 = tmp_path / 'empty_seg.isz'
     p3.write_bytes(bytes(bad_seg_empty))
     with open_file(p3) as opened, pytest.raises(ValueError, match='Invalid ISZ segment table'):
@@ -265,7 +220,7 @@ def test_isz_edge_cases(tmp_path: Path) -> None:
 
     # 4. Invalid ISZ segment table (hits limit without zero terminator)
     bad_seg_unterm = bytearray(split_img)
-    bad_seg_unterm[64 + 48:64 + 72] = _mask(struct.pack('<QIIII', 100, 1, 2, 0, 0))
+    bad_seg_unterm[64 + 48:64 + 72] = mask(struct.pack('<QIIII', 100, 1, 2, 0, 0))
     p4 = tmp_path / 'unterm_seg.isz'
     p4.write_bytes(bytes(bad_seg_unterm))
     with open_file(p4) as opened, pytest.raises(ValueError, match='Invalid ISZ segment table'):
@@ -274,13 +229,13 @@ def test_isz_edge_cases(tmp_path: Path) -> None:
     # 5. Invalid stored ISZ chunk length (kind=1 with length != 2048)
     bad_len_entries = ((1 << 22) | 100).to_bytes(3, 'little')
     p5 = tmp_path / 'bad_len.isz'
-    p5.write_bytes(header.ljust(64, b'\0') + _mask(bad_len_entries) + b'\0' * 100)
+    p5.write_bytes(header.ljust(64, b'\0') + mask(bad_len_entries) + b'\0' * 100)
     with open_file(p5) as opened, pytest.raises(ValueError, match='Invalid stored ISZ chunk length'):
         load_isz_image(opened, max_size=2048)
 
     # 6. Invalid ISZ segment extent (first_chunk != first)
     bad_ext = bytearray(split_img)
-    bad_ext[64:88] = _mask(struct.pack('<QIIII', len(split_img), 2, 1, 64 + 72 + 9, 0))
+    bad_ext[64:88] = mask(struct.pack('<QIIII', len(split_img), 2, 1, 64 + 72 + 9, 0))
     p6 = tmp_path / 'bad_ext.isz'
     p6.write_bytes(bytes(bad_ext))
     with open_file(p6) as opened, pytest.raises(ValueError, match='Invalid ISZ segment extent'):
@@ -294,7 +249,7 @@ def test_isz_edge_cases(tmp_path: Path) -> None:
 
     # 8. Incomplete ISZ segment table (only 1 of 3 chunks covered)
     incomp = bytearray(split_img)
-    incomp[64:112] = _mask(struct.pack('<QIIII', len(split_img), 1, 0, 64 + 72 + 9, 0) + bytes(24))
+    incomp[64:112] = mask(struct.pack('<QIIII', len(split_img), 1, 0, 64 + 72 + 9, 0) + bytes(24))
     p8 = tmp_path / 'incomp.isz'
     p8.write_bytes(bytes(incomp))
     with open_file(p8) as opened, pytest.raises(ValueError, match='Incomplete ISZ segment table'):
@@ -303,10 +258,15 @@ def test_isz_edge_cases(tmp_path: Path) -> None:
     # 9. load_isz: raw track is not Mode 1
     raw_mode2 = b'\0' + b'\xff' * 10 + b'\0' + b'\0\0\0\x02' + b'\0' * (2352 - 16)
     p9 = tmp_path / 'raw_mode2.isz'
-    p9.write_bytes(_image(raw_mode2, plain=True, sector=2352)[0])
+    p9.write_bytes(build_isz(raw_mode2, plain=True, sector=2352)[0])
     with open_file(p9) as opened, pytest.raises(ValueError, match='ISZ raw track is not Mode 1'):
         load_isz(opened, max_size=2352, allow_raw=True)
 
     # 10. load_isz: image does not contain whole ISO sectors (2352 bytes with allow_raw=False)
     with open_file(p9) as opened, pytest.raises(ValueError, match='ISZ image does not contain whole ISO sectors'):
         load_isz(opened, max_size=2352, allow_raw=False)
+
+
+def test_shared_names_without_extension() -> None:
+    '''An image whose name has no extension to replace MUST NOT be renamable.'''
+    assert isz_shared_names('image', ('i.i01',)) == {}

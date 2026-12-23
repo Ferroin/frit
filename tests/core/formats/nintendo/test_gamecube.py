@@ -24,7 +24,7 @@ import pytest
 
 from tests.dolphin_images import APPLOADER_BODY, APPLOADER_TRAILER, DOL_OFFSET, IMAGE_SIZE, SEGMENTS
 lazy from frit.core.file import open_file
-lazy from frit.core.formats.nintendo import NINTENDO_GAMECUBE, GameCubeCISO, GameCubeGCZ, GameCubeISO, GameCubeRVZ, GameCubeWIA
+lazy from frit.core.formats.nintendo import NINTENDO_GAMECUBE, GameCubeCISO, GameCubeGCZ, GameCubeISO, GameCubeISZ, GameCubeRVZ, GameCubeWIA
 lazy from frit.core.formats.nintendo.gamecube import (
     GameCubeDisc,
     GameCubeRegion,
@@ -40,6 +40,7 @@ lazy from frit.core.rom.optical.gcwii import GAMECUBE_DISC_SIZE
 lazy from frit.core.rom.optical.rvz import RVZCompression, RVZDiscType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.dolphin_images import build_ciso, build_gamecube_image as build_image, build_gcz, build_wia
+lazy from tests.isz_images import build_isz
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -383,3 +384,14 @@ def test_gamecube_container_formats_reject_other_images(tmp_path: Path) -> None:
     big = tmp_path / 'big.ciso'
     big.write_bytes(build_ciso({-(-GAMECUBE_DISC_SIZE // 0x10000): bytes(0x10000)}, 0x10000))
     assert GameCubeCISO.file_match(big) is FormatMatch.BAD_STRUCTURE
+
+
+def test_split_isz(tmp_path: Path) -> None:
+    '''The files of a split ISZ image MUST be renamable together.'''
+    paths = (tmp_path / 'game.part01.isz', tmp_path / 'game.part02.isz')
+    for path, data in zip(paths, build_isz(build_image(), split=True), strict=True):
+        path.write_bytes(data)
+    rom = GameCubeISZ(paths[0])
+
+    assert (rom.primary_path, *rom.secondary_paths) == paths
+    assert rom.renamable_files == {paths[0]: '.part01.isz', paths[1]: '.part02.isz'}

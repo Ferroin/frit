@@ -168,7 +168,8 @@ def _unpack(layout: struct.Struct, data: bytes, offset: int, what: str) -> tuple
     return cast('tuple[int, ...]', layout.unpack_from(data, offset))
 
 
-def _file_name(data: bytes, offset: int, wide: bool, mds_name: str) -> str:
+def _file_name(data: bytes, offset: int, wide: bool, mds_name: str) -> tuple[str, str | None]:
+    '''Read the name of a data file, returning it with its extension if it is named after the MDS file.'''
     if offset < _HEADER_SIZE or offset >= len(data):
         raise ValueError('MDS file name lies outside the file')
     if wide:
@@ -182,10 +183,10 @@ def _file_name(data: bytes, offset: int, wide: bool, mds_name: str) -> str:
     match = _WILDCARD.fullmatch(name)
     if match is not None:
         stem = mds_name.rsplit('.', 1)[0] if '.' in mds_name else mds_name
-        return f'{stem}.{match[1]}'
+        return f'{stem}.{match[1]}', f'.{match[1]}'
     if not name:
         raise ValueError('MDS data file name is empty')
-    return name
+    return name, None
 
 
 class MDSDescriptor:
@@ -194,10 +195,11 @@ class MDSDescriptor:
        Example: MDSDescriptor(mds_stream, files={'disc.mdf': data_stream}, name='disc.mds').
        `files` maps data file names, after `*.ext` names are expanded using `name`, to their data, as for
        frit.core.rom.optical.cue.CUESheet. `dvd` indicates whether the medium is a DVD, and `files_used` holds the
-       names of the data files used, in the order they are first used. Files that are not MDS version 1
+       names of the data files used, in the order they are first used. `wildcard_files` maps those of them that are
+       only named as `*.ext` to their extensions. Files that are not MDS version 1
        files or whose structure is invalid raise ValueError, unsupported features raise NotImplementedError,
        and missing data files raise KeyError.'''
-    __slots__ = ('_tracks', '_lbas', '_dvd', '_files_used')
+    __slots__ = ('_tracks', '_lbas', '_dvd', '_files_used', '_wildcard_files')
 
     def __init__(self: Self, file: ROBinary, *, files: Mapping[str, ROBinary], name: str = 'disc.mds') -> None:
         size = file.seek(0, 2)
@@ -220,7 +222,7 @@ class MDSDescriptor:
         self._dvd = medium in DVD_MEDIA
         (sessions_offset,) = struct.unpack_from('<I', data, _SESSIONS_OFFSET)
         tracks: dict[int, tuple[CUETrack, int]] = {}
-        used: dict[str, None] = {}
+        used: dict[str, str | None] = {}
         end = None
         for index in range(session_count):
             _start, _end, _number, block_count, _first, _last, blocks_offset = _unpack(
@@ -250,9 +252,9 @@ class MDSDescriptor:
                     if cd_i:
                         track_type = _CD_I_TYPES.get(track_type, track_type)
                 offset, wide = _unpack(_FOOTER, data, footer, 'footer')
-                file_name = _file_name(data, offset, bool(wide), name)
+                file_name, extension = _file_name(data, offset, bool(wide), name)
                 source = files[file_name]
-                used[file_name] = None
+                used[file_name] = extension if used.get(file_name, extension) is not None else None
                 total = source.seek(0, 2)
                 if self._dvd:
                     sectors = (total - start) // stored_size
@@ -278,6 +280,7 @@ class MDSDescriptor:
         self._tracks = tuple(track for track, _ in ordered)
         self._lbas = tuple(lba for _, lba in ordered)
         self._files_used = tuple(used)
+        self._wildcard_files = frozendict((file_name, extension) for file_name, extension in used.items() if extension is not None)
 
     @property
     def tracks(self: Self) -> tuple[CUETrack, ...]:
@@ -294,3 +297,7 @@ class MDSDescriptor:
     @property
     def files_used(self: Self) -> tuple[str, ...]:
         return self._files_used
+
+    @property
+    def wildcard_files(self: Self) -> frozendict[str, str]:
+        return self._wildcard_files

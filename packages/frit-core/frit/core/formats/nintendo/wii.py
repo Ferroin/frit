@@ -43,7 +43,7 @@ lazy from ...rom.optical.gcwii import (
     decrypt_wii_sectors,
     standard_disc_size,
 )
-lazy from ...rom.optical.isz import isz_capacity, load_isz_image
+lazy from ...rom.optical.isz import isz_capacity, isz_shared_names, load_isz_image
 lazy from ...rom.optical.nkit import open_nkit, reject_nkit
 lazy from ...rom.optical.rvz import WII_SECTOR_DATA_SIZE, WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZDiscStream, RVZDiscType, RVZFile, open_image
 lazy from ...types.cache import Cache
@@ -52,7 +52,7 @@ lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import preserve_stream_position
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Collection, Mapping, Sequence
     from typing import Any, ClassVar, Final, Self
 
     from ...file import FileObjectInfo
@@ -668,6 +668,10 @@ class WiiISZ(
     '''UltraISO compressed image of the corresponding disc.'''
     __slots__ = ()
 
+    @property
+    def _shared_names(self: Self) -> Mapping[str, str]:
+        return isz_shared_names(self.path.name, self._separate_names)
+
     @classmethod
     def _load(cls: type[WiiISZ], file: FileObjectInfo) -> ROBinary:
         return load_isz_image(file, max_size=isz_capacity(cls.META.media))[0]
@@ -799,6 +803,13 @@ class WiiWBFS(
         '''The path of the `.wbfs` file of the image, which differs from the path used to load it when that is a later file.'''
         name = self.path.name
         return self.path if _wbfs_file_index(name) in {0, None} else self.path.with_name(_wbfs_file_name(name, 0))
+
+    @property
+    def _shared_names(self: Self) -> Mapping[str, str]:
+        # The names of all files of the image have the same length, as only their last characters differ.
+        name = self.path.name
+        shared = len(self.path.stem) if _wbfs_file_index(name) is None else len(name) - 5
+        return frozendict((file, file[shared:]) for file in (name, *self._separate_names))
 
     @classmethod
     def _primary_member(cls: type[WiiWBFS], archive: Archive) -> str | None:

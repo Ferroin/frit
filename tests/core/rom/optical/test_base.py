@@ -43,7 +43,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFile, ROMPart, ROMViewRole, ViewDerivation
 lazy from frit.core.rom.optical.chd import _native
 lazy from frit.core.types.format import FormatMatch
-lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_companion_cue
+lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_companion_cue, write_mds, write_toc
 lazy from tests.helpers import LockCheckedStream, assert_stream_lock_held
 
 if TYPE_CHECKING:
@@ -630,6 +630,31 @@ def test_match_views_companion_files(tmp_path: Path) -> None:
     # A companion file that is already a view, such as the sheet itself, is not repeated.
     cue.write_text(cue.read_text().replace('disc.cdt', 'disc.cue'))
     assert [view.name for view in FORMAT_REGISTRY['unknown-cue'](cue).match_views] == ['disc.cue', 'disc.bin', 'disc.sbi']
+
+
+def test_renamable_files(tmp_path: Path) -> None:
+    '''Sheets and the files found by their names MUST be renamable, but not the files they name.'''
+    tracks = (DescriptorTrack(number=1, mode='MODE1', data=bytes(2352), lba=0),)
+
+    def renamable(name: str, path: Path) -> dict[str, str]:
+        rom = FORMAT_REGISTRY[name](path)
+        assert rom.renamable_files.keys() <= {rom.primary_path, *rom.secondary_paths}
+        assert all(path.name.endswith(ending) for path, ending in rom.renamable_files.items())
+        return {path.name: ending for path, ending in rom.renamable_files.items()}
+
+    assert renamable('unknown-cue', write_companion_cue(tmp_path)) == {'disc.cue': '.cue', 'disc.sbi': '.sbi'}
+    assert renamable('unknown-toc', write_toc(tmp_path, tracks, name='toc')) == {'toc.toc': '.toc'}
+    assert renamable('unknown-ccd', write_ccd(tmp_path, tracks, name='a.b')) == {'a.b.ccd': '.ccd', 'a.b.img': '.img'}
+    assert renamable('unknown-ccd', write_ccd(tmp_path, tracks, name='sub', sub=bytes(96))) == {
+        'sub.ccd': '.ccd', 'sub.img': '.img', 'sub.sub': '.sub',
+    }
+    assert renamable('unknown-mds', write_mds(tmp_path, tracks, name='short')) == {'short.mds': '.mds', 'short.mdf': '.mdf'}
+    assert renamable('unknown-mds', write_mds(tmp_path, tracks, name='full', data_file='full.mdf')) == {'full.mds': '.mds'}
+
+
+def test_renamable_files_default() -> None:
+    '''Images without a sheet or files found by name MUST NOT be renamable.'''
+    assert _disc_rom(_source(separate_files=False)).renamable_files == {}
 
 
 def test_match_views_compressed_track(tmp_path: Path) -> None:
