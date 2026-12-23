@@ -19,7 +19,7 @@ def select_match_hashes(items: Iterable[str] | None) -> tuple[str, ...]:
 
        The items are applied to the FILE_HASHES as described for
        frit.core.rom.hash.apply_hash_selection(), using the names in
-       MATCH_HASHES.
+       MATCH_HASHES. The names are returned in the order of MATCH_HASHES.
 
        Raises ValueError for other hash names, for hashes whose optional
        dependency is not installed, and if no hashes are selected.'''
@@ -29,7 +29,7 @@ def select_match_hashes(items: Iterable[str] | None) -> tuple[str, ...]:
     if not (selected := apply_hash_selection(items, allowed=MATCH_HASHES, default=FILE_HASHES)):
         raise ValueError('No hashes are selected for matching')
 
-    return selected
+    return tuple(name for name in MATCH_HASHES if name in selected)
 
 
 def match_hash_warnings(collection: DatabaseCollection, hashes: Collection[str]) -> tuple[str, ...]:

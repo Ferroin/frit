@@ -12,6 +12,7 @@ lazy import json
 lazy import wave
 lazy import zlib
 
+lazy from inspect import unwrap
 lazy from io import BytesIO, StringIO
 
 import pytest
@@ -165,11 +166,12 @@ def test_match_hashes(tools: Tools, roms: Path, tmp_path: Path) -> None:
     assert call(['crc32']) == (1, True, [])
     assert call(['sha512']) == (0, False, ['Hashes'])
 
-    for invalid in ([], ['shake_128']):
-        with pytest.raises((ToolError, ValueError), match='hash'):
-            tools['dat_report'](str(roms), dat_path=str(dat), match_hashes=invalid)
-        with pytest.raises((ToolError, ValueError), match='hash'):
-            tools['dat_match'](file_path=str(roms / 'test.nes'), dat_path=str(dat), match_hashes=invalid)
+    # The wrapper of the tools only converts other errors when it runs them without workers, so check the tools themselves.
+    for name in ('dat_report', 'dat_match'):
+        tool = unwrap(tools[name])
+        for invalid, message in (([], 'No hashes are selected'), (['shake_128'], 'Unknown hash names')):
+            with pytest.raises(ToolError, match=message):
+                tool(str(roms), match_hashes=invalid)
 
 
 def test_dat_report_source_conflict(tools: Tools, roms: Path) -> None:

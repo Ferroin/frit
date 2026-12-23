@@ -42,6 +42,7 @@ from frit.core.rom.hash import (
     apply_hash_selection,
     available_hashes,
     get_verify_recorded_hashes,
+    hash_data,
     normalize_hash_names,
     parse_hash_selection,
     select_hashes,
@@ -1031,3 +1032,20 @@ def test_hash_selection_not_allowed(value: str) -> None:
     '''Names that are not allowed MUST be rejected, listing only the allowed ones.'''
     with pytest.raises(ValueError, match=re.escape('(known names: crc32, md5)')):
         parse_hash_selection(value, allowed=('md5', 'crc32'), default=('md5',))
+
+
+def test_hash_selection_default_iterator() -> None:
+    '''A default that can only be iterated once MUST be usable for the starting selection and every `default` item.'''
+    selected = apply_hash_selection(('+sha512', 'default', '-md5', 'default'), default=iter(('md5', 'crc32')))
+    assert selected == ('crc32', 'md5')
+
+
+def test_hash_data_without_algorithms() -> None:
+    '''Data MUST NOT be read if no hashes are requested.'''
+    class Unreadable(BytesIO):
+        __slots__ = ()
+
+        def read(self: Self, size: int | None = -1) -> bytes:
+            pytest.fail('The data was read')
+
+    assert hash_data(Unreadable(b'data'), ()) == {}

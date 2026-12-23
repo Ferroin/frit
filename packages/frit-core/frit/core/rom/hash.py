@@ -624,8 +624,13 @@ def hash_data(stream: ROBinary, algorithms: Iterable[str]) -> frozendict[str, st
        Returns a mapping of the names in `algorithms`, which are those
        returned by available_file_hashes(), to lowercase hexadecimal
        digests. The stream is locked while it is read, as described for
-       frit.core.util.stream_lock().'''
+       frit.core.util.stream_lock(). It is not read if `algorithms` is
+       empty.'''
     digests = {name: _DIGESTS[name]() for name in algorithms}
+
+    if not digests:
+        return frozendict()
+
     _hash_stream(stream, digests.values())
     return frozendict({name: digest.value for name, digest in digests.items()})
 
@@ -677,6 +682,8 @@ def apply_hash_selection(
     if not items:
         return ()
 
+    # The default may be needed more than once.
+    default = tuple(default)
     replace = items[0][:1] not in ('+', '-') and items[0].lower() not in (DEFAULT_SELECTION, ALL_SELECTION)
     selected = set() if replace else set(normalize_hash_names(default if current is None else current, allowed=allowed))
 

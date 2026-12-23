@@ -141,7 +141,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         When several DAT entries match the ROM, the order of the entries in matches is not guaranteed.
         For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
         its Base64 data instead of data, with filename naming the primary file.
-match_hashes selects the hashes that files are matched by, from the hashes that FDAT records: crc32, md5, sha1,
+        match_hashes selects the hashes that files are matched by, from the hashes that FDAT records: crc32, md5, sha1,
         sha256, sha512, sha3_224, sha3_256, sha3_384, sha3_512, blake2b, blake2b_256, blake2s, blake3, xxh3_64, and
         xxh3_128. Its items are applied as for hashes in rom_info, starting from sha256, sha1, md5, and crc32, which are
         also used if it is omitted. Every selected hash that a DAT records for a file must be equal. warnings in the
@@ -152,7 +152,11 @@ match_hashes selects the hashes that files are matched by, from the hashes that 
         of igir.
         '''
         selected = entry_filter(filters)
-        hashes = select_match_hashes(match_hashes)
+
+        try:
+            hashes = select_match_hashes(match_hashes)
+        except ValueError as e:
+            raise ToolError(str(e)) from e
 
         if (dat_data is None) != (dat_filename is None):
             raise ToolError('Both dat_data and dat_filename must be specified when providing a custom DAT file')
