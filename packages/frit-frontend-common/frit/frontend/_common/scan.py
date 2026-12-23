@@ -413,7 +413,10 @@ def run_scan[T](
        When the scan of a path returns several formats in
        ScanResult.tied, `choose_format` chooses the format to use, and the
        path is scanned again with it. If it raises FRITException, the path
-       is counted as an error.'''
+       is counted as an error.
+
+       The result of a path that a ROM claims while the path is being
+       scanned is dropped, as if the path had not been scanned.'''
     if batch_size < 1 or (executor is not None and max_pending < 1):
         raise ValueError('Scan batch size and pending task limit must be positive')
     if scan_batch is None:
@@ -429,6 +432,11 @@ def run_scan[T](
     try:
         def record(path: Path, result: ScanResult[T]) -> tuple[tuple[Path, ...], str | None]:
             '''Record the result of scanning a path, returning the paths to scan next and the format to scan it again with.'''
+            # A ROM recorded while this path was being scanned may have claimed it, so it is skipped like those claimed before.
+            if report.claimed(path):
+                observer.advance(0)
+                return (), None
+
             if result.tied:
                 try:
                     return (), choose_format(path, result.tied)
