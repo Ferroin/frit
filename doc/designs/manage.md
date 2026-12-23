@@ -456,6 +456,13 @@ The CLI keeps its current results. The MCP report tools can return more ROMs, in
 data of ROMs with patches beside them. Before the move, tests record the current output of each report command and tool,
 so that every change is visible.
 
+**Automatic patches in MCP:** these depend on local file access, because FRIT looks for patches beside the ROM on disk.
+The report tools and `manage` will find and apply them, as `patch_auto_list` and `patch_auto_apply` do today, and all of
+these need `mcp.local-files`. Without it, none of them is available, and so there is no automatic patching. Files that a
+client sends are never patched automatically. The client can still send patches with a ROM, as today. The other tools
+that load ROMs, such as `rom_info` and `dat_match`, do not look for patches, also for local files, and this does not
+change.
+
 **Archives:** as today, an archive is one ROM if its files together form one, such as a zipped arcade set or a disc
 image with its sheet. Otherwise each member is checked by itself. An archive inside another archive is not opened,
 because FRIT cannot read the files in it. It is treated like any other member. The final fallback format is tried for
@@ -773,9 +780,10 @@ several reasons apply, the first in this table counts:
 | `job_status` | reports the progress of a job, or its summary once it has ended |
 | `job_cancel` | stops a job |
 
-All three need `mcp.local-files`. `manage` takes the same options as the CLI, with the same values for DATs. DAT data
-sent with the call is not accepted. The rule in `packages/frit-frontend-mcp/AGENTS.md` that tools accept files as Base64
-data gets an explicit exception for `manage`, because the tool cannot work without local file access.
+All three need `mcp.local-files`, and so does automatic patching, which in MCP only exists in tools that need it (C1).
+`manage` takes the same options as the CLI, with the same values for DATs. DAT data sent with the call is not accepted.
+The rule in `packages/frit-frontend-mcp/AGENTS.md` that tools accept files as Base64 data gets an explicit exception for
+`manage`, because the tool cannot work without local file access.
 
 - **One way to run:** both modes use the same job. With `wait`, the call also forwards the progress of the job to the
   client. If the client gives up, the job continues, and `job_status` can still find it.
@@ -839,7 +847,20 @@ write and that can hold several files. Formats such as gzip are not accepted.
   that creates an archive from named streams, because it can only be created from a path or another container today.
 
 - **`--container-flag NAME=VALUE`** sets the creation flags that `frit container create` accepts. For example, `frit
-  manage --container zip --container-flag type=torrentzip SOURCE TARGET` writes TorrentZip archives.
+  manage --container zip --container-flag type=zip SOURCE TARGET` writes ordinary ZIP archives.
+
+- **Aliases:** two values of `--container` stand for a type of ZIP archive:
+
+  | Alias | Same as |
+  |---|---|
+  | `--container torrentzip` | `--container zip --container-flag type=torrentzip` |
+  | `--container rvzstd` | `--container zip --container-flag type=rvzstd` |
+
+  - Everything else, such as the extension `.zip` and `--copy-containers`, works as with the long form. Giving an alias
+    with another value for `type` is a usage error.
+  - `--container zip` without a `type` keeps the default of FRIT, which is TorrentZip, or an ordinary ZIP archive if
+    `frit-native-zip` is not installed. The aliases give an error in that case instead.
+  - The aliases belong to `manage`. They are not IDs of container formats, so other commands do not accept them.
 
 - **`--copy-containers none|always|valid`** controls when an existing container is copied directly instead of being
   rebuilt. The default is `valid`. In every mode, the container must hold exactly the files of the game, under the right
@@ -852,8 +873,9 @@ write and that can hold several files. Formats such as gzip are not accepted.
   | `valid` | it is also a valid example of the output that was requested, including its creation flags |
 
   - `valid` matters for TorrentZip and RVZSTD, which are both ZIP files with a fixed layout. If TorrentZip is requested,
-    an ordinary ZIP archive is rebuilt with `valid` and copied with `always`. If an ordinary ZIP archive is requested,
-    any ZIP archive is valid, and so is any archive in a format with no such variants.
+    an ordinary ZIP archive is rebuilt with `valid` and copied with `always`. This also applies to `--container zip`
+    without a `type`, if its default is TorrentZip. If an ordinary ZIP archive is requested with `type=zip`, any ZIP
+    archive is valid. In a format with no such variants, any archive is valid.
   - The check is the one FRIT uses to identify these archives today, and `WritableArchive` gets a public method for it.
     It covers the end record and the checksum of the central directory, but not how the members were compressed.
   - A container that can be copied directly is preferred as a source (C3).
@@ -1303,8 +1325,9 @@ Rules that apply to every PR:
 
 - **Proposed Changes**: `scan_report()` calls the shared `run_scan()`, without worker processes, because the tool
   already runs in one. Its format chooser takes the ID that sorts first. Scanned ROMs no longer go through `ROMCache`.
-  All report tools get an `autopatch` argument, true by default, and still return the list of errors. Worker code that
-  only served the old loop is removed.
+  All report tools get an `autopatch` argument, true by default, and still return the list of errors. They are already
+  in `LOCAL_ONLY_TOOLS`, so the argument cannot be used without local file access. No tool that accepts submitted files
+  gets it. Worker code that only served the old loop is removed.
 - **Why**: Goal 11.
 
 #### 7. Tests and documentation (Create and Modify)
@@ -1315,8 +1338,9 @@ Rules that apply to every PR:
   code move here. Add tests for the observer and the MCP chooser.
 - `tests/frontend/mcp/tools/test_report.py` (Modify): a scan does not change the contents of `ROMCache`.
 - `tests/frontend/cli/test__report.py` (Modify): keeps the tests of prompts, progress and output.
-- `doc/user/mcp/README.md` (Modify): state that the report tools find patches by themselves, and describe the other
-  changes in the table in C1. The description of the PR has a release note about these changes.
+- `doc/user/mcp/README.md` (Modify): state that the report tools find patches by themselves, that this needs local file
+  access, and that files a client sends are never patched automatically. Also describe the other changes in the table in
+  C1. The description of the PR has a release note about these changes.
 
 ### PR 5: `feat(dat): select the hashes used for matching`
 
@@ -1984,8 +2008,9 @@ Rules that apply to every PR:
   `job_cancel` returns at once, with the state `cancelling` if the job is still running. An unknown job ID is an error
   in `job_status` and `job_cancel`.
 
-  `autopatch` is an argument that is true by default, because the option in the configuration is for the CLI only. If
-  the choice between tied formats matters (C2), the ID that sorts first is used.
+  `autopatch` is an argument that is true by default, because the option in the configuration is for the CLI only. Like
+  the tool itself, it needs local file access. If the choice between tied formats matters (C2), the ID that sorts first
+  is used.
 
 - **Why**: D3.
 
@@ -2100,7 +2125,8 @@ Rules that apply to every PR:
   `packages/frit-frontend-cli/frit/frontend/cli/manage.py` and
   `packages/frit-frontend-mcp/frit/frontend/mcp/tools/manage.py`: the options of E2 and `--overwrite invalid`. The
   options of E2 other than `--container` are usage errors without it. The CLI reads flags with the existing
-  `parse_flags()`.
+  `parse_flags()`. The aliases `torrentzip` and `rvzstd` are resolved in the shared module, so that the CLI and MCP
+  accept the same values. `is_valid_output()` gets the flags after `check_flags()` has filled in the defaults.
 
 #### 7. Tests (Modify)
 
@@ -2109,12 +2135,13 @@ Rules that apply to every PR:
 - `tests/frontend/_common/test_plan.py`, `tests/frontend/_common/test_write.py`, `tests/frontend/cli/test_manage.py` and
   `tests/frontend/mcp/tools/test_manage.py`: each `--copy-containers` mode with TorrentZip and ordinary ZIP files; an
   extra member; a member with another name; patches; exclusions; a game with a disk, for each value of
-  `--dir-game-subdir`; a damaged archive with `invalid`.
+  `--dir-game-subdir`; a damaged archive with `invalid`; each alias, alone, with the same `type`, with another `type`,
+  and without `frit-native-zip`; `--container zip` without a `type`.
 
 #### 8. Documentation (Modify)
 
-- `doc/user/cli/manage.md`, `doc/user/cli/README.md` and `doc/user/mcp/README.md`: the options, and what
-  `--copy-containers valid` does not check.
+- `doc/user/cli/manage.md`, `doc/user/cli/README.md` and `doc/user/mcp/README.md`: the options, the aliases, the default
+  type of ZIP archive, and what `--copy-containers valid` does not check.
 - `doc/PLUGIN_DEVELOPMENT.md`: both methods, for authors of container plugins.
 
 ### PR 15: `feat(frontend): convert ROMs in manage`
