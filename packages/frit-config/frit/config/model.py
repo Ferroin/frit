@@ -26,7 +26,7 @@ from frit.core.file.expansion import DEFAULT_MAX_EXPANDED_SIZE
 from frit.core.file.patch import DEFAULT_LIMITS, PatchLimits
 from frit.core.file.tempfile import DEFAULT_COMPRESSION_LEVEL, DEFAULT_MAX_MEMORY_SIZE
 from frit.core.rom.hash import DEFAULT_HASHES, HASH_SELECTORS, OPTIONAL_HASHES, normalize_hash_names
-from frit.core.sqlite import DEFAULT_JOURNAL_MODE, DEFAULT_JOURNAL_SIZE_LIMIT, JournalMode
+from frit.core.sqlite import DEFAULT_JOURNAL_SIZE_LIMIT, JournalMode
 
 lazy from . import SizeUnit
 
@@ -552,9 +552,10 @@ class TempFilesConfig(_Model):
 class SQLiteConfig(_Model):
     '''Journaling options for SQLite databases created by FRIT.'''
 
-    journal_mode: JournalMode = Field(default=DEFAULT_JOURNAL_MODE, description=(
-        'SQLite journal mode, one of `DELETE`, `TRUNCATE`, `PERSIST`, `MEMORY`, or `WAL`. Defaults to `TRUNCATE` on '
-        'Windows and `DELETE` elsewhere. `WAL` may improve performance and requires filesystem support.'
+    journal_mode: JournalMode | None = Field(default=None, description=(
+        'SQLite journal mode for all databases, one of `DELETE`, `TRUNCATE`, `PERSIST`, `MEMORY`, or `WAL`, or `null` to '
+        'use the default of each database. All databases currently default to `TRUNCATE` on Windows and `DELETE` '
+        'elsewhere. `WAL` may improve performance and requires filesystem support. Defaults to `null`.'
     ))
     journal_size_limit: StrictInt = Field(default=DEFAULT_JOURNAL_SIZE_LIMIT, ge=-1, le=(1 << 63) - 1, description=(
         'Size in bytes to which SQLite trims a retained rollback journal or WAL file when it resets it. '

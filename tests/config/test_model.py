@@ -621,15 +621,14 @@ def test_base_dir(tmp_path: Path) -> None:
 
 
 def test_sqlite_config() -> None:
-    '''SQLite settings MUST default to the core values and accept explicit overrides.'''
-    import os
-
+    '''The journal mode MUST be unset by default, and SQLite settings MUST accept explicit overrides.'''
     defaults = Config(version=1).sqlite
-    assert defaults.journal_mode == ('TRUNCATE' if os.name == 'nt' else 'DELETE')
+    assert defaults.journal_mode is None
     assert defaults.journal_size_limit == 0
     config = Config.model_validate({'version': 1, 'sqlite': {'journal_mode': 'WAL', 'journal_size_limit': -1}})
     assert config.sqlite.journal_mode == 'WAL'
     assert config.sqlite.journal_size_limit == -1
+    assert Config.model_validate({'version': 1, 'sqlite': {'journal_mode': None}}).sqlite == defaults
 
 
 @pytest.mark.parametrize('options', ({'journal_mode': 'OFF'}, {'journal_size_limit': -2}, {'journal_size_limit': True}))

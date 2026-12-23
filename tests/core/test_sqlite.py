@@ -3,15 +3,29 @@
 
 '''Tests for FRIT's SQLite connection lifecycle.'''
 
+import logging
+import sqlite3
+
 from typing import TYPE_CHECKING
-lazy import sqlite3
+lazy from contextlib import closing
 
 import pytest
 
-lazy from frit.core import sqlite
+from frit.core import sqlite
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from sqlite3 import _Parameters
+    from typing import Self
+
+
+class _NoWALConnection(sqlite._Connection):
+    '''A connection to a database on a filesystem that does not support WAL.'''
+    __slots__ = ()
+
+    def execute(self: Self, sql: str, parameters: _Parameters = (), /) -> sqlite3.Cursor:
+        # SQLite ignores the request and reports the mode in use, as a query for the mode does.
+        return super().execute('PRAGMA journal_mode' if sql == 'PRAGMA journal_mode = WAL' else sql, parameters)
 
 
 def test_connect(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -46,6 +60,83 @@ def test_connect(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         db.close()
         db.close()
     assert trace == ['PRAGMA optimize;']
+
+
+@pytest.mark.parametrize(('configured', 'default', 'expected'), (
+    (None, None, sqlite.DEFAULT_JOURNAL_MODE),
+    (None, 'WAL', 'WAL'),
+    ('PERSIST', None, 'PERSIST'),
+    ('PERSIST', 'WAL', 'PERSIST'),
+))
+def test_connect_journal_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, configured: sqlite.JournalMode | None, default: sqlite.JournalMode | None,
+    expected: str,
+) -> None:
+    '''A mode set by the user MUST take precedence over the default mode of the database.'''
+    monkeypatch.setattr(sqlite, '_settings', sqlite._settings)
+    sqlite.set_sqlite_settings(configured, 0)
+    path = tmp_path / 'cache.sqlite'
+    with closing(sqlite.connect(path) if default is None else sqlite.connect(path, default_journal_mode=default)) as db:
+        assert db.execute('PRAGMA journal_mode').fetchone() == (expected.lower(),)
+
+
+def test_connect_without_optimize(tmp_path: Path) -> None:
+    '''Closing a connection opened with `optimize=False` MUST NOT run maintenance.'''
+    trace: list[str] = []
+    with closing(sqlite.connect(tmp_path / 'cache.sqlite', optimize=False)) as db:
+        db.set_trace_callback(trace.append)
+    assert trace == []
+
+
+@pytest.mark.parametrize('configured', (None, 'WAL'))
+def test_connect_wal_unavailable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, configured: sqlite.JournalMode | None,
+) -> None:
+    '''Without WAL support, the platform's mode MUST be used, with one warning per database if the user asked for WAL.'''
+    monkeypatch.setattr(sqlite, '_settings', (configured, 0))
+    monkeypatch.setattr(sqlite, '_WAL_WARNED', set())
+    monkeypatch.setattr(sqlite, '_Connection', _NoWALConnection)
+    paths = (tmp_path / 'first.sqlite', tmp_path / 'second.sqlite')
+    with caplog.at_level(logging.WARNING, logger='frit.core.sqlite'):
+        for path in paths * 2:
+            with closing(sqlite.connect(path, default_journal_mode='WAL')) as db:
+                assert db.execute('PRAGMA journal_mode').fetchone() == (sqlite.DEFAULT_JOURNAL_MODE.lower(),)
+    assert [x.getMessage().partition(': SQLite journal mode WAL')[0] for x in caplog.records] == (
+        [] if configured is None else [str(x) for x in paths]
+    )
+
+
+@pytest.mark.parametrize(('current', 'configured'), (('DELETE', 'WAL'), ('WAL', 'DELETE')))
+def test_connect_busy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, current: str, configured: sqlite.JournalMode,
+) -> None:
+    '''A connection MUST keep the mode of the database if another connection prevents changing it.'''
+    monkeypatch.setattr(sqlite, '_settings', (configured, 4096))
+    path = tmp_path / 'cache.sqlite'
+    with closing(sqlite3.connect(path, isolation_level=None)) as other:
+        other.execute(f'PRAGMA journal_mode = {current}').close()
+        other.execute('CREATE TABLE cache (value INTEGER)').close()
+        other.execute('BEGIN IMMEDIATE').close()
+        with caplog.at_level(logging.WARNING, logger='frit.core.sqlite'), closing(sqlite.connect(path, timeout=0)) as db:
+            assert db.execute('PRAGMA journal_mode').fetchone() == (current.lower(),)
+            assert db.execute('PRAGMA journal_size_limit').fetchone() == (4096,)
+            assert db.execute('SELECT * FROM cache').fetchall() == []
+        other.execute('ROLLBACK').close()
+    assert caplog.records == []
+
+    with closing(sqlite.connect(path)) as db:
+        assert db.execute('PRAGMA journal_mode').fetchone() == (configured.lower(),)
+
+
+def test_connect_operational_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Errors other than a busy database MUST NOT be hidden when setting the journal mode.'''
+    monkeypatch.setattr(sqlite, '_settings', ('WAL', 0))
+    path = tmp_path / 'cache.sqlite'
+    with closing(sqlite3.connect(path)) as db:
+        db.execute('CREATE TABLE cache (value INTEGER)').close()
+    with pytest.raises(sqlite3.OperationalError, match='readonly database'):
+        sqlite.connect(f'{path.as_uri()}?mode=ro', uri=True)
+    path.unlink()
 
 
 def test_connect_invalid_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
