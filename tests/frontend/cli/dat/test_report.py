@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 lazy import hashlib
+lazy import shutil
 lazy import zlib
 
 lazy from io import BytesIO
@@ -411,20 +412,35 @@ def test_existing_output(workers: int, library: tuple[Path, Path], tmp_path: Pat
 
 @pytest.mark.sandbox_unsafe
 def test_default_dats(library: tuple[Path, Path], config_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''The configured `dats` MUST be used with `--default-dats` or when DIRECTORY is the only argument.'''
+    '''The configured `dats` MUST be used with `default` or when DIRECTORY is the only argument.'''
     dats, roms = library
     (config_home / 'config.yaml').write_text(f'version: 1\ndats: {json.dumps(str(dats))}\n', encoding='utf-8')
+    default_roms = tmp_path / 'default'
+    escaped = tmp_path / 'escaped'
+    shutil.copytree(roms, default_roms)
+    shutil.copytree(dats, escaped / 'default')
     monkeypatch.chdir(tmp_path)
 
-    assert _summary(_invoke(str(roms))) == (2, 1, 0, 0)
+    assert _summary(_invoke('default')) == (2, 1, 0, 0)
     assert (tmp_path / 'frit-dat-report.csv').is_file()
     output = tmp_path / 'explicit.csv'
-    assert _summary(_invoke('--default-dats', str(roms), str(output))) == (2, 1, 0, 0)
+    assert _summary(_invoke('default', 'default', str(output))) == (2, 1, 0, 0)
     assert output.is_file()
 
-    result = _invoke('--default-dats', '--db', 'libretro', str(roms))
-    assert result.exit_code == 2  # A Click usage error.
-    assert 'cannot be used together' in result.output
+    monkeypatch.chdir(escaped)
+    assert _summary(_invoke('./default', str(default_roms), 'escaped.csv')) == (2, 1, 0, 0)
+
+    result = _invoke('--default-dats', str(default_roms))
+    assert result.exit_code == 2
+    assert 'No such option' in result.output
+
+
+def test_report_unknown_database(library: tuple[Path, Path], tmp_path: Path, database_manager: object) -> None:
+    '''A database ID in DATPATH must be known.'''
+    _, roms = library
+    result = _invoke('db:missing', str(roms), str(tmp_path / 'report.csv'))
+    assert result.exit_code == ExitStatus.BAD_DAT
+    assert "Unknown database 'missing'" in result.stderr
 
 
 def test_default_dats_unconfigured(library: tuple[Path, Path], config_home: Path) -> None:

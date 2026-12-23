@@ -218,6 +218,26 @@ def test_match_configured_dats(dat_file: Path, sample_rom: Path, config_home: Pa
     assert data['matches'][0]['entry'] == 'Sample Game'
 
 
+@pytest.mark.parametrize('dat_args', ((), ('default',)))
+def test_match_rom_named_default(
+    dat_args: tuple[str, ...], dat_file: Path, sample_rom: Path, config_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''The ROM argument must remain a path, even if it is named default.'''
+    (config_home / 'config.yaml').write_text(f'version: 1\ndats: {dat_file}\n', encoding='utf-8')
+    shutil.copyfile(sample_rom, tmp_path / 'default')
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(CLI, ('--output-format', 'json', 'dat', 'match', '--format', 'a2600', *dat_args, 'default'))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert json.loads(result.stdout)['matches'][0]['entry'] == 'Sample Game'
+
+
+def test_match_unknown_database(sample_rom: Path, database_manager: object) -> None:
+    '''A database ID in DATPATH must be known.'''
+    result = CliRunner().invoke(CLI, ('dat', 'match', '--format', 'a2600', 'db:missing', str(sample_rom)))
+    assert result.exit_code == ExitStatus.BAD_DAT
+    assert "Unknown database 'missing'" in result.stderr
+
+
 def test_match_explicit_datpath_overrides_config(dat_file: Path, sample_rom: Path, config_home: Path, tmp_path: Path) -> None:
     '''An explicit DATPATH argument MUST override the configured `dats` path.'''
     (config_home / 'config.yaml').write_text(f'version: 1\ndats: {tmp_path / "nonexistent"}\n', encoding='utf-8')

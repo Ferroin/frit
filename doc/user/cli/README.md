@@ -104,21 +104,31 @@ frit dat report /path/to/dats /path/to/roms
 frit dat report --report-format json --min-match missing /path/to/dats /path/to/roms report.json
 frit dat report --db libretro /path/to/roms
 frit dat report /path/to/roms
-frit dat report --default-dats /path/to/roms report.csv
+frit dat report default /path/to/roms report.csv
+frit dat report db:libretro /path/to/roms
 ```
 
-`dat report DATPATH DIRECTORY [REPORTFILE]` matches the ROMs under `DIRECTORY` against the DAT file `DATPATH`, or every
-DAT found by recursively scanning the directory `DATPATH`, and writes a collated report of the DAT entries they match.
-`DIRECTORY` is scanned as `rom report` scans it: files and the members of archives are matched when their best matching
-ROM format matches at least as well as `POSSIBLE_MATCH`, and a directory, or an archive holding a multi-file ROM, that
-matches a ROM format itself is matched as a single ROM without scanning its contents, and the other files of a ROM made
-up of several files are not matched on their own. With `--db DB_IDS`, a
-comma-separated list of database IDs such as `--db libretro,retroachievements` that can be given more than once, the ROMs
-are matched against [databases](#databases) that FRIT manages instead, and `DATPATH` is omitted;
-`dat match --db DB_IDS ROMFILE` does the same for a single ROM. A database is parsed first if its files changed. With
-`--default-dats`, or when `DIRECTORY` is the only argument, the ROMs are matched against the configured
-[`dats`](../CONFIG.md#dats) path, and `DATPATH` is omitted; two or more arguments without `--default-dats` always start
-with `DATPATH`.
+`dat report DATPATH DIRECTORY [REPORTFILE]` writes a report of the DAT entries matched by ROMs under `DIRECTORY`.
+`DIRECTORY` is scanned as `rom report` scans it: files and archive members are matched when their best ROM format
+matches at least as well as `POSSIBLE_MATCH`. A directory or archive recognized as a multi-file ROM is matched as a
+single ROM, and its component files are skipped during the scan.
+
+`dat match`, `dat report`, and `dat cache` accept these values for `DATPATH`.
+
+- A file or directory path selects that DAT file or scans that directory for DAT files.
+- `default` selects the configured [`dats`](../CONFIG.md#dats) path.
+- `db:ID` selects a [managed database](#databases) by ID, for example `db:libretro`. Run `frit db list` for IDs.
+- `db:all` selects every loaded database with fetched or locally discovered files or retained parsed data, in database
+  ID order. FRIT logs skipped databases and stops if none are available.
+
+A managed database is parsed first if its files changed. If `db clean ID` removed its fetched files, both `db:ID` and
+`db:all` can still use its parsed data. Databases can overlap, especially with `db:all`, so a ROM can produce matches
+for entries in several databases. Use `./default`, `./none`, or `./db:NAME` for a path with a reserved name.
+
+With `--db DB_IDS`, omit `DATPATH` and use a comma-separated list of database IDs such as `--db libretro,nointro`.
+You can repeat `--db`. When `DIRECTORY` is the only argument and `--db` is omitted, FRIT uses the configured DATs.
+Without `--db`, the first of two or three positional arguments is always `DATPATH`. Use
+`frit dat report default DIRECTORY REPORTFILE` in place of the removed `--default-dats` option.
 
 `dat match` and `dat report` compare a patched ROM using only its patched data. Use `--no-autopatch` to match the
 stored data when a sidecar patch would otherwise be applied.
@@ -421,8 +431,8 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `dat info DATFILE` | Dump DAT metadata. |
 | `dat convert SOURCE OUTPUTFORMAT OUTPUT` | Convert a DAT file, or a managed database with `--db`, to a Logiqx XML, ClrMamePro, or FDAT file. |
 | `dat cache [DATPATH]` | Pre-populate the DAT cache with a DAT file or directory of DAT files. |
-| `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files, or against managed databases with `--db`, optionally [filtering the entries](#filter-dat-entries). When several entries match the ROM, the order of the matches is not guaranteed. |
-| `dat report [DATPATH] DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DATs, the configured `dats` with `--default-dats` or without `DATPATH`, or managed databases with `--db`. |
+| `dat match [DATPATH] ROMFILE` | Match a ROM against DAT files, configured DATs, or managed databases, optionally [filtering the entries](#filter-dat-entries). When several entries match the ROM, the order of the matches is not guaranteed. |
+| `dat report [DATPATH] DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DAT files, configured DATs, or managed databases. |
 | `config check` | Load and validate the configuration file, including its plugin settings. |
 | `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
 | `config get [--effective\|--raw\|--default] KEY` | Print a configuration value or section selected by a Python/JSON-style key path. |
@@ -602,7 +612,8 @@ With human output and stderr attached to a terminal, `dat info`, `dat match`, an
 counting DATs processed during loading. `dat cache` shows how many input files it has checked, counting each archive
 as one input file. `dat match --quiet` suppresses the progress bar.
 
-`dat cache` and `dat match` use the configured [`dats`](../CONFIG.md#dats) path when `DATPATH` is omitted. Both scan
+`dat cache` and `dat match` use the configured [`dats`](../CONFIG.md#dats) path when `DATPATH` is omitted or is `default`.
+`dat cache db:ID` and `dat cache db:all` succeed and report zero additions. An unknown database ID is an error. Both commands scan
 directories recursively unless `--no-recursive` is given, and with `--strict` fail if a DAT file they find cannot be
 loaded instead of skipping it. `dat cache` also accepts `--format` to check only the given DAT formats,
 `--exclude-dat-formats` and `--exclude-container-formats` to leave formats out of autodetection, and `--force` to parse

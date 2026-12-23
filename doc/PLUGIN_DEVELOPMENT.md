@@ -147,7 +147,8 @@ Database plugins let FRIT manage a ROM database itself, so that users do not nee
 subclass `frit.core.dat.plugin.DatabasePlugin`, whose docstrings describe the class parameters to give, such as the ID of
 the database and the DAT format its files are in, and the methods to implement. A database plugin only has to implement
 `_fetch()`, which downloads the files of the database into the directory it is given. `populate()` then parses the
-fetched files into FRIT's own DAT caches, which `collection` matches against.
+fetched files into FRIT's own DAT caches, which `collection` matches against. The database ID `all` is reserved for
+selecting every available managed database.
 
 Plugins that fetch a set of files that must be used together, such as files that include each other, give
 `staged_fetch=True` among the class parameters. `fetch()` then runs `_fetch()` on a new generation directory under

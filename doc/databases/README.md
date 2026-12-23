@@ -3,7 +3,7 @@
 Database plugins let FRIT manage local copies of ROM databases and query remote database APIs directly, so that you do
 not need to supply DAT files by hand. They are provided by the `frit.core.dat.databases`
 [plugin module](../user/PLUGINS.md) and third-party plugins, and are separate from the
-[file and DAT format catalog](../formats/README.md).
+[file and DAT format catalog](../formats/README.md). The database ID `all` is reserved for the `db:all` selection.
 
 Each managed database has an ID used to select it in commands and tools such as [`frit db`](../user/cli/README.md#databases),
 [`frit dat match --db`](../user/cli/README.md#report-on-a-directory-of-roms-against-dats),

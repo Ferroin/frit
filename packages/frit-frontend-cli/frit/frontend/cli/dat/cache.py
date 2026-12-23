@@ -5,23 +5,25 @@
 
 import logging
 
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import rich_click as click
 
-lazy from frit.core.dat.collection import populate_cache
+lazy from frit.core.dat.collection import CachePopulateResult, populate_cache
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection
 
-from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache, resolve_dat_path
-from .._paths import ArchivePath
+from .util import DAT_ID_TYPE, DATPATH_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache, resolve_dat_path
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..util import ExitStatus, emit_output, get_config, get_executor, log_message, progress_option
 lazy from .util import dat_load_progress
+lazy from .._databases import get_database
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from typing import Final
+
+    from frit.frontend._common.dat_source import DatSource
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -48,18 +50,11 @@ _LOGGER: Final = logging.getLogger(__name__)
     '--force', is_flag=True, default=False,
     help='Re-parse and update entries that are already up to date in the cache.',
 )
-@click.argument('DATPATH', required=False, default=None, type=ArchivePath(
-    exists=True,
-    file_okay=True,
-    dir_okay=True,
-    readable=True,
-    allow_dash=False,
-    path_type=Path,
-))
+@click.argument('DATPATH', required=False, type=DATPATH_TYPE)
 @click.pass_context
 def cache(
     ctx: click.Context,
-    datpath: Path | None = None,
+    datpath: DatSource | None = None,
     formats: Sequence[str] = (),
     exclude_dat_formats: Sequence[str] = (),
     exclude_container_formats: Sequence[str] = (),
@@ -69,35 +64,46 @@ def cache(
 ) -> None:
     '''Pre-populate the DAT cache with a DAT file or directory of DAT files.
 
-       If DATPATH is omitted, the `dats` path from the configuration is
-       used instead.
+       If DATPATH is omitted or is `default`, the configured `dats` path
+       is used. `db:ID` and `db:all` succeed without adding any entries.
+       Use a path such as `./default` to select a file with a reserved name.
 
        Reports the number of cache entries added, updated, and evicted, as
        well as any broken or missing entries removed during the operation,
        and any DAT files that could not be loaded.
 
        For a list of supported DAT formats, run `frit dat format list`.'''
-    target = resolve_dat_path(ctx, datpath)
-    config = get_config()
+    if isinstance(datpath, DatabaseID) or datpath is DatSelection.ALL:
+        if isinstance(datpath, DatabaseID):
+            try:
+                get_database(datpath.id)
+            except FRITException as exc:
+                log_message(_LOGGER, logging.ERROR, str(exc))
+                ctx.exit(ExitStatus.BAD_DAT)
 
-    try:
-        with dat_load_progress('Checking files for DATs') as progress:
-            result = populate_cache(
-                target,
-                dat_disk_cache(),
-                recursive=recursive,
-                formats=formats,
-                skip_formats=exclude_dat_formats,
-                skip_container_formats=exclude_container_formats,
-                strict=strict,
-                force=force,
-                mem_entries=config.cache.dat.mem_entries,
-                executor=get_executor() if target.is_dir() else None,
-                progress=progress,
-            )
-    except (FRITException, OSError, ValueError) as exc:
-        log_message(_LOGGER, logging.ERROR, f'Failed to cache DATs from {target}: {exc}')
-        ctx.exit(ExitStatus.BAD_DAT)
+        result = CachePopulateResult(added=0, updated=0, evicted=0, broken=0, missing=0, errors=())
+    else:
+        target = resolve_dat_path(ctx, datpath)
+        config = get_config()
+
+        try:
+            with dat_load_progress('Checking files for DATs') as progress:
+                result = populate_cache(
+                    target,
+                    dat_disk_cache(),
+                    recursive=recursive,
+                    formats=formats,
+                    skip_formats=exclude_dat_formats,
+                    skip_container_formats=exclude_container_formats,
+                    strict=strict,
+                    force=force,
+                    mem_entries=config.cache.dat.mem_entries,
+                    executor=get_executor() if target.is_dir() else None,
+                    progress=progress,
+                )
+        except (FRITException, OSError, ValueError) as exc:
+            log_message(_LOGGER, logging.ERROR, f'Failed to cache DATs from {target}: {exc}')
+            ctx.exit(ExitStatus.BAD_DAT)
 
     output = {
         'added': result.added,

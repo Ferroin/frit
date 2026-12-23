@@ -695,14 +695,14 @@ but unchanged files are not read again for hashing.
 | a path | that DAT file or directory | the same | the same |
 | `default` | the DATs at the configured `dats` path | the same | the same |
 | `db:ID` | the managed database with that ID, such as `db:nointro` | the same | accepted, but does nothing |
-| `db:all` | every managed database that has a loaded plugin and has been fetched | the same | accepted, but does nothing |
+| `db:all` | every managed database with a loaded plugin and either local source files or retained parsed data | the same | accepted, but does nothing |
 | `none` | format detection | not accepted | not accepted |
 
 - `--dat` can be given more than once, and the order counts. Paths, `default` and databases can be combined. `none` must
   be the only value.
 - `db:all` uses the databases in order of their IDs. Those that are left out are named in the log. If none are left, the
   run stops. `all` is reserved, so no database plugin can use it as its ID.
-- `db:ID` with an unknown ID, or for a database that has not been fetched, stops the run.
+- `db:ID` stops the run if the ID is unknown or the database has neither local source files nor retained parsed data.
 - The `--default-dats` option of `dat report` is removed. `frit dat report default DIRECTORY REPORTFILE` does the same.
   As today, the configured DATs are also used if DIRECTORY is the only argument.
 - The arguments of `dat report` keep their forms: `DIRECTORY`; `DATPATH DIRECTORY [REPORTFILE]`; and `DIRECTORY

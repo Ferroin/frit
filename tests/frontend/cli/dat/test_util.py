@@ -17,12 +17,31 @@ lazy import frit.frontend.cli.dat.util as dat_util
 
 lazy from frit.core.dat.formats.logiqx import LogiqxDAT
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.dat.util import get_dat
 lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+def test_datpath_type(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''DATPATH must preserve archive validation and recognize special values only in their bare forms.'''
+    monkeypatch.chdir(tmp_path)
+    local = tmp_path / 'default'
+    local.touch()
+    convert = dat_util.DATPATH_TYPE.convert
+    assert convert('default', None, None) is DatSelection.DEFAULT
+    assert convert('./default', None, None) == local.relative_to(tmp_path)
+    assert convert('db:libretro', None, None) == DatabaseID(id='libretro')
+    assert convert('db:all', None, None) is DatSelection.ALL
+    for value in (local, DatabaseID(id='libretro'), DatSelection.DEFAULT, DatSelection.ALL):
+        assert convert(value, None, None) is value
+    with pytest.raises(click.BadParameter, match="'none' is not accepted"):
+        convert('none', None, None)
+    with pytest.raises(click.BadParameter, match='does not exist'):
+        convert('./none', None, None)
 
 
 def test_get_dat_explicit(dat_file: Path) -> None:

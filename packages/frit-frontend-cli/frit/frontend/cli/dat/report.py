@@ -19,9 +19,19 @@ lazy from frit.core.dat.flags import entry_flags
 lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common.dat_load import DatSources, worker_collection
+lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection
 lazy from frit.frontend._common.scan import ScanOptions, ScanResult, load_rom, scan_path
 
-from .util import DAT_ID_TYPE, DATABASE_OPTION, EXCLUDE_DAT_FORMATS, dat_disk_cache, dat_filter_options, database_collections, resolve_dat_path
+from .util import (
+    DAT_ID_TYPE,
+    DATABASE_OPTION,
+    DATPATH_TYPE,
+    EXCLUDE_DAT_FORMATS,
+    dat_disk_cache,
+    dat_filter_options,
+    database_collections,
+    resolve_dat_path,
+)
 from .._paths import ArchivePath
 from .._report import REPORT_FORMAT_OPTION, report_output, run_scan, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
@@ -32,13 +42,14 @@ lazy from .util import dat_load_progress
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from typing import Final
+    from typing import Final, Literal
 
     from frit.core.dat.base import FileDatabase
     from frit.core.dat.collection import FilteredMatches
     from frit.core.dat.filter import EntryFilter
     from frit.core.dat.types import DatabaseEntry
     from frit.core.rom.base import ROM
+    from frit.frontend._common.dat_source import DatSource
     from frit.frontend._common.scan import ScanRequest
 
     from .._report import Row
@@ -159,23 +170,13 @@ def _missing(collection: DatabaseCollection, found: set[tuple[int, int]] | None)
     return rows, rejected
 
 
-_DATPATH_TYPE: Final = ArchivePath(exists=True, file_okay=True, dir_okay=True, readable=True, allow_dash=False, path_type=Path)
 _DIRECTORY_TYPE: Final = ArchivePath(exists=True, file_okay=False, dir_okay=True, readable=True, allow_dash=False, path_type=Path)
 _REPORTFILE_TYPE: Final = click.Path(dir_okay=False, allow_dash=False, path_type=Path)
 
 
-def _paths(
-    ctx: click.Context, args: tuple[str, ...], databases: bool, default_dats: bool,
-) -> tuple[Path | None, Path, Path | None, bool]:
-    '''Split the arguments of the command into DATPATH, DIRECTORY, and REPORTFILE, and check them.
-
-       DATPATH is None with `--db` and when the configured DATs are used, which the last item of the result says. They
-       are used with `--default-dats`, or when DIRECTORY is the only argument.'''
-    if databases and default_dats:
-        raise click.UsageError('--db and --default-dats cannot be used together', ctx=ctx)
-
-    default_dats = default_dats or (not databases and len(args) == 1)
-    names = ('DIRECTORY', 'REPORTFILE') if databases or default_dats else ('DATPATH', 'DIRECTORY', 'REPORTFILE')
+def _paths(ctx: click.Context, args: tuple[str, ...], databases: bool) -> tuple[DatSource | None, Path, Path | None]:
+    '''Assign positions and convert each argument according to its role.'''
+    names = ('DIRECTORY', 'REPORTFILE') if databases or len(args) == 1 else ('DATPATH', 'DIRECTORY', 'REPORTFILE')
 
     if len(args) > len(names):
         raise click.UsageError(f'Got unexpected extra arguments ({", ".join(args[len(names):])})', ctx=ctx)
@@ -183,10 +184,18 @@ def _paths(
     if len(args) < len(names) - 1:
         raise click.UsageError(f"Missing argument '{names[len(args)]}'.", ctx=ctx)
 
-    values = dict(zip(names, args, strict=False))
-    types = {'DATPATH': _DATPATH_TYPE, 'DIRECTORY': _DIRECTORY_TYPE, 'REPORTFILE': _REPORTFILE_TYPE}
-    paths = {name: cast(Path, types[name].convert(value, None, ctx)) for name, value in values.items()}
-    return paths.get('DATPATH'), paths['DIRECTORY'], paths.get('REPORTFILE'), default_dats
+    if names[0] == 'DATPATH':
+        datpath = DATPATH_TYPE.convert(args[0], None, ctx)
+        directory, *rest = args[1:]
+    else:
+        datpath = None
+        directory, *rest = args
+
+    return (
+        datpath,
+        _DIRECTORY_TYPE.convert(directory, None, ctx),
+        _REPORTFILE_TYPE.convert(rest[0], None, ctx) if rest else None,
+    )
 
 
 @click.command()
@@ -209,11 +218,6 @@ def _paths(
 @EXCLUDE_DAT_FORMATS
 @DATABASE_OPTION
 @dat_filter_options()
-@click.option(
-    '--default-dats', 'default_dats', is_flag=True, default=False,
-    help='Match against the DATs at the configured `dats` path, and omit DATPATH. This is the default when DIRECTORY is '
-         'the only argument.',
-)
 @click.argument('ARGS', nargs=-1, metavar='[DATPATH] DIRECTORY [REPORTFILE]')
 @click.pass_context
 def report(
@@ -227,21 +231,25 @@ def report(
     exclude_container_formats: Sequence[str] = (),
     dat_fmt: Sequence[str] = (),
     exclude_dat_formats: Sequence[str] = (),
-    db_ids: Sequence[str] = (),
-    default_dats: bool = False,
+    db_ids: Sequence[DatabaseID] = (),
     entry_filter: EntryFilter | None = None,
 ) -> None:
     '''Write a report of the ROMs under a directory that match a DAT file or directory of DAT files.
 
        Every file under DIRECTORY, including the members of archives,
        whose best matching ROM format matches at least as well as
-       POSSIBLE_MATCH is matched against the DATs found in DATPATH, which
-       are scanned recursively if it is a directory. With `--db`, they are
-       matched against the given databases that FRIT manages instead, as
-       listed by `frit db list`, and DATPATH must be omitted. With
-       `--default-dats`, or when DIRECTORY is the only argument, they are
-       matched against the DATs at the configured `dats` path, and DATPATH
-       must be omitted as well. Each DAT entry that a ROM matches
+       POSSIBLE_MATCH is matched against the DATs selected by DATPATH.
+       DATPATH accepts a path, `default` for the configured `dats` path,
+       `db:ID` for one managed database, or `db:all` for all available
+       managed databases. Use a path such as `./default` to select a file
+       with a reserved name. Directories are scanned recursively.
+
+       With `--db`, omit DATPATH and use the given managed database IDs
+       from `frit db list`. If DIRECTORY is the only argument and `--db`
+       is omitted, the configured `dats` path is used. Databases can
+       overlap, so the same ROM may appear for entries in several databases.
+
+       Each DAT entry that a ROM matches
        at least as strongly as the minimum match strength is listed, as
        one row of a CSV report or one object of the top-level array of a
        YAML or JSON report. When a ROM matches several entries, only the
@@ -288,9 +296,13 @@ def report(
        For a list of supported DAT formats, run `frit dat format list`.
 
        For a list of supported ROM formats, run `frit rom format list`.'''
-    datpath, directory, reportfile, use_default = _paths(ctx, args, bool(db_ids), default_dats)
-    if use_default:
-        datpath = resolve_dat_path(ctx, None)
+    source, directory, reportfile = _paths(ctx, args, bool(db_ids))
+    database_sources: Sequence[DatabaseID | Literal[DatSelection.ALL]] = db_ids
+    if isinstance(source, DatabaseID) or source is DatSelection.ALL:
+        database_sources = (source,)
+        datpath = None
+    else:
+        datpath = None if db_ids else resolve_dat_path(ctx, source)
     report_format = report_format.lower()
     output = report_output(reportfile, DEFAULT_REPORT_NAME, report_format)
     config = get_config()
@@ -298,7 +310,7 @@ def report(
     executor = get_executor()
 
     if datpath is None:
-        collection = database_collections(ctx, db_ids)
+        collection = database_collections(ctx, database_sources)
     else:
         try:
             with dat_load_progress() as progress:

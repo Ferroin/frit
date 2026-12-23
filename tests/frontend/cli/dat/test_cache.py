@@ -151,6 +151,25 @@ def test_cache_configured_dats_fallback(dat_file: Path, tmp_path: Path, cache_ho
     ok = CliRunner().invoke(CLI, ('--output-format', 'json', 'dat', 'cache'))
     assert ok.exit_code == ExitStatus.SUCCESS, ok.output
     assert json.loads(ok.stdout)['added'] == 1
+    explicit = CliRunner().invoke(CLI, ('--output-format', 'json', 'dat', 'cache', '--force', 'default'))
+    assert explicit.exit_code == ExitStatus.SUCCESS, explicit.output
+    assert json.loads(explicit.stdout)['updated'] == 1
+
+
+@pytest.mark.parametrize('source', ('db:all', 'db:libretro'))
+def test_cache_database_noop(source: str, cache_home: Path, database_manager: object) -> None:
+    '''Managed database arguments must leave the DAT disk cache untouched.'''
+    result = CliRunner().invoke(CLI, ('--output-format', 'json', 'dat', 'cache', '--force', source))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert json.loads(result.stdout) == {'added': 0, 'updated': 0, 'evicted': 0, 'broken': 0, 'missing': 0, 'errors': []}
+    assert not (cache_home / 'dats').exists()
+
+
+def test_cache_unknown_database(database_manager: object) -> None:
+    '''The no-op must still reject an unknown database ID.'''
+    result = CliRunner().invoke(CLI, ('dat', 'cache', 'db:missing'))
+    assert result.exit_code == ExitStatus.BAD_DAT
+    assert "Unknown database 'missing'" in result.stderr
 
 
 def test_cache_errors_and_strict(tmp_path: Path, cache_home: Path, config_home: Path) -> None:

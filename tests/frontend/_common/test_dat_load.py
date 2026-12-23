@@ -56,6 +56,28 @@ def test_load_collection(cached: bool, dats: Path, tmp_path: Path) -> None:
     assert (tmp_path / 'cache').is_dir() is cached
 
 
+def test_load_collection_mixed_cache(dats: Path, tmp_path: Path) -> None:
+    '''Managed paths must bypass the worker cache while neighboring DATs use it.'''
+    path, managed = dats / 'homebrew.dat', dats / 'sub' / 'other.dat'
+    cache = tmp_path / 'cache'
+    sources = load_module.DatSources(
+        databases=((path, 'logiqx-xml'), (managed, 'logiqx-xml')),
+        skip_container_formats=(), mem_entries=None, disk_cache=(cache, 4), direct_paths=frozenset((managed,)),
+    )
+    assert [database.name for database in load_module.load_collection(sources)] == ['Homebrew', 'Other']
+    assert DiskCache(cache, max_entries=4).stat().entries == 1
+
+
+def test_load_dat_sources(dats: Path) -> None:
+    '''Collections from multiple sources retain the original database order.'''
+    sources = (dats / 'sub' / 'other.dat', dats / 'homebrew.dat')
+    collection = load_module.load_dat_sources(
+        sources,
+        lambda path: load_module.DatabaseCollection.scan(path, formats=('logiqx-xml',)),
+    )
+    assert [database.name for database in collection] == ['Other', 'Homebrew']
+
+
 def test_load_collection_cache_failure(
     dats: Path,
     tmp_path: Path,

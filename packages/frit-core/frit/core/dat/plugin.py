@@ -242,7 +242,7 @@ class _DatabasePluginMeta(_PluginMeta):
 class DatabaseInfo:
     '''Metadata of the database managed by a database plugin, given as class parameters of DatabasePlugin.'''
     db_id: str
-    '''ID of the database, used to select it and to name its directory in the state directory.'''
+    '''ID of the database, used to select it and to name its directory in the state directory. The ID `all` is reserved.'''
     description: str
     '''User-friendly description of the database.'''
     dat_format: str
@@ -517,6 +517,9 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         if any(not isinstance(param, str) or not param for param in params):
             raise PluginException('The db_id, description, dat_format, and homepage class parameters of database plugins must be '
                                   'non-empty strings given together.')
+
+        if db_id == 'all':
+            raise PluginException("The database ID 'all' is reserved.")
 
         if _DB_ID.fullmatch(db_id or '') is None:
             raise PluginException(f'Invalid database ID: {db_id!r}')
