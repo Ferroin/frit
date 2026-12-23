@@ -523,6 +523,7 @@ def test_match_hashes(workers: int, nes_data: bytes, tmp_path: Path) -> None:
     assert 'Both records' not in selected.stderr
 
 
+@pytest.mark.sandbox_unsafe
 def test_report_raw_file(tmp_path: Path) -> None:
     '''DAT reports MUST include raw matches by default and omit them when disabled.'''
     roms = tmp_path / 'roms'
