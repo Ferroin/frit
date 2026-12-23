@@ -506,6 +506,10 @@ and archives containing exactly one file. Scripts that use the exit status to ch
 `--no-raw-fallback`. The `dat match` and `dat report` commands also accept `--raw-fallback/--no-raw-fallback`.
 When omitted, the option follows the [raw-fallback setting](../CONFIG.md#raw-fallback).
 
+With the fallback enabled, `dat report` also uses `unknown-raw` for a file that matches other formats but cannot be
+loaded in any of them, such as a corrupt ROM, so the file can still match a DAT by its stored data. `rom info` and
+`dat match` fail for such a file unless `--format unknown-raw` is given.
+
 ### ROM hashes
 
 Use `rom info --skip-hashes ROMFILE` to skip computing hashes. The output contains an empty `hashes` mapping,
