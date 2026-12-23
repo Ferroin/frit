@@ -317,22 +317,28 @@ def item_matches_view(item: EntryItem, view: SubjectView) -> frozenset[str] | No
     return frozenset(names)
 
 
+def required_items(entry: DatabaseEntry) -> tuple[EntryItem, ...]:
+    '''Return the files of an entry that are needed for it to be complete, in the order they are recorded.
+
+       Files recorded as not dumped and audio samples are never required.'''
+    return tuple(item for item in entry.items if item.dump_status is not DumpStatus.NODUMP and item.kind is not ItemKind.SAMPLE)
+
+
 def entry_kind(entry: DatabaseEntry, matches: tuple[ItemMatch, ...], unreproducible: frozenset[str]) -> MatchKind | None:
     '''Determine how strongly the files of an entry matched a ROM, given the files of the entry that matched.
 
-       Only files matched by their data count. Files recorded as not
-       dumped and audio samples are never required. Files with an
-       extension in `unreproducible` are not required if they did not
-       match, but then the match is at most DERIVED. Returns None if no
-       file matched by its data.'''
+       Only files matched by their data count, and only the files given by
+       required_items() are required. Files with an extension in
+       `unreproducible` are not required if they did not match, but then
+       the match is at most DERIVED. Returns None if no file matched by its
+       data.'''
     by_data = [match for match in matches if match.view is not None]
 
     if not by_data:
         return None
 
     matched = {id(match.item) for match in by_data}
-    required = [item for item in entry.items if item.dump_status is not DumpStatus.NODUMP and item.kind is not ItemKind.SAMPLE]
-    missing = [item for item in required if id(item) not in matched]
+    missing = [item for item in required_items(entry) if id(item) not in matched]
     skipped = [item for item in missing if any(item.name.lower().endswith(ext) for ext in unreproducible)]
 
     if len(skipped) != len(missing):
@@ -359,4 +365,5 @@ __all__: Final = (
     'SubjectView',
     'entry_kind',
     'item_matches_view',
+    'required_items',
 )
