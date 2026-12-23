@@ -237,7 +237,8 @@ in least recently used order. When over the limit, pruning removes at least 1% o
 down with a minimum of one entry, and removes enough entries to get back to or below the limit. Automatic pruning compacts
 the SQLite database when at least 10% of its pages are free. `frit cache prune` always compacts it. The cache resolves
 relative paths, including parent-relative dependencies, for filesystem checks. Reports retain the path spelling used
-to load the ROM.
+to load the ROM. Changes to a ROM plugin's configuration, including its decryption keys, invalidate cached reports.
+The cache uses a digest of the configuration in its lookup key.
 
 `cache.rom-info.compression` controls how FRIT stores new or updated ROM reports. The default, `auto`, uses Zstd level 1
 for JSON payloads larger than 512 bytes when compression saves at least 1% of the original byte size. Set it to `always`

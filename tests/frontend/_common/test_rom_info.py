@@ -5,6 +5,7 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Never
@@ -16,6 +17,7 @@ from frit.core.plugin import PluginInfo, PluginRef, PluginState, ROMInfoCacheAct
 from frit.core.rom.infocache import ROMInfoEntry
 from frit.core.version import VERSION
 from frit.frontend._common import rom_info as rom_info_module
+lazy from frit.core.util import read_shared_bytes
 
 
 class _FakePlugin:
@@ -37,8 +39,9 @@ def test_snapshot_follows_dependencies_and_skips_unloaded(monkeypatch: pytest.Mo
     '''_snapshot MUST follow plugin dependencies, skip already-visited/missing entries, and skip None loaded plugins.'''
     dep_ref = PluginRef(module='mod.dep', plugin_id='dep')
     missing_ref = PluginRef(module='mod.missing', plugin_id='missing')
+    config = SimpleNamespace(setting='first')
     main_info = PluginInfo(
-        module='mod.main', plugin_id='main', name='Main', state=PluginState.LOADED, config=None, requires=(dep_ref, missing_ref),
+        module='mod.main', plugin_id='main', name='Main', state=PluginState.LOADED, config=config, requires=(dep_ref, missing_ref),
     )
     dep_info = PluginInfo(
         module='mod.dep', plugin_id='dep', name='Dep', state=PluginState.LOADED, config=None, requires=(),
@@ -71,9 +74,74 @@ def test_snapshot_follows_dependencies_and_skips_unloaded(monkeypatch: pytest.Mo
 
     monkeypatch.setattr(rom_info_module, 'active_plugin_manager', lambda: _FakeManager())
 
-    _sig, versions, plugins = rom_info_module._snapshot()
+    signature, versions, plugins = rom_info_module._snapshot()
     assert set(versions) == {'mod.main:main', 'mod.dep:dep'}
     assert set(plugins) == {'mod.main:main', 'mod.dep:dep'}
+
+    config.setting = 'second'
+    assert rom_info_module._snapshot()[0] != signature
+
+
+def test_rom_info_invalidates_cache_when_hidden_plugin_config_changes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    '''A change to a hidden field inside a mapping and sequence MUST invalidate the cached report.'''
+    @dataclass(kw_only=True, frozen=True, slots=True)
+    class _KeyConfig:
+        key: bytes = field(repr=False)
+
+    @dataclass(kw_only=True, frozen=True, slots=True)
+    class _PluginConfig:
+        settings: frozendict[int | str, tuple[_KeyConfig, ...]]
+
+    plugin = _FakePlugin(provides_rom=True)
+
+    def _plugin_info() -> tuple[PluginInfo, ...]:
+        return (PluginInfo(module='mod.test', plugin_id='test', name='Test', state=PluginState.LOADED, config=plugin_config),)
+
+    manager = SimpleNamespace(
+        modules=lambda: (SimpleNamespace(module='mod.test', version='1.0.0'),),
+        plugins=_plugin_info,
+        loaded_plugin=lambda module, plugin_id: plugin,
+    )
+    monkeypatch.setattr(rom_info_module, 'active_plugin_manager', lambda: manager)
+
+    rom_path = tmp_path / 'sample.bin'
+    rom_path.write_bytes(b'1234')
+    cache_config = CacheConfig.model_validate({'directory': tmp_path / 'cache', 'rom_info': {'compression': 'never'}})
+    loads = 0
+
+    @contextmanager
+    def _load() -> Iterator[Any]:
+        nonlocal loads
+        loads += 1
+        report = {'load': loads, 'hashes': {}}
+        yield SimpleNamespace(
+            META=SimpleNamespace(id='raw'), primary_path=rom_path, secondary_paths=(), auxiliary_paths=(),
+            serializable_info_without_hashes=lambda: report,
+        )
+
+    first_value = b'synthetic-first-value'
+    second_value = b'synthetic-second-value'
+    plugin_config = _PluginConfig(settings=frozendict({1: (_KeyConfig(key=first_value),), 'empty': ()}))
+    original_repr = repr(plugin_config)
+    signature = rom_info_module._snapshot()[0]
+    assert rom_info_module.rom_info(cache_config, rom_path, _load, options={}, hashes=None) == {'load': 1, 'hashes': {}}
+
+    plugin_config = _PluginConfig(settings=frozendict({'empty': (), 1: (_KeyConfig(key=first_value),)}))
+    assert rom_info_module._snapshot()[0] == signature
+    assert rom_info_module.rom_info(cache_config, rom_path, _load, options={}, hashes=None) == {'load': 1, 'hashes': {}}
+
+    plugin_config = _PluginConfig(settings=frozendict({1: (_KeyConfig(key=second_value),), 'empty': ()}))
+    assert repr(plugin_config) == original_repr
+    updated_signature = rom_info_module._snapshot()[0]
+    assert updated_signature != signature
+    assert rom_info_module.rom_info(cache_config, rom_path, _load, options={}, hashes=None) == {'load': 2, 'hashes': {}}
+    assert rom_info_module.rom_info(cache_config, rom_path, _load, options={}, hashes=None) == {'load': 2, 'hashes': {}}
+
+    database = read_shared_bytes(cache_config.rom_info_path)
+    assert first_value not in signature.encode() and first_value not in database
+    assert second_value not in updated_signature.encode() and second_value not in database
 
 
 def test_action_handles_mismatched_plugins_and_versions() -> None:
