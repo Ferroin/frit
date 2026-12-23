@@ -211,12 +211,12 @@ def test_view_paths(tmp_path: Path) -> None:
     (directory / 'sub' / 'a.u1').write_bytes(b'abc')
     path = tmp_path / 'board.zip'
     with zipfile.ZipFile(path, 'w') as archive:
-        for name in ('sub/a.u1', '../b.u2', '/c.u3', './d.u4', 'sub//e.u5'):
+        for name in ('sub/a.u1', '../b.u2', '/c.u3', './d.u4', 'sub//e.u5', '.'):
             archive.writestr(name, name.encode())
 
     assert {view.name: view.path for view in ArcadeROM(directory).match_views} == {'sub/a.u1': directory / 'sub' / 'a.u1'}
     assert {view.name: view.path for view in ArcadeROM(path).match_views} == {
-        'sub/a.u1': path / 'sub' / 'a.u1', '../b.u2': None, '/c.u3': None, './d.u4': None, 'sub//e.u5': None,
+        'sub/a.u1': path / 'sub' / 'a.u1', '../b.u2': None, '/c.u3': None, './d.u4': None, 'sub//e.u5': None, '.': None,
     }
     assert {view.name: view.path for view in ArcadeROM(path / 'sub').match_views}['a.u1'] == path / 'sub' / 'a.u1'
 
