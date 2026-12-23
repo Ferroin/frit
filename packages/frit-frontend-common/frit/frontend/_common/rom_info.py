@@ -54,7 +54,9 @@ def _config_value(value: object, active: set[int]) -> object:
     active.add(identity)
     try:
         if is_dataclass(value) and not isinstance(value, type):
-            return ('dataclass', {field.name: _config_value(getattr(value, field.name), active) for field in fields(value)})
+            config_type = type(value)
+            values = {field.name: _config_value(getattr(value, field.name), active) for field in fields(value)}
+            return ('dataclass', config_type.__module__, config_type.__qualname__, values)
         if isinstance(value, Mapping):
             # Normalize and sort entries so non-string keys and mapping iteration order are both supported.
             entries = [(_config_value(key, active), _config_value(item, active)) for key, item in value.items()]
