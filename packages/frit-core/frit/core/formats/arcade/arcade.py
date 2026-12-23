@@ -200,9 +200,9 @@ class _SetFile(ROMPart):
         if self.__archive is None:
             return self.__path
 
-        # Absolute names and names with `..` components would refer to files outside the archive.
+        # Absolute names and names with `..` components would refer to files outside the archive, and `.` to the archive itself.
         member = Path(self.__member)
-        if member.anchor or '..' in member.parts or self.__member not in (str(member), member.as_posix()):
+        if not member.parts or member.anchor or '..' in member.parts or self.__member not in (str(member), member.as_posix()):
             return None
         return self.__archive.path / member
 
