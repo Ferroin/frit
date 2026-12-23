@@ -67,6 +67,12 @@ def test_apply_core_settings(settings: dict[str, list[object]]) -> None:
     }
 
 
+def test_apply_core_settings_default_journal_mode(settings: dict[str, list[object]]) -> None:
+    '''An unset journal mode MUST be passed on as such, so that each database uses its own default.'''
+    workers.apply_core_settings(Config(version=1))
+    assert settings['set_sqlite_settings'] == [(None, 0)]
+
+
 def test_initialize_worker(monkeypatch: pytest.MonkeyPatch, settings: dict[str, list[object]], root_logger: logging.Logger) -> None:
     '''Worker processes MUST forward log records, load the configured plugins, and apply the core settings.'''
     import multiprocessing

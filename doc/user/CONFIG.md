@@ -253,10 +253,14 @@ noticed until it passes. A nonnegative number; `0` checks the file every time it
 
 A mapping of journaling settings for SQLite databases created by FRIT.
 
-- `journal_mode` accepts `DELETE`, `TRUNCATE`, `PERSIST`, `MEMORY`, and `WAL`. The default is `TRUNCATE` on Windows
-  and `DELETE` on other platforms. `MEMORY` keeps the rollback journal in memory, so it cannot be used for recovery after
-  a crash. `WAL` may improve performance, but it does not work on some filesystems, including network filesystems.
-  See [SQLite's WAL documentation](https://sqlite.org/wal.html).
+- `journal_mode` accepts `null`, `DELETE`, `TRUNCATE`, `PERSIST`, `MEMORY`, and `WAL`. It defaults to `null`, which lets
+  each database use its own default mode. At present, that is `TRUNCATE` on Windows and `DELETE` on other platforms for
+  every database. Any other value applies to all databases. `MEMORY` keeps the rollback journal in memory, so it cannot
+  be used for recovery after a crash. `WAL` may improve performance, but it does not work on some filesystems, including
+  network filesystems. If SQLite reports that `WAL` is not available, FRIT logs a warning and uses the platform's mode
+  listed above instead. SQLite does not always notice this on network filesystems, so choose another mode for them.
+  If another process is using a database when FRIT tries to change its mode, the database keeps the mode it has. See
+  [SQLite's WAL documentation](https://sqlite.org/wal.html).
 - `journal_size_limit` sets the size in bytes to which SQLite trims a retained rollback journal or WAL file when it resets
   the file. It defaults to `0`, which trims the file to zero bytes. Use `-1` to leave its size unlimited.
 
