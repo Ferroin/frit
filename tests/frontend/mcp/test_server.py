@@ -13,11 +13,11 @@ lazy import anyio
 lazy from mcp.server.mcpserver.exceptions import ToolError
 lazy from mcp.types import CallToolResult
 
+from frit.core.rom.hash import available_hashes
 lazy import frit.frontend.mcp.server as server_module
 
 lazy from frit.config import Config, ConfigError
 lazy from frit.core.dat import REMOTE_AVAILABLE
-lazy from frit.core.rom.hash import available_hashes
 lazy from frit.frontend.mcp.server import create_server, create_server_controller
 
 if TYPE_CHECKING:
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
 _CORE_TOOL_NAMES: Final = frozenset({
     'features',
+    *(f'hash_{name}' for name in available_hashes() if name not in ('ra_hash', 'lr_crc')),
     'rom_format_list',
     'rom_format_info',
     'rom_format_detect',
@@ -80,7 +81,7 @@ def test_create_server_defaults() -> None:
 
 def test_create_server_disabled_tools() -> None:
     '''create_server MUST NOT register tools listed in disabled_tools.'''
-    disabled = ('features', 'rom_info', 'patch_info', 'container_info', 'rom_fs_list', 'rom_fs_stat', 'rom_fs_cat')
+    disabled = ('hash_crc32', 'features', 'rom_info', 'patch_info', 'container_info', 'rom_fs_list', 'rom_fs_stat', 'rom_fs_cat')
     config = Config.model_validate({
         'version': 1,
         'mcp': {

@@ -41,7 +41,7 @@ _CONFIG_FREE_COMMANDS: Final = frozenset({('config', 'check'), ('config', 'set')
 
 def _uses_loaded_config(path: tuple[str | None, ...], option_args: list[str]) -> bool:
     '''Return whether invoking `path` with `option_args` requires loading the active configuration.'''
-    if path in _CONFIG_FREE_COMMANDS:
+    if path in _CONFIG_FREE_COMMANDS or path[:1] == ('hash',):
         return False
     if path == ('config', 'get') and any(flag in option_args for flag in ('--raw', '--default')):
         return False
@@ -260,6 +260,7 @@ CLI: Final = _RootGroup(
         'db': 'frit.frontend.cli.db.DB',
         **({_MCP_COMMAND: 'frit.frontend.mcp.cli.main'} if importlib.util.find_spec('frit.frontend.mcp') is not None else {}),
         'features': 'frit.frontend.cli.features.features',
+        'hash': 'frit.frontend.cli.hash.HASH',
         'patch': 'frit.frontend.cli.patch.PATCH',
         'plugins': 'frit.frontend.cli.plugins.plugins',
         'rom': 'frit.frontend.cli.rom.ROM',

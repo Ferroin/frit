@@ -21,6 +21,7 @@ lazy from logging.handlers import QueueListener
 lazy from pathlib import Path
 lazy from threading import Condition, Event, Thread
 
+from frit.core.rom.hash import available_file_hashes
 lazy from frit.config import load_plugin_modules
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
@@ -46,8 +47,11 @@ LOCAL_ONLY_TOOLS: Final = frozenset({
     'patch_auto_apply', 'patch_auto_list', 'rom_report', 'dat_report', 'lr_report', 'ra_report',
 })
 
+HASH_TOOL_NAMES: Final = frozendict({f'hash_{name}': name for name in available_file_hashes()})
+
 #: The names of all tools the server provides, including those only available when local files are enabled.
 TOOL_NAMES: Final = frozenset({
+    *HASH_TOOL_NAMES,
     'cache_prune', 'cache_stat', 'config_dump', 'config_get', 'config_set', 'config_setup', 'container_cat',
     'container_convert', 'container_cp', 'container_create', 'container_format_detect', 'container_format_info',
     'container_format_list', 'container_info', 'container_ls', 'container_stat', 'container_verify', 'dat_cache',
