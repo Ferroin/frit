@@ -252,6 +252,7 @@ def manage(
         space_check=space_check,
         entry_filter=entry_filter,
         dat_only_filters=dat_only_filters,
+        option_name=lambda name: f'--{name.replace("_", "-")}',
         exclude_rom_formats=exclude_rom_formats,
         exclude_patch_formats=exclude_patch_formats,
         exclude_container_formats=exclude_container_formats,

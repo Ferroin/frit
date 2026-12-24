@@ -101,6 +101,7 @@ frit manage --dat ~/dats --dir-mirror --no-dir-dat-name ~/unsorted ~/roms
 ```
 
 - `--dir-mirror` and `--dir-dat-mirror` cannot be used together.
+- `--dir-letter-count` needs `--dir-letter`.
 - `--dir-mirror` uses the first file that the DAT lists for the game. For a disc image that is copied whole, and for ROMs
   without DATs, it uses the primary file, such as the CUE sheet. For a whole set found without DATs, it uses the folder
   that the set is in. Archives do not count as folders. Files directly in SOURCE, or outside of it, such as a track that

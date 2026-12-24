@@ -138,11 +138,16 @@ def test_image_in_folder() -> None:
     ('\u00c9a.nes', 2, '#A'),
     ('\u3042.nes', 1, '#'),
     ('\u3042.nes', 2, '#A'),
+    # The upper case of these characters is one or more of the letters, but they are not letters from A to Z themselves.
+    ('\u00df.nes', 1, '#'),
+    ('\ufb01n.nes', 2, '#N'),
+    ('\u0131.nes', 1, '#'),
+    ('\u017f.nes', 1, '#'),
     # Folders in the name are used in place of the file.
     ('sub/b.nes', 1, 'S'),
 ))
 def test_letters(name: str, count: int, expected: str) -> None:
-    '''The letter folder MUST be named as by igir 5.8.1 for games without a folder.'''
+    '''The letter folder MUST have the given number of characters, each of them a letter or `#`, for games without a folder.'''
     assert _paths(_game(_file(name)), dat_name=False, letter_count=count) == [f'{expected}/{name}']
 
 
