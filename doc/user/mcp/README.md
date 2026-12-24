@@ -316,6 +316,9 @@ stops. `manage` accepts these arguments:
 - The arguments that start with `dir` choose the folders between `target` and the files of a game. They are listed
   [below](#folders).
 - `container`, and the arguments that belong to it, write games to archives. They are listed [below](#archives).
+- `convert` maps IDs of ROM formats to those of the formats that ROMs in them are converted to, such as
+  `{"sega-dreamcast-cue": "sega-dreamcast-chd"}`, as the [CLI option](../cli/manage.md#converting-roms) `--convert`
+  does. `rom_format_info` lists the supported conversions. Converted files usually do not match the DAT any more.
 - `raw_fallback` also copies unrecognized files. If omitted, the [raw-fallback setting](../CONFIG.md#raw-fallback)
   applies with DATs, and it is off without them.
 - `exclude_rom_formats`, `exclude_patch_formats`, `exclude_container_formats`, and `exclude_dat_formats` work as for
@@ -357,7 +360,8 @@ others need `container`:
 ### Stopping a job
 
 `job_cancel` returns before the job has stopped. DATs that are being loaded and files that are being scanned are finished
-first, and so is an archive that is being created, which can take a while for a large game. Copies stop early. Files that
+first, and so is an archive that is being created or a ROM that is being converted, which can take a while for a large
+game. Copies stop early. Files that
 are finished are kept, a copy that was not finished is deleted, and the old files of a game that was being replaced are
 put back. A job is also cancelled when the server [reloads its configuration](../CONFIG.md#reloading) or is stopped.
 Call `manage` again with the same arguments to complete the work: files that are already in `target` are not written

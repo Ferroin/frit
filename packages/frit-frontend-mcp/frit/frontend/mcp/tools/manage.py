@@ -177,6 +177,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         dir_game_subdir: Literal['never', 'multiple', 'always'] = 'multiple', container: str | None = None,
         container_flags: dict[str, str | int | bool] | None = None, copy_containers: Literal['none', 'always', 'valid'] | None = None,
         container_exclude: list[str] | None = None, container_exclude_regex: list[str] | None = None,
+        convert: dict[str, str] | None = None,
         portable_names: bool = False, space_check: bool = True, autopatch: bool = True, raw_fallback: bool | None = None,
         filters: DatFilters | None = None, exclude_rom_formats: list[str] | None = None,
         exclude_patch_formats: list[str] | None = None, exclude_container_formats: list[str] | None = None,
@@ -201,9 +202,10 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
 
         overwrite selects the existing files to replace: never replaces none, always replaces every file that is
         written, and mismatch replaces files with a different size or hash. invalid does the same, but only replaces
-        archives that cannot be read or do not hold the files of the game. portable_names replaces the characters that
-        any supported platform cannot store in names, instead of only those that target cannot store. space_check stops
-        the job before a file that is larger than the free space.
+        archives that cannot be read or do not hold the files of the game, and converted ROMs that cannot be read in
+        their format. portable_names replaces the characters that any supported platform cannot store in names, instead
+        of only those that target cannot store. space_check stops the job before a file that is larger than the free
+        space.
 
         The arguments that start with dir select the folders between target and the files of a game, and are combined in
         this order. dir_mirror adds the folder that the first file of the game has in source, or dir_dat_mirror the one
@@ -221,6 +223,11 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         whose name matches a glob in container_exclude, ignoring case, or a regular expression in container_exclude_regex
         are written as loose files. MAME disks are always written beside the archive, in the folder of the game. These
         arguments need container.
+
+        convert maps IDs of ROM formats to those of the formats to convert ROMs in them to, as listed by rom_format_info.
+        A ROM is converted for each game that uses all of its files, and otherwise copied, which not_converted counts in
+        the summary. The result has the shortest extension of the new format, and is named after the game if the game has
+        no other files. It usually does not match the DAT any more.
 
         Patches found beside a ROM are applied to it, unless autopatch is false. raw_fallback also copies unrecognized
         files. If omitted, the raw-fallback configuration key is used with DATs, and it is off without DATs. If several
@@ -259,6 +266,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
                 copy_containers=None if copy_containers is None else CopyContainers(copy_containers),
                 container_exclude=tuple(container_exclude or ()),
                 container_exclude_regex=tuple(container_exclude_regex or ()),
+                convert=convert or {},
                 raw_fallback=raw_fallback,
                 autopatch=autopatch,
                 portable_names=portable_names,
@@ -324,8 +332,8 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
 
         Nothing has been written if the job is stopped during the scan. Otherwise, the files that are finished are kept,
         the file being written is deleted, and the old files of a game that was being replaced are put back. An archive
-        that is being created is finished first. Call job_status to see when the job has stopped, and for the summary. A
-        job that has ended is not changed.
+        that is being created or a ROM that is being converted is finished first. Call job_status to see when the job has
+        stopped, and for the summary. A job that has ended is not changed.
         '''
         check_local_files('job_cancel')
         job = find(job_id)

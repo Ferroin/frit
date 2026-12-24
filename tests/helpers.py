@@ -6,7 +6,7 @@
 from contextlib import closing, contextmanager
 from functools import cache
 from io import BytesIO
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 lazy import json
 lazy import os
 lazy import sqlite3
@@ -20,7 +20,7 @@ import pytest
 
 lazy from frit.core.formats import FRIT_PLUGINS
 lazy from frit.core.plugin import PluginKind, PluginManager
-lazy from frit.core.registry import ROMAutodetectionRegistry
+lazy from frit.core.registry import FORMAT_REGISTRY, ROMAutodetectionRegistry
 lazy from frit.core.util import path_fingerprint, stream_lock
 
 if TYPE_CHECKING:
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from typing import Any, BinaryIO, Self
 
     from frit.core.dat.plugin import DatabasePlugin
+    from frit.core.rom.base import ROM
 
 
 #: The coarsest timestamp resolution of common local file systems, that of FAT, in nanoseconds.
@@ -366,6 +367,33 @@ def private_rom_plugin(
 def _filler(size: int) -> bytearray:
     '''Return non-uniform filler data, so that reordered or shifted bytes are detectable.'''
     return bytearray(index * 7 % 251 for index in range(size))
+
+
+def write_dreamcast_sheet(chd: Path, directory: Path, name: str = 'disc') -> dict[str, bytes]:
+    '''Convert a Dreamcast CHD to a CUE sheet with tracks in an existing directory, and return the files by name.
+
+       The tracks are called `.trk`, as many raw formats match any file called `.bin`, which makes a scan slow.'''
+    load = cast('Callable[[Path], ROM]', FORMAT_REGISTRY['sega-dreamcast-chd'])
+    sheet = directory / f'{name}.cue'
+    cast('type[ROM]', FORMAT_REGISTRY['sega-dreamcast-cue']).convert(load(chd), sheet)
+    sheet.write_bytes(sheet.read_bytes().replace(b'.bin', b'.trk'))
+    for track in directory.glob(f'{name} (Track *).bin'):
+        track.rename(track.with_suffix('.trk'))
+    return {path.name: path.read_bytes() for path in sorted(directory.iterdir()) if path.stem.startswith(name)}
+
+
+def synthetic_n64_rom(serial: bytes = b'AB', *, swapped: bool = False) -> bytes:
+    '''Build a 1 MiB Nintendo 64 cartridge image in native byte order, or byte-swapped, with the given two-letter serial.'''
+    data = bytearray(0x100000)
+    data[:0x4] = bytes.fromhex('80371240')
+    data[0x7] = 0x0f
+    data[0x20:0x34] = b'SYNTHETIC N64'.ljust(20, b' ')
+    data[0x3b:0x3f] = b'N' + serial + b'E'
+
+    if swapped:
+        data[::2], data[1::2] = data[1::2], data[::2]
+
+    return bytes(data)
 
 
 def synthetic_gb_rom(cgb_flag: int) -> bytes:

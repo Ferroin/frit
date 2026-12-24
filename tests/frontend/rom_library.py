@@ -95,23 +95,23 @@ class Library:
 
     def select(
         self: Self, *, last_resort: bool = True, choose_format: ChooseFormat = never_choose, entry_filter: EntryFilter | None = None,
-        executor: Executor | None = None, find_archive: FindArchive | None = None,
+        executor: Executor | None = None, find_archive: FindArchive | None = None, convert: Mapping[str, str] = frozendict(),
     ) -> SelectionResult:
         '''Select games with the DATs, recognizing every file unless `last_resort` is False.'''
         collection, sources = self.collection(entry_filter)
         return selection.select_with_dats(
             collection, options=self.options(last_resort=last_resort), sources=sources, choose_format=choose_format,
-            executor=executor, archive_finder=None if find_archive is None else lambda _: find_archive,
+            executor=executor, archive_finder=None if find_archive is None else lambda _: find_archive, convert=convert,
         )
 
     def detect(
         self: Self, *, last_resort: bool = False, choose_format: ChooseFormat = never_choose, entry_filter: EntryFilter | None = None,
-        executor: Executor | None = None,
+        executor: Executor | None = None, convert: Mapping[str, str] = frozendict(),
     ) -> SelectionResult:
         '''Select games without DATs.'''
         return selection.select_by_detection(
             options=self.options(last_resort=last_resort), choose_format=choose_format, entry_filter=entry_filter,
-            executor=executor,
+            executor=executor, convert=convert,
         )
 
     def skipped(self: Self, result: SelectionResult) -> dict[str, list[str]]:

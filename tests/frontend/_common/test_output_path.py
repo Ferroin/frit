@@ -7,6 +7,7 @@ import ctypes
 import errno
 import os
 
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 lazy import struct
@@ -578,3 +579,36 @@ def test_archive_lengths(files: tuple[SelectedFile, ...]) -> None:
     archive_paths(short, TargetRules(path_limit=needed), '.zip')
     with pytest.raises(UnsafePath, match='too long'):
         archive_paths(short, TargetRules(path_limit=needed - 1), '.zip')
+
+
+def _converted(name: str, ending: str = '.new') -> SelectedFile:
+    return _file(name, convert='new', ending=ending, originals=(_file('a.old'),))
+
+
+def test_converted_paths() -> None:
+    '''A converted ROM MUST be named after the game if it is all there is, and otherwise by its own name.'''
+    alone = _game(_converted('item.new'), kind=GameKind.IMAGE)
+    assert _paths(alone) == ['DAT/Game.new']
+    assert _paths(alone, game_subdir=GameSubdir.ALWAYS) == ['DAT/Game/Game.new']
+    assert _paths(_game(_converted('item.new'), _file('b'))) == ['DAT/Game/item.new', 'DAT/Game/b']
+
+
+@pytest.mark.parametrize('archive', (False, True))
+def test_converted_path_limit(archive: bool) -> None:
+    '''The path limit MUST leave space for the temporary directory that a ROM is converted in.'''
+    def fits(file: SelectedFile, limit: int) -> bool:
+        game, rules = _game(file, kind=GameKind.IMAGE, name='x' * 60), replace(WINDOWS, path_limit=limit)
+        try:
+            if archive:
+                archive_paths(game, rules, '.zip')
+            else:
+                output_paths(game, rules)
+        except UnsafePath:
+            return False
+        return True
+
+    plain, converted = (
+        next(limit for limit in range(300) if fits(file, limit)) for file in (_file('a.new', ending='.new'), _converted('a.new'))
+    )
+    # The directory has 14 characters, and in an archive, there is another one for the ROM.
+    assert converted > plain

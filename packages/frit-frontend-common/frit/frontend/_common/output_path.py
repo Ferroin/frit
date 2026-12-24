@@ -361,6 +361,18 @@ def _target_path(
     return path
 
 
+def _reserved_paths(file: SelectedFile, name: str, several: bool, /) -> tuple[str, ...]:
+    '''Return the longest paths that are needed beside a file with the given name while it is written.
+
+       Old files are only set aside if the game has `several` files, or if
+       the file is a converted ROM, which may have several itself.'''
+    if file.convert is None:
+        return (_BACKUP_NAME if several else _TEMPORARY_NAME,)
+
+    # Converters write to a temporary directory, where the files have temporary names at first.
+    return f'{_TEMPORARY_NAME}/{name}', f'{_TEMPORARY_NAME}/{_TEMPORARY_NAME}', _BACKUP_NAME
+
+
 def output_paths(game: SelectedGame, rules: TargetRules, layout: PathLayout | None = None, /) -> tuple[PurePosixPath, ...]:
     '''Return the path of each file of a game, in order, relative to the target.
 
@@ -372,15 +384,14 @@ def output_paths(game: SelectedGame, rules: TargetRules, layout: PathLayout | No
         layout = PathLayout()
 
     has_folder = _has_folder(game, layout.game_subdir)
-    # Old files are only set aside if the game has several files.
-    reserved = _BACKUP_NAME if len(game.files) > 1 else _TEMPORARY_NAME
     paths = []
 
     for file in game.files:
         name = _member_name(game, file, rules)
         folder = _game_folder(game, file, has_folder)
         letter_name = _letter_name(game, file) if folder is None else folder
-        paths.append(_target_path(game, rules, layout, folder, letter_name, name, (reserved,), fixed=file.fixed))
+        reserved = _reserved_paths(file, name[-1], len(game.files) > 1)
+        paths.append(_target_path(game, rules, layout, folder, letter_name, name, reserved, fixed=file.fixed))
 
     return tuple(paths)
 
@@ -411,7 +422,13 @@ def archive_paths(
     _components(game.name, rules)
     several = any(file.disk for file in game.files)
     # The archive is built in a temporary directory beside its path.
-    temporary = (f'{_TEMPORARY_NAME}/{TEMPORARY_ARCHIVE}{extension}', *((_BACKUP_NAME,) if several else ()))
+    temporary = [f'{_TEMPORARY_NAME}/{TEMPORARY_ARCHIVE}{extension}', *((_BACKUP_NAME,) if several else ())]
+
+    for file in game.files:
+        if file.convert is not None:
+            # ROMs are converted in numbered folders of the same directory before the archive is created.
+            temporary.extend(f'{_TEMPORARY_NAME}/0000/{path}' for path in (_member_name(game, file, rules)[-1], _TEMPORARY_NAME))
+
     folder = game.name if layout.game_subdir is GameSubdir.ALWAYS else _folder_of(game.name)
     name = _components(f'{PurePosixPath(game.name).name}{extension}', rules)
     archive = _target_path(game, rules, layout, folder, folder or game.name, name, temporary)

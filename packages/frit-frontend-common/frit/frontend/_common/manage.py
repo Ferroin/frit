@@ -27,6 +27,8 @@ lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.dat.filter import parse_regex
 lazy from frit.core.dat.formats.frit_cache import DATCache
 lazy from frit.core.dat.plugin import database_plugin
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.types.format import CompoundFormat
 
 from .output_path import GameSubdir
 from .write import Overwrite
@@ -94,6 +96,9 @@ class ManageOptions:
        `container_exclude_regex`, as for frit.core.dat.filter.parse_regex(),
        are written as loose files.
 
+       `convert` maps IDs or aliases of ROM formats to those of the formats
+       that ROMs in them are converted to.
+
        `entry_filter` selects the games, and
        `dat_only_filters` names those of its options that need data from a
        DAT, as given by dat_only_filters(), in the spelling of the
@@ -116,6 +121,7 @@ class ManageOptions:
     copy_containers: CopyContainers | None = None
     container_exclude: tuple[str, ...] = ()
     container_exclude_regex: tuple[str, ...] = ()
+    convert: Mapping[str, str] = frozendict()
     raw_fallback: bool | None = None
     autopatch: bool = True
     portable_names: bool = False
@@ -174,6 +180,27 @@ def _packer(options: ManageOptions, /, cancelled: Callable[[], bool] | None = No
         fmt, copy=options.copy_containers or CopyContainers.VALID, exclude=exclude, skip_container_formats=options.exclude_container_formats,
         check=lambda: _check_cancelled(cancelled),
     )
+
+
+def _conversions(options: ManageOptions, /) -> frozendict[str, str]:
+    '''Return the formats to convert ROMs to by the formats to convert, all by ID. Raises ManageUsageError for those FRIT cannot convert.'''
+    known = {name.lower(): name for name in (*FORMAT_REGISTRY, *FORMAT_REGISTRY.aliases)}
+    conversions: dict[str, str] = {}
+
+    for pair in options.convert.items():
+        for name in pair:
+            if name.lower() not in known:
+                raise ManageUsageError(f'Unknown ROM format: {name!r}')
+
+        source, target = (FORMAT_REGISTRY.resolve(known[name.lower()]) for name in pair)
+        fmt = FORMAT_REGISTRY[target]
+
+        if isinstance(fmt, CompoundFormat) or fmt.META.converter is None or source not in fmt.META.converter.formats:
+            raise ManageUsageError(f'Conversion from {source} to {target} is not supported')
+        if conversions.setdefault(source, target) != target:
+            raise ManageUsageError(f'ROMs in the format {source} can only be converted to one format')
+
+    return frozendict(conversions)
 
 
 def first_format(_path: Path, formats: tuple[str, ...], /) -> str:
@@ -239,6 +266,7 @@ def check_options(options: ManageOptions, /, *, config: Config) -> tuple[Resolve
 
     _path_layout(options)
     _packer(options)
+    _conversions(options)
     resolved = _resolve_dats(options, config.dats)
 
     if not resolved:
@@ -350,6 +378,7 @@ def _select(
     archive_finder: Callable[[Sequence[SelectedGame]], FindArchive] | None,
 ) -> SelectionResult:
     '''Scan the source for the games to copy.'''
+    convert = _conversions(options)
     # Without DATs, unrecognized files are only copied on request, whatever priority their format is configured to have.
     last_resort = bool(options.raw_fallback) if dats is None or options.raw_fallback is not None else config.raw_fallback
     scan_options = ScanOptions(
@@ -367,14 +396,14 @@ def _select(
         if dats is None:
             return select_by_detection(
                 options=scan_options, choose_format=choose_format, entry_filter=options.entry_filter, executor=executor, observer=observer,
-                max_pending=max_pending, cancelled=cancelled,
+                max_pending=max_pending, cancelled=cancelled, convert=convert,
             )
 
         try:
             return select_with_dats(
                 dats.collection, options=scan_options, sources=dats.sources, choose_format=choose_format, dat_folders=dats.folders,
                 hashes=options.match_hashes, executor=executor, observer=observer, max_pending=max_pending, cancelled=cancelled,
-                archive_finder=archive_finder,
+                archive_finder=archive_finder, convert=convert,
             )
         except (DatChanged, SourceChanged) as error:
             raise ManageDatError(str(error)) from error

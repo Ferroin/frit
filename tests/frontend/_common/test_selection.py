@@ -12,7 +12,7 @@ lazy import shutil
 
 lazy from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 lazy from io import BytesIO
-lazy from pathlib import Path
+lazy from pathlib import Path, PurePosixPath
 lazy from zipfile import ZipFile
 
 import pytest
@@ -24,13 +24,14 @@ lazy from frit.core.rom.base import ROM
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_dependencies_unchanged
 lazy from frit.frontend._common import selection
+lazy from frit.frontend._common.archive_output import CopyContainers, Packer, archive_format
 lazy from frit.frontend._common.dat_filter import build_filter
 lazy from frit.frontend._common.dat_load import DatSources
 lazy from frit.frontend._common.selection import GameKind, SkipReason
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_companion_cue
 lazy from tests.dolphin_images import build_gamecube_image
 lazy from tests.frontend.rom_library import Library, never_choose
-lazy from tests.helpers import synthetic_gb_rom, wait_for_new_timestamp
+lazy from tests.helpers import synthetic_gb_rom, synthetic_n64_rom, wait_for_new_timestamp, write_dreamcast_sheet
 lazy from tests.isz_images import build_isz
 
 if TYPE_CHECKING:
@@ -946,3 +947,170 @@ def test_archive_preference_same_data(library: Library) -> None:
 
     assert library.files(result.games[0]) == {'a': '1.zip/a', 'b': '1.zip/b'}
     assert library.skipped(result) == {'duplicate': ['0']}
+
+
+SWAPPED = 'nintendo-64-byte-swapped'
+NATIVE = 'nintendo-64-native'
+CUE = 'sega-dreamcast-cue'
+CHD = 'sega-dreamcast-chd'
+
+
+def _described(game: selection.SelectedGame) -> tuple[GameKind, list[tuple[str, str | None, list[str]]]]:
+    '''Return the kind of a game, and the name, target format, and names of the originals of its files.'''
+    return game.kind, [(file.name, file.convert, [original.name for original in file.originals]) for file in game.files]
+
+
+@pytest.fixture
+def sheet(library: Library, get_test_data: Callable[[str], Path]) -> dict[str, bytes]:
+    '''Write a CUE sheet, `disc.cue`, with five tracks to the library, and return its files.'''
+    return write_dreamcast_sheet(get_test_data('dreamcast-synthetic.chd'), library.roms)
+
+
+def test_convert_items(library: Library) -> None:
+    '''A ROM with one file MUST be converted for each file of a game that needs it, and named after the game only if it is all there is.'''
+    rom = synthetic_n64_rom(swapped=True)
+    library.write('rom.v64', rom)
+    library.write('more', b'more')
+    library.dat('dat', {
+        'Alone': {'item.v64': rom}, 'Named': {'more': b'more', 'sub/item (v1.0).v64': rom, 'copy.bin': rom}, 'Other': {'more': b'more'},
+    })
+    result = library.select(convert={SWAPPED: NATIVE})
+
+    assert [_described(game) for game in result.games] == [
+        (GameKind.IMAGE, [('item.n64', NATIVE, ['item.v64'])]),
+        (GameKind.ITEMS, [
+            ('more', None, []), ('sub/item (v1.0).n64', NATIVE, ['sub/item (v1.0).v64']), ('copy.n64', NATIVE, ['copy.bin']),
+        ]),
+        (GameKind.ITEMS, [('more', None, [])]),
+    ]
+    file = result.games[0].files[0]
+    assert (file.size, file.digests, len(file.sources), file.sources[0].part) == (0, {}, 1, None)
+    assert file.matched == file.originals[0].matched != frozenset()
+    assert (result.skipped, [game.not_converted for game in result.games]) == ({}, [(), (), ()])
+    assert [file.convert for game in library.select().games for file in game.files] == [None] * 5
+
+
+def test_convert_set(library: Library, sheet: dict[str, bytes]) -> None:
+    '''A ROM with several files MUST be converted once, at the position of its first file, and named after its primary file.'''
+    library.write('more', b'more')
+    library.dat('dat', {'Game': {'more': b'more', **{f'x/{name}': data for name, data in sheet.items()}, 'z': b'more'}})
+    game, = library.select(convert={CUE: CHD}).games
+
+    assert _described(game) == (GameKind.ITEMS, [('more', None, []), ('x/disc.chd', CHD, [f'x/{name}' for name in sheet]), ('z', None, [])])
+    assert set(game.paths) == {library.roms / 'more', *(library.roms / name for name in sheet)}
+
+
+def test_convert_set_with_copies(library: Library, sheet: dict[str, bytes]) -> None:
+    '''The files of a ROM that is converted MUST be preferred to others with the same data, which are then duplicates.'''
+    names = list(sheet)
+    library.write('a copy', sheet[names[0]])
+    library.dat('dat', {'Game': {**sheet, 'more': b'more'}})
+    library.write('more', b'more')
+    result = library.select(convert={CUE: CHD})
+
+    assert result.games[0].files[0].originals[0].sources[0].path == library.roms / names[0]
+    assert library.skipped(result) == {'duplicate': ['a copy']}
+
+
+def test_convert_same_tracks(library: Library, sheet: dict[str, bytes]) -> None:
+    '''A ROM MUST be converted if the game lists one of its files for several of them that have the same data.'''
+    names = [name for name in sheet if name.endswith('.trk')]
+    data = {**sheet, names[1]: sheet[names[3]]}
+    library.write(names[1], data[names[1]])
+    library.write('more', b'more')
+    library.dat('dat', {'Game': {**data, 'more': b'more'}})
+    game, = library.select(convert={CUE: CHD}).games
+
+    assert [file.convert for file in game.files] == [CHD, None]
+    assert game.not_converted == ()
+
+
+def test_not_converted(library: Library, sheet: dict[str, bytes]) -> None:
+    '''If a game does not use all files of a ROM, they MUST be copied, and the ROM MUST be listed once.'''
+    library.write('more', b'more')
+    names = list(sheet)
+    library.dat('dat', {'Part': {name: sheet[name] for name in names[:2]} | {'more': b'more'}})
+    game, = library.select(convert={CUE: CHD}).games
+
+    assert _described(game) == (GameKind.ITEMS, [(names[0], None, []), (names[1], None, []), ('more', None, [])])
+    assert game.not_converted == (library.roms / 'disc.cue',)
+    assert library.select().games[0].not_converted == ()
+
+
+def test_convert_with_sheet(library: Library) -> None:
+    '''The names of the files in a sheet MUST stay fixed beside a converted ROM, whose name is not.'''
+    rom = synthetic_n64_rom(swapped=True)
+    library.write('rom.v64', rom)
+    library.write('list', b'list')
+    library.write('data', b'data')
+    library.dat('dat', {'Game': {'disc.cue': b'list', 'track.bin': b'data', 'rom.v64': rom}})
+
+    game, = library.select(convert={SWAPPED: NATIVE}).games
+    assert [(file.name, file.fixed) for file in game.files] == [('disc.cue', False), ('track.bin', True), ('rom.n64', False)]
+
+
+def test_convert_disk(library: Library, get_test_data: Callable[[str], Path]) -> None:
+    '''A MAME disk MUST be converted like any other ROM, and keep the note that only its header was compared.'''
+    shutil.copyfile(get_test_data('chd-raw.chd'), library.roms / 'x.chd')
+    library.write('1', b'1')
+    sha1 = bytes.fromhex('6c96e06d b071f85d a8bb601b e46c1e67 974a65c5').hex()
+    library.dat('dat', {'game': {'v1.5': sha1, 'rom': b'1'}})
+    game, = library.select(convert={'unknown-chd': 'unknown-iso9660'}).games
+    disk = next(file for file in game.files if file.convert)
+
+    assert disk.name.startswith('v1.5.')
+    assert (disk.disk, disk.header_only, disk.originals[0].disk) == (False, True, True)
+
+
+def test_convert_image(library: Library, get_test_data: Callable[[str], Path]) -> None:
+    '''A disc image that is used whole MUST be converted, with and without DATs.'''
+    chd = library.roms / 'image.chd'
+    shutil.copyfile(get_test_data('dreamcast-synthetic.chd'), chd)
+    views = [view for view in cast('Callable[[Path], ROM]', FORMAT_REGISTRY[CHD])(chd).match_views if view.derivations]
+    library.dat('dat', {'Game': {f'{index}.bin': view.data.read() for index, view in enumerate(views)}})
+
+    game, = library.select(convert={CHD: CUE}).games
+    assert _described(game) == (GameKind.IMAGE, [('Game.cue', CUE, ['image.chd'])])
+    game, = library.detect(convert={CHD: CUE}).games
+    assert _described(game) == (GameKind.IMAGE, [('image.cue', CUE, ['image.chd'])])
+    assert library.detect(convert={CUE: CHD}).games[0].files[0].convert is None
+
+
+@pytest.mark.parametrize('position', (0, 1, None))
+def test_convert_tied(position: int | None, library: Library) -> None:
+    '''A format MUST be asked for if one of the tied ones is to be converted, even if the matches are the same in all of them.'''
+    formats = _tied_formats(library)
+    library.dat('dat', {'Game': {'item': TIED}})
+    asked: list[tuple[str, ...]] = []
+
+    def choose(path: Path, tied: tuple[str, ...], /) -> str:
+        asked.append(tied)
+        return tied[-1]
+
+    # Which format the ROM would be converted to does not matter for the choice.
+    game, = library.select(choose_format=choose, convert={SWAPPED if position is None else formats[position]: NATIVE}).games
+    assert asked == ([] if position is None else [formats])
+    assert (game.files[0].sources[0].format, game.files[0].convert) == (formats[0 if position is None else -1], None)
+
+
+def test_convert_tied_unusable(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''No format MUST be asked for if the ROM can only be loaded in one of the tied formats.'''
+    def fail(self: ROM) -> tuple[Path, ...]:
+        raise FRITException('broken')
+
+    first, *others = _tied_formats(library)
+    for fmt in others:
+        monkeypatch.setattr(FORMAT_REGISTRY[fmt], 'secondary_paths', property(fail))
+    library.dat('dat', {'Game': {'item': TIED}})
+    game, = library.select(convert={first: NATIVE}, last_resort=False).games
+    assert game.files[0].convert == NATIVE
+
+
+def test_convert_no_archive_copy(library: Library) -> None:
+    '''An archive MUST NOT be copied if the ROM in it is to be converted.'''
+    rom = synthetic_n64_rom(swapped=True)
+    library.zip('Game.zip', {'item.v64': rom})
+    library.dat('dat', {'Game': {'item.v64': rom}})
+    packer = Packer(archive_format('zip', {}), copy=CopyContainers.ALWAYS)
+    assert packer.find_copy(library.select().games[0].files, (PurePosixPath('item.v64'),)) is not None
+    assert packer.find_copy(library.select(convert={SWAPPED: NATIVE}).games[0].files, (PurePosixPath('item.v64'),)) is None

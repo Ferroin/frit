@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 def _summary(stopped: StopReason | None = None) -> ManageSummary:
     return ManageSummary(
         games_written=1, files_written=1, files_replaced=0, files_present=0, files_not_attempted=0, skipped=frozendict(), incomplete=(),
-        clashes=(), header_only_disks=0, errors=(), stopped=stopped,
+        clashes=(), header_only_disks=0, not_converted=0, errors=(), stopped=stopped,
     )
 
 
