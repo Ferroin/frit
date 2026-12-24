@@ -3,11 +3,13 @@
 
 '''Helpers shared between test modules.'''
 
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from functools import cache
 from io import BytesIO
 from typing import TYPE_CHECKING, Final
+lazy import json
 lazy import os
+lazy import sqlite3
 
 lazy from importlib import import_module
 lazy from struct import pack
@@ -154,6 +156,31 @@ def fetched_files_path(plugin: DatabasePlugin[Any]) -> Path:
     path.mkdir(parents=True)
     (plugin.fetch_path / MANIFEST).write_text(json.dumps({'version': 1, 'generation': generation}))
     return path
+
+
+def query_dat_index(cache: Path, statement: str, /, *parameters: object) -> list[tuple[Any, ...]]:
+    '''Run an SQL statement on the index of the DAT disk cache in `cache`, and return the rows of its result.'''
+    from frit.core.dat.diskcache import INDEX_FILE
+
+    path = cache / INDEX_FILE
+    assert path.is_file()
+
+    with closing(sqlite3.connect(path)) as db, db:
+        return db.execute(statement, parameters).fetchall()
+
+
+def read_dat_index(cache: Path, /) -> list[dict[str, Any]]:
+    '''Return the entries of the index of the DAT disk cache in `cache`, in the order they were added.'''
+    columns = ('path', 'format', 'mark', 'directory', 'source_mtime', 'format_revision', 'dependencies')
+    rows = [
+        dict(zip(columns, row, strict=True)) for row in query_dat_index(cache, f'SELECT {", ".join(columns)} FROM entry ORDER BY id')
+    ]
+
+    for row in rows:
+        row['path'] = row['path'].decode('utf-8', 'surrogatepass')
+        row['dependencies'] = json.loads(row['dependencies'])
+
+    return rows
 
 
 @cache

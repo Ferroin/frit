@@ -291,7 +291,14 @@ def test_dat_cache_tools(workflows: dict[str, Callable[..., dict[str, Any]]], tm
     assert workflows['dat_cache'](file_path=str(dat))['result']['added'] == 1
     assert workflows['cache_stat']()['result']['dat']['entries'] == 1
     dat.unlink()
+    # The cache of older versions is deleted as well.
+    old = tmp_path / 'cache' / 'dats'
+    old.mkdir()
+    (old / 'index.json').write_bytes(bytes(100))
     pruned = workflows['cache_prune']()['result']
+    assert pruned['dat'] == {'removed': 1, 'freed': pruned['dat']['freed'], 'old-directory': True}
+    assert pruned['freed'] == pruned['dat']['freed'] > 100
+    assert not (old / 'index.json').exists()
     assert pruned['removed'] == pruned['dat']['removed'] + pruned['rom']['removed'] + pruned['submission']['removed'] == 1
     assert pruned['submission'] == {'removed': 0, 'freed': 0}
     stats = workflows['cache_stat']()['result']

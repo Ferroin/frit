@@ -3,8 +3,6 @@
 
 '''Loading of DATs in worker processes, and of managed databases, shared by the frontends.'''
 
-import logging
-
 from contextlib import nullcontext
 from dataclasses import dataclass
 from enum import Enum
@@ -42,8 +40,6 @@ __all__: Final = (
     'worker_collection',
 )
 
-_LOGGER: Final = logging.getLogger(__name__)
-
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DatSources:
@@ -73,23 +69,25 @@ def load_collection(sources: DatSources) -> DatabaseCollection:
     cache = None if sources.disk_cache is None else DiskCache(sources.disk_cache[0], max_entries=sources.disk_cache[1])
     entry_cache: LRUCache[FileDatabase, tuple[DatabaseEntry, ...]] | None = None if sources.mem_entries is None else LRUCache(sources.mem_entries)
     skip = sources.skip_container_formats
-    databases = []
-
-    for path, fmt_id in sources.databases:
-        fmt = DATABASE_REGISTRY[fmt_id]
-
-        if cache is None or path in sources.direct_paths:
-            databases.append(fmt(path, skip_container_formats=skip, entry_cache=entry_cache, mem_entries=sources.mem_entries))
-        else:
-            databases.append(cache.load(path, fmt, skip_container_formats=skip, entry_cache=entry_cache, mem_entries=sources.mem_entries))
+    targets = tuple((path, DATABASE_REGISTRY[fmt_id]) for path, fmt_id in sources.databases)
+    cacheable = () if cache is None else tuple(n for n, (path, _) in enumerate(targets) if path not in sources.direct_paths)
+    loaded: dict[int, FileDatabase] = {}
 
     if cache is not None:
-        try:
-            cache.flush()
-        except OSError as exc:
-            _LOGGER.warning(f'Could not update the DAT cache in {cache.directory}: {exc}')
+        # Loading all of them at once marks them as used in a single transaction.
+        cached = cache.load_cached(tuple(targets[n] for n in cacheable), mem_entries=sources.mem_entries)
+        loaded.update((cacheable[i], database) for i, database in cached.items())
 
-    return DatabaseCollection(databases, entry_filter=sources.entry_filter)
+    for n, (path, fmt) in enumerate(targets):
+        if n in loaded:
+            continue
+
+        if cache is None or path in sources.direct_paths:
+            loaded[n] = fmt(path, skip_container_formats=skip, entry_cache=entry_cache, mem_entries=sources.mem_entries)
+        else:
+            loaded[n] = cache.load(path, fmt, skip_container_formats=skip, entry_cache=entry_cache, mem_entries=sources.mem_entries)
+
+    return DatabaseCollection((loaded[n] for n in range(len(targets))), entry_filter=sources.entry_filter)
 
 
 def load_dat_sources[Source: ResolvedDatSource](

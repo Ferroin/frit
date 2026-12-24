@@ -14,6 +14,7 @@ lazy import stat
 lazy from pathlib import Path
 lazy from tempfile import TemporaryDirectory
 
+lazy from frit.core.dat.diskcache import delete_old_cache
 lazy from frit.core.dat.match import MatchKind
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
@@ -569,16 +570,19 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         Set check to True to also look for damage by reading every entry of the ROM cache, which can take a while.
         For rom, compacted is false if something else that uses the cache prevented making its file smaller. old-database
         is true if the ROM info cache of older versions was deleted, false if it is in use, and null if there is none.
+        For dat, old-directory tells the same about the DAT cache of older versions.
         '''
+        config = state.snapshot.config.cache
         result = dat_disk_cache().prune()
+        deleted, old_freed = delete_old_cache(config.old_dat_path)
         try:
-            roms = prune_rom_cache(state.snapshot.config.cache, check=check)
+            roms = prune_rom_cache(config, check=check)
         except (OSError, sqlite3.Error) as error:
             raise ToolError(f'Failed to prune the ROM cache: {error}') from error
         removed, freed = state.submissions.prune()
         return {'result': {
-            'removed': result.removed + roms['removed'] + removed, 'freed': result.freed + roms['freed'] + freed,
-            'dat': {'removed': result.removed, 'freed': result.freed},
+            'removed': result.removed + roms['removed'] + removed, 'freed': result.freed + old_freed + roms['freed'] + freed,
+            'dat': {'removed': result.removed, 'freed': result.freed + old_freed, 'old-directory': deleted},
             'rom': roms,
             'submission': {'removed': removed, 'freed': freed},
         }}

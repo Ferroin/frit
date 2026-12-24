@@ -187,8 +187,8 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
            holding more of them than the disk cache keeps, a warning is
            logged, once for each directory and disk cache in a process.
 
-           The databases that are already in the disk cache are found with
-           its index locked once, as described for
+           The databases that are already in the disk cache are found, and
+           marked as used, all at once, as described for
            frit.core.dat.diskcache.DiskCache.load_cached(). If `executor` is given
            along with a `disk_cache` that may hold entries, the other
            databases are then parsed and stored in the disk cache in
@@ -235,7 +235,7 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         advance(0)
 
         if disk_cache is not None:
-            loaded.update(disk_cache.load_cached(found, mem_entries=mem_entries, touch=True))
+            loaded.update(disk_cache.load_cached(found, mem_entries=mem_entries))
             if progress is not None and loaded:
                 processed.update(loaded)
                 advance(len(loaded))
@@ -264,7 +264,7 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
                     done = [n for i, n in enumerate(batch) if stored[i] is None]
                     if done:
                         # Open readers now so that later batches can evict the index entries without deleting the data.
-                        reloaded = disk_cache.load_cached([found[n] for n in done], mem_entries=mem_entries, touch=True)
+                        reloaded = disk_cache.load_cached([found[n] for n in done], mem_entries=mem_entries)
                         loaded.update((done[i], database) for i, database in reloaded.items())
 
         for n, (target, fmt) in enumerate(found):
@@ -298,11 +298,6 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         if disk_cache is not None:
             _warn_over_limit(path, cacheable, disk_cache)
             detector.save()
-
-            try:
-                disk_cache.flush()
-            except OSError as exc:
-                _LOGGER.warning(f'Could not update the DAT cache in {disk_cache.directory}: {exc}')
 
         return cls(databases, errors=errors)
 
@@ -585,9 +580,9 @@ def _detect_file(
 class _Detector:
     '''Find the ROM databases in files, reusing the results recorded in a disk cache for files that appear unchanged.
 
-       The results recorded for the files whose databases are cached are
-       read from the disk cache once, when the detector is created. A file
-       appears unchanged when its mode, size, and modification time are the
+       Results are only recorded for the files whose databases are cached.
+       The result of a file is read from the disk cache when it is needed.
+       A file appears unchanged when its mode, size, and modification time are the
        ones recorded. Results are only recorded and reused for the built-in
        formats, with the same detection options, as described for
        _detection_key(), and only while the registered formats stay the
@@ -600,7 +595,6 @@ class _Detector:
         '__formats',
         '__generations',
         '__key',
-        '__known',
         '__records',
         '__skip_container_formats',
     )
@@ -612,7 +606,6 @@ class _Detector:
         self.__key: str | None = None
         self.__formats: Mapping[str, type[FileDatabase]] = frozendict()
         self.__generations: tuple[int, int] | None = None
-        self.__known: dict[str, object] = {}
         self.__records: dict[str, _Record] = {}
 
         if disk_cache is None or disk_cache.max_entries == 0:
@@ -631,11 +624,6 @@ class _Detector:
         self.__formats = formats
         self.__generations = generations
 
-        try:
-            self.__known = dict(disk_cache._detections(key))
-        except OSError as exc:
-            _LOGGER.debug(f'Could not read the DAT detection results in {disk_cache.directory}: {exc}')
-
     @property
     def recording(self: Self) -> bool:
         '''Whether detection results are recorded.'''
@@ -643,8 +631,18 @@ class _Detector:
 
     def known(self: Self, file: Path, /) -> _Found | None:
         '''Return the recorded result for a file that appears unchanged, or None if there is none.'''
+        cache = self.__cache
+
+        if cache is None or self.__key is None:
+            return None
+
         absolute = file.absolute()
-        saved = self.__known.get(str(absolute))
+
+        try:
+            saved = cache._detection(self.__key, str(absolute))
+        except OSError as exc:
+            _LOGGER.debug(f'Could not read the DAT detection result of {file} in {cache.directory}: {exc}')
+            return None
 
         if saved is None:
             return None
@@ -656,7 +654,7 @@ class _Detector:
             return None
 
         record_path_dependency(absolute, fingerprint)
-        self.__records[str(absolute)] = cast('_Record', saved)
+        self.__records[str(absolute)] = saved
         return found
 
     def add(self: Self, file: Path, record: _Record | None, /) -> None:
@@ -697,7 +695,7 @@ def _restore(saved: object, fingerprint: tuple[Path, int, int, int, int, int], f
     '''Return the databases of a recorded result for a file with the given fingerprint, or None if it does not apply.
 
        `saved` is a pair of the state of the file and the databases found
-       in it, as returned by frit.core.dat.diskcache.DiskCache._detections(),
+       in it, as returned by frit.core.dat.diskcache.DiskCache._detection(),
        which checks its structure. Results with no databases, unknown
        formats, or member names that could lead out of an archive are not
        used.'''
@@ -905,7 +903,7 @@ def _store_database(
     strict: bool,
     mem_entries: int | None,
 ) -> Exception | None:
-    '''Parse a database and store it in the disk cache with the given directory and largest number of entries.
+    '''Parse a database that is needed, and store it in the disk cache with the given directory and largest number of entries.
 
        Returns the error loading the database, which is raised instead
        when `strict` is True, or None. Errors storing it are logged and
@@ -920,7 +918,7 @@ def _store_database(
         return exc
 
     try:
-        DiskCache(disk_cache[0], max_entries=disk_cache[1]).put(database, verify=False)
+        DiskCache(disk_cache[0], max_entries=disk_cache[1]).put(database, verify=False, used=True)
     except (FRITException, OSError, ValueError) as exc:
         _LOGGER.warning(f'Could not cache {target}: {exc}')
 

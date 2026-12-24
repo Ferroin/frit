@@ -75,14 +75,21 @@ def test_info_uses_disk_cache(dat_file: Path, cache_home: Path) -> None:
     assert cached['entries'] == json.loads(first.stdout)['entries']
 
 
-def test_info_cache_flush_failure(dat_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_info_cache_mark_failure(dat_file: Path, cache_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Failures to record the use of the DAT cache MUST NOT cause the info command to fail.'''
-    from frit.core.dat.diskcache import DiskCache
+    from frit.core.dat.diskcache import DiskCache, _Index
+    from frit.core.dat.formats.logiqx import LogiqxDAT
 
-    def broken(self: DiskCache) -> None:
+    calls: list[None] = []
+
+    def broken(*args: object) -> None:
+        calls.append(None)
         raise OSError('boom')
 
-    monkeypatch.setattr(DiskCache, 'flush', broken)
+    # Loading the DAT with the command would already mark it.
+    DiskCache(cache_home / 'dat-v1').store(LogiqxDAT(dat_file))
+    monkeypatch.setattr(_Index, 'mark', broken)
     result = CliRunner().invoke(CLI, ('dat', 'info', str(dat_file)))
+    assert len(calls) == 1
 
     assert result.exit_code == ExitStatus.SUCCESS, result.output

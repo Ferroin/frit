@@ -10,6 +10,7 @@ lazy import sqlite3
 
 import rich_click as click
 
+lazy from frit.core.dat.diskcache import delete_old_cache
 lazy from frit.frontend._common.rom_cache import prune_rom_cache, rom_cache_stats
 
 from ..dat.util import dat_disk_cache
@@ -58,8 +59,9 @@ def prune(ctx: click.Context, check: bool = False) -> None:
 
        From the DAT cache, entries for DAT files that no longer exist are
        removed first, then entries that are missing any of their files,
-       and then the least recently used entries until no more than
-       `cache.dat.disk-entries` remain.
+       and then entries that were not used lately if there are more than
+       `cache.dat.disk-entries`. The DAT cache of older versions of FRIT is
+       deleted.
 
        From the ROM cache, entries for files that have changed or were
        deleted are removed, and then other entries until its size is below
@@ -72,16 +74,18 @@ def prune(ctx: click.Context, check: bool = False) -> None:
        and for each cache. For the ROM cache, `compacted` tells whether it
        was compacted, and `old-database` whether the cache of older versions
        was deleted, which is not done while it is in use. It is null if
-       there is none.'''
+       there is none. `old-directory` tells the same for the DAT cache.'''
     cache = dat_disk_cache()
+    config = get_config().cache
 
     try:
         result = cache.prune()
+        deleted, freed = delete_old_cache(config.old_dat_path)
     except OSError as exc:
         log_message(_LOGGER, logging.ERROR, f'Failed to prune the DAT cache in {cache.directory}: {exc}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
-    config = get_config().cache
+    dats = {'removed': result.removed, 'freed': result.freed + freed, 'old-directory': deleted}
     try:
         roms = prune_rom_cache(config, check=check)
     except (OSError, sqlite3.Error) as exc:
@@ -89,6 +93,5 @@ def prune(ctx: click.Context, check: bool = False) -> None:
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
     emit_output({
-        'removed': result.removed + roms['removed'], 'freed': result.freed + roms['freed'],
-        'dat': {'removed': result.removed, 'freed': result.freed}, 'rom': roms,
+        'removed': result.removed + roms['removed'], 'freed': result.freed + freed + roms['freed'], 'dat': dats, 'rom': roms,
     })

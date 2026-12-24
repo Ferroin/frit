@@ -217,14 +217,15 @@ Set this option to the boolean `true` or `false`.
 ### `cache`
 
 `cache.path` sets the directory holding FRIT's caches. It defaults to the user cache directory returned by
-`platformdirs` for FRIT. The DAT cache is kept in its `dats` subdirectory.
+`platformdirs` for FRIT. The DAT cache is kept in its `dat-v1` subdirectory. Older versions of FRIT use the `dats`
+subdirectory instead, which [`frit cache prune`](cli/README.md#dat-cache) deletes.
 
 `cache.dat` configures the [DAT cache](cli/README.md#dat-cache):
 
-- `cache.dat.disk-entries`: the largest number of DATs kept in the disk cache. A nonnegative integer; defaults to
-  `1000`. A warning is logged when a directory of DAT files that is matched against or cached, including the `dats`
-  path by the MCP server, holds more DATs than this, as they cannot all stay cached and some are parsed again each time
-  they are used.
+- `cache.dat.disk-entries`: the largest number of DATs kept in the disk cache. When a new DAT would exceed it, DATs that
+  were not used lately are removed until 95% of it is left. A nonnegative integer; defaults to `1000`. A warning is
+  logged when a directory of DAT files that is matched against or cached, including the `dats` path by the MCP server,
+  holds more DATs than this, as they cannot all stay cached and some are parsed again each time they are used.
 - `cache.dat.mem-entries`: limits memory use while matching. Each DAT in the `frit-dat-cache-v0` format, including DATs
   from the disk cache and the parsed data of managed databases, and each RetroAchievements snapshot in the
   `frit-ra-json` format keeps at most this many chunks of up to 100 entries in memory, and at most this many other DATs

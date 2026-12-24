@@ -551,7 +551,15 @@ class CacheConfig(_Model):
 
     @property
     def dat_path(self: Self) -> Path:
-        '''The directory of the DAT disk cache, which is the `dats` subdirectory of `path`.'''
+        '''The directory of the DAT disk cache.
+
+           The name includes the version of its index, so that versions of
+           FRIT that need others can use the same directory `path`.'''
+        return self.path / 'dat-v1'
+
+    @property
+    def old_dat_path(self: Self) -> Path:
+        '''The directory that older versions of FRIT kept the DAT disk cache in.'''
         return self.path / 'dats'
 
     @property

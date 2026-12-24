@@ -655,7 +655,7 @@ loaded instead of skipping it. `dat cache` also accepts `--format` to check only
 and store DAT files again even when their cache entries are up to date.
 
 DAT files loaded from the filesystem by `dat info`, `dat match`, `dat report`, and `dat cache` are stored in a disk
-cache in the `dats` subdirectory of `cache.path`, in the `frit-dat-cache-v0` format. Later commands load them from the
+cache in the `dat-v1` subdirectory of `cache.path`, in the `frit-dat-cache-v0` format. Later commands load them from the
 cache, which is much faster than parsing the original files. DATs inside archives are cached by their path within the
 archive. A cached DAT is only used while the file it was loaded from (or the archive holding it) still has the
 modification time the filesystem reported when the entry was written; an outdated entry, or one missing its header or
@@ -665,21 +665,25 @@ find is created. Changes that leave the modification time unchanged are not
 detected: rewriting a DAT within the timestamp granularity of its filesystem (2 seconds on FAT, or a kernel clock tick
 on systems that set timestamps at that granularity), or restoring its previous modification time afterwards, such as
 with copying tools that preserve timestamps. Change the modification time of such a DAT, such as with `touch`, to make
-frit parse it again. The cache index records, for each entry, the path and format of the DAT, its modification time,
-the state of any other files it was read from, and when the entry was written and last used.
+frit parse it again. The cache index, the SQLite database `index.sqlite3`, records for each entry the path and format of
+the DAT, its modification time, the state of any other files it was read from, and whether it was used lately.
 
 Before a new DAT is cached, space is freed: entries for DAT files that no longer exist are removed first, then entries
-that are missing any of their files, and then the least recently used entries, until no more than
-[`cache.dat.disk-entries`](../CONFIG.md#cache) DATs remain. `dat cache` checks for missing and broken entries once
-before caching any DATs, and then only frees space by removing the least recently used entries. `cache prune` runs the
-same steps without making room for a new entry. The files of an entry that is removed while another command or the MCP
-server is still reading it are kept until it has finished, and are deleted the next time the cache is used.
+that are missing any of their files. If there would still be more than
+[`cache.dat.disk-entries`](../CONFIG.md#cache) DATs, entries that were not used lately are removed until 95% of that
+number is left. FRIT goes through the entries in turn for this: it removes those that were not used since the last time
+it came to them, and gives the others another turn. DATs that `dat cache` stores do not count as used until another
+command loads them. `dat cache` checks for missing and broken entries once before caching any DATs, and then only
+removes entries that were not used lately. `cache prune` runs the same steps without making room for a new entry. The
+files of an entry that is removed while another command or the MCP server is still reading it are kept until it has
+finished, and are deleted by a later command that changes the cache.
 
 Each command or MCP server process reading DATs from the cache records which entries it is using in a file in the
-`readers` subdirectory of the cache, and keeps one lock file open there however many DATs it uses. Versions of frit
-before this one kept a lock file open for each DAT instead, and do not check the `readers` subdirectory, so they can
-delete the files of an entry that a newer version is still reading. Avoid sharing a cache between them while both are
-running.
+`readers` subdirectory of the cache, and keeps one lock file open there however many DATs it uses.
+
+Older versions of FRIT keep their DAT cache in the `dats` subdirectory of `cache.path`. Its entries are not converted, so
+each DAT is parsed once more after an update. `cache prune` deletes the old cache, and reports this as `old-directory`
+under `dat`: `true` if it was deleted, `false` if an older version is using it, and `null` if there is none.
 
 On systems other than Windows, `frit` and the MCP server also raise the limit on how many files they can have open to
 the highest value the system allows when they start.
