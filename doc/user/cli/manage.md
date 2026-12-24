@@ -1,0 +1,185 @@
+# Organizing a ROM collection
+
+`frit manage SOURCE TARGET` copies the ROMs under the directory SOURCE into an organized collection in the directory
+TARGET. SOURCE is never changed. TARGET is created if it does not exist, and the two directories must not overlap.
+
+```sh
+# Use all DATs in a directory.
+frit manage --dat ~/dats ~/unsorted ~/roms
+
+# Use the No-Intro database that FRIT manages, and only copy retail games.
+frit manage --db nointro --only-retail ~/unsorted ~/roms
+
+# Sort ROMs by platform, without DATs.
+frit manage --dat none ~/unsorted ~/roms
+
+# Replace files that were damaged since the last run.
+frit manage --dat ~/dats --overwrite mismatch ~/unsorted ~/roms
+```
+
+SOURCE is scanned completely before anything is written. Archives are searched like directories, and compressed files
+are read as the data they contain. Everything is written as loose files.
+
+## Choosing DATs
+
+`--dat` can be given more than once. The order counts, both for the order in which games are written and for
+[clashes](#clashes).
+
+| Value | Meaning |
+| --- | --- |
+| a path | a DAT file, or a directory of DAT files |
+| `default` | the DATs at the configured [`dats`](../CONFIG.md) path |
+| `db:ID` | the [managed database](../../databases/README.md) with that ID, such as `db:nointro` |
+| `db:all` | every managed database that is available |
+| `none` | no DATs; each ROM is identified by its format, and no other value can be given |
+
+`--db ID` is the same as `--dat db:ID`, but the two options cannot be used together. To use a file with one of these
+names, write it as `./default`.
+
+Without either option, `manage` uses the DATs at the configured `dats` path if there is one, and acts as with `--dat
+none` if not. Give `--dat` to get the same behavior whatever the configuration is, for example in scripts.
+
+A ROM is written once for each entry that lists it. If databases overlap, you get several copies of the same ROM. This
+is most likely with `db:all`.
+
+### With DATs
+
+A game is copied if all of its files are found somewhere under SOURCE, in any mix of loose files, archives, and disc
+images. Files get the names in the DAT:
+
+```text
+TARGET/<DAT name>/<file>            a game with one file
+TARGET/<DAT name>/<game>/<file>     a game with several files, or with a MAME disk
+TARGET/<DAT name>/<game>.chd        a disc image whose tracks match, copied as it is
+```
+
+- A disc image, such as a CHD, is copied whole under the name of the game if all tracks in the DAT match its contents.
+  The `.cue` or `.gdi` file in the DAT is not checked in this case, as it cannot be compared with the image.
+- Files on disk are preferred to files in archives, and files that match the DAT directly are preferred to disc images.
+- `--match-hashes` selects the hashes to compare, as for `frit dat report`.
+- If the [raw fallback](../CONFIG.md) is off, files that FRIT does not recognize are not compared with the DATs.
+  `--raw-fallback` turns it on.
+- A MAME disk that differs from its parent usually matches only by the SHA-1 in its header. Its data is then not
+  checked, and the summary counts it under `header_only_disks`. Use `frit rom verify` to check such a disk.
+
+### Without DATs
+
+Each ROM that FRIT recognizes is copied under its platform with the name it has in SOURCE:
+
+```text
+TARGET/<platform>/<file>            a ROM in one file
+TARGET/<platform>/<ROM>/<file>      a ROM in several files, such as a CUE sheet with its tracks
+TARGET/<platform>/<set>/<file>      a directory or archive that is a whole set, such as an arcade game
+```
+
+ROMs whose platform is not known are written under `Unknown`. Files in no known format are only copied with
+`--raw-fallback`, whatever the configuration is. `--filter-category-regex`, `--no-device`, and `--only-device` need a
+DAT.
+
+`--no-dir-dat-name` leaves out the first folder in both cases.
+
+## Names
+
+The names of disc images and similar ROMs in several files need care, because the files can refer to each other by name.
+`manage` only renames files that no other file refers to, such as the sheet itself, or the parts of a split image, which
+are renamed together. The tracks of a CUE, GDI, or TOC sheet always keep their names. A game is skipped as `fixed-name`
+if the target cannot store such a name, or if the sheet gives an absolute path.
+
+Characters that TARGET cannot store are replaced with `_`. To find them, `manage` creates some files in a temporary
+directory in TARGET and removes it again. Names can therefore differ between filesystems. With `--portable-names`, every
+character that is unsafe on any platform FRIT supports is replaced instead, so that a collection has the same names
+everywhere. A game with a name that would leave TARGET, or that is too long, is skipped with a warning.
+
+Symbolic links to directories in TARGET are followed, so a collection can be spread over several disks. The files behind
+the link still get the names chosen for TARGET, so use `--portable-names` if the other filesystem is more limited.
+Nothing is ever written through a link that leads into SOURCE.
+
+The layout and the names were compared with those of [igir](https://igir.io/) 5.8.1. It is a reference, not a
+specification, so the results can differ.
+
+## Clashes
+
+If two games need the same path for different data, the first one is written, and the other is skipped as a whole with a
+warning. Case is ignored for this, as many filesystems do, and so are different Unicode forms of the same name. Two
+files with the same path and the same data are written once.
+
+## Existing files
+
+| `--overwrite` | Effect |
+| --- | --- |
+| `never` (default) | existing files are kept, without being read |
+| `always` | every file is written again |
+| `mismatch` | files whose size or hashes differ from those of the data to write are replaced |
+
+A directory or a symbolic link with the name of a file to write is an error, and is never replaced.
+
+Files in TARGET that belong to no game are left alone.
+
+## Interrupted runs and errors
+
+Each file is written under a temporary name and renamed when it is complete. To complete a run that was interrupted, run
+the same command again. Files that are already present are kept.
+
+- If a file cannot be read or written, the other files of the same game are not attempted. The run continues with the
+  next game.
+- If a game with several files is replaced, its old files are restored if one of the new files cannot be written.
+- If the disk is full, the run stops. The free space is checked before each file. `--no-space-check` turns the check
+  off, for filesystems that report their free space wrongly.
+- If a file in SOURCE changes after it was scanned, it is an error. FRIT notices this by the size, modification time,
+  and inode of the file. **A change that keeps all three is not noticed**, so make sure that any tool that modifies your
+  ROMs sets a new modification time. The copied data is not hashed again.
+
+A run that is killed can leave temporary files in TARGET. `manage` never removes them later:
+
+| Name | Contents |
+| --- | --- |
+| `.frit-<32 digits>` | an incomplete new file, or the directory used to test names; it can be deleted |
+| `.frit-backup-<32 digits>-<name>` | the old file `<name>`, which was about to be replaced |
+| `.frit-backup-<32 digits>` | the same, if the longer name was too long for the filesystem |
+
+To restore an old file, rename the backup to `<name>`. If a file with that name exists, it is the complete new one, and
+you can delete the backup instead. Do not do either while `manage` is running.
+
+## Summary
+
+The command prints a summary in the selected [output format](README.md#output-and-configuration):
+
+| Field | Meaning |
+| --- | --- |
+| `games_written` | games of which at least one file was written or replaced, and none failed |
+| `files_written`, `files_replaced`, `files_present` | files that were new, replaced an existing one, or were kept |
+| `files_not_attempted` | files left out after an error in the same game, or because the run stopped |
+| `skipped` | the number of files in SOURCE that were not used, by reason |
+| `incomplete` | games with missing files, with the names of the missing ones |
+| `clashes` | the paths that several games needed, with the games |
+| `header_only_disks` | MAME disks that matched only by the SHA-1 in their header |
+| `errors` | the files that could not be read or written |
+| `stopped` | `disk-full` if the disk was full, and otherwise null |
+
+Clashes, unsafe names, and errors are also printed on stderr. To list the other skipped files, use `--log-level info`
+before `manage`. A file that is used for any game is not counted as skipped. Other files are counted once, for the first
+of these reasons that applies:
+
+| Reason | Meaning |
+| --- | --- |
+| `clash` | the game was skipped because of a clash or an unsafe name |
+| `fixed-name` | the game was skipped because the target cannot store a name that has to be kept |
+| `duplicate` | another file with the same data was used |
+| `filtered` | the file belongs only to games that the filters leave out |
+| `incomplete` | the file belongs only to games with missing files |
+| `header` | the DATs only list the data without its header |
+| `unsupported` | the format, usually from a plugin, does not say how the data that matched was derived from the file |
+| `patched` | patches beside the ROM were applied, and the DATs do not list the patched data |
+| `unmatched` | the DATs do not list the data |
+| `playlist` | the file is a playlist, such as an M3U file, and there is no DAT |
+| `unrecognized` | FRIT does not know the format, and the raw fallback is off |
+
+Patches found beside a ROM are applied before it is compared and copied. Use `--no-autopatch` to ignore them.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | everything planned was written or already present, even if files were skipped |
+| 1 | options that cannot be combined, directories that overlap, or a target that cannot be written to |
+| 2 | an option or argument that is not valid by itself |
+| 12 | a DAT could not be loaded, changed during the scan, or was not found |
+| 15 | some files could not be read or written, or the disk is full |

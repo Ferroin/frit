@@ -314,6 +314,8 @@ Shell output is plain text on terminals and when redirected.
 
 Filesystem `cat` always emits raw bytes; configuration dump commands always emit their named format.
 Commands that write files generally print nothing on success. Check the exit status; errors are reported on stderr.
+`frit manage` prints a summary, and exits with status 15 if it could only do part of its work, because some files could
+not be read or written or the disk is full. See [its guide](manage.md) for what each result means.
 
 `--config-file FILE` (`-c FILE`) selects a configuration file; otherwise FRIT searches its user configuration folder for one.
 Command-line options override configuration values. See the [configuration guide](../CONFIG.md) for how configuration
@@ -410,6 +412,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `version` | Print the installed version. |
 | `plugins` | List plugins, their versions, and the status of options needed for particular features. |
 | `mcp` | Start the MCP server (when `frit.frontend.mcp` is installed). |
+| `manage SOURCE TARGET` | Copy ROMs into an [organized collection](manage.md). |
 | `rom format list` | List ROM format IDs; `--aliases` includes aliases. |
 | `rom format info FORMAT_ID` | Describe a ROM format. |
 | `rom format detect ROMFILE` | Detect ROM formats. |

@@ -112,6 +112,7 @@ class ExitStatus(IntEnum):
     BAD_DAT = 12
     NO_MATCH = 13
     BAD_CONFIGURATION = 14
+    PARTIAL_FAILURE = 15
 
 
 @unique
@@ -650,15 +651,19 @@ def warn_match_hashes(collection: DatabaseCollection, hashes: Sequence[str]) -> 
         click.echo(message, err=True)
 
 
-def raw_fallback_option() -> Callable[[_F], _F]:
-    '''Return a decorator adding the raw fallback option, defaulting to the configuration.'''
+def raw_fallback_option(default_help: str | None = None) -> Callable[[_F], _F]:
+    '''Return a decorator adding the raw fallback option, defaulting to the configuration.
 
-    def parse(ctx: click.Context, param: click.Parameter, value: bool | None) -> bool:
-        return get_config().raw_fallback if value is None else value
+       If the default depends on more than the configuration, `default_help`
+       describes it in the help, and the command is passed None when the
+       option is not given.'''
+
+    def parse(ctx: click.Context, param: click.Parameter, value: bool | None) -> bool | None:
+        return get_config().raw_fallback if value is None and default_help is None else value
 
     return click.option(
         '--raw-fallback/--no-raw-fallback', default=None, callback=parse,
-        help='Use the raw format for unrecognized files. Defaults to the raw-fallback configuration key.',
+        help=f'Use the raw format for unrecognized files. {default_help or "Defaults to the raw-fallback configuration key."}',
     )
 
 

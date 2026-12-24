@@ -1,9 +1,9 @@
 # FRIT: Ferroin’s ROM Indexing Tool
 
-FRIT is a cross-platform Python module, command-line tool, and MCP server for working with ROM collections and emulation tooling. It is not
-currently a ROM manager, though that functionality is planned for a future release. It was originally intended to supplement a ‘regular’
-ROM manager like [igir](https://igir.io/) or [ROMVault](https://www.romvault.com/), covering an assortment of functionality not commonly
-found in ROM managers, but has since grown well beyond that original purpose.
+FRIT is a cross-platform Python module, command-line tool, and MCP server for working with ROM collections and emulation tooling. It was
+originally intended to supplement a ‘regular’ ROM manager like [igir](https://igir.io/) or [ROMVault](https://www.romvault.com/), covering
+an assortment of functionality not commonly found in ROM managers, but has since grown well beyond that original purpose. It now includes
+basic ROM manager functionality of its own, which copies ROMs into an organized collection.
 
 Unlike most ROM managers and ROM conversion tools, FRIT does detailed structural and heuristic analysis of the ROM files it works with,
 which has a couple of interesting benefits:
@@ -39,6 +39,8 @@ similar systems.
 - Support for creation, conversion, and verification of some common patch formats.
 - Support for softpatching of ROM files, including libretro-style automatic softpatching.
 - Support for parsing of a number of common DAT and database formats, and matching of ROMs against those DATs and databases.
+- Support for organizing ROM collections. The [`frit manage`](./doc/user/cli/manage.md) command copies ROMs into a new directory with the names
+  from DATs or databases, or sorted by platform without either.
 - Support for management of DAT files and databases for matching against. FRIT knows about a number of commonly used DAT collections and ROM
   databases, and has support for fetching/updating them for you so you don't have to manage the files yourself.
 - Support for accessing files within embedded filesystems in ROM formats that embed filesystems (it's like ninfs, chdmounter, or fuse-wiiu,

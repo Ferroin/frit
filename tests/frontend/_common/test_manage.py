@@ -1,0 +1,331 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for the copying of ROMs into an organized directory, shared by the frontends.'''
+
+import os
+
+from dataclasses import replace
+from typing import TYPE_CHECKING, cast
+lazy import errno
+lazy import logging
+
+lazy from pathlib import Path
+lazy from types import SimpleNamespace
+
+import pytest
+
+from frit.frontend._common.dat_source import DatabaseID, DatSelection
+from frit.frontend._common.manage import ManageFrontend
+lazy from frit.config.model import CONFIG_VERSION, Config
+lazy from frit.core.dat.base import SourceChanged
+lazy from frit.core.dat.collection import DatabaseCollection, ScanError
+lazy from frit.core.types.exceptions import FRITException
+lazy from frit.frontend._common import manage
+lazy from frit.frontend._common.dat_filter import build_filter
+lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, run_manage
+lazy from frit.frontend._common.output_path import TargetRules
+lazy from frit.frontend._common.selection import DatChanged
+lazy from tests.frontend.rom_library import Library
+lazy from tests.helpers import require_symlinks, synthetic_gb_rom
+
+if TYPE_CHECKING:
+    from typing import Any, Self
+
+    from frit.frontend._common.dat_source import DatSource
+    from frit.frontend._common.plan import Plan
+    from frit.frontend._common.write import ManageSummary
+
+
+class Frontend(ManageFrontend):
+    '''Records warnings, and uses the DATs of a library as the managed database `test`.'''
+    __slots__ = ('__library', 'warnings')
+
+    def __init__(self: Self, library: Library) -> None:
+        self.__library = library
+        self.warnings: list[str] = []
+
+    def load_database(self: Self, db_id: str, /) -> DatabaseCollection:
+        if db_id != 'test':
+            raise FRITException('Unknown database')
+        return DatabaseCollection.scan(self.__library.dats)
+
+    def warn(self: Self, message: str, /) -> None:
+        self.warnings.append(message)
+
+
+class Run:
+    '''Runs manage with a library as the source, and `target` as the target.'''
+    __slots__ = ('config', 'frontend', 'library', 'target')
+
+    def __init__(self: Self, directory: Path) -> None:
+        self.library = Library(directory)
+        self.target = directory / 'target'
+        self.config = Config(version=CONFIG_VERSION)
+        self.frontend = Frontend(self.library)
+
+    def __call__(self: Self, *dats: DatSource, **options: Any) -> ManageSummary:
+        base = ManageOptions(source=self.library.roms, target=self.target, dats=dats)
+        return run_manage(replace(base, **options), config=self.config, frontend=self.frontend)
+
+    def configure(self: Self, **fields: Any) -> None:
+        self.config = self.config.model_copy(update=fields)
+
+    def files(self: Self) -> list[str]:
+        return sorted(path.relative_to(self.target).as_posix() for path in self.target.rglob('*') if path.is_file())
+
+
+@pytest.fixture
+def run(tmp_path: Path) -> Run:
+    '''A library with a Game Boy ROM that the DAT `dat` lists, and a file that it does not list.'''
+    run = Run(tmp_path)
+    data = synthetic_gb_rom(0)
+    run.library.write('source.gb', data)
+    run.library.write('unknown.xyz', b'?')
+    run.library.dat('dat', {'Game': {'game.gb': data}})
+    return run
+
+
+@pytest.mark.parametrize('configured', (True, False))
+def test_default_dats(configured: bool, run: Run) -> None:
+    '''Without DATs, those that are configured MUST be used if there are any, and the formats of the ROMs otherwise.'''
+    run.configure(dats=run.library.dats if configured else None)
+    summary = run()
+
+    assert run.files() == ['dat/game.gb'] if configured else ['Nintendo Game Boy/source.gb']
+    assert summary.data['skipped'] == ({'unmatched': 1} if configured else {'unrecognized': 1})
+
+
+@pytest.mark.parametrize('dats', ((DatSelection.NONE,), (DatSelection.DEFAULT,), (DatabaseID(id='test'),)))
+def test_given_dats(dats: tuple[DatSource, ...], run: Run) -> None:
+    '''The DATs that are given MUST be used instead of the default.'''
+    run.configure(dats=run.library.dats)
+    run(*dats)
+    assert run.files() == (['Nintendo Game Boy/source.gb'] if dats[0] is DatSelection.NONE else ['dat/game.gb'])
+
+
+def test_dat_path(run: Run) -> None:
+    '''DATs MUST be loaded from files and directories, in the order they are given.'''
+    data = (run.library.roms / 'source.gb').read_bytes()
+    first = run.library.dat('zz', {'First': {'game.gb': data}})
+    summary = run(first, run.library.dats, dir_dat_name=False)
+
+    # Both DATs name the same file with the same data.
+    assert run.files() == ['game.gb']
+    assert (summary.files_written, summary.clashes) == (1, ())
+
+
+@pytest.mark.parametrize(('dats', 'message'), (
+    ((DatSelection.DEFAULT,), 'configured'),
+    ((DatabaseID(id='other'),), 'the other database: Unknown database'),
+    (('missing',), 'missing'),
+    (('empty',), 'No DATs found'),
+))
+def test_bad_dats(dats: tuple[Any, ...], message: str, run: Run, tmp_path: Path) -> None:
+    '''DATs that cannot be loaded or do not exist MUST be an error before the target is created.'''
+    (tmp_path / 'empty').mkdir()
+    sources = [tmp_path / dat if isinstance(dat, str) else dat for dat in dats]
+
+    with pytest.raises(ManageDatError, match=message):
+        run(*sources)
+    assert not run.target.exists()
+
+
+def test_unloadable_dats(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A single DAT that cannot be loaded MUST stop the run, naming the file.'''
+    failure = ScanError(path=Path('broken.dat'), error=ValueError('Damaged'))
+    monkeypatch.setattr(DatabaseCollection, 'scan', lambda *_, **__: SimpleNamespace(errors=(failure,)))
+    with pytest.raises(ManageDatError, match=r'broken\.dat: Damaged'):
+        run(run.library.dats)
+    assert not run.target.exists()
+
+
+def test_missing_configured_path(run: Run, tmp_path: Path) -> None:
+    '''A configured path that does not exist MUST be an error, also if no DAT is given.'''
+    run.configure(dats=tmp_path / 'missing')
+    with pytest.raises(ManageDatError, match='missing'):
+        run()
+
+
+@pytest.mark.parametrize('error', ('DatChanged', 'SourceChanged'))
+def test_changed_dat(error: str, run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A DAT that changes during the scan MUST be an error with the DAT, and nothing MUST be written.'''
+    def fail(*_: object, **__: object) -> None:
+        raise DatChanged(Path('x.dat')) if error == 'DatChanged' else SourceChanged('x.dat changed')
+
+    monkeypatch.setattr(manage, 'select_with_dats', fail)
+    with pytest.raises(ManageDatError, match=r'x\.dat'):
+        run(run.library.dats)
+    assert run.files() == []
+
+
+def test_usage_errors(run: Run, tmp_path: Path) -> None:
+    '''Options that contradict each other MUST be refused before the target is created.'''
+    with pytest.raises(ManageUsageError, match='combined'):
+        run(DatSelection.NONE, run.library.dats)
+    with pytest.raises(ManageUsageError, match='--no-device cannot be used'):
+        run(DatSelection.NONE, dat_only_filters=('--no-device',))
+    with pytest.raises(ManageUsageError, match='inside'):
+        run(target=run.library.roms / 'target')
+    assert not run.target.exists()
+    assert not (run.library.roms / 'target').exists()
+
+    file = tmp_path / 'file'
+    file.touch()
+    with pytest.raises(ManageUsageError, match='Cannot write'):
+        run(target=file)
+
+    # The same filter is accepted with a DAT.
+    run(run.library.dats, dat_only_filters=('--no-device',))
+    assert run.files() == ['dat/game.gb']
+
+
+@pytest.mark.parametrize('configured', (True, False))
+@pytest.mark.parametrize('option', (True, False, None))
+def test_raw_fallback(option: bool | None, configured: bool, run: Run) -> None:
+    '''The configuration MUST only decide whether unrecognized files are used if there are DATs and the option is not given.'''
+    run.configure(raw_fallback=configured)
+    run.library.dat('raw', {'Raw': {'raw': b'?'}})
+
+    run(run.library.dats, raw_fallback=option)
+    assert ('raw/raw' in run.files()) is (configured if option is None else option)
+
+    run(DatSelection.NONE, raw_fallback=option, target=run.target / 'none')
+    assert ('none/Unknown/unknown.xyz' in run.files()) is (option is True)
+
+
+def test_filter(run: Run) -> None:
+    '''Games MUST be left out by the filter, with and without DATs.'''
+    entry_filter = build_filter(filter_regex_exclude=('Game|source',))
+
+    assert run(run.library.dats, entry_filter=entry_filter).data['skipped'] == {'filtered': 1, 'unmatched': 1}
+    assert run(DatSelection.NONE, entry_filter=entry_filter).data['skipped'] == {'filtered': 1, 'unrecognized': 1}
+    assert run.files() == []
+
+
+def test_match_hash_warning(run: Run) -> None:
+    '''The user MUST be warned if a DAT does not hold the hashes to compare.'''
+    summary = run(run.library.dats, match_hashes=('md5',))
+    assert len(run.frontend.warnings) == 1
+    assert summary.files_written == 0
+
+
+def test_same_plan(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Two runs MUST make the same plan, and the second MUST write nothing.'''
+    plans: list[Plan] = []
+    run_plan = manage.run_plan
+
+    def record(plan: Plan, *args: Any) -> ManageSummary:
+        plans.append(plan)
+        return run_plan(plan, *args)
+
+    monkeypatch.setattr(manage, 'run_plan', record)
+    data = (run.library.roms / 'source.gb').read_bytes()
+    run.library.write('copy.gb', data)
+    run.library.dat('other', {'B': {'b': data}, 'A': {'a': data, 'sub/a': data}})
+    first, second = run(run.library.dats), run(run.library.dats)
+
+    assert plans[0] == plans[1]
+    assert (first.files_written, second.files_written, second.files_present) == (4, 0, 4)
+
+
+def test_target_in_source_through_link(run: Run) -> None:
+    '''A link in the source to the target MUST NOT be followed.'''
+    require_symlinks()
+    run(DatSelection.NONE)
+    (run.library.roms / 'link').symlink_to(run.target, target_is_directory=True)
+    summary = run(DatSelection.NONE)
+
+    assert (summary.files_present, summary.clashes) == (1, ())
+
+
+def test_target_rules(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The target MUST be tested for the characters outside of ASCII that are needed, but not if names are portable.'''
+    data = (run.library.roms / 'source.gb').read_bytes()
+    run.library.dat('dat', {'Pok\u00e9': {'Pok\u00e9: 1.gb': data}})
+    probed: list[set[str]] = []
+
+    def probe(_target: Path, characters: Any = ()) -> TargetRules:
+        probed.append(set(characters))
+        return TargetRules(unsafe=frozenset(characters) | {':'})
+
+    monkeypatch.setattr(manage, 'probe_target', probe)
+    run(run.library.dats)
+    assert (run.files(), probed) == (['dat/Pok_ 1.gb'.replace('_ ', '__ ')], [set(), {'\u00e9'}])
+
+    run(run.library.dats, portable_names=True)
+    assert run.files()[-1] == 'dat/Pok\u00e9_ 1.gb'
+    assert len(probed) == 2
+
+
+def test_unwritable_target(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A target that cannot be written to MUST be reported before the scan.'''
+    def fail(*_: object) -> None:
+        raise OSError(errno.EROFS, 'Read-only')
+
+    monkeypatch.setattr(manage, 'probe_target', fail)
+    monkeypatch.setattr(manage, 'select_with_dats', pytest.fail)
+    with pytest.raises(ManageUsageError, match='Read-only'):
+        run(run.library.dats)
+
+
+def test_target_fails_after_scan(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A target that cannot be written to anymore when the names are tested MUST be reported like one that never could.'''
+    run.library.dat('dat', {'Pok\u00e9': {'Pok\u00e9.gb': (run.library.roms / 'source.gb').read_bytes()}})
+
+    def probe(_target: Path, characters: Any = ()) -> TargetRules:
+        if characters:
+            raise OSError(errno.ENOSPC, 'Full')
+        return TargetRules()
+
+    monkeypatch.setattr(manage, 'probe_target', probe)
+    with pytest.raises(ManageUsageError, match='Cannot write to the target .*: Full'):
+        run(run.library.dats)
+    assert run.files() == []
+
+
+def test_skipped_log(run: Run, caplog: pytest.LogCaptureFixture) -> None:
+    '''Skipped files MUST be listed in the log.'''
+    with caplog.at_level(logging.INFO, logger='frit'):
+        run(run.library.dats)
+    assert f'Skipped {run.library.roms / "unknown.xyz"}: unmatched' in caplog.messages
+
+
+def test_default_frontend(run: Run, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''Without a frontend, warnings MUST be logged, the first format MUST be used for a tie, and databases MUST be those of plugins.'''
+    run.library.write('tie.bin', bytes(0x4000))
+    run.library.dat('clash', {'A': {'x': b'?'}, 'B': {'X': (run.library.roms / 'source.gb').read_bytes()}})
+    run_manage(ManageOptions(source=run.library.roms, target=run.target, dats=(run.library.dats,), raw_fallback=True), config=run.config)
+    assert any("Skipping 'B' of 'clash'" in message for message in caplog.messages)
+
+    run_manage(ManageOptions(source=run.library.roms, target=run.target / 'none', dats=(DatSelection.NONE,)), config=run.config)
+    assert any(path.endswith('/tie.bin') for path in run.files())
+
+    with pytest.raises(ManageDatError, match='Unknown database'):
+        run_manage(ManageOptions(source=run.library.roms, target=run.target, dats=(DatabaseID(id='no-such'),)), config=run.config)
+
+    class Loaded(ManageFrontend):
+        __slots__ = ()
+
+    def load(_plugin: object, *, outdated: Any, incomplete: Any) -> DatabaseCollection:
+        outdated(ValueError('Broken'))
+        incomplete(2)
+        return DatabaseCollection.scan(run.library.dats)
+
+    monkeypatch.setattr(manage, 'database_plugin', lambda db_id: db_id)
+    monkeypatch.setattr(manage, 'database_collection', load)
+    caplog.clear()
+    assert len(cast('Any', Loaded().load_database('some'))) == 2
+    assert ['some' in message for message in caplog.messages] == [True, True]
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='Windows does not keep the names of files as bytes')
+def test_undecodable_names(run: Run) -> None:
+    '''Names that are not valid Unicode MUST be copied as they are.'''
+    data = (run.library.roms / 'source.gb').read_bytes()
+    try:
+        run.library.write('bad\udcff.gb', data)
+    except OSError:
+        pytest.skip('The filesystem only stores valid Unicode')
+    run(DatSelection.NONE)
+    assert run.files() == ['Nintendo Game Boy/bad\udcff.gb', 'Nintendo Game Boy/source.gb']

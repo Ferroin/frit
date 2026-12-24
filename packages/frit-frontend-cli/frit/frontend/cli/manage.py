@@ -1,0 +1,232 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Command of frit CLI that copies ROMs into an organized directory.'''
+
+import logging
+
+from contextlib import contextmanager
+from pathlib import Path
+from typing import TYPE_CHECKING
+lazy import sys
+
+import rich_click as click
+
+lazy from rich.progress import MofNCompleteColumn
+
+from frit.frontend._common.manage import ManageFrontend
+from frit.frontend._common.write import Overwrite, WriteObserver
+lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, run_manage
+
+from .container.util import EXCLUDE_CONTAINER_FORMATS
+from .dat.util import DATABASE_OPTION, EXCLUDE_DAT_FORMATS, DatPathType, dat_filter_options
+from .patch.util import EXCLUDE_PATCH_FORMATS
+from .rom.util import EXCLUDE_ROM_FORMATS
+from .util import (
+    ExitStatus,
+    autopatch_option,
+    emit_output,
+    get_config,
+    get_executor,
+    log_message,
+    make_progress,
+    match_hashes_option,
+    processing_status,
+    progress_option,
+    raw_fallback_option,
+    show_progress,
+)
+lazy from ._databases import database_collection, get_database
+lazy from ._report import scan_display
+lazy from .dat.util import dat_load_progress
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+    from contextlib import AbstractContextManager
+    from typing import Final, Self
+
+    from frit.core.dat.collection import DatabaseCollection
+    from frit.core.dat.filter import EntryFilter
+    from frit.frontend._common.dat_source import DatabaseID, DatSource
+    from frit.frontend._common.scan import ChooseFormat, ScanObserver
+
+_LOGGER: Final = logging.getLogger(__name__)
+
+
+class _WriteDisplay(WriteObserver):
+    '''Logs the errors of writing files, and calls `advance` for each file that is finished.'''
+    __slots__ = ('__advance',)
+
+    def __init__(self: Self, advance: Callable[[], None] = lambda: None) -> None:
+        self.__advance = advance
+
+    def advance(self: Self) -> None:
+        self.__advance()
+
+    def error(self: Self, path: Path, error: str, /) -> None:
+        log_message(_LOGGER, logging.ERROR, f'Failed to write {path}: {error}')
+
+
+class _Frontend(ManageFrontend):
+    '''Shows the progress and warnings of a run on stderr, and prompts for formats.'''
+    __slots__ = ()
+
+    def load_database(self: Self, db_id: str, /) -> DatabaseCollection:
+        return database_collection(get_database(db_id), label=f'Parsing {db_id} database')
+
+    def loading(self: Self) -> AbstractContextManager[Callable[[int, int], None] | None]:
+        return dat_load_progress()
+
+    def scanning(self: Self) -> AbstractContextManager[tuple[ChooseFormat, ScanObserver | None]]:
+        return scan_display('Scanning paths', 'Scanning paths')
+
+    @contextmanager
+    def writing(self: Self, total: int, /) -> Iterator[WriteObserver | None]:
+        stderr = sys.stderr
+
+        if not show_progress(stderr):
+            with processing_status('Writing files'):
+                yield _WriteDisplay()
+            return
+
+        with make_progress(stderr, MofNCompleteColumn()) as display:
+            task = display.add_task('Writing files', total=total)
+            display.refresh()
+            yield _WriteDisplay(lambda: display.update(task, advance=1, refresh=True))
+
+    def warn(self: Self, message: str, /) -> None:
+        click.echo(message, err=True)
+
+
+@click.command()
+@progress_option()
+@click.option(
+    '--dat', 'dats', multiple=True, default=(), type=DatPathType(allow_none=True), metavar='PATH|default|db:ID|db:all|none',
+    help='DAT file or directory of DAT files to identify ROMs with, `default` for the configured `dats` path, `db:ID` for a database '
+         'that FRIT manages, `db:all` for all available ones, or `none` to identify ROMs by their formats instead. May be given more '
+         'than once, in order of precedence. Defaults to `default` if a `dats` path is configured, and to `none` otherwise.',
+)
+@DATABASE_OPTION
+@match_hashes_option()
+@click.option(
+    '--overwrite', type=click.Choice(tuple(mode.value for mode in Overwrite), case_sensitive=False), default=Overwrite.NEVER.value,
+    show_default=True,
+    help='Which existing files in TARGET to replace: `never` replaces none, `always` replaces every file that is written, and '
+         '`mismatch` replaces files with a different size or hash than the file to write.',
+)
+@click.option(
+    '--dir-dat-name/--no-dir-dat-name', 'dir_dat_name', default=True, show_default=True,
+    help='Write games to a folder named after their DAT, or their platform if no DAT is used.',
+)
+@click.option(
+    '--portable-names/--no-portable-names', 'portable_names', default=False, show_default=True,
+    help='Replace the characters that any supported platform cannot store in names, instead of only those that TARGET cannot store.',
+)
+@click.option(
+    '--space-check/--no-space-check', 'space_check', default=True, show_default=True,
+    help='Stop before writing a file that is larger than the free space. Turn this off for filesystems that report it wrongly.',
+)
+@autopatch_option()
+@raw_fallback_option('With a DAT, this defaults to the raw-fallback configuration key, and without one, it is off.')
+@EXCLUDE_ROM_FORMATS
+@EXCLUDE_PATCH_FORMATS
+@EXCLUDE_CONTAINER_FORMATS
+@EXCLUDE_DAT_FORMATS
+@dat_filter_options(report_dat_only=True)
+@click.argument('SOURCE', type=click.Path(exists=True, file_okay=False, readable=True, allow_dash=False, path_type=Path))
+@click.argument('TARGET', type=click.Path(file_okay=False, allow_dash=False, path_type=Path))
+@click.pass_context
+def manage(
+    ctx: click.Context,
+    source: Path,
+    target: Path,
+    dats: tuple[DatSource, ...],
+    db_ids: tuple[DatabaseID, ...],
+    match_hashes: tuple[str, ...],
+    overwrite: str,
+    dir_dat_name: bool,
+    portable_names: bool,
+    space_check: bool,
+    autopatch: bool,
+    raw_fallback: bool | None,
+    exclude_rom_formats: tuple[str, ...],
+    exclude_patch_formats: tuple[str, ...],
+    exclude_container_formats: tuple[str, ...],
+    exclude_dat_formats: tuple[str, ...],
+    entry_filter: EntryFilter | None,
+    dat_only_filters: tuple[str, ...],
+) -> None:
+    '''Copy the ROMs under SOURCE into an organized collection in TARGET.
+
+       Every game in the selected DATs whose files are all found under
+       SOURCE, in any mix of loose files, archives, and disc images, is
+       written to TARGET under the name of its DAT, with the names given in
+       the DAT. A game with several files gets a folder of its own. Files
+       that match nothing, or that belong to an incomplete game, are
+       counted, but not copied. SOURCE is never changed, and must not
+       overlap with TARGET, which is created if it does not exist.
+
+       Without `--dat` and `--db`, the DATs at the configured `dats` path
+       are used. If there is no such path, or with `--dat none`, each ROM
+       is identified by its format instead, and written under the name of
+       its platform with the name it has in SOURCE. Give `--dat` to get the
+       same behavior whatever the configuration is. `--db` takes the same
+       IDs as `db:ID`, and cannot be combined with `--dat`. A ROM is
+       written for each entry it matches, so databases that overlap, which
+       is most likely with `db:all`, can make several copies of it.
+
+       The whole source is scanned before anything is written. If two
+       games need the same path for different data, the first is written,
+       and the other is skipped with a warning on stderr. Existing files
+       are kept unless `--overwrite` says otherwise, so running the same
+       command again only adds what is missing.
+
+       Patches found beside a ROM are applied to it, and only the patched
+       data is then matched and written. When several formats match a ROM
+       equally well and the choice matters, the command asks which one to
+       use, as `frit dat report` does.
+
+       The ROM filtering options select the games to copy, as the options
+       of the same names of igir do; see https://igir.io/roms/filtering/.
+       `--filter-category-regex`, `--no-device`, and `--only-device` need a
+       DAT.
+
+       The command prints a summary of the games and files written, the
+       files skipped by reason, the incomplete games, and all clashes and
+       errors. It exits with status 15 if some files could not be read or
+       written, or if the disk is full.'''
+    options = ManageOptions(
+        source=source,
+        target=target,
+        dats=dats or db_ids,
+        match_hashes=match_hashes,
+        overwrite=Overwrite(overwrite.lower()),
+        dir_dat_name=dir_dat_name,
+        raw_fallback=raw_fallback,
+        autopatch=autopatch,
+        portable_names=portable_names,
+        space_check=space_check,
+        entry_filter=entry_filter,
+        dat_only_filters=dat_only_filters,
+        exclude_rom_formats=exclude_rom_formats,
+        exclude_patch_formats=exclude_patch_formats,
+        exclude_container_formats=exclude_container_formats,
+        exclude_dat_formats=exclude_dat_formats,
+    )
+
+    try:
+        if dats and db_ids:
+            raise ManageUsageError('--dat and --db cannot be used together')
+
+        summary = run_manage(options, config=get_config(), frontend=_Frontend(), executor=get_executor())
+    except ManageUsageError as error:
+        log_message(_LOGGER, logging.ERROR, str(error))
+        ctx.exit(ExitStatus.BAD_ARGUMENTS)
+    except ManageDatError as error:
+        log_message(_LOGGER, logging.ERROR, str(error))
+        ctx.exit(ExitStatus.BAD_DAT)
+
+    emit_output(summary.data)
+
+    if summary.errors or summary.stopped is not None:
+        ctx.exit(ExitStatus.PARTIAL_FAILURE)
