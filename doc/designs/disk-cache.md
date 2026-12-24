@@ -169,7 +169,7 @@ The DAT cache has a smaller problem of the same kind. Recording that a DAT was u
 5. **Commands share hashes.** Commands share hashes when they load the same data from the same path: the same format,
    archive member, applied patches and excluded container formats. The path must be the same too, whether it is typed
    as a relative or an absolute one. Symbolic links count as other paths, and so do paths with `..` in them. The same
-   goes for whether playlists are followed, whether recorded hashes are verified, and the patch limits of a patched
+   goes for whether recorded hashes are verified, whether a playlist is followed, and the patch limits of a patched
    ROM. It does not matter how the format or patches were chosen, or whether the CLI or the MCP server loaded the ROM.
    A scan that opens a member of an archive shares hashes with a command that opens the archive. Hashes computed by
    different commands or processes are added to the same record, and no hash that was stored is lost. A result that
@@ -418,8 +418,9 @@ needs no new dependency, and `xxhash` stays optional.
   whether a file in an unknown format is treated as plain data. Its three states, on, off and not given, need different
   keys.
 - **Content key:** the absolute path, the archive member, the concrete format, the path and format of each applied
-  patch in order, the excluded container formats, whether playlists are followed, and whether recorded hashes are
-  verified. The patch limits are added if there are patches.
+  patch in order, the excluded container formats, and whether recorded hashes are verified. The patch limits are added
+  if there are patches, and whether playlists are followed if the format is a playlist. The CLI follows playlists and
+  the MCP server does not, so they would otherwise never share hashes.
 
 The **absolute path** is the path as typed, with the current directory in front if it is relative. Symbolic links in it
 are not followed. FRIT looks for patches, tracks and other files beside the path that was typed, and uses its file name
