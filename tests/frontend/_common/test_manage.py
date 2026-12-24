@@ -275,12 +275,13 @@ def test_clash_without_game_folder(run: Run) -> None:
 
 
 @pytest.mark.parametrize(('options', 'message'), (
-    ({'dir_mirror': True, 'dir_dat_mirror': True}, 'dir-mirror and dir-dat-mirror cannot be used together'),
-    ({'dir_letter_count': 1}, 'dir-letter-count cannot be used without dir-letter'),
+    ({'dir_mirror': True, 'dir_dat_mirror': True}, 'dir_mirror and dir_dat_mirror cannot be used together'),
+    ({'dir_letter_count': 1}, 'dir_letter_count cannot be used without dir_letter'),
     ({'dir_letter': True, 'dir_letter_count': 0}, 'between 1 and 255'),
     ({'dir_letter': True, 'dir_letter_count': 256}, 'between 1 and 255'),
-    ({'dir_dat_mirror': True}, 'dir-dat-mirror cannot be used without a DAT'),
-    ({'dir_dat_description': True, 'dat_only_filters': ('no_device',)}, 'dir-dat-description, no_device cannot be used without a DAT'),
+    ({'dir_dat_mirror': True}, 'dir_dat_mirror cannot be used without a DAT'),
+    ({'dir_dat_description': True, 'dat_only_filters': ('no_device',)}, 'dir_dat_description, no_device cannot be used without a DAT'),
+    ({'dir_dat_mirror': True, 'option_name': str.upper}, 'DIR_DAT_MIRROR cannot be used without a DAT'),
 ))
 def test_folder_usage_errors(options: dict[str, Any], message: str, run: Run) -> None:
     '''Options for folders that cannot be used together, or without a DAT, MUST be refused before anything is done.'''

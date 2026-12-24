@@ -82,7 +82,8 @@ class ManageOptions:
        if `dir_letter` is True. `entry_filter` selects the games, and
        `dat_only_filters` names those of its options that need data from a
        DAT, as given by dat_only_filters(), in the spelling of the
-       frontend.'''
+       frontend. `option_name` returns the spelling of the frontend for the
+       name of a field, which is used in the messages of usage errors.'''
     source: Path
     target: Path
     dats: tuple[DatSource, ...] = ()
@@ -101,6 +102,7 @@ class ManageOptions:
     space_check: bool = True
     entry_filter: EntryFilter | None = None
     dat_only_filters: tuple[str, ...] = ()
+    option_name: Callable[[str], str] = str
     exclude_rom_formats: tuple[str, ...] = ()
     exclude_patch_formats: tuple[str, ...] = ()
     exclude_container_formats: tuple[str, ...] = ()
@@ -110,14 +112,14 @@ class ManageOptions:
 def _path_layout(options: ManageOptions, /) -> PathLayout:
     '''Return the layout that the options select. Raises ManageUsageError if they cannot be combined.'''
     if options.dir_mirror and options.dir_dat_mirror:
-        raise ManageUsageError('dir-mirror and dir-dat-mirror cannot be used together')
+        raise ManageUsageError(f'{options.option_name("dir_mirror")} and {options.option_name("dir_dat_mirror")} cannot be used together')
 
-    count = options.dir_letter_count
+    count, count_name = options.dir_letter_count, options.option_name('dir_letter_count')
 
     if count is not None and not options.dir_letter:
-        raise ManageUsageError('dir-letter-count cannot be used without dir-letter')
+        raise ManageUsageError(f'{count_name} cannot be used without {options.option_name("dir_letter")}')
     if count is not None and not 1 <= count <= MAX_LETTER_COUNT:
-        raise ManageUsageError(f'dir-letter-count has to be between 1 and {MAX_LETTER_COUNT}')
+        raise ManageUsageError(f'{count_name} has to be between 1 and {MAX_LETTER_COUNT}')
 
     return PathLayout(
         mirror=options.dir_mirror,
@@ -194,9 +196,9 @@ def check_options(options: ManageOptions, /, *, config: Config) -> tuple[Resolve
     resolved = _resolve_dats(options, config.dats)
 
     if not resolved:
-        folders = {'dir-dat-mirror': options.dir_dat_mirror, 'dir-dat-description': options.dir_dat_description}
+        folders = {'dir_dat_mirror': options.dir_dat_mirror, 'dir_dat_description': options.dir_dat_description}
 
-        if needs_dat := (*(name for name, given in folders.items() if given), *options.dat_only_filters):
+        if needs_dat := (*(options.option_name(name) for name, given in folders.items() if given), *options.dat_only_filters):
             raise ManageUsageError(f'{", ".join(needs_dat)} cannot be used without a DAT')
 
     return resolved

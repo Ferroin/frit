@@ -310,8 +310,13 @@ def _letter_name(game: SelectedGame, file: SelectedFile, /) -> str:
 
 
 def _letters(name: str, count: int, /) -> str:
-    '''Return the name of the letter folder for a name, made as by igir 5.8.1.'''
-    return re.sub('[^A-Z]', '#', name[:count].ljust(count, 'A').upper())
+    '''Return the name of the letter folder for a name, which always has `count` characters.
+
+       It is made as by igir 5.8.1, except that igir also uses the letters
+       that some other characters have in upper case, such as `SS` for
+       `ß`.'''
+    # Changing the case first could turn other characters into letters, and one character into several.
+    return re.sub('[^A-Za-z]', '#', name[:count].ljust(count, 'A')).upper()
 
 
 def output_paths(game: SelectedGame, rules: TargetRules, layout: PathLayout | None = None, /) -> tuple[PurePosixPath, ...]:

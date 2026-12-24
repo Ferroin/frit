@@ -199,10 +199,11 @@ def test_unreadable_source(library: Library, target: Path, monkeypatch: pytest.M
 @pytest.mark.parametrize(('args', 'message'), (
     (('--dat', 'none', '--dat', 'default'), 'none cannot be combined'),
     (('--dat', 'none', '--db', 'nointro'), '--dat and --db cannot be used together'),
-    (('--dir-mirror', '--dir-dat-mirror'), 'dir-mirror and dir-dat-mirror cannot be used together'),
-    (('--dir-letter-count', '2'), 'dir-letter-count cannot be used without dir-letter'),
-    (('--dat', 'none', '--dir-dat-mirror'), 'dir-dat-mirror cannot be used without a DAT'),
-    (('--dat', 'none', '--dir-dat-description'), 'dir-dat-description cannot be used without a DAT'),
+    (('--dir-mirror', '--dir-dat-mirror'), '--dir-mirror and --dir-dat-mirror cannot be used together'),
+    (('--dir-letter-count', '2'), '--dir-letter-count cannot be used without --dir-letter'),
+    (('--dat', 'none', '--dir-dat-mirror'), '--dir-dat-mirror cannot be used without a DAT'),
+    (('--dat', 'none', '--dir-dat-description'), '--dir-dat-description cannot be used without a DAT'),
+    (('--dat', 'none', '--dir-dat-description', '--no-device'), '--dir-dat-description, --no-device cannot be used without a DAT'),
     (('--dat', 'none', '--no-device', '--filter-category-regex', 'x'), '--filter-category-regex, --no-device cannot be used without a DAT'),
 ))
 def test_bad_arguments(args: tuple[str, ...], message: str, library: Library, target: Path) -> None:
