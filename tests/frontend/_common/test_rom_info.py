@@ -105,13 +105,41 @@ def test_report_without_hashes(reports: Reports) -> None:
     assert reports.loads == 2
 
 
-def test_arcade_set(reports: Reports) -> None:
-    '''Hashes in other places of a report MUST be cached too.'''
+@pytest.mark.parametrize('hashes', ((), ('crc32',)))
+def test_unknown_views_with_known_hashes(hashes: tuple[str, ...], reports: Reports) -> None:
+    '''A report made without hashes MUST NOT be used for one with hashes, even if all of those are already cached.'''
+    reports('crc32')
+    close_rom_caches()
+    with closing(sqlite3.connect(reports.config.rom_path)) as db, db:
+        db.execute('DELETE FROM metadata')
+
+    reports(skip=True)
+    assert reports.loads == 2
+    for _ in range(2):
+        assert reports(*hashes) == reports.direct(*hashes)
+        assert reports.loads == 3
+
+
+def _make_arcade_set(reports: Reports) -> None:
     reports.path.unlink()
     reports.path.mkdir()
     for name in ('homebrew-p1.p1', '100-m1.m1', '100-c1.c1', '100-c2.c2', 'sm1.sm1'):
         (reports.path / name).write_bytes(name.encode())
     reports.format = 'arcade'
+
+
+@pytest.mark.parametrize('hashes', ((), ('ra_hash',)))
+def test_sections_without_applicable_hashes(hashes: tuple[str, ...], reports: Reports) -> None:
+    '''A section that is empty because no selected hash applies to it MUST NOT count as one made without hashes.'''
+    _make_arcade_set(reports)
+    for _ in range(2):
+        assert reports(*hashes) == reports.direct(*hashes)
+    assert reports.loads == 1
+
+
+def test_arcade_set(reports: Reports) -> None:
+    '''Hashes in other places of a report MUST be cached too.'''
+    _make_arcade_set(reports)
     for _ in range(2):
         assert repr(reports('crc32', 'sha1', 'ra_hash')) == repr(reports.direct('crc32', 'sha1', 'ra_hash'))
     assert reports('sha1') == reports.direct('sha1')

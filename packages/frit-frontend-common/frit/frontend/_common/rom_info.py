@@ -52,8 +52,13 @@ def _names(section: _Section, key: str) -> _Section:
     return cast('_Section', section[key])
 
 
-def _split_section(section: _Section, view: str, size: int, hashes: list[HashValue]) -> SafeInfoProp:
-    '''Return the template of a hash section, adding its hashes to `hashes`, other than those that Hashes.known() returns.'''
+def _split_section(section: _Section, view: str, size: int, hashes: list[HashValue] | None) -> SafeInfoProp:
+    '''Return the template of a hash section, adding its hashes to `hashes`, other than those that Hashes.known() returns.
+
+       `hashes` is None if the report was made without hashes. An empty
+       section does not show that, as the selected hashes may not apply.'''
+    if hashes is None:
+        return {}
     if 'components' in section and 'container' in section:
         return {
             'components': dict.fromkeys(_names(section, 'components')), 'container': dict.fromkeys(_names(section, 'container')),
@@ -65,8 +70,10 @@ def _split_section(section: _Section, view: str, size: int, hashes: list[HashVal
     return None
 
 
-def _split_report(value: SafeInfoProp, hashes: list[HashValue], view: str = '') -> SafeInfoProp:
-    '''Return the template of a report. `view` is the location of `value` in it.'''
+def _split_report(value: SafeInfoProp, hashes: list[HashValue] | None, view: str = '') -> SafeInfoProp:
+    '''Return the template of a report, adding its hashes to `hashes`, which is None if it was made without them.
+
+       `view` is the location of `value` in the report.'''
     if isinstance(value, list):
         return [_split_report(item, hashes, f'{view}{index}/') for index, item in enumerate(value)]
     if not isinstance(value, dict):
@@ -167,7 +174,7 @@ def rom_info(
         if cache is not None and (selected is not None or cached.report is None):
             values: list[HashValue] = []
             with suppress(ValueError):
-                cached.report = _split_report(report, values)
+                cached.report = _split_report(report, None if selected is None else values)
                 cached.add_hashes(values)
         return report
 
