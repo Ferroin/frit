@@ -514,6 +514,54 @@ def test_eviction_goes_on(test_format: type[FileDatabase], tmp_path: Path) -> No
     assert [e['path'] for e in read_dat_index(cache_dir)] == [str(dats[n]) for n in (3, 4, 5)]
 
 
+def test_eviction_reads_batches(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Looking for a single entry to remove MUST NOT read the entries one by one, and MUST only clear the marks before it.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=1000)
+    cache.store(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game')))
+    (path, fmt, source), = query_dat_index(cache_dir, 'SELECT path, format, source FROM entry')
+    query_dat_index(cache_dir, 'DELETE FROM entry')
+
+    with closing(sqlite3.connect(cache_dir / INDEX_FILE)) as db, db:
+        db.executemany(
+            'INSERT INTO entry VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)',
+            ((n, path + b'%d' % n, fmt, 1 if n < 50 or n == 990 else 2, source, f'directory-{n}', '[]') for n in range(1, 1001)),
+        ).close()
+
+    steps: list[int] = []
+
+    def counting(*args: Any, **kwargs: Any) -> object:
+        scan = clock_scan(*args, **kwargs)
+        steps.append(scan.looked_at)
+        return scan
+
+    monkeypatch.setattr(diskcache, 'clock_scan', counting)
+
+    with closing(sqlite3.connect(cache_dir / INDEX_FILE, isolation_level=None)) as db:
+        # 49 entries are found at once, and the last one is far behind them.
+        assert diskcache._Index(db, cache_dir).evict(0, 1000) == (0, 0)
+        assert diskcache._Index(db, cache_dir).evict(1, 1000)[0] == 50
+
+    assert len(steps) == 1 + -(-990 // 64)
+    assert sum(steps) == 990
+    assert _marks(cache_dir) == [1] * 940 + [2] * 10
+
+
+def test_new_entries_wait_for_next_round(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''An entry MUST NOT get the id of a removed one, as it would then be part of the round that has already begun.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir)
+    dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
+    ids = []
+
+    for _ in range(3):
+        cache.store(test_format(dat))
+        ids += [entry_id for entry_id, in query_dat_index(cache_dir, 'SELECT id FROM entry')]
+        query_dat_index(cache_dir, 'DELETE FROM entry')
+
+    assert ids == [1, 2, 3]
+
+
 def test_eviction_ends(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Eviction MUST end if a damaged index keeps the scan from finding entries to remove.'''
     cache = DiskCache(tmp_path / 'cache', max_entries=1)
@@ -614,6 +662,99 @@ def test_damaged_index_while_leasing(test_format: type[FileDatabase], tmp_path: 
     monkeypatch.setattr(diskcache._Lease, 'acquire', damage)
     assert cache.load_cached(((dat, test_format),)) == {}
     assert _lease_files(cache_dir) == []
+
+
+@pytest.mark.parametrize('replaced', (False, True))
+def test_index_deleted_before_reading(
+    test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, replaced: bool,
+) -> None:
+    '''Reading MUST NOT create the index if a writer deletes a damaged one meanwhile, and other errors MUST be reported.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir)
+    dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
+    cache.store(test_format(dat))
+    index = cache_dir / INDEX_FILE
+    connect = diskcache.connect
+
+    def vanishing(*args: Any, **kwargs: Any) -> sqlite3.Connection:
+        index.unlink()
+
+        try:
+            return connect(*args, **kwargs)
+        finally:
+            if replaced:
+                index.touch()
+
+    monkeypatch.setattr(diskcache, 'connect', vanishing)
+
+    if replaced:
+        with pytest.raises(OSError):
+            cache.is_cached(dat, 'frit-test-db')
+    else:
+        assert not cache.is_cached(dat, 'frit-test-db')
+        assert not index.exists()
+
+
+def test_unfinished_transaction_is_rolled_back(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Reading MUST still work after a process was stopped while it was writing to the index.'''
+    cache_dir, copy = tmp_path / 'cache', tmp_path / 'copy'
+    dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
+    DiskCache(cache_dir).store(test_format(dat))
+
+    with closing(sqlite3.connect(cache_dir / INDEX_FILE, isolation_level=None)) as db:
+        # With a small cache, changes are written to the database before they are committed.
+        for statement in ('PRAGMA journal_mode = DELETE', 'PRAGMA cache_size = 1', 'BEGIN IMMEDIATE', 'DELETE FROM entry'):
+            db.execute(statement).close()
+
+        db.executemany('INSERT INTO pending VALUES (?)', ((f'{n:0500}',) for n in range(200))).close()
+        shutil.copytree(cache_dir, copy)
+        db.execute('ROLLBACK').close()
+
+    assert (copy / f'{INDEX_FILE}-journal').stat().st_size > 0
+    assert DiskCache(copy).is_cached(dat, 'frit-test-db')
+    assert DiskCache(copy).stat().entries == 1
+
+
+@pytest.mark.parametrize('damaged', (False, True))
+def test_stat_changes_nothing(
+    test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, damaged: bool,
+) -> None:
+    '''Measuring the cache MUST NOT lock it, delete pending directories, or replace a damaged index.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir)
+    cache.store(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game')))
+    (cache_dir / 'stale').mkdir()
+    (cache_dir / 'stale' / 'file').write_bytes(bytes(100))
+    query_dat_index(cache_dir, "INSERT INTO pending VALUES ('stale')")
+
+    if damaged:
+        (cache_dir / INDEX_FILE).write_text('not a database' * 100)
+
+    def fail(cache: Path) -> AbstractContextManager[None]:
+        raise AssertionError('The index must not be locked')
+
+    monkeypatch.setattr(diskcache, '_index_lock', fail)
+    before = {path: path.read_bytes() for path in cache_dir.rglob('*') if path.is_file()}
+    assert cache.stat() == CacheStats(entries=0 if damaged else 1, size=sum(map(len, before.values())))
+    assert {path: path.read_bytes() for path in cache_dir.rglob('*') if path.is_file()} == before
+    assert ('Ignoring damaged DAT cache index' in caplog.text) is damaged
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='Windows does not support read-only directories')
+def test_stat_read_only_directory(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Measuring the cache MUST work if nothing in it can be written.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir)
+    cache.store(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game')))
+    index = cache_dir / INDEX_FILE
+    index.chmod(0o444)
+    cache_dir.chmod(0o555)
+
+    try:
+        assert cache.stat().entries == 1
+    finally:
+        cache_dir.chmod(0o755)
+        index.chmod(0o644)
 
 
 def test_damaged_index_pruned(test_format: type[FileDatabase], tmp_path: Path) -> None:
@@ -821,6 +962,7 @@ def test_windows_locking(test_format: type[FileDatabase], tmp_path: Path, fake_w
 
     del reader
     gc.collect()
+    cache.prune()
     assert cache.stat().entries == 1
     assert not entry_dir.exists()
     assert _pending(tmp_path / 'cache') == []
@@ -964,7 +1106,7 @@ def test_eviction_deferred_while_datcache_reader_alive(test_format: type[FileDat
 
     # The directory is deleted by the next use of the cache once no reader holds it.
     assert entry_dir.exists()
-    cache.stat()
+    cache.prune()
     assert not entry_dir.exists()
     assert not entry_dir.with_name(f'{entry_dir.name}{DIR_LOCK_SUFFIX}').exists()
     assert _pending(cache_dir) == []
@@ -1024,13 +1166,13 @@ def test_readers_share_lease(test_format: type[FileDatabase], tmp_path: Path, mo
     del readers[0]
     gc.collect()
     assert diskcache._Lease.held(cache_dir, first) == 1
-    cache.stat()
+    cache.prune()
     assert (cache_dir / first).exists()
 
     del readers[0]
     gc.collect()
     assert _leased_dirs(cache_dir) == [[second]]
-    cache.stat()
+    cache.prune()
     assert not (cache_dir / first).exists()
     assert (cache_dir / second).exists()
 
@@ -1038,7 +1180,7 @@ def test_readers_share_lease(test_format: type[FileDatabase], tmp_path: Path, mo
     del readers
     gc.collect()
     assert _lease_files(cache_dir) == []
-    cache.stat()
+    cache.prune()
     assert not (cache_dir / second).exists()
     assert _pending(cache_dir) == []
 
@@ -1171,7 +1313,7 @@ def test_lease_deletion_failures(test_format: type[FileDatabase], tmp_path: Path
         assert not (cache_dir / name).exists()
 
     # Stale leases are deleted the next time a directory is.
-    cache.stat()
+    cache.prune()
     assert len(_lease_files(cache_dir)) == 2
     cache.put(test_format(_write(tmp_path / 'c.testdb', 'C', 'Game C')))
     assert _lease_files(cache_dir) == []
@@ -1250,7 +1392,7 @@ def test_concurrent_readers(test_format: type[FileDatabase], tmp_path: Path) -> 
     del keeper
     gc.collect()
     assert _lease_files(cache_dir) == []
-    cache.stat()
+    cache.prune()
     assert _pending(cache_dir) == []
     assert _cache_dirs(cache_dir) == sorted(e['directory'] for e in read_dat_index(cache_dir))
 
@@ -1299,7 +1441,7 @@ def test_invalid_held_lease_defers_deletion(test_format: type[FileDatabase], tmp
     finally:
         lock.release()
 
-    cache.stat()
+    cache.prune()
     assert not (cache_dir / name).exists()
     assert _lease_files(cache_dir) == []
 
@@ -1477,6 +1619,7 @@ def test_invalid_pending_names_ignored(test_format: type[FileDatabase], tmp_path
     for name in ('..', '../outside', '', '.', b'stale', 'stale', 'gone'):
         query_dat_index(cache_dir, 'INSERT INTO pending VALUES (?)', name)
 
+    cache.prune()
     assert cache.stat().entries == 1
     assert outside.exists()
     assert not (cache_dir / 'stale').exists()
@@ -2080,11 +2223,11 @@ def test_removal_while_reader_is_paused(tmp_path: Path, monkeypatch: pytest.Monk
         else:
             assert result == (current if replaced else 'missing')
 
-        cache.stat()
+        cache.prune()
         assert old.exists() is (step == 'checked')
         assert reader.go_on() == ('' if result == 'missing' else 'Game A')
 
-    cache.stat()
+    cache.prune()
     assert not old.exists()
     assert _pending(cache_dir) == []
 
@@ -2156,6 +2299,9 @@ def _old_cache(directory: Path) -> tuple[list[Path], int]:
     (directory / '.detection.json').write_bytes(bytes(2))
     (directory / 'unrelated').mkdir()
     (directory / 'unrelated.lock').touch()
+    # A file with the name of a directory of the cache, and the reverse for a lock file.
+    (directory / ('f' * 32)).touch()
+    (directory / f'{"f" * 32}{DIR_LOCK_SUFFIX}').mkdir()
     return dirs, 27
 
 
@@ -2172,8 +2318,13 @@ def test_delete_old_cache(tmp_path: Path) -> None:
     (directory / 'readers').mkdir()
     (directory / 'readers' / f'{"c" * 32}.lock').touch()
     assert diskcache.delete_old_cache(directory) == (True, size)
-    assert sorted(path.name for path in directory.iterdir()) == ['index.lock', 'readers', 'unrelated', 'unrelated.lock']
+    assert sorted(path.name for path in directory.iterdir()) == [
+        'f' * 32, f'{"f" * 32}{DIR_LOCK_SUFFIX}', 'index.lock', 'readers', 'unrelated', 'unrelated.lock',
+    ]
     assert diskcache.delete_old_cache(directory) == (None, 0)
+
+    # A file is not a cache either.
+    assert diskcache.delete_old_cache(directory / 'unrelated.lock') == (None, 0)
 
     # Directories that were left without an index are deleted too.
     (directory / ('d' * 32)).mkdir()
