@@ -1823,16 +1823,23 @@ def test_lock_held_during_creation(caches: Caches) -> None:
 
 def test_prepared_by_another_thread(caches: Caches, monkeypatch: pytest.MonkeyPatch) -> None:
     '''A thread that cannot lock the database MUST use the preparations that another one has finished in the meantime.'''
+    monkeypatch.setattr(sqlite, '_settings', ('DELETE', 0))
     caches.fill(['game'])
+    # The lock file is only needed to switch to WAL.
+    monkeypatch.setattr(sqlite, '_settings', (None, 0))
     cache = caches.open()
+    acquire = FileLock.acquire
 
-    def fail(self: FileLock, **kwargs: object) -> bool:
-        monkeypatch.undo()
+    def fail(self: FileLock, *, blocking: bool = True, timeout: float | None = None) -> bool:
+        if self.path.suffix != '.lock':
+            return acquire(self, blocking=blocking, timeout=timeout)
+        patch.undo()
         assert cache.lookup(caches.request('game')).hashes
         return False
 
-    monkeypatch.setattr(FileLock, 'acquire', fail)
-    assert cache.lookup(caches.request('game')).hashes
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(FileLock, 'acquire', fail)
+        assert cache.lookup(caches.request('game')).hashes
     assert len(getattr(cache, '_ROMDiskCache__idle')) == 1
 
 
@@ -1868,16 +1875,72 @@ def test_turned_off_while_writing(caches: Caches, monkeypatch: pytest.MonkeyPatc
     assert not getattr(cache, '_ROMDiskCache__results')
 
 
-def test_reading_needs_no_lock(caches: Caches) -> None:
-    '''In WAL mode, a hit MUST NOT wait for a process that is writing.'''
+def test_reading_needs_no_lock(caches: Caches, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''In WAL mode, a hit MUST NOT wait for a process that is writing, even if it is the first one of a process.'''
     caches.fill(['game'], used=True)
     cache = caches.open()
     cache.lookup(caches.request('game'))
+    acquire = FileLock.acquire
+
+    def record(self: FileLock, *, blocking: bool = True, timeout: float | None = None) -> bool:
+        locked.append(self.path.suffix)
+        return acquire(self, blocking=blocking, timeout=timeout)
+
+    locked: list[str] = []
     with closing(sqlite3.connect(caches.database, isolation_level=None)) as db, FileLock(caches.database.with_suffix('.lock')):
         db.execute('BEGIN IMMEDIATE').close()
         db.execute('DELETE FROM hash').close()
+        monkeypatch.setattr(FileLock, 'acquire', record)
         assert cache.lookup(caches.request('game')).hashes
+        assert caches.open().lookup(caches.request('game')).hashes
         db.execute('ROLLBACK').close()
+    assert locked == ['.users']
+
+
+@pytest.mark.parametrize('mode', ('DELETE', 'TRUNCATE', 'PERSIST'))
+def test_first_lookup_with_rollback_journal(caches: Caches, monkeypatch: pytest.MonkeyPatch, mode: sqlite.JournalMode) -> None:
+    '''The first lookup MUST NOT need the lock file with a rollback journal either, and MUST use the mode that the user chose.'''
+    monkeypatch.setattr(sqlite, '_settings', (mode, 0))
+    caches.fill(['game'])
+    cache = caches.open()
+    # Waiting for the lock file would take longer than the time limit of the tests.
+    monkeypatch.setattr(cache_module, '_LOCK_TIMEOUT', 3600)
+    with FileLock(caches.database.with_suffix('.lock')):
+        assert cache.lookup(caches.request('game')).hashes
+    db, = getattr(cache, '_ROMDiskCache__idle')
+    assert db.execute('PRAGMA journal_mode').fetchone() == (mode.lower(),)
+
+
+@pytest.mark.usefixtures('short_timeout')
+def test_first_lookup_of_locked_database(caches: Caches, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A database that SQLite keeps locked MUST NOT be found at first, and MUST be used later.'''
+    monkeypatch.setattr(sqlite, '_settings', ('DELETE', 0))
+    caches.fill(['game'])
+    cache = caches.open()
+    connect = cache_module.connect
+    monkeypatch.setattr(cache_module, 'connect', lambda *args, **kwargs: connect(*args, timeout=0, **kwargs))
+    with closing(sqlite3.connect(caches.database, isolation_level=None)) as db:
+        db.execute('BEGIN EXCLUSIVE').close()
+        assert cache.lookup(caches.request('game')) == LookupResult()
+        db.execute('ROLLBACK').close()
+    assert cache.lookup(caches.request('game')).hashes
+
+
+def test_database_deleted_before_first_lookup(caches: Caches, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A database that another process deletes just before the first lookup MUST be replaced by a complete one.'''
+    caches.fill(['game'])
+    cache = caches.open()
+    acquire = FileLock.acquire
+
+    def delete(self: FileLock, *, blocking: bool = True, timeout: float | None = None) -> bool:
+        if self.path.suffix == '.users':
+            caches.database.unlink(missing_ok=True)
+        return acquire(self, blocking=blocking, timeout=timeout)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(FileLock, 'acquire', delete)
+        assert cache.lookup(caches.request('game')) == LookupResult()
+    assert caches.sql('PRAGMA user_version') == [(1,)]
 
 
 def test_record_removed_during_lookup(caches: Caches) -> None:
