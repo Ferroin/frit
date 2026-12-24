@@ -63,11 +63,16 @@ class ArchiveFormat:
         return min(self.cls.META.file_extensions, key=lambda extension: (len(extension), extension))
 
 
+def archive_aliases() -> tuple[str, ...]:
+    '''Return the names in ARCHIVE_ALIASES whose format is available, as the plugin that provides it can be disabled.'''
+    return tuple(name for name, (fmt, _) in ARCHIVE_ALIASES.items() if fmt in CONTAINER_REGISTRY)
+
+
 def _resolve(name: str, /) -> tuple[str, frozendict[str, str]]:
     '''Return the ID of an archive format, given by its ID or one of the names in ARCHIVE_ALIASES, and the flags that the name stands for.'''
     name = name.lower()
 
-    if name in ARCHIVE_ALIASES:
+    if name in archive_aliases():
         return ARCHIVE_ALIASES[name]
 
     known = {str(key).lower(): str(key) for key in (*CONTAINER_REGISTRY, *CONTAINER_REGISTRY.aliases)}
@@ -198,6 +203,9 @@ class Packer:
         packed = tuple((file.sources[:1] if preferred else file.sources, name) for file, name in zip(files, names, strict=True) if name is not None)
         found: list[dict[Path, SourceRef]] = []
 
+        if not packed:
+            return None
+
         for sources, name in packed:
             depth = len(name.parts)
             # Data that is decompressed or patched is not what the archive holds, and has a part.
@@ -226,6 +234,7 @@ __all__: Final = (
     'ArchiveFormat',
     'CopyContainers',
     'Packer',
+    'archive_aliases',
     'archive_class',
     'archive_format',
     'glob_pattern',

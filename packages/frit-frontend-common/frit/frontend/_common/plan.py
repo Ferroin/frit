@@ -223,6 +223,11 @@ def _output(path: PurePosixPath, file: SelectedFile) -> PlannedOutput:
     return PlannedOutput(path=path, size=file.size, source=file.sources[0], digests=file.digests, header_only=file.header_only)
 
 
+def _recorded_size(source: SourceRef) -> int:
+    '''Return the size that a file on disk had during the scan.'''
+    return next(state[4] for path, state in source.fingerprints if path == source.path and state is not None)
+
+
 def _packed_outputs(
     game: SelectedGame, name: GameName, planner: _Planner, rules: TargetRules, layout: PathLayout | None, packer: Packer,
 ) -> tuple[PlannedOutput | PlannedArchive, ...]:
@@ -232,7 +237,8 @@ def _packed_outputs(
     members = (_output(member, file) for member, file in zip(names, game.files, strict=True) if member is not None)
     # The selection already put the files of an archive that can be copied first.
     source = packer.find_copy(game.files, names, preferred=True)
-    copy = None if source is None else PlannedOutput(path=path, size=source.path.stat().st_size, source=source)
+    # The size is the one that the scan found, as the archive may be gone by now, which is only an error of this file.
+    copy = None if source is None else PlannedOutput(path=path, size=_recorded_size(source), source=source)
     archive = PlannedArchive(path=path, members=planner.members(name, path, members), copy=copy)
     return archive, *(_output(disk, file) for disk, file in zip(disks, game.files, strict=True) if disk is not None)
 

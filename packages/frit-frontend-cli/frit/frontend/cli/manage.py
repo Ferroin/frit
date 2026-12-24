@@ -14,7 +14,7 @@ import rich_click as click
 
 lazy from rich.progress import MofNCompleteColumn
 
-from frit.frontend._common.archive_output import ARCHIVE_ALIASES, CopyContainers
+from frit.frontend._common.archive_output import CopyContainers, archive_aliases
 from frit.frontend._common.manage import MAX_LETTER_COUNT, ManageFrontend
 from frit.frontend._common.output_path import GameSubdir
 from frit.frontend._common.write import Overwrite, WriteObserver
@@ -71,7 +71,7 @@ class _ArchiveFormatType(FormatIDType):
     @property
     def choices(self: Self) -> tuple[str, ...]:
         writable = (choice for choice in super().choices if issubclass(REGISTRY[choice], WritableArchive))
-        return tuple(sorted((*writable, *ARCHIVE_ALIASES)))
+        return tuple(sorted((*writable, *archive_aliases())))
 
 
 def _container_flags(container: str | None, values: tuple[str, ...]) -> Mapping[str, CreateFlagValue]:

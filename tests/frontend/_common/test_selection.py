@@ -901,9 +901,9 @@ def test_archive_preference(library: Library) -> None:
     second = library.zip('sub.zip', {'a': b'a', 'b': b'b'})
     seen: list[selection.SelectedGame] = []
 
-    def find(game: selection.SelectedGame) -> Path | None:
+    def find(game: selection.SelectedGame) -> tuple[Path, ...]:
         seen.append(game)
-        return second
+        return tuple(second / file.name for file in game.files)
 
     result = library.select(find_archive=find)
     assert library.files(result.games[0]) == {'a': 'sub.zip/a', 'b': 'sub.zip/b'}
@@ -924,8 +924,8 @@ def test_archive_preference_image(library: Library, get_test_data: Callable[[str
     for name, track in tracks.items():
         library.write(f'loose/{name}', track)
 
-    def find(game: selection.SelectedGame) -> Path | None:
-        return archive if game.kind is GameKind.IMAGE else None
+    def find(game: selection.SelectedGame) -> tuple[Path, ...] | None:
+        return (archive / 'Game.chd',) if game.kind is GameKind.IMAGE else None
 
     assert library.files(library.select(find_archive=find).games[0]) == {'Game.chd': 'image.zip/Game.chd'}
     assert set(library.files(library.select(find_archive=lambda _: None).games[0])) == set(tracks)
@@ -934,3 +934,15 @@ def test_archive_preference_image(library: Library, get_test_data: Callable[[str
     shutil.rmtree(library.roms / 'loose')
     for archives in (find, lambda _: None):
         assert library.files(library.select(find_archive=archives).games[0]) == {'Game.chd': 'image.zip/Game.chd'}
+
+
+def test_archive_preference_same_data(library: Library) -> None:
+    '''Files with the same data MUST each come from their own path in an archive, none of which is then a duplicate.'''
+    files = {'a': b'same', 'b': b'same'}
+    library.dat('dat', {'Game': files})
+    library.write('0', b'same')
+    archive = library.zip('1.zip', files)
+    result = library.select(find_archive=lambda game: tuple(archive / file.name for file in game.files))
+
+    assert library.files(result.games[0]) == {'a': '1.zip/a', 'b': '1.zip/b'}
+    assert library.skipped(result) == {'duplicate': ['0']}
