@@ -235,7 +235,8 @@ def _clear() -> None:
        parts of this module.'''
     global _ACTIONS
 
-    _ACTIONS = None
+    with _ACTIONS_LOCK:
+        _ACTIONS = None
     with _KEPT_LOCK:
         _KEPT.clear()
 
@@ -271,6 +272,7 @@ type _Actions = dict[tuple[RecordEnvironment, bool, str], ROMInfoCacheAction]
 
 # The answers of check_environment() for the environment they apply to, which is replaced as a whole when that changes.
 _ACTIONS: tuple[Environment, _Actions] | None = None
+_ACTIONS_LOCK: Final = Lock()
 # How many answers are kept. There are only a few environments in practice.
 _MAX_ACTIONS: Final = 0x4000
 
@@ -301,13 +303,16 @@ def check_environment(entry: RecordEnvironment, kind: RecordKind, format_id: str
     if entry.version == VERSION and entry.plugins == environment.versions:
         return ROMInfoCacheAction.KEEP
 
-    kept = _ACTIONS
-    if kept is None or kept[0] is not environment or len(kept[1]) >= _MAX_ACTIONS:
-        kept = _ACTIONS = (environment, {})
     key = (entry, selecting, format_id)
-    action = kept[1].get(key)
+    with _ACTIONS_LOCK:
+        action = _ACTIONS[1].get(key) if _ACTIONS is not None and _ACTIONS[0] is environment else None
     if action is None:
-        action = kept[1][key] = _version_action(entry, environment, format_id)
+        # This calls plugins, so it is done without the lock. Threads that get here at the same time find the same answer.
+        action = _version_action(entry, environment, format_id)
+        with _ACTIONS_LOCK:
+            if _ACTIONS is None or _ACTIONS[0] is not environment or len(_ACTIONS[1]) >= _MAX_ACTIONS:
+                _ACTIONS = (environment, {})
+            _ACTIONS[1][key] = action
     return action
 
 

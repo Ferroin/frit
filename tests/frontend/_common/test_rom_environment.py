@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING, Any, Final, Self, cast
 lazy import gc
 lazy import sys
 
-lazy from threading import Barrier, Thread
+lazy from concurrent.futures import ThreadPoolExecutor
+lazy from threading import Barrier, Lock, Thread, get_ident
 lazy from types import ModuleType, SimpleNamespace
 
 import pytest
@@ -465,6 +466,60 @@ def test_check_environment_uses_the_plugin_decision(
     for kind in ('content', 'metadata'):
         assert module.check_environment(entry, cast('Any', kind), format_id) is action
     assert calls == [('raw', '1.0.0', '2.0.0')]
+
+
+def test_check_environment_in_threads(
+    kept_environment: Callable[[Environment], None], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''The kept answers MUST only be used with the lock held, which plugins MUST NOT be called with, and MUST stay limited.'''
+    limit = 4
+    holders: set[int] = set()
+
+    class Actions(dict[Any, ROMInfoCacheAction]):
+        def get(self: Self, key: Any, default: Any = None, /) -> Any:
+            assert get_ident() in holders
+            return super().get(key, default)
+
+        def __setitem__(self: Self, key: Any, value: ROMInfoCacheAction, /) -> None:
+            assert get_ident() in holders
+            super().__setitem__(key, value)
+
+    def decide(_plugin: _FakePlugin, _format_id: str, old_version: str, _new_version: str) -> ROMInfoCacheAction:
+        assert get_ident() not in holders
+        return ROMInfoCacheAction.REFRESH_METADATA if int(old_version[0]) % 2 else ROMInfoCacheAction.KEEP
+
+    class TrackedLock:
+        '''A lock that knows which thread holds it.'''
+        def __init__(self: Self) -> None:
+            self.lock = Lock()
+
+        def __enter__(self: Self) -> None:
+            self.lock.acquire()
+            holders.add(get_ident())
+
+        def __exit__(self: Self, *_args: object) -> None:
+            holders.discard(get_ident())
+            self.lock.release()
+
+    environment = _environment({'m:p': '9.0.0'})
+    kept_environment(environment)
+    monkeypatch.setattr(_FakePlugin, 'rom_info_cache_action', decide)
+    monkeypatch.setattr(module, '_MAX_ACTIONS', limit)
+    monkeypatch.setattr(module, '_ACTIONS_LOCK', TrackedLock())
+    monkeypatch.setattr(module, '_ACTIONS', (environment, Actions()))
+    entries = tuple(module.record_environment(_environment({'m:p': f'{version}.0.0'})) for version in range(8))
+    barrier = Barrier(4)
+
+    def check() -> list[ROMInfoCacheAction]:
+        barrier.wait()
+        return [module.check_environment(entry, 'content', 'raw') for _ in range(20) for entry in entries]
+
+    with ThreadPoolExecutor(4) as executor:
+        results = [future.result() for future in [executor.submit(check) for _ in range(4)]]
+    expected = [ROMInfoCacheAction.KEEP, ROMInfoCacheAction.REFRESH_METADATA] * 80
+    assert results == [expected] * 4
+    assert module._ACTIONS is not None
+    assert len(module._ACTIONS[1]) <= limit
 
 
 @pytest.mark.parametrize(('signatures', 'kind', 'format_id', 'kept'), (
