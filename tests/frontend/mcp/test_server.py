@@ -62,7 +62,7 @@ _DAT_TOOL_NAMES: Final = frozenset({
 
 _LOCAL_TOOLS: Final = frozenset({
     'cache_prune', 'config_get', 'config_set', 'config_setup', 'container_cp', 'dat_report', 'db_clean', 'db_update',
-    'lr_report', 'patch_auto_apply', 'patch_auto_list', 'ra_report', 'rom_fs_cp', 'rom_report',
+    'job_cancel', 'job_status', 'lr_report', 'manage', 'patch_auto_apply', 'patch_auto_list', 'ra_report', 'rom_fs_cp', 'rom_report',
 })
 
 _ALL_TOOL_NAMES: Final = _CORE_TOOL_NAMES | _DAT_TOOL_NAMES | _LOCAL_TOOLS | frozenset({
@@ -104,9 +104,10 @@ def test_tool_description_indentation() -> None:
     '''No line of the description of a tool MUST be indented, as happens to all of them if one is not indented in the docstring.'''
     from inspect import getdoc
 
-    from frit.frontend.mcp.tools import create_tools
+    from frit.frontend.mcp.tools import ToolState, create_job_tools, create_tools
 
-    tools = create_tools(Config.model_validate({'version': 1, 'concurrency': {'workers': 0}}))
+    state = ToolState(Config.model_validate({'version': 1, 'concurrency': {'workers': 0}}))
+    tools = {**create_tools(state.snapshot.config, state=state), **create_job_tools(state)}
     assert {name for name, tool in tools.items() if any(line[:1].isspace() for line in (getdoc(tool) or '').splitlines())} == set()
 
 

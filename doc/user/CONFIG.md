@@ -724,6 +724,7 @@ A reload loads the configuration and applies the changes to the `plugins` sectio
 plugin modules and plugins as needed. If either step fails, the error is logged and the server keeps running. Otherwise,
 the new configuration takes effect, including changes to logging, to disabled tools, and to the submission cache, and
 connected clients are notified when the list of tools changes. Files already in the submission cache are kept, and the
-worker processes are replaced once the calls running in them finish, so that new ones use the new configuration. Changes
-to `mcp.transport`, `mcp.host`, and `mcp.port` only take effect when the server is restarted, which is logged as a
-warning.
+worker processes are replaced once the calls running in them finish, so that new ones use the new configuration. A
+running [job](mcp/README.md#organizing-collections) is cancelled as soon as the new configuration has been loaded, and
+has to be started again. Changes to `mcp.transport`, `mcp.host`, and `mcp.port` only take effect when the server is
+restarted, which is logged as a warning.

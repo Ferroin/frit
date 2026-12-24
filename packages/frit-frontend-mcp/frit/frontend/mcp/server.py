@@ -33,7 +33,7 @@ lazy from mcp.server import MCPServer
 lazy from mcp.server.mcpserver import Context
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
-lazy from .tools import LOCAL_ONLY_TOOLS, TOOL_NAMES, ToolState, create_tools
+lazy from .tools import LOCAL_ONLY_TOOLS, TOOL_NAMES, ToolState, create_job_tools, create_tools
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -203,7 +203,8 @@ class MCPServerController:
     async def reload(self: Self) -> bool:
         '''Reload configuration and plugins as a single operation.
 
-        Returns True if the reload succeeded, or False if configuration, logging, or plugins could not be prepared.
+        A running job is cancelled first, while other tools can still be used. Returns True if the reload succeeded, or
+        False if configuration, logging, or plugins could not be prepared.
         '''
         async with self.__reload_lock:
             _LOGGER.info('Reloading configuration and plugins')
@@ -219,7 +220,7 @@ class MCPServerController:
             effective_mcp = effective_config.mcp
 
             def _apply_reload() -> bool:
-                with self.__tool_state.write_lock(), ExitStack() as stack:
+                with self.__tool_state.jobs.paused('reload'), self.__tool_state.write_lock(), ExitStack() as stack:
                     apply_logging = None
                     if self.__log_manager is not None:
                         try:
@@ -420,7 +421,7 @@ def create_server_controller(
         return await anyio.to_thread.run_sync(save, response.data.changes)
 
     tools: dict[str, Callable[..., dict[str, Any] | Awaitable[dict[str, Any]]]] = {
-        **create_tools(resolved_config, state=tool_state), 'config_setup': config_setup,
+        **create_tools(resolved_config, state=tool_state), **create_job_tools(tool_state), 'config_setup': config_setup,
     }
     disabled = _disabled_tools(resolved_config.mcp)
     _warn_unknown_tools(resolved_config.mcp)

@@ -1,0 +1,386 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for the MCP tools that start and control jobs.'''
+
+from typing import TYPE_CHECKING, Any
+lazy import inspect
+
+import pytest
+lazy import anyio
+
+lazy from mcp import Client
+lazy from mcp.types import TextContent
+
+lazy import frit.frontend.mcp.tools.manage as manage_module
+
+lazy from frit.core.dat.collection import DatabaseCollection
+lazy from frit.core.types.exceptions import FRITException
+lazy from frit.frontend.mcp.server import create_server_controller
+lazy from tests.frontend.mcp.helpers import TIMEOUT, CopyGate
+lazy from tests.frontend.rom_library import Library
+lazy from tests.helpers import synthetic_gb_rom
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable, Iterator
+    from pathlib import Path
+    from typing import Self
+
+    from frit.frontend.mcp.server import MCPServerController
+
+
+class Server:
+    '''A server without worker processes, with a library of the games A, with one file, and B, with two.'''
+    __slots__ = ('config_file', 'controller', 'directory', 'library', 'target')
+
+    def __init__(self: Self, directory: Path) -> None:
+        self.directory = directory
+        self.library = Library(directory)
+        games = {'A': {'a': b'1'}, 'B': {'x': b'2', 'y': b'3'}}
+        self.library.dat('dat', games)
+        for items in games.values():
+            for data in items.values():
+                self.library.write(data.decode(), data)
+        self.target = directory / 'target'
+        self.config_file = directory / 'config.yaml'
+        self.controller: MCPServerController
+        self.configure()
+
+    def configure(self: Self, text: str = '') -> None:
+        self.write_config(text)
+        self.controller = create_server_controller(config_file=self.config_file)
+
+    def write_config(self: Self, text: str = '') -> None:
+        self.config_file.write_text(
+            f"version: 1\nconcurrency:\n  workers: 0\ncache:\n  path: '{self.directory / 'cache'}'\n{text}", encoding='utf-8',
+        )
+
+    def run[T](self: Self, function: Callable[[Client], Awaitable[T]]) -> T:
+        '''Call `function` with a client that is connected to the server.'''
+        async def connect() -> T:
+            with anyio.fail_after(TIMEOUT):
+                async with Client(self.controller.server) as client:
+                    return await function(client)
+
+        return anyio.run(connect)
+
+    def arguments(self: Self, **arguments: Any) -> dict[str, Any]:
+        return {'source': str(self.library.roms), 'target': str(self.target), 'dats': [str(self.library.dats)], **arguments}
+
+    def manage(self: Self, **arguments: Any) -> dict[str, Any]:
+        '''Run a job to its end, and return its status.'''
+        return self.run(lambda client: call(client, 'manage', self.arguments(wait=True, **arguments)))
+
+    def error(self: Self, name: str = 'manage', **arguments: Any) -> str:
+        '''Return the error of a call that MUST fail.'''
+        async def fail(client: Client) -> str:
+            result = await client.call_tool(name, self.arguments(**arguments) if name == 'manage' else arguments)
+            assert result.is_error
+            assert isinstance(result.content[0], TextContent)
+            return result.content[0].text
+
+        return self.run(fail)
+
+    def files(self: Self) -> list[str]:
+        return sorted(path.relative_to(self.target).as_posix() for path in self.target.rglob('*') if path.is_file())
+
+
+async def call(client: Client, name: str, arguments: dict[str, Any], **options: Any) -> dict[str, Any]:
+    result = await client.call_tool(name, arguments, **options)
+    assert not result.is_error, result.content
+    assert result.structured_content is not None
+    value = result.structured_content['result']
+    assert isinstance(value, dict)
+    return value
+
+
+async def finished(client: Client, job_id: str) -> dict[str, Any]:
+    '''Ask for the state of a job until it has ended.'''
+    while True:
+        status = await call(client, 'job_status', {'job_id': job_id})
+        if status['state'] not in {'running', 'cancelling'}:
+            return status
+        await anyio.sleep(0.01)
+
+
+async def stopping(client: Client, job_id: str) -> None:
+    '''Wait until a job was told to stop.'''
+    for _ in range(1000):
+        if (await call(client, 'job_status', {'job_id': job_id}))['state'] != 'running':
+            return
+        await anyio.sleep(0.01)
+    pytest.fail('The job was not cancelled')
+
+
+@pytest.fixture
+def server(tmp_path: Path) -> Iterator[Server]:
+    server = Server(tmp_path)
+    yield server
+    server.controller._MCPServerController__tool_state.close()  # type: ignore[attr-defined]
+
+
+def test_job(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A job MUST be followed by its ID while other tools can be used, and its result kept until another is started.'''
+    gate = CopyGate(monkeypatch)
+
+    async def scenario(client: Client) -> None:
+        started = await call(client, 'manage', server.arguments())
+        job_id = started['job_id']
+        assert (started['reason'], started['summary']) == (None, None)
+        assert await anyio.to_thread.run_sync(gate.entered.wait, TIMEOUT)
+
+        status = await call(client, 'job_status', {'job_id': job_id})
+        assert status == {
+            'job_id': job_id, 'state': 'running', 'reason': None, 'phase': 'write', 'completed': 0, 'total': 3, 'summary': None,
+        }
+        assert 'nes' in str((await client.call_tool('rom_format_list', {})).structured_content)
+
+        second = await client.call_tool('manage', server.arguments())
+        assert second.is_error
+        assert job_id in str(second.content)
+
+        gate.release.set()
+        status = await finished(client, job_id)
+        assert (status['state'], status['reason'], status['completed'], status['total']) == ('done', None, 3, 3)
+        assert status['summary']['games_written'] == 2
+        assert await call(client, 'job_status', {'job_id': job_id}) == status
+        assert await call(client, 'job_cancel', {'job_id': job_id}) == status
+
+        following = await call(client, 'manage', server.arguments(wait=True))
+        assert following['summary']['files_present'] == 3
+        assert (await client.call_tool('job_status', {'job_id': job_id})).is_error
+
+    server.run(scenario)
+    assert server.files() == ['dat/B/x', 'dat/B/y', 'dat/a']
+
+
+def test_cancel(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''job_cancel MUST stop the job, whose summary says what was not done, and another run MUST complete it.'''
+    gate = CopyGate(monkeypatch)
+
+    async def scenario(client: Client) -> None:
+        job_id = (await call(client, 'manage', server.arguments()))['job_id']
+        assert await anyio.to_thread.run_sync(gate.entered.wait, TIMEOUT)
+        assert (await call(client, 'job_cancel', {'job_id': job_id}))['reason'] == 'job-cancel'
+        status = await finished(client, job_id)
+        assert (status['state'], status['reason'], status['summary']['stopped']) == ('cancelled', 'job-cancel', 'cancelled')
+        assert status['summary']['files_not_attempted'] == 3
+
+    server.run(scenario)
+    assert server.files() == []
+    gate.release.set()
+    assert server.manage()['summary']['files_written'] == 3
+
+
+def test_wait_progress(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''With wait, progress MUST be reported in increasing order, and the result MUST be that of job_status.'''
+    monkeypatch.setattr(manage_module, '_PROGRESS_INTERVAL', 0.01)
+    gate = CopyGate(monkeypatch)
+    reports: list[tuple[float, str | None]] = []
+
+    async def progress(value: float, _total: float | None, message: str | None) -> None:
+        reports.append((value, message))
+        gate.release.set()
+
+    async def scenario(client: Client) -> None:
+        status = await call(client, 'manage', server.arguments(wait=True), progress_callback=progress)
+        assert status['state'] == 'done'
+        assert await call(client, 'job_status', {'job_id': status['job_id']}) == status
+
+    server.run(scenario)
+    values = [value for value, _ in reports]
+    assert values
+    assert values == sorted(set(values))
+    assert all(message is not None and message.startswith(('Writing', 'Scanning')) for _, message in reports)
+
+
+def test_progress_message() -> None:
+    '''The message MUST name the phase, with the total only where it is known.'''
+    from frit.frontend.mcp._jobs import JobPhase, JobState, JobStatus
+
+    def message(phase: JobPhase, total: int | None) -> str:
+        return manage_module._progress_message(JobStatus(
+            job_id='', state=JobState.RUNNING, reason=None, phase=phase, completed=2, total=total, scanned=0, summary=None,
+        ))
+
+    assert message(JobPhase.SCAN, None) == 'Scanning the source: 2 paths checked'
+    assert message(JobPhase.WRITE, 5) == 'Writing files: 2 of 5 done'
+
+
+def test_wait_abandoned(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A job MUST continue if the client that waits for it gives up.'''
+    gate = CopyGate(monkeypatch)
+    jobs = server.controller._MCPServerController__tool_state.jobs  # type: ignore[attr-defined]
+
+    async def scenario(client: Client) -> None:
+        async with anyio.create_task_group() as group:
+            group.start_soon(client.call_tool, 'manage', server.arguments(wait=True))
+            assert await anyio.to_thread.run_sync(gate.entered.wait, TIMEOUT)
+            group.cancel_scope.cancel()
+
+        # The client never got the ID.
+        job_id = jobs._JobManager__job.job_id
+        assert (await call(client, 'job_status', {'job_id': job_id}))['state'] == 'running'
+        gate.release.set()
+        assert (await finished(client, job_id))['state'] == 'done'
+
+    server.run(scenario)
+
+
+def test_reload(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A reload MUST cancel the job with that reason, unless the configuration is invalid, and running it again MUST complete it.'''
+    gate = CopyGate(monkeypatch)
+
+    async def scenario(client: Client) -> None:
+        job_id = (await call(client, 'manage', server.arguments()))['job_id']
+        assert await anyio.to_thread.run_sync(gate.entered.wait, TIMEOUT)
+
+        server.config_file.write_text('version: 99\n', encoding='utf-8')
+        assert not await server.controller.reload()
+        assert (await call(client, 'job_status', {'job_id': job_id}))['state'] == 'running'
+
+        server.write_config('mcp:\n  max-cat-size: 4096\n')
+        assert await server.controller.reload()
+        status = await call(client, 'job_status', {'job_id': job_id})
+        assert (status['state'], status['reason']) == ('cancelled', 'reload')
+
+        gate.release.set()
+        assert (await call(client, 'manage', server.arguments(wait=True)))['summary']['files_written'] == 3
+
+    server.run(scenario)
+
+
+def test_reload_waits(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''While a reload waits for the job to stop, other tools MUST answer, and no job MUST start.'''
+    from threading import Event
+
+    entered, release = Event(), Event()
+
+    def block(*_: object) -> bytes:
+        entered.set()
+        assert release.wait(TIMEOUT)
+        return b''
+
+    monkeypatch.setattr('frit.frontend._common.write._pass_block', block)
+
+    async def scenario(client: Client) -> None:
+        job_id = (await call(client, 'manage', server.arguments()))['job_id']
+        assert await anyio.to_thread.run_sync(entered.wait, TIMEOUT)
+
+        async with anyio.create_task_group() as group:
+            group.start_soon(server.controller.reload)
+            await stopping(client, job_id)
+            assert not (await client.call_tool('rom_format_list', {})).is_error
+            assert 'being reloaded' in str((await client.call_tool('manage', server.arguments())).content)
+            release.set()
+
+        assert (await call(client, 'job_status', {'job_id': job_id}))['reason'] == 'reload'
+
+    server.run(scenario)
+
+
+def test_local_files(server: Server) -> None:
+    '''The tools MUST NOT be offered without local files, and MUST refuse calls if that changes after they were looked up.'''
+    tools = server.controller._MCPServerController__tools  # type: ignore[attr-defined]
+    server.write_config('mcp:\n  local-files: false\n')
+
+    async def scenario(client: Client) -> None:
+        names = {'manage', 'job_status', 'job_cancel'}
+        assert names <= {tool.name for tool in await server.controller.server.list_tools()}
+        assert await server.controller.reload()
+        assert not names & {tool.name for tool in await server.controller.server.list_tools()}
+
+        for name, arguments in (('job_status', ('0',)), ('job_cancel', ('0',)), ('manage', (None, 'a', 'b'))):
+            with pytest.raises(Exception, match=rf'{name} requires mcp\.local-files'):
+                await tools[name](*arguments)
+
+    server.run(scenario)
+
+
+def test_usage_errors(server: Server) -> None:
+    '''Arguments that cannot be used MUST be errors of the call, and MUST NOT start a job.'''
+    rom = str(server.library.roms / '1')
+    assert 'Not a directory' in server.error(source=rom)
+    assert 'Not a directory' in server.error(target=rom)
+    assert 'inside' in server.error(target=str(server.library.roms / 'target'))
+    assert 'cannot be given together' in server.error(db_ids=['redump'])
+    assert 'Unknown database' in server.error(dats=None, db_ids=['no-such'])
+    assert 'missing' in server.error(dats=[str(server.directory / 'missing')])
+    assert 'none' in server.error(dats=['none', 'db:redump'])
+    assert 'without a DAT' in server.error(dats=['none'], filters={'no_device': True})
+    assert 'Invalid filters' in server.error(filters={'filter_regex': ['(']})
+    assert 'nope' in server.error(match_hashes=['nope'])
+    assert 'overwrite' in server.error(overwrite='sometimes')
+    assert 'Unknown job' in server.error('job_status', job_id='0')
+    assert 'Unknown job' in server.error('job_cancel', job_id='0')
+    assert not server.target.exists()
+
+
+def test_options(server: Server) -> None:
+    '''The options MUST have the effect of those of the command.'''
+    only_a: dict[str, Any] = {'filters': {'filter_regex': ['^A$']}, 'dir_dat_name': False}
+    assert server.manage(**only_a)['summary']['files_written'] == 1
+    assert server.files() == ['a']
+    (server.target / 'a').write_bytes(b'?')
+    assert server.manage(**only_a)['summary']['files_replaced'] == 0
+    assert server.manage(**only_a, overwrite='mismatch')['summary']['files_replaced'] == 1
+    assert (server.target / 'a').read_bytes() == b'1'
+
+    server.library.write('game.gb', synthetic_gb_rom(0))
+    server.target = server.directory / 'formats'
+    assert server.manage(dats=['none'])['summary']['files_written'] == 1
+    assert server.files() == ['Nintendo Game Boy/game.gb']
+    assert server.manage(dats=['none'], raw_fallback=True)['summary']['files_written'] == 3
+    server.target = server.directory / 'excluded'
+    assert server.manage(dats=['none'], exclude_rom_formats=['gb'])['summary']['files_written'] == 0
+
+
+def test_configured_dats(server: Server) -> None:
+    '''Without dats and db_ids, the configured DATs MUST be used if there are any, and otherwise none.'''
+    assert server.manage(dats=None)['summary']['files_written'] == 0
+    server.controller._MCPServerController__tool_state.close()  # type: ignore[attr-defined]
+    server.configure(f"dats: '{server.library.dats}'\n")
+    assert server.manage(dats=None)['summary']['files_written'] == 3
+    server.target = server.directory / 'default'
+    assert server.manage(dats=['default'])['summary']['files_written'] == 3
+
+
+def test_databases(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Managed databases MUST be loaded as other tools load them, and an error of one MUST fail the job.'''
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    loaded: list[str] = []
+
+    def load(db_id: str) -> DatabaseCollection:
+        loaded.append(db_id)
+        if len(loaded) > 2:
+            raise ToolError('Fetch it with the db_update tool.')
+        return DatabaseCollection.scan(server.library.dats)
+
+    monkeypatch.setattr(manage_module, '_database_collection', load)
+    assert server.manage(dats=None, db_ids=['redump'])['summary']['files_written'] == 3
+    assert server.manage(dats=['db:redump'])['summary']['files_present'] == 3
+    status = server.manage(dats=['db:redump'])
+    assert (status['state'], status['summary']) == ('failed', None)
+    assert 'db_update tool' in status['reason']
+    assert loaded == ['redump'] * 3
+
+
+def test_write_errors(server: Server, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Files that cannot be written MUST be logged and listed in the summary of a job that is done.'''
+    def fail(*_: object) -> bytes:
+        raise FRITException('Damaged')
+
+    monkeypatch.setattr('frit.frontend._common.write._pass_block', fail)
+    status = server.manage()
+    assert status['state'] == 'done'
+    assert {error['error'] for error in status['summary']['errors']} == {'Damaged'}
+    assert 'Damaged' in caplog.text
+
+
+def test_descriptions(server: Server) -> None:
+    '''The descriptions MUST have no indented lines, which some clients show as code.'''
+    tools = server.controller._MCPServerController__tools  # type: ignore[attr-defined]
+
+    for name in ('manage', 'job_status', 'job_cancel'):
+        assert not any(line.startswith(' ') for line in (inspect.getdoc(tools[name]) or ' ').splitlines())
