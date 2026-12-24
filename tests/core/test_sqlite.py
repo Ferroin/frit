@@ -214,4 +214,5 @@ def test_connect_without_creating(tmp_path: Path, name: str) -> None:
     with closing(sqlite.connect(path, create=False)) as db:
         assert db.execute('SELECT count(*) FROM cache').fetchone() == (0,)
 
-    assert [file.name for file in tmp_path.iterdir()] == [name]
+    # The default journal mode of Windows keeps the journal.
+    assert {file.name for file in tmp_path.iterdir()} - {f'{name}-journal'} == {name}
