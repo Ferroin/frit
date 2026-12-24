@@ -23,9 +23,9 @@ lazy from mcp.server.mcpserver.exceptions import ToolError
 lazy from mcp.types import CallToolResult
 
 lazy from frit.config import Config
+lazy from frit.core import util
 lazy from frit.core.rom.cache import ROMDiskCache
 lazy from frit.frontend._common.rom_cache import close_rom_caches
-lazy from frit.frontend.mcp import _io as io_module
 lazy from frit.frontend.mcp.server import create_server_controller
 lazy from frit.frontend.mcp.tools import create_tools
 lazy from tests.core.formats.threedo.conftest import RAW_SECTOR, build_track
@@ -464,16 +464,17 @@ def test_rom_convert_multi_file_local(workflows: dict[str, Callable[..., dict[st
     (out / names[1]).unlink()
 
     calls: list[Path] = []
-    real = io_module.publish_new_output
+    real = util.publish_new_output
 
-    def failing(temporary: Path, target: Path) -> None:
-        calls.append(target)
-        if len(calls) == 2:
-            raise OSError('publication failed')
-        real(temporary, target)
+    def failing(temporary: Path, target: Path, **kwargs: Any) -> None:
+        if target.parent == out:
+            calls.append(target)
+            if len(calls) == 2:
+                raise OSError('publication failed')
+        real(temporary, target, **kwargs)
 
     with pytest.MonkeyPatch.context() as monkeypatch:
-        monkeypatch.setattr(io_module, 'publish_new_output', failing)
+        monkeypatch.setattr(util, 'publish_new_output', failing)
         with pytest.raises(ToolError, match='publication failed'):
             workflows['rom_convert']('3do-3do-cue', files=disc, filename='disc.chd', output_path=str(out / 'converted.cue'))
     assert list(out.iterdir()) == []

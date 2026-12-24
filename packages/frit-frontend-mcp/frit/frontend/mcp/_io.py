@@ -22,7 +22,7 @@ lazy from tempfile import TemporaryDirectory
 
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
-lazy from frit.core.util import open_shared, publish_new_output, read_shared_bytes
+lazy from frit.core.util import open_shared, publish_new_output, publish_outputs, read_shared_bytes, staged_outputs
 lazy from frit.frontend._common.container import UnsupportedContainerError, container_tree
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
@@ -52,10 +52,7 @@ def excluded(registry: ExclusionRegistry, ids: list[str] | None, default: tuple[
 
 def output_set(output: Path) -> list[Path]:
     '''Return the regular files written to the directory of output by ToolOutputs.files(), with output itself last.'''
-    companions = sorted(
-        each for each in output.parent.iterdir() if each != output and stat.S_ISREG(each.lstat().st_mode)
-    )
-    return [*companions, output]
+    return [output.parent / name for name in staged_outputs(output.parent, output.name)]
 
 
 class ToolInputs:
@@ -213,20 +210,7 @@ class ToolOutputs:
             output = Path(directory) / (filename if destination is None else destination.name)
             yield output
             if destination is not None:
-                files = output_set(output)
-                targets = [destination.parent / each.name for each in files]
-                for target in targets:
-                    if os.path.lexists(target):
-                        raise FileExistsError(f'Output already exists: {target}')
-                published: list[Path] = []
-                try:
-                    for each, target in zip(files, targets, strict=True):
-                        publish_new_output(each, target)
-                        published.append(target)
-                except BaseException:
-                    for target in published:
-                        target.unlink(missing_ok=True)
-                    raise
+                publish_outputs(output.parent, destination.parent, destination.name)
 
     def file_result(self: Self, output: Path, output_path: str | None) -> dict[str, Any]:
         '''Report one output file as its published path and size, or as Base64 data within mcp.max-cat-size.'''

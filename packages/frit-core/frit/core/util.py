@@ -1046,6 +1046,57 @@ def set_aside_outputs() -> Iterator[Callable[[Path], bool]]:
             raise ExceptionGroup('Could not remove all output backups', errors)
 
 
+def staged_outputs(directory: Path, primary: str | None = None) -> tuple[str, ...]:
+    '''Return the names of the regular files directly in a directory, sorted, but with that of the primary file last if there is one.'''
+    names = sorted(path.name for path in directory.iterdir() if path.name != primary and stat.S_ISREG(path.lstat().st_mode))
+    return tuple(names) if primary is None else (*names, primary)
+
+
+def publish_outputs(
+    directory: Path, target: Path, primary: str | None = None, *, set_aside: Callable[[Path], bool] | None = None,
+) -> tuple[Path, ...]:
+    '''Publish the finished files in a temporary directory together in the directory `target`, and return their final paths.
+
+       The files are those given by staged_outputs(). Both directories MUST
+       be on the same filesystem. The file named `primary` is published
+       last, so that the set is complete if it exists. If a file cannot be
+       published, those published before it are deleted.
+
+       By default, FileExistsError is raised before anything is published
+       if any of the paths exists. To replace existing files, pass the
+       function yielded by set_aside_outputs() as `set_aside`. It is then
+       called for all paths first, starting with the primary file, so that
+       a set that is only partly replaced never looks complete. Existing
+       directories and symbolic links are still rejected. The old files
+       are restored when the context of set_aside_outputs() ends with an
+       error.
+
+       The caller removes the temporary directory, which may still hold
+       some of the files.'''
+    names = staged_outputs(directory, primary)
+    targets = tuple(target / name for name in names)
+
+    for path in targets:
+        _check_output_target(path, replace=set_aside is not None)
+
+    published: list[Path] = []
+
+    try:
+        if set_aside is not None:
+            for path in reversed(targets):
+                set_aside(path)
+
+        for name, path in zip(names, targets, strict=True):
+            publish_new_output(directory / name, path)
+            published.append(path)
+    except BaseException:
+        for path in published:
+            path.unlink(missing_ok=True)
+        raise
+
+    return targets
+
+
 def record_path_dependency(path: Path, fingerprint: PathFingerprint | EllipsisType = ...) -> None:
     '''Record that the code running depends on the on-disk state of a path, for track_path_dependencies().
 
@@ -1086,6 +1137,7 @@ __all__: Final = (
     'note_read_errors',
     'path_fingerprint',
     'publish_new_output',
+    'publish_outputs',
     'PathDependency',
     'PathFingerprint',
     'read_bounded',
@@ -1096,6 +1148,7 @@ __all__: Final = (
     'record_path_dependency',
     'set_aside_outputs',
     'skip_bounded',
+    'staged_outputs',
     'stream_lock',
     'track_path_dependencies',
     'track_read_errors',

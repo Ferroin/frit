@@ -668,6 +668,112 @@ def test_new_output_cleanup_and_exclusive_publish(tmp_path: Path) -> None:
     assert path.read_bytes() == b'complete'
 
 
+def _staged(directory: Path, target: dict[str, bytes], *, primary: bool = True) -> Path:
+    '''Write files to publish to `directory / 'staging'`, and `target` to its parent, and return the former.'''
+    staging = directory / 'staging'
+    staging.mkdir()
+    for name in ('a', 'z', *(('m',) if primary else ())):
+        (staging / name).write_bytes(b'new ' + name.encode())
+    for name, data in target.items():
+        (directory / name).write_bytes(data)
+    return staging
+
+
+def _published(directory: Path) -> dict[str, bytes]:
+    return {path.name: path.read_bytes() for path in directory.iterdir() if path.is_file()}
+
+
+@pytest.mark.parametrize('primary', ('m', None))
+def test_publish_outputs(primary: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''All regular files MUST be published, the primary file last.'''
+    from frit.core import util
+
+    staging = _staged(tmp_path, {}, primary=primary is not None)
+    (staging / 'folder').mkdir()
+    order: list[str] = []
+    publish = util.publish_new_output
+
+    def record(temporary: Path, target: Path) -> None:
+        order.append(target.name)
+        publish(temporary, target)
+
+    monkeypatch.setattr(util, 'publish_new_output', record)
+    expected = ['a', 'z', 'm'] if primary else ['a', 'z']
+    assert util.publish_outputs(staging, tmp_path, primary) == tuple(tmp_path / name for name in expected)
+    assert order == expected
+    assert _published(tmp_path) == {name: b'new ' + name.encode() for name in expected}
+
+
+@pytest.mark.parametrize('name', ('a', 'm'))
+@pytest.mark.parametrize('kind', ('file', 'folder', 'link'))
+def test_publish_outputs_existing(kind: str, name: str, tmp_path: Path) -> None:
+    '''Nothing MUST be published if one of the paths exists, and only files MUST be replaceable.'''
+    from frit.core.util import publish_outputs, set_aside_outputs
+
+    staging = _staged(tmp_path, {'old': b'old'})
+    match kind:
+        case 'file':
+            (tmp_path / name).write_bytes(b'old')
+        case 'folder':
+            (tmp_path / name).mkdir()
+        case 'link':
+            require_symlinks()
+            (tmp_path / name).symlink_to('old')
+
+    before = _published(tmp_path)
+    with pytest.raises(FileExistsError):
+        publish_outputs(staging, tmp_path, 'm')
+    if kind != 'file':
+        with pytest.raises(OSError, match=name), set_aside_outputs() as set_aside:
+            publish_outputs(staging, tmp_path, 'm', set_aside=set_aside)
+    assert _published(tmp_path) == before
+
+
+def test_publish_outputs_replacing(tmp_path: Path) -> None:
+    '''Old files MUST all be set aside before anything is published, the primary file first.'''
+    from frit.core.util import publish_outputs, set_aside_outputs
+
+    staging = _staged(tmp_path, {'a': b'old', 'm': b'old', 'other': b'other'})
+    asked: list[tuple[str, bool]] = []
+
+    with set_aside_outputs() as set_aside:
+        def record(path: Path) -> bool:
+            assert len(_published(staging)) == 3
+            moved = set_aside(path)
+            asked.append((path.name, moved))
+            return moved
+
+        publish_outputs(staging, tmp_path, 'm', set_aside=record)
+
+    assert asked == [('m', True), ('z', False), ('a', True)]
+    assert _published(tmp_path) == {'a': b'new a', 'm': b'new m', 'z': b'new z', 'other': b'other'}
+
+
+@pytest.mark.parametrize('replacing', (False, True))
+@pytest.mark.parametrize('position', (0, 1, 2))
+def test_publish_outputs_failure(position: int, replacing: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''If a file cannot be published, the others MUST be deleted, and the old files MUST be restorable.'''
+    from frit.core import util
+
+    old = {'a': b'old a', 'm': b'old m'} if replacing else {}
+    staging = _staged(tmp_path, old)
+    published: list[Path] = []
+    publish = util.publish_new_output
+
+    def fail(temporary: Path, target: Path) -> None:
+        if len(published) == position:
+            raise OSError('publish failed')
+        publish(temporary, target)
+        published.append(target)
+
+    monkeypatch.setattr(util, 'publish_new_output', fail)
+    with pytest.raises(OSError, match='publish failed'), util.set_aside_outputs() as set_aside:
+        util.publish_outputs(staging, tmp_path, 'm', set_aside=set_aside if replacing else None)
+
+    assert len(published) == position
+    assert _published(tmp_path) == old
+
+
 def _link_error(monkeypatch: pytest.MonkeyPatch, code: int) -> None:
     def link(*args: object, **kwargs: object) -> None:
         raise OSError(code, os.strerror(code))
