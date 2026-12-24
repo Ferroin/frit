@@ -427,3 +427,28 @@ def test_sfx_unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     path.write_bytes(executable_stub())
     monkeypatch.setattr('frit.core.file.container.zip.find_archive', lambda *args: (_ for _ in ()).throw(OSError('failed')))
     assert not ZipSFX.check_structure(path)
+
+
+@requires_native('zip')
+def test_is_valid_output(tmp_path: Path) -> None:
+    '''The deterministic types MUST only be valid for themselves, and any ZIP archive for the type `zip`, which is not the default.'''
+    kinds = ('zip', 'torrentzip', 'rvzstd')
+    source = tmp_path / 'source'
+    source.write_bytes(b'data')
+    paths = {kind: tmp_path / f'{kind}.zip' for kind in kinds}
+
+    for kind, path in paths.items():
+        Zip.create(source, path, {'type': kind})
+
+    assert {kind: {other for other in kinds if Zip.is_valid_output(paths[other], {'type': kind})} for kind in kinds} == {
+        'zip': set(kinds), 'torrentzip': {'torrentzip'}, 'rvzstd': {'rvzstd'},
+    }
+    assert [kind for kind in kinds if Zip.is_valid_output(paths[kind])] == ['torrentzip']
+
+    # The comment no longer matches the central directory after a change to it.
+    data = bytearray(paths['torrentzip'].read_bytes())
+    data[data.index(b'PK\x01\x02') + 4] ^= 1
+    changed = tmp_path / 'changed.zip'
+    changed.write_bytes(data)
+    assert Zip.is_valid_output(changed, {'type': 'zip'})
+    assert not Zip.is_valid_output(changed, {'type': 'torrentzip'})

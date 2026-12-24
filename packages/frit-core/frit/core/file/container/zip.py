@@ -45,7 +45,7 @@ if TYPE_CHECKING:
     from typing import IO, Literal
     from zipfile import ZipInfo
 
-    from ..node import CreateFlagValue, CreateProgress
+    from ..node import CreateFlagValue, CreateProgress, MemberOpener
     from ...types.file import ROBinary, ROBinaryFile
 
 
@@ -354,6 +354,24 @@ class Zip(
         return ret
 
     @classmethod
+    def is_valid_output(cls: type[Zip], path: Path, flags: Mapping[str, CreateFlagValue] = frozendict()) -> bool:
+        '''Return whether an existing archive is a valid example of what create() writes with the given flags.
+
+           Archives of the deterministic types are recognized by the
+           comment in their end record, which holds a checksum of the
+           central directory. How the members were compressed is not
+           checked. Any ZIP archive is valid for the type `zip`.'''
+        variant = {'torrentzip': TORRENTZIP, 'rvzstd': RVZSTD}.get(cast('str', cls.check_flags(flags)['type']))
+
+        if not cls.check_structure(path):
+            return False
+        if variant is None:
+            return True
+
+        with open_shared(path) as stream:
+            return has_torrentzip_comment(stream, variant=variant)
+
+    @classmethod
     def _new_archive(cls: type[Zip], path: Path, flags: frozendict[str, CreateFlagValue]) -> zipfile.ZipFile | TorrentZipWriter:
         match flags['type']:
             case 'torrentzip':
@@ -369,7 +387,7 @@ class Zip(
     def _write_members(
         cls: type[Zip],
         archive: zipfile.ZipFile | TorrentZipWriter,
-        members: Iterable[tuple[str, Callable[[], ROBinaryFile]]],
+        members: Iterable[tuple[str, MemberOpener]],
         progress: CreateProgress | None,
     ) -> None:
         if isinstance(archive, TorrentZipWriter):

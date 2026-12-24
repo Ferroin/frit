@@ -54,7 +54,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from pathlib import Path
 
-    from ...types.file import ROBinary, ROBinaryFile, WRBinary
+    from ..node import MemberOpener
+    from ...types.file import ROBinary, WRBinary
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -385,7 +386,7 @@ class TorrentZipWriter:
 
     def add_files(
         self: Self,
-        members: Iterable[tuple[str, Callable[[], ROBinaryFile]]],
+        members: Iterable[tuple[str, MemberOpener]],
         *,
         progress: Callable[[int], None] | None = None,
     ) -> None:
@@ -423,7 +424,7 @@ class TorrentZipWriter:
 
     def __add_serial(
         self: Self,
-        members: Iterable[tuple[str, Callable[[], ROBinaryFile]]],
+        members: Iterable[tuple[str, MemberOpener]],
         progress: Callable[[int], None] | None,
     ) -> int:
         size = 0
@@ -436,7 +437,7 @@ class TorrentZipWriter:
 
     def __add_parallel(
         self: Self,
-        members: Iterable[tuple[str, Callable[[], ROBinaryFile]]],
+        members: Iterable[tuple[str, MemberOpener]],
         workers: int,
         progress: Callable[[int], None] | None,
     ) -> None:
@@ -449,7 +450,7 @@ class TorrentZipWriter:
                     parallel = self.__add_serial(batch, progress) >= minimum_size
                     continue
 
-                jobs: dict[str, Callable[[], ROBinaryFile]] = {}
+                jobs: dict[str, MemberOpener] = {}
                 for name, opener in batch:
                     name = self.__check_name(name)
                     if name in jobs:
@@ -471,7 +472,7 @@ class TorrentZipWriter:
                 parallel = size >= minimum_size
 
     def __compress_file(
-        self: Self, name: str, opener: Callable[[], ROBinaryFile], progress: Callable[[int], None] | None = None,
+        self: Self, name: str, opener: MemberOpener, progress: Callable[[int], None] | None = None,
     ) -> _Entry:
         with opener() as source:
             return self.__compress(name, source, progress)

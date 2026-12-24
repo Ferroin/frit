@@ -44,6 +44,7 @@ lazy from ..util import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator, Iterable, Iterator, Mapping, Sequence
+    from contextlib import AbstractContextManager
 
     from . import FileObjectInfo
     from ..rom.hash import ContainerHash, RecordedDigest
@@ -1009,6 +1010,10 @@ class Archive(
         return tuple(get_node(x, skip_container_formats=self.skip_container_formats) for x in paths)
 
 
+type MemberOpener = Callable[[], AbstractContextManager[ROBinary]]
+'''A function that opens the data of a new archive member, as for WritableArchive.create_from_members().'''
+
+
 class _ArchiveWriter(Protocol):
     '''The operation shared by all archive creation backends.'''
     __slots__ = ()
@@ -1049,13 +1054,33 @@ class WritableArchive[AT: _ArchiveWriter](
 
            Progress can be followed with observe_creation().
 
-           Internally this uses the _new_archive() and _write_members() methods.'''
-        target_path = target.resolve()
+           Internally this uses create_from_members(), and through it the
+           _new_archive() and _write_members() methods.'''
+        return cls.create_from_members(cls._source_members(source, target.resolve()), target, flags)
+
+    @classmethod
+    def create_from_members(
+        cls: type[WritableArchive[AT]],
+        members: Iterable[tuple[str, MemberOpener]],
+        target: Path,
+        flags: Mapping[str, CreateFlagValue] = frozendict(),
+    ) -> Archive:
+        '''Create a new archive from pairs of a member name and a function that opens its data.
+
+           The names separate folders with `/`, and MUST be different from
+           each other. Each function MUST return a context manager for a
+           stream positioned at the start of the data, and is called once.
+           The members are added in the given order, unless the format
+           defines an order itself. Some formats read several members at
+           once in different threads, so the functions and streams of
+           different members MUST NOT depend on each other.
+
+           The flags, progress, and failures are handled as for create().'''
         archive = cls._new_archive(target, cls.check_flags(flags))
         completed = False
 
         try:
-            cls._write_members(archive, cls._source_members(source, target_path), _CREATE_PROGRESS.get())
+            cls._write_members(archive, members, _CREATE_PROGRESS.get())
             archive.close()
             completed = True
         finally:
@@ -1073,6 +1098,19 @@ class WritableArchive[AT: _ArchiveWriter](
                     _LOGGER.warning(f'Could not remove failed archive {target}', exc_info=True)
 
         return get_node(target, cls)
+
+    @classmethod
+    def is_valid_output(cls: type[WritableArchive[AT]], path: Path, flags: Mapping[str, CreateFlagValue] = frozendict()) -> bool:
+        '''Return whether an existing archive is a valid example of what create() writes with the given flags.
+
+           This is used to decide whether an archive can be copied instead
+           of being created again, and says nothing about its members. The
+           default only checks that the file is in this format, as for
+           check_structure(). Formats whose flags select a variant that can
+           be recognized SHOULD override this to check for it. `flags` are
+           validated with check_flags().'''
+        cls.check_flags(flags)
+        return cls.check_structure(path)
 
     @staticmethod
     def _source_members(source: Container | Path | Node, target: Path) -> Iterable[tuple[str, Callable[[], ROBinaryFile]]]:
@@ -1111,7 +1149,7 @@ class WritableArchive[AT: _ArchiveWriter](
     def _write_members(
         cls: type[WritableArchive[AT]],
         archive: AT,
-        members: Iterable[tuple[str, Callable[[], ROBinaryFile]]],
+        members: Iterable[tuple[str, MemberOpener]],
         progress: CreateProgress | None,
     ) -> None:
         '''Write members, using _new_member() for each in the default implementation.'''
@@ -1124,11 +1162,11 @@ class WritableArchive[AT: _ArchiveWriter](
     def _new_archive(cls: type[WritableArchive], path: Path, flags: frozendict[str, CreateFlagValue]) -> AT:
         '''Create a new archive file at the given path of the associated type.
 
-           The create() method will call this once each time it is
-           invoked to get a reference to the archive being created,
-           passing in the path to the archive file to create and the
-           validated creation flags, including defaults for those that
-           were not given.
+           The create_from_members() method, which create() uses, will
+           call this once each time it is invoked to get a reference to
+           the archive being created, passing in the path to the archive
+           file to create and the validated creation flags, including
+           defaults for those that were not given.
 
            The file at the specified path MUST be created exclusively.
            If a file already exists at the specified path, this MUST
