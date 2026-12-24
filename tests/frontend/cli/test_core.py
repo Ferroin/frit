@@ -226,7 +226,7 @@ def test_lazy_commands(arguments: tuple[str, ...]) -> None:
     '''The top-level group MUST list its commands.'''
     result = CliRunner().invoke(CLI, arguments)
     assert result.exit_code == 0, result.output
-    for name in ('config', 'container', 'help', 'mcp', 'patch', 'plugins', 'rom', 'version'):
+    for name in ('config', 'container', 'help', 'manage', 'mcp', 'patch', 'plugins', 'rom', 'version'):
         assert f'\n│ {name} ' in result.output
     assert '\n│ frit-mcp ' not in result.output
 

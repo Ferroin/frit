@@ -117,6 +117,9 @@ ROMView(
 )
 ```
 
+`frit manage` needs to know how matching data relates to the files it would copy. It does not use a `DERIVED` view that
+states no derivation, and counts its files as skipped for the reason `unsupported`.
+
 The default implementation gives the `data` part the derivation `EXTRACTED`. Override `match_views` if the part differs
 from the stored files in another way.
 

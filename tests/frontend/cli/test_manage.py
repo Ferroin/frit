@@ -1,0 +1,294 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for the manage command.'''
+
+import json
+
+from typing import TYPE_CHECKING, cast
+lazy import errno
+lazy import shutil
+
+lazy from pathlib import Path
+
+import pytest
+import yaml
+
+lazy from click.testing import CliRunner
+
+lazy from frit.core.dat.collection import DatabaseCollection
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROM
+lazy from frit.frontend._common import write
+lazy from frit.frontend.cli import manage as manage_module
+lazy from frit.frontend.cli.core import CLI
+lazy from frit.frontend.cli.util import ExitStatus
+lazy from tests.frontend.rom_library import Library
+lazy from tests.helpers import synthetic_gb_rom
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from typing import Any
+
+
+@pytest.fixture
+def library(tmp_path: Path, config_home: Path) -> Library:
+    '''A library whose DATs are at the configured path.'''
+    library = Library(tmp_path)
+    text = f'version: 1\ndats: {json.dumps(str(library.dats))}\nconcurrency:\n  workers: 0\n'
+    (config_home / 'config.yaml').write_text(text, encoding='utf-8')
+    return library
+
+
+@pytest.fixture
+def target(tmp_path: Path) -> Path:
+    return tmp_path / 'target'
+
+
+def _invoke(library: Library, target: Path, *args: str, status: ExitStatus | None = None, output_format: str = 'json') -> Any:
+    '''Run the command, checking its exit status, and return the result.'''
+    result = CliRunner().invoke(CLI, ('--output-format', output_format, 'manage', *args, str(library.roms), str(target)))
+    assert result.exit_code == (ExitStatus.SUCCESS if status is None else status), result.output
+    return result
+
+
+def _manage(library: Library, target: Path, *args: str, status: ExitStatus | None = None) -> dict[str, Any]:
+    '''Run the command and return the fields of the summary that are neither 0, None, nor empty.'''
+    data = json.loads(_invoke(library, target, *args, status=status).stdout)
+    return {name: value for name, value in data.items() if value}
+
+
+def _files(target: Path) -> dict[str, bytes]:
+    return {path.relative_to(target).as_posix(): path.read_bytes() for path in target.rglob('*') if path.is_file()}
+
+
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)))
+def test_with_dats(workers: int, library: Library, target: Path, config_home: Path) -> None:
+    '''CUJ 1: games MUST be written under every DAT that lists them, and a second run MUST write nothing.'''
+    config = config_home / 'config.yaml'
+    config.write_text(config.read_text(encoding='utf-8').replace('workers: 0', f'workers: {workers}'), encoding='utf-8')
+    library.dat('One', {'A': {'a.gb': b'a'}, 'Partial': {'b.gb': b'b', 'gone': b'gone'}})
+    library.dat('Two', {'A (World)': {'a (World).gb': b'a'}, 'C': {'c1': b'c1', 'c2': b'c2'}})
+    library.write('x.gb', b'a')
+    library.write('b', b'b')
+    library.zip('c.zip', {'1': b'c1', '2': b'c2', 'readme': b'?'})
+    skipped = {'incomplete': 1, 'unmatched': 1}
+    incomplete = [{'group': 'One', 'name': 'Partial', 'missing': ['gone']}]
+
+    assert _manage(library, target) == {'games_written': 3, 'files_written': 4, 'skipped': skipped, 'incomplete': incomplete}
+    expected = {'One/a.gb': b'a', 'Two/a (World).gb': b'a', 'Two/C/c1': b'c1', 'Two/C/c2': b'c2'}
+    assert _files(target) == expected
+    assert _manage(library, target) == {'files_present': 4, 'skipped': skipped, 'incomplete': incomplete}
+    assert _files(target) == expected
+
+
+def test_without_dats(library: Library, target: Path) -> None:
+    '''CUJ 2: ROMs MUST be written under their platform with their source names, and other files MUST be counted.'''
+    data = synthetic_gb_rom(0)
+    library.write('sub/My ROM.gb', data)
+    library.write('notes', b'?')
+
+    assert _manage(library, target, '--dat', 'none') == {'games_written': 1, 'files_written': 1, 'skipped': {'unrecognized': 1}}
+    assert _files(target) == {'Nintendo Game Boy/My ROM.gb': data}
+
+
+def test_several_sources(library: Library, target: Path, get_test_data: Callable[[str], Path]) -> None:
+    '''CUJ 3: a game MUST be put together from an archive and a disk, and MUST be incomplete without the disk.'''
+    sha1 = bytes.fromhex('6c96e06d b071f85d a8bb601b e46c1e67 974a65c5').hex()
+    library.dat('MAME', {'game': {'rom.1': b'1', 'rom.2': b'2', 'disk': sha1}})
+    library.zip('game.zip', {'rom.1': b'1', 'rom.2': b'2'})
+
+    summary = _manage(library, target)
+    assert summary == {'skipped': {'incomplete': 2}, 'incomplete': [{'group': 'MAME', 'name': 'game', 'missing': ['disk']}]}
+    assert _files(target) == {}
+
+    disk = library.roms / 'chds' / 'x.chd'
+    disk.parent.mkdir()
+    shutil.copyfile(get_test_data('chd-raw.chd'), disk)
+    assert _manage(library, target) == {'games_written': 1, 'files_written': 3, 'header_only_disks': 1}
+    assert _files(target) == {'MAME/game/rom.1': b'1', 'MAME/game/rom.2': b'2', 'MAME/game/disk.chd': disk.read_bytes()}
+
+
+def test_disc_image(library: Library, target: Path, get_test_data: Callable[[str], Path]) -> None:
+    '''CUJ 4: a CHD whose tracks match MUST be written whole with the name of the game, without checking the sheet.'''
+    chd = library.roms / 'image.chd'
+    shutil.copyfile(get_test_data('dreamcast-synthetic.chd'), chd)
+    views = [view for view in cast('Callable[[Path], ROM]', FORMAT_REGISTRY['sega-dreamcast-chd'])(chd).match_views if view.derivations]
+    tracks = {f'Game (Track {index}).bin': view.data.read() for index, view in enumerate(views, 1)}
+    library.dat('Redump', {'Game': tracks | {'Game.cue': b'sheet'}})
+
+    assert _manage(library, target) == {'games_written': 1, 'files_written': 1}
+    assert _files(target) == {'Redump/Game.chd': chd.read_bytes()}
+
+
+def test_clash(library: Library, target: Path) -> None:
+    '''CUJ 5: the game that comes first MUST be written, and the other MUST be skipped with a warning whatever the log level is.'''
+    library.dat('DAT', {'First': {'game.gb': b'1'}, 'Second': {'GAME.gb': b'2'}})
+    library.write('1', b'1')
+    library.write('2', b'2')
+    result = _invoke(library, target)
+    summary = json.loads(result.stdout)
+
+    assert _files(target) == {'DAT/game.gb': b'1'}
+    assert summary['skipped'] == {'clash': 1}
+    assert summary['clashes'] == [
+        {'path': 'DAT/GAME.gb', 'games': [{'group': 'DAT', 'name': 'First'}, {'group': 'DAT', 'name': 'Second'}]},
+    ]
+    assert result.stderr == "Skipping 'Second' of 'DAT': 'First' of 'DAT' already needs the path 'DAT/GAME.gb' for other data\n"
+
+
+def test_mismatch(library: Library, target: Path) -> None:
+    '''CUJ 6: only the file that was damaged MUST be replaced.'''
+    library.dat('DAT', {'A': {'a': b'aa'}, 'B': {'b': b'bb', 'c': b'cc'}})
+    for name in ('aa', 'bb', 'cc'):
+        library.write(name, name.encode())
+    _manage(library, target)
+    (target / 'DAT' / 'B' / 'b').write_bytes(b'??')
+
+    assert _manage(library, target) == {'files_present': 3}
+    assert _manage(library, target, '--overwrite', 'MISMATCH') == {'games_written': 1, 'files_replaced': 1, 'files_present': 2}
+    assert _files(target) == {'DAT/a': b'aa', 'DAT/B/b': b'bb', 'DAT/B/c': b'cc'}
+    assert _manage(library, target, '--overwrite', 'always') == {'games_written': 2, 'files_replaced': 3}
+
+
+def test_partial_failure(library: Library, target: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The status MUST tell that files could not be written, or that the disk is full, with the summary still printed.'''
+    library.dat('DAT', {'A': {'a': b'a'}, 'B': {'b': b'b'}})
+    library.write('a', b'a')
+    library.write('b', b'b')
+    (target / 'DAT' / 'a').mkdir(parents=True)
+    result = _invoke(library, target, status=ExitStatus.PARTIAL_FAILURE)
+
+    summary = json.loads(result.stdout)
+    assert summary['errors'] == [{'path': str(target / 'DAT' / 'a'), 'error': 'There is a directory with the name of the file'}]
+    assert summary['files_written'] == 1
+    assert f'Failed to write {target / "DAT" / "a"}: There is a directory' in result.stderr
+
+    def full(*_: object) -> None:
+        raise OSError(errno.ENOSPC, 'No space')
+
+    shutil.rmtree(target)
+    monkeypatch.setattr(write, 'copy_file_data', full)
+    summary = _manage(library, target, status=ExitStatus.PARTIAL_FAILURE)
+    assert (summary['stopped'], summary['files_not_attempted']) == ('disk-full', 1)
+
+
+def test_unreadable_source(library: Library, target: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A file in the source that cannot be scanned MUST give the status for a partial failure, while other files are written.'''
+    library.dat('DAT', {'A': {'a': b'a'}})
+    library.write('a', b'a')
+    broken = library.write('broken', b'b')
+    match = DatabaseCollection.match_subject_filtered
+
+    def one(self: DatabaseCollection, subject: Any, /, **kwargs: Any) -> Any:
+        if subject.rom.path == broken:
+            raise OSError('unreadable')
+        return match(self, subject, **kwargs)
+
+    def batch(*_: object, **__: object) -> None:
+        raise OSError('unreadable')
+
+    monkeypatch.setattr(DatabaseCollection, 'match_subject_filtered', one)
+    monkeypatch.setattr(DatabaseCollection, 'match_subjects_filtered', batch)
+    summary = _manage(library, target, status=ExitStatus.PARTIAL_FAILURE)
+
+    assert summary == {'games_written': 1, 'files_written': 1, 'errors': [{'path': str(broken), 'error': 'unreadable'}]}
+    assert _files(target) == {'DAT/a': b'a'}
+
+
+@pytest.mark.parametrize(('args', 'message'), (
+    (('--dat', 'none', '--dat', 'default'), 'none cannot be combined'),
+    (('--dat', 'none', '--db', 'nointro'), '--dat and --db cannot be used together'),
+    (('--dat', 'none', '--no-device', '--filter-category-regex', 'x'), '--filter-category-regex, --no-device cannot be used without a DAT'),
+))
+def test_bad_arguments(args: tuple[str, ...], message: str, library: Library, target: Path) -> None:
+    '''Options that contradict each other MUST be refused.'''
+    assert message in _invoke(library, target, *args, status=ExitStatus.BAD_ARGUMENTS).stderr
+    assert not target.exists()
+
+
+def test_bad_directories(library: Library, target: Path) -> None:
+    '''Directories that overlap, a source that does not exist, and a target that is a file MUST be refused.'''
+    assert 'inside it' in _invoke(library, library.roms / 'sub', status=ExitStatus.BAD_ARGUMENTS).stderr
+    target.touch()
+
+    for source, name in ((library.roms, 'TARGET'), (library.roms / 'missing', 'SOURCE')):
+        result = CliRunner().invoke(CLI, ('manage', str(source), str(target)))
+        assert result.exit_code == 2
+        assert f"Invalid value for '{name}'" in result.stderr
+
+
+def test_bad_dat(library: Library, target: Path) -> None:
+    '''DATs that do not exist MUST be an error, for the configured path and for databases alike.'''
+    assert 'No DATs found' in _invoke(library, target, status=ExitStatus.BAD_DAT).stderr
+    assert 'no-such' in _invoke(library, target, '--db', 'no-such', status=ExitStatus.BAD_DAT).stderr
+    assert not target.exists()
+
+
+def test_options(library: Library, target: Path) -> None:
+    '''Each option MUST reach the run.'''
+    library.dat('DAT', {'A: 1': {'ab: 1': b'a'}, 'B': {'b': b'b'}})
+    library.write('a', b'a')
+    library.write('b', b'b')
+
+    args = ('--portable-names', '--no-dir-dat-name', '--no-space-check', '--no-autopatch', '--match-hashes', 'sha1')
+    assert _manage(library, target, *args, '-x', '^A')['games_written'] == 1
+    assert set(_files(target)) == {'ab_ 1'}
+
+    for number, formats in enumerate(('none', 'unknown-raw')):
+        summary = _manage(library, target / str(number), '--dat', 'none', '--raw-fallback', '--exclude-rom-formats', formats)
+        assert summary.get('skipped') == ({'unrecognized': 2} if formats == 'unknown-raw' else None)
+
+
+def test_raw_fallback(library: Library, target: Path) -> None:
+    '''Unrecognized files MUST only be written without a DAT if the option is given.'''
+    library.write('file', b'?')
+    assert _manage(library, target, '--dat', 'none') == {'skipped': {'unrecognized': 1}}
+    assert _manage(library, target, '--dat', 'none', '--raw-fallback') == {'games_written': 1, 'files_written': 1}
+    assert set(_files(target)) == {'Unknown/file'}
+
+
+@pytest.mark.parametrize('output_format', ('human', 'yaml', 'json', 'json-terse', 'shell'))
+def test_summary_formats(output_format: str, library: Library, target: Path) -> None:
+    '''The summary MUST be printed in every output format, with nothing else on stdout.'''
+    library.dat('DAT', {'A': {'a': b'1'}, 'B': {'A': b'2'}, 'C': {'c': b'3', 'gone': b'4'}})
+    for name in '123':
+        library.write(name, name.encode())
+    text = _invoke(library, target, output_format=output_format).stdout
+
+    if output_format in {'human', 'shell'}:
+        assert 'games_written' in text
+        assert 'gone' in text
+        return
+
+    summary = yaml.safe_load(text) if output_format == 'yaml' else json.loads(text)
+    assert summary == {
+        'games_written': 1, 'files_written': 1, 'files_replaced': 0, 'files_present': 0, 'files_not_attempted': 0,
+        'skipped': {'clash': 1, 'incomplete': 1}, 'incomplete': [{'group': 'DAT', 'name': 'C', 'missing': ['gone']}],
+        'clashes': [{'path': 'DAT/A', 'games': [{'group': 'DAT', 'name': 'A'}, {'group': 'DAT', 'name': 'B'}]}],
+        'header_only_disks': 0, 'errors': [], 'stopped': None,
+    }
+
+
+def test_progress(library: Library, target: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The number of files written MUST be shown if progress is shown.'''
+    library.dat('DAT', {'A': {'a': b'a', 'b': b'b'}})
+    library.write('a', b'a')
+    library.write('b', b'b')
+    monkeypatch.setattr(manage_module, 'show_progress', lambda _stream: True)
+    result = _invoke(library, target)
+
+    assert 'Writing files' in result.stderr
+    assert '2/2' in result.stderr
+    assert json.loads(result.stdout)['files_written'] == 2
+
+
+def test_managed_database(library: Library, target: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The databases that FRIT manages MUST be loaded by their IDs.'''
+    library.dat('DAT', {'A': {'a': b'a'}})
+    library.write('a', b'a')
+    monkeypatch.setattr(manage_module, 'get_database', lambda db_id: db_id)
+    monkeypatch.setattr(manage_module, 'database_collection', lambda plugin, label: DatabaseCollection.scan(library.dats))
+
+    for number, args in enumerate((('--db', 'test'), ('--dat', 'db:test'))):
+        assert _manage(library, target / str(number), *args)['files_written'] == 1

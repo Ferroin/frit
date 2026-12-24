@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from concurrent.futures import Executor
     from typing import Final, Self
 
-    from frit.frontend._common.scan import Scan, ScanReport, ScanRequest, ScanResult
+    from frit.frontend._common.scan import ChooseFormat, Scan, ScanReport, ScanRequest, ScanResult
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -68,18 +68,19 @@ class _ScanDisplay(ScanObserver):
 
 
 @contextmanager
-def _scan_progress(description: str) -> Iterator[_ScanDisplay]:
+def _scan_progress(description: str, status_text: str = 'Generating Report') -> Iterator[_ScanDisplay]:
     '''Yield the display of the progress of a scan.
 
        When show_progress() allows it for stderr, a progress bar on
        stderr shows how many paths have been scanned out of how many
        have been found so far, starting with one path for the directory
        being scanned, and its total grows as new paths are found.
-       Otherwise, human output shows a status instead when stderr is a terminal.'''
+       Otherwise, human output shows `status_text` as a status instead when
+       stderr is a terminal.'''
     stderr = sys.stderr
 
     if not show_progress(stderr):
-        with processing_status('Generating Report') as status:
+        with processing_status(status_text) as status:
             @contextmanager
             def paused_status() -> Iterator[None]:
                 if status is None:
@@ -160,6 +161,16 @@ class _FormatChooser:
         return chosen
 
 
+@contextmanager
+def scan_display(description: str, status_text: str) -> Iterator[tuple[ChooseFormat, ScanObserver]]:
+    '''Yield the functions that a scan needs from the CLI: the one choosing formats, and the observer of its progress and errors.
+
+       The progress is shown as described for _scan_progress(), and the
+       formats are chosen as described for _FormatChooser.choose().'''
+    with _scan_progress(description, status_text) as display:
+        yield _FormatChooser(display).choose, display
+
+
 def run_scan[T](
     root: Path,
     scan: Scan[T] | None,
@@ -173,12 +184,10 @@ def run_scan[T](
     '''Scan the paths under a directory as frit.frontend._common.scan.run_scan() does, showing the progress and logging errors.
 
        When human output is written to a terminal, the progress of the scan
-       is shown as described for _scan_progress(). The format to use for
-       ROMs that several formats match equally well is chosen as described
-       for _FormatChooser.choose().'''
-    with _scan_progress(description) as display:
+       is shown, and formats are chosen, as described for scan_display().'''
+    with scan_display(description, 'Generating Report') as (choose_format, observer):
         return shared_scan.run_scan(
-            root, scan, executor, choose_format=_FormatChooser(display).choose, observer=display,
+            root, scan, executor, choose_format=choose_format, observer=observer,
             max_pending=max_pending, scan_batch=scan_batch, batch_size=batch_size,
         )
 

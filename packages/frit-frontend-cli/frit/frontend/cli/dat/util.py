@@ -24,7 +24,7 @@ lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.dat.plugin import DatabaseError
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import read_shared_text
-lazy from frit.frontend._common.dat_filter import build_filter
+lazy from frit.frontend._common.dat_filter import build_filter, dat_only_filters
 lazy from frit.frontend._common.dat_load import load_dat_sources
 lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection, parse_dat_source, resolve_dat_sources
 
@@ -59,16 +59,19 @@ _DAT_ARCHIVE_PATH: Final = ArchivePath(exists=True, file_okay=True, dir_okay=Tru
 
 
 class DatPathType(click.ParamType):
-    '''Accept DAT selections and validate other arguments as archive-aware paths.'''
-    __slots__ = ()
+    '''Accept DAT selections and validate other arguments as archive-aware paths. `none` is only accepted if `allow_none` is True.'''
+    __slots__ = ('__allow_none',)
     name = 'DAT path'
+
+    def __init__(self: Self, *, allow_none: bool = False) -> None:
+        self.__allow_none = allow_none
 
     def convert(self: Self, value: str | DatSource, param: click.Parameter | None, ctx: click.Context | None) -> DatSource:
         if isinstance(value, (Path, DatabaseID, DatSelection)):
             return value
 
         try:
-            source = parse_dat_source(value)
+            source = parse_dat_source(value, allow_none=self.__allow_none)
         except ValueError as exc:
             self.fail(str(exc), param, ctx)
 
@@ -199,7 +202,9 @@ def _other_options(category: bool, kinds: Sequence[str]) -> tuple[Callable[[_F],
     return tuple(options)
 
 
-def dat_filter_options(*, name_only: bool = False, category: bool = True, kinds: Sequence[str] = KINDS) -> Callable[[_F], _F]:
+def dat_filter_options(
+    *, name_only: bool = False, category: bool = True, kinds: Sequence[str] = KINDS, report_dat_only: bool = False,
+) -> Callable[[_F], _F]:
     '''Return a decorator adding the ROM filtering options of igir to a command.
 
        The options are those described at https://igir.io/roms/filtering/,
@@ -210,7 +215,10 @@ def dat_filter_options(*, name_only: bool = False, category: bool = True, kinds:
        releases in `kinds`, for databases that do not record the data the
        others need. The command is passed the filter they build as the
        `entry_filter` parameter, which is None if no option selects any
-       entries. Invalid values are usage errors.'''
+       entries. With `report_dat_only`, it is also passed the names of the
+       given options that need data from a DAT, as for dat_only_filters(),
+       as the `dat_only_filters` parameter. Invalid values are usage
+       errors.'''
     options = _name_options() if name_only else (*_name_options(), *_other_options(category, kinds))
 
     def decorator(function: _F) -> _F:
@@ -237,6 +245,11 @@ def dat_filter_options(*, name_only: bool = False, category: bool = True, kinds:
 
             if conflicting := [kind for kind in no if kind in only]:
                 raise click.UsageError(f'--no-{conflicting[0]} and --only-{conflicting[0]} cannot be used together')
+
+            if report_dat_only:
+                category_regex = cast('tuple[str, ...]', kwargs.get('filter_category_regex', ()))
+                names = dat_only_filters(filter_category_regex=category_regex, no=no, only=only)
+                kwargs['dat_only_filters'] = tuple(f'--{name.replace("_", "-")}' for name in names)
 
             try:
                 entry_filter = build_filter(
