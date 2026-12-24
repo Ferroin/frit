@@ -16,6 +16,9 @@ frit manage --dat none ~/unsorted ~/roms
 # Write each game to a TorrentZip archive.
 frit manage --dat ~/dats --container torrentzip ~/unsorted ~/roms
 
+# Convert Dreamcast discs on CUE sheets to CHD.
+frit manage --dat ~/dats --convert sega-dreamcast-cue=sega-dreamcast-chd ~/unsorted ~/roms
+
 # Replace files that were damaged since the last run.
 frit manage --dat ~/dats --overwrite mismatch ~/unsorted ~/roms
 ```
@@ -186,6 +189,36 @@ archive.
 
 If an archive can be copied, it is preferred to all other files with the same data, including those on disk.
 
+## Converting ROMs
+
+`--convert FROM=TO` converts ROMs in the format FROM to the format TO. Both are IDs as listed by `frit rom format list`,
+and `frit rom format info FORMAT` lists the conversions that FRIT supports. The option can be repeated, with one TO for
+each FROM. A conversion that is not supported is an error before SOURCE is scanned.
+
+```sh
+# Write each disc as a CHD in a ZIP archive, and store N64 ROMs in their native byte order.
+frit manage --dat ~/dats --container zip --convert sega-dreamcast-cue=sega-dreamcast-chd \
+    --convert nintendo-64-byte-swapped=nintendo-64-native ~/unsorted ~/roms
+```
+
+**Converted files usually do not match the DAT any more.** Keep the originals if you want to check your collection
+against DATs later.
+
+- A ROM is converted for every game that uses all of its files, with the patches found beside it. If a game uses only
+  some of them, such as a few tracks of a disc, these are copied without conversion, and the summary counts the ROM
+  under `not_converted`.
+- The result is named after the game if the game has no other files, and otherwise after the primary file in the DAT,
+  such as the sheet of a disc. It gets the shortest extension of the new format, or the first one by name if there are
+  several, such as `.n64` for `nintendo-64-native`.
+- Some formats have more than one file, such as a CUE sheet with its tracks. The additional files are written beside the
+  primary one. Such a ROM gets no folder of its own if the game has no other files; `--dir-game-subdir always` adds one.
+- The names of the additional files are only known after the conversion. If one of them has the path of another file,
+  the ROM is an error, and none of its files are written.
+- With `--container`, all files of the converted ROM are written to the archive of the game, and `--container-exclude`
+  compares the new name. No archive in SOURCE is copied for such a game. A converted MAME disk is also written to the
+  archive.
+- If several formats match a file equally well, and one of them is given as FROM, `manage` asks which one to use.
+
 ## Names
 
 The names of disc images and similar ROMs in several files need care, because the files can refer to each other by name.
@@ -220,13 +253,23 @@ files with the same path and the same data are written once.
 | `never` (default) | existing files are kept, without being read |
 | `always` | every file is written again |
 | `mismatch` | files whose size or hashes differ from those of the data to write are replaced |
-| `invalid` | the same, but [archives](#archives) are only replaced if they are damaged or hold other files than the game |
+| `invalid` | the same, but [archives](#archives) are only replaced if they are damaged or hold other files than the game, and [converted ROMs](#converting-roms) if FRIT cannot read them in their format |
 
 - For archives, `mismatch` creates the new archive first, and then compares the two. Ordinary ZIP archives record when
   they were written, so `mismatch` always replaces them, unless they are copied from SOURCE.
 - `invalid` reads every file in an existing archive and compares its name, size, and hashes with those of the game. It
   does not check the type of the archive or how it was compressed, so it keeps an ordinary ZIP archive where a
   TorrentZip archive would be written. It is much faster than `mismatch`, as nothing is compressed.
+
+For converted ROMs:
+
+- `mismatch` converts the ROM first, and then compares the files. `invalid` is much faster, but does not notice a file
+  that was made from another ROM.
+- The files of a ROM belong together. The primary file is written last, so the ROM is complete if it exists, and `never`
+  only looks for this file. The other modes replace all files if one has to be replaced.
+- If only other files of the ROM exist, an earlier run was interrupted. `never` then converts the ROM again, and keeps
+  the files that have the right data. If one of them has other data, it is an error that names the files. Delete them,
+  or use another mode.
 
 A directory or a symbolic link with the name of a file to write is an error, and is never replaced.
 
@@ -239,10 +282,11 @@ the same command again. Files that are already present are kept.
 
 - If a file cannot be read or written, the other files of the same game are not attempted. The run continues with the
   next game.
-- If a game with several files is replaced, its old files are restored if one of the new files cannot be written.
+- If a game with several files is replaced, its old files are restored if one of the new files cannot be written. If one
+  of the files of a converted ROM cannot be written, the others are deleted again.
 - If the disk is full, the run stops. The free space is checked before each file. `--no-space-check` turns the check
-  off, for filesystems that report their free space wrongly. The size of an archive is not known before it is created,
-  so there is no check for it, but the run also stops if the disk becomes full in the meantime.
+  off, for filesystems that report their free space wrongly. The size of an archive or a converted ROM is not known
+  before it is created, so there is no check for it, but the run also stops if the disk becomes full in the meantime.
 - If a file in SOURCE changes after it was scanned, it is an error. FRIT notices this by the size, modification time,
   and inode of the file. **A change that keeps all three is not noticed**, so make sure that any tool that modifies your
   ROMs sets a new modification time. The copied data is not hashed again.
@@ -252,12 +296,13 @@ A run that is killed can leave temporary files in TARGET. `manage` never removes
 | Name | Contents |
 | --- | --- |
 | `.frit-<32 digits>` | an incomplete new file; it can be deleted |
-| `.frit-<8 characters>` | a directory used to test names or to create an archive; it can be deleted |
+| `.frit-<8 characters>` | a directory used to test names, to create an archive, or to convert a ROM; it can be deleted |
 | `.frit-backup-<32 digits>-<name>` | the old file `<name>`, which was about to be replaced |
 | `.frit-backup-<32 digits>` | the same, if the longer name was too long for the filesystem |
 
 To restore an old file, rename the backup to `<name>`. If a file with that name exists, it is the complete new one, and
-you can delete the backup instead. Do not do either while `manage` is running.
+you can delete the backup instead. The backups of a converted ROM with several files belong together: if its primary
+file, such as the sheet, exists, the new files are complete, and otherwise all backups have to be restored. Do not do either while `manage` is running.
 
 ## Summary
 
@@ -266,12 +311,13 @@ The command prints a summary in the selected [output format](README.md#output-an
 | Field | Meaning |
 | --- | --- |
 | `games_written` | games of which at least one file was written or replaced, and none failed |
-| `files_written`, `files_replaced`, `files_present` | files that were new, replaced an existing one, or were kept; an archive counts as one file |
+| `files_written`, `files_replaced`, `files_present` | files that were new, replaced an existing one, or were kept; an archive or a converted ROM counts as one file |
 | `files_not_attempted` | files left out after an error in the same game, or because the run stopped |
 | `skipped` | the number of files in SOURCE that were not used, by reason |
 | `incomplete` | games with missing files, with the names of the missing ones |
 | `clashes` | the paths that several games needed, with the games |
 | `header_only_disks` | MAME disks that matched only by the SHA-1 in their header |
+| `not_converted` | ROMs that `--convert` applies to, but that were copied, as a game needs only some of their files |
 | `errors` | the files that could not be read or written |
 | `stopped` | why the run ended early: `disk-full`, or `worker-lost` if a worker process stopped unexpectedly; otherwise null |
 
@@ -298,7 +344,7 @@ Patches found beside a ROM are applied before it is compared and copied. Use `--
 | Exit status | Meaning |
 | --- | --- |
 | 0 | everything planned was written or already present, even if files were skipped |
-| 1 | options that cannot be combined, a flag of `--container` that is not valid, directories that overlap, or a target that cannot be written to |
+| 1 | options that cannot be combined, a flag of `--container` that is not valid, a conversion that is not supported, directories that overlap, or a target that cannot be written to |
 | 2 | an option or argument that is not valid by itself |
 | 12 | a DAT could not be loaded, changed during the scan, or was not found |
 | 15 | some files could not be read or written, or the run ended early |

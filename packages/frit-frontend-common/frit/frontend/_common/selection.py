@@ -27,6 +27,7 @@ lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.match import MatchKind, MatchSubject
 lazy from frit.core.dat.types import DatabaseEntry, ItemKind
 lazy from frit.core.file.node import Archive, ArchiveMemberBase, ArchiveMemberFile, CompressedFile, DirectoryBase, get_node
+lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMViewRole
 lazy from frit.core.rom.helpers.playlist import PlaylistROM
 lazy from frit.core.types.format import FormatMatch
@@ -149,7 +150,15 @@ class SelectedFile:
        is found of, as another file, such as a sheet, gives them by a path
        that is absolute or goes through a folder that is not copied. `disk`
        is True for MAME disks, and `header_only` if only the SHA-1 in the
-       header of the disk was compared.'''
+       header of the disk was compared.
+
+       A file with the ID of a format in `convert` stands for a whole ROM
+       that is converted to that format, which may give several files.
+       `name` is then that of its primary file, `originals` holds the files
+       that it is written instead of, and the only item of `sources` refers
+       to the file that the ROM is loaded from. `size` is 0 and `digests` is
+       empty, as neither is known before the conversion, and `disk` is
+       False, as a converted disk is handled like any other file.'''
     name: str
     size: int
     sources: tuple[SourceRef, ...]
@@ -160,6 +169,8 @@ class SelectedFile:
     unmovable: bool = False
     disk: bool = False
     header_only: bool = False
+    convert: str | None = None
+    originals: tuple[SelectedFile, ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -176,7 +187,12 @@ class SelectedGame:
        `source_folder` that of the preferred source of its first file, or
        of its directory or archive if it is a `SET`, relative to the
        directory that was scanned. Both are separated by `/`, do not
-       include archives, and are empty for the directory itself.'''
+       include archives, and are empty for the directory itself.
+
+       `not_converted` lists the primary files of the ROMs that are in a
+       format to convert, but that are copied because the game does not use
+       all of their files. A game that consists of a single converted ROM
+       is an `IMAGE`, however it was found.'''
     group: str
     name: str
     kind: GameKind
@@ -185,6 +201,7 @@ class SelectedGame:
     description: str | None = None
     dat_folder: str = ''
     source_folder: str = ''
+    not_converted: tuple[Path, ...] = ()
 
 
 type FindArchive = Callable[[SelectedGame], tuple[Path | None, ...] | None]
@@ -436,6 +453,36 @@ def _rom_name(rom: ROM) -> str:
     return _strip_extension(node.file_name, rom.META.file_extensions)
 
 
+def _extensions(format_id: str, /) -> frozenset[str]:
+    '''Return the extensions of a ROM format.'''
+    return cast('type[ROM]', FORMAT_REGISTRY[format_id]).META.file_extensions
+
+
+def _converted_file(name: str, rom: _FoundROM, originals: tuple[SelectedFile, ...], target: str) -> SelectedFile:
+    '''Return the file that stands for a ROM that is converted to the format `target`, given its name without the extension.'''
+    ending = min(_extensions(target), key=lambda extension: (len(extension), extension), default='')
+    return SelectedFile(
+        name=f'{name}{ending}',
+        size=0,
+        sources=(rom.reference,),
+        matched=frozenset(found for file in originals for found in file.matched),
+        ending=ending,
+        header_only=any(file.header_only for file in originals),
+        convert=target,
+        originals=originals,
+    )
+
+
+def _convert_game(game: SelectedGame, rom: _FoundROM, convert: Mapping[str, str]) -> SelectedGame:
+    '''Return a game that consists of all files of a ROM, with the ROM converted if its format is in `convert`.'''
+    target = convert.get(rom.reference.format)
+
+    if target is None:
+        return game
+
+    return replace(game, kind=GameKind.IMAGE, files=(_converted_file(game.name.rpartition('/')[2], rom, game.files, target),))
+
+
 def _describe(
     loaded: _LoadedROM, *, whole: bool, records: tuple[MatchRecord, ...] = (), filtered: tuple[MatchRecord, ...] = (),
 ) -> _FoundROM:
@@ -547,6 +594,7 @@ def select_by_detection(
     observer: ScanObserver | None = None,
     max_pending: int = 16,
     cancelled: Callable[[], bool] | None = None,
+    convert: Mapping[str, str] = frozendict(),
 ) -> SelectionResult:
     '''Select every ROM found under `options.root` that FRIT recognizes, ordered by the paths of their primary files.
 
@@ -560,7 +608,9 @@ def select_by_detection(
        the scan finds them by itself. Files that no format recognizes are
        skipped unless `options.last_resort` is True. `entry_filter` is
        applied to an entry that only has the name of the game, so it should
-       not use the filters named by dat_only_filters().
+       not use the filters named by dat_only_filters(). `convert` maps the
+       IDs of the formats whose ROMs are converted to those of the formats
+       to convert them to, which MUST be supported.
 
        The other arguments are those of run_scan().'''
     report = run_scan(
@@ -576,9 +626,8 @@ def select_by_detection(
         if entry_filter is None or entry_filter(DatabaseEntry(name=rom.name)):
             files = tuple(replace(file, ending=None) for file in rom.files)
             paths = (*rom.paths, *rom.reference.patches)
-            games.append(SelectedGame(
-                group=rom.group, name=rom.name, kind=rom.kind, files=files, paths=paths, source_folder=folder(rom.location),
-            ))
+            game = SelectedGame(group=rom.group, name=rom.name, kind=rom.kind, files=files, paths=paths, source_folder=folder(rom.location))
+            games.append(_convert_game(game, rom, convert))
             used.update(paths)
         else:
             reasons.update(dict.fromkeys(rom.paths, SkipReason.FILTERED))
@@ -632,17 +681,18 @@ def _equivalence(result: ScanResult[_Item]) -> tuple[frozenset[MatchRecord], fro
     return frozenset(record for record in records if record_refusal(record, ACCEPTED_DERIVATIONS) is None), frozenset(result.claims)
 
 
-def _resolve_tie(alternatives: tuple[tuple[str, ScanResult[_Item]], ...]) -> ScanResult[_Item]:
+def _resolve_tie(alternatives: tuple[tuple[str, ScanResult[_Item]], ...], convert: frozenset[str]) -> ScanResult[_Item]:
     '''Combine the results of a path in each of several formats that match it equally well, sorted by ID.
 
        Formats that the file cannot be loaded or matched in are left out.
-       If the others are equivalent, the first of them is used, and
-       otherwise one of them has to be chosen.'''
+       If only one is left, or if the others are equivalent and none of
+       them is in `convert`, the first of them is used. Otherwise, one of
+       them has to be chosen.'''
     usable = tuple((fmt, result) for fmt, result in alternatives if result.error is None)
 
     if not usable:
         return alternatives[0][1]
-    if len({_equivalence(result) for _, result in usable}) == 1:
+    if len(usable) == 1 or (convert.isdisjoint(fmt for fmt, _ in usable) and len({_equivalence(result) for _, result in usable}) == 1):
         return usable[0][1]
     return ScanResult(tied=tuple(fmt for fmt, _ in usable), alternatives=usable)
 
@@ -656,6 +706,7 @@ def _match_batch(
     dats: tuple[PathDependency, ...],
     hashes: tuple[str, ...],
     collection: DatabaseCollection | None,
+    convert: frozenset[str],
 ) -> tuple[ScanResult[_Item], ...]:
     '''Scan paths for select_with_dats(), matching the ROMs at them together. Paths with tied formats are loaded in all of them.'''
     scanned: list[tuple[tuple[str, ScanResult[_LoadedROM]], ...]] = []
@@ -682,7 +733,7 @@ def _match_batch(
 
     remaining = iter(found)
 
-    def convert(path: Path, result: ScanResult[_LoadedROM]) -> ScanResult[_Item]:
+    def finish(path: Path, result: ScanResult[_LoadedROM]) -> ScanResult[_Item]:
         if not result.items:
             return _convert(path, result)
 
@@ -692,8 +743,8 @@ def _match_batch(
     results = []
 
     for (path, _), group in zip(requests, scanned, strict=True):
-        converted = tuple((fmt, convert(path, result)) for fmt, result in group)
-        results.append(converted[0][1] if len(converted) == 1 else _resolve_tie(converted))
+        finished = tuple((fmt, finish(path, result)) for fmt, result in group)
+        results.append(finished[0][1] if len(finished) == 1 else _resolve_tie(finished, convert))
 
     return tuple(results)
 
@@ -729,17 +780,30 @@ def _record_paths(rom: _FoundROM, record: MatchRecord) -> tuple[Path, ...]:
     return rom.paths
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Chosen:
+    '''A file of a game with the ROM that its preferred source belongs to, and the paths that its data comes from.'''
+    file: SelectedFile
+    rom: _FoundROM
+    paths: tuple[Path, ...]
+
+
 class _Selector:
     '''Turns complete entries into games by choosing between their sources.'''
     __slots__ = (
         '__collection',
+        '__convert',
         '__dat_folders',
         '__folder',
         '__roms',
     )
 
-    def __init__(self: Self, collection: DatabaseCollection, dat_folders: Sequence[str], roms: Mapping[Path, _FoundROM], root: Path) -> None:
+    def __init__(
+        self: Self, collection: DatabaseCollection, dat_folders: Sequence[str], roms: Mapping[Path, _FoundROM], root: Path,
+        convert: Mapping[str, str],
+    ) -> None:
         self.__collection = collection
+        self.__convert = convert
         self.__dat_folders = dat_folders
         self.__folder = disk_folders(root)
         self.__roms = roms
@@ -768,27 +832,90 @@ class _Selector:
 
         return forms[0]
 
+    def __conversions(self: Self, game: AssembledGame) -> dict[int, tuple[_FoundROM, tuple[int, ...]]]:
+        '''Return the ROMs to convert for a game that is put together from files.
+
+           A ROM is only converted if each of its files supplies a file of
+           the game. Each value holds a ROM and the positions of the files
+           of the entry that it is written instead of, and the key is the
+           first of them. If several files of the entry need the only file
+           of a ROM, it is converted for each of them.'''
+        supplied: defaultdict[Path, defaultdict[int, set[Path]]] = defaultdict(lambda: defaultdict(set))
+
+        for position, records in game.items.items():
+            for record in records:
+                rom = self.__rom(record.source)
+
+                if rom.reference.format in self.__convert:
+                    supplied[rom.source][position].update(_record_paths(rom, record))
+
+        conversions: dict[int, tuple[_FoundROM, tuple[int, ...]]] = {}
+        taken: set[int] = set()
+
+        for rom in sorted(map(self.__rom, supplied), key=lambda x: _preference(x.reference)):
+            free = {position: paths for position, paths in sorted(supplied[rom.source].items()) if position not in taken}
+
+            if free and {path for paths in free.values() for path in paths}.issuperset(rom.paths):
+                groups = (tuple(free),) if len(rom.paths) > 1 else tuple((position,) for position in free)
+                conversions.update((group[0], (rom, group)) for group in groups)
+                taken.update(free)
+
+        return conversions
+
+    def __converted_item(self: Self, game: AssembledGame, rom: _FoundROM, positions: tuple[int, ...]) -> _Chosen:
+        '''Return the file for a ROM that is converted instead of copying the files at the given positions of the entry.
+
+           It is named after the file that its primary file matches.'''
+        items = self.__collection[game.database][game.entry].items
+        item = items[next(
+            position for position in positions for record in game.items[position]
+            if record.source == rom.source and rom.source in _record_paths(rom, record)
+        )]
+        folder, separator, name = item.name.rpartition('/')
+
+        # The names of MAME disks have no extension.
+        if item.kind is not ItemKind.DISK:
+            name = _strip_extension(name, _extensions(rom.reference.format))
+
+        originals = tuple(self.__item(items[position], game.items[position], preferred=rom).file for position in positions)
+        file = _converted_file(f'{folder}{separator}{name}', rom, originals, self.__convert[rom.reference.format])
+        return _Chosen(file=file, rom=rom, paths=(*rom.paths, *rom.reference.patches))
+
     def __items_game(self: Self, game: AssembledGame, members: tuple[Path | None, ...] | None = None) -> SelectedGame:
         '''Return a game that is put together from files, preferring the path in `members` for each of them, if there is one.'''
         entry = self.__collection[game.database][game.entry]
         preferred = (None,) * len(game.items) if members is None else members
+        conversions = self.__conversions(game) if self.__convert else {}
+        converted = {position for _, positions in conversions.values() for position in positions}
         chosen = tuple(
-            self.__item(entry.items[position], records, member)
+            self.__converted_item(game, *conversions[position]) if position in conversions
+            else self.__item(entry.items[position], records, member)
             for (position, records), member in zip(game.items.items(), preferred, strict=True)
+            if position in conversions or position not in converted
         )
-        files = tuple(file for file, _ in chosen)
+        files = tuple(each.file for each in chosen)
 
         # The names of the files that a sheet lists are part of the sheet, so they are the ones in the DAT.
-        if any(_has_extension(file.name, _NAMING_SHEETS) for file in files):
-            files = tuple(replace(file, fixed=not (file.disk or _has_extension(file.name, SHEET_EXTENSIONS))) for file in files)
+        if any(file.convert is None and _has_extension(file.name, _NAMING_SHEETS) for file in files):
+            files = tuple(
+                replace(file, fixed=file.convert is None and not (file.disk or _has_extension(file.name, SHEET_EXTENSIONS)))
+                for file in files
+            )
 
-        return self.__game(game, GameKind.ITEMS, files, tuple(dict.fromkeys(path for _, used in chosen for path in used)))
+        return replace(
+            self.__game(game, GameKind.ITEMS, files, tuple(dict.fromkeys(path for each in chosen for path in each.paths))),
+            # A converted ROM that is all there is of a game is named after the game, like a disc image that is copied whole.
+            kind=GameKind.IMAGE if len(files) == 1 and files[0].convert is not None else GameKind.ITEMS,
+            not_converted=tuple(dict.fromkeys(
+                each.rom.source for each in chosen if each.file.convert is None and each.rom.reference.format in self.__convert
+            )),
+        )
 
     def __image_game(self: Self, game: AssembledGame, rom: _FoundROM) -> SelectedGame:
         '''Return a game that is a copy of a whole ROM.'''
         matched = frozenset(name for record in game.images[rom.source] for name in record.matched)
         files = tuple(replace(file, matched=matched) for file in rom.files)
-        return self.__game(game, GameKind.IMAGE, files, (*rom.paths, *rom.reference.patches))
+        return _convert_game(self.__game(game, GameKind.IMAGE, files, (*rom.paths, *rom.reference.patches)), rom, self.__convert)
 
     def __game(self: Self, game: AssembledGame, kind: GameKind, files: tuple[SelectedFile, ...], paths: tuple[Path, ...]) -> SelectedGame:
         database = self.__collection[game.database]
@@ -798,15 +925,16 @@ class _Selector:
         )
 
     def __item(
-        self: Self, item: EntryItem, records: Iterable[MatchRecord], member: Path | None,
-    ) -> tuple[SelectedFile, tuple[Path, ...]]:
-        '''Choose the source of a file listed by a DAT, returning the file and the paths that its data comes from.'''
+        self: Self, item: EntryItem, records: Iterable[MatchRecord], member: Path | None = None, *, preferred: _FoundROM | None = None,
+    ) -> _Chosen:
+        '''Choose the source of a file listed by a DAT. The files of the ROM `preferred` come first, if it is given.'''
         found = sorted(
-            ((_record_source(self.__rom(record.source), record), record) for record in records), key=lambda x: _preference(x[0], member),
+            ((_record_source(self.__rom(record.source), record), record) for record in records),
+            key=lambda x: (preferred is not None and x[1].source != preferred.source, *_preference(x[0], member)),
         )
         source, record = found[0]
-        paths = (*_record_paths(self.__rom(record.source), record), *source.patches)
-        return SelectedFile(
+        rom = self.__rom(record.source)
+        return _Chosen(rom=rom, paths=(*_record_paths(rom, record), *source.patches), file=SelectedFile(
             name=item.name,
             size=record.size,
             sources=tuple(dict.fromkeys(source for source, _ in found)),
@@ -814,7 +942,7 @@ class _Selector:
             digests=frozendict() if record.disk else frozendict((name, item.hashes[name]) for name in sorted(record.matched)),
             disk=item.kind is ItemKind.DISK,
             header_only=record.disk,
-        ), paths
+        ))
 
 
 def _skip_reasons(rom: _FoundROM, games: Mapping[tuple[int, int], AssembledGame]) -> Iterator[tuple[Path, SkipReason]]:
@@ -859,6 +987,7 @@ def select_with_dats(
     max_pending: int = 16,
     cancelled: Callable[[], bool] | None = None,
     archive_finder: Callable[[Sequence[SelectedGame]], FindArchive] | None = None,
+    convert: Mapping[str, str] = frozendict(),
 ) -> SelectionResult:
     '''Select the entries of DATs that the ROMs found under `options.root` complete, in the order of the DATs and their entries.
 
@@ -873,9 +1002,14 @@ def select_with_dats(
 
        When several formats match a file equally well, the file is loaded in
        each of them. `choose_format` is only called if their accepted
-       matches or the other files they claim differ, and otherwise the
-       format whose ID sorts first is used. The other arguments are those of
-       run_scan().
+       matches or the other files they claim differ, or if one of them is in
+       `convert`, and otherwise the format whose ID sorts first is used. The
+       other arguments are those of run_scan().
+
+       `convert` maps the IDs of the formats whose ROMs are converted to
+       those of the formats to convert them to, which MUST be supported. A
+       ROM is only converted for the games that use all of its files, for
+       which it is then preferred to other sources of the same data.
 
        `archive_finder` is called once after the scan with each form that
        the games can have, with all sources of their files. It returns a
@@ -895,6 +1029,7 @@ def select_with_dats(
         options.root, None, executor, choose_format=choose_format, observer=observer, max_pending=max_pending, batch_size=_BATCH_SIZE,
         cancelled=cancelled, scan_batch=partial(
             _match_batch, options=options, sources=sources, dats=dats, hashes=tuple(hashes), collection=None if executor is not None else collection,
+            convert=frozenset(convert),
         ),
     )
     _check_dats(dats)
@@ -904,7 +1039,7 @@ def select_with_dats(
     for rom in roms.values():
         assembler.add(rom.records)
 
-    selector = _Selector(collection, dat_folders, roms, options.root)
+    selector = _Selector(collection, dat_folders, roms, options.root, convert)
 
     try:
         complete = {(game.database, game.entry): game for game in assembler.games()}

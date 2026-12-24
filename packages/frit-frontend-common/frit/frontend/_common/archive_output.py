@@ -196,8 +196,9 @@ class Packer:
            `names` holds the names of the files in the archive, or None for
            those that are not packed. The archive has to hold exactly these
            files. If there are several, the lowest path is used. If
-           `preferred` is True, only the first source of each file counts.'''
-        if self.__copy is CopyContainers.NONE:
+           `preferred` is True, only the first source of each file counts.
+           No archive holds the files of a game with a converted ROM.'''
+        if self.__copy is CopyContainers.NONE or any(file.convert is not None for file in files):
             return None
 
         packed = tuple((file.sources[:1] if preferred else file.sources, name) for file, name in zip(files, names, strict=True) if name is not None)

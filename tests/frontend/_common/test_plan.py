@@ -11,7 +11,7 @@ import pytest
 
 lazy from frit.frontend._common.archive_output import Packer, archive_format, glob_pattern
 lazy from frit.frontend._common.output_path import PathLayout, TargetRules
-lazy from frit.frontend._common.plan import Plan, PlannedArchive, PlannedOutput, make_plan
+lazy from frit.frontend._common.plan import Plan, PlannedArchive, PlannedConversion, PlannedOutput, make_plan
 lazy from frit.frontend._common.scan import ScanFailure
 lazy from frit.frontend._common.selection import GameKind, SelectedFile, SelectedGame, SelectionResult, SkipReason, SourceRef, UnselectedGame
 
@@ -218,7 +218,9 @@ def test_archives() -> None:
     assert [game.outputs for game in plan.games] == [(0,), (1,), (2, 3)]
     archive = plan.outputs[1]
     assert isinstance(archive, PlannedArchive)
-    assert (archive.copy, archive.members[1].size, archive.members[1].digests) == (None, 7, {'sha1': 'x'})
+    member = archive.members[1]
+    assert isinstance(member, PlannedOutput)
+    assert (archive.copy, member.size, member.digests) == (None, 7, {'sha1': 'x'})
 
 
 def test_archive_with_disk() -> None:
@@ -278,3 +280,63 @@ def test_unreadable_file_of_archive() -> None:
     packer = Packer(archive_format('zip', {'type': 'zip'}))
     plan = make_plan(selection, TargetRules(), hash_source=fail, warn=lambda _: None, packer=packer)
     assert (plan.games, plan.errors) == ((), (ScanFailure(path=Path('x'), error='Unreadable'),))
+
+
+def _converted(name: str, *originals: SelectedFile, source: str = 'x', target: str = 'new') -> SelectedFile:
+    '''Return a file for a ROM that is loaded from the file named `source` and converted.'''
+    return SelectedFile(name=name, size=0, sources=(SourceRef(path=Path(source), format='old'),), convert=target, originals=originals)
+
+
+def test_conversion() -> None:
+    '''A ROM to convert MUST be planned once for the games that need the same path and data, also if it is loaded from another file.'''
+    plan = _plan(
+        _game('One', _converted('a.new', _file('a', 'x', sha1='1'), _file('b', 'y', size=2))),
+        _game('Two', _converted('A.new', _file('c', 'z', sha1='1'), _file('d', 'y', size=2), source='z')),
+    )
+    output, = plan.outputs
+    assert isinstance(output, PlannedConversion)
+    assert (str(output.path), output.source.path.name, output.format) == ('DAT/a.new', 'x', 'new')
+    assert [(str(original.path), original.size) for original in output.originals] == [('a', 1), ('b', 2)]
+    assert ([game.outputs for game in plan.games], plan.clashes) == ([(0,), (0,)], ())
+
+
+@pytest.mark.parametrize('second', (
+    _converted('a.new', _file('a', 'z', sha1='2')),
+    _converted('a.new', _file('a', 'x', sha1='1'), _file('b', 'y')),
+    _converted('a.new', _file('a', 'x', sha1='1'), target='other'),
+    _file('a.new', 'x', sha1='1'),
+))
+def test_conversion_clash(second: SelectedFile) -> None:
+    '''ROMs with other data, files, or formats, and files that are not converted, MUST clash with a converted ROM at the same path.'''
+    first = _converted('a.new', _file('a', 'x', sha1='1'))
+    for files in ((first, second), (second, first)):
+        warnings: list[str] = []
+        plan = _plan(_game('One', files[0]), _game('Two', files[1]), warnings=warnings)
+        assert (_names(plan), len(warnings)) == (['One'], 1)
+
+
+def test_skipped_originals() -> None:
+    '''The files with the data of a converted ROM of a skipped game MUST be skipped with it.'''
+    plan = _plan(
+        _game('One', _file('a.new', 'other')),
+        replace(_game('Two', _converted('a.new', _file('a', 'x', others=('copy',)))), not_converted=(Path('part'),)), warnings=[],
+    )
+    assert plan.skipped == {SkipReason.CLASH: (Path('copy'), Path('x'))}
+    assert plan.not_converted == ()
+
+
+def test_not_converted() -> None:
+    '''The ROMs that are copied though they are in a format to convert MUST be listed once.'''
+    paths = (Path('b'), Path('a'))
+    plan = _plan(*(replace(_game(name, _file(name, name)), not_converted=paths) for name in ('One', 'Two')))
+    assert plan.not_converted == (Path('a'), Path('b'))
+
+
+def test_conversion_in_archive() -> None:
+    '''Converted ROMs MUST be planned as members, and patterns that exclude games MUST apply to their new names.'''
+    games = (_game('One', _converted('a.new', _file('a.iso', 'x'))), _game('Two', _converted('b.chd', _file('b.iso', 'y'), source='y')))
+    plan = _packed(*games, exclude=('*.chd', '*.iso'))
+
+    assert _contents(plan) == {'DAT/One.zip': ['a.new'], 'DAT/b.chd': None}
+    archive = plan.outputs[0]
+    assert isinstance(archive, PlannedArchive) and isinstance(archive.members[0], PlannedConversion)

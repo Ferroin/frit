@@ -19,7 +19,7 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend.mcp.server import create_server_controller
 lazy from tests.frontend.mcp.helpers import TIMEOUT, CopyGate, gate_workers
 lazy from tests.frontend.rom_library import Library
-lazy from tests.helpers import synthetic_gb_rom
+lazy from tests.helpers import synthetic_gb_rom, synthetic_n64_rom
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterator
@@ -469,3 +469,16 @@ def test_container_errors(server: Server) -> None:
     assert 'cannot be combined' in server.error(container='rvzstd', container_flags={'type': 'zip'})
     assert 'regular expression' in server.error(container='zip', container_flags={'type': 'zip'}, container_exclude_regex=['('])
     assert not server.target.exists()
+
+
+def test_convert(server: Server) -> None:
+    '''ROMs MUST be converted as given by the argument, and a conversion that is not supported MUST be an error of the call.'''
+    rom = synthetic_n64_rom(swapped=True)
+    server.library.write('rom.v64', rom)
+    server.library.dat('n64', {'Zelda': {'zelda.v64': rom}})
+    summary = server.manage(convert={'nintendo-64-byte-swapped': 'nintendo-64-native'})['summary']
+
+    assert (summary['files_written'], summary['not_converted']) == (4, 0)
+    assert (server.target / 'n64' / 'Zelda.n64').read_bytes() == synthetic_n64_rom()
+    assert 'is not supported' in server.error(convert={'nintendo-64-native': 'sega-dreamcast-cue'})
+    assert 'Unknown ROM format' in server.error(convert={'nintendo-64-native': 'no-such'})

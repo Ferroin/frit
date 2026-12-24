@@ -9,10 +9,12 @@ from typing import TYPE_CHECKING, cast
 lazy import errno
 lazy import shutil
 
+lazy from io import BytesIO
 lazy from pathlib import Path
 lazy from zipfile import ZipFile
 
 import pytest
+import rich_click as click
 import yaml
 
 lazy from click.testing import CliRunner
@@ -20,6 +22,7 @@ lazy from click.testing import CliRunner
 from tests.helpers import requires_native
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.file.container.zip import Zip
+lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM
 lazy from frit.frontend._common import write
@@ -27,7 +30,7 @@ lazy from frit.frontend.cli import manage as manage_module
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
 lazy from tests.frontend.rom_library import Library
-lazy from tests.helpers import synthetic_gb_rom
+lazy from tests.helpers import synthetic_gb_rom, write_dreamcast_sheet
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -305,7 +308,7 @@ def test_summary_formats(output_format: str, library: Library, target: Path) -> 
         'games_written': 1, 'files_written': 1, 'files_replaced': 0, 'files_present': 0, 'files_not_attempted': 0,
         'skipped': {'clash': 1, 'incomplete': 1}, 'incomplete': [{'group': 'DAT', 'name': 'C', 'missing': ['gone']}],
         'clashes': [{'path': 'DAT/A', 'games': [{'group': 'DAT', 'name': 'A'}, {'group': 'DAT', 'name': 'B'}]}],
-        'header_only_disks': 0, 'errors': [], 'stopped': None,
+        'header_only_disks': 0, 'not_converted': 0, 'errors': [], 'stopped': None,
     }
 
 
@@ -418,3 +421,64 @@ def test_unavailable_aliases(library: Library, target: Path, monkeypatch: pytest
     result = CliRunner().invoke(CLI, ('manage', '--container', 'torrentzip', str(library.roms), str(target)))
     assert result.exit_code == 2
     assert 'Unknown container format' in result.stderr
+
+
+def test_convert_and_pack(library: Library, target: Path, tmp_path: Path, get_test_data: Callable[[str], Path]) -> None:
+    '''CUJ 8: discs MUST be converted and cartridges patched before each game is written to an archive of its own.'''
+    disc = write_dreamcast_sheet(get_test_data('dreamcast-synthetic.chd'), library.roms, 'Disc')
+    library.dat('Redump', {'Disc': disc})
+
+    plain, listed, unlisted = (synthetic_gb_rom(flag) for flag in (0, 0x80, 0xc0))
+    patched = {name: data[:-1] + b'?' for name, data in (('listed', listed), ('unlisted', unlisted))}
+    library.write('plain.gb', plain)
+    for name, data in (('listed', listed), ('unlisted', unlisted)):
+        library.write(f'{name}.gb', data)
+        library.write(f'{name}.ips', IPSPatch.generate(BytesIO(data), BytesIO(patched[name])))
+    library.dat('No-Intro', {'Plain': {'Plain.gb': plain}, 'Hack': {'Hack.gb': patched['listed']}, 'Other': {'Other.gb': unlisted}})
+
+    args = ('--convert', 'sega-dreamcast-cue=dc-chd', '--container', 'zip', '--container-flag', 'type=zip')
+    summary = _manage(library, target, *args)
+    assert (summary['games_written'], summary['files_written'], summary['skipped']['patched']) == (3, 3, 1)
+    members = _members(target)
+    assert {name: list(files) for name, files in members.items()} == {
+        'No-Intro/Hack.zip': ['Hack.gb'], 'No-Intro/Plain.zip': ['Plain.gb'], 'Redump/Disc.zip': ['Disc.chd'],
+    }
+    assert members['No-Intro/Hack.zip']['Hack.gb'] == patched['listed']
+    converted = tmp_path / 'Disc.chd'
+    converted.write_bytes(members['Redump/Disc.zip']['Disc.chd'])
+    rom = cast('Callable[[Path], ROM]', FORMAT_REGISTRY['sega-dreamcast-chd'])(converted)
+    assert [view.data.read() for view in rom.match_views if view.derivations] == [disc[name] for name in sorted(disc) if name != 'Disc.cue']
+
+
+@pytest.mark.parametrize(('values', 'status', 'message'), (
+    (('sega-dreamcast-cue',), 2, 'not of the form FROM=TO'),
+    (('no-such=sega-dreamcast-cue',), 2, 'Unknown ROM format ID'),
+    (('sega-dreamcast-cue=',), 2, 'Unknown ROM format ID'),
+    (('sega-dreamcast-chd=sega-dreamcast-cue', 'DC-CHD=sega-dreamcast-gdi'), 2, 'more than one format'),
+    (('sega-dreamcast-chd=nintendo-64-native',), 1, 'is not supported'),
+))
+def test_convert_errors(values: tuple[str, ...], status: int, message: str, library: Library, target: Path) -> None:
+    '''Conversions that are not valid MUST be refused.'''
+    args = [arg for value in values for arg in ('--convert', value)]
+    result = CliRunner().invoke(CLI, ('manage', *args, str(library.roms), str(target)))
+    assert (result.exit_code, target.exists()) == (status, False)
+    assert message in ' '.join(result.output.replace('│', ' ').split())
+
+
+def test_convert_repeated(library: Library, target: Path) -> None:
+    '''The same conversion MAY be given again, also by an alias.'''
+    library.dat('DAT', {})
+    args = ('--convert', 'sega-dreamcast-chd=sega-dreamcast-cue', '--convert', 'dc-chd=sega-dreamcast-cue')
+    assert _manage(library, target, *args) == {}
+
+
+def test_convert_completion() -> None:
+    '''The shell MUST complete the first format, and then the second.'''
+    parameter = next(param for param in manage_module.manage.params if param.name == 'convert')
+    context = click.Context(manage_module.manage)
+
+    def complete(text: str) -> list[str]:
+        return [item.value for item in parameter.type.shell_complete(context, parameter, text)]
+
+    assert 'sega-dreamcast-cue=' in complete('sega-dreamcast-C')
+    assert set(complete('x=sega-dreamcast-c')) == {'x=sega-dreamcast-cdi', 'x=sega-dreamcast-chd', 'x=sega-dreamcast-cue'}

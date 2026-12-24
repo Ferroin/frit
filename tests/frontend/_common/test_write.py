@@ -29,20 +29,23 @@ lazy from frit.core import util
 lazy from frit.core.file.container.zip import Zip
 lazy from frit.core.file.patch import DEFAULT_LIMITS
 lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.frontend._common import write
 lazy from frit.frontend._common.archive_output import Packer, archive_format
 lazy from frit.frontend._common.output_path import PathLayout, TargetRules, member_paths
-lazy from frit.frontend._common.plan import Plan, PlannedArchive, make_plan
+lazy from frit.frontend._common.plan import Plan, PlannedArchive, PlannedConversion, make_plan
+lazy from frit.frontend._common.selection import SkipReason, SourceRef
 lazy from frit.frontend._common.write import BuiltOutput, ManageSummary, StopReason, WriteOptions, run_plan
 lazy from tests.disc_descriptors import write_companion_cue
 lazy from tests.frontend.rom_library import Library
-lazy from tests.helpers import require_symlinks, wait_for_new_timestamp
+lazy from tests.helpers import require_symlinks, synthetic_n64_rom, wait_for_new_timestamp, write_dreamcast_sheet
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from concurrent.futures import Executor
     from typing import Any, Self
 
+    from frit.core.rom.base import ROM
     from frit.core.types.file import ROBinary
     from frit.frontend._common.archive_output import ArchiveFormat
     from frit.frontend._common.plan import PlannedOutput
@@ -67,14 +70,16 @@ class Observer(WriteObserver):
 class Target:
     '''The library of a test with a target directory, `target`, that games are written to.
 
-       They are written as loose files unless `archive` is set, and `copy` then selects the archives to copy.'''
-    __slots__ = ('archive', 'copy', 'library', 'observer', 'target')
+       They are written as loose files unless `archive` is set, and `copy` then selects the archives to copy.
+       `convert` has the formats to convert.'''
+    __slots__ = ('archive', 'convert', 'copy', 'library', 'observer', 'target')
 
     def __init__(self: Self, directory: Path) -> None:
         self.library = Library(directory)
         self.target = directory / 'target'
         self.observer = Observer()
         self.archive: ArchiveFormat | None = None
+        self.convert: dict[str, str] = {}
         self.copy = CopyContainers.VALID
 
     def options(self: Self, overwrite: Overwrite = Overwrite.NEVER, *, space_check: bool = True) -> WriteOptions:
@@ -94,7 +99,7 @@ class Target:
             return None if source is None else tuple(None if name is None else source.path / name for name in names)
 
         if selection is None:
-            selection = self.library.select(find_archive=None if packer is None else find_archive)
+            selection = self.library.select(find_archive=None if packer is None else find_archive, convert=self.convert)
 
         return make_plan(
             selection, TargetRules(), hash_source=lambda source: pytest.fail(str(source)), warn=pytest.fail, layout=PathLayout(dat_name=False),
@@ -660,7 +665,7 @@ def test_data(target: Target) -> None:
     assert target.run().data == {
         'games_written': 0, 'files_written': 0, 'files_replaced': 0, 'files_present': 0, 'files_not_attempted': 0,
         'skipped': {'incomplete': 1, 'unmatched': 2}, 'incomplete': [{'group': 'dat', 'name': 'Partial', 'missing': ['gone']}],
-        'clashes': [], 'header_only_disks': 0,
+        'clashes': [], 'header_only_disks': 0, 'not_converted': 0,
         'errors': [{'path': str(target.target / 'a'), 'error': 'There is a directory with the name of the file'}], 'stopped': None,
     }
     assert PurePosixPath('a') in {output.path for output in target.plan().outputs}
@@ -953,7 +958,7 @@ def test_valid_archive(dat: bool, members: dict[str, bytes], packed: Target, mon
     plan = packed.plan()
     if not dat:
         plan = replace(plan, outputs=tuple(
-            replace(output, members=tuple(replace(member, digests=frozendict()) for member in output.members))
+            replace(output, members=tuple(replace(cast('PlannedOutput', member), digests=frozendict()) for member in output.members))
             for output in cast('tuple[PlannedArchive, ...]', plan.outputs)
         ))
     built: list[str] = []
@@ -1023,7 +1028,7 @@ def test_verify_errors(packed: Target, monkeypatch: pytest.MonkeyPatch) -> None:
         assert ([failure.error for failure in summary.errors], summary.stopped) == (['No space'], StopReason.DISK_FULL)
 
     first, *others = cast('tuple[PlannedArchive, ...]', plan.outputs)
-    first = replace(first, members=tuple(replace(member, digests=frozendict()) for member in first.members))
+    first = replace(first, members=tuple(replace(cast('PlannedOutput', member), digests=frozendict()) for member in first.members))
     (packed.library.roms / '1a').unlink()
     summary = packed.run(Overwrite.INVALID, plan=replace(plan, outputs=(first, *others)))
     assert 'changed since it was scanned' in summary.errors[0].error
@@ -1036,7 +1041,7 @@ def test_archive_failure(overwrite: Overwrite, packed: Target) -> None:
     '''A file that cannot be added MUST be named by the error, and the old archive MUST be kept.'''
     plan = packed.plan()
     first, second = cast('tuple[PlannedArchive, ...]', plan.outputs)
-    wrong = replace(second, members=(second.members[0], replace(second.members[1], size=5)))
+    wrong = replace(second, members=(second.members[0], replace(cast('PlannedOutput', second.members[1]), size=5)))
     old = {} if overwrite is Overwrite.NEVER else {'Two.zip': _existing_zip(packed, 'Two.zip', {'x': b'old'})}
     summary = packed.run(overwrite, plan=replace(plan, outputs=(first, wrong)))
 
@@ -1100,3 +1105,497 @@ def test_cancel_archive(packed: Target) -> None:
     summary = packed.run(cancelled=_CancelAfter(1))
     assert (summary.stopped, _counts(summary)) == (StopReason.CANCELLED, (1, 1, 0, 0, 1))
     assert _archives(packed) == {'One.zip': PACKED['One.zip']}
+
+
+SWAPPED = 'nintendo-64-byte-swapped'
+NATIVE = 'nintendo-64-native'
+CHD = 'sega-dreamcast-chd'
+CUE = 'sega-dreamcast-cue'
+GDI = 'sega-dreamcast-gdi'
+TRACKS = tuple(f'Game (Track {number:02}).bin' for number in range(1, 6))
+
+
+@pytest.fixture
+def cartridge(target: Target) -> Target:
+    '''A target for a game with a byte-swapped N64 ROM that is converted to one file, `Game.n64`.'''
+    data = synthetic_n64_rom(swapped=True)
+    target.library.write('rom.v64', data)
+    target.library.dat('dat', {'Game': {'item.v64': data}})
+    target.convert = {SWAPPED: NATIVE}
+    return target
+
+
+@pytest.fixture
+def disc(target: Target, get_test_data: Callable[[str], Path]) -> Target:
+    '''A target for a game with a CHD that is converted to `Game.cue` and five tracks.'''
+    chd = target.library.roms / 'image.chd'
+    shutil.copyfile(get_test_data('dreamcast-synthetic.chd'), chd)
+    views = [view for view in cast('Callable[[Path], ROM]', FORMAT_REGISTRY[CHD])(chd).match_views if view.derivations]
+    target.library.dat('dat', {'Game': {f'track{index}.bin': view.data.read() for index, view in enumerate(views)}})
+    target.convert = {CHD: CUE}
+    return target
+
+
+def _converted(chd: Path, directory: Path) -> dict[str, bytes]:
+    '''Return the files that a CHD gives when it is converted to `Game.cue`.'''
+    directory.mkdir()
+    cast('type[ROM]', FORMAT_REGISTRY[CUE]).convert(cast('Callable[[Path], ROM]', FORMAT_REGISTRY[CHD])(chd), directory / 'Game.cue')
+    files = {path.name: path.read_bytes() for path in directory.iterdir()}
+    assert len(files) == 6
+    return files
+
+
+def test_convert(cartridge: Target) -> None:
+    '''A ROM MUST be converted for each game that uses it, and a second run MUST write nothing.'''
+    swapped, native = synthetic_n64_rom(swapped=True), synthetic_n64_rom()
+    cartridge.library.write('more', b'more')
+    cartridge.library.dat('dat', {'Game': {'item.v64': swapped}, 'Two': {'other.v64': swapped, 'more': b'more'}})
+    expected = {'Game.n64': native, 'Two/other.n64': native, 'Two/more': b'more'}
+
+    assert _counts(cartridge.run()) == (2, 3, 0, 0, 0)
+    assert cartridge.files() == expected
+    assert _counts(cartridge.run()) == (0, 0, 0, 3, 0)
+    assert cartridge.files() == expected
+
+
+def test_convert_patched(cartridge: Target) -> None:
+    '''A ROM MUST be converted with the patches found beside it.'''
+    data = synthetic_n64_rom(swapped=True)
+    patched = data[:0x2000] + b'\x12\x34' + data[0x2002:]
+    cartridge.library.write('rom.ips', IPSPatch.generate(BytesIO(data), BytesIO(patched)))
+    cartridge.library.dat('dat', {'Game': {'item.v64': patched}})
+
+    assert _counts(cartridge.run()) == (1, 1, 0, 0, 0)
+    native = synthetic_n64_rom()
+    assert cartridge.files() == {'Game.n64': native[:0x2000] + b'\x34\x12' + native[0x2002:]}
+
+
+def test_convert_part(target: Target, get_test_data: Callable[[str], Path]) -> None:
+    '''A ROM MUST be copied for a game that uses only some of its files, and counted, but converted for one that uses all.'''
+    files = write_dreamcast_sheet(get_test_data('dreamcast-synthetic.chd'), target.library.roms)
+    tracks = [data for name, data in files.items() if name.endswith('.trk')]
+    target.convert = {CUE: CHD}
+    target.library.write('more', b'more')
+    part = {'a.bin': tracks[0], 'b.bin': tracks[1], 'more': b'more'}
+    target.library.dat('dat', {'Part': part})
+
+    summary = target.run()
+    assert (summary.not_converted, summary.data['not_converted'], _counts(summary)) == (1, 1, (1, 3, 0, 0, 0))
+    assert target.files() == {f'Part/{name}': data for name, data in part.items()}
+
+    target.library.dat('dat', {'Whole': files})
+    summary = target.run()
+    assert (summary.not_converted, _counts(summary)) == (0, (1, 1, 0, 0, 0))
+    assert summary.skipped == {SkipReason.UNMATCHED: (target.library.roms / 'more',)}
+    assert set(target.files()) == {'Part/a.bin', 'Part/b.bin', 'Part/more', 'Whole.chd'}
+
+
+@pytest.mark.parametrize('state', ('readable', 'damaged', 'missing'))
+@pytest.mark.parametrize('overwrite', Overwrite)
+def test_convert_overwrite(overwrite: Overwrite, state: str, cartridge: Target) -> None:
+    '''An existing converted file MUST be kept or replaced as documented for each mode.'''
+    native, other = synthetic_n64_rom(), synthetic_n64_rom(b'XY')
+    if state != 'missing':
+        cartridge.existing({'Game.n64': other if state == 'readable' else b'damaged'})
+    old = cartridge.files().get('Game.n64')
+
+    kept = state != 'missing' and (overwrite is Overwrite.NEVER or (overwrite is Overwrite.INVALID and state == 'readable'))
+    counts = (0, 0, 0, 1, 0) if kept else (1, 1, 0, 0, 0) if state == 'missing' else (1, 0, 1, 0, 0)
+    assert _counts(cartridge.run(overwrite)) == counts
+    assert cartridge.files() == {'Game.n64': old if kept else native}
+
+    # Files with the right data are only written again with `always`.
+    if not kept:
+        assert _counts(cartridge.run(overwrite)) == ((1, 0, 1, 0, 0) if overwrite is Overwrite.ALWAYS else (0, 0, 0, 1, 0))
+
+
+@pytest.mark.parametrize('overwrite', Overwrite)
+@pytest.mark.parametrize('state', ('same', 'damaged', 'no-track', 'primary-only', 'other-sheet'))
+def test_convert_set_overwrite(state: str, overwrite: Overwrite, disc: Target, tmp_path: Path) -> None:
+    '''All files of a converted ROM MUST be replaced if one has to be, and `never` MUST only look at the primary file.'''
+    files = _converted(disc.library.roms / 'image.chd', tmp_path / 'converted')
+    old = dict(files)
+    match state:
+        case 'damaged':
+            old[TRACKS[0]] = b'damaged'
+        case 'no-track':
+            del old[TRACKS[3]]
+        case 'primary-only':
+            old = {'Game.cue': files['Game.cue']}
+        case 'other-sheet':
+            old['Game.cue'] += b'REM other\n'
+    disc.existing(old)
+
+    unchanged = state == 'same' and overwrite is Overwrite.MISMATCH
+    readable = overwrite is Overwrite.INVALID and state in {'same', 'other-sheet'}
+    kept = overwrite is Overwrite.NEVER or unchanged or readable
+    assert _counts(disc.run(overwrite)) == ((0, 0, 0, 1, 0) if kept else (1, 0, 1, 0, 0))
+    assert disc.files() == (old if kept else files)
+
+
+@pytest.mark.parametrize('overwrite', Overwrite)
+@pytest.mark.parametrize('same', (True, False))
+def test_convert_incomplete_set(same: bool, overwrite: Overwrite, disc: Target, tmp_path: Path) -> None:
+    '''Without the primary file, the set MUST be completed, but `never` MUST NOT replace files with other data.'''
+    files = _converted(disc.library.roms / 'image.chd', tmp_path / 'converted')
+    old = {TRACKS[0]: files[TRACKS[0]], TRACKS[2]: files[TRACKS[2]] if same else b'other'}
+    disc.existing(old)
+    kept_time = (disc.target / TRACKS[0]).stat().st_mtime_ns
+    summary = disc.run(overwrite)
+
+    if overwrite is Overwrite.NEVER and not same:
+        assert [(failure.path.name, failure.error) for failure in summary.errors] == [
+            ('Game.cue', f"There is an incomplete set of converted files without 'Game.cue', with other data in {TRACKS[2]!r}"),
+        ]
+        assert disc.files() == old
+        return
+
+    assert summary.errors == ()
+    assert disc.files() == files
+    assert _counts(summary) == ((1, 1, 0, 0, 0) if overwrite is Overwrite.NEVER else (1, 0, 1, 0, 0))
+    if overwrite is Overwrite.NEVER:
+        assert (disc.target / TRACKS[0]).stat().st_mtime_ns == kept_time
+
+
+def test_convert_failure(cartridge: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A failed conversion MUST be an error that keeps the old file, whether the converter raises one or writes nothing.'''
+    cartridge.existing({'Game.n64': b'old'})
+    fmt = cast('type[ROM]', FORMAT_REGISTRY[NATIVE])
+
+    def fail(source: ROM, output: Path) -> None:
+        output.write_bytes(b'partial')
+        raise OSError(errno.EIO, 'Damaged', str(output))
+
+    for convert, error in (
+        (fail, 'Damaged'), (lambda source, output: None, f'The ROM could not be converted to {NATIVE}'),
+        (lambda source, output: NotImplemented, f'The ROM could not be converted to {NATIVE}'),
+    ):
+        monkeypatch.setattr(fmt, 'convert', convert)
+        summary = cartridge.run(Overwrite.ALWAYS)
+        assert [(failure.path.name, failure.error) for failure in summary.errors] == [('Game.n64', error)]
+        assert cartridge.files() == {'Game.n64': b'old'}
+
+
+def test_convert_changed_source(cartridge: Target) -> None:
+    '''A ROM that changed since the scan MUST NOT be converted.'''
+    plan = cartridge.plan()
+    wait_for_new_timestamp(cartridge.library.roms / 'rom.v64')
+    cartridge.library.write('rom.v64', synthetic_n64_rom(b'XY', swapped=True))
+
+    assert 'changed since it was scanned' in cartridge.run(plan=plan).errors[0].error
+    assert cartridge.files() == {}
+
+
+def test_convert_disk_full(disc: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A full disk MUST stop the run during a conversion, and while an existing file is checked.'''
+    def full(*args: object) -> None:
+        raise OSError(errno.ENOSPC, 'No space')
+
+    disc.existing({'Game.cue': b'old'})
+    with monkeypatch.context() as patch:
+        patch.setattr(FORMAT_REGISTRY[CUE], 'convert', full)
+        assert disc.run(Overwrite.ALWAYS).stopped is StopReason.DISK_FULL
+    monkeypatch.setattr(write, '_converted_files', full)
+    assert disc.run(Overwrite.INVALID).stopped is StopReason.DISK_FULL
+    assert disc.files() == {'Game.cue': b'old'}
+
+
+def _fail_publishing(monkeypatch: pytest.MonkeyPatch, folder: Path, name: str, error: BaseException) -> None:
+    '''Make it fail to give a file in `folder` its final name.'''
+    publish = util.publish_new_output
+
+    def fail(temporary: Path, target: Path, **options: Any) -> None:
+        if target == folder / name:
+            raise error
+        publish(temporary, target, **options)
+
+    monkeypatch.setattr(util, 'publish_new_output', fail)
+
+
+@pytest.mark.parametrize('replacing', (False, True))
+@pytest.mark.parametrize('name', (TRACKS[2], 'Game.cue'))
+def test_convert_publish_failure(name: str, replacing: bool, disc: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''If a converted file cannot be published, the others MUST be deleted, and the old files MUST be restored.'''
+    old = {'Game.cue': b'old', TRACKS[4]: b'old track'} if replacing else {}
+    disc.existing(old)
+    _fail_publishing(monkeypatch, disc.target, name, OSError(errno.EIO, 'Broken'))
+
+    summary = disc.run(Overwrite.ALWAYS)
+    assert [(failure.path.name, failure.error) for failure in summary.errors] == [('Game.cue', 'Broken')]
+    assert disc.files() == old
+
+
+@pytest.fixture
+def mixed(target: Target, get_test_data: Callable[[str], Path]) -> Target:
+    '''A target for a game with a CUE sheet that is converted to a GDI sheet with five tracks, and the file `last`.'''
+    files = write_dreamcast_sheet(get_test_data('dreamcast-synthetic.chd'), target.library.roms, 'Game') | {'last': b'last'}
+    target.library.write('last', b'last')
+    target.library.dat('dat', {'Game': files})
+    target.convert = {CUE: GDI}
+    return target
+
+
+@pytest.mark.parametrize('replacing', (False, True))
+@pytest.mark.parametrize('stop', ('error', 'cancel', 'interrupt'))
+def test_convert_in_failed_game(stop: str, replacing: bool, mixed: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''If a later file fails, a new set MUST be kept, but one that replaced files MUST be deleted, and the old files restored.'''
+    old = {'Game/Game.gdi': b'old', 'Game/last': b'old last'} if replacing else {}
+    mixed.existing(old)
+    sheet = mixed.target / 'Game' / 'Game.gdi'
+
+    match stop:
+        case 'error':
+            _fail_at(monkeypatch, 'last', OSError(errno.EIO, 'Broken'))
+            summary = mixed.run(Overwrite.ALWAYS)
+            assert ([failure.error for failure in summary.errors], _counts(summary)) == (['Broken'], (0, 0 if replacing else 1, 0, 0, 0))
+        case 'cancel':
+            summary = mixed.run(Overwrite.ALWAYS, cancelled=lambda: sheet.is_file() and sheet.read_bytes() != b'old')
+            assert (summary.stopped, _counts(summary)) == (StopReason.CANCELLED, (0, 0, 0, 0, 1) if replacing else (0, 1, 0, 0, 1))
+        case 'interrupt':
+            _fail_at(monkeypatch, 'last', cast('Exception', KeyboardInterrupt()))
+            with pytest.raises(KeyboardInterrupt):
+                mixed.run(Overwrite.ALWAYS)
+
+    files = mixed.files()
+    if replacing:
+        assert files == old
+    else:
+        assert len(files) == 6 and 'Game/last' not in files
+
+    monkeypatch.undo()
+    assert mixed.run(Overwrite.ALWAYS).errors == ()
+    assert len(mixed.files()) == 7
+
+
+def test_convert_undo_failure(mixed: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A converted file that cannot be deleted again MUST be reported.'''
+    mixed.existing({'Game/last': b'old last', 'Game/Game.gdi': b'old'})
+    _fail_at(monkeypatch, 'last', OSError(errno.EIO, 'Broken'))
+    unlink = Path.unlink
+    stuck = next(name for name in _tracks_of(mixed) if name.endswith('.bin'))
+
+    def fail(path: Path, missing_ok: bool = False) -> None:
+        if path.name == stuck and path.parent == mixed.target / 'Game':
+            raise OSError(errno.EACCES, 'Locked')
+        unlink(path, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, 'unlink', fail)
+    summary = mixed.run(Overwrite.ALWAYS)
+    assert [(failure.path.name, failure.error) for failure in summary.errors] == [('last', 'Broken'), (stuck, 'Locked')]
+    assert set(mixed.files()) == {'Game/Game.gdi', 'Game/last', f'Game/{stuck}'}
+    assert mixed.files()['Game/Game.gdi'] == b'old'
+
+
+def _tracks_of(target: Target) -> list[str]:
+    '''Return the names of the tracks that the converted sheet of mixed() has.'''
+    selection = target.library.select(convert=target.convert)
+    built = write.build_output(target.plan(selection).outputs[0], target.options())
+    assert built.temporary is not None
+    shutil.rmtree(built.temporary)
+    return list(built.names[:-1])
+
+
+@pytest.mark.parametrize('again', (Overwrite.NEVER, Overwrite.INVALID))
+@pytest.mark.parametrize('replacing', (False, True))
+def test_convert_killed(replacing: bool, again: Overwrite, disc: Target, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A run that is killed after any file is published MUST be completed by the next one, whether or not it replaced a set.'''
+    files = _converted(disc.library.roms / 'image.chd', tmp_path / 'converted')
+    disc.existing({**dict.fromkeys(TRACKS, b'old track'), 'Game.cue': b'old'} if replacing else {})
+    snapshots: list[Path] = []
+    publish = util.publish_new_output
+
+    def record(temporary: Path, target: Path, **options: Any) -> None:
+        publish(temporary, target, **options)
+        if target.parent == disc.target:
+            snapshots.append(tmp_path / f'killed{len(snapshots)}')
+            shutil.copytree(disc.target, snapshots[-1])
+
+    with monkeypatch.context() as patch:
+        patch.setattr(util, 'publish_new_output', record)
+        disc.run(Overwrite.INVALID if replacing else Overwrite.NEVER)
+    assert len(snapshots) == 6
+
+    for index, snapshot in enumerate(snapshots):
+        left = {path.name for path in snapshot.iterdir() if '.frit-' not in path.name}
+        assert ('Game.cue' in left, len(left)) == (index == 5, index + 1)
+        disc.target = snapshot
+        options = disc.options(again)
+        summary = run_plan(disc.plan(), options)
+        assert (summary.errors, summary.files_present) == ((), int(index == 5))
+        assert {name: data for name, data in disc.files().items() if '.frit-' not in name} == files
+        backups = [path for path in snapshot.iterdir() if path.name.startswith('.frit-backup-')]
+        assert len(backups) == (6 if replacing else 0)
+
+
+def test_convert_clash(disc: Target) -> None:
+    '''If an additional file has the path of another output, none of the files MUST be published.'''
+    disc.library.write('other', b'other')
+    disc.library.dat('b', {TRACKS[1].upper(): {TRACKS[1].upper(): b'other'}})
+    summary = disc.run()
+
+    assert [(failure.path.name, failure.error) for failure in summary.errors] == [
+        ('Game.cue', f'The additional file {TRACKS[1]!r} has the path of another file'),
+    ]
+    assert disc.files() == {TRACKS[1].upper(): b'other'}
+
+
+@pytest.mark.parametrize('overwrite', (Overwrite.ALWAYS, Overwrite.INVALID))
+def test_convert_clash_between_roms(overwrite: Overwrite, disc: Target) -> None:
+    '''If two ROMs give the same additional file, only the first of them MUST be written, also if it was kept.'''
+    plan = disc.plan()
+    first, = plan.outputs
+    assert isinstance(first, PlannedConversion)
+    second = replace(first, path=PurePosixPath('Game.xyz'))
+    plan = replace(plan, outputs=(first, second), games=(plan.games[0], replace(plan.games[0], outputs=(1,))))
+
+    for _ in range(2):
+        summary = disc.run(overwrite, plan=plan)
+        assert [failure.path.name for failure in summary.errors] == ['Game.xyz']
+        assert summary.errors[0].error.endswith('has the path of another file')
+        assert 'Game.cue' in disc.files() and len(disc.files()) == 6
+
+
+def test_convert_clash_after_failure(disc: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A ROM that could not be written MUST NOT keep others from using the paths of its files.'''
+    plan = disc.plan()
+    first = plan.outputs[0]
+    second = replace(first, path=PurePosixPath('Game.xyz'))
+    plan = replace(plan, outputs=(first, second), games=(plan.games[0], replace(plan.games[0], outputs=(1,))))
+    _fail_publishing(monkeypatch, disc.target, 'Game.cue', OSError(errno.EIO, 'Broken'))
+
+    assert [failure.path.name for failure in disc.run(plan=plan).errors] == ['Game.cue']
+    assert set(disc.files()) == {'Game.xyz', *TRACKS}
+
+
+def test_convert_existing_directory(disc: Target) -> None:
+    '''A directory with the name of a converted file MUST be an error.'''
+    (disc.target / TRACKS[1]).mkdir(parents=True)
+    for overwrite in Overwrite:
+        assert [failure.error for failure in disc.run(overwrite).errors] == ['There is a directory with the name of the file']
+        assert disc.files() == {}
+
+
+def test_convert_missing_companion(target: Target, tmp_path: Path) -> None:
+    '''With `invalid`, a converted ROM without one of its files MUST be replaced, also if FRIT can load it without that file.'''
+    cue = write_companion_cue(tmp_path)
+    output = PlannedConversion(
+        path=PurePosixPath('disc.cue'), source=SourceRef(path=cue, format='raw'), format='unknown-cue', originals=(),
+    )
+    options = replace(target.options(), target=tmp_path)
+    assert write.verify_conversion(output, options) == ('disc.bin', 'disc.cdt', 'disc.sbi', 'disc.cue')
+    (tmp_path / 'disc.bin').unlink()
+    assert write.verify_conversion(output, options) == ()
+
+
+def _zipped(target: Target) -> dict[str, bytes]:
+    with ZipFile(target.target / 'Game.zip') as archive:
+        return {name: archive.read(name) for name in archive.namelist()}
+
+
+def test_convert_to_archive(disc: Target, tmp_path: Path) -> None:
+    '''All files of a converted ROM MUST be written to the archive of the game.'''
+    disc.archive = archive_format('zip', {})
+    disc.convert = {CHD: CUE}
+    files = _converted(disc.library.roms / 'image.chd', tmp_path / 'converted')
+
+    assert _counts(disc.run()) == (1, 1, 0, 0, 0)
+    assert set(disc.files()) == {'Game.zip'}
+    assert _zipped(disc) == files
+    for overwrite in (Overwrite.NEVER, Overwrite.INVALID):
+        assert _counts(disc.run(overwrite)) == (0, 0, 0, 1, 0)
+
+
+@pytest.mark.parametrize('damage', ('no-sheet', 'no-track', 'extra', 'unreadable', 'other-extra', None))
+def test_convert_invalid_archive(damage: str | None, mixed: Target) -> None:
+    '''With `invalid`, an archive MUST be replaced unless its converted ROM can be read and it has no files that do not belong to it.'''
+    mixed.archive = archive_format('zip', {'type': 'zip'})
+    mixed.run()
+    good = _zipped(mixed)
+    assert len(good) == 7
+    track = next(name for name in good if name.endswith('.bin'))
+    members = dict(good)
+    match damage:
+        case 'no-sheet':
+            del members['Game.gdi']
+        case 'no-track':
+            del members[track]
+        case 'extra':
+            members['extra'] = b'extra'
+        case 'unreadable':
+            members['Game.gdi'] = b'?'
+        case 'other-extra':
+            members['last'] = b'lost'
+    with ZipFile(mixed.target / 'Game.zip', 'w') as archive:
+        for name, data in members.items():
+            archive.writestr(name, data)
+
+    assert _counts(mixed.run(Overwrite.INVALID)) == ((0, 0, 0, 1, 0) if damage is None else (1, 0, 1, 0, 0))
+    assert _zipped(mixed) == good
+
+
+def test_convert_damaged_member(disc: Target, tmp_path: Path) -> None:
+    '''With `invalid`, an archive MUST be replaced if a file of its converted ROM is damaged, also if the ROM can still be loaded.'''
+    files = _converted(disc.library.roms / 'image.chd', tmp_path / 'converted')
+    disc.archive = archive_format('zip', {'type': 'zip'})
+    path = disc.target / 'Game.zip'
+    disc.target.mkdir()
+    with ZipFile(path, 'w') as archive:
+        for name, data in files.items():
+            archive.writestr(name, data)
+        damaged = archive.getinfo(TRACKS[3])
+    assert _counts(disc.run(Overwrite.INVALID)) == (0, 0, 0, 1, 0)
+
+    wait_for_new_timestamp(path)
+    contents = bytearray(path.read_bytes())
+    contents[damaged.header_offset + 30 + len(TRACKS[3]) + damaged.file_size - 1] ^= 0xff
+    path.write_bytes(contents)
+    assert _counts(disc.run(Overwrite.INVALID)) == (1, 0, 1, 0, 0)
+    assert _zipped(disc) == files
+
+
+def test_convert_archive_failure(disc: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The ROM that cannot be converted for an archive MUST be named by the error, as must an additional file that clashes.'''
+    disc.archive = archive_format('zip', {})
+    plan = disc.plan()
+    archive = cast('PlannedArchive', plan.outputs[0])
+    conversion = cast('PlannedConversion', archive.members[0])
+    clashing = replace(archive, members=(conversion, replace(conversion, path=PurePosixPath(TRACKS[0].upper()))))
+    summary = disc.run(plan=replace(plan, outputs=(clashing,)))
+    assert [failure.error for failure in summary.errors] == [
+        f"The additional file {TRACKS[0]!r} has the path of another file; while adding 'Game.cue'",
+    ]
+    assert disc.files() == {}
+
+    monkeypatch.setattr(FORMAT_REGISTRY[CUE], 'convert', lambda source, output: NotImplemented)
+    assert [failure.error for failure in disc.run().errors] == [f"The ROM could not be converted to {CUE}; while adding 'Game.cue'"]
+
+
+def test_convert_worker_data(disc: Target) -> None:
+    '''What is sent to and from worker processes for a conversion MUST be picklable.'''
+    output, options = pickle.loads(pickle.dumps((disc.plan().outputs[0], disc.options())))
+    built = pickle.loads(pickle.dumps(write.build_output(output, options)))
+    assert built.names == (*TRACKS, 'Game.cue')
+    assert write.publish_output(built) is write.Published.WRITTEN
+    assert set(disc.files()) == {*TRACKS, 'Game.cue'}
+    assert pickle.loads(pickle.dumps(write.verify_conversion(output, options))) == (*TRACKS, 'Game.cue')
+
+
+def test_convert_with_executor(disc: Target, tmp_path: Path) -> None:
+    '''Conversions and comparisons MUST also work as tasks of an executor.'''
+    files = _converted(disc.library.roms / 'image.chd', tmp_path / 'converted')
+    with ThreadPoolExecutor(1) as executor:
+        assert _counts(disc.run(executor=executor)) == (1, 1, 0, 0, 0)
+        for overwrite in (Overwrite.MISMATCH, Overwrite.INVALID):
+            assert _counts(disc.run(overwrite, executor=executor)) == (0, 0, 0, 1, 0)
+    assert disc.files() == files
+
+
+def test_convert_worker_lost(disc: Target) -> None:
+    '''A worker process that is lost during a conversion MUST stop the run, and the old files MUST be kept.'''
+    future: Future[object] = Future()
+    future.set_exception(BrokenExecutor())
+    disc.existing({'Game.cue': b'old'})
+    summary = disc.run(Overwrite.ALWAYS, executor=cast('Executor', SimpleNamespace(submit=lambda *args, **options: future)))
+
+    assert (summary.stopped, summary.errors, _counts(summary)) == (StopReason.WORKER_LOST, (), (0, 0, 0, 0, 1))
+    assert disc.files() == {'Game.cue': b'old'}

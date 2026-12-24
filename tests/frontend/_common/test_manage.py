@@ -23,6 +23,7 @@ from frit.frontend._common.manage import ManageFrontend
 lazy from frit.config.model import CONFIG_VERSION, Config
 lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.collection import DatabaseCollection, ScanError
+lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common import manage
 lazy from frit.frontend._common.dat_filter import build_filter
@@ -31,7 +32,7 @@ lazy from frit.frontend._common.output_path import GameSubdir, TargetRules
 lazy from frit.frontend._common.selection import DatChanged, SkipReason
 lazy from frit.frontend._common.write import StopReason
 lazy from tests.frontend.rom_library import Library
-lazy from tests.helpers import require_symlinks, synthetic_gb_rom
+lazy from tests.helpers import require_symlinks, synthetic_gb_rom, synthetic_n64_rom
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -704,3 +705,44 @@ def test_copied_container_names(portable: bool, run: Run, monkeypatch: pytest.Mo
     run(run.library.dats, portable_names=portable, **PLAIN)
     assert (run.target / 'dat' / 'Game.zip').read_bytes() == archives['\u00e9' if portable else '_'].read_bytes()
     assert probed == ([] if portable else [set(), {'\u00e9'}])
+
+
+@pytest.mark.parametrize('dat', (True, False))
+@pytest.mark.parametrize('name', (str.lower, str.upper))
+def test_convert(name: Callable[[str], str], dat: bool, run: Run) -> None:
+    '''ROMs MUST be converted with and without DATs, for formats given by ID in any case.'''
+    rom = synthetic_n64_rom(swapped=True)
+    run.library.write('rom.v64', rom)
+    run.library.dat('n64', {'Zelda': {'zelda.v64': rom}})
+    convert = {name('nintendo-64-byte-swapped'): name('nintendo-64-native')}
+
+    summary = run(run.library.dats if dat else DatSelection.NONE, convert=convert)
+    file = run.target / ('n64/Zelda.n64' if dat else 'Nintendo 64/rom.n64')
+    assert summary.files_written == 2
+    assert file.read_bytes() == synthetic_n64_rom()
+
+
+@pytest.mark.parametrize(('convert', 'message'), (
+    ({'no-such': 'sega-dreamcast-cue'}, "Unknown ROM format: 'no-such'"),
+    ({'sega-dreamcast-cue': 'no-such'}, "Unknown ROM format: 'no-such'"),
+    ({'sega-dreamcast-cue': 'nintendo-64-native'}, 'Conversion from sega-dreamcast-cue to nintendo-64-native is not supported'),
+    ({'sega-dreamcast-cue': 'sega-dreamcast-cue'}, 'is not supported'),
+    ({'nintendo-64-native': 'unknown-chd'}, 'is not supported'),
+    ({'sega-dreamcast-chd': 'sega-dreamcast-cue', 'dc-chd': 'sega-dreamcast-gdi'}, 'sega-dreamcast-chd can only be converted to one format'),
+))
+def test_convert_usage_errors(convert: dict[str, str], message: str, run: Run) -> None:
+    '''Conversions that are not supported MUST be refused before the source is scanned.'''
+    options = ManageOptions(source=run.library.roms, target=run.target, convert=convert)
+    with pytest.raises(ManageUsageError, match=message):
+        check_options(options, config=run.config)
+    with pytest.raises(ManageUsageError, match=message):
+        run(run.library.dats, convert=convert)
+    assert not run.target.exists()
+
+
+def test_convert_to_compound_format(run: Run) -> None:
+    '''An ID that stands for several formats MUST be refused.'''
+    compound = min(FORMAT_REGISTRY.compound)
+    options = ManageOptions(source=run.library.roms, target=run.target, convert={'nintendo-64-native': compound})
+    with pytest.raises(ManageUsageError, match='is not supported'):
+        check_options(options, config=run.config)

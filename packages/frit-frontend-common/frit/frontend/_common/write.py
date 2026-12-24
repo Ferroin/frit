@@ -7,7 +7,8 @@
    writes a finished temporary file beside its final path, and
    publish_output() then gives it its final name, so that every file with
    its final name is complete. This includes archives, whose files are not
-   written on their own. Nothing in the target is replaced unless the
+   written on their own. A converted ROM can have several files, and is
+   complete if its primary file has its final name. Nothing in the target is replaced unless the
    options allow it.'''
 
 import errno
@@ -23,7 +24,7 @@ lazy import shutil
 lazy import stat
 
 lazy from functools import partial
-lazy from tempfile import TemporaryDirectory
+lazy from tempfile import TemporaryDirectory, mkdtemp
 lazy from uuid import uuid4
 
 from frit.core.types.exceptions import FRITException
@@ -37,19 +38,22 @@ lazy from frit.core.util import (
     open_shared,
     path_dependencies_unchanged,
     publish_new_output,
+    publish_outputs,
     rename_path,
     set_aside_outputs,
+    staged_outputs,
 )
 
 lazy from .archive_output import holds_files
-lazy from .output_path import TEMPORARY_ARCHIVE, TEMPORARY_PREFIX
-lazy from .plan import PlannedArchive, PlannedOutput
+lazy from .output_path import TEMPORARY_ARCHIVE, TEMPORARY_PREFIX, path_key
+lazy from .plan import PlannedArchive, PlannedConversion, PlannedOutput
 lazy from .scan import ScanFailure, directory_contains
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping
     from concurrent.futures import Executor
-    from pathlib import Path
+    from contextlib import AbstractContextManager
+    from pathlib import Path, PurePosixPath
     from typing import Final, Self
 
     from frit.core.file.node import Archive, WritableArchive
@@ -58,7 +62,7 @@ if TYPE_CHECKING:
     from frit.core.types.file import ROBinary
 
     from .archive_output import ArchiveFormat
-    from .plan import Clash, GameName, Plan, PlannedGame
+    from .plan import Clash, GameName, Plan, PlannedFile, PlannedGame
     from .selection import SkipReason, SourceRef, UnselectedGame
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -76,9 +80,10 @@ _BLOCK_SIZE: Final = 1024 * 1024
 class Overwrite(StrEnum):
     '''Which existing files are replaced: none, all, or those with other data than the file to write.
 
-       `INVALID` differs from `MISMATCH` only for archives. These are then
-       replaced if they cannot be read or do not hold the files of the game,
-       rather than if the archive to write has other data.'''
+       `INVALID` differs from `MISMATCH` only for archives and converted
+       ROMs. Archives are then replaced if they cannot be read or do not hold
+       the files of the game, and converted ROMs if they cannot be read in
+       their format, rather than if the files to write have other data.'''
     NEVER = 'never'
     ALWAYS = 'always'
     MISMATCH = 'mismatch'
@@ -128,11 +133,14 @@ class BuiltOutput:
 
        `temporary` is the finished file, which the caller has to publish or
        delete, or None if there was an error, which `error` then describes.
+       For a converted ROM, it is a directory with the finished files, whose
+       names are given by `names`, with that of the primary file last.
        `full` is True if the error is that the disk is full. If
        `cancelled` is True, there is neither a file nor an error, as the
        run was cancelled.'''
     path: Path
     temporary: Path | None = None
+    names: tuple[str, ...] = ()
     error: str | None = None
     full: bool = False
     cancelled: bool = False
@@ -148,9 +156,11 @@ class ManageSummary:
        file, those that were already present, and those not attempted after
        an error in the same game or because the run stopped, for the reason
        in `stopped`. `header_only_disks` counts the MAME disks in the plan
-       that matched only by the SHA-1 in their header. An archive counts as
-       one file, whatever it holds. The other fields are
-       those of the Plan, with the errors from writing added.'''
+       that matched only by the SHA-1 in their header, and `not_converted`
+       the ROMs that are in a format to convert, but that were to be copied.
+       An archive counts as one file, whatever it holds, and so does a
+       converted ROM, however many files it has. The other fields are those
+       of the Plan, with the errors from writing added.'''
     games_written: int
     files_written: int
     files_replaced: int
@@ -160,6 +170,7 @@ class ManageSummary:
     incomplete: tuple[UnselectedGame, ...]
     clashes: tuple[Clash, ...]
     header_only_disks: int
+    not_converted: int
     errors: tuple[ScanFailure, ...]
     stopped: StopReason | None = None
 
@@ -168,7 +179,7 @@ class ManageSummary:
         '''Return the summary of a run that was stopped before the files to write were known.'''
         return cls(
             games_written=0, files_written=0, files_replaced=0, files_present=0, files_not_attempted=0, skipped=frozendict(), incomplete=(),
-            clashes=(), header_only_disks=0, errors=errors, stopped=stopped,
+            clashes=(), header_only_disks=0, not_converted=0, errors=errors, stopped=stopped,
         )
 
     @property
@@ -187,6 +198,7 @@ class ManageSummary:
             'incomplete': [name(game) | {'missing': list(game.missing)} for game in self.incomplete],
             'clashes': [{'path': clash.path, 'games': list(map(name, clash.games))} for clash in self.clashes],
             'header_only_disks': self.header_only_disks,
+            'not_converted': self.not_converted,
             'errors': [{'path': str(failure.path), 'error': failure.error} for failure in self.errors],
             'stopped': None if self.stopped is None else self.stopped.value,
         }
@@ -234,25 +246,32 @@ def _describe(error: BaseException, /) -> str:
     return '; '.join((message or type(error).__name__, *getattr(error, '__notes__', ())))
 
 
+def _load_source(source: SourceRef, options: WriteOptions, /) -> ROM:
+    '''Load the ROM that a source belongs to.'''
+    load = cast('Callable[..., ROM]', FORMAT_REGISTRY[source.format])
+    return load(
+        source.path,
+        # The patches are those found by the scan, not those that would be found now.
+        patches=source.patches,
+        skip_patch_formats=options.skip_patch_formats,
+        skip_container_formats=options.skip_container_formats,
+        patch_limits=options.patch_limits,
+    )
+
+
+def _check_unchanged(source: SourceRef, /) -> None:
+    '''Raise WriteError if any of the files that a source is read from changed since the scan.'''
+    if not path_dependencies_unchanged(source.fingerprints):
+        raise WriteError(f'{source.path} or a file that belongs to it changed since it was scanned')
+
+
 @contextmanager
 def _open_source(source: SourceRef, options: WriteOptions) -> Iterator[ROBinary]:
     '''Open the data of a source, checking when it is opened and closed that no file it is read from changed since the scan.'''
-    def check() -> None:
-        if not path_dependencies_unchanged(source.fingerprints):
-            raise WriteError(f'{source.path} or a file that belongs to it changed since it was scanned')
-
-    check()
+    _check_unchanged(source)
 
     if source.part is not None:
-        # The patches are those found by the scan, not those that would be found now.
-        load = cast('Callable[..., ROM]', FORMAT_REGISTRY[source.format])
-        yield load(
-            source.path,
-            patches=source.patches,
-            skip_patch_formats=options.skip_patch_formats,
-            skip_container_formats=options.skip_container_formats,
-            patch_limits=options.patch_limits,
-        )[source.part]
+        yield _load_source(source, options)[source.part]
     elif source.path.is_file():
         with open_shared(source.path) as stream:
             yield stream
@@ -265,7 +284,7 @@ def _open_source(source: SourceRef, options: WriteOptions) -> Iterator[ROBinary]
         with node.open('r') as member:
             yield member
 
-    check()
+    _check_unchanged(source)
 
 
 def hash_source(source: SourceRef, /, options: WriteOptions, algorithms: Iterable[str] = _COMPARED) -> Mapping[str, str]:
@@ -274,7 +293,7 @@ def hash_source(source: SourceRef, /, options: WriteOptions, algorithms: Iterabl
         return hash_data(stream, algorithms)
 
 
-def output_folder(output: PlannedOutput | PlannedArchive, options: WriteOptions, /) -> Path:
+def output_folder(output: PlannedFile | PlannedArchive, options: WriteOptions, /) -> Path:
     '''Return the folder that an output is written to, which may not exist yet.
 
        Raises WriteError if a symbolic link in the target leads the folder
@@ -342,6 +361,54 @@ def _open_member(member: PlannedOutput, options: WriteOptions) -> Iterator[ROBin
         raise
 
 
+def _convert(output: PlannedConversion, directory: Path, options: WriteOptions, /) -> tuple[str, ...]:
+    '''Convert a ROM, writing its files to an empty directory, and return their names, with that of the primary file last.'''
+    _check_unchanged(output.source)
+    name = output.path.name
+    result = cast('type[ROM]', FORMAT_REGISTRY[output.format]).convert(_load_source(output.source, options), directory / name)
+
+    if result is NotImplemented or not (directory / name).is_file():
+        raise WriteError(f'The ROM could not be converted to {output.format}')
+
+    _check_unchanged(output.source)
+    return staged_outputs(directory, name)
+
+
+def _paths_and_folders(paths: Iterable[PurePosixPath], /) -> set[str]:
+    '''Return the keys, as given by path_key(), of paths and of all folders they are in.'''
+    return {path_key(each) for path in paths for each in (path, *path.parents[:-1])}
+
+
+def _convert_members(
+    output: PlannedArchive, directory: Path, options: WriteOptions, /,
+) -> Iterator[tuple[str, Callable[[], AbstractContextManager[ROBinary]]]]:
+    '''Return the names and data of the files to add to an archive, converting the ROMs in new folders in `directory`.'''
+    taken = _paths_and_folders(member.path for member in output.members)
+
+    for number, member in enumerate(output.members):
+        if isinstance(member, PlannedOutput):
+            yield str(member.path), partial(_open_member, member, options)
+            continue
+
+        folder = directory / f'{number:04}'
+        folder.mkdir()
+
+        try:
+            names = _convert(member, folder, options)
+
+            for name in names[:-1]:
+                if (key := path_key(member.path.with_name(name))) in taken:
+                    raise WriteError(f'The additional file {name!r} has the path of another file')
+
+                taken.add(key)
+        except Exception as error:
+            error.add_note(f'while adding {str(member.path)!r}')
+            raise
+
+        for name in names:
+            yield str(member.path.with_name(name)), partial(open_shared, folder / name)
+
+
 def _create_archive(output: PlannedArchive, folder: Path, options: WriteOptions, /) -> Path:
     '''Create an archive, and return the path of the finished temporary file in `folder`.'''
     cls = _archive_class(options)
@@ -351,8 +418,7 @@ def _create_archive(output: PlannedArchive, folder: Path, options: WriteOptions,
     try:
         with TemporaryDirectory(dir=folder, prefix=TEMPORARY_PREFIX) as directory:
             path = folder / directory / f'{TEMPORARY_ARCHIVE}{archive_format.extension}'
-            members = ((str(member.path), partial(_open_member, member, options)) for member in output.members)
-            cls.create_from_members(members, path, archive_format.flags)
+            cls.create_from_members(_convert_members(output, folder / directory, options), path, archive_format.flags)
             rename_path(path, temporary)
     except BaseException:
         temporary.unlink(missing_ok=True)
@@ -369,26 +435,40 @@ def _pass_block(cancelled: Callable[[], bool], block: bytes, /) -> bytes:
     return block
 
 
+def _remove_built(temporary: Path, /) -> None:
+    '''Delete what is left of a built output.'''
+    if temporary.is_dir():
+        shutil.rmtree(temporary, ignore_errors=True)
+    else:
+        temporary.unlink(missing_ok=True)
+
+
 def build_output(
-    output: PlannedOutput | PlannedArchive, options: WriteOptions, /, cancelled: Callable[[], bool] | None = None,
+    output: PlannedFile | PlannedArchive, options: WriteOptions, /, cancelled: Callable[[], bool] | None = None,
 ) -> BuiltOutput:
     '''Write the data of an output to a new temporary file in its folder, which is created if it does not exist.
 
-       Archives are created in a temporary directory in the folder.
+       Archives are created in a temporary directory in the folder, and
+       converted ROMs are left in one, as they may have several files.
 
        The size of the data, and the state of every file it is read from,
        have to be those found by the scan. No exception is raised for
        errors, which are described by the result, and there is then no
        temporary file. `cancelled` is called between the blocks of the
        data, and the temporary file is deleted if it returns True, except
-       that an archive that has to be created is always finished. This can
-       run in a worker process.'''
+       that an archive that has to be created and a conversion are always
+       finished. This can run in a worker process.'''
     path = options.target / output.path
     temporary: Path | None = None
 
     try:
         folder = output_folder(output, options)
         folder.mkdir(parents=True, exist_ok=True)
+
+        if isinstance(output, PlannedConversion):
+            temporary = folder / mkdtemp(dir=folder, prefix=TEMPORARY_PREFIX)
+            return BuiltOutput(path=path, temporary=temporary, names=_convert(output, temporary, options))
+
         single = _single_output(output)
 
         if single is None:
@@ -409,7 +489,7 @@ def build_output(
         _check_size(size, single)
     except BaseException as error:
         if temporary is not None:
-            temporary.unlink(missing_ok=True)
+            _remove_built(temporary)
         if not isinstance(error, Exception):
             raise
         if isinstance(error, CancelledError):
@@ -451,50 +531,107 @@ def _same_contents(first: Path, second: Path, /) -> bool:
     return True
 
 
-def _read_archive[T](function: Callable[[], T], /) -> T | None:
-    '''Return the result of a function that reads an existing archive, or None if it cannot be read. A full disk is still an error.'''
+def _same_files(first: Path, second: Path, names: Iterable[str], /) -> frozenset[str]:
+    '''Return which of the given names are those of files with the same data in both directories.'''
+    return frozenset(name for name in names if _same_contents(first / name, second / name))
+
+
+def _read_existing[T](function: Callable[[], T], /) -> T | None:
+    '''Return the result of a function that reads an existing file, or None if it cannot be read. A full disk is still an error.'''
     try:
         return function()
     except Exception as error:
-        # Backends may raise any error for damaged data.
+        # Formats and backends may raise any error for damaged data.
         if _is_full(error):
             raise
         return None
+
+
+def _converted_files(output: PlannedConversion, path: Path, /) -> tuple[Path, ...]:
+    '''Load the existing converted ROM at `path`, and return its additional files. Raises an exception if it cannot be read.'''
+    rom = cast('Callable[..., ROM]', FORMAT_REGISTRY[output.format])(path)
+    additional = tuple(rom.secondary_paths)
+
+    # Some formats can be loaded without all of their files.
+    for each in additional:
+        with cast('FileBase', get_node(each)).open('r'):
+            pass
+
+    return additional
+
+
+def verify_conversion(output: PlannedConversion, options: WriteOptions, /) -> tuple[str, ...] | BuiltOutput:
+    '''Return the names of the files of the existing converted ROM at the path of an output, or an empty tuple if it cannot be read.
+
+       It is only checked that FRIT can read the ROM in its format, and not
+       which ROM it is. No exception is raised for errors, which are
+       described by a BuiltOutput instead. This can run in a worker
+       process.'''
+    path = options.target / output.path
+
+    try:
+        additional = _read_existing(partial(_converted_files, output, path))
+    except Exception as error:
+        return BuiltOutput(path=path, error=_describe(error), full=_is_full(error))
+
+    return () if additional is None else (*(each.name for each in additional), path.name)
 
 
 def verify_archive(output: PlannedArchive, options: WriteOptions, /) -> bool | BuiltOutput:
     '''Return whether the existing file at the path of an archive can be read, and holds the files of the game.
 
        The names, sizes, and hashes of the members are compared, but not
-       the creation flags. No exception is raised for errors, which are
+       the creation flags. For converted ROMs, it is only checked that they
+       can be read in their format, and that the archive has no files that
+       belong to none of them. No exception is raised for errors, which are
        described by a BuiltOutput instead. This can run in a worker
        process.'''
     path = options.target / output.path
     cls = _archive_class(options)
-    members = {str(member.path): member for member in output.members}
+    members = {str(member.path): member for member in output.members if isinstance(member, PlannedOutput)}
 
     def hash_member(archive: Archive, name: str, algorithms: Iterable[str]) -> Mapping[str, str]:
         with archive.open_member(name) as stream:
             return hash_data(stream, algorithms)
 
-    def matches(archive: Archive) -> bool:
+    def find_converted(archive: Archive) -> frozenset[str]:
+        '''Return the names of the files of the converted ROMs in the archive.'''
+        conversions = tuple(member for member in output.members if isinstance(member, PlannedConversion))
+
+        if not {str(member.path) for member in conversions}.issubset(archive.members):
+            raise WriteError('The archive does not have all converted ROMs')
+
+        files = (file for member in conversions for file in (path / member.path, *_converted_files(member, path / member.path)))
+        return frozenset(file.relative_to(path).as_posix() for file in files)
+
+    def matches(archive: Archive, converted: frozenset[str]) -> bool:
         '''Compare what the archive records without reading any data.'''
-        if not holds_files(archive.members, members):
+        if not holds_files(archive.members, converted.union(members)):
             return False
 
         sizes = ((archive.member_recorded_size(name), member.size) for name, member in members.items())
         return all(size is None or size == expected for size, expected in sizes)
 
     try:
-        archive = _read_archive(lambda: cls(path))
+        archive = _read_existing(lambda: cls(path))
 
-        if archive is None or not _read_archive(partial(matches, archive)):
+        if archive is None:
             return False
+
+        converted = _read_existing(partial(find_converted, archive))
+
+        if converted is None or not _read_existing(partial(matches, archive, converted)):
+            return False
+
+        for name in converted:
+            # Archives record a checksum of the data, which is only checked when all of it is read.
+            if _read_existing(partial(hash_member, archive, name, _COMPARED)) is None:
+                return False
 
         for name, member in members.items():
             expected = member.digests or hash_source(member.source, options)
 
-            if _read_archive(partial(hash_member, archive, name, tuple(expected))) != expected:
+            if _read_existing(partial(hash_member, archive, name, tuple(expected))) != expected:
                 return False
     except Exception as error:
         # The data of the source may have to be read, which can raise any error, as for build_output().
@@ -503,16 +640,25 @@ def verify_archive(output: PlannedArchive, options: WriteOptions, /) -> bool | B
     return True
 
 
-def publish_output(built: BuiltOutput, /, *, replace: bool = False) -> Published:
-    '''Give the temporary file of a built output its final name, replacing an existing file only if `replace` is True.
+def publish_output(built: BuiltOutput, /, *, replace: bool = False, set_aside: Callable[[Path], bool] | None = None) -> Published:
+    '''Give the temporary files of a built output their final names, replacing existing files only if `replace` is True.
 
-       The temporary file is deleted if this fails.'''
+       To replace a converted ROM with several files, `set_aside` has to be
+       the function yielded by frit.core.util.set_aside_outputs(). It is
+       optional for one with a single file, and not used for other outputs.
+       The temporary files are deleted if this fails.'''
     assert built.temporary is not None
 
     try:
-        publish_new_output(built.temporary, built.path, replace=replace)
+        if not built.names:
+            publish_new_output(built.temporary, built.path, replace=replace)
+        elif replace and set_aside is None:
+            assert len(built.names) == 1
+            publish_new_output(built.temporary / built.path.name, built.path, replace=True)
+        else:
+            publish_outputs(built.temporary, built.path.parent, built.path.name, set_aside=set_aside if replace else None)
     finally:
-        built.temporary.unlink(missing_ok=True)
+        _remove_built(built.temporary)
 
     return Published.REPLACED if replace else Published.WRITTEN
 
@@ -537,11 +683,14 @@ class _Writer:
     '''Writes the outputs of a plan and keeps track of their states. Instances are not meant to be used from several threads at once.'''
     __slots__ = (
         '__cancelled',
+        '__converted',
         '__counted',
         '__executor',
         '__observer',
         '__options',
         '__plan',
+        '__planned',
+        '__taken',
         'errors',
         'states',
         'stopped',
@@ -558,6 +707,12 @@ class _Writer:
         self.__executor = executor
         #: The positions of the outputs that the observer was told about.
         self.__counted: set[int] = set()
+        #: The paths of the files of each converted ROM in the target by the position of the output, with that of the primary file last.
+        self.__converted: dict[int, tuple[PurePosixPath, ...]] = {}
+        #: The positions of the converted ROMs by the keys, as given by path_key(), of these paths.
+        self.__taken: dict[str, int] = {}
+        converts = any(isinstance(output, PlannedConversion) for output in plan.outputs)
+        self.__planned = _paths_and_folders(output.path for output in plan.outputs) if converts else set()
         self.errors: list[ScanFailure] = []
         self.states = [_State.PENDING] * len(plan.outputs)
         self.stopped: StopReason | None = None
@@ -605,6 +760,95 @@ class _Writer:
             case Overwrite.MISMATCH | Overwrite.INVALID:
                 single = _single_output(output)
                 return single is not None and path.stat().st_size == single.size and self.__run(compare_output, single, self.__options)
+
+    def __check_additional(self: Self, position: int, output: PlannedConversion, names: Iterable[str]) -> None:
+        '''Raise WriteError if an additional file of a converted ROM has the path of any other output.'''
+        for name in names:
+            key = path_key(output.path.with_name(name))
+
+            if key in self.__planned or self.__taken.get(key, position) != position:
+                raise WriteError(f'The additional file {name!r} has the path of another file')
+
+    def __record_converted(self: Self, position: int, output: PlannedConversion, names: Iterable[str]) -> None:
+        '''Record the files of a converted ROM that are in the target now.'''
+        paths = tuple(map(output.path.with_name, names))
+        self.__converted[position] = paths
+        self.__taken.update((path_key(path), position) for path in paths)
+
+    def __forget_converted(self: Self, position: int) -> tuple[PurePosixPath, ...]:
+        '''Return the recorded files of a converted ROM, which are about to be deleted, and no longer keep others from using their paths.'''
+        paths = self.__converted.pop(position, ())
+
+        for path in paths:
+            self.__taken.pop(path_key(path), None)
+
+        return paths
+
+    def __publish_conversion(
+        self: Self, position: int, output: PlannedConversion, built: BuiltOutput, set_aside: Callable[[Path], bool], alone: bool,
+    ) -> _State:
+        '''Publish the files of a converted ROM, unless they are present, and return the new state.'''
+        folder, temporary, overwrite = built.path.parent, cast('Path', built.temporary), self.__options.overwrite
+        self.__check_additional(position, output, built.names[:-1])
+        present = tuple(name for name in built.names if self.__exists(folder / name))
+        complete = output.path.name in present
+
+        if overwrite is Overwrite.NEVER or (overwrite is Overwrite.MISMATCH and complete):
+            same = self.__run(_same_files, temporary, folder, present)
+
+            if len(same) == len(built.names):
+                return _State.PRESENT
+            if overwrite is Overwrite.NEVER:
+                if different := [name for name in present if name not in same]:
+                    names = ', '.join(map(repr, different))
+                    raise WriteError(f'There is an incomplete set of converted files without {output.path.name!r}, with other data in {names}')
+
+                for name in same:
+                    (temporary / name).unlink()
+
+                present = ()
+
+        # A single file is replaced directly, unless it has to be restored if another file of the game fails.
+        publish_output(built, replace=bool(present), set_aside=None if alone and len(built.names) == 1 else set_aside)
+        return _State.REPLACED if present else _State.WRITTEN
+
+    def __write_conversion(
+        self: Self, position: int, output: PlannedConversion, set_aside: Callable[[Path], bool], alone: bool,
+    ) -> tuple[_State, str | None, bool]:
+        '''Convert a ROM, with the same result as __write(). `alone` is True if the game has no other outputs.'''
+        path = self.__options.target / output.path
+
+        try:
+            output_folder(output, self.__options)
+
+            if self.__exists(path):
+                if self.__options.overwrite is Overwrite.NEVER:
+                    return _State.PRESENT, None, False
+                if self.__options.overwrite is Overwrite.INVALID:
+                    names = self.__run(verify_conversion, output, self.__options)
+
+                    if isinstance(names, BuiltOutput):
+                        return _State.FAILED, names.error, names.full
+                    if names:
+                        self.__record_converted(position, output, names)
+                        return _State.PRESENT, None, False
+
+            built = self.__run(build_output, output, self.__options)
+
+            if built.error is not None:
+                return _State.FAILED, built.error, built.full
+
+            try:
+                state = self.__publish_conversion(position, output, built, set_aside, alone)
+            finally:
+                _remove_built(cast('Path', built.temporary))
+
+            self.__record_converted(position, output, built.names)
+            return state, None, False
+        except (BrokenExecutor, CancelledError):
+            raise
+        except Exception as error:
+            return _State.FAILED, _describe(error), _is_full(error)
 
     def __write(self: Self, output: PlannedOutput | PlannedArchive, set_aside: Callable[[Path], bool] | None) -> tuple[_State, str | None, bool]:
         '''Write an output, returning its new state, and the description of the error and whether the disk is full if it failed.
@@ -671,7 +915,13 @@ class _Writer:
                 if self.__cancelled is not None and self.__cancelled():
                     raise CancelledError
 
-                self.states[position], error, full = self.__write(output, set_aside)
+                if isinstance(output, PlannedConversion):
+                    assert set_aside is not None
+                    result = self.__write_conversion(position, output, set_aside, len(game.outputs) == 1)
+                else:
+                    result = self.__write(output, set_aside)
+
+                self.states[position], error, full = result
             except (BrokenExecutor, CancelledError) as stop:
                 # The file was not written, and is not at fault, so it counts as not attempted.
                 self.stopped = StopReason.CANCELLED if isinstance(stop, CancelledError) else StopReason.WORKER_LOST
@@ -688,19 +938,25 @@ class _Writer:
         '''Write the outputs of a game that are not written yet, or none of them if one failed before.
 
            If the game has several files, those that it replaced are
-           restored if one of its files fails or the run is stopped.'''
+           restored if one of its files fails or the run is stopped. The
+           files of a converted ROM that replaced others are deleted first,
+           as there may be more of them than there were before.'''
         if any(self.states[position] is _State.FAILED for position in game.outputs):
             return
 
         done = {position for position in game.outputs if self.states[position] is _State.REPLACED}
 
         try:
-            if len(game.outputs) == 1:
+            if len(game.outputs) == 1 and not isinstance(self.__plan.outputs[game.outputs[0]], PlannedConversion):
                 self.__write_files(game, None)
                 return
 
             with set_aside_outputs() as set_aside:
-                self.__write_files(game, set_aside)
+                try:
+                    self.__write_files(game, set_aside)
+                except BaseException:
+                    self.__delete_converted(game, done)
+                    raise
         except _GameFailed:
             self.__undo(game, done, _State.RESTORED)
         except ExceptionGroup as group:
@@ -714,6 +970,21 @@ class _Writer:
             for error in group.exceptions:
                 name = getattr(error, 'filename', None)
                 self.__error(self.__options.target if name is None else type(self.__options.target)(name), _describe(error))
+
+    def __delete_converted(self: Self, game: PlannedGame, done: set[int]) -> None:
+        '''Delete the converted files that replaced others for a game, except for the outputs that were `done` before it.'''
+        for position in game.outputs:
+            if self.states[position] is not _State.REPLACED or position in done:
+                continue
+
+            # The primary file is first, so that what is left never looks complete.
+            for relative in reversed(self.__forget_converted(position)):
+                path = self.__options.target / relative
+
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError as error:
+                    self.__error(path, _describe(error))
 
     def __undo(self: Self, game: PlannedGame, done: set[int], state: _State) -> None:
         '''Set the state of the outputs that were replaced for a game, other than those `done` before it.'''
@@ -745,13 +1016,20 @@ def run_plan(
 
        If a game has several files, the old files that it replaces are set
        aside with frit.core.util.set_aside_outputs() until all of its files
-       are written, and restored if one of them fails. A file that was
+       are written, and restored if one of them fails. This is also done for
+       a ROM that is converted to several files. A file that was
        replaced and then restored is not counted in the summary, unless
        another game replaces it later.
 
        `cancelled` is called before each file, and while the data of a file
        is copied. When it returns True, the run stops, the file being
        written is deleted, and the old files of its game are restored.
+
+       The additional files of a converted ROM are only known once it is
+       converted. If one of them has the path of another output, or if an
+       existing one has other data and may not be replaced, none of its files
+       are published. New files of a converted ROM are deleted if one of them
+       cannot be published.
 
        If `executor` is given, the data of the files is read and written by
        its tasks, still one at a time. `cancelled` MUST then be picklable
@@ -791,7 +1069,11 @@ def run_plan(
         skipped=plan.skipped,
         incomplete=plan.incomplete,
         clashes=plan.clashes,
-        header_only_disks=sum(isinstance(output, PlannedOutput) and output.header_only for output in plan.outputs),
+        header_only_disks=sum(
+            member.header_only for output in plan.outputs
+            for member in (output.members if isinstance(output, PlannedArchive) else (output,))
+        ),
+        not_converted=len(plan.not_converted),
         errors=(*plan.errors, *writer.errors),
         stopped=writer.stopped,
     )
@@ -815,4 +1097,5 @@ __all__: Final = (
     'publish_output',
     'run_plan',
     'verify_archive',
+    'verify_conversion',
 )

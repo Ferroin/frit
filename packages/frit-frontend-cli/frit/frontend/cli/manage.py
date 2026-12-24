@@ -20,6 +20,7 @@ from frit.frontend._common.output_path import GameSubdir
 from frit.frontend._common.write import Overwrite, WriteObserver
 lazy from frit.core.file.container import REGISTRY
 lazy from frit.core.file.node import WritableArchive
+lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.frontend._common.archive_output import archive_class
 lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, run_manage
 
@@ -27,7 +28,7 @@ from .container.util import EXCLUDE_CONTAINER_FORMATS
 from .dat.util import DATABASE_OPTION, EXCLUDE_DAT_FORMATS, DatPathType, dat_filter_options
 from .format_id import FormatIDType
 from .patch.util import EXCLUDE_PATCH_FORMATS
-from .rom.util import EXCLUDE_ROM_FORMATS
+from .rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE
 from .util import (
     ExitStatus,
     autopatch_option,
@@ -50,7 +51,9 @@ lazy from .dat.util import dat_load_progress
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
     from contextlib import AbstractContextManager
-    from typing import Final, Self
+    from typing import Any, Final, Self
+
+    from click.shell_completion import CompletionItem
 
     from frit.core.dat.collection import DatabaseCollection
     from frit.core.dat.filter import EntryFilter
@@ -72,6 +75,39 @@ class _ArchiveFormatType(FormatIDType):
     def choices(self: Self) -> tuple[str, ...]:
         writable = (choice for choice in super().choices if issubclass(REGISTRY[choice], WritableArchive))
         return tuple(sorted((*writable, *archive_aliases())))
+
+
+class _ConversionType(click.ParamType):
+    '''Accepts the ID or alias of a ROM format and that of the format to convert it to, separated by `=`.'''
+    __slots__ = ()
+
+    name = 'conversion'
+
+    def convert(self: Self, value: Any, param: click.Parameter | None, ctx: click.Context | None) -> tuple[str, str]:
+        source, separator, target = str(value).partition('=')
+
+        if not separator:
+            self.fail(f'{value!r} is not of the form FROM=TO', param, ctx)
+
+        return ROM_ID_TYPE.convert(source, param, ctx), ROM_ID_TYPE.convert(target, param, ctx)
+
+    def shell_complete(self: Self, ctx: click.Context, param: click.Parameter, incomplete: str) -> list[CompletionItem]:
+        source, separator, target = incomplete.partition('=')
+        prefix = f'{source}=' if separator else ''
+        suffix = '' if separator else '='
+        choices = (choice for choice in ROM_ID_TYPE.choices if choice.lower().startswith((target if separator else source).lower()))
+        return click.Choice(tuple(f'{prefix}{choice}{suffix}' for choice in choices)).shell_complete(ctx, param, '')
+
+
+def _conversions(ctx: click.Context, param: click.Parameter, values: tuple[tuple[str, str], ...]) -> Mapping[str, str]:
+    '''Collect the formats to convert, each of which can only be converted to one format.'''
+    conversions: dict[str, str] = {}
+
+    for source, target in ((FORMAT_REGISTRY.resolve(name) for name in pair) for pair in values):
+        if conversions.setdefault(source, target) != target:
+            raise click.BadParameter(f'{source} is given with more than one format to convert it to', ctx, param)
+
+    return conversions
 
 
 def _container_flags(container: str | None, values: tuple[str, ...]) -> Mapping[str, CreateFlagValue]:
@@ -142,7 +178,7 @@ class _Frontend(ManageFrontend):
     show_default=True,
     help='Which existing files in TARGET to replace: `never` replaces none, `always` replaces every file that is written, and '
          '`mismatch` replaces files with a different size or hash than the file to write. `invalid` does the same, but only replaces '
-         'archives that cannot be read or do not hold the files of the game.',
+         'archives that cannot be read or do not hold the files of the game, and converted ROMs that cannot be read in their format.',
 )
 @click.option(
     '--dir-mirror', is_flag=True,
@@ -196,6 +232,11 @@ class _Frontend(ManageFrontend):
     help='Write games as loose files if the name of any of their files matches this regular expression. May be given multiple times.',
 )
 @click.option(
+    '--convert', type=_ConversionType(), multiple=True, metavar='FROM=TO', callback=_conversions,
+    help='Convert ROMs in the format FROM to the format TO, both given by ID. May be given once for each format to convert. Converted '
+         'files usually do not match the DAT any more. Run `frit rom format info TO` to list the formats that can be converted.',
+)
+@click.option(
     '--portable-names/--no-portable-names', 'portable_names', default=False, show_default=True,
     help='Replace the characters that any supported platform cannot store in names, instead of only those that TARGET cannot store.',
 )
@@ -233,6 +274,7 @@ def manage(
     copy_containers: str | None,
     container_exclude: tuple[str, ...],
     container_exclude_regex: tuple[str, ...],
+    convert: Mapping[str, str],
     portable_names: bool,
     space_check: bool,
     autopatch: bool,
@@ -277,6 +319,13 @@ def manage(
        `--copy-containers` allows it. The other options that start with
        `--container`, and `--copy-containers`, need `--container`.
 
+       With `--convert`, a ROM in the given format is converted for each
+       game that uses all of its files, and written instead of them. If a
+       game uses only some of them, they are copied, and the summary counts
+       the ROM. The result has the shortest extension of the new format. It
+       is named after the game if the game has no other files, and
+       otherwise after the file in the DAT.
+
        The whole source is scanned before anything is written. If two
        games need the same path for different data, the first is written,
        and the other is skipped with a warning on stderr. Existing files
@@ -315,6 +364,7 @@ def manage(
         copy_containers=None if copy_containers is None else CopyContainers(copy_containers.lower()),
         container_exclude=container_exclude,
         container_exclude_regex=container_exclude_regex,
+        convert=convert,
         raw_fallback=raw_fallback,
         autopatch=autopatch,
         portable_names=portable_names,
