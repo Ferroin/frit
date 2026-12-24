@@ -444,3 +444,28 @@ def test_descriptions(server: Server) -> None:
 
     for name in ('manage', 'job_status', 'job_cancel'):
         assert not any(line.startswith(' ') for line in (inspect.getdoc(tools[name]) or ' ').splitlines())
+
+
+def test_containers(server: Server) -> None:
+    '''The arguments for archives MUST have the effect of the options of the command.'''
+    server.library.dat('dat', {'A': {'a': b'1'}, 'B': {'b.iso': b'2'}})
+    options: dict[str, Any] = {'dir_dat_name': False, 'container': 'zip', 'container_flags': {'type': 'zip'}}
+    assert server.manage(**options, container_exclude=['*.ISO'], copy_containers='none')['summary']['files_written'] == 2
+    assert server.files() == ['A.zip', 'b.iso']
+
+    (server.target / 'A.zip').write_bytes(b'damaged')
+    options['container_exclude_regex'] = ['iso$']
+    assert server.manage(**options)['summary']['files_present'] == 2
+    assert server.manage(**options, overwrite='invalid')['summary']['files_replaced'] == 1
+
+
+def test_container_errors(server: Server) -> None:
+    '''Arguments for archives that cannot be used MUST be errors of the call.'''
+    assert 'copy_containers cannot be used without container' in server.error(copy_containers='none')
+    assert 'container_flags cannot be used without container' in server.error(container_flags={'type': 'zip'})
+    assert 'copy_containers' in server.error(container='zip', copy_containers='some')
+    assert 'Unknown container format' in server.error(container='no-such')
+    assert 'must be one of' in server.error(container='zip', container_flags={'type': 'other'})
+    assert 'cannot be combined' in server.error(container='rvzstd', container_flags={'type': 'zip'})
+    assert 'regular expression' in server.error(container='zip', container_flags={'type': 'zip'}, container_exclude_regex=['('])
+    assert not server.target.exists()

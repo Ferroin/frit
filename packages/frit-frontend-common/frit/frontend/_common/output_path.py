@@ -3,7 +3,8 @@
 
 '''Paths of the files written for selected games, shared by the frontends.
 
-   output_paths() decides every path below the target directory. What the
+   output_paths() decides every path below the target directory, or
+   archive_paths() and member_paths() if a game is packed. What the
    target can store is described by TargetRules, which probe_target() finds
    out by writing files. Only probe_target() and portable_rules() access the
    filesystem, so the rules of any system can be used on every system.'''
@@ -39,6 +40,9 @@ _TEMPORARY_NAME: Final = TEMPORARY_PREFIX + '0' * 32
 
 #: A name as long as the shorter one that frit.core.util.set_aside_outputs() gives to an old file of a game with several files.
 _BACKUP_NAME: Final = f'{TEMPORARY_PREFIX}backup-{"0" * 32}'
+
+#: The name of an archive without its extension while it is built in a temporary directory.
+TEMPORARY_ARCHIVE: Final = 'new'
 
 #: Printable ASCII characters and control characters that some system or filesystem cannot store in names, other than `/`.
 _SUSPECT_CHARACTERS: Final = ('"*:<>?\\|\x7f', ''.join(map(chr, range(1, 32))))
@@ -275,8 +279,8 @@ def _has_folder(game: SelectedGame, subdir: GameSubdir, /) -> bool:
     return len(game.files) > 1
 
 
-def _file_name(game: SelectedGame, file: SelectedFile, /) -> str:
-    '''Return the name of a file of a game in the folder that _game_folder() returns.'''
+def file_name(game: SelectedGame, file: SelectedFile, /) -> str:
+    '''Return the name of a file in the folder of its game, or in its archive, before it is made safe for the target.'''
     if game.kind is not GameKind.IMAGE or file.ending is None:
         return f'{file.name}.chd' if file.disk else file.name
 
@@ -319,6 +323,44 @@ def _letters(name: str, count: int, /) -> str:
     return re.sub('[^A-Za-z]', '#', name[:count].ljust(count, 'A')).upper()
 
 
+def _member_name(game: SelectedGame, file: SelectedFile, rules: TargetRules, /) -> tuple[str, ...]:
+    '''Return the components of the name of a file in the folder of its game, or in its archive. Raises UnsafePath if it cannot be used.'''
+    if file.unmovable:
+        raise UnsafePath(
+            f'a copy of {file.name!r} would not be found, as another file refers to it by an absolute path or through a folder that is '
+            'not copied', SkipReason.FIXED_NAME,
+        )
+
+    return _components(file_name(game, file), rules, fixed=file.fixed)
+
+
+def _target_path(
+    game: SelectedGame, rules: TargetRules, layout: PathLayout, folder: str | None, letter_name: str, name: tuple[str, ...],
+    temporary: Iterable[str], *, fixed: bool = False,
+) -> PurePosixPath:
+    '''Return the path of a file relative to the target.
+
+       `folder` is its folder below the letter folder, or None if there is
+       none, and `letter_name` decides the letter folder. `temporary` holds
+       the longest paths needed beside the file while it is written, which
+       have to fit as well. Raises UnsafePath if the path cannot be used.'''
+    folders = tuple(part for name in _parent_names(game, layout) for part in _components(name, rules))
+
+    if layout.letter_count:
+        folders += _components(_letters(letter_name, layout.letter_count), rules)
+    if folder is not None:
+        folders += _components(folder, rules)
+
+    path = PurePosixPath(*folders, *name)
+    beside = tuple(path.parent / item for item in temporary)
+    longest_name = max(len(part) for item in beside for part in item.parts[len(path.parts) - 1:])
+
+    if max(_length(str(item), rules.wide_paths) for item in (path, *beside)) > rules.path_limit or longest_name > rules.name_limit:
+        raise UnsafePath(f'{str(path)!r} is too long for the target', SkipReason.FIXED_NAME if fixed else SkipReason.CLASH)
+
+    return path
+
+
 def output_paths(game: SelectedGame, rules: TargetRules, layout: PathLayout | None = None, /) -> tuple[PurePosixPath, ...]:
     '''Return the path of each file of a game, in order, relative to the target.
 
@@ -329,37 +371,56 @@ def output_paths(game: SelectedGame, rules: TargetRules, layout: PathLayout | No
     if layout is None:
         layout = PathLayout()
 
-    parents = tuple(part for name in _parent_names(game, layout) for part in _components(name, rules))
     has_folder = _has_folder(game, layout.game_subdir)
     # Old files are only set aside if the game has several files.
     reserved = _BACKUP_NAME if len(game.files) > 1 else _TEMPORARY_NAME
     paths = []
 
     for file in game.files:
-        if file.unmovable:
-            raise UnsafePath(
-                f'a copy of {file.name!r} would not be found, as another file refers to it by an absolute path or through a folder that is '
-                'not copied', SkipReason.FIXED_NAME,
-            )
-
+        name = _member_name(game, file, rules)
         folder = _game_folder(game, file, has_folder)
-        folders = parents
-
-        if layout.letter_count:
-            folders += _components(_letters(_letter_name(game, file) if folder is None else folder, layout.letter_count), rules)
-        if folder is not None:
-            folders += _components(folder, rules)
-
-        path = PurePosixPath(*folders, *_components(_file_name(game, file), rules, fixed=file.fixed))
-        # The temporary file that is written first, and the old file that is set aside, have to fit as well.
-        longest = max(_length(str(item), rules.wide_paths) for item in (path, path.with_name(reserved)))
-
-        if longest > rules.path_limit or len(reserved) > rules.name_limit:
-            raise UnsafePath(f'{str(path)!r} is too long for the target', SkipReason.FIXED_NAME if file.fixed else SkipReason.CLASH)
-
-        paths.append(path)
+        letter_name = _letter_name(game, file) if folder is None else folder
+        paths.append(_target_path(game, rules, layout, folder, letter_name, name, (reserved,), fixed=file.fixed))
 
     return tuple(paths)
+
+
+def member_paths(game: SelectedGame, rules: TargetRules, /) -> tuple[PurePosixPath | None, ...]:
+    '''Return the name that each file of a game has in an archive, in order, with None for MAME disks, which are kept out of archives.
+
+       These are the names of the files in the folder of the game, except
+       that `\\` is always replaced, as some archive formats and programs
+       take it for a separator. Raises UnsafePath as output_paths() does.'''
+    rules = replace(rules, unsafe=rules.unsafe | {'\\'})
+    return tuple(None if file.disk else PurePosixPath(*_member_name(game, file, rules)) for file in game.files)
+
+
+def archive_paths(
+    game: SelectedGame, rules: TargetRules, extension: str, layout: PathLayout | None = None, /,
+) -> tuple[PurePosixPath, tuple[PurePosixPath | None, ...]]:
+    '''Return the path of the archive that holds a game, and that of each of its MAME disks, relative to the target.
+
+       The archive is named after the game with `extension`, and only gets
+       a folder of its own with GameSubdir.ALWAYS. The second value has an
+       item for each file of the game, in order, which is None for those in
+       the archive. Raises UnsafePath as output_paths() does.'''
+    if layout is None:
+        layout = PathLayout()
+
+    # The name alone has to be a valid path as well, as an extension could hide that it is not.
+    _components(game.name, rules)
+    several = any(file.disk for file in game.files)
+    # The archive is built in a temporary directory beside its path.
+    temporary = (f'{_TEMPORARY_NAME}/{TEMPORARY_ARCHIVE}{extension}', *((_BACKUP_NAME,) if several else ()))
+    folder = game.name if layout.game_subdir is GameSubdir.ALWAYS else _folder_of(game.name)
+    name = _components(f'{PurePosixPath(game.name).name}{extension}', rules)
+    archive = _target_path(game, rules, layout, folder, folder or game.name, name, temporary)
+    disks = tuple(
+        _target_path(game, rules, layout, game.name, game.name, _member_name(game, file, rules), (_BACKUP_NAME,), fixed=file.fixed)
+        if file.disk else None
+        for file in game.files
+    )
+    return archive, disks
 
 
 def name_characters(games: Sequence[SelectedGame], layout: PathLayout | None = None, /) -> Collection[str]:
@@ -378,11 +439,15 @@ def name_characters(games: Sequence[SelectedGame], layout: PathLayout | None = N
 
 
 __all__: Final = (
+    'TEMPORARY_ARCHIVE',
     'TEMPORARY_PREFIX',
     'GameSubdir',
     'PathLayout',
     'TargetRules',
     'UnsafePath',
+    'archive_paths',
+    'file_name',
+    'member_paths',
     'name_characters',
     'output_paths',
     'path_key',

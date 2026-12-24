@@ -8,10 +8,10 @@
    are known in advance.'''
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 lazy from concurrent.futures import BrokenExecutor, CancelledError
 
-lazy from .output_path import UnsafePath, output_paths, path_key
+lazy from .output_path import UnsafePath, archive_paths, member_paths, output_paths, path_key
 lazy from .scan import ScanFailure, describe_error
 lazy from .selection import SkipReason, group_skipped
 
@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from pathlib import Path, PurePosixPath
     from typing import Final, Self
 
+    from .archive_output import Packer
     from .output_path import PathLayout, TargetRules
     from .selection import SelectedFile, SelectedGame, SelectionResult, SourceRef, UnselectedGame
 
@@ -46,6 +47,18 @@ class PlannedOutput:
     source: SourceRef
     digests: frozendict[str, str] = frozendict()
     header_only: bool = False
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PlannedArchive:
+    '''An archive to write to `path`, relative to the target.
+
+       `members` holds the files in it, whose paths are relative to the
+       archive. `copy` is the output for an existing archive that is copied
+       without any change, or None if the archive has to be created.'''
+    path: PurePosixPath
+    members: tuple[PlannedOutput, ...]
+    copy: PlannedOutput | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -78,7 +91,7 @@ class Plan:
        `skipped` groups the files in the source that are not used by
        reason, `incomplete` lists the entries of DATs that lack files, and
        `errors` the paths that could not be processed.'''
-    outputs: tuple[PlannedOutput, ...]
+    outputs: tuple[PlannedOutput | PlannedArchive, ...]
     games: tuple[PlannedGame, ...]
     clashes: tuple[Clash, ...] = ()
     skipped: frozendict[SkipReason, tuple[Path, ...]] = frozendict()
@@ -117,10 +130,19 @@ class _Planner:
         self.__owners: list[int] = []
         self.errors: list[ScanFailure] = []
         self.games: list[PlannedGame] = []
-        self.outputs: list[PlannedOutput] = []
+        self.outputs: list[PlannedOutput | PlannedArchive] = []
 
-    def __same_data(self: Self, first: PlannedOutput, second: PlannedOutput) -> bool:
-        '''Return whether two outputs have the same data, which is only read if nothing else decides it.'''
+    def __same_data(self: Self, first: PlannedOutput | PlannedArchive, second: PlannedOutput | PlannedArchive) -> bool:
+        '''Return whether two outputs have the same data, which is only read if nothing else decides it.
+
+           Archives are the same if they hold the same files, and always
+           differ from a file that is not packed.'''
+        if isinstance(first, PlannedArchive) and isinstance(second, PlannedArchive):
+            files, others = ({path_key(member.path): member for member in archive.members} for archive in (first, second))
+            return files.keys() == others.keys() and all(self.__same_data(member, others[key]) for key, member in files.items())
+        if isinstance(first, PlannedArchive) or isinstance(second, PlannedArchive):
+            return False
+
         a, b = first.source, second.source
 
         if first.size != second.size:
@@ -144,9 +166,22 @@ class _Planner:
 
         return digests[0] == digests[1]
 
-    def add(self: Self, name: GameName, outputs: Iterable[PlannedOutput]) -> None:
+    def members(self: Self, name: GameName, path: PurePosixPath, outputs: Iterable[PlannedOutput]) -> tuple[PlannedOutput, ...]:
+        '''Return the files of a game that the archive at `path` holds, or raise _GameClash if they need the same name for different data.'''
+        planner = _Planner(self.__hash_source)
+
+        try:
+            planner.add(name, outputs)
+        except _GameClash as clash:
+            raise _GameClash(path / clash.path, None) from None
+        finally:
+            self.errors.extend(planner.errors)
+
+        return cast('tuple[PlannedOutput, ...]', tuple(planner.outputs))
+
+    def add(self: Self, name: GameName, outputs: Iterable[PlannedOutput | PlannedArchive]) -> None:
         '''Add a game with all of its files, or raise _GameClash without adding any of them.'''
-        files: dict[str, PlannedOutput] = {}
+        files: dict[str, PlannedOutput | PlannedArchive] = {}
         folders: dict[str, PurePosixPath] = {}
 
         for output in outputs:
@@ -188,6 +223,20 @@ def _output(path: PurePosixPath, file: SelectedFile) -> PlannedOutput:
     return PlannedOutput(path=path, size=file.size, source=file.sources[0], digests=file.digests, header_only=file.header_only)
 
 
+def _packed_outputs(
+    game: SelectedGame, name: GameName, planner: _Planner, rules: TargetRules, layout: PathLayout | None, packer: Packer,
+) -> tuple[PlannedOutput | PlannedArchive, ...]:
+    '''Return the archive of a game, followed by its MAME disks. Raises UnsafePath and _GameClash.'''
+    names = member_paths(game, rules)
+    path, disks = archive_paths(game, rules, packer.format.extension, layout)
+    members = (_output(member, file) for member, file in zip(names, game.files, strict=True) if member is not None)
+    # The selection already put the files of an archive that can be copied first.
+    source = packer.find_copy(game.files, names, preferred=True)
+    copy = None if source is None else PlannedOutput(path=path, size=source.path.stat().st_size, source=source)
+    archive = PlannedArchive(path=path, members=planner.members(name, path, members), copy=copy)
+    return archive, *(_output(disk, file) for disk, file in zip(disks, game.files, strict=True) if disk is not None)
+
+
 def make_plan(
     selection: SelectionResult,
     rules: TargetRules,
@@ -196,6 +245,7 @@ def make_plan(
     hash_source: Callable[[SourceRef], Mapping[str, str]],
     warn: Callable[[str], None],
     layout: PathLayout | None = None,
+    packer: Packer | None = None,
 ) -> Plan:
     '''Plan the files to write for the selected games, in their order.
 
@@ -205,6 +255,10 @@ def make_plan(
        Paths are compared as described for path_key(), and a path also
        cannot be both a file and a folder. Files with the same path and
        data are written once.
+
+       If `packer` is given, the games that it packs get an archive with
+       the paths of archive_paths() and member_paths(). An archive counts
+       as a single file, and the files in it are compared like others.
 
        `hash_source` returns the hashes of the data of a source by name. It
        is only called for files with the same path and size whose known
@@ -221,7 +275,10 @@ def make_plan(
         name = GameName(group=game.group, name=game.name)
 
         try:
-            planner.add(name, map(_output, output_paths(game, rules, layout), game.files))
+            if packer is not None and packer.packs(game):
+                planner.add(name, _packed_outputs(game, name, planner, rules, layout, packer))
+            else:
+                planner.add(name, map(_output, output_paths(game, rules, layout), game.files))
         except UnsafePath as error:
             refused.append((game, error.reason))
             warn(f'Skipping {name}: {error}')
@@ -256,6 +313,7 @@ __all__: Final = (
     'Clash',
     'GameName',
     'Plan',
+    'PlannedArchive',
     'PlannedGame',
     'PlannedOutput',
     'make_plan',

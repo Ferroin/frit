@@ -16,18 +16,23 @@ lazy import shutil
 lazy from io import BytesIO
 lazy from pathlib import Path, PurePosixPath
 lazy from types import SimpleNamespace
+lazy from zipfile import ZipFile
 
 import pytest
 
+from frit.frontend._common.archive_output import CopyContainers
 from frit.frontend._common.write import Overwrite, WriteObserver
+from tests.helpers import requires_native
 lazy import frit.core.file.node as node_module
 
 lazy from frit.core import util
+lazy from frit.core.file.container.zip import Zip
 lazy from frit.core.file.patch import DEFAULT_LIMITS
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.frontend._common import write
-lazy from frit.frontend._common.output_path import PathLayout, TargetRules
-lazy from frit.frontend._common.plan import Plan, make_plan
+lazy from frit.frontend._common.archive_output import Packer, archive_format
+lazy from frit.frontend._common.output_path import PathLayout, TargetRules, member_paths
+lazy from frit.frontend._common.plan import Plan, PlannedArchive, make_plan
 lazy from frit.frontend._common.write import BuiltOutput, ManageSummary, StopReason, WriteOptions, run_plan
 lazy from tests.disc_descriptors import write_companion_cue
 lazy from tests.frontend.rom_library import Library
@@ -39,8 +44,9 @@ if TYPE_CHECKING:
     from typing import Any, Self
 
     from frit.core.types.file import ROBinary
+    from frit.frontend._common.archive_output import ArchiveFormat
     from frit.frontend._common.plan import PlannedOutput
-    from frit.frontend._common.selection import SelectionResult
+    from frit.frontend._common.selection import SelectedGame, SelectionResult
 
 
 class Observer(WriteObserver):
@@ -59,25 +65,39 @@ class Observer(WriteObserver):
 
 
 class Target:
-    '''The library of a test with a target directory, `target`, that games are written to.'''
-    __slots__ = ('library', 'observer', 'target')
+    '''The library of a test with a target directory, `target`, that games are written to.
+
+       They are written as loose files unless `archive` is set, and `copy` then selects the archives to copy.'''
+    __slots__ = ('archive', 'copy', 'library', 'observer', 'target')
 
     def __init__(self: Self, directory: Path) -> None:
         self.library = Library(directory)
         self.target = directory / 'target'
         self.observer = Observer()
+        self.archive: ArchiveFormat | None = None
+        self.copy = CopyContainers.VALID
 
     def options(self: Self, overwrite: Overwrite = Overwrite.NEVER, *, space_check: bool = True) -> WriteOptions:
         return WriteOptions(
             source=self.library.roms, target=self.target, overwrite=overwrite, space_check=space_check, skip_patch_formats=(),
-            skip_container_formats=(), patch_limits=DEFAULT_LIMITS,
+            skip_container_formats=(), patch_limits=DEFAULT_LIMITS, archive_format=self.archive,
         )
 
     def plan(self: Self, selection: SelectionResult | None = None) -> Plan:
         '''Plan the selected games, or those that match the DATs, without a folder for the DAT.'''
-        selection = self.library.select() if selection is None else selection
+        packer = None if self.archive is None else Packer(self.archive, copy=self.copy)
+
+        def find_archive(game: SelectedGame) -> Path | None:
+            assert packer is not None
+            source = packer.find_copy(game.files, member_paths(game, TargetRules()))
+            return None if source is None else source.path
+
+        if selection is None:
+            selection = self.library.select(find_archive=None if packer is None else find_archive)
+
         return make_plan(
             selection, TargetRules(), hash_source=lambda source: pytest.fail(str(source)), warn=pytest.fail, layout=PathLayout(dat_name=False),
+            packer=packer,
         )
 
     def run(
@@ -173,7 +193,7 @@ def test_overwrite(
     target.games(GAMES)
     plan = target.plan()
     if not dat:
-        plan = replace(plan, outputs=tuple(replace(output, digests=frozendict()) for output in plan.outputs))
+        plan = replace(plan, outputs=tuple(replace(cast('PlannedOutput', output), digests=frozendict()) for output in plan.outputs))
     # The first has the same size, but other data.
     old = {'a': b'xx', 'Two/b': b'2b', 'Two/sub/c': b'longer'}
     target.existing(old)
@@ -324,7 +344,7 @@ def test_damaged_source(target: Target, monkeypatch: pytest.MonkeyPatch) -> None
     target.games({'One': {'a': b'1a'}, 'Two': {'b': b'2b'}, 'Three': {'c': b'3c'}})
     _fail_at(monkeypatch, '1a', cast('Exception', EOFError()))
     plan = target.plan()
-    plan = replace(plan, outputs=(plan.outputs[0], replace(plan.outputs[1], size=5), plan.outputs[2]))
+    plan = replace(plan, outputs=(plan.outputs[0], replace(cast('PlannedOutput', plan.outputs[1]), size=5), plan.outputs[2]))
     summary = target.run(plan=plan)
 
     assert [failure.error for failure in summary.errors] == ['EOFError', 'The data has 2 bytes instead of the 5 found by the scan']
@@ -776,3 +796,306 @@ def test_executor_stops(error: Exception | None, stopped: str, target: Target) -
     assert summary.data['stopped'] == stopped
     assert (_counts(summary), summary.errors) == ((1, 2, 0, 0, 2), ())
     assert target.files() == {'a': b'1', 'B/x': b'old', 'B/y': b'3'}
+
+
+PACKED: dict[str, dict[str, bytes]] = {'One.zip': {'a': b'1a'}, 'Two.zip': {'b': b'2b', 'sub/c': b'2c'}}
+'''The archives that GAMES are written to, with their members.'''
+
+
+@pytest.fixture
+def packed(target: Target) -> Target:
+    '''A target that games are written to in ordinary ZIP archives, which do not need frit.native.zip.'''
+    target.games(GAMES)
+    target.archive = archive_format('zip', {'type': 'zip'})
+    return target
+
+
+def _archives(target: Target) -> dict[str, dict[str, bytes]]:
+    '''Return the members of the archives in the target by their paths.'''
+    result = {}
+
+    for name, data in target.files().items():
+        with ZipFile(BytesIO(data)) as archive:
+            result[name] = {member: archive.read(member) for member in archive.namelist()}
+
+    return result
+
+
+def _existing_zip(target: Target, name: str, members: dict[str, bytes]) -> bytes:
+    '''Write a ZIP archive to the target, returning its data.'''
+    stream = BytesIO()
+
+    with ZipFile(stream, 'w') as archive:
+        for member, data in members.items():
+            archive.writestr(member, data)
+
+    target.existing({name: stream.getvalue()})
+    return stream.getvalue()
+
+
+@pytest.mark.parametrize('name', (
+    'zip', pytest.param('torrentzip', marks=requires_native('zip')), pytest.param('rvzstd', marks=requires_native('zip')),
+    pytest.param('7z', marks=requires_native('seven_zip')),
+))
+def test_write_archives(name: str, target: Target) -> None:
+    '''Each game MUST be written to one archive, which counts as one file, and MUST be kept by a second run.'''
+    target.games(GAMES)
+    target.archive = archive_format(name, {})
+    summary = target.run()
+    extension = target.archive.extension
+
+    assert list(target.files()) == [f'One{extension}', f'Two{extension}']
+    assert _counts(summary) == (2, 2, 0, 0, 0)
+    assert (summary.errors, target.observer.advanced) == ((), 2)
+
+    for game, members in GAMES.items():
+        archive = target.archive.cls(target.target / f'{game}{extension}')
+        assert target.archive.cls.is_valid_output(archive.path, target.archive.flags)
+        assert set(archive.members) == set(members)
+        for member, data in members.items():
+            with archive.open_member(member) as stream:
+                assert stream.read() == data
+
+    assert _counts(target.run()) == (0, 0, 0, 2, 0)
+
+
+def test_archive_of_mixed_sources(target: Target, get_test_data: Callable[[str], Path]) -> None:
+    '''The files of an archive MUST come from loose files, other archives, compressed files, and patched ROMs alike.'''
+    original = bytes(range(256)) * 8
+    patched = b'!' + original[1:]
+    target.library.dat('dat', {'Game': {'loose': b'loose', 'zipped': b'zipped', 'packed': b'packed', 'rom.bin': patched}})
+    target.library.write('1', b'loose')
+    target.library.zip('2.zip', {'member': b'zipped', 'other': b'?'})
+    target.library.write('3.gz', gzip.compress(b'packed'))
+    target.library.write('4.bin', original)
+    target.library.write('4.ips', IPSPatch.generate(BytesIO(original), BytesIO(patched)))
+    target.archive = archive_format('zip', {'type': 'zip'})
+    target.run()
+
+    # The members are in the order of the DAT.
+    assert _archives(target) == {'Game.zip': {'loose': b'loose', 'zipped': b'zipped', 'packed': b'packed', 'rom.bin': patched}}
+    assert list(_archives(target)['Game.zip']) == ['loose', 'zipped', 'packed', 'rom.bin']
+
+
+@requires_native('zip')
+@pytest.mark.parametrize(('stored', 'mode', 'copied'), (
+    ('torrentzip', CopyContainers.VALID, True),
+    ('torrentzip', CopyContainers.NONE, False),
+    ('zip', CopyContainers.VALID, False),
+    ('zip', CopyContainers.ALWAYS, True),
+))
+def test_copy_archive(stored: str, mode: CopyContainers, copied: bool, target: Target, tmp_path: Path) -> None:
+    '''An archive that the mode allows to be copied MUST be copied without any change, and others MUST be created again.'''
+    files = GAMES['Two']
+    target.library.dat('dat', {'Two': files})
+    plain = target.library.zip('plain.zip', files)
+    source = target.library.roms / 'source.zip'
+    Zip.create(Zip(plain), source, {'type': stored})
+    plain.unlink()
+    # Files that are not in an archive are otherwise preferred.
+    for data in files.values():
+        target.library.write(data.decode(), data)
+    target.archive = archive_format('torrentzip', {})
+    target.copy = mode
+    plan = target.plan()
+    output, = plan.outputs
+
+    assert isinstance(output, PlannedArchive)
+    assert (output.copy is not None) is copied
+    assert _counts(target.run(plan=plan)) == (1, 1, 0, 0, 0)
+    assert _archives(target) == {'Two.zip': files}
+    assert Zip.is_valid_output(target.target / 'Two.zip', {'type': 'torrentzip'}) is (stored == 'torrentzip' or not copied)
+    if copied:
+        assert target.files()['Two.zip'] == source.read_bytes()
+        assert _counts(target.run(Overwrite.MISMATCH)) == (0, 0, 0, 1, 0)
+        assert _counts(target.run(Overwrite.INVALID)) == (0, 0, 0, 1, 0)
+
+
+@requires_native('zip')
+def test_mismatched_archive(target: Target) -> None:
+    '''With `mismatch`, an archive MUST be replaced exactly if the new one differs, even if it holds the same files.'''
+    target.games(GAMES)
+    target.archive = archive_format('torrentzip', {})
+    target.run()
+    same = target.files()['Two.zip']
+    inode = (target.target / 'Two.zip').stat().st_ino
+    _existing_zip(target, 'One.zip', {'a': b'1a'})
+
+    assert _counts(target.run(Overwrite.MISMATCH)) == (1, 0, 1, 1, 0)
+    assert target.files()['Two.zip'] == same
+    assert (target.target / 'Two.zip').stat().st_ino == inode
+    assert _counts(target.run(Overwrite.MISMATCH)) == (0, 0, 0, 2, 0)
+    assert _counts(target.run(Overwrite.ALWAYS)) == (2, 0, 2, 0, 0)
+
+
+@requires_native('zip')
+def test_mismatched_archive_of_same_size(target: Target) -> None:
+    '''With `mismatch`, an archive that only differs in its data MUST be replaced.'''
+    target.games({'One': {'a': b'1a'}})
+    target.archive = archive_format('torrentzip', {})
+    target.run()
+    data = target.files()['One.zip']
+    target.existing({'One.zip': data[:-1] + b'?'})
+
+    assert _counts(target.run(Overwrite.MISMATCH)) == (1, 0, 1, 0, 0)
+    assert target.files() == {'One.zip': data}
+
+
+@pytest.mark.parametrize('members', (
+    {'b': b'2b', 'sub/c': b'2c'},
+    {'sub/c': b'2c', 'sub/': b'', 'b': b'2b'},
+))
+@pytest.mark.parametrize('dat', (True, False))
+def test_valid_archive(dat: bool, members: dict[str, bytes], packed: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''With `invalid`, an archive with the files of the game MUST be kept without creating another, whatever its order or compression is.'''
+    old = _existing_zip(packed, 'Two.zip', members)
+    plan = packed.plan()
+    if not dat:
+        plan = replace(plan, outputs=tuple(
+            replace(output, members=tuple(replace(member, digests=frozendict()) for member in output.members))
+            for output in cast('tuple[PlannedArchive, ...]', plan.outputs)
+        ))
+    built: list[str] = []
+    build = write.build_output
+
+    def record(output: PlannedOutput | PlannedArchive, *args: Any) -> BuiltOutput:
+        built.append(str(output.path))
+        return build(output, *args)
+
+    monkeypatch.setattr(write, 'build_output', record)
+    assert _counts(packed.run(Overwrite.INVALID, plan=plan)) == (1, 1, 0, 1, 0)
+    assert packed.files()['Two.zip'] == old
+    assert built == ['One.zip']
+
+
+@pytest.mark.parametrize('members', (
+    None,
+    {},
+    {'b': b'2b'},
+    {'b': b'2b', 'sub/c': b'2c', 'more': b''},
+    {'b': b'2b', 'c': b'2c'},
+    {'b': b'2b', 'sub/c': b'longer'},
+    {'b': b'2b', 'sub/c': b'2?'},
+))
+def test_invalid_archive(members: dict[str, bytes] | None, packed: Target) -> None:
+    '''With `invalid`, a file that is not an archive, or an archive with other files, MUST be replaced.'''
+    if members is None:
+        packed.existing({'Two.zip': b'not an archive'})
+    else:
+        _existing_zip(packed, 'Two.zip', members)
+
+    assert _counts(packed.run(Overwrite.INVALID)) == (2, 1, 1, 0, 0)
+    assert _archives(packed) == PACKED
+    assert _counts(packed.run(Overwrite.INVALID)) == (0, 0, 0, 2, 0)
+
+
+def test_damaged_archive(packed: Target) -> None:
+    '''With `invalid`, an archive with a member that cannot be read MUST be replaced, although its directory is intact.'''
+    data = bytearray(_existing_zip(packed, 'Two.zip', GAMES['Two']))
+    data[data.index(b'2b')] ^= 1
+    packed.existing({'Two.zip': bytes(data)})
+
+    assert _counts(packed.run(Overwrite.NEVER)) == (1, 1, 0, 1, 0)
+    assert _counts(packed.run(Overwrite.INVALID)) == (1, 0, 1, 1, 0)
+    assert _archives(packed) == PACKED
+
+
+def test_invalid_loose_file(target: Target) -> None:
+    '''With `invalid`, loose files MUST be replaced as with `mismatch`.'''
+    target.games(GAMES)
+    target.existing({'a': b'xx', 'Two/b': b'2b'})
+    assert _counts(target.run(Overwrite.INVALID)) == (2, 1, 1, 1, 0)
+    assert target.files() == WRITTEN
+
+
+def test_verify_errors(packed: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A full disk, and a source that cannot be read, MUST be errors that keep the existing archive.'''
+    old = {name: _existing_zip(packed, name, members) for name, members in PACKED.items()}
+    plan = packed.plan()
+
+    def full(*_: object) -> None:
+        raise OSError(errno.ENOSPC, 'No space')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(write, 'hash_data', full)
+        summary = packed.run(Overwrite.INVALID, plan=plan)
+        assert ([failure.error for failure in summary.errors], summary.stopped) == (['No space'], StopReason.DISK_FULL)
+
+    first, *others = cast('tuple[PlannedArchive, ...]', plan.outputs)
+    first = replace(first, members=tuple(replace(member, digests=frozendict()) for member in first.members))
+    (packed.library.roms / '1a').unlink()
+    summary = packed.run(Overwrite.INVALID, plan=replace(plan, outputs=(first, *others)))
+    assert 'changed since it was scanned' in summary.errors[0].error
+    assert _counts(summary) == (0, 0, 0, 1, 0)
+    assert packed.files() == old
+
+
+@pytest.mark.parametrize('overwrite', (Overwrite.NEVER, Overwrite.ALWAYS))
+def test_archive_failure(overwrite: Overwrite, packed: Target) -> None:
+    '''A file that cannot be added MUST be named by the error, and the old archive MUST be kept.'''
+    plan = packed.plan()
+    first, second = cast('tuple[PlannedArchive, ...]', plan.outputs)
+    wrong = replace(second, members=(second.members[0], replace(second.members[1], size=5)))
+    old = {} if overwrite is Overwrite.NEVER else {'Two.zip': _existing_zip(packed, 'Two.zip', {'x': b'old'})}
+    summary = packed.run(overwrite, plan=replace(plan, outputs=(first, wrong)))
+
+    error = "The data has 2 bytes instead of the 5 found by the scan; while adding 'sub/c'"
+    assert [(failure.path.name, failure.error) for failure in summary.errors] == [('Two.zip', error)]
+    assert set(packed.files()) == {'One.zip', 'Two.zip'} if old else {'One.zip'}
+    assert {name: packed.files()[name] for name in old} == old
+
+
+def test_archive_disk_full(packed: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The run MUST stop if the disk becomes full while an archive is created, although the free space is not checked before.'''
+    def full(*_: object) -> None:
+        raise OSError(errno.ENOSPC, 'No space')
+
+    monkeypatch.setattr(shutil, 'disk_usage', lambda _: SimpleNamespace(total=10, free=0))
+    assert _counts(packed.run()) == (2, 2, 0, 0, 0)
+    monkeypatch.setattr(write, 'rename_path', full)
+    summary = packed.run(Overwrite.ALWAYS)
+    assert (summary.stopped, _counts(summary)) == (StopReason.DISK_FULL, (0, 0, 0, 0, 1))
+    assert _archives(packed) == PACKED
+
+
+@pytest.mark.parametrize('fail', (True, False))
+def test_replace_archive_with_disk(fail: bool, target: Target, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An archive and the MAME disk beside it MUST be replaced together, or not at all.'''
+    disk = target.library.roms / 'disk.chd'
+    shutil.copyfile(get_test_data('chd-raw.chd'), disk)
+    target.library.dat('dat', {'game': {'rom': b'rom', 'disk': bytes.fromhex('6c96e06d b071f85d a8bb601b e46c1e67 974a65c5').hex()}})
+    target.library.write('rom', b'rom')
+    target.archive = archive_format('zip', {'type': 'zip'})
+    old = _existing_zip(target, 'game.zip', {'rom': b'old'})
+    target.existing({'game/disk.chd': b'old'})
+    if fail:
+        _fail_at(monkeypatch, 'disk.chd', ValueError('Broken'))
+    summary = target.run(Overwrite.ALWAYS)
+
+    assert _counts(summary) == ((0, 0, 0, 0, 0) if fail else (1, 0, 2, 0, 0))
+    assert summary.header_only_disks == 1
+    if fail:
+        assert target.files() == {'game.zip': old, 'game/disk.chd': b'old'}
+    else:
+        assert target.files()['game/disk.chd'] == disk.read_bytes()
+        assert target.files()['game.zip'] != old
+
+
+def test_archive_worker_data(packed: Target) -> None:
+    '''An archive to create MUST be possible to send to a worker process.'''
+    data = pickle.loads(pickle.dumps((packed.plan().outputs[1], packed.options())))
+    output, options = cast('tuple[PlannedArchive, WriteOptions]', data)
+    built = write.build_output(output, options)
+
+    assert built.temporary is not None
+    # The temporary directory is gone, so that only the file has to be published.
+    assert [path.name for path in packed.target.iterdir()] == [built.temporary.name]
+    assert write.publish_output(built) is write.Published.WRITTEN
+    assert _archives(packed) == {'Two.zip': PACKED['Two.zip']}
+
+
+def test_cancel_archive(packed: Target) -> None:
+    '''An archive that is being created when the run is cancelled MUST be finished.'''
+    summary = packed.run(cancelled=_CancelAfter(1))
+    assert (summary.stopped, _counts(summary)) == (StopReason.CANCELLED, (1, 1, 0, 0, 1))
+    assert _archives(packed) == {'One.zip': PACKED['One.zip']}

@@ -21,7 +21,7 @@ from frit.frontend._common.selection import GameKind, SelectedFile, SelectedGame
 from tests.disc_descriptors import DescriptorTrack
 lazy from frit.core.util import set_aside_outputs
 lazy from frit.frontend._common import output_path
-lazy from frit.frontend._common.output_path import UnsafePath, output_paths, path_key, portable_rules, probe_target
+lazy from frit.frontend._common.output_path import UnsafePath, archive_paths, member_paths, output_paths, path_key, portable_rules, probe_target
 lazy from tests.disc_descriptors import write_ccd, write_companion_cue, write_mds, write_toc
 lazy from tests.dolphin_images import build_gamecube_image, build_minimal_wii_disc, write_nfs, write_split_wbfs
 lazy from tests.frontend.rom_library import Library
@@ -505,3 +505,76 @@ def test_name_characters_of_folders() -> None:
         (PathLayout(dat_mirror=True, dat_description=True), '\u00c9\u00c8\u00e8'),
     ):
         assert output_path.name_characters((game,), layout) == set(expected)
+
+
+DISK: Final = _file('disk', disk=True)
+
+
+@pytest.mark.parametrize(('game', 'layout', 'archive', 'disk'), (
+    (_game(_file('a')), {}, 'DAT/Game.zip', None),
+    (_game(_file('a'), _file('b')), {'game_subdir': GameSubdir.NEVER}, 'DAT/Game.zip', None),
+    (_game(_file('a')), {'game_subdir': GameSubdir.ALWAYS}, 'DAT/Game/Game.zip', None),
+    (_game(_file('a'), DISK), {'game_subdir': GameSubdir.NEVER}, 'DAT/Game.zip', 'DAT/Game/disk.chd'),
+    (_game(_file('a'), DISK), {}, 'DAT/Game.zip', 'DAT/Game/disk.chd'),
+    (_game(_file('a'), DISK), {'game_subdir': GameSubdir.ALWAYS}, 'DAT/Game/Game.zip', 'DAT/Game/disk.chd'),
+    (_game(_file('p/1', fixed=True), kind=GameKind.SET), {}, 'DAT/Game.zip', None),
+    (_game(_file('a'), name='Sub/Game 1.0'), {'dat_name': False}, 'Sub/Game 1.0.zip', None),
+    (_game(_file('a'), name='Sub/Game'), {'game_subdir': GameSubdir.ALWAYS}, 'DAT/Sub/Game/Game.zip', None),
+    # The letters are those of the game, whatever its files are named.
+    (_game(_file('x'), DISK), {'letter_count': 1}, 'DAT/G/Game.zip', 'DAT/G/Game/disk.chd'),
+    (_game(_file('x'), name='Sub/Game'), {'letter_count': 2}, 'DAT/SU/Sub/Game.zip', None),
+    (_game(_file('x'), DISK, source_folder='s'), {'mirror': True}, 's/DAT/Game.zip', 's/DAT/Game/disk.chd'),
+))
+def test_archive_paths(game: SelectedGame, layout: dict[str, Any], archive: str, disk: str | None) -> None:
+    '''An archive MUST be named after the game, and MUST only get a folder with `always`, unlike the MAME disks beside it.'''
+    path, disks = archive_paths(game, EXT4, '.zip', PathLayout(**layout))
+    assert str(path) == archive
+    assert [None if item is None else str(item) for item in disks] == [None, disk][:len(game.files)]
+
+
+def test_archive_path_default_layout() -> None:
+    '''The default layout MUST be used if none is given.'''
+    assert archive_paths(_game(_file('a')), EXT4, '.7z') == (PurePosixPath('DAT/Game.7z'), (None,))
+
+
+def test_member_paths() -> None:
+    '''The names in an archive MUST be those that the files have in the folder of the game, without a backslash.'''
+    image = _game(_file('s/x.cue', ending='.cue'), _file('t/1.bin', fixed=True), kind=GameKind.IMAGE)
+    assert list(map(str, member_paths(image, EXT4))) == ['s/Game.cue', 't/1.bin']
+    assert member_paths(_game(_file('ab:c\\d'), DISK), EXFAT) == (PurePosixPath('ab_c_d'), None)
+    assert member_paths(_game(_file('ab:c\\d'), DISK), EXT4) == (PurePosixPath('ab:c_d'), None)
+
+
+@pytest.mark.parametrize(('file', 'reason'), (
+    (_file('../a'), SkipReason.CLASH),
+    (_file('a:b', fixed=True), SkipReason.FIXED_NAME),
+    (_file('a', unmovable=True), SkipReason.FIXED_NAME),
+))
+def test_bad_member_paths(file: SelectedFile, reason: SkipReason) -> None:
+    '''Files MUST have the same limits in an archive as without one.'''
+    with pytest.raises(UnsafePath) as caught:
+        member_paths(_game(file), EXFAT)
+    assert caught.value.reason is reason
+
+
+@pytest.mark.parametrize('name', ('..', '../Game', '/Game', '', 'a/..'))
+def test_bad_archive_paths(name: str) -> None:
+    '''The extension MUST NOT hide that the name of a game is not valid.'''
+    with pytest.raises(UnsafePath):
+        archive_paths(_game(_file('a'), name=name), EXT4, '.zip')
+
+
+@pytest.mark.parametrize('files', ((_file('a'),), (_file('a'), DISK)))
+def test_archive_lengths(files: tuple[SelectedFile, ...]) -> None:
+    '''The path of the archive, and what is written beside it, MUST fit, while names in it do not count towards its path.'''
+    game = _game(_file('n' * 200), *files[1:], name='g' * 251)
+    assert len(archive_paths(game, EXT4, '.zip')[0].name) == 255
+    with pytest.raises(UnsafePath, match='too long'):
+        archive_paths(_game(*files, name='g' * 252), EXT4, '.zip')
+
+    # The backup of the disk, in the folder of the game, is the longest path if there is one.
+    needed = len(f'DAT/.frit-{"0" * 32}/new.zip') if len(files) == 1 else len(f'DAT/g/.frit-backup-{"0" * 32}')
+    short = _game(*files, name='g')
+    archive_paths(short, TargetRules(path_limit=needed), '.zip')
+    with pytest.raises(UnsafePath, match='too long'):
+        archive_paths(short, TargetRules(path_limit=needed - 1), '.zip')

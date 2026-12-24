@@ -6,8 +6,9 @@
    run_plan() writes the files of a Plan. For each file, build_output()
    writes a finished temporary file beside its final path, and
    publish_output() then gives it its final name, so that every file with
-   its final name is complete. Nothing in the target is replaced unless
-   the options allow it.'''
+   its final name is complete. This includes archives, whose files are not
+   written on their own. Nothing in the target is replaced unless the
+   options allow it.'''
 
 import errno
 import logging
@@ -16,21 +17,33 @@ from concurrent.futures import BrokenExecutor, CancelledError
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum, StrEnum, unique
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 lazy import os
 lazy import shutil
 lazy import stat
 
 lazy from functools import partial
+lazy from tempfile import TemporaryDirectory
 lazy from uuid import uuid4
 
 from frit.core.types.exceptions import FRITException
 lazy from frit.core.file.node import FileBase, get_node
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.hash import hash_data
-lazy from frit.core.util import bytes_to_iec, copy_file_data, open_shared, path_dependencies_unchanged, publish_new_output, set_aside_outputs
+lazy from frit.core.util import (
+    bytes_to_iec,
+    copy_file_data,
+    file_size,
+    open_shared,
+    path_dependencies_unchanged,
+    publish_new_output,
+    rename_path,
+    set_aside_outputs,
+)
 
-lazy from .output_path import TEMPORARY_PREFIX
+lazy from .archive_output import holds_files
+lazy from .output_path import TEMPORARY_ARCHIVE, TEMPORARY_PREFIX
+lazy from .plan import PlannedArchive, PlannedOutput
 lazy from .scan import ScanFailure, directory_contains
 
 if TYPE_CHECKING:
@@ -39,11 +52,13 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final, Self
 
+    from frit.core.file.node import Archive, WritableArchive
     from frit.core.file.patch import PatchLimits
     from frit.core.rom.base import ROM
     from frit.core.types.file import ROBinary
 
-    from .plan import Clash, GameName, Plan, PlannedGame, PlannedOutput
+    from .archive_output import ArchiveFormat
+    from .plan import Clash, GameName, Plan, PlannedGame
     from .selection import SkipReason, SourceRef, UnselectedGame
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -59,10 +74,15 @@ _BLOCK_SIZE: Final = 1024 * 1024
 
 @unique
 class Overwrite(StrEnum):
-    '''Which existing files are replaced: none, all, or those with other data than the file to write.'''
+    '''Which existing files are replaced: none, all, or those with other data than the file to write.
+
+       `INVALID` differs from `MISMATCH` only for archives. These are then
+       replaced if they cannot be read or do not hold the files of the game,
+       rather than if the archive to write has other data.'''
     NEVER = 'never'
     ALWAYS = 'always'
     MISMATCH = 'mismatch'
+    INVALID = 'invalid'
 
 
 @unique
@@ -89,7 +109,9 @@ class WriteOptions:
     '''How files are written below `target`, which can be sent to worker processes.
 
        `source` is the directory that was scanned, which nothing is written
-       to. The other options are those of ManageOptions and ScanOptions.'''
+       to. `archive_format` is the format of the archives in the plan, and
+       is only needed if there are any. The other options are those of
+       ManageOptions and ScanOptions.'''
     source: Path
     target: Path
     overwrite: Overwrite
@@ -97,6 +119,7 @@ class WriteOptions:
     skip_patch_formats: tuple[str, ...]
     skip_container_formats: tuple[str, ...]
     patch_limits: PatchLimits
+    archive_format: ArchiveFormat | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -125,7 +148,8 @@ class ManageSummary:
        file, those that were already present, and those not attempted after
        an error in the same game or because the run stopped, for the reason
        in `stopped`. `header_only_disks` counts the MAME disks in the plan
-       that matched only by the SHA-1 in their header. The other fields are
+       that matched only by the SHA-1 in their header. An archive counts as
+       one file, whatever it holds. The other fields are
        those of the Plan, with the errors from writing added.'''
     games_written: int
     files_written: int
@@ -250,7 +274,7 @@ def hash_source(source: SourceRef, /, options: WriteOptions, algorithms: Iterabl
         return hash_data(stream, algorithms)
 
 
-def output_folder(output: PlannedOutput, options: WriteOptions, /) -> Path:
+def output_folder(output: PlannedOutput | PlannedArchive, options: WriteOptions, /) -> Path:
     '''Return the folder that an output is written to, which may not exist yet.
 
        Raises WriteError if a symbolic link in the target leads the folder
@@ -289,6 +313,54 @@ def check_space(output: PlannedOutput, options: WriteOptions, /) -> None:
         raise OSError(errno.ENOSPC, f'Not enough free space: {needed} needed, {left} free')
 
 
+def _check_size(size: int, output: PlannedOutput, /) -> None:
+    '''Raise WriteError if the size of the data read for an output is not the one found by the scan.'''
+    if size != output.size:
+        raise WriteError(f'The data has {size} bytes instead of the {output.size} found by the scan')
+
+
+def _single_output(output: PlannedOutput | PlannedArchive, /) -> PlannedOutput | None:
+    '''Return the output whose data is copied to a file, or None for an archive that has to be created.'''
+    return output.copy if isinstance(output, PlannedArchive) else output
+
+
+def _archive_class(options: WriteOptions, /) -> type[WritableArchive[Any]]:
+    '''Return the class of the archives in the plan.'''
+    assert options.archive_format is not None
+    return options.archive_format.cls
+
+
+@contextmanager
+def _open_member(member: PlannedOutput, options: WriteOptions) -> Iterator[ROBinary]:
+    '''Open the data of a file to add to an archive. The name of the file is added to errors, which do not tell what they are about.'''
+    try:
+        with _open_source(member.source, options) as source:
+            yield source
+            _check_size(file_size(source), member)
+    except Exception as error:
+        error.add_note(f'while adding {str(member.path)!r}')
+        raise
+
+
+def _create_archive(output: PlannedArchive, folder: Path, options: WriteOptions, /) -> Path:
+    '''Create an archive, and return the path of the finished temporary file in `folder`.'''
+    cls = _archive_class(options)
+    archive_format = cast('ArchiveFormat', options.archive_format)
+    temporary = folder / f'{TEMPORARY_PREFIX}{uuid4().hex}'
+
+    try:
+        with TemporaryDirectory(dir=folder, prefix=TEMPORARY_PREFIX) as directory:
+            path = folder / directory / f'{TEMPORARY_ARCHIVE}{archive_format.extension}'
+            members = ((str(member.path), partial(_open_member, member, options)) for member in output.members)
+            cls.create_from_members(members, path, archive_format.flags)
+            rename_path(path, temporary)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+    return temporary
+
+
 def _pass_block(cancelled: Callable[[], bool], block: bytes, /) -> bytes:
     '''Return a block that is being copied, or raise CancelledError if the run was cancelled.'''
     if cancelled():
@@ -297,14 +369,19 @@ def _pass_block(cancelled: Callable[[], bool], block: bytes, /) -> bytes:
     return block
 
 
-def build_output(output: PlannedOutput, options: WriteOptions, /, cancelled: Callable[[], bool] | None = None) -> BuiltOutput:
+def build_output(
+    output: PlannedOutput | PlannedArchive, options: WriteOptions, /, cancelled: Callable[[], bool] | None = None,
+) -> BuiltOutput:
     '''Write the data of an output to a new temporary file in its folder, which is created if it does not exist.
+
+       Archives are created in a temporary directory in the folder.
 
        The size of the data, and the state of every file it is read from,
        have to be those found by the scan. No exception is raised for
        errors, which are described by the result, and there is then no
        temporary file. `cancelled` is called between the blocks of the
-       data, and the temporary file is deleted if it returns True. This can
+       data, and the temporary file is deleted if it returns True, except
+       that an archive that has to be created is always finished. This can
        run in a worker process.'''
     path = options.target / output.path
     temporary: Path | None = None
@@ -312,9 +389,14 @@ def build_output(output: PlannedOutput, options: WriteOptions, /, cancelled: Cal
     try:
         folder = output_folder(output, options)
         folder.mkdir(parents=True, exist_ok=True)
+        single = _single_output(output)
+
+        if single is None:
+            return BuiltOutput(path=path, temporary=_create_archive(cast('PlannedArchive', output), folder, options))
+
         candidate = folder / f'{TEMPORARY_PREFIX}{uuid4().hex}'
 
-        with _open_source(output.source, options) as source, open(candidate, 'xb') as target:
+        with _open_source(single.source, options) as source, open(candidate, 'xb') as target:
             temporary = candidate
 
             if cancelled is None:
@@ -324,8 +406,7 @@ def build_output(output: PlannedOutput, options: WriteOptions, /, cancelled: Cal
 
             size = target.seek(0, os.SEEK_END)
 
-        if size != output.size:
-            raise WriteError(f'The data has {size} bytes instead of the {output.size} found by the scan')
+        _check_size(size, single)
     except BaseException as error:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
@@ -355,6 +436,71 @@ def compare_output(output: PlannedOutput, options: WriteOptions, /) -> bool | Bu
     except Exception as error:
         # The data of the source may have to be read, which can raise any error, as for build_output().
         return BuiltOutput(path=path, error=_describe(error), full=_is_full(error))
+
+
+def _same_contents(first: Path, second: Path, /) -> bool:
+    '''Return whether two files have the same data.'''
+    if first.stat().st_size != second.stat().st_size:
+        return False
+
+    with open_shared(first) as a, open_shared(second) as b:
+        while block := a.read(_BLOCK_SIZE):
+            if block != b.read(_BLOCK_SIZE):
+                return False
+
+    return True
+
+
+def _read_archive[T](function: Callable[[], T], /) -> T | None:
+    '''Return the result of a function that reads an existing archive, or None if it cannot be read. A full disk is still an error.'''
+    try:
+        return function()
+    except Exception as error:
+        # Backends may raise any error for damaged data.
+        if _is_full(error):
+            raise
+        return None
+
+
+def verify_archive(output: PlannedArchive, options: WriteOptions, /) -> bool | BuiltOutput:
+    '''Return whether the existing file at the path of an archive can be read, and holds the files of the game.
+
+       The names, sizes, and hashes of the members are compared, but not
+       the creation flags. No exception is raised for errors, which are
+       described by a BuiltOutput instead. This can run in a worker
+       process.'''
+    path = options.target / output.path
+    cls = _archive_class(options)
+    members = {str(member.path): member for member in output.members}
+
+    def hash_member(archive: Archive, name: str, algorithms: Iterable[str]) -> Mapping[str, str]:
+        with archive.open_member(name) as stream:
+            return hash_data(stream, algorithms)
+
+    def matches(archive: Archive) -> bool:
+        '''Compare what the archive records without reading any data.'''
+        if not holds_files(archive.members, members):
+            return False
+
+        sizes = ((archive.member_recorded_size(name), member.size) for name, member in members.items())
+        return all(size is None or size == expected for size, expected in sizes)
+
+    try:
+        archive = _read_archive(lambda: cls(path))
+
+        if archive is None or not _read_archive(partial(matches, archive)):
+            return False
+
+        for name, member in members.items():
+            expected = member.digests or hash_source(member.source, options)
+
+            if _read_archive(partial(hash_member, archive, name, tuple(expected))) != expected:
+                return False
+    except Exception as error:
+        # The data of the source may have to be read, which can raise any error, as for build_output().
+        return BuiltOutput(path=path, error=_describe(error), full=_is_full(error))
+
+    return True
 
 
 def publish_output(built: BuiltOutput, /, *, replace: bool = False) -> Published:
@@ -444,17 +590,23 @@ class _Writer:
         '''Call a function as a task of the executor, if there is one.'''
         return function(*args, **kwargs) if self.__executor is None else self.__executor.submit(function, *args, **kwargs).result()
 
-    def __keeps(self: Self, output: PlannedOutput, path: Path) -> bool | BuiltOutput:
-        '''Return whether an existing file is kept instead of being replaced with an output, or the error from comparing them.'''
+    def __keeps(self: Self, output: PlannedOutput | PlannedArchive, path: Path) -> bool | BuiltOutput:
+        '''Return whether an existing file is kept instead of being replaced with an output, or the error from comparing them.
+
+           An archive that has to be created first to be compared is not
+           kept by this.'''
         match self.__options.overwrite:
             case Overwrite.NEVER:
                 return True
             case Overwrite.ALWAYS:
                 return False
-            case Overwrite.MISMATCH:
-                return path.stat().st_size == output.size and self.__run(compare_output, output, self.__options)
+            case Overwrite.INVALID if isinstance(output, PlannedArchive):
+                return self.__run(verify_archive, output, self.__options)
+            case Overwrite.MISMATCH | Overwrite.INVALID:
+                single = _single_output(output)
+                return single is not None and path.stat().st_size == single.size and self.__run(compare_output, single, self.__options)
 
-    def __write(self: Self, output: PlannedOutput, set_aside: Callable[[Path], bool] | None) -> tuple[_State, str | None, bool]:
+    def __write(self: Self, output: PlannedOutput | PlannedArchive, set_aside: Callable[[Path], bool] | None) -> tuple[_State, str | None, bool]:
         '''Write an output, returning its new state, and the description of the error and whether the disk is full if it failed.
 
            If `set_aside` is given, an existing file is moved with it
@@ -473,18 +625,30 @@ class _Writer:
             if keeps:
                 return _State.PRESENT, None, False
 
-            check_space(output, self.__options)
+            single = _single_output(output)
+
+            if single is not None:
+                # The size of an archive is not known before it is created.
+                check_space(single, self.__options)
+
             built = self.__run(build_output, output, self.__options, self.__cancelled)
 
             if built.cancelled:
                 raise CancelledError
             if built.error is not None:
                 return _State.FAILED, built.error, built.full
-            if exists and set_aside is not None:
+            if exists:
+                temporary = cast('Path', built.temporary)
+                compared = single is None and self.__options.overwrite is Overwrite.MISMATCH
+
                 try:
-                    set_aside(path)
+                    if compared and self.__run(_same_contents, temporary, path):
+                        temporary.unlink()
+                        return _State.PRESENT, None, False
+                    if set_aside is not None:
+                        set_aside(path)
                 except BaseException:
-                    cast('Path', built.temporary).unlink(missing_ok=True)
+                    temporary.unlink(missing_ok=True)
                     raise
 
             publish_output(built, replace=exists and set_aside is None)
@@ -627,7 +791,7 @@ def run_plan(
         skipped=plan.skipped,
         incomplete=plan.incomplete,
         clashes=plan.clashes,
-        header_only_disks=sum(output.header_only for output in plan.outputs),
+        header_only_disks=sum(isinstance(output, PlannedOutput) and output.header_only for output in plan.outputs),
         errors=(*plan.errors, *writer.errors),
         stopped=writer.stopped,
     )
@@ -650,4 +814,5 @@ __all__: Final = (
     'output_folder',
     'publish_output',
     'run_plan',
+    'verify_archive',
 )

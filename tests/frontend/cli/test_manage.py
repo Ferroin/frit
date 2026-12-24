@@ -10,13 +10,16 @@ lazy import errno
 lazy import shutil
 
 lazy from pathlib import Path
+lazy from zipfile import ZipFile
 
 import pytest
 import yaml
 
 lazy from click.testing import CliRunner
 
+from tests.helpers import requires_native
 lazy from frit.core.dat.collection import DatabaseCollection
+lazy from frit.core.file.container.zip import Zip
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM
 lazy from frit.frontend._common import write
@@ -328,3 +331,82 @@ def test_managed_database(library: Library, target: Path, monkeypatch: pytest.Mo
 
     for number, args in enumerate((('--db', 'test'), ('--dat', 'db:test'))):
         assert _manage(library, target / str(number), *args)['files_written'] == 1
+
+
+def _members(target: Path) -> dict[str, dict[str, bytes]]:
+    '''Return the members of each archive in the target.'''
+    result = {}
+
+    for name in _files(target):
+        with ZipFile(target / name) as archive:
+            result[name] = {member: archive.read(member) for member in archive.namelist()}
+
+    return result
+
+
+def test_containers(library: Library, target: Path) -> None:
+    '''Each option for archives MUST reach the run.'''
+    files = {'a': b'a', 'b': b'b'}
+    library.dat('DAT', {'Game': files})
+    source = library.zip('x.zip', files)
+    archive = target / 'DAT' / 'Game.zip'
+    plain = ('--container', 'zip', '--container-flag', 'type=zip')
+
+    assert _manage(library, target, *plain) == {'games_written': 1, 'files_written': 1}
+    assert archive.read_bytes() == source.read_bytes()
+    assert _manage(library, target, *plain, '--copy-containers', 'NONE', '--overwrite', 'always') == {'games_written': 1, 'files_replaced': 1}
+    assert archive.read_bytes() != source.read_bytes()
+    assert _members(target) == {'DAT/Game.zip': files}
+    assert _manage(library, target, *plain, '--overwrite', 'invalid') == {'files_present': 1}
+    archive.write_bytes(b'damaged')
+    assert _manage(library, target, *plain) == {'files_present': 1}
+    assert _manage(library, target, *plain, '--overwrite', 'invalid') == {'games_written': 1, 'files_replaced': 1}
+    assert _members(target) == {'DAT/Game.zip': files}
+
+    for number, args in enumerate((('--container-exclude', 'A'), ('--container-exclude-regex', '^b$'))):
+        _manage(library, target / str(number), *plain, *args)
+        assert set(_files(target / str(number))) == {'DAT/Game/a', 'DAT/Game/b'}
+
+
+@requires_native('zip')
+@pytest.mark.parametrize(('args', 'kind'), (
+    (('torrentzip',), 'torrentzip'),
+    (('RVZSTD',), 'rvzstd'),
+    (('zip',), 'torrentzip'),
+    (('torrentzip', '--container-flag', 'type=torrentzip'), 'torrentzip'),
+))
+def test_container_aliases(args: tuple[str, ...], kind: str, library: Library, target: Path) -> None:
+    '''The aliases MUST select the type of the ZIP archives, and running it again MUST find them identical.'''
+    library.dat('DAT', {'Game': {'a': b'a'}})
+    library.write('a', b'a')
+    _manage(library, target, '--container', *args)
+    assert Zip.is_valid_output(target / 'DAT' / 'Game.zip', {'type': kind})
+    assert _manage(library, target, '--container', *args, '--overwrite', 'mismatch') == {'files_present': 1}
+
+
+@pytest.mark.parametrize(('args', 'message'), (
+    (('--container-flag', 'type=zip'), '--container-flags cannot be used without --container'),
+    (('--copy-containers', 'none'), '--copy-containers cannot be used without --container'),
+    (('--container-exclude', 'x', '--container-exclude-regex', 'x'), '--container-exclude, --container-exclude-regex cannot be used without'),
+    (('--container', 'zip', '--container-flag', 'type=other'), 'must be one of'),
+    (('--container', 'zip', '--container-exclude-regex', '('), 'regular expression'),
+    (('--container', 'torrentzip', '--container-flag', 'type=zip'), 'cannot be combined with the flag type=zip'),
+))
+def test_bad_containers(args: tuple[str, ...], message: str, library: Library, target: Path) -> None:
+    '''Options for archives that cannot be used together MUST be refused.'''
+    assert message in _invoke(library, target, *args, status=ExitStatus.BAD_ARGUMENTS).stderr
+    assert not target.exists()
+
+
+@pytest.mark.parametrize(('args', 'name'), (
+    (('--container', 'no-such'), '--container'),
+    (('--container', 'zip', '--container-flag', 'unknown'), '--container-flag'),
+    (('--container', 'zip', '--copy-containers', 'some'), '--copy-containers'),
+    (('--container', 'gzip'), '--container'),
+))
+def test_bad_container_values(args: tuple[str, ...], name: str, library: Library, target: Path) -> None:
+    '''Values that are not valid by themselves MUST be refused, naming the option.'''
+    result = CliRunner().invoke(CLI, ('manage', *args, str(library.roms), str(target)))
+    assert result.exit_code == 2
+    assert name in result.stderr
+    assert not target.exists()

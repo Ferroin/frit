@@ -13,12 +13,15 @@ frit manage --db nointro --only-retail ~/unsorted ~/roms
 # Sort ROMs by platform, without DATs.
 frit manage --dat none ~/unsorted ~/roms
 
+# Write each game to a TorrentZip archive.
+frit manage --dat ~/dats --container torrentzip ~/unsorted ~/roms
+
 # Replace files that were damaged since the last run.
 frit manage --dat ~/dats --overwrite mismatch ~/unsorted ~/roms
 ```
 
 SOURCE is scanned completely before anything is written. Archives are searched like directories, and compressed files
-are read as the data they contain. Everything is written as loose files.
+are read as the data they contain. Games are written as loose files, unless you ask for [archives](#archives).
 
 ## Choosing DATs
 
@@ -55,7 +58,8 @@ TARGET/<DAT name>/<game>.chd        a disc image whose tracks match, copied as i
 
 - A disc image, such as a CHD, is copied whole under the name of the game if all tracks in the DAT match its contents.
   The `.cue` or `.gdi` file in the DAT is not checked in this case, as it cannot be compared with the image.
-- Files on disk are preferred to files in archives, and files that match the DAT directly are preferred to disc images.
+- Files on disk are preferred to files in archives, unless an [archive can be copied](#copying-archives), and files that
+  match the DAT directly are preferred to disc images.
 - `--match-hashes` selects the hashes to compare, as for `frit dat report`.
 - If the [raw fallback](../CONFIG.md) is off, files that FRIT does not recognize are not compared with the DATs.
   `--raw-fallback` turns it on.
@@ -126,6 +130,62 @@ a sheet and its tracks, always get the same letters.
 
 MAME disks, and whole sets found without DATs, are always written to the folder of their game, also with `never`.
 
+## Archives
+
+`--container FORMAT` writes each game to one archive that is named after the game:
+
+```text
+TARGET/<DAT name>/<game>.zip            the files of the game, with the names they would have as loose files
+TARGET/<DAT name>/<game>/<disk>.chd     a MAME disk, which is always written beside the archive
+```
+
+FORMAT is `zip`, `7z`, or the ID of another archive format that FRIT can write. Formats that only compress a single
+file, such as `gzip`, cannot be used. `--container-flag NAME=VALUE` sets a creation flag, and can be repeated.
+`frit container format info FORMAT` lists the flags of a format. For ZIP archives, the flag `type` selects one of these
+types, two of which have a short name:
+
+| FORMAT | Same as | Result |
+| --- | --- | --- |
+| `torrentzip` | `zip` with `type=torrentzip` | the same files always give the same archive |
+| `rvzstd` | `zip` with `type=rvzstd` | the same, with Zstandard compression, which fewer programs can read |
+| | `zip` with `type=zip` | an ordinary ZIP archive |
+
+`--container zip` without a `type` gives TorrentZip archives, or ordinary ones if the `frit-native-zip` package is not
+installed. `torrentzip` and `rvzstd` are errors without this package.
+
+```sh
+# Ordinary ZIP archives, but leave the games on CHD images as they are.
+frit manage --dat ~/dats --container zip --container-flag type=zip --container-exclude '*.chd' ~/unsorted ~/roms
+```
+
+- `--container-exclude GLOB` and `--container-exclude-regex REGEX` write a game as loose files if the name of any of its
+  files matches. Globs have to match the whole name and ignore case. Regular expressions can match any part of it, and
+  do not ignore case. Both can be repeated.
+- A game that consists only of MAME disks gets no archive.
+- An archive gets no folder of its own, except with `--dir-game-subdir always`. `--dir-letter` uses the name of the game.
+- Without DATs, the name of a ROM is its file name without the extension. ROMs that only differ in the extension, such
+  as `Game.gb` and `Game.gbc` for the same platform, then need the same archive, which is a [clash](#clashes).
+
+### Copying archives
+
+An archive in SOURCE that already holds the right files can be copied as it is, which is faster than creating it again.
+It has to hold exactly the files of the game, with the right names, and no other files or empty folders. It is also
+not copied if patches apply to its files, or if it is split into several files. `--copy-containers` selects which of
+these archives are copied:
+
+| Value | Meaning |
+| --- | --- |
+| `none` | no archives |
+| `valid` (default) | archives of the format and type to write |
+| `always` | all archives of the format to write |
+
+If TorrentZip archives are written, an ordinary ZIP archive is thus only copied with `always`. Any ZIP archive is valid
+for `type=zip`. `valid` recognizes TorrentZip and RVZSTD by their comment, which has to match the list of files in the
+archive. It does not check how the files were compressed, nor any other flags, such as the compression level of a 7z
+archive.
+
+If an archive can be copied, it is preferred to all other files with the same data, including those on disk.
+
 ## Names
 
 The names of disc images and similar ROMs in several files need care, because the files can refer to each other by name.
@@ -160,6 +220,13 @@ files with the same path and the same data are written once.
 | `never` (default) | existing files are kept, without being read |
 | `always` | every file is written again |
 | `mismatch` | files whose size or hashes differ from those of the data to write are replaced |
+| `invalid` | the same, but [archives](#archives) are only replaced if they are damaged or hold other files than the game |
+
+- For archives, `mismatch` creates the new archive first, and then compares the two. Ordinary ZIP archives record when
+  they were written, so `mismatch` always replaces them, unless they are copied from SOURCE.
+- `invalid` reads every file in an existing archive and compares its name, size, and hashes with those of the game. It
+  does not check the type of the archive or how it was compressed, so it keeps an ordinary ZIP archive where a
+  TorrentZip archive would be written. It is much faster than `mismatch`, as nothing is compressed.
 
 A directory or a symbolic link with the name of a file to write is an error, and is never replaced.
 
@@ -174,7 +241,8 @@ the same command again. Files that are already present are kept.
   next game.
 - If a game with several files is replaced, its old files are restored if one of the new files cannot be written.
 - If the disk is full, the run stops. The free space is checked before each file. `--no-space-check` turns the check
-  off, for filesystems that report their free space wrongly.
+  off, for filesystems that report their free space wrongly. The size of an archive is not known before it is created,
+  so there is no check for it, but the run also stops if the disk becomes full in the meantime.
 - If a file in SOURCE changes after it was scanned, it is an error. FRIT notices this by the size, modification time,
   and inode of the file. **A change that keeps all three is not noticed**, so make sure that any tool that modifies your
   ROMs sets a new modification time. The copied data is not hashed again.
@@ -183,7 +251,8 @@ A run that is killed can leave temporary files in TARGET. `manage` never removes
 
 | Name | Contents |
 | --- | --- |
-| `.frit-<32 digits>` | an incomplete new file, or the directory used to test names; it can be deleted |
+| `.frit-<32 digits>` | an incomplete new file; it can be deleted |
+| `.frit-<8 characters>` | a directory used to test names or to create an archive; it can be deleted |
 | `.frit-backup-<32 digits>-<name>` | the old file `<name>`, which was about to be replaced |
 | `.frit-backup-<32 digits>` | the same, if the longer name was too long for the filesystem |
 
@@ -197,7 +266,7 @@ The command prints a summary in the selected [output format](README.md#output-an
 | Field | Meaning |
 | --- | --- |
 | `games_written` | games of which at least one file was written or replaced, and none failed |
-| `files_written`, `files_replaced`, `files_present` | files that were new, replaced an existing one, or were kept |
+| `files_written`, `files_replaced`, `files_present` | files that were new, replaced an existing one, or were kept; an archive counts as one file |
 | `files_not_attempted` | files left out after an error in the same game, or because the run stopped |
 | `skipped` | the number of files in SOURCE that were not used, by reason |
 | `incomplete` | games with missing files, with the names of the missing ones |
@@ -229,7 +298,7 @@ Patches found beside a ROM are applied before it is compared and copied. Use `--
 | Exit status | Meaning |
 | --- | --- |
 | 0 | everything planned was written or already present, even if files were skipped |
-| 1 | options that cannot be combined, directories that overlap, or a target that cannot be written to |
+| 1 | options that cannot be combined, a flag of `--container` that is not valid, directories that overlap, or a target that cannot be written to |
 | 2 | an option or argument that is not valid by itself |
 | 12 | a DAT could not be loaded, changed during the scan, or was not found |
 | 15 | some files could not be read or written, or the run ended early |
