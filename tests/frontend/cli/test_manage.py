@@ -199,6 +199,10 @@ def test_unreadable_source(library: Library, target: Path, monkeypatch: pytest.M
 @pytest.mark.parametrize(('args', 'message'), (
     (('--dat', 'none', '--dat', 'default'), 'none cannot be combined'),
     (('--dat', 'none', '--db', 'nointro'), '--dat and --db cannot be used together'),
+    (('--dir-mirror', '--dir-dat-mirror'), 'dir-mirror and dir-dat-mirror cannot be used together'),
+    (('--dir-letter-count', '2'), 'dir-letter-count cannot be used without dir-letter'),
+    (('--dat', 'none', '--dir-dat-mirror'), 'dir-dat-mirror cannot be used without a DAT'),
+    (('--dat', 'none', '--dir-dat-description'), 'dir-dat-description cannot be used without a DAT'),
     (('--dat', 'none', '--no-device', '--filter-category-regex', 'x'), '--filter-category-regex, --no-device cannot be used without a DAT'),
 ))
 def test_bad_arguments(args: tuple[str, ...], message: str, library: Library, target: Path) -> None:
@@ -238,6 +242,37 @@ def test_options(library: Library, target: Path) -> None:
     for number, formats in enumerate(('none', 'unknown-raw')):
         summary = _manage(library, target / str(number), '--dat', 'none', '--raw-fallback', '--exclude-rom-formats', formats)
         assert summary.get('skipped') == ({'unrecognized': 2} if formats == 'unknown-raw' else None)
+
+
+@pytest.mark.parametrize(('args', 'expected'), (
+    ((), 'DAT/a.b'),
+    (('--dir-mirror',), 'in/DAT/a.b'),
+    (('--dir-dat-mirror',), 'dats/DAT/a.b'),
+    (('--no-dir-dat-name',), 'a.b'),
+    (('--dir-dat-description',), 'DAT/About/a.b'),
+    (('--dir-letter',), 'DAT/A/a.b'),
+    (('--dir-letter', '--dir-letter-count', '3'), 'DAT/AAA/a.b'),
+    (('--dir-game-subdir', 'never'), 'DAT/a.b'),
+    (('--dir-game-subdir', 'ALWAYS'), 'DAT/Game/a.b'),
+    (
+        ('--dir-mirror', '--dir-dat-name', '--dir-dat-description', '--dir-letter', '--dir-letter-count', '2', '--dir-game-subdir', 'always'),
+        'in/DAT/About/GA/Game/a.b',
+    ),
+))
+def test_folders(args: tuple[str, ...], expected: str, library: Library, target: Path) -> None:
+    '''Each option for folders MUST reach the run.'''
+    library.dat('dats/DAT', {'Game': {'a.b': b'a'}}, description='About')
+    library.write('in/a', b'a')
+    _manage(library, target, *args)
+    assert set(_files(target)) == {expected}
+
+
+@pytest.mark.parametrize('args', (('--dir-letter', '--dir-letter-count', '0'), ('--dir-game-subdir', 'some')))
+def test_bad_folders(args: tuple[str, ...], library: Library, target: Path) -> None:
+    '''Values that are not valid by themselves MUST be refused.'''
+    result = CliRunner().invoke(CLI, ('manage', *args, str(library.roms), str(target)))
+    assert result.exit_code == 2
+    assert f"Invalid value for '{args[-2]}'" in result.stderr
 
 
 def test_raw_fallback(library: Library, target: Path) -> None:

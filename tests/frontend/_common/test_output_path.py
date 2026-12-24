@@ -16,7 +16,7 @@ lazy from types import SimpleNamespace
 
 import pytest
 
-from frit.frontend._common.output_path import TargetRules
+from frit.frontend._common.output_path import GameSubdir, PathLayout, TargetRules
 from frit.frontend._common.selection import GameKind, SelectedFile, SelectedGame, SkipReason, SourceRef
 from tests.disc_descriptors import DescriptorTrack
 lazy from frit.core.util import set_aside_outputs
@@ -42,12 +42,12 @@ def _file(name: str, **fields: Any) -> SelectedFile:
     return SelectedFile(name=name, size=1, sources=(SourceRef(path=Path('source'), format='raw'),), **fields)
 
 
-def _game(*files: SelectedFile, group: str = 'DAT', name: str = 'Game', kind: GameKind = GameKind.ITEMS) -> SelectedGame:
-    return SelectedGame(group=group, name=name, kind=kind, files=files)
+def _game(*files: SelectedFile, group: str = 'DAT', name: str = 'Game', kind: GameKind = GameKind.ITEMS, **fields: Any) -> SelectedGame:
+    return SelectedGame(group=group, name=name, kind=kind, files=files, **fields)
 
 
-def _paths(game: SelectedGame, rules: TargetRules = EXT4, *, dat_name: bool = True) -> list[str]:
-    return list(map(str, output_paths(game, rules, dat_name=dat_name)))
+def _paths(game: SelectedGame, rules: TargetRules = EXT4, **layout: Any) -> list[str]:
+    return list(map(str, output_paths(game, rules, PathLayout(**layout))))
 
 
 @pytest.fixture
@@ -74,6 +74,109 @@ def test_layout(kind: GameKind, files: tuple[SelectedFile, ...], expected: list[
 
     assert _paths(game) == [f'DAT/{path}' for path in expected]
     assert _paths(game, dat_name=False) == expected
+
+
+#: A game with a value for every folder that an option adds.
+FULL: Final = _game(_file('a.bin'), _file('b.bin'), group='N/M', description='D/E', dat_folder='x/y', source_folder='p/q')
+
+
+@pytest.mark.parametrize(('layout', 'expected'), (
+    ({}, 'N-M/Game'),
+    ({'dat_name': False}, 'Game'),
+    ({'dat_name': False, 'mirror': True}, 'p/q/Game'),
+    ({'dat_name': False, 'dat_mirror': True}, 'x/y/Game'),
+    ({'dat_name': False, 'dat_description': True}, 'D-E/Game'),
+    ({'dat_name': False, 'letter_count': 1}, 'G/Game'),
+    ({'dat_name': False, 'game_subdir': GameSubdir.NEVER}, '.'),
+    ({'mirror': True, 'dat_description': True, 'letter_count': 2}, 'p/q/N-M/D-E/GA/Game'),
+    ({'dat_mirror': True, 'dat_description': True, 'letter_count': 6}, 'x/y/N-M/D-E/GAMEAA/Game'),
+))
+def test_folders(layout: dict[str, Any], expected: str) -> None:
+    '''Each option MUST add its folder, and all of them MUST be combined in the documented order.'''
+    assert _paths(FULL, **layout) == [str(PurePosixPath(expected, name)) for name in ('a.bin', 'b.bin')]
+
+
+def test_missing_folders() -> None:
+    '''A game without a folder or description MUST be written as if the options for them were not given.'''
+    game = _game(_file('a'))
+    assert _paths(game, mirror=True, dat_description=True) == _paths(game, dat_mirror=True) == ['DAT/a']
+
+
+@pytest.mark.parametrize(('kind', 'files', 'never', 'always'), (
+    (GameKind.ITEMS, (_file('a.nes'),), ['a.nes'], ['Game/a.nes']),
+    (GameKind.ITEMS, (_file('a.bin'), _file('sub/b.bin')), ['a.bin', 'sub/b.bin'], ['Game/a.bin', 'Game/sub/b.bin']),
+    # Only the disk needs the folder.
+    (GameKind.ITEMS, (_file('a.bin'), _file('disk', disk=True)), ['a.bin', 'Game/disk.chd'], ['Game/a.bin', 'Game/disk.chd']),
+    (GameKind.IMAGE, (_file('x.chd', ending='.chd'),), ['Game.chd'], ['Game/Game.chd']),
+    (GameKind.IMAGE, (_file('x.cue', ending='.cue'), _file('1.bin', fixed=True)), ['Game.cue', '1.bin'], ['Game/Game.cue', 'Game/1.bin']),
+    (GameKind.ROM, (_file('a.cue'), _file('a.bin', fixed=True)), ['a.cue', 'a.bin'], ['Game/a.cue', 'Game/a.bin']),
+    (GameKind.SET, (_file('p/1.p1', fixed=True),), ['Game/p/1.p1'], ['Game/p/1.p1']),
+))
+def test_game_subdir(kind: GameKind, files: tuple[SelectedFile, ...], never: list[str], always: list[str]) -> None:
+    '''The folder of the game MUST be left out or added for every kind of game, except that disks and sets always have it.'''
+    game = _game(*files, kind=kind)
+    assert _paths(game, dat_name=False, game_subdir=GameSubdir.NEVER) == never
+    assert _paths(game, dat_name=False, game_subdir=GameSubdir.ALWAYS) == always
+
+
+def test_image_in_folder() -> None:
+    '''Without a game folder, the files of an image MUST stay together in the folders that are part of the name of the game.'''
+    game = _game(_file('x.cue', ending='.cue'), _file('1.bin', fixed=True), name='s/Game', kind=GameKind.IMAGE)
+    assert _paths(game, game_subdir=GameSubdir.NEVER) == ['DAT/s/Game.cue', 'DAT/s/1.bin']
+    assert _paths(game, dat_name=False, letter_count=1, game_subdir=GameSubdir.NEVER) == ['S/s/Game.cue', 'S/s/1.bin']
+
+
+@pytest.mark.parametrize(('name', 'count', 'expected'), (
+    ('zelda.nes', 1, 'Z'),
+    ('Zelda.nes', 3, 'ZEL'),
+    ('1942.nes', 1, '#'),
+    ('1942.nes', 3, '###'),
+    ('A 1.nes', 3, 'A##'),
+    # The extension is not part of the name, which is filled up.
+    ('Go.nes', 4, 'GOAA'),
+    ('.nes', 2, '#N'),
+    ('\u00c9a.nes', 2, '#A'),
+    ('\u3042.nes', 1, '#'),
+    ('\u3042.nes', 2, '#A'),
+    # Folders in the name are used in place of the file.
+    ('sub/b.nes', 1, 'S'),
+))
+def test_letters(name: str, count: int, expected: str) -> None:
+    '''The letter folder MUST be named as by igir 5.8.1 for games without a folder.'''
+    assert _paths(_game(_file(name)), dat_name=False, letter_count=count) == [f'{expected}/{name}']
+
+
+def test_letters_of_folder() -> None:
+    '''The letters MUST be those of the game folder if there is one, and otherwise those of each file.'''
+    game = _game(_file('a.bin'), _file('b.bin'), _file('c', disk=True), name='Zed. 1')
+    assert _paths(game, dat_name=False, letter_count=4) == ['ZED#/Zed. 1/a.bin', 'ZED#/Zed. 1/b.bin', 'ZED#/Zed. 1/c.chd']
+    assert _paths(game, dat_name=False, letter_count=1, game_subdir=GameSubdir.NEVER) == ['A/a.bin', 'B/b.bin', 'Z/Zed. 1/c.chd']
+
+
+@pytest.mark.parametrize(('kind', 'files', 'folder'), (
+    (GameKind.ITEMS, (_file('t.bin', fixed=True), _file('d', disk=True), _file('a.cue')), 'A'),
+    (GameKind.ITEMS, (_file('t.bin', fixed=True),), 'T'),
+    (GameKind.IMAGE, (_file('a.cue', ending='.cue'), _file('t.bin', fixed=True)), 'G'),
+    (GameKind.ROM, (_file('a.cue'), _file('t.bin', fixed=True)), 'G'),
+))
+def test_letters_of_sheet(kind: GameKind, files: tuple[SelectedFile, ...], folder: str) -> None:
+    '''Files that find each other by name MUST get the same letter folder, even without a game folder.'''
+    paths = _paths(_game(*files, kind=kind), dat_name=False, letter_count=1, game_subdir=GameSubdir.NEVER)
+    assert {PurePosixPath(path).parent.as_posix() for path in paths} - {'G/Game'} == {folder}
+
+
+def test_folder_names() -> None:
+    '''The names of all folders MUST be made safe, and MUST be refused if they could leave the target.'''
+    game = _game(_file('a'), group='N?', description='D?', source_folder='p?/q', dat_folder='x?')
+    assert _paths(game, WINDOWS, mirror=True, dat_description=True) == ['p_/q/N_/D_/a']
+    assert _paths(game, WINDOWS, dat_mirror=True) == ['x_/N_/a']
+    # The letters can be the name of a device.
+    assert _paths(_game(_file('Contra.nes')), WINDOWS, dat_name=False, letter_count=3) == ['CON_/Contra.nes']
+
+    with pytest.raises(UnsafePath):
+        _paths(_game(_file('a'), description='..'), dat_description=True)
+    with pytest.raises(UnsafePath, match='too long'):
+        _paths(_game(_file('a')), letter_count=256)
 
 
 def test_slashes() -> None:
@@ -161,9 +264,9 @@ def test_lengths() -> None:
 
     # Nothing comes before either name for a file that is written directly to the target.
     game = _game(_file('a'))
-    assert output_paths(game, TargetRules(path_limit=38), dat_name=False) == (PurePosixPath('a'),)
+    assert output_paths(game, TargetRules(path_limit=38), PathLayout(dat_name=False)) == (PurePosixPath('a'),)
     with pytest.raises(UnsafePath, match='too long'):
-        output_paths(game, TargetRules(path_limit=37), dat_name=False)
+        output_paths(game, TargetRules(path_limit=37), PathLayout(dat_name=False))
 
 
 def test_backup_length(tmp_path: Path) -> None:
@@ -177,14 +280,14 @@ def test_backup_length(tmp_path: Path) -> None:
 
     # `Game/` comes before the name.
     game = _game(_file('a'), _file('b'))
-    assert output_paths(game, TargetRules(path_limit=length + 5, name_limit=length), dat_name=False)
+    assert output_paths(game, TargetRules(path_limit=length + 5, name_limit=length), PathLayout(dat_name=False))
     for rules in (TargetRules(path_limit=length + 4), TargetRules(name_limit=length - 1)):
         with pytest.raises(UnsafePath, match='too long') as caught:
-            output_paths(game, rules, dat_name=False)
+            output_paths(game, rules, PathLayout(dat_name=False))
         assert caught.value.reason is SkipReason.CLASH
 
     # A single file is replaced directly.
-    assert output_paths(_game(_file('a')), TargetRules(path_limit=length - 1, name_limit=length - 1), dat_name=False)
+    assert output_paths(_game(_file('a')), TargetRules(path_limit=length - 1, name_limit=length - 1), PathLayout(dat_name=False))
 
 
 def test_path_key() -> None:
@@ -386,3 +489,14 @@ def test_name_characters() -> None:
     '''Only characters outside of ASCII, which are not tested otherwise, MUST be listed.'''
     game = _game(_file('\u3042b'), group='\u00c9', name='\u00fc:')
     assert output_path.name_characters((game,)) == {'\u3042', '\u00c9', '\u00fc'}
+
+
+def test_name_characters_of_folders() -> None:
+    '''The characters of folders MUST be listed only if the layout uses the folders.'''
+    game = _game(_file('a'), group='\u00c9', description='\u00c8', dat_folder='\u00e8', source_folder='\u00e9')
+    for layout, expected in (
+        (PathLayout(dat_name=False), ''),
+        (PathLayout(mirror=True), '\u00c9\u00e9'),
+        (PathLayout(dat_mirror=True, dat_description=True), '\u00c9\u00c8\u00e8'),
+    ):
+        assert output_path.name_characters((game,), layout) == set(expected)

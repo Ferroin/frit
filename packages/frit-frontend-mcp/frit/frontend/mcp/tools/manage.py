@@ -27,6 +27,7 @@ lazy from frit.frontend._common.dat_filter import dat_only_filters
 lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection, parse_dat_source
 lazy from frit.frontend._common.manage import ManageOptions, check_options, first_format, run_manage
 lazy from frit.frontend._common.match_hashes import select_match_hashes
+lazy from frit.frontend._common.output_path import GameSubdir
 lazy from frit.frontend._common.write import Overwrite
 lazy from mcp.server.mcpserver import Context
 lazy from mcp.server.mcpserver.exceptions import ToolError
@@ -170,8 +171,10 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
     async def manage(
         ctx: Context[Any, Any], source: str, target: str, dats: list[str] | None = None, db_ids: list[str] | None = None, *,
         wait: bool = False, match_hashes: list[str] | None = None, overwrite: Literal['never', 'always', 'mismatch'] = 'never',
-        dir_dat_name: bool = True, portable_names: bool = False, space_check: bool = True, autopatch: bool = True,
-        raw_fallback: bool | None = None, filters: DatFilters | None = None, exclude_rom_formats: list[str] | None = None,
+        dir_mirror: bool = False, dir_dat_mirror: bool = False, dir_dat_name: bool = True, dir_dat_description: bool = False,
+        dir_letter: bool = False, dir_letter_count: int | None = None,
+        dir_game_subdir: Literal['never', 'multiple', 'always'] = 'multiple', portable_names: bool = False, space_check: bool = True,
+        autopatch: bool = True, raw_fallback: bool | None = None, filters: DatFilters | None = None, exclude_rom_formats: list[str] | None = None,
         exclude_patch_formats: list[str] | None = None, exclude_container_formats: list[str] | None = None,
         exclude_dat_formats: list[str] | None = None,
     ) -> dict[str, Any]:
@@ -193,10 +196,17 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         match_hashes works as in dat_report.
 
         overwrite selects the existing files to replace: never replaces none, always replaces every file that is
-        written, and mismatch replaces files with a different size or hash. dir_dat_name writes games to a folder named
-        after their DAT or platform. portable_names replaces the characters that any supported platform cannot store in
-        names, instead of only those that target cannot store. space_check stops the job before a file that is larger
-        than the free space.
+        written, and mismatch replaces files with a different size or hash. portable_names replaces the characters that
+        any supported platform cannot store in names, instead of only those that target cannot store. space_check stops
+        the job before a file that is larger than the free space.
+
+        The arguments that start with dir select the folders between target and the files of a game, and are combined in
+        this order. dir_mirror adds the folder that the first file of the game has in source, or dir_dat_mirror the one
+        that its DAT has in the directory given in dats; they cannot be used together. dir_dat_name adds the name of the
+        DAT or platform, and dir_dat_description the description of the DAT. dir_letter adds the first letter of the
+        name, or the number of letters given as dir_letter_count, with # for other characters. dir_game_subdir adds the
+        name of the game never, for games with multiple files, or always; MAME disks and whole sets found without a DAT
+        always get this folder. dir_dat_mirror and dir_dat_description need a DAT.
 
         Patches found beside a ROM are applied to it, unless autopatch is false. raw_fallback also copies unrecognized
         files. If omitted, the raw-fallback configuration key is used with DATs, and it is off without DATs. If several
@@ -223,7 +233,13 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
                 dats=dat_sources(dats, db_ids),
                 match_hashes=select_match_hashes(match_hashes),
                 overwrite=Overwrite(overwrite),
+                dir_mirror=dir_mirror,
+                dir_dat_mirror=dir_dat_mirror,
                 dir_dat_name=dir_dat_name,
+                dir_dat_description=dir_dat_description,
+                dir_letter=dir_letter,
+                dir_letter_count=dir_letter_count,
+                dir_game_subdir=GameSubdir(dir_game_subdir),
                 raw_fallback=raw_fallback,
                 autopatch=autopatch,
                 portable_names=portable_names,

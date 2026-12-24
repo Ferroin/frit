@@ -14,7 +14,8 @@ import rich_click as click
 
 lazy from rich.progress import MofNCompleteColumn
 
-from frit.frontend._common.manage import ManageFrontend
+from frit.frontend._common.manage import MAX_LETTER_COUNT, ManageFrontend
+from frit.frontend._common.output_path import GameSubdir
 from frit.frontend._common.write import Overwrite, WriteObserver
 lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, run_manage
 
@@ -115,8 +116,32 @@ class _Frontend(ManageFrontend):
          '`mismatch` replaces files with a different size or hash than the file to write.',
 )
 @click.option(
+    '--dir-mirror', is_flag=True,
+    help='Write games to the folder in TARGET that their first file has in SOURCE. Cannot be used with `--dir-dat-mirror`.',
+)
+@click.option(
+    '--dir-dat-mirror', is_flag=True,
+    help='Write games to the folder that their DAT has in the directory given with `--dat`. Games of databases get no such folder.',
+)
+@click.option(
     '--dir-dat-name/--no-dir-dat-name', 'dir_dat_name', default=True, show_default=True,
     help='Write games to a folder named after their DAT, or their platform if no DAT is used.',
+)
+@click.option(
+    '--dir-dat-description', is_flag=True, help='Write games to a folder named after the description of their DAT, if it has one.',
+)
+@click.option(
+    '--dir-letter', is_flag=True, help='Write games to a folder named after the first letter of their name, or `#` for other characters.',
+)
+@click.option(
+    '--dir-letter-count', type=click.IntRange(1, MAX_LETTER_COUNT), metavar='COUNT',
+    help='Number of letters in the name of the folder that `--dir-letter` adds. Defaults to 1.',
+)
+@click.option(
+    '--dir-game-subdir', type=click.Choice(tuple(mode.value for mode in GameSubdir), case_sensitive=False),
+    default=GameSubdir.MULTIPLE.value, show_default=True,
+    help='Which games to write to a folder named after the game: `never` for none, `multiple` for those with several files, and '
+         '`always` for all. MAME disks, and whole sets found without a DAT, always get this folder.',
 )
 @click.option(
     '--portable-names/--no-portable-names', 'portable_names', default=False, show_default=True,
@@ -144,7 +169,13 @@ def manage(
     db_ids: tuple[DatabaseID, ...],
     match_hashes: tuple[str, ...],
     overwrite: str,
+    dir_mirror: bool,
+    dir_dat_mirror: bool,
     dir_dat_name: bool,
+    dir_dat_description: bool,
+    dir_letter: bool,
+    dir_letter_count: int | None,
+    dir_game_subdir: str,
     portable_names: bool,
     space_check: bool,
     autopatch: bool,
@@ -175,6 +206,13 @@ def manage(
        written for each entry it matches, so databases that overlap, which
        is most likely with `db:all`, can make several copies of it.
 
+       The options that start with `--dir` select the folders between
+       TARGET and the files of a game. They have the names of the options
+       of igir, and are combined in this order: the mirrored folder, the
+       name of the DAT or platform, the description of the DAT, the
+       letters, and the name of the game. `--dir-dat-mirror` and
+       `--dir-dat-description` need a DAT.
+
        The whole source is scanned before anything is written. If two
        games need the same path for different data, the first is written,
        and the other is skipped with a warning on stderr. Existing files
@@ -201,7 +239,13 @@ def manage(
         dats=dats or db_ids,
         match_hashes=match_hashes,
         overwrite=Overwrite(overwrite.lower()),
+        dir_mirror=dir_mirror,
+        dir_dat_mirror=dir_dat_mirror,
         dir_dat_name=dir_dat_name,
+        dir_dat_description=dir_dat_description,
+        dir_letter=dir_letter,
+        dir_letter_count=dir_letter_count,
+        dir_game_subdir=GameSubdir(dir_game_subdir.lower()),
         raw_fallback=raw_fallback,
         autopatch=autopatch,
         portable_names=portable_names,

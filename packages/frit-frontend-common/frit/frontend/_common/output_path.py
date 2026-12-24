@@ -9,9 +9,11 @@
    filesystem, so the rules of any system can be used on every system.'''
 
 from dataclasses import dataclass, replace
+from enum import StrEnum, unique
 from typing import TYPE_CHECKING
 lazy import errno
 lazy import os
+lazy import re
 
 lazy from pathlib import Path, PurePosixPath
 lazy from tempfile import TemporaryDirectory
@@ -58,6 +60,39 @@ class UnsafePath(FRITException):
 
     def __str__(self: Self) -> str:
         return str(self.args[0])
+
+
+@unique
+class GameSubdir(StrEnum):
+    '''Which games get a folder of their own: none, those with several files, or all of them.
+
+       MAME disks and whole sets are always written to the folder of their
+       game, as the programs that use them expect it.'''
+    NEVER = 'never'
+    MULTIPLE = 'multiple'
+    ALWAYS = 'always'
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PathLayout:
+    '''The folders that games are written to.
+
+       The path of a file consists of these parts, in this order, of which
+       those that are turned off or empty are left out:
+
+       - the folder of its source if `mirror` is True, or that of its DAT
+         if `dat_mirror` is True, which cannot be combined
+       - the name of its DAT or platform if `dat_name` is True
+       - the description of its DAT if `dat_description` is True
+       - the first `letter_count` letters of its name, unless this is 0
+       - the name of the game, depending on `game_subdir`
+       - its name'''
+    mirror: bool = False
+    dat_mirror: bool = False
+    dat_name: bool = True
+    dat_description: bool = False
+    letter_count: int = 0
+    game_subdir: GameSubdir = GameSubdir.MULTIPLE
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -216,43 +251,81 @@ def _components(name: str, rules: TargetRules, /, *, fixed: bool = False) -> tup
     return safe
 
 
+def _parent_names(game: SelectedGame, layout: PathLayout, /) -> tuple[str, ...]:
+    '''Return the names of the folders of a game above the letter folder, which may include further folders separated by `/`.'''
+    mirrored = game.source_folder if layout.mirror else game.dat_folder if layout.dat_mirror else ''
+    names = [mirrored] if mirrored else []
+
+    if layout.dat_name:
+        names.append(game.group.replace('/', '-'))
+    if layout.dat_description and game.description:
+        names.append(game.description.replace('/', '-'))
+
+    return tuple(names)
+
+
+def _has_folder(game: SelectedGame, subdir: GameSubdir, /) -> bool:
+    '''Return whether all files of a game are written to a folder of their own. Even if not, MAME disks are.'''
+    if game.kind is GameKind.SET:
+        return True
+    if subdir is not GameSubdir.MULTIPLE:
+        return subdir is GameSubdir.ALWAYS
+    if game.kind is GameKind.ITEMS:
+        return any(file.disk for file in game.files) or len({file.name for file in game.files}) > 1
+    return len(game.files) > 1
+
+
 def _file_name(game: SelectedGame, file: SelectedFile, /) -> str:
-    '''Return the name of a file of a game in the folder of the game, or in that of its group if the game has no folder.'''
+    '''Return the name of a file of a game in the folder that _game_folder() returns.'''
     if game.kind is not GameKind.IMAGE or file.ending is None:
         return f'{file.name}.chd' if file.disk else file.name
-    if len(game.files) == 1:
-        return f'{game.name}{file.ending}'
 
-    # The folder of the game already includes the folders in its name.
     return str(PurePosixPath(file.name).with_name(f'{PurePosixPath(game.name).name}{file.ending}'))
 
 
-def _has_folder(game: SelectedGame, /) -> bool:
-    '''Return whether the files of a game are written to a folder of their own.'''
-    match game.kind:
-        case GameKind.SET:
-            return True
-        case GameKind.ITEMS:
-            return any(file.disk for file in game.files) or len({file.name for file in game.files}) > 1
-        case _:
-            return len(game.files) > 1
+def _folder_of(name: str, /) -> str | None:
+    '''Return the folders in a name, or None if there are none.'''
+    path = PurePosixPath(name)
+    return str(path.parent) if len(path.parts) > 1 else None
 
 
-def output_paths(game: SelectedGame, rules: TargetRules, /, *, dat_name: bool = True) -> tuple[PurePosixPath, ...]:
+def _game_folder(game: SelectedGame, file: SelectedFile, has_folder: bool, /) -> str | None:
+    '''Return the folder of a file of a game below the letter folder, or None if there is none.'''
+    if has_folder or file.disk:
+        return game.name
+    # The files of an image are named after the game, so they also need the folders in its name.
+    return _folder_of(game.name) if game.kind is GameKind.IMAGE else None
+
+
+def _letter_name(game: SelectedGame, file: SelectedFile, /) -> str:
+    '''Return the name that decides the letter folder of a file without a game folder, which is that of its folders if it has any.'''
+    if game.kind is not GameKind.ITEMS:
+        # The files belong together, so they are not separated even if their own names differ.
+        return game.name
+    if any(other.fixed for other in game.files):
+        # The same goes for a sheet and the files it names, which follow the sheet.
+        file = next((other for other in game.files if not other.fixed and not other.disk), file)
+
+    return _folder_of(file.name) or PurePosixPath(file.name).stem
+
+
+def _letters(name: str, count: int, /) -> str:
+    '''Return the name of the letter folder for a name, made as by igir 5.8.1.'''
+    return re.sub('[^A-Z]', '#', name[:count].ljust(count, 'A').upper())
+
+
+def output_paths(game: SelectedGame, rules: TargetRules, layout: PathLayout | None = None, /) -> tuple[PurePosixPath, ...]:
     '''Return the path of each file of a game, in order, relative to the target.
 
-       The path of a file consists of the group of the game, if `dat_name`
-       is True, the name of the game, if the game gets a folder, and the
-       name of the file. Characters that the target cannot store are
-       replaced with `_`. Raises UnsafePath if a path would leave the
-       target, is too long, or changes a name that has to be kept.'''
-    folder: tuple[str, ...] = ()
+       `layout` selects the folders, and defaults to PathLayout().
+       Characters that the target cannot store are replaced with `_`.
+       Raises UnsafePath if a path would leave the target, is too long, or
+       changes a name that has to be kept.'''
+    if layout is None:
+        layout = PathLayout()
 
-    if dat_name:
-        folder += _components(game.group.replace('/', '-'), rules)
-    if _has_folder(game):
-        folder += _components(game.name, rules)
-
+    parents = tuple(part for name in _parent_names(game, layout) for part in _components(name, rules))
+    has_folder = _has_folder(game, layout.game_subdir)
     # Old files are only set aside if the game has several files.
     reserved = _BACKUP_NAME if len(game.files) > 1 else _TEMPORARY_NAME
     paths = []
@@ -264,7 +337,15 @@ def output_paths(game: SelectedGame, rules: TargetRules, /, *, dat_name: bool = 
                 'not copied', SkipReason.FIXED_NAME,
             )
 
-        path = PurePosixPath(*folder, *_components(_file_name(game, file), rules, fixed=file.fixed))
+        folder = _game_folder(game, file, has_folder)
+        folders = parents
+
+        if layout.letter_count:
+            folders += _components(_letters(_letter_name(game, file) if folder is None else folder, layout.letter_count), rules)
+        if folder is not None:
+            folders += _components(folder, rules)
+
+        path = PurePosixPath(*folders, *_components(_file_name(game, file), rules, fixed=file.fixed))
         # The temporary file that is written first, and the old file that is set aside, have to fit as well.
         longest = max(_length(str(item), rules.wide_paths) for item in (path, path.with_name(reserved)))
 
@@ -276,12 +357,15 @@ def output_paths(game: SelectedGame, rules: TargetRules, /, *, dat_name: bool = 
     return tuple(paths)
 
 
-def name_characters(games: Sequence[SelectedGame], /) -> Collection[str]:
-    '''Return the characters outside of ASCII in the names that the paths of `games` are made of.'''
+def name_characters(games: Sequence[SelectedGame], layout: PathLayout | None = None, /) -> Collection[str]:
+    '''Return the characters outside of ASCII in the names that the paths of `games` are made of with a layout.'''
+    if layout is None:
+        layout = PathLayout()
+
     characters: set[str] = set()
 
     for game in games:
-        for name in (game.group, game.name, *(file.name for file in game.files)):
+        for name in (*_parent_names(game, layout), game.name, *(file.name for file in game.files)):
             if not name.isascii():
                 characters.update(name)
 
@@ -290,6 +374,8 @@ def name_characters(games: Sequence[SelectedGame], /) -> Collection[str]:
 
 __all__: Final = (
     'TEMPORARY_PREFIX',
+    'GameSubdir',
+    'PathLayout',
     'TargetRules',
     'UnsafePath',
     'name_characters',

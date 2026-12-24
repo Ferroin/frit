@@ -311,14 +311,35 @@ stops. `manage` accepts these arguments:
   both are omitted, the configured DATs are used if there are any, and otherwise none.
 - `match_hashes`, `filters`, and `autopatch` work as for [`dat_report`](#reports).
 - `overwrite` is `never` (the default), `always`, or `mismatch`.
-- `dir_dat_name` (default `true`), `portable_names` (default `false`), and `space_check` (default `true`) work as the CLI
-  options do.
+- `portable_names` (default `false`) and `space_check` (default `true`) work as the CLI options do.
+- The arguments that start with `dir` choose the folders between `target` and the files of a game. They are listed
+  [below](#folders).
 - `raw_fallback` also copies unrecognized files. If omitted, the [raw-fallback setting](../CONFIG.md#raw-fallback)
   applies with DATs, and it is off without them.
 - `exclude_rom_formats`, `exclude_patch_formats`, `exclude_container_formats`, and `exclude_dat_formats` work as for
   other tools.
 
 If several formats match a file equally well, the one whose ID sorts first is used where the CLI asks.
+
+### Folders
+
+These arguments of `manage` have the effect of the [CLI options](../cli/manage.md#folders) of the same names, and are
+combined in this order:
+
+| Argument | Default | Adds | Example |
+| --- | --- | --- | --- |
+| `dir_mirror` | `false` | the folder in `source` that holds the first file of the game | `rpg/new/No-Intro/Zelda.gb` |
+| `dir_dat_mirror` | `false` | the folder of the DAT in the directory given in `dats` | `Nintendo/No-Intro/Zelda.gb` |
+| `dir_dat_name` | `true` | the name of the DAT, or the platform without DATs | `No-Intro/Zelda.gb` |
+| `dir_dat_description` | `false` | the description of the DAT, if it has one | `No-Intro/Game Boy games/Zelda.gb` |
+| `dir_letter` | `false` | the first letter of the name, or `#` if it is not `A` to `Z` | `No-Intro/Z/Zelda.gb` |
+| `dir_letter_count` | null | with `dir_letter`, the number of letters to use instead of one, such as 3 | `No-Intro/ZEL/Zelda.gb` |
+| `dir_game_subdir` | `multiple` | the name of the game: `never`, for games with `multiple` files, or `always` | `No-Intro/Zelda/Zelda.gb` |
+
+`dir_mirror` and `dir_dat_mirror` cannot be given together, `dir_letter_count` needs `dir_letter`, and `dir_dat_mirror`
+and `dir_dat_description` need a DAT.
+
+### Stopping a job
 
 `job_cancel` returns before the job has stopped. DATs that are being loaded and files that are being scanned are finished
 first, while copies stop early. Files that are finished are kept, the file being written is deleted, and the old files of a game that was being

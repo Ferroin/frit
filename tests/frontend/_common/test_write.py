@@ -26,7 +26,7 @@ lazy from frit.core import util
 lazy from frit.core.file.patch import DEFAULT_LIMITS
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.frontend._common import write
-lazy from frit.frontend._common.output_path import TargetRules
+lazy from frit.frontend._common.output_path import PathLayout, TargetRules
 lazy from frit.frontend._common.plan import Plan, make_plan
 lazy from frit.frontend._common.write import BuiltOutput, ManageSummary, StopReason, WriteOptions, run_plan
 lazy from tests.disc_descriptors import write_companion_cue
@@ -76,7 +76,9 @@ class Target:
     def plan(self: Self, selection: SelectionResult | None = None) -> Plan:
         '''Plan the selected games, or those that match the DATs, without a folder for the DAT.'''
         selection = self.library.select() if selection is None else selection
-        return make_plan(selection, TargetRules(), hash_source=lambda source: pytest.fail(str(source)), warn=pytest.fail, dat_name=False)
+        return make_plan(
+            selection, TargetRules(), hash_source=lambda source: pytest.fail(str(source)), warn=pytest.fail, layout=PathLayout(dat_name=False),
+        )
 
     def run(
         self: Self, overwrite: Overwrite = Overwrite.NEVER, *, space_check: bool = True, plan: Plan | None = None,

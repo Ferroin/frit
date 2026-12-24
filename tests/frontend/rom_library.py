@@ -67,13 +67,15 @@ class Library:
                 archive.writestr(member, data)
         return path
 
-    def dat(self: Self, name: str, games: Mapping[str, Items]) -> Path:
-        '''Write a DAT listing games by name, each with its files, whose names sorts it among the other DATs.'''
+    def dat(self: Self, name: str, games: Mapping[str, Items], description: str = '') -> Path:
+        '''Write a DAT listing games by name, each with its files, whose name sorts it among the other DATs, and may include folders.'''
         entries = ''.join(
             f'<game name={quoteattr(game)}>{"".join(_rom(*item) for item in items.items())}</game>' for game, items in games.items()
         )
         path = self.dats / f'{name}.dat'
-        path.write_text(f'<?xml version="1.0"?><datafile><header><name>{name}</name></header>{entries}</datafile>', encoding='utf-8')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        header = f'<name>{path.stem}</name>{f"<description>{description}</description>" if description else ""}'
+        path.write_text(f'<?xml version="1.0"?><datafile><header>{header}</header>{entries}</datafile>', encoding='utf-8')
         return path
 
     def options(self: Self, *, last_resort: bool) -> ScanOptions:

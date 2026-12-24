@@ -72,11 +72,58 @@ TARGET/<platform>/<ROM>/<file>      a ROM in several files, such as a CUE sheet 
 TARGET/<platform>/<set>/<file>      a directory or archive that is a whole set, such as an arcade game
 ```
 
+These are the default folders, with and without DATs. See [Folders](#folders) for other choices.
+
 ROMs whose platform is not known are written under `Unknown`. Files in no known format are only copied with
 `--raw-fallback`, whatever the configuration is. `--filter-category-regex`, `--no-device`, and `--only-device` need a
 DAT.
 
-`--no-dir-dat-name` leaves out the first folder in both cases.
+## Folders
+
+These options choose the folders between TARGET and the files of a game. They are combined in the order of this table:
+
+| Option | Adds | Example |
+| --- | --- | --- |
+| `--dir-mirror` | the folder in SOURCE that holds the first file of the game | `rpg/new/No-Intro/Zelda.gb` |
+| `--dir-dat-mirror` | the folder of the DAT in the directory given with `--dat` | `Nintendo/No-Intro/Zelda.gb` |
+| `--dir-dat-name` (default) | the name of the DAT, or the platform without DATs | `No-Intro/Zelda.gb` |
+| `--dir-dat-description` | the description of the DAT, if it has one | `No-Intro/Game Boy games/Zelda.gb` |
+| `--dir-letter` | the first letter of the name | `No-Intro/Z/Zelda.gb` |
+| `--dir-letter --dir-letter-count 3` | the first three letters of the name | `No-Intro/ZEL/Zelda.gb` |
+| `--dir-game-subdir always` | the name of the game | `No-Intro/Zelda/Zelda.gb` |
+
+```sh
+# Writes, for example, ~/roms/No-Intro/Z/Zelda/Zelda.gb.
+frit manage --dat ~/dats --dir-letter --dir-game-subdir always ~/unsorted ~/roms
+
+# Keep the folders of ~/unsorted, without adding any for the DATs.
+frit manage --dat ~/dats --dir-mirror --no-dir-dat-name ~/unsorted ~/roms
+```
+
+- `--dir-mirror` and `--dir-dat-mirror` cannot be used together.
+- `--dir-mirror` uses the first file that the DAT lists for the game. For a disc image that is copied whole, and for ROMs
+  without DATs, it uses the primary file, such as the CUE sheet. For a whole set found without DATs, it uses the folder
+  that the set is in. Archives do not count as folders. Files directly in SOURCE, or outside of it, such as a track that
+  a sheet in SOURCE refers to, get no folder.
+- `--dir-dat-mirror` adds nothing for managed databases, or for a DAT whose file is given directly.
+- `--dir-dat-mirror` and `--dir-dat-description` need a DAT.
+- `--no-dir-dat-name` leaves out the name of the DAT or platform. Different DATs then share folders, which makes
+  [clashes](#clashes) more likely.
+
+`--dir-letter` uses the folder of the game if it gets one, and otherwise the name of the file without its extension.
+Letters are in upper case, `#` stands for any character other than `A` to `Z`, and short names are filled up with `A`.
+With `--dir-letter-count 3`, `Go.nes` is written to `GOA`, and `1942.nes` to `###`. Files that need each other, such as
+a sheet and its tracks, always get the same letters.
+
+`--dir-game-subdir` selects the games that get a folder of their own:
+
+| Value | Meaning |
+| --- | --- |
+| `never` | no game; games with files of the same name then clash, which is likely for the tracks of discs |
+| `multiple` (default) | games with more than one file |
+| `always` | every game |
+
+MAME disks, and whole sets found without DATs, are always written to the folder of their game, also with `never`.
 
 ## Names
 
@@ -96,8 +143,8 @@ Symbolic links to directories in TARGET are followed, so a collection can be spr
 the link still get the names chosen for TARGET, so use `--portable-names` if the other filesystem is more limited.
 Nothing is ever written through a link that leads into SOURCE.
 
-The layout and the names were compared with those of [igir](https://igir.io/) 5.8.1. It is a reference, not a
-specification, so the results can differ.
+The options for [folders](#folders) have the names that [igir](https://igir.io/) uses. The layout and the names were
+compared with those of igir 5.8.1. It is a reference, not a specification, so the results can differ.
 
 ## Clashes
 
