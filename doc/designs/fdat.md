@@ -1080,7 +1080,7 @@ Conventional Commit message. New files use the repository's REUSE headers:
 
 - **Type / Scope**: Built-in format inventory fixture.
 - **Proposed Changes**: Add `"fdat"` to `dat.formats` in sorted order; add `".fdat": ["fdat"]` to `dat.extensions`; and change `".json"` to
-  `["fdat", "frit-dat-cache-v0", "frit-ra-json"]`.
+  `["fdat", "frit-dat-cache-v1", "frit-ra-json"]`.
 - **Why**: The built-in format tests compare against this file.
 
 #### 12b. `tests/core/test_builtin_formats.py` (Modify)
