@@ -5,9 +5,12 @@
 
 from concurrent.futures import CancelledError
 from typing import TYPE_CHECKING
+lazy import multiprocessing
 lazy import os
 lazy import time
 
+lazy from functools import partial
+lazy from pathlib import Path
 lazy from threading import Event
 
 from frit.config import ConcurrencyConfig
@@ -21,7 +24,6 @@ if TYPE_CHECKING:
     from ctypes import c_byte
     from multiprocessing.queues import Queue
     from multiprocessing.synchronize import Event as ProcessEvent
-    from pathlib import Path
     from typing import Final, Self
 
     import pytest
@@ -57,7 +59,19 @@ class CopyGate:
         monkeypatch.setattr(write_module, '_pass_block', lambda cancelled, block: _hold(cancelled, block, self.entered, self.release))
 
 
-def initialize_gated_worker(
+def gate_workers(monkeypatch: pytest.MonkeyPatch, *, crash: bool = False) -> tuple[ProcessEvent, ProcessEvent]:
+    '''Make worker processes that are started later hold copies as CopyGate does, or die, returning its `entered` and `release`.'''
+    context = multiprocessing.get_context()
+    entered, release = context.Event(), context.Event()
+    # The worker processes import this module.
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3]))
+    monkeypatch.setattr(
+        dispatch_module, '_initialize_worker', partial(_initialize_gated_worker, entered=entered, release=release, crash=crash),
+    )
+    return entered, release
+
+
+def _initialize_gated_worker(
     config: Config, log_queue: Queue[logging.LogRecord], log_level: int, config_file: Path | None, cancel_flag: c_byte,
     *, entered: ProcessEvent, release: ProcessEvent, crash: bool,
 ) -> None:

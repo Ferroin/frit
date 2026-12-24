@@ -652,3 +652,53 @@ def test_run_scan_cancelled_tasks(tmp_path: Path) -> None:
             tmp_path, lambda _path, /, *, chosen=None: scan_module.ScanResult(), cast('Executor', CancellingExecutor()), choose_format=_never,
             cancelled=lambda: state[0],
         )
+
+
+@pytest.mark.parametrize('error', (None, ValueError('Broken')))
+def test_run_scan_waits(error: Exception | None, tmp_path: Path) -> None:
+    '''A scan that is cancelled or fails MUST only return once its running tasks have ended, and MUST cancel the waiting ones.'''
+    paths = tuple(tmp_path / f'{index}.rom' for index in range(5))
+    started, release, returned = Event(), Event(), Event()
+    scanned: list[Path] = []
+    finished: list[Path] = []
+    raised: list[BaseException] = []
+
+    def scan(path: Path, *, chosen: str | None = None) -> scan_module.ScanResult[str]:
+        if path == tmp_path:
+            return scan_module.ScanResult(children=paths, directory=(0, 0))
+
+        scanned.append(path)
+
+        if path == paths[1]:
+            started.set()
+            assert release.wait(10)
+        else:
+            assert started.wait(10)
+            if error is not None:
+                raise error
+
+        finished.append(path)
+        return scan_module.ScanResult()
+
+    def run(executor: Executor) -> None:
+        try:
+            scan_module.run_scan(
+                tmp_path, scan, executor, choose_format=_never, max_pending=4, cancelled=lambda: error is None and bool(finished),
+            )
+        except BaseException as exc:
+            raised.append(exc)
+        returned.set()
+
+    with ThreadPoolExecutor(2) as pool, ThreadPoolExecutor(1) as caller:
+        try:
+            caller.submit(run, pool)
+            assert started.wait(10)
+            assert not returned.wait(0.2)
+        finally:
+            release.set()
+        assert returned.wait(10)
+        assert paths[1] in finished
+        count = len(scanned)
+
+    assert len(scanned) == count
+    assert isinstance(raised[0], scan_module.RunCancelled if error is None else ValueError)

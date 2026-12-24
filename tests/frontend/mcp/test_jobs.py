@@ -4,12 +4,10 @@
 '''Tests for the jobs of the MCP server, and for running them with its worker processes.'''
 
 from typing import TYPE_CHECKING
-lazy import multiprocessing
 lazy import pickle
 
-lazy from concurrent.futures import CancelledError
-lazy from functools import partial
-lazy from pathlib import Path
+lazy from concurrent.futures import CancelledError, ThreadPoolExecutor
+lazy from concurrent.futures.process import BrokenProcessPool
 lazy from threading import Event, Thread
 
 import pytest
@@ -22,14 +20,15 @@ lazy from frit.frontend._common.manage import ManageOptions, run_manage
 lazy from frit.frontend._common.write import ManageSummary, StopReason
 lazy from frit.frontend.mcp._dispatch import ToolState
 lazy from frit.frontend.mcp._jobs import JobError, JobManager, JobPhase, JobState
-lazy from tests.frontend.mcp.helpers import TIMEOUT, CopyGate, initialize_gated_worker
+lazy from tests.frontend.mcp.helpers import TIMEOUT, CopyGate, gate_workers
 lazy from tests.frontend.rom_library import Library
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from concurrent.futures import Executor
     from multiprocessing.synchronize import Event as ProcessEvent
-    from typing import Self
+    from pathlib import Path
+    from typing import Any, Final, Self
 
     from frit.frontend.mcp._jobs import Job
 
@@ -298,20 +297,14 @@ def make_runner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Mak
             gate = CopyGate(monkeypatch)
             return Runner(tmp_path, state, gate.entered, gate.release)
 
-        context = multiprocessing.get_context()
-        entered, release = context.Event(), context.Event()
-        monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3]))
-        monkeypatch.setattr(
-            dispatch_module, '_initialize_worker', partial(initialize_gated_worker, entered=entered, release=release, crash=crash),
-        )
-        return Runner(tmp_path, state, entered, release)
+        return Runner(tmp_path, state, *gate_workers(monkeypatch, crash=crash))
 
     yield make
     for state in states:
         state.close()
 
 
-_WORKERS: tuple[object, ...] = (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe))
+_WORKERS: Final[tuple[object, ...]] = (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe))
 
 
 @pytest.mark.parametrize('workers', _WORKERS)
@@ -405,6 +398,79 @@ def test_cancelled_function(monkeypatch: pytest.MonkeyPatch, jobs: JobManager) -
     flag.value = 0
     job.cancel('job-cancel')
     assert (cancelled(), received()) == (True, False)
+
+
+@pytest.fixture
+def thread_pools(monkeypatch: pytest.MonkeyPatch) -> list[ThreadPoolExecutor]:
+    '''Replace the worker processes with threads, returning the list of the pools that are created.'''
+    pools: list[ThreadPoolExecutor] = []
+
+    def create(max_workers: int, **_: Any) -> ThreadPoolExecutor:
+        pools.append(ThreadPoolExecutor(max_workers))
+        return pools[-1]
+
+    monkeypatch.setattr(dispatch_module, 'ProcessPoolExecutor', create)
+    return pools
+
+
+@pytest.mark.parametrize('cancel', (True, False))
+def test_waits_for_tasks(cancel: bool, thread_pools: list[ThreadPoolExecutor]) -> None:
+    '''A job MUST NOT end before the tasks it left running have, however it ends, and those waiting MUST be cancelled.'''
+    state = ToolState(Config.model_validate({'version': 1, 'concurrency': {'workers': 1}}))
+    entered, release, left, ran = Event(), Event(), Event(), Event()
+
+    def task() -> None:
+        entered.set()
+        assert release.wait(TIMEOUT)
+
+    def run(job: Job, executor: Executor | None, _cancelled: Callable[[], bool]) -> ManageSummary:
+        assert executor is not None
+        executor.submit(task)
+        executor.submit(ran.set)
+        assert entered.wait(TIMEOUT)
+
+        if cancel:
+            job.cancel('job-cancel')
+
+        left.set()
+        if not cancel:
+            raise FRITException('Failed')
+        return _summary(StopReason.CANCELLED)
+
+    try:
+        with state.read_lock():
+            job = state.start_job(run)
+
+        assert left.wait(TIMEOUT)
+        assert not job.wait(0.2).ended
+        release.set()
+        assert job.wait(TIMEOUT).state is (JobState.CANCELLED if cancel else JobState.FAILED)
+    finally:
+        release.set()
+        state.close()
+
+    assert not ran.is_set()
+    assert len(thread_pools) == 1
+
+
+def test_broken_pool(thread_pools: list[ThreadPoolExecutor]) -> None:
+    '''Worker processes MUST be replaced after a job that lets the error of a broken pool through.'''
+    state = ToolState(Config.model_validate({'version': 1, 'concurrency': {'workers': 1}}))
+
+    def run(_job: Job, _executor: Executor | None, _cancelled: Callable[[], bool]) -> ManageSummary:
+        if len(thread_pools) == 1:
+            raise BrokenProcessPool('Lost')
+        return _summary()
+
+    try:
+        for expected in (JobState.FAILED, JobState.DONE):
+            with state.read_lock():
+                job = state.start_job(run)
+            assert job.wait(TIMEOUT).state is expected
+    finally:
+        state.close()
+
+    assert len(thread_pools) == 2
 
 
 def test_wait_for_dats_cancelled(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

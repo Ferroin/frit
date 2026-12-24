@@ -320,8 +320,8 @@ stops. `manage` accepts these arguments:
 
 If several formats match a file equally well, the one whose ID sorts first is used where the CLI asks.
 
-`job_cancel` returns before the job has stopped. Files that are being scanned are finished first, while copies stop
-early. Files that are finished are kept, the file being written is deleted, and the old files of a game that was being
+`job_cancel` returns before the job has stopped. DATs that are being loaded and files that are being scanned are finished
+first, while copies stop early. Files that are finished are kept, the file being written is deleted, and the old files of a game that was being
 replaced are put back. A job is also cancelled when the server [reloads its configuration](../CONFIG.md#reloading) or is
 stopped. Call `manage` again with the same arguments to complete the work: files that are already in `target` are not
 written again, unless `overwrite` is `always`.

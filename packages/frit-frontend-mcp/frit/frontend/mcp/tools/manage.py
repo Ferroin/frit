@@ -299,4 +299,4 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
     return {'manage': manage, 'job_status': job_status, 'job_cancel': job_cancel}
 
 
-__all__ = ('job_tools',)
+__all__: Final = ('job_tools',)

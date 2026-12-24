@@ -122,4 +122,4 @@ def create_job_tools(state: ToolState) -> dict[str, Callable[..., Awaitable[dict
     return _manage.job_tools(ToolContext(state))
 
 
-__all__ = ('LOCAL_ONLY_TOOLS', 'TOOL_NAMES', 'SubmittedPatch', 'ToolState', 'create_job_tools', 'create_tools')
+__all__: Final = ('LOCAL_ONLY_TOOLS', 'TOOL_NAMES', 'SubmittedPatch', 'ToolState', 'create_job_tools', 'create_tools')

@@ -6,7 +6,7 @@
 import contextlib
 import logging
 
-from concurrent.futures import CancelledError, Executor, Future, ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import CancelledError, Executor, Future, ProcessPoolExecutor, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from threading import Lock
 from typing import TYPE_CHECKING, Any, cast
@@ -205,6 +205,15 @@ class _CancellableExecutor(Executor):
         for future in futures:
             future.cancel()
 
+    def finish(self: Self) -> None:
+        '''Cancel the tasks as cancel() does, and wait until those that were running have ended.'''
+        self.cancel()
+
+        with self.__lock:
+            futures = tuple(self.__futures)
+
+        wait(futures)
+
 
 @dataclass(frozen=True, kw_only=True, slots=True)
 class _WorkerPool:
@@ -394,7 +403,8 @@ class ToolState:
            worker processes, or None if `concurrency.workers` is 0, and a
            function that returns whether the job was cancelled, which can
            be sent with a task. Tasks that have not started when the job is
-           cancelled are cancelled. This MUST be called while holding
+           cancelled are cancelled, and the job only ends once the others
+           have. This MUST be called while holding
            read_lock(), so that the configuration does not change before
            the job is known. Raises JobError as JobManager.start() does.'''
         def run(job: Job) -> ManageSummary:
@@ -405,7 +415,7 @@ class ToolState:
 
             pool = self.__workers()
             executor = _CancellableExecutor(pool.executor)
-            # An earlier job may have been cancelled. None of its tasks still use the flag, as it waited for those that do.
+            # An earlier job may have been cancelled. None of its tasks still use the flag, as it waited for them.
             pool.cancel_flag.value = 0
 
             def cancel() -> None:
@@ -413,7 +423,14 @@ class ToolState:
                 executor.cancel()
 
             job.on_cancel(cancel)
-            summary = function(job, executor, cancelled)
+
+            try:
+                summary = function(job, executor, cancelled)
+            except BrokenProcessPool:
+                self.__discard(pool.executor)
+                raise
+            finally:
+                executor.finish()
 
             if summary.stopped is StopReason.WORKER_LOST:
                 self.__discard(pool.executor)

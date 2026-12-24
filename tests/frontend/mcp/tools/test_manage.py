@@ -17,7 +17,7 @@ lazy import frit.frontend.mcp.tools.manage as manage_module
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend.mcp.server import create_server_controller
-lazy from tests.frontend.mcp.helpers import TIMEOUT, CopyGate
+lazy from tests.frontend.mcp.helpers import TIMEOUT, CopyGate, gate_workers
 lazy from tests.frontend.rom_library import Library
 lazy from tests.helpers import synthetic_gb_rom
 
@@ -30,8 +30,10 @@ if TYPE_CHECKING:
 
 
 class Server:
-    '''A server without worker processes, with a library of the games A, with one file, and B, with two.'''
-    __slots__ = ('config_file', 'controller', 'directory', 'library', 'target')
+    '''A server with a library of the games A, with one file, and B, with two.
+
+       It has no worker processes unless `workers` is changed before configure().'''
+    __slots__ = ('config_file', 'controller', 'directory', 'library', 'target', 'workers')
 
     def __init__(self: Self, directory: Path) -> None:
         self.directory = directory
@@ -43,6 +45,7 @@ class Server:
                 self.library.write(data.decode(), data)
         self.target = directory / 'target'
         self.config_file = directory / 'config.yaml'
+        self.workers = 0
         self.controller: MCPServerController
         self.configure()
 
@@ -52,7 +55,7 @@ class Server:
 
     def write_config(self: Self, text: str = '') -> None:
         self.config_file.write_text(
-            f"version: 1\nconcurrency:\n  workers: 0\ncache:\n  path: '{self.directory / 'cache'}'\n{text}", encoding='utf-8',
+            f"version: 1\nconcurrency:\n  workers: {self.workers}\ncache:\n  path: '{self.directory / 'cache'}'\n{text}", encoding='utf-8',
         )
 
     def run[T](self: Self, function: Callable[[Client], Awaitable[T]]) -> T:
@@ -170,6 +173,34 @@ def test_cancel(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
     assert server.files() == []
     gate.release.set()
     assert server.manage()['summary']['files_written'] == 3
+
+
+@pytest.mark.sandbox_unsafe
+def test_workers(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A job in worker processes MUST be followed, cancelled in the middle of a copy, and completed by another through the tools.'''
+    entered, release = gate_workers(monkeypatch)
+    server.workers = 2
+    server.configure()
+
+    async def scenario(client: Client) -> None:
+        job_id = (await call(client, 'manage', server.arguments()))['job_id']
+        assert await anyio.to_thread.run_sync(entered.wait, TIMEOUT)
+        status = await call(client, 'job_status', {'job_id': job_id})
+        assert (status['state'], status['phase'], status['completed'], status['total']) == ('running', 'write', 0, 3)
+
+        assert (await call(client, 'job_cancel', {'job_id': job_id}))['reason'] == 'job-cancel'
+        status = await finished(client, job_id)
+        assert (status['state'], status['reason'], status['summary']['stopped']) == ('cancelled', 'job-cancel', 'cancelled')
+        assert status['summary']['files_not_attempted'] == 3
+        assert server.files() == []
+
+        release.set()
+        job_id = (await call(client, 'manage', server.arguments()))['job_id']
+        status = await finished(client, job_id)
+        assert (status['state'], status['reason'], status['summary']['files_written']) == ('done', None, 3)
+
+    server.run(scenario)
+    assert server.files() == ['dat/B/x', 'dat/B/y', 'dat/a']
 
 
 def test_wait_progress(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
