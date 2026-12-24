@@ -9,7 +9,7 @@
    data of each file of each game comes from without holding any of the
    data, so that the later steps do not depend on how a game was found.'''
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING, cast
 lazy import os
@@ -34,7 +34,7 @@ lazy from frit.core.types.format import FormatMatch
 lazy from frit.core.util import file_size, path_fingerprint, record_path_dependency, track_path_dependencies
 
 lazy from .dat_load import worker_collection
-lazy from .scan import ScanResult, describe_error, load_rom, run_scan, scan_path
+lazy from .scan import SCAN_BATCH_SIZE, ScanResult, cached_scan, describe_error, load_rom, run_scan, scan_path
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
@@ -50,12 +50,11 @@ if TYPE_CHECKING:
     from frit.core.util import PathDependency
 
     from .dat_load import DatSources
+    from .rom_cache import CachedROM
     from .scan import ChooseFormat, ScanFailure, ScanObserver, ScanOptions, ScanRequest
 
 ACCEPTED_DERIVATIONS: Final = frozenset({ViewDerivation.PATCHED, ViewDerivation.EXTRACTED, ViewDerivation.DECOMPRESSED})
 '''The ways in which data may differ from the stored files and still supply a file of a DAT, as described for GameAssembler.'''
-
-_BATCH_SIZE: Final = 8
 
 #: Extensions of the sheets that may hold the names of the other files of the disc. The files of a CCD sheet are found by its name.
 _NAMING_SHEETS: Final = frozenset({'.cue', '.gdi', '.mds', '.toc'})
@@ -121,13 +120,16 @@ class SourceRef:
 
        `fingerprints` holds the files that were read to load the ROM, with
        their state at that time, as for
-       frit.core.util.path_dependencies_unchanged().'''
+       frit.core.util.path_dependencies_unchanged(). `rom_path` is the path
+       that the ROM was loaded from, which the ROM cache knows its hashes
+       by, or None if there is no ROM.'''
     path: Path
     format: str
     patches: tuple[Path, ...] = ()
     part: str | None = None
     contained: bool = False
     fingerprints: tuple[PathDependency, ...] = ()
+    rom_path: Path | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -381,6 +383,7 @@ def _set_files(rom: ROM, reference: SourceRef, archived: bool) -> tuple[Selected
         SelectedFile(name=view.name.removeprefix(prefix), size=view.data.size, fixed=True, sources=(SourceRef(
             path=rom.path if view.path is None else view.path, part=view.part if view.path is None else None,
             format=reference.format, contained=reference.contained if view.path is None else archived, fingerprints=reference.fingerprints,
+            rom_path=rom.path,
         ),))
         for _, view in _set_members(rom)
     )
@@ -419,7 +422,7 @@ def _rom_files(rom: ROM, paths: tuple[Path, ...], reference: SourceRef, archived
 
         source = SourceRef(
             path=path, part=part, format=reference.format, patches=() if part is None else reference.patches,
-            contained=archived if part is None else reference.contained, fingerprints=reference.fingerprints,
+            contained=archived if part is None else reference.contained, fingerprints=reference.fingerprints, rom_path=rom.path,
         )
         files.append(SelectedFile(
             name=name if path in unmovable else (parent.relative_to(root) / name).as_posix(),
@@ -496,6 +499,7 @@ def _describe(
         patches=tuple(patch.path for patch in getattr(rom, 'patches', ())),
         contained=archived or isinstance(node, CompressedFile),
         fingerprints=loaded.fingerprints,
+        rom_path=rom.path,
     )
     parts = {}
 
@@ -528,12 +532,12 @@ def _describe(
     )
 
 
-def _scan(path: Path, options: ScanOptions, chosen: str | None) -> ScanResult[_LoadedROM]:
+def _scan(path: Path, options: ScanOptions, chosen: str | None, cached: CachedROM) -> ScanResult[_LoadedROM]:
     '''Scan a path, loading the ROM at it if there is one.'''
     def describe(path: Path, _level: FormatMatch, formats: tuple[type[ROM], ...], /, *, chosen: str | None) -> tuple[_LoadedROM, ...]:
         return (_load(path, formats, options, chosen),)
 
-    return scan_path(path, options, FormatMatch.POSSIBLE_MATCH, describe, chosen=chosen)
+    return scan_path(path, options, FormatMatch.POSSIBLE_MATCH, describe, chosen=chosen, cached=cached)
 
 
 def _convert(path: Path, result: ScanResult[_LoadedROM], items: tuple[_Item, ...] = ()) -> ScanResult[_Item]:
@@ -566,9 +570,17 @@ def _unique_roms(items: Iterable[_Item]) -> tuple[_FoundROM, ...]:
     return tuple(roms.values())
 
 
-def _detect_path(path: Path, /, *, options: ScanOptions, chosen: str | None = None) -> ScanResult[_Item]:
+def _detect_batch(requests: tuple[ScanRequest, ...], /, *, options: ScanOptions) -> tuple[ScanResult[_Item], ...]:
+    '''Scan paths for select_by_detection().'''
+    with cached_scan(options) as cache:
+        return tuple(
+            _detect_path(path, options, chosen, cached) for (path, chosen), cached in zip(requests, cache.look_up(requests), strict=True)
+        )
+
+
+def _detect_path(path: Path, options: ScanOptions, chosen: str | None, cached: CachedROM) -> ScanResult[_Item]:
     '''Scan a path for select_by_detection().'''
-    result = _scan(path, options, chosen)
+    result = _scan(path, options, chosen, cached)
 
     if not result.items:
         return _convert(path, result)
@@ -614,8 +626,8 @@ def select_by_detection(
 
        The other arguments are those of run_scan().'''
     report = run_scan(
-        options.root, partial(_detect_path, options=options), executor, choose_format=choose_format, observer=observer, max_pending=max_pending,
-        cancelled=cancelled,
+        options.root, None, executor, choose_format=choose_format, observer=observer, max_pending=max_pending, cancelled=cancelled,
+        scan_batch=partial(_detect_batch, options=options), batch_size=SCAN_BATCH_SIZE,
     )
     reasons = {item.path: item.reason for item in report.items if isinstance(item, _SkippedFile)}
     folder = disk_folders(options.root)
@@ -710,26 +722,29 @@ def _match_batch(
 ) -> tuple[ScanResult[_Item], ...]:
     '''Scan paths for select_with_dats(), matching the ROMs at them together. Paths with tied formats are loaded in all of them.'''
     scanned: list[tuple[tuple[str, ScanResult[_LoadedROM]], ...]] = []
-
-    for path, chosen in requests:
-        result = _scan(path, options, chosen)
-        scanned.append(tuple((fmt, _scan(path, options, fmt)) for fmt in result.tied) if result.tied else (('', result),))
-
-    loaded = tuple(result.items[0] for group in scanned for _, result in group if result.items)
     found: tuple[_FoundROM | Exception, ...] = ()
 
-    if loaded:
-        # The positions of entries are only the same as in the main process if the DATs are.
-        _check_dats(dats)
+    with cached_scan(options) as cache:
+        for (path, chosen), cached in zip(requests, cache.look_up(requests), strict=True):
+            result = _scan(path, options, chosen, cached)
+            scanned.append(
+                tuple((fmt, _scan(path, options, fmt, cache.chosen(path))) for fmt in result.tied) if result.tied else (('', result),),
+            )
 
-        try:
-            databases = worker_collection(sources, dats) if collection is None else collection
-        except (FRITException, OSError, ValueError) as exc:
-            found = (exc,) * len(loaded)
-        else:
-            found = tuple(_match(loaded, hashes, databases))
+        loaded = tuple(result.items[0] for group in scanned for _, result in group if result.items)
 
-        _check_dats(dats)
+        if loaded:
+            # The positions of entries are only the same as in the main process if the DATs are.
+            _check_dats(dats)
+
+            try:
+                databases = worker_collection(sources, dats) if collection is None else collection
+            except (FRITException, OSError, ValueError) as exc:
+                found = (exc,) * len(loaded)
+            else:
+                found = tuple(_match(loaded, hashes, databases))
+
+            _check_dats(dats)
 
     remaining = iter(found)
 
@@ -762,12 +777,14 @@ def _record_source(rom: _FoundROM, record: MatchRecord) -> SourceRef:
     reference = rom.reference
 
     if record.path is not None:
-        return SourceRef(path=record.path, format=reference.format, contained=rom.archived, fingerprints=reference.fingerprints)
+        return SourceRef(
+            path=record.path, format=reference.format, contained=rom.archived, fingerprints=reference.fingerprints, rom_path=rom.path,
+        )
 
     return SourceRef(
         path=reference.path, format=reference.format, patches=reference.patches, part=record.part,
         # Stored data only lacks a path if it is in a compressed file, such as a track of an image that is not compressed itself.
-        contained=reference.contained or record.role is ROMViewRole.STORED, fingerprints=reference.fingerprints,
+        contained=reference.contained or record.role is ROMViewRole.STORED, fingerprints=reference.fingerprints, rom_path=rom.path,
     )
 
 
@@ -1032,7 +1049,7 @@ def select_with_dats(
         for dependency in ((database.path, database.source_fingerprint), *database.dependencies)
     ))
     report = run_scan(
-        options.root, None, executor, choose_format=choose_format, observer=observer, max_pending=max_pending, batch_size=_BATCH_SIZE,
+        options.root, None, executor, choose_format=choose_format, observer=observer, max_pending=max_pending, batch_size=SCAN_BATCH_SIZE,
         cancelled=cancelled, scan_batch=partial(
             _match_batch, options=options, sources=sources, dats=dats, hashes=tuple(hashes), collection=None if executor is not None else collection,
             convert=frozenset(convert),

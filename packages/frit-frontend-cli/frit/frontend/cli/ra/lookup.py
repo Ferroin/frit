@@ -17,7 +17,7 @@ from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..dat.util import dat_filter_options
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
-from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
+from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, open_rom
 from ..util import ExitStatus, autopatch_option, emit_output, log_message, processing_status
 lazy from .._databases import get_database
 
@@ -96,22 +96,24 @@ def lookup(
        https://igir.io/roms/filtering/. Regular expressions use Python
        syntax. The number of matches left out by them is reported as
        `filtered`.'''
-    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
-    try:
-        plugin = cast('RetroAchievementsDatabasePlugin', get_database('retroachievements'))
-        query = 'Querying RetroAchievements'
-        with processing_status(query) as status:
-            def update(completed: int) -> None:
-                if status is not None and completed < 2:
-                    status.update('Hashing ROM' if completed == 0 else query, spinner='dots')
+    with open_rom(
+        ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats,
+    ) as rom:
+        try:
+            plugin = cast('RetroAchievementsDatabasePlugin', get_database('retroachievements'))
+            query = 'Querying RetroAchievements'
+            with processing_status(query) as status:
+                def update(completed: int) -> None:
+                    if status is not None and completed < 2:
+                        status.update('Hashing ROM' if completed == 0 else query, spinner='dots')
 
-            matches = lookup_rom(
-                rom, cache=plugin.cache(api_key=api_key), consoles=plugin.config.consoles,
-                progress=update if status is not None else None, console=console,
-            )
-    except (FRITException, OSError, ValueError) as exc:
-        log_message(_LOGGER, logging.ERROR, f'RetroAchievements lookup failed: {exc}')
-        ctx.exit(ExitStatus.BAD_DAT)
+                matches = lookup_rom(
+                    rom, cache=plugin.cache(api_key=api_key), consoles=plugin.config.consoles,
+                    progress=update if status is not None else None, console=console,
+                )
+        except (FRITException, OSError, ValueError) as exc:
+            log_message(_LOGGER, logging.ERROR, f'RetroAchievements lookup failed: {exc}')
+            ctx.exit(ExitStatus.BAD_DAT)
     kept = [m for m in matches if entry_filter is None or entry_filter(m.entry)]
     output = {
         'matched': bool(kept),

@@ -16,7 +16,7 @@ import logging
 
 from concurrent.futures import BrokenExecutor, CancelledError
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum, StrEnum, unique
 from typing import TYPE_CHECKING, Any, cast
 lazy import os
@@ -48,6 +48,7 @@ lazy from frit.core.util import (
 lazy from .archive_output import holds_files
 lazy from .output_path import TEMPORARY_ARCHIVE, TEMPORARY_PREFIX, path_key
 lazy from .plan import PlannedArchive, PlannedConversion, PlannedOutput
+lazy from .rom_cache import LoadSettings, cached_roms, open_rom_cache
 lazy from .scan import ScanFailure, directory_contains
 
 if TYPE_CHECKING:
@@ -56,6 +57,7 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
     from typing import Final, Self
 
+    from frit.config.model import CacheConfig
     from frit.core.file.node import Archive, WritableArchive
     from frit.core.file.patch import PatchLimits
     from frit.core.rom.base import ROM
@@ -115,7 +117,8 @@ class WriteOptions:
 
        `source` is the directory that was scanned, which nothing is written
        to. `archive_format` is the format of the archives in the plan, and
-       is only needed if there are any. The other options are those of
+       is only needed if there are any. `cache` holds the settings of the
+       ROM cache, or is None to not use it. The other options are those of
        ManageOptions and ScanOptions.'''
     source: Path
     target: Path
@@ -125,6 +128,7 @@ class WriteOptions:
     skip_container_formats: tuple[str, ...]
     patch_limits: PatchLimits
     archive_format: ArchiveFormat | None = None
+    cache: CacheConfig | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -287,8 +291,46 @@ def _open_source(source: SourceRef, options: WriteOptions) -> Iterator[ROBinary]
     _check_unchanged(source)
 
 
+def _cached_hashes(source: SourceRef, options: WriteOptions, algorithms: tuple[str, ...]) -> Mapping[str, str] | None:
+    '''Return the hashes of the data of a source from its ROM, which takes them from the ROM cache or adds them to it.
+
+       Returns None if there is no cache, or if the data has to be read
+       without the ROM, such as after an error.'''
+    cache = None if options.cache is None or source.rom_path is None else open_rom_cache(options.cache)
+
+    if cache is None or source.rom_path is None:
+        return None
+
+    _check_unchanged(source)
+    settings = LoadSettings(
+        path=source.rom_path, format=source.format, skip_patch_formats=frozenset(options.skip_patch_formats),
+        skip_container_formats=frozenset(options.skip_container_formats), patches=source.patches, patch_limits=options.patch_limits,
+    )
+
+    try:
+        with cached_roms(cache) as roms:
+            rom = roms.chosen(settings).load(lambda: _load_source(replace(source, path=settings.path), options))
+            view = next((
+                view for view in rom.match_views
+                if (view.path == source.path if source.part is None else view.part == source.part)
+            ), None)
+            digests = None if view is None else rom.hashes.match_digests(view, algorithms)
+    except (FRITException, OSError, ValueError) as error:
+        _LOGGER.debug(f'Hashing {source.path} without its ROM: {error}')
+        return None
+
+    cache.flush()
+    _check_unchanged(source)
+    return digests
+
+
 def hash_source(source: SourceRef, /, options: WriteOptions, algorithms: Iterable[str] = _COMPARED) -> Mapping[str, str]:
-    '''Return the hashes of the data of a source by name.'''
+    '''Return the hashes of the data of a source by name, using the ROM cache if `options` has its settings.'''
+    algorithms = tuple(algorithms)
+
+    if (known := _cached_hashes(source, options, algorithms)) is not None:
+        return known
+
     with _open_source(source, options) as stream:
         return hash_data(stream, algorithms)
 

@@ -3,21 +3,24 @@
 
 '''Scanning of directories for ROMs, shared by the frontends.
 
-   run_scan() scans a directory with a function such as scan_path(), either
-   itself or with the worker processes of an executor. Frontends pass in
+   run_scan() scans a directory with a function such as scan_batch(), either
+   itself or with the worker processes of an executor. Formats and hashes
+   that the ROM cache knows are taken from it. Frontends pass in
    the functions that differ between them: how to choose between formats
    that match equally well, and how to show progress and errors.'''
 
 import logging
 
 from concurrent.futures import CancelledError
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, cast
 lazy import os
 
 lazy from collections import deque
 lazy from concurrent.futures import FIRST_COMPLETED, wait
+lazy from contextlib import nullcontext
 lazy from functools import partial
 
 lazy from frit.core.file.node import Archive, Directory, DirectoryBase, get_node
@@ -25,21 +28,28 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.types.format import PRIORITY_LAST_RESORT, FormatMatch
 
+lazy from .rom_cache import LoadSettings, cached_roms, open_rom_cache
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
     from concurrent.futures import Executor, Future
     from pathlib import Path
     from typing import Final, Self
 
+    from frit.config.model import CacheConfig
     from frit.core.file.patch import PatchLimits
     from frit.core.rom.base import ROM
+
+    from .rom_cache import CachedROM, CachedROMs
 
 __all__: Final = (
     'ChooseFormat',
     'Describe',
     'FormatChoiceRequired',
     'RunCancelled',
+    'SCAN_BATCH_SIZE',
     'Scan',
+    'ScanCache',
     'ScanFailure',
     'ScanObserver',
     'ScanOptions',
@@ -47,22 +57,30 @@ __all__: Final = (
     'ScanRequest',
     'ScanResult',
     'best_formats',
+    'cached_scan',
     'describe_error',
     'directory_contains',
     'load_rom',
     'raw_fallback_exclusions',
     'run_scan',
+    'scan_batch',
     'scan_path',
 )
 
 _LOGGER: Final = logging.getLogger(__name__)
 _RAW_FORMAT: Final = 'unknown-raw'
 
+#: The number of paths that a task of a scan looks up in the ROM cache together.
+SCAN_BATCH_SIZE: Final = 8
+
 #: A path to scan, and the ID of the format chosen to load it as, if any.
 type ScanRequest = tuple[Path, str | None]
 
 #: The secondary paths of the ROMs loaded by load_rom() during the current call of scan_path(), or None outside it.
 _CLAIMS: Final[ContextVar[list[Path] | None]] = ContextVar('_CLAIMS', default=None)
+
+#: What the ROM cache knows about the path that scan_path() scans, which load_rom() uses, or None if there is no cache.
+_CACHED: Final[ContextVar[CachedROM | None]] = ContextVar('_CACHED', default=None)
 
 
 class Describe[T](Protocol):
@@ -128,7 +146,12 @@ class ScanOptions:
 
        `excluded` is a directory that is not scanned, together with
        everything in it, even if a symbolic link under `root` leads into
-       it, or None. Links to single files in it are still followed.'''
+       it, or None. Links to single files in it are still followed.
+
+       `cache` holds the settings of the ROM cache, or is None to not use
+       it. `all_formats` MUST be True if the result of the scan depends on
+       all formats that match a ROM equally well, and not only on the one
+       that it is loaded as.'''
     root: Path
     autopatch: bool
     skip_formats: tuple[str, ...]
@@ -137,6 +160,8 @@ class ScanOptions:
     patch_limits: PatchLimits
     last_resort: bool | None = None
     excluded: Path | None = None
+    cache: CacheConfig | None = None
+    all_formats: bool = False
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -246,8 +271,9 @@ def load_rom(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, *
        `options.last_resort` is True, try the raw fallback. If loading
        still fails, raise the error from the first format. When called
        while scan_path() scans a path, the secondary paths of a ROM loaded
-       from its primary path are recorded in ScanResult.claims.'''
-    error: FRITException | ValueError | None = None
+       from its primary path are recorded in ScanResult.claims, and the ROM
+       gets the hashes that the ROM cache knows.'''
+    cached = _CACHED.get()
     top = FORMAT_REGISTRY.priority(formats[0]) if formats else None
     tied = tuple(f for f in formats if FORMAT_REGISTRY.priority(f) == top)
 
@@ -258,6 +284,19 @@ def load_rom(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, *
             raise FormatChoiceRequired(tuple(sorted(f.META.id for f in tied)))
 
         formats = (fmt, *(f for f in formats if f not in tied))
+
+        if cached is not None:
+            cached.indefinite()
+
+    if cached is not None:
+        return cached.load(lambda: _load_first(path, formats, options, cached))
+
+    return _load_first(path, formats, options, None)
+
+
+def _load_first(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, cached: CachedROM | None) -> ROM:
+    '''Load the ROM at a path as the first of the formats that it can be loaded as, or as the raw fallback.'''
+    error: FRITException | ValueError | None = None
 
     def load(fmt: type[ROM]) -> ROM:
         rom = fmt(
@@ -279,6 +318,9 @@ def load_rom(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, *
             return load(fmt)
         except (FRITException, ValueError) as exc:
             error = exc if error is None else error
+
+            if cached is not None:
+                cached.indefinite()
 
     if error is not None and options.last_resort and all(fmt.META.id != _RAW_FORMAT for fmt in formats):
         detected = FORMAT_REGISTRY.detect_format(
@@ -304,8 +346,42 @@ def describe_error(path: Path, error: Exception, /) -> str:
     return str(error) or type(error).__name__
 
 
+def _detect(
+    path: Path, options: ScanOptions, archive: bool, cached: CachedROM | None,
+) -> tuple[FormatMatch | None, tuple[type[ROM], ...]]:
+    '''Return the best match level for a path and the formats with that level, or only the format from the ROM cache if it is known.'''
+    if cached is not None and cached.selection is not None and cached.match_level is not None:
+        return FormatMatch(cached.match_level), (cast('type[ROM]', FORMAT_REGISTRY[cached.selection.format_id]),)
+
+    skip_formats = raw_fallback_exclusions(options.skip_formats, options.last_resort)
+
+    if archive:
+        skip_formats += tuple(fmt_id for fmt_id, fmt in FORMAT_REGISTRY.formats.items() if not fmt.META.multi_file)
+
+    with nullcontext() if cached is None else cached.track():
+        level, formats = best_formats(FORMAT_REGISTRY.detect_format(
+            path,
+            return_all=True,
+            last_resort=options.last_resort is True,
+            skip_formats=skip_formats,
+            autopatch=options.autopatch,
+            skip_patch_formats=options.skip_patch_formats,
+            skip_container_formats=options.skip_container_formats,
+            patch_limits=options.patch_limits,
+        ))
+
+    if cached is not None:
+        cached.match_level = level
+
+        if options.all_formats and len(formats) > 1:
+            cached.indefinite()
+
+    return level, formats
+
+
 def scan_path[T](
     path: Path, options: ScanOptions, minimum: FormatMatch, describe: Describe[T], *, chosen: str | None = None,
+    cached: CachedROM | None = None,
 ) -> ScanResult[T]:
     '''Check a path, describing it if it is a ROM, or listing its children if it is a directory or archive that is not.
 
@@ -331,9 +407,14 @@ def scan_path[T](
        directory, so that special files are never opened. A directory in
        `options.excluded` has no children. The secondary
        paths of the ROMs loaded with load_rom() while describing the path
-       are returned in ScanResult.claims.'''
+       are returned in ScanResult.claims.
+
+       `cached` is what cached_scan() provides for the path. If the ROM
+       cache knows its format, the format is not detected again, and is
+       the only one that `describe` is given.'''
     claims: list[Path] = []
     token = _CLAIMS.set(claims)
+    cached_token = _CACHED.set(cached)
 
     try:
         if options.excluded is not None and path.is_dir() and directory_contains(options.excluded, path):
@@ -341,21 +422,7 @@ def scan_path[T](
             return ScanResult()
 
         node = get_node(path, skip_container_formats=options.skip_container_formats)
-        skip_formats = raw_fallback_exclusions(options.skip_formats, options.last_resort)
-
-        if isinstance(node, Archive):
-            skip_formats += tuple(fmt_id for fmt_id, fmt in FORMAT_REGISTRY.formats.items() if not fmt.META.multi_file)
-
-        level, formats = best_formats(FORMAT_REGISTRY.detect_format(
-            path,
-            return_all=True,
-            last_resort=options.last_resort is True,
-            skip_formats=skip_formats,
-            autopatch=options.autopatch,
-            skip_patch_formats=options.skip_patch_formats,
-            skip_container_formats=options.skip_container_formats,
-            patch_limits=options.patch_limits,
-        ))
+        level, formats = _detect(path, options, isinstance(node, Archive), cached)
         is_directory = isinstance(node, DirectoryBase)
         threshold = max(minimum, FormatMatch.POSSIBLE_MATCH) if is_directory else minimum
 
@@ -383,7 +450,60 @@ def scan_path[T](
         # The libraries that read archives and compressed files raise many kinds of errors for damaged data.
         return ScanResult(error=describe_error(path, exc))
     finally:
+        _CACHED.reset(cached_token)
         _CLAIMS.reset(token)
+
+
+class ScanCache:
+    '''Provides what the ROM cache knows about the paths that a task scans. Instances are created by cached_scan().'''
+    __slots__ = ('__options', '__roms')
+
+    def __init__(self: Self, options: ScanOptions, roms: CachedROMs) -> None:
+        self.__options = options
+        self.__roms = roms
+
+    def __settings(self: Self, path: Path) -> LoadSettings:
+        options = self.__options
+        return LoadSettings(
+            path=path, skip_formats=frozenset(options.skip_formats), skip_patch_formats=frozenset(options.skip_patch_formats),
+            skip_container_formats=frozenset(options.skip_container_formats), autopatch=options.autopatch, patch_limits=options.patch_limits,
+            raw_fallback=options.last_resort, scanned=True, all_formats=options.all_formats,
+        )
+
+    def look_up(self: Self, requests: Sequence[ScanRequest], /) -> tuple[CachedROM, ...]:
+        '''Return what is known about each requested path, to pass on to scan_path().'''
+        found = iter(self.__roms.look_up([self.__settings(path) for path, chosen in requests if chosen is None]))
+        return tuple(next(found) if chosen is None else self.chosen(path) for path, chosen in requests)
+
+    def chosen(self: Self, path: Path, /) -> CachedROM:
+        '''Return what to pass on to scan_path() for a path if a format was chosen for it.'''
+        return self.__roms.chosen(self.__settings(path))
+
+
+@contextmanager
+def cached_scan(options: ScanOptions, /) -> Iterator[ScanCache]:
+    '''Use the ROM cache for the paths that the block scans, and store what it finds out about them at the end.
+
+       The block can use the ROMs that it finds together, but their hashes
+       MUST be computed within it.'''
+    cache = None if options.cache is None else open_rom_cache(options.cache)
+
+    with cached_roms(cache) as roms:
+        yield ScanCache(options, roms)
+
+    if cache is not None:
+        cache.flush()
+
+
+def scan_batch[T](
+    requests: tuple[ScanRequest, ...], /, options: ScanOptions, minimum: FormatMatch, describe: Describe[T],
+) -> tuple[ScanResult[T], ...]:
+    '''Scan paths with scan_path(), using the ROM cache if `options` has its settings. This can be passed on to run_scan().'''
+    with cached_scan(options) as cache:
+        return tuple(
+            scan_path(path, options, minimum, describe, chosen=chosen, cached=cached)
+            for (path, chosen), cached in zip(requests, cache.look_up(requests), strict=True)
+        )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -442,6 +562,10 @@ class ScanReport[T]:
     def claimed(self: Self, path: Path) -> bool:
         '''Whether a path is claimed by a ROM found so far, so that it does not have to be scanned.'''
         return path in self.__claimed
+
+    def defer(self: Self, path: Path) -> None:
+        '''Keep the place of a path that has to be scanned again in the order of the results.'''
+        self.__results[path] = ScanResult()
 
     def add(self: Self, path: Path, result: ScanResult[T]) -> tuple[Path, ...]:
         '''Record the result of scanning a path, returning the paths that have to be scanned next.
@@ -554,6 +678,7 @@ def run_scan[T](
                     alternative = dict(result.alternatives).get(chosen)
 
                     if alternative is None:
+                        report.defer(path)
                         return (), chosen
 
                     result = alternative

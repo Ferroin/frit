@@ -21,6 +21,7 @@ lazy from rich.progress import MofNCompleteColumn
 from frit.frontend._common.scan import ScanObserver
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common import scan as shared_scan
+lazy from frit.frontend._common.rom_cache import close_rom_caches
 
 from .util import OutputFormat, dump_yaml, get_output_format, log_message, make_progress, new_output, processing_status, show_progress
 lazy from ._status import awaiting_input
@@ -186,10 +187,14 @@ def run_scan[T](
        When human output is written to a terminal, the progress of the scan
        is shown, and formats are chosen, as described for scan_display().'''
     with scan_display(description, 'Generating Report') as (choose_format, observer):
-        return shared_scan.run_scan(
-            root, scan, executor, choose_format=choose_format, observer=observer,
-            max_pending=max_pending, scan_batch=scan_batch, batch_size=batch_size,
-        )
+        try:
+            return shared_scan.run_scan(
+                root, scan, executor, choose_format=choose_format, observer=observer,
+                max_pending=max_pending, scan_batch=scan_batch, batch_size=batch_size,
+            )
+        finally:
+            # They are only open in this process if there are no worker processes.
+            close_rom_caches()
 
 
 def report_output(reportfile: Path | None, default_name: str, report_format: str) -> Path:

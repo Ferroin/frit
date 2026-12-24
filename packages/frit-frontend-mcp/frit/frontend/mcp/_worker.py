@@ -24,7 +24,7 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint, record_path_dependency, track_path_dependencies
 lazy from frit.core.verify import failed_rom_verification, failed_verification, verify_container, verify_rom
 lazy from frit.frontend._common.match_hashes import match_hash_warnings
-lazy from frit.frontend._common.rom_cache import LoadSettings, open_rom_cache
+lazy from frit.frontend._common.rom_cache import LoadSettings, cached_rom, open_rom_cache
 lazy from frit.frontend._common.rom_info import rom_info as cached_rom_info
 lazy from frit.frontend._common.scan import raw_fallback_exclusions
 lazy from mcp.server.mcpserver.exceptions import ToolError
@@ -138,6 +138,9 @@ class ROMCache:
                 cached = self.__cache[key] = _CachedROM(rom, dependencies)
 
         with cached.lock, track_path_dependencies() as used:
+            # What the caller finds out about a ROM that was loaded before depends on these files as well.
+            for dependency in {item[0] for item in cached.dependencies}:
+                record_path_dependency(dependency)
             try:
                 yield cached.rom
             finally:
@@ -317,6 +320,47 @@ def _rom(
     )
 
 
+@contextlib.contextmanager
+def _local_rom(
+    roms: ROMCache, path: Path, filename: str, options: ROMOptions, cache: CacheConfig | None, *, follow_playlists: bool = False,
+    raw_fallback: bool | None = None,
+) -> Generator[ROM, None, None]:
+    '''Provide a ROM as _rom() does, taking the hashes that are known from the ROM cache if its settings are given.
+
+       `cache` MUST be None for files that a client submitted. The hashes
+       that the block computes are added to the cache, unless it raises an
+       exception.'''
+    opened = None if cache is None else open_rom_cache(cache)
+
+    if opened is None:
+        with _rom(roms, path, filename, options, follow_playlists=follow_playlists, raw_fallback=raw_fallback) as rom:
+            yield rom
+        return
+
+    format, skip_rom, skip_container = options
+
+    def load(known: str | None) -> contextlib.AbstractContextManager[ROM]:
+        chosen = (format if known is None else known, skip_rom, skip_container)
+        return _rom(roms, path, filename, chosen, follow_playlists=follow_playlists, raw_fallback=raw_fallback)
+
+    settings = _load_settings(path, options, follow_playlists=follow_playlists, raw_fallback=raw_fallback)
+
+    try:
+        with cached_rom(opened, settings, load) as cached:
+            yield cached.rom()
+    finally:
+        opened.flush()
+
+
+def _load_settings(path: Path, options: ROMOptions, *, follow_playlists: bool, raw_fallback: bool | None) -> LoadSettings:
+    '''Return the settings that the ROM cache identifies a ROM loaded by _load_rom() with.'''
+    format, skip_rom, skip_container = options
+    return LoadSettings(
+        path=path, format=format, skip_formats=frozenset(skip_rom), skip_container_formats=frozenset(skip_container),
+        follow_playlists=follow_playlists, raw_fallback=raw_fallback,
+    )
+
+
 def rom_info(
     roms: ROMCache,
     path: Path,
@@ -335,10 +379,7 @@ def rom_info(
             info = rom.serializable_info_without_hashes() if skip_hashes else rom.serializable_info_with_hashes(hashes)
     else:
         format, skip_rom, skip_container = options
-        settings = LoadSettings(
-            path=path, format=format, skip_formats=frozenset(skip_rom), skip_container_formats=frozenset(skip_container),
-            follow_playlists=False, raw_fallback=raw_fallback,
-        )
+        settings = _load_settings(path, options, follow_playlists=False, raw_fallback=raw_fallback)
 
         def load(_cached: CachedROM, known: str | None) -> contextlib.AbstractContextManager[ROM]:
             chosen = format if known is None else known
@@ -351,9 +392,9 @@ def rom_info(
     return {'result': sanitize_paths(info, path, filename)}
 
 
-def lr_crc(roms: ROMCache, path: Path, filename: str, options: ROMOptions) -> dict[str, Any]:
+def lr_crc(roms: ROMCache, path: Path, filename: str, options: ROMOptions, *, cache: CacheConfig | None = None) -> dict[str, Any]:
     '''Return the libretro CRC identifier of a ROM.'''
-    with _rom(roms, path, filename, options) as rom:
+    with _local_rom(roms, path, filename, options, cache) as rom:
         try:
             return {'result': rom.hashes['libretro_crc']}
         except (FRITException, OSError, ValueError) as error:
@@ -372,6 +413,7 @@ def database_match(
     match_hashes: Sequence[str] | None = None,
     *,
     raw_fallback: bool | None = None,
+    cache: CacheConfig | None = None,
 ) -> dict[str, Any]:
     '''Match a ROM against the parsed collections of managed databases.
 
@@ -385,7 +427,7 @@ def database_match(
     from frit.core.dat.match import MatchKind, MatchSubject
     from frit.core.dat.types import FILE_HASHES
 
-    with _rom(roms, path, filename, options, raw_fallback=raw_fallback) as rom:
+    with _local_rom(roms, path, filename, options, cache, raw_fallback=raw_fallback) as rom:
         try:
             subject = MatchSubject(rom, FILE_HASHES if match_hashes is None else match_hashes)
             result = collection.with_filter(entry_filter).match_subject_filtered(subject, minimum=MatchKind[min_match])
@@ -405,9 +447,11 @@ def database_match(
     return {'result': output}
 
 
-def ra_hash(roms: ROMCache, path: Path, filename: str, options: ROMOptions, *, follow_playlists: bool = False) -> dict[str, Any]:
+def ra_hash(
+    roms: ROMCache, path: Path, filename: str, options: ROMOptions, *, follow_playlists: bool = False, cache: CacheConfig | None = None,
+) -> dict[str, Any]:
     '''Return the RetroAchievements hash of a ROM, following playlists only with `follow_playlists`.'''
-    with _rom(roms, path, filename, options, follow_playlists=follow_playlists) as rom:
+    with _local_rom(roms, path, filename, options, cache, follow_playlists=follow_playlists) as rom:
         if rom.META.ra_hash.NAME == 'Not Supported':
             raise ToolError(f'{rom.META.name} ROMs are not supported by RetroAchievements')
         try:
@@ -432,13 +476,14 @@ def ra_lookup(
     *,
     follow_playlists: bool = False,
     entry_filter: EntryFilter | None = None,
+    rom_cache: CacheConfig | None = None,
 ) -> dict[str, Any]:
     '''Look up a ROM in RetroAchievements, following playlists only with `follow_playlists`.
 
        Matches of games that `entry_filter` rejects are only counted.'''
     from frit.core.dat.retroachievements.lookup import lookup
 
-    with _rom(roms, path, filename, options, follow_playlists=follow_playlists) as rom:
+    with _local_rom(roms, path, filename, options, rom_cache, follow_playlists=follow_playlists) as rom:
         try:
             matches = lookup(rom, cache=cache, console=console, consoles=consoles)
         except (FRITException, OSError, ValueError) as error:
@@ -712,6 +757,7 @@ def dat_match(
     raw_fallback: bool,
     hide_root: bool = False,
     entry_filter: EntryFilter | None = None,
+    rom_cache: CacheConfig | None = None,
 ) -> dict[str, Any]:
     '''Match a ROM against the DATs at `dat_path`, only counting matches of entries that `entry_filter` rejects.
 
@@ -735,7 +781,7 @@ def dat_match(
         raise ToolError(relative_paths({'error': message}, dat_path)['error'] if hide_root else message) from e
 
     # Concurrent calls in one process share the threads they may use through frit.core.threads.reserve_threads().
-    with _rom(roms, path, filename, options, raw_fallback=raw_fallback) as rom:
+    with _local_rom(roms, path, filename, options, rom_cache, raw_fallback=raw_fallback) as rom:
         result = collection.match_subject_filtered(MatchSubject(rom, match_hashes), minimum=MatchKind[min_match])
 
     output: dict[str, Any] = {

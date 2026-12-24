@@ -16,7 +16,6 @@ lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection
-lazy from frit.frontend._common.scan import raw_fallback_exclusions
 
 from .util import (
     DAT_ID_TYPE,
@@ -31,7 +30,7 @@ from .util import (
 from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
-from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
+from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, open_rom
 from ..util import (
     ExitStatus,
     autopatch_option,
@@ -52,7 +51,6 @@ if TYPE_CHECKING:
     from typing import Final, Literal
 
     from frit.core.dat.filter import EntryFilter
-    from frit.core.rom.base import ROM
     from frit.frontend._common.dat_source import DatSource
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -198,54 +196,40 @@ def match(
     else:
         database_sources = db_ids
 
-    skip_rom = raw_fallback_exclusions(exclude_rom_formats, raw_fallback)
+    source = None if database_sources else resolve_dat_path(ctx, datpath)
 
-    if database_sources:
-        rom = get_rom(
-            ctx, romfile, fmt, pfmt, patch, autopatch, skip_rom, exclude_patch_formats, exclude_container_formats,
-            quiet=quiet, last_resort=raw_fallback,
-        )
-        collection = database_collections(ctx, database_sources).with_filter(entry_filter)
-        _emit_matches(ctx, collection, rom, min_match, match_hashes, quiet)
-        return
+    with open_rom(
+        ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats,
+        raw_fallback=raw_fallback, quiet=quiet,
+    ) as rom:
+        if source is None:
+            collection = database_collections(ctx, database_sources)
+        else:
+            config = get_config()
 
-    datpath = resolve_dat_path(ctx, datpath)
+            try:
+                with dat_load_progress(quiet=quiet) as progress:
+                    collection = DatabaseCollection.scan(
+                        source,
+                        recursive=recursive,
+                        formats=dat_fmt,
+                        skip_formats=exclude_dat_formats,
+                        skip_container_formats=exclude_container_formats,
+                        strict=strict,
+                        mem_entries=config.cache.dat.mem_entries,
+                        disk_cache=dat_disk_cache(),
+                        executor_factory=get_executor if source.is_dir() else None,
+                        progress=progress,
+                    )
+            except (FRITException, OSError, ValueError) as exc:
+                log_message(_LOGGER, logging.ERROR, f'Failed to load DATs from {source}: {exc}')
+                ctx.exit(ExitStatus.BAD_DAT)
 
-    rom = get_rom(
-        ctx, romfile, fmt, pfmt, patch, autopatch, skip_rom, exclude_patch_formats, exclude_container_formats,
-        quiet=quiet, last_resort=raw_fallback,
-    )
-    config = get_config()
+        collection = collection.with_filter(entry_filter)
+        warn_match_hashes(collection, match_hashes)
 
-    try:
-        with dat_load_progress(quiet=quiet) as progress:
-            collection = DatabaseCollection.scan(
-                datpath,
-                recursive=recursive,
-                formats=dat_fmt,
-                skip_formats=exclude_dat_formats,
-                skip_container_formats=exclude_container_formats,
-                strict=strict,
-                mem_entries=config.cache.dat.mem_entries,
-                disk_cache=dat_disk_cache(),
-                executor_factory=get_executor if datpath.is_dir() else None,
-                progress=progress,
-            )
-    except (FRITException, OSError, ValueError) as exc:
-        log_message(_LOGGER, logging.ERROR, f'Failed to load DATs from {datpath}: {exc}')
-        ctx.exit(ExitStatus.BAD_DAT)
-
-    _emit_matches(ctx, collection.with_filter(entry_filter), rom, min_match, match_hashes, quiet)
-
-
-def _emit_matches(
-    ctx: click.Context, collection: DatabaseCollection, rom: ROM, min_match: str, match_hashes: Sequence[str], quiet: bool,
-) -> None:
-    '''Match a ROM against a collection and report the matches, or exit with the status for `--quiet`.'''
-    warn_match_hashes(collection, match_hashes)
-
-    with processing_status('Hashing ROM', quiet=quiet):
-        result = collection.match_subject_filtered(MatchSubject(rom, match_hashes), minimum=MatchKind[min_match.upper()])
+        with processing_status('Hashing ROM', quiet=quiet):
+            result = collection.match_subject_filtered(MatchSubject(rom, match_hashes), minimum=MatchKind[min_match.upper()])
 
     if quiet:
         ctx.exit(ExitStatus.SUCCESS if result.matches else ExitStatus.NO_MATCH)

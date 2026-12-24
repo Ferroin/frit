@@ -16,7 +16,7 @@ lazy from frit.core.dat.libretro import load_database
 lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.dat.plugin import database_plugin
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.frontend._common.scan import ScanOptions, load_rom, scan_path
+lazy from frit.frontend._common.scan import SCAN_BATCH_SIZE, ScanOptions, load_rom, scan_batch
 
 from . import LIBRETRO_KINDS
 from .._paths import ArchivePath
@@ -162,6 +162,7 @@ def report(
         skip_patch_formats=tuple(exclude_patch_formats),
         skip_container_formats=tuple(exclude_container_formats),
         patch_limits=config.limits.patch.to_patch_limits(),
+        cache=config.cache,
     )
     cache = dat_disk_cache()
     executor = get_executor()
@@ -183,8 +184,8 @@ def report(
         collection = collection.with_filter(entry_filter)
         settings = (database_path, options.skip_container_formats, mem_entries, cache.directory, cache.max_entries, entry_filter)
         describe = partial(_describe, options=options, settings=settings, collection=collection if executor is None else None)
-        scan = partial(scan_path, options=options, minimum=FormatMatch[min_match.upper()], describe=describe)
-        result = run_scan(directory, scan, executor)
+        scan = partial(scan_batch, options=options, minimum=FormatMatch[min_match.upper()], describe=describe)
+        result = run_scan(directory, None, executor, scan_batch=scan, batch_size=SCAN_BATCH_SIZE)
     except (FRITException, OSError, ValueError) as exc:
         raise click.ClickException(f'Libretro report failed: {exc}') from exc
 

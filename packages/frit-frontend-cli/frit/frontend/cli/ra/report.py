@@ -21,7 +21,7 @@ lazy from frit.core.dat.retroachievements.lookup import console_database
 lazy from frit.core.dat.types import SupportStatus
 lazy from frit.core.rom.helpers.playlist import retroachievements_target
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.frontend._common.scan import ScanOptions, load_rom, scan_path
+lazy from frit.frontend._common.scan import SCAN_BATCH_SIZE, ScanOptions, load_rom, scan_batch
 
 from .._paths import ArchivePath
 from .._report import REPORT_FORMAT_OPTION, report_output, run_scan, write_report
@@ -62,7 +62,8 @@ def _describe(
     if target is None:
         return ((str(path.relative_to(options.root)), rom.META.platform, rom.META.id, None),)
 
-    md5 = target.hashes[HASH]
+    # The hash of a playlist is that of its target, and the ROM cache only knows the hashes of the playlist.
+    md5 = rom.hashes[HASH]
     return ((str(path.relative_to(options.root)), target.META.platform, target.META.id, None if md5 in INVALID_IDENTIFIERS else md5),)
 
 
@@ -187,14 +188,17 @@ def report(
         skip_patch_formats=tuple(exclude_patch_formats),
         skip_container_formats=tuple(exclude_container_formats),
         patch_limits=config.limits.patch.to_patch_limits(),
+        cache=config.cache,
     )
     describe = functools.partial(_describe, options=options)
-    scan = functools.partial(scan_path, options=options, minimum=FormatMatch[min_match.upper()], describe=describe)
+    scan = functools.partial(scan_batch, options=options, minimum=FormatMatch[min_match.upper()], describe=describe)
 
     try:
         plugin = cast('RetroAchievementsDatabasePlugin', get_database('retroachievements'))
         cache = plugin.cache(api_key=api_key)
-        result = run_scan(directory, scan, get_executor(), description='Scanning paths and hashing ROMs')
+        result = run_scan(
+            directory, None, get_executor(), description='Scanning paths and hashing ROMs', scan_batch=scan, batch_size=SCAN_BATCH_SIZE,
+        )
         with _query_progress(sorted(result.items, key=lambda rom: rom[0])) as roms:
             rows, matched, filtered = _rows(roms, cache, plugin.config.consoles, entry_filter)
     except (FRITException, OSError, ValueError) as exc:

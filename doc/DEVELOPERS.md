@@ -112,7 +112,9 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
     `stat()` returns a `ROMCacheStats` with the number of entries and the size. `prune()` removes entries of files that
     were changed or deleted, brings the cache below its limit, compacts the database, and returns a
     `ROMCachePruneResult`. With `check`, it also looks for damage. The frontends use it through
-    `frit.frontend._common.rom_cache`, where `LoadSettings` builds the keys and `cached_rom()` loads a ROM if needed.
+    `frit.frontend._common.rom_cache`, where `LoadSettings` builds the keys, `cached_rom()` loads a ROM if needed, and
+    `cached_roms()` does this for several ROMs that are used together. Scans use it through `cached_scan()` and
+    `scan_batch()` in `frit.frontend._common.scan`.
 - `frit.core.formats`: built-in ROM format implementations organized by manufacturer or category, and the built-in ROM
   format plugin module (`REGISTRY` aliases `FORMAT_REGISTRY`).
   - `frit.core.formats.platform`: the `Platform` enumeration that identifies the platforms of the built-in ROM formats.

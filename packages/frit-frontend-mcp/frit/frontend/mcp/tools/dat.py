@@ -189,7 +189,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             with submitted_source(data, filename, file_path, files) as (path, name):
                 return _worker.database_match(
                     state.roms, path, name, db_options, collection, 'managed databases', normalized_min, selected, hashes,
-                    raw_fallback=use_raw,
+                    raw_fallback=use_raw, cache=snap.config.cache if file_path is not None else None,
                 )
 
         cfg = snap.config
@@ -228,6 +228,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             return _worker.dat_match(
                 state.roms, path, name, options, dat_file, dat_label, dat_filename, scan, disk_cache, normalized_min, hashes,
                 hide_root=dat_filename is None and not snap.local_files, entry_filter=selected, raw_fallback=use_raw,
+                rom_cache=cfg.cache if file_path is not None else None,
             )
 
     def dat_cache(

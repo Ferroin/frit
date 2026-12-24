@@ -16,15 +16,18 @@ import frit.frontend._common.scan as scan_module
 
 from frit.core.types.exceptions import FRITException
 from frit.core.types.format import PRIORITY_LAST_RESORT, FormatMatch
+lazy from frit.config.model import CacheConfig
 lazy from frit.core.file.patch import DEFAULT_LIMITS
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.frontend._common import rom_environment
+lazy from frit.frontend._common.rom_cache import close_rom_caches
 lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection
+    from collections.abc import Callable, Collection, Iterator
     from concurrent.futures import Executor
     from pathlib import Path
-    from typing import Any, Self
+    from typing import Any, Final, Self
 
     from frit.core.rom.base import ROM
 
@@ -702,3 +705,130 @@ def test_run_scan_waits(error: Exception | None, tmp_path: Path) -> None:
 
     assert len(scanned) == count
     assert isinstance(raised[0], scan_module.RunCancelled if error is None else ValueError)
+
+
+#: An iNES image that is larger than the cutoff for storing hashes, and the ID of its format.
+_NES: Final = b'NES\x1a\x08\x01' + bytes(10 + 0x22000)
+_INES: Final = 'nintendo-entertainment-system-ines'
+#: Another format that any file can be loaded in.
+_OTHER: Final = 'atari-2600'
+_BOTH: Final = (_OTHER, _INES)
+
+
+@pytest.fixture
+def cached_options(tmp_path: Path) -> Iterator[scan_module.ScanOptions]:
+    '''Options with a new ROM cache.'''
+    rom_environment._clear()
+    yield replace(_options(tmp_path), cache=CacheConfig(path=tmp_path / 'cache'))
+    close_rom_caches()
+    rom_environment._clear()
+
+
+@pytest.fixture
+def detected(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    '''The paths whose format is detected.'''
+    paths: list[Path] = []
+    detect = FORMAT_REGISTRY.detect_format
+
+    def record(path: Path, **kwargs: Any) -> object:
+        paths.append(path)
+        return detect(path, **kwargs)
+
+    monkeypatch.setattr(type(FORMAT_REGISTRY), 'detect_format', lambda _self, path, **kwargs: record(path, **kwargs))
+    return paths
+
+
+def _scan_cached(
+    options: scan_module.ScanOptions, path: Path, *, minimum: FormatMatch = FormatMatch.POSSIBLE_MATCH, chosen: str | None = None,
+) -> scan_module.ScanResult[tuple[str, FormatMatch, tuple[str, ...]]]:
+    '''Scan a path with the ROM cache, returning the format it was loaded in, the match level, and the formats with that level.'''
+    def describe(
+        path: Path, level: FormatMatch, formats: tuple[type[ROM], ...], /, *, chosen: str | None,
+    ) -> tuple[tuple[str, FormatMatch, tuple[str, ...]]]:
+        rom = scan_module.load_rom(path, formats, options, chosen=chosen)
+        return ((rom.META.id, level, tuple(fmt.META.id for fmt in formats)),)
+
+    result, = scan_module.scan_batch(((path, chosen),), options, minimum, describe)
+    return result
+
+
+def test_cached_format(cached_options: scan_module.ScanOptions, detected: list[Path], tmp_path: Path) -> None:
+    '''The format and match level MUST be taken from the cache, and compared with the level that each scan requires.'''
+    path = tmp_path / 'game.nes'
+    path.write_bytes(_NES)
+    first = _scan_cached(cached_options, path)
+    assert first.items[0][0] == _INES
+    assert _scan_cached(cached_options, path) == first
+    assert detected == [path]
+
+    # Another option can lead to another format.
+    _scan_cached(replace(cached_options, skip_formats=('sony-playstation-1-cue',)), path)
+    assert detected == [path] * 2
+
+
+def test_cached_level_too_low(cached_options: scan_module.ScanOptions, detected: list[Path], tmp_path: Path) -> None:
+    '''A path whose known level is below the one that a scan requires MUST be ignored, as if it was detected.'''
+    path = tmp_path / 'readme.txt'
+    path.write_bytes(b'not a ROM')
+    options = replace(cached_options, last_resort=False)
+    level = _scan_cached(options, path, minimum=min(FormatMatch)).items[0][1]
+    assert level < FormatMatch.POSSIBLE_MATCH
+    assert _scan_cached(options, path).ignored
+
+
+def _tie(monkeypatch: pytest.MonkeyPatch, *priorities: tuple[str, int]) -> None:
+    '''Make detection return formats that match equally well, with the given priorities.'''
+    formats = tuple((FORMAT_REGISTRY[fmt], FormatMatch.FULL_MATCH) for fmt, _ in priorities)
+    by_id = dict(priorities)
+    monkeypatch.setattr(type(FORMAT_REGISTRY), 'detect_format', lambda *_args, **_kwargs: formats)
+    monkeypatch.setattr(type(FORMAT_REGISTRY), 'priority', lambda _self, fmt: by_id.get(fmt.META.id, 500))
+
+
+@pytest.mark.parametrize('all_formats', (False, True))
+def test_formats_with_other_priorities(
+    all_formats: bool, cached_options: scan_module.ScanOptions, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''A scan that uses every format that matches best MUST NOT take a single one from the cache, but others MUST.'''
+    path = tmp_path / 'game.nes'
+    path.write_bytes(_NES)
+    options = replace(cached_options, all_formats=all_formats)
+    _tie(monkeypatch, (_INES, 400), (_OTHER, 450))
+    assert _scan_cached(options, path).items == ((_INES, FormatMatch.FULL_MATCH, (_INES, _OTHER)),)
+    assert _scan_cached(options, path).items == ((_INES, FormatMatch.FULL_MATCH, (_INES, _OTHER) if all_formats else (_INES,)),)
+
+
+def test_chosen_format_is_not_cached(cached_options: scan_module.ScanOptions, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''If a format has to be chosen, every scan MUST ask for it.'''
+    path = tmp_path / 'game.nes'
+    path.write_bytes(_NES)
+    _tie(monkeypatch, (_INES, 400), (_OTHER, 400))
+    for chosen in _BOTH:
+        assert _scan_cached(cached_options, path).tied == _BOTH
+        assert _scan_cached(cached_options, path, chosen=chosen).items[0][0] == chosen
+
+
+def test_fallback_after_error_is_not_cached(
+    cached_options: scan_module.ScanOptions, detected: list[Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''A format that is only used because a better one could not load the file MUST NOT be taken from the cache.'''
+    path = tmp_path / 'broken.nbz'
+    path.write_bytes(b'not a disk image')
+    options = replace(cached_options, last_resort=True)
+    first = _scan_cached(options, path)
+    assert first.items[0][0] == 'unknown-raw'
+    count = len(detected)
+    assert _scan_cached(options, path) == first
+    assert len(detected) == 2 * count
+
+
+def test_run_scan_keeps_order_of_tied_paths(tmp_path: Path) -> None:
+    '''A path that is scanned again with a chosen format MUST keep its place in the results.'''
+    names = ('a', 'b', 'c')
+
+    def scan(path: Path, /, *, chosen: str | None = None) -> scan_module.ScanResult[str]:
+        if path == tmp_path:
+            return scan_module.ScanResult(children=tuple(tmp_path / name for name in names))
+        return scan_module.ScanResult(tied=('x', 'y')) if path.name == 'a' and chosen is None else scan_module.ScanResult(items=(path.name,))
+
+    report = scan_module.run_scan(tmp_path, scan, None, choose_format=lambda _path, _formats: 'x', batch_size=8)
+    assert report.items == list(names)
