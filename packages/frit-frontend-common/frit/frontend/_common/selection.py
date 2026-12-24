@@ -865,12 +865,14 @@ class _Selector:
     def __converted_item(self: Self, game: AssembledGame, rom: _FoundROM, positions: tuple[int, ...]) -> _Chosen:
         '''Return the file for a ROM that is converted instead of copying the files at the given positions of the entry.
 
-           It is named after the file that its primary file matches.'''
+           It is named after the file that its primary file matches, or
+           after the first file for a set that has no primary file.'''
         items = self.__collection[game.database][game.entry].items
-        item = items[next(
+        primary = (
             position for position in positions for record in game.items[position]
             if record.source == rom.source and rom.source in _record_paths(rom, record)
-        )]
+        )
+        item = items[next(primary, positions[0])]
         folder, separator, name = item.name.rpartition('/')
 
         # The names of MAME disks have no extension.
@@ -894,6 +896,11 @@ class _Selector:
             if position in conversions or position not in converted
         )
         files = tuple(each.file for each in chosen)
+        alone = len(files) == 1 and files[0].convert is not None
+
+        if alone:
+            # It is named after the game, like a disc image that is copied whole, so the folders of the item do not apply.
+            files = (replace(files[0], name=files[0].name.rpartition('/')[2]),)
 
         # The names of the files that a sheet lists are part of the sheet, so they are the ones in the DAT.
         if any(file.convert is None and _has_extension(file.name, _NAMING_SHEETS) for file in files):
@@ -904,8 +911,7 @@ class _Selector:
 
         return replace(
             self.__game(game, GameKind.ITEMS, files, tuple(dict.fromkeys(path for each in chosen for path in each.paths))),
-            # A converted ROM that is all there is of a game is named after the game, like a disc image that is copied whole.
-            kind=GameKind.IMAGE if len(files) == 1 and files[0].convert is not None else GameKind.ITEMS,
+            kind=GameKind.IMAGE if alone else GameKind.ITEMS,
             not_converted=tuple(dict.fromkeys(
                 each.rom.source for each in chosen if each.file.convert is None and each.rom.reference.format in self.__convert
             )),

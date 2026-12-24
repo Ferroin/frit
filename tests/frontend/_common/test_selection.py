@@ -972,12 +972,12 @@ def test_convert_items(library: Library) -> None:
     library.write('rom.v64', rom)
     library.write('more', b'more')
     library.dat('dat', {
-        'Alone': {'item.v64': rom}, 'Named': {'more': b'more', 'sub/item (v1.0).v64': rom, 'copy.bin': rom}, 'Other': {'more': b'more'},
+        'Alone': {'sub/item.v64': rom}, 'Named': {'more': b'more', 'sub/item (v1.0).v64': rom, 'copy.bin': rom}, 'Other': {'more': b'more'},
     })
     result = library.select(convert={SWAPPED: NATIVE})
 
     assert [_described(game) for game in result.games] == [
-        (GameKind.IMAGE, [('item.n64', NATIVE, ['item.v64'])]),
+        (GameKind.IMAGE, [('item.n64', NATIVE, ['sub/item.v64'])]),
         (GameKind.ITEMS, [
             ('more', None, []), ('sub/item (v1.0).n64', NATIVE, ['sub/item (v1.0).v64']), ('copy.n64', NATIVE, ['copy.bin']),
         ]),
@@ -998,6 +998,23 @@ def test_convert_set(library: Library, sheet: dict[str, bytes]) -> None:
 
     assert _described(game) == (GameKind.ITEMS, [('more', None, []), ('x/disc.chd', CHD, [f'x/{name}' for name in sheet]), ('z', None, [])])
     assert set(game.paths) == {library.roms / 'more', *(library.roms / name for name in sheet)}
+
+
+@pytest.mark.parametrize('archived', (False, True))
+def test_convert_whole_set(archived: bool, library: Library) -> None:
+    '''A whole set, of which no file is the primary one, MUST be converted once, and named after the first of its files in the game.'''
+    files = {name: name.encode() for name in ARCADE}
+    if archived:
+        library.zip('set.zip', files)
+    else:
+        for name, data in files.items():
+            library.write(f'set/{name}', data)
+    library.write('more', b'more')
+    library.dat('dat', {'Game': {'more': b'more', **{f'x/{name}': data for name, data in files.items()}}})
+    game, = library.select(convert={'arcade': NATIVE}).games
+
+    names = [f'x/{name}' for name in files]
+    assert _described(game) == (GameKind.ITEMS, [('more', None, []), (f'{names[0].rpartition(".")[0]}.n64', NATIVE, names)])
 
 
 def test_convert_set_with_copies(library: Library, sheet: dict[str, bytes]) -> None:
