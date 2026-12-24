@@ -9,6 +9,8 @@ import os
 
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
+lazy import struct
+
 lazy from pathlib import PurePosixPath
 lazy from types import SimpleNamespace
 
@@ -134,8 +136,8 @@ def test_fixed_names() -> None:
             output_paths(_game(_file(name, fixed=True), _file('b.cue')), WINDOWS)
         assert caught.value.reason is SkipReason.FIXED_NAME
 
-    with pytest.raises(UnsafePath, match='absolute') as caught:
-        output_paths(_game(_file('a.bin', absolute=True)), EXT4)
+    with pytest.raises(UnsafePath, match='not be found') as caught:
+        output_paths(_game(_file('a.bin', unmovable=True)), EXT4)
     assert caught.value.reason is SkipReason.FIXED_NAME
 
 
@@ -261,6 +263,7 @@ def test_sheets(sheet: str, renamed: tuple[str, ...], fixed: tuple[str, ...], li
     pytest.param('1?.bin', None, marks=pytest.mark.skipif(os.name == 'nt', reason='The name cannot be stored on Windows')),
     # Stands for the absolute path of the file.
     ('', None),
+    ('../sheet/1.bin', None),
 ))
 def test_sheet_references(reference: str, expected: list[str] | None, library: Library) -> None:
     '''Files in other folders MUST keep them, and names that cannot be kept or are absolute MUST be refused.'''
@@ -279,6 +282,27 @@ def test_sheet_references(reference: str, expected: list[str] | None, library: L
     with pytest.raises(UnsafePath) as caught:
         _detected(library, WINDOWS)
     assert caught.value.reason is SkipReason.FIXED_NAME
+
+
+def test_backing_file(library: Library) -> None:
+    '''A disk image that gives its backing file by an absolute path MUST be refused, as its copy would use the original file.'''
+    folder = library.roms.resolve()
+    library.write('base.raw', bytes(1024))
+
+    for name in ('base.raw', f'{folder.as_posix()}/../{folder.name}/base.raw'):
+        # A QCOW image without any data of its own, followed by the name.
+        header = struct.pack('>4sIQIIQBBHIQ', b'QFI\xfb', 1, 512, len(name.encode()), 0, 1024, 9, 6, 0, 0, 128)
+        library.write('disk.qcow', header.ljust(512, b'\0') + name.encode())
+
+        if name == 'base.raw':
+            assert _detected(library) == ['disk/base.raw', 'disk/disk.qcow']
+        else:
+            with pytest.raises(UnsafePath, match='not be found') as caught:
+                _detected(library)
+            assert caught.value.reason is SkipReason.FIXED_NAME
+
+    # The backing file belongs to the image, so it is not listed as a file that was not recognized.
+    assert library.detect().skipped == {}
 
 
 def test_probe_target(tmp_path: Path) -> None:

@@ -17,6 +17,7 @@ from io import BytesIO
 from typing import TYPE_CHECKING, cast
 lazy import gzip
 lazy import hashlib
+lazy import os
 lazy import zlib
 
 lazy from pathlib import Path
@@ -655,6 +656,44 @@ def test_renamable_files(tmp_path: Path) -> None:
 def test_renamable_files_default() -> None:
     '''Images without a sheet or files found by name MUST NOT be renamable.'''
     assert _disc_rom(_source(separate_files=False)).renamable_files == {}
+
+
+@pytest.mark.parametrize(('names', 'unmovable'), (
+    (('a.bin', 'sub/b.bin'), ()),
+    # The folder of the sheet keeps its name, as it is not the one that holds all of the files.
+    (('../c.bin', '../{name}/a.bin', 'sub/../a.bin'), ('a.bin',)),
+    (('../c.bin', '../{name}/a.bin', '../{name}/sub/b.bin'), ()),
+    (('a.bin', '../{name}/sub/b.bin'), ('sub/b.bin',)),
+    (('a.bin', 'sub/b.bin', 'sub/../sub/b.bin'), ()),
+    (('a.bin', '{folder}/../{name}/sub/b.bin'), ('sub/b.bin',)),
+))
+def test_unmovable_paths(names: tuple[str, ...], unmovable: tuple[str, ...], tmp_path: Path) -> None:
+    '''The files that a copy with another name for the common folder would not find MUST be marked, but not others.'''
+    folder = tmp_path / 'game'
+    (folder / 'sub').mkdir(parents=True)
+    for name in ('a.bin', 'sub/b.bin', '../c.bin'):
+        (folder / name).write_bytes(bytes(2352))
+    cue = folder / 'disc.cue'
+    cue.write_text(''.join(
+        f'FILE "{name.format(name=folder.name, folder=folder.as_posix())}" BINARY\n  TRACK {track:02} MODE1/2352\n    INDEX 01 00:00:00\n'
+        for track, name in enumerate(names, 1)
+    ), encoding='utf-8')
+
+    assert FORMAT_REGISTRY['unknown-cue'](cue).unmovable_paths == {folder / name for name in unmovable}
+
+
+def test_unmovable_paths_on_other_drive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Files without a common folder MUST be handled, as for files on different drives of Windows.'''
+    def commonpath(_paths: object) -> str:
+        raise ValueError
+
+    (tmp_path / 'a.bin').write_bytes(bytes(2352))
+    cue = tmp_path / 'disc.cue'
+    cue.write_text(f'FILE "{tmp_path.as_posix()}/a.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n', encoding='utf-8')
+    rom = FORMAT_REGISTRY['unknown-cue'](cue)
+    monkeypatch.setattr(os.path, 'commonpath', commonpath)
+
+    assert rom.unmovable_paths == {tmp_path / 'a.bin'}
 
 
 def test_match_views_compressed_track(tmp_path: Path) -> None:

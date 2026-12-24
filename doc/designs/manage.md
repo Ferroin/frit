@@ -566,9 +566,9 @@ The function then makes the path safe:
    that files get in the same folder while the game is written or replaced (C6) have to fit as well.
 
 A copied disc works only if the names that its sheet refers to stay the same. This also holds for other files that must
-keep their names. If one of these names would be changed or refused by the steps above, or if a sheet gives a file as an
-absolute path, the game is skipped with a warning and counted as `fixed-name`. The names of the sheet itself and of the
-folders above the game can change.
+keep their names. If one of these names would be changed or refused by the steps above, or if a sheet or disk image
+gives a file as an absolute path, or by a path through a folder that the copy does not have, the game is skipped with a
+warning and counted as `fixed-name`. The names of the sheet itself and of the folders above the game can change.
 
 With `--portable-names`, which is off by default, step 3 replaces every character that is unsafe on any platform FRIT
 supports, and applies the rules for Windows device names, dots and spaces everywhere. No test of the target is then

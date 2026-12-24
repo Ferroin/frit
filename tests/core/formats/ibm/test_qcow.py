@@ -3,6 +3,7 @@
 
 '''Tests for QCOW v1 disk images.'''
 
+import os
 import struct
 import zlib
 
@@ -70,6 +71,43 @@ def test_qcow_raw_backing_file(tmp_path: Path) -> None:
     (tmp_path / 'base.raw').write_bytes(b'X' * 600)
     assert QCOW(path)['disk'].read() == data + b'X' * 88 + bytes(424)
     assert QCOW(path).secondary_paths == (tmp_path / 'base.raw',)
+
+
+@pytest.mark.parametrize(('folder', 'unmovable'), (('', False), ('../{0}/', True), ('{1}/', True), ('{1}/../{0}/', True)))
+def test_qcow_backing_paths(folder: str, unmovable: bool, tmp_path: Path) -> None:
+    '''The path of a backing file MUST be normalized, and be marked if a copy would not be found.'''
+    path = tmp_path / 'disk.qcow'
+    base = tmp_path / 'base.raw'
+    base.write_bytes(b'X' * 1024)
+    # The name is stored in the space between the header and the data.
+    name = f'{folder.format(tmp_path.name, tmp_path.as_posix())}base.raw'.encode()
+    image, _ = _qcow()
+    struct.pack_into('>QI', image, 8, len(image), len(name))
+    path.write_bytes(image + name)
+    rom = QCOW(path)
+
+    assert rom.secondary_paths == (base,)
+    assert rom.unmovable_paths == ({base} if unmovable else set())
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='Windows resolves `..` before it follows links')
+@pytest.mark.parametrize('other', (True, False))
+def test_qcow_backing_path_through_link(other: bool, tmp_path: Path) -> None:
+    '''The path of a backing file MUST NOT be normalized if this gives another file, or none, because of a symbolic link.'''
+    (tmp_path / 'real' / 'sub').mkdir(parents=True)
+    (tmp_path / 'link').symlink_to(tmp_path / 'real' / 'sub')
+    if other:
+        (tmp_path / 'base.raw').write_bytes(b'N' * 1024)
+    (tmp_path / 'real' / 'base.raw').write_bytes(b'Y' * 1024)
+    image, data = _qcow(backing=b'link/../base.raw')
+    path = tmp_path / 'disk.qcow'
+    path.write_bytes(image)
+    rom = QCOW(path)
+
+    # A copy does not have the link.
+    assert rom.secondary_paths == (tmp_path / 'link' / '..' / 'base.raw',)
+    assert rom.unmovable_paths == set(rom.secondary_paths)
+    assert rom['disk'].read() == data + b'Y' * 512
 
 
 def test_qcow_rejects_outside_l1_table(tmp_path: Path) -> None:
@@ -142,7 +180,7 @@ def test_qcow_unallocated_l1_and_l2_read_backing(tmp_path: Path) -> None:
         struct.pack_into('>Q', image, table, 0)
         path = tmp_path / f'unallocated-{table}.qcow'
         path.write_bytes(image)
-        assert pc._open_backing(path, 'qcow', frozenset(), required_paths=[]).read() == data
+        assert pc._open_backing(path, 'qcow', frozenset(), references=[]).read() == data
 
 
 def test_qcow_self_backing_is_rejected(tmp_path: Path) -> None:

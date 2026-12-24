@@ -130,6 +130,16 @@ def test_qcow2_external_data_at_offset_zero(tmp_path: Path) -> None:
     rom = QCOW2(named, data_file=override)
     assert rom['disk'].read(512) == b'O' * 512
     assert rom.secondary_paths == (override,)
+    assert rom.unmovable_paths == set()
+
+    # Only the name in the image matters, not the path given by the caller.
+    name = external.as_posix().encode()
+    struct.pack_into('>II', image, 104, 0x44415441, len(name))
+    image[112:112 + len(name)] = name
+    named = tmp_path / 'absolute-external.qcow2'
+    named.write_bytes(image)
+    assert QCOW2(named).unmovable_paths == {external}
+    assert QCOW2(named, data_file=override).unmovable_paths == set()
 
 
 def test_qcow2_extended_l2_subclusters(tmp_path: Path) -> None:
@@ -179,6 +189,19 @@ def test_qcow2_backing_chain_and_cycle(tmp_path: Path) -> None:
         (tmp_path / name).write_bytes(image)
     with pytest.raises(BadHeader, match='cyclic'):
         QCOW2(tmp_path / 'first.qcow2')
+
+
+def test_qcow2_unmovable_paths(tmp_path: Path) -> None:
+    '''Only the files that an image of the chain gives by an absolute path MUST be marked.'''
+    child, parent, base = (tmp_path / name for name in ('child.qcow2', 'parent.qcow2', 'base.raw'))
+    base.write_bytes(b'G' * 1536)
+    image, _ = _qcow2(backing=b'parent.qcow2')
+    struct.pack_into('>II5s', image, 104, 0xe2792aca, 5, b'qcow2')
+    child.write_bytes(image)
+    parent.write_bytes(_qcow2(backing=base.as_posix().encode())[0])
+
+    assert (QCOW2(child).secondary_paths, QCOW2(child).unmovable_paths) == ((parent, base), {base})
+    assert QCOW2(parent).unmovable_paths == {base}
 
 
 def test_raw_qcow2_round_trip_and_sparse_output(tmp_path: Path) -> None:
@@ -290,7 +313,7 @@ def test_qcow2_payload_opener_checks_layout(tmp_path: Path, encryption: int, inc
     struct.pack_into('>Q', image, 72, incompatible)
     source = BytesIO(image)
     with pytest.raises(ValueError, match=reason):
-        pc.open_qcow2(source, pc.read_qcow2(source), tmp_path / 'image.qcow2', required_paths=[])
+        pc.open_qcow2(source, pc.read_qcow2(source), tmp_path / 'image.qcow2', references=[])
 
 
 def test_qcow2_unknown_backing_type(tmp_path: Path) -> None:

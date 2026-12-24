@@ -148,6 +148,11 @@ The default is an empty mapping, which means that every file has to keep its nam
 ROMs are single files do not have to override it. The function that loads a `DiscSource` can give the same information
 in its `shared_names` field.
 
+`frit.core.rom.base.ROM.unmovable_paths` says which of the `secondary_paths` would not be found in a copy of the ROM,
+because another of its files gives them by an absolute path, or by a path through a folder that is not part of the copy.
+`frit manage` does not copy such a ROM. The default checks the names in `match_views`. Override it if the ROM refers to
+files that have no view with their name, such as the backing files of a disk image.
+
 ## ROM format tuning
 
 ROM format classes can declare a `tuning` metadata key with a `frit.core.rom.base.ROMTuning` value. For a

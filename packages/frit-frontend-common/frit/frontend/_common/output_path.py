@@ -258,8 +258,11 @@ def output_paths(game: SelectedGame, rules: TargetRules, /, *, dat_name: bool = 
     paths = []
 
     for file in game.files:
-        if file.absolute:
-            raise UnsafePath(f'{file.name!r} is given by its absolute path in a sheet, so a copy would not be found', SkipReason.FIXED_NAME)
+        if file.unmovable:
+            raise UnsafePath(
+                f'a copy of {file.name!r} would not be found, as another file refers to it by an absolute path or through a folder that is '
+                'not copied', SkipReason.FIXED_NAME,
+            )
 
         path = PurePosixPath(*folder, *_components(_file_name(game, file), rules, fixed=file.fixed))
         # The temporary file that is written first, and the old file that is set aside, have to fit as well.
