@@ -188,12 +188,32 @@ def test_vhd_parent_fallback_and_cycle(tmp_path: Path) -> None:
     (tmp_path / 'wrong.vhd').write_bytes(payload + _footer(2048, 2, b'X' * 16))
     parent = tmp_path / 'correct.vhd'
     parent.write_bytes(payload + _footer(2048, 2))
-    assert pc._open_backing(parent, None, frozenset(), required_paths=[]).read() == payload
+    assert pc._open_backing(parent, None, frozenset(), references=[]).read() == payload
     rom = VHD(child)
     assert rom['disk'].read() == b'C' * 512 + payload[512:]
     assert rom.secondary_paths == (parent,)
     with pytest.raises(ValueError, match='cyclic or too deep'):
-        pc.open_vhd(BytesIO(image), pc.read_vhd(BytesIO(image)), child, ancestors=frozenset({child.resolve()}), required_paths=[])
+        pc.open_vhd(BytesIO(image), pc.read_vhd(BytesIO(image)), child, ancestors=frozenset({child.resolve()}), references=[])
+
+
+@pytest.mark.parametrize(('fallback', 'absolute'), (('', True), ('other.vhd', True), ('parent.vhd', False)))
+def test_vhd_unmovable_paths(fallback: str, absolute: bool, tmp_path: Path) -> None:
+    '''A parent given by an absolute path MUST be marked, unless the image would also find it by another name beside it.'''
+    parent = tmp_path / 'parent.vhd'
+    parent.write_bytes(b'P' * 2048 + _footer(2048, 2))
+    image = _sparse(parent=parent.as_posix())
+    header = image[512:1536]
+    header[0x240:0x244] = b'W2ku'
+    name = fallback.encode('utf-16-be')
+    header[0x40:0x40 + len(name)] = name
+    _set_vhd_checksum(header, 0x24)
+    image[512:1536] = header
+    child = tmp_path / 'child.vhd'
+    child.write_bytes(image)
+    rom = VHD(child)
+
+    assert rom.secondary_paths == (parent,)
+    assert rom.unmovable_paths == ({parent} if absolute else set())
 
 
 def test_vhd_reads_adjacent_allocated_sectors_and_rejects_overlap(tmp_path: Path) -> None:

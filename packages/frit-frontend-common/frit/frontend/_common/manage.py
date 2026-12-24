@@ -10,6 +10,7 @@
    match equally well, and how to show progress and warnings.'''
 
 import logging
+import os
 
 from contextlib import nullcontext
 from dataclasses import dataclass
@@ -193,6 +194,17 @@ def _load_dats(
     )
 
 
+def _scan_root(source: Path) -> Path:
+    '''Return the absolute path of the source without `..` components.
+
+       The files that belong to a ROM have such paths if another of its
+       files gives them by an absolute path. They have to be the same as
+       those that the scan finds, or the files are scanned again on their own.'''
+    normal, resolved = Path(os.path.abspath(source)), source.resolve()
+    # Leaving out `..` gives another directory if it follows a symbolic link.
+    return normal if normal.resolve() == resolved else resolved
+
+
 def _select(
     dats: tuple[DatabaseCollection, DatSources] | None, options: ManageOptions, config: Config, frontend: ManageFrontend,
     executor: Executor | None,
@@ -201,7 +213,7 @@ def _select(
     # Without DATs, unrecognized files are only copied on request, whatever priority their format is configured to have.
     last_resort = bool(options.raw_fallback) if dats is None or options.raw_fallback is not None else config.raw_fallback
     scan_options = ScanOptions(
-        root=options.source,
+        root=_scan_root(options.source),
         autopatch=options.autopatch,
         skip_formats=options.exclude_rom_formats,
         skip_patch_formats=options.exclude_patch_formats,

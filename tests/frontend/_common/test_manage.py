@@ -284,6 +284,29 @@ def test_target_fails_after_scan(run: Run, monkeypatch: pytest.MonkeyPatch) -> N
     assert run.files() == []
 
 
+@pytest.mark.parametrize(('source', 'folder'), (
+    ('roms', 'work/roms'),
+    ('../work/roms', 'work/roms'),
+    pytest.param('link/../roms', 'other/roms', marks=pytest.mark.skipif(os.name == 'nt', reason='Windows resolves `..` before it follows links')),
+))
+def test_relative_source(source: str, folder: str, run: Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Files that a skipped sheet gives by an absolute path MUST NOT be scanned on their own, whatever the form of the source.'''
+    work, roms = tmp_path / 'work', tmp_path / folder
+    work.mkdir()
+    roms.mkdir(parents=True)
+    if source.startswith('link'):
+        (roms.parent / 'sub').mkdir()
+        (work / 'link').symlink_to(roms.parent / 'sub')
+    (roms / 'track.bin').write_bytes(b'?' * 2352)
+    text = f'FILE "{(roms / "track.bin").as_posix()}" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+    (roms / 'disc.cue').write_text(text, encoding='utf-8')
+    monkeypatch.chdir(work)
+    summary = run(DatSelection.NONE, source=Path(source))
+
+    assert summary.data['skipped'] == {'fixed-name': 2}
+    assert (summary.errors, run.files()) == ((), [])
+
+
 def test_skipped_log(run: Run, caplog: pytest.LogCaptureFixture) -> None:
     '''Skipped files MUST be listed in the log.'''
     with caplog.at_level(logging.INFO, logger='frit'):

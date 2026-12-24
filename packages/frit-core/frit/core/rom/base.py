@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, TypeVar, cast
 lazy import os
 lazy import types
 
-lazy from pathlib import Path
+lazy from pathlib import Path, PurePath
 lazy from threading import Lock
 lazy from types import TracebackType
 
@@ -936,6 +936,67 @@ class ROM(
            The default implementation returns an empty mapping, which means
            that every file has to keep its name.'''
         return frozendict()
+
+    def _unmovable_files(self: Self, references: Iterable[tuple[Path, Path, Collection[str]]]) -> frozenset[Path]:
+        '''Return the files that would not be found in a copy of the ROM, for unmovable_paths.
+
+           Each reference holds the path of a file, that of the file of the
+           ROM that refers to it, and the names it gives, any of which is
+           enough to find the file. References without names are ignored.'''
+        parents = {os.path.abspath(path.parent) for path in (self.primary_path, *self.secondary_paths)}
+
+        try:
+            root: str | None = os.path.commonpath(parents)
+        except ValueError:
+            # The files are on different drives of Windows.
+            root = None
+
+        # The folders that a copy has. The one that holds all of the files may get another name.
+        folders: set[str] = set()
+
+        for folder in parents:
+            while folder not in folders:
+                folders.add(folder)
+                if folder != root:
+                    folder = os.path.dirname(folder)
+
+        def is_found(referrer: Path, name: str) -> bool:
+            path = PurePath(name)
+            folder = os.path.abspath(referrer.parent)
+
+            if path.anchor:
+                return False
+
+            for part in path.parts[:-1]:
+                folder = os.path.normpath(os.path.join(folder, part))
+                if folder not in folders:
+                    return False
+
+            return True
+
+        return frozenset(
+            path for path, referrer, names in references if names and not any(is_found(referrer, name) for name in names)
+        )
+
+    @property
+    def unmovable_paths(self: Self) -> frozenset[Path]:
+        '''Those of secondary_paths that would not be found in a copy of the ROM, because of how another of its files refers to them.
+
+           A copy keeps the folders of the files relative to each other, but
+           the folder that holds all of them may get another name. Files
+           are therefore not found if they are given by an absolute path, or
+           by a path through a folder that is not part of the copy, such as
+           `../game/track.bin` in a sheet in the folder `game`.
+
+           The default implementation checks the names in match_views, which
+           covers the sheets of disc images.'''
+        paths = frozenset(self.secondary_paths)
+
+        if not paths:
+            return paths
+
+        views = ((self._sibling_path(view.name), view.name) for view in self.match_views)
+        return self._unmovable_files((path, self.path, (name,)) for path, name in views if path in paths)
 
     @property
     def auxiliary_paths(self: Self) -> tuple[Path, ...]:

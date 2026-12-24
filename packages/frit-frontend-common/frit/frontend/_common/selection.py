@@ -145,9 +145,10 @@ class SelectedFile:
        of the game if the file is named after it, and None if the file has
        to keep its own name because another file may refer to it. `fixed`
        is True for the files of any game that would no longer be found if
-       their names were changed, and `absolute` for those that a sheet
-       gives by their absolute path, so that no copy is found. `disk` is
-       True for MAME disks, and `header_only` if only the SHA-1 in the
+       their names were changed, and `unmovable` for those that no copy
+       is found of, as another file, such as a sheet, gives them by a path
+       that is absolute or goes through a folder that is not copied. `disk`
+       is True for MAME disks, and `header_only` if only the SHA-1 in the
        header of the disk was compared.'''
     name: str
     size: int
@@ -156,7 +157,7 @@ class SelectedFile:
     digests: frozendict[str, str] = frozendict()
     ending: str | None = None
     fixed: bool = False
-    absolute: bool = False
+    unmovable: bool = False
     disk: bool = False
     header_only: bool = False
 
@@ -332,10 +333,11 @@ def _rom_files(rom: ROM, paths: tuple[Path, ...], reference: SourceRef, archived
        files. The data of the primary file is decompressed and has the
        patches applied. The other files are always copied unchanged, as the
        primary file may refer to them by their names.'''
-    parents = tuple(os.path.normpath(path.parent) for path in paths)
-    root = Path(os.path.commonpath(parents))
+    unmovable = rom.unmovable_paths
+    parents = tuple(Path(os.path.abspath(path.parent)) for path in paths)
+    # Files that cannot be moved may be on another drive of Windows, and are not copied anyway.
+    root = Path(os.path.commonpath([parent for path, parent in zip(paths, parents, strict=True) if path not in unmovable]))
     renamable = rom.renamable_files
-    absolute = {os.path.normpath(view.name) for view in rom.match_views if os.path.isabs(view.name)}
     files = []
 
     for path, parent in zip(paths, parents, strict=True):
@@ -360,12 +362,12 @@ def _rom_files(rom: ROM, paths: tuple[Path, ...], reference: SourceRef, archived
             contained=archived if part is None else reference.contained, fingerprints=reference.fingerprints,
         )
         files.append(SelectedFile(
-            name=(Path(parent).relative_to(root) / name).as_posix(),
+            name=name if path in unmovable else (parent.relative_to(root) / name).as_posix(),
             size=_stored_size(path, rom.skip_container_formats) if part is None else rom[part].size,
             sources=(source,),
             ending=ending,
             fixed=ending is None,
-            absolute=os.path.normpath(path) in absolute,
+            unmovable=path in unmovable,
         ))
 
     return tuple(files)

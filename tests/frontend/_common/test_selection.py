@@ -97,18 +97,25 @@ def test_items_of_sheet(library: Library) -> None:
     assert {file.name: file.fixed for game in games for file in game.files} == {'A.cue': False, 'A.bin': True, 'B.ccd': False, 'B.bin': False}
 
 
+@pytest.mark.parametrize('relative', (True, False))
 @pytest.mark.parametrize('detour', ('', '../roms'))
-def test_references_of_sheet(detour: str, library: Library) -> None:
+def test_references_of_sheet(detour: str, relative: bool, library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
     '''The files that a sheet names MUST be fixed, and those that it gives by their absolute path MUST be marked, whatever its form.'''
     folder = library.roms.resolve() / detour
+    if relative:
+        # The source may be given by a relative path, unlike the file in the sheet.
+        monkeypatch.chdir(library.roms.parent)
+        library.roms = Path(library.roms.name)
     for name in ('a.bin', 'b.bin'):
         library.write(name, b'\1' * 2352)
     library.write('disc.cue', ''.join(
         f'FILE "{name}" BINARY\n  TRACK {track:02} MODE1/2352\n    INDEX 01 00:00:00\n' for track, name in enumerate(('a.bin', folder / 'b.bin'), 1)
     ).encode())
-    game, = library.detect().games
+    result = library.detect()
+    game, = (game for game in result.games if game.name == 'disc')
+    assert result.errors == ()
 
-    assert {file.name: (file.fixed, file.absolute) for file in game.files} == {
+    assert {file.name: (file.fixed, file.unmovable) for file in game.files} == {
         'disc.cue': (False, False), 'a.bin': (True, False), 'b.bin': (True, True),
     }
 
