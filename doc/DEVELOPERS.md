@@ -100,6 +100,10 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
     CP/M, and N88-BASIC) and virtual-root path resolution (`frit.core.rom.fs.access`).
   - `frit.core.rom.hash`: `Hashes`, `FullHash`, `DeferredHash`, `select_hashes()`, and `available_hashes()`.
   - `frit.core.rom.convert`: `ROMConverter` and conversion helpers.
+  - `frit.core.rom.cache`: `ROMDiskCache`, a disk cache of the formats, hashes, and metadata of ROMs that threads and
+    processes can share. `lookup()` and `lookup_many()` return a `LookupResult` for each `LookupRequest`, and `store()`
+    takes `ROMResult` objects, which `flush()` writes. The caller builds the keys, and decides with an
+    `EnvironmentCheck` whether an entry made in another `RecordEnvironment` can still be used. No frontend uses it yet.
 - `frit.core.formats`: built-in ROM format implementations organized by manufacturer or category, and the built-in ROM
   format plugin module (`REGISTRY` aliases `FORMAT_REGISTRY`).
   - `frit.core.formats.platform`: the `Platform` enumeration that identifies the platforms of the built-in ROM formats.
@@ -129,7 +133,10 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
 - `frit.core.types`: foundational base classes and types, including `FRITException` (`frit.core.types.exceptions`),
   `FormatBase`, `FormatMatch`, `AutodetectionRegistry`, and `PRIORITY_*` constants (`frit.core.types.format`), and
   `ObjectInfo` (`frit.core.types.info`).
-- `frit.core.filelock` and `frit.core.util`: cross-process advisory `FileLock`, stream locking (`stream_lock()`), atomic
+- `frit.core.sqlite`: `connect()` and `set_sqlite_settings()` for SQLite databases with the journal mode the user chose
+  or the default of each database, and `clock_scan()`, which decides which rows of a cache to remove with the CLOCK rule.
+- `frit.core.filelock` and `frit.core.util`: cross-process advisory `FileLock`, which can be acquired with a timeout and
+  abandoned by a child process after a fork (`abandon()`), stream locking (`stream_lock()`), atomic
   output helpers, bounded reads of binary records (`read_bounded()`, `skip_bounded()`, `le_int()`, and `iter_chunks()`), and
   `raise_open_file_limit()`.
 
