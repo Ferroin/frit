@@ -545,7 +545,10 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         The paths are left out without local files.
         '''
         cache = dat_disk_cache()
-        stats = cache.stat()
+        try:
+            stats = cache.stat()
+        except OSError as error:
+            raise ToolError(f'Failed to read the DAT cache: {error}') from error
         submissions = state.submissions
         entries, size = submissions.stat()
         config = state.snapshot.config.cache
@@ -573,8 +576,11 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         For dat, old-directory tells the same about the DAT cache of older versions.
         '''
         config = state.snapshot.config.cache
-        result = dat_disk_cache().prune()
-        deleted, old_freed = delete_old_cache(config.old_dat_path)
+        try:
+            result = dat_disk_cache().prune()
+            deleted, old_freed = delete_old_cache(config.old_dat_path)
+        except OSError as error:
+            raise ToolError(f'Failed to prune the DAT cache: {error}') from error
         try:
             roms = prune_rom_cache(config, check=check)
         except (OSError, sqlite3.Error) as error:
