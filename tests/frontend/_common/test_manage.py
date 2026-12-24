@@ -652,3 +652,55 @@ def test_shared_executor_containers(run: Run) -> None:
     with ThreadPoolExecutor(1) as executor:
         run(DatSelection.NONE, executor=executor, shared=True, container='zip', container_flags={'type': 'zip'})
     assert run.files() == ['Nintendo Game Boy/source.zip']
+
+
+PLAIN: dict[str, Any] = {'container': 'zip', 'container_flags': {'type': 'zip'}}
+'''Options to write ordinary ZIP archives, which do not need frit.native.zip.'''
+
+
+def test_copied_container_same_data(run: Run) -> None:
+    '''An archive MUST also be copied if some of its files have the same data, and none of them MUST be reported as skipped.'''
+    files = {'a.bin': b'same', 'b.bin': b'same', 'sub/c.bin': b'same', 'd.bin': b'other'}
+    (run.library.roms / 'source.gb').unlink()
+    (run.library.roms / 'unknown.xyz').unlink()
+    run.library.dat('dat', {'Game': files})
+    source = run.library.zip('Game.zip', files)
+    summary = run(run.library.dats, **PLAIN)
+
+    assert (run.target / 'dat' / 'Game.zip').read_bytes() == source.read_bytes()
+    assert summary.skipped == {}
+
+
+def test_container_disappears(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An archive to copy that is gone after the scan MUST be an error of its game only.'''
+    run.library.dat('dat', {'Gone': {'a': b'a'}, 'Kept': {'b': b'b'}})
+    run.library.write('b', b'b')
+    source = run.library.zip('Gone.zip', {'a': b'a'})
+    plan = manage.make_plan
+
+    def remove(*args: Any, **options: Any) -> Plan:
+        source.unlink()
+        return plan(*args, **options)
+
+    monkeypatch.setattr(manage, 'make_plan', remove)
+    summary = run(run.library.dats, **PLAIN)
+    assert [failure.path.name for failure in summary.errors] == ['Gone.zip']
+    assert run.files() == ['dat/Kept.zip']
+
+
+@pytest.mark.parametrize('portable', (False, True))
+def test_copied_container_names(portable: bool, run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The names in an archive to copy MUST be those that the target can store, which is only tested once for the characters needed.'''
+    run.library.dat('dat', {'Game': {'\u00e9.bin': b'a'}})
+    run.library.write('0', b'a')
+    archives = {name: run.library.zip(f'{name}.zip', {f'{name}.bin': b'a'}) for name in ('_', '\u00e9')}
+    probed: list[set[str]] = []
+
+    def probe(_target: Path, characters: Any = ()) -> TargetRules:
+        probed.append(set(characters))
+        return TargetRules(unsafe=frozenset(characters))
+
+    monkeypatch.setattr(manage, 'probe_target', probe)
+    run(run.library.dats, portable_names=portable, **PLAIN)
+    assert (run.target / 'dat' / 'Game.zip').read_bytes() == archives['\u00e9' if portable else '_'].read_bytes()
+    assert probed == ([] if portable else [set(), {'\u00e9'}])

@@ -18,7 +18,8 @@ from tests.helpers import requires_native
 lazy from frit.core.file.container import _torrentzip as torrentzip
 lazy from frit.core.file.container.zip import Zip
 lazy from frit.core.util import path_fingerprint
-lazy from frit.frontend._common.archive_output import Packer, archive_class, archive_format, glob_pattern, holds_files
+lazy from frit.frontend._common import archive_output
+lazy from frit.frontend._common.archive_output import Packer, archive_aliases, archive_class, archive_format, glob_pattern, holds_files
 lazy from frit.frontend._common.selection import GameKind, SelectedFile, SelectedGame, SourceRef
 
 if TYPE_CHECKING:
@@ -72,6 +73,7 @@ def _packer(copy: CopyContainers = CopyContainers.VALID, kind: str = 'zip', **op
     ('torrentzip', {}, 'torrentzip'),
     ('TorrentZip', {'type': 'torrentzip'}, 'torrentzip'),
     ('rvzstd', {}, 'rvzstd'),
+    ('rvzstd', {'type': 'rvzstd'}, 'rvzstd'),
     ('zip', {}, 'torrentzip'),
     ('ZIP', {'type': 'zip'}, 'zip'),
 ))
@@ -112,6 +114,19 @@ def test_formats_without_native() -> None:
     for name in ('torrentzip', 'rvzstd'):
         with pytest.raises(ValueError, match='requires the frit-native-zip package'):
             archive_format(name, {})
+
+
+@pytest.mark.parametrize('name', ('torrentzip', 'rvzstd', 'zip'))
+def test_formats_without_zip(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''If the ZIP format is not available, as its plugin can be disabled, its aliases MUST be as unknown as the format.'''
+    class Registry(dict[str, type[Zip]]):
+        aliases: Mapping[str, str] = {}
+
+    assert archive_aliases() == ('rvzstd', 'torrentzip')
+    monkeypatch.setattr(archive_output, 'CONTAINER_REGISTRY', Registry())
+    assert archive_aliases() == ()
+    with pytest.raises(ValueError, match=f"Unknown container format: '{name}'"):
+        archive_format(name, {})
 
 
 @pytest.mark.parametrize(('glob', 'name', 'matches'), (
@@ -198,6 +213,11 @@ def test_other_contents(members: tuple[str, ...], names: tuple[str, ...], tmp_pa
 
     for mode in CopyContainers:
         assert _packer(mode).find_copy(files, _names(*names)) is None
+
+
+def test_nothing_packed() -> None:
+    '''There MUST NOT be an archive to copy for a game without any file to pack.'''
+    assert _packer().find_copy(_files((Path('disk'),)), _names(None)) is None
 
 
 def test_changed_data(tmp_path: Path) -> None:

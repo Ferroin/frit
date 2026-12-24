@@ -54,7 +54,7 @@ if TYPE_CHECKING:
     from .dat_source import DatSource, ResolvedDatSource
     from .output_path import TargetRules
     from .scan import ChooseFormat, ScanFailure, ScanObserver
-    from .selection import SelectedGame, SelectionResult, SourceRef
+    from .selection import FindArchive, SelectedGame, SelectionResult, SourceRef
     from .write import WriteObserver
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -347,7 +347,7 @@ def _scan_root(source: Path) -> Path:
 def _select(
     dats: _LoadedDats | None, options: ManageOptions, config: Config, frontend: ManageFrontend,
     executor: Executor | None, max_pending: int, cancelled: Callable[[], bool] | None,
-    find_archive: Callable[[SelectedGame], Path | None] | None,
+    archive_finder: Callable[[Sequence[SelectedGame]], FindArchive] | None,
 ) -> SelectionResult:
     '''Scan the source for the games to copy.'''
     # Without DATs, unrecognized files are only copied on request, whatever priority their format is configured to have.
@@ -374,7 +374,7 @@ def _select(
             return select_with_dats(
                 dats.collection, options=scan_options, sources=dats.sources, choose_format=choose_format, dat_folders=dats.folders,
                 hashes=options.match_hashes, executor=executor, observer=observer, max_pending=max_pending, cancelled=cancelled,
-                find_archive=find_archive,
+                archive_finder=archive_finder,
             )
         except (DatChanged, SourceChanged) as error:
             raise ManageDatError(str(error)) from error
@@ -389,18 +389,49 @@ def _prepare_target(options: ManageOptions, characters: Collection[str] = ()) ->
         raise ManageUsageError(f'Cannot write to the target {options.target}: {error.strerror or error}') from error
 
 
-def _find_archive(game: SelectedGame, /, *, packer: Packer, rules: TargetRules) -> Path | None:
-    '''Return the path of an archive that can be copied for a game, or None if there is none.'''
-    if not packer.packs(game):
-        return None
+class _TargetNames:
+    '''The rules for the names in the target, which is tested for the characters outside of ASCII once they are known to be needed.'''
+    __slots__ = ('__characters', '__layout', '__options', 'rules')
 
-    try:
-        source = packer.find_copy(game.files, member_paths(game, rules))
-    except UnsafePath:
-        # The game is skipped later, unless it has another form.
-        return None
+    def __init__(self: Self, options: ManageOptions, layout: PathLayout) -> None:
+        self.__characters: frozenset[str] = frozenset()
+        self.__layout = layout
+        self.__options = options
+        self.rules = _prepare_target(options)
 
-    return None if source is None else source.path
+    def cover(self: Self, games: Sequence[SelectedGame], /) -> None:
+        '''Make sure that the rules are right for the names of `games`.
+
+           Some filesystems only store the characters of one language, which
+           cannot be tested before the names are known.'''
+        if self.__options.portable_names:
+            return
+
+        characters = self.__characters.union(name_characters(games, self.__layout))
+
+        if characters != self.__characters:
+            self.rules = _prepare_target(self.__options, characters)
+            self.__characters = characters
+
+
+def _archive_finder(games: Sequence[SelectedGame], /, *, packer: Packer, names: _TargetNames) -> FindArchive:
+    '''Return the function that finds archives to copy for `games`, using the names that their files will have.'''
+    names.cover(games)
+
+    def find(game: SelectedGame, /) -> tuple[Path | None, ...] | None:
+        if not packer.packs(game):
+            return None
+
+        try:
+            members = member_paths(game, names.rules)
+        except UnsafePath:
+            # The game is skipped later, unless it has another form.
+            return None
+
+        source = packer.find_copy(game.files, members)
+        return None if source is None else tuple(None if member is None else source.path / member for member in members)
+
+    return find
 
 
 def _hash_task(source: SourceRef, options: WriteOptions, /) -> Mapping[str, str] | str:
@@ -440,17 +471,14 @@ def _run(
             frontend.warn(message)
 
     _check_cancelled(cancelled)
-    rules = _prepare_target(options)
+    names = _TargetNames(options, layout)
     selection = _select(
         dats, options, config, frontend, executor, max(1, (1 if shared else 4) * config.concurrency.worker_processes), cancelled,
-        None if packer is None else partial(_find_archive, packer=packer, rules=rules),
+        None if packer is None else partial(_archive_finder, packer=packer, names=names),
     )
     _check_cancelled(cancelled, selection.errors)
 
-    if not options.portable_names and (characters := name_characters(selection.games, layout)):
-        # Some filesystems only store the characters of one language, which cannot be tested before the names are known.
-        rules = _prepare_target(options, characters)
-
+    names.cover(selection.games)
     write_options = WriteOptions(
         source=options.source,
         target=options.target,
@@ -467,7 +495,7 @@ def _run(
         if writers is None
         else partial(_hash_in_worker, options=write_options, executor=writers, cancelled=cancelled)
     )
-    plan = make_plan(selection, rules, hash_source=hash_function, warn=frontend.warn, layout=layout, packer=packer)
+    plan = make_plan(selection, names.rules, hash_source=hash_function, warn=frontend.warn, layout=layout, packer=packer)
 
     for reason, paths in plan.skipped.items():
         for path in paths:

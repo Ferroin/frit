@@ -87,10 +87,11 @@ class Target:
         '''Plan the selected games, or those that match the DATs, without a folder for the DAT.'''
         packer = None if self.archive is None else Packer(self.archive, copy=self.copy)
 
-        def find_archive(game: SelectedGame) -> Path | None:
+        def find_archive(game: SelectedGame) -> tuple[Path | None, ...] | None:
             assert packer is not None
-            source = packer.find_copy(game.files, member_paths(game, TargetRules()))
-            return None if source is None else source.path
+            names = member_paths(game, TargetRules())
+            source = packer.find_copy(game.files, names)
+            return None if source is None else tuple(None if name is None else source.path / name for name in names)
 
         if selection is None:
             selection = self.library.select(find_archive=None if packer is None else find_archive)

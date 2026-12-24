@@ -187,6 +187,10 @@ class SelectedGame:
     source_folder: str = ''
 
 
+type FindArchive = Callable[[SelectedGame], tuple[Path | None, ...] | None]
+'''A function that finds an archive to copy for a game, as described for select_with_dats().'''
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class UnselectedGame:
     '''An entry of a DAT that some files match, but that is not complete.
@@ -694,12 +698,12 @@ def _match_batch(
     return tuple(results)
 
 
-def _preference(source: SourceRef, archive: Path | None = None) -> tuple[bool, bool, Path, str]:
+def _preference(source: SourceRef, member: Path | None = None) -> tuple[bool, bool, Path, str]:
     '''Return the key that sorts sources of the same data by preference.
 
-       The unchanged members of `archive` come first, then files on disk,
-       and then the lowest path.'''
-    return archive is None or source.part is not None or archive not in source.path.parents, source.contained, source.path, source.part or ''
+       The unchanged data of the file at `member` comes first, then files
+       on disk, and then the lowest path.'''
+    return source.part is not None or source.path != member, source.contained, source.path, source.part or ''
 
 
 def _record_source(rom: _FoundROM, record: MatchRecord) -> SourceRef:
@@ -730,52 +734,48 @@ class _Selector:
     __slots__ = (
         '__collection',
         '__dat_folders',
-        '__find_archive',
         '__folder',
         '__roms',
     )
 
-    def __init__(
-        self: Self, collection: DatabaseCollection, dat_folders: Sequence[str], roms: Mapping[Path, _FoundROM], root: Path,
-        find_archive: Callable[[SelectedGame], Path | None] | None,
-    ) -> None:
+    def __init__(self: Self, collection: DatabaseCollection, dat_folders: Sequence[str], roms: Mapping[Path, _FoundROM], root: Path) -> None:
         self.__collection = collection
         self.__dat_folders = dat_folders
-        self.__find_archive = find_archive
         self.__folder = disk_folders(root)
         self.__roms = roms
 
     def __rom(self: Self, source: object) -> _FoundROM:
         return self.__roms[cast('Path', source)]
 
-    def select(self: Self, game: AssembledGame) -> SelectedGame:
-        '''Choose the sources of a game.
+    def forms(self: Self, game: AssembledGame) -> tuple[SelectedGame, ...]:
+        '''Return each form that a game can have, by preference.
 
-           An archive that can be copied for the whole game comes first.
            Files that match every file of the game are preferred to a ROM
-           that is copied whole. Sources that are alike in this are chosen
+           that is copied whole. Sources that are alike in this are sorted
            by _preference().'''
         roms = sorted(map(self.__rom, game.images), key=lambda x: _preference(x.files[0].sources[0]))
+        images = (self.__image_game(game, rom) for rom in roms)
+        return (self.__items_game(game), *images) if game.direct else tuple(images)
 
-        if self.__find_archive is not None:
-            if game.direct:
-                archive = self.__find_archive(self.__items_game(game))
+    def select(self: Self, game: AssembledGame, forms: tuple[SelectedGame, ...], find_archive: FindArchive | None) -> SelectedGame:
+        '''Choose one of the forms of a game, which is the first one for which an archive can be copied, if there is any.'''
+        if find_archive is not None:
+            for form in forms:
+                members = find_archive(form)
 
-                if archive is not None:
-                    return self.__items_game(game, archive)
+                if members is not None:
+                    return self.__items_game(game, members) if form.kind is GameKind.ITEMS else form
 
-            for rom in roms:
-                candidate = self.__image_game(game, rom)
+        return forms[0]
 
-                if self.__find_archive(candidate) is not None:
-                    return candidate
-
-        return self.__items_game(game) if game.direct else self.__image_game(game, roms[0])
-
-    def __items_game(self: Self, game: AssembledGame, archive: Path | None = None) -> SelectedGame:
-        '''Return a game that is put together from files, preferring those in `archive`.'''
+    def __items_game(self: Self, game: AssembledGame, members: tuple[Path | None, ...] | None = None) -> SelectedGame:
+        '''Return a game that is put together from files, preferring the path in `members` for each of them, if there is one.'''
         entry = self.__collection[game.database][game.entry]
-        chosen = tuple(self.__item(entry.items[position], records, archive) for position, records in game.items.items())
+        preferred = (None,) * len(game.items) if members is None else members
+        chosen = tuple(
+            self.__item(entry.items[position], records, member)
+            for (position, records), member in zip(game.items.items(), preferred, strict=True)
+        )
         files = tuple(file for file, _ in chosen)
 
         # The names of the files that a sheet lists are part of the sheet, so they are the ones in the DAT.
@@ -798,11 +798,11 @@ class _Selector:
         )
 
     def __item(
-        self: Self, item: EntryItem, records: Iterable[MatchRecord], archive: Path | None,
+        self: Self, item: EntryItem, records: Iterable[MatchRecord], member: Path | None,
     ) -> tuple[SelectedFile, tuple[Path, ...]]:
         '''Choose the source of a file listed by a DAT, returning the file and the paths that its data comes from.'''
         found = sorted(
-            ((_record_source(self.__rom(record.source), record), record) for record in records), key=lambda x: _preference(x[0], archive),
+            ((_record_source(self.__rom(record.source), record), record) for record in records), key=lambda x: _preference(x[0], member),
         )
         source, record = found[0]
         paths = (*_record_paths(self.__rom(record.source), record), *source.patches)
@@ -858,7 +858,7 @@ def select_with_dats(
     observer: ScanObserver | None = None,
     max_pending: int = 16,
     cancelled: Callable[[], bool] | None = None,
-    find_archive: Callable[[SelectedGame], Path | None] | None = None,
+    archive_finder: Callable[[Sequence[SelectedGame]], FindArchive] | None = None,
 ) -> SelectionResult:
     '''Select the entries of DATs that the ROMs found under `options.root` complete, in the order of the DATs and their entries.
 
@@ -877,10 +877,13 @@ def select_with_dats(
        format whose ID sorts first is used. The other arguments are those of
        run_scan().
 
-       `find_archive` returns the path of an archive that can be copied for
-       a game as a whole, or None. It is given each form that a game can
-       have, with all sources of its files. The files in the archive are
-       then preferred to any others.
+       `archive_finder` is called once after the scan with each form that
+       the games can have, with all sources of their files. It returns a
+       function that is then called with these forms, and that returns the
+       paths of the files of a game in an archive that can be copied for
+       the game as a whole, or None. There is a path for each file, in
+       order, or None for a file that is not packed. These paths are then
+       preferred to any others.
 
        Raises DatChanged if a file that a DAT was read from changes before
        the games are selected.'''
@@ -901,11 +904,13 @@ def select_with_dats(
     for rom in roms.values():
         assembler.add(rom.records)
 
-    selector = _Selector(collection, dat_folders, roms, options.root, find_archive)
+    selector = _Selector(collection, dat_folders, roms, options.root)
 
     try:
         complete = {(game.database, game.entry): game for game in assembler.games()}
-        games = tuple(map(selector.select, complete.values()))
+        forms = tuple(map(selector.forms, complete.values()))
+        find_archive = None if archive_finder is None else archive_finder(tuple(form for found in forms for form in found))
+        games = tuple(selector.select(game, found, find_archive) for game, found in zip(complete.values(), forms, strict=True))
         incomplete = tuple(
             UnselectedGame(group=collection[game.database].name, name=entry.name, missing=tuple(entry.items[item].name for item in game.missing))
             for game in assembler.incomplete() for entry in (collection[game.database][game.entry],)
@@ -933,6 +938,7 @@ def select_with_dats(
 __all__: Final = (
     'ACCEPTED_DERIVATIONS',
     'DatChanged',
+    'FindArchive',
     'GameKind',
     'SelectedFile',
     'SelectedGame',

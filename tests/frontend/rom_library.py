@@ -18,14 +18,14 @@ lazy from frit.frontend._common.dat_load import DatSources
 lazy from frit.frontend._common.scan import ScanOptions
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Mapping
     from concurrent.futures import Executor
     from pathlib import Path
     from typing import Any, Self
 
     from frit.core.dat.filter import EntryFilter
     from frit.frontend._common.scan import ChooseFormat
-    from frit.frontend._common.selection import SelectedGame, SelectionResult
+    from frit.frontend._common.selection import FindArchive, SelectedGame, SelectionResult
 
 type Items = Mapping[str, bytes | str]
 
@@ -95,13 +95,13 @@ class Library:
 
     def select(
         self: Self, *, last_resort: bool = True, choose_format: ChooseFormat = never_choose, entry_filter: EntryFilter | None = None,
-        executor: Executor | None = None, find_archive: Callable[[SelectedGame], Path | None] | None = None,
+        executor: Executor | None = None, find_archive: FindArchive | None = None,
     ) -> SelectionResult:
         '''Select games with the DATs, recognizing every file unless `last_resort` is False.'''
         collection, sources = self.collection(entry_filter)
         return selection.select_with_dats(
             collection, options=self.options(last_resort=last_resort), sources=sources, choose_format=choose_format,
-            executor=executor, find_archive=find_archive,
+            executor=executor, archive_finder=None if find_archive is None else lambda _: find_archive,
         )
 
     def detect(

@@ -410,3 +410,11 @@ def test_bad_container_values(args: tuple[str, ...], name: str, library: Library
     assert result.exit_code == 2
     assert name in result.stderr
     assert not target.exists()
+
+
+def test_unavailable_aliases(library: Library, target: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The names for types of ZIP archives MUST be refused like an unknown format if the ZIP format is not available.'''
+    monkeypatch.setattr(manage_module, 'archive_aliases', tuple)
+    result = CliRunner().invoke(CLI, ('manage', '--container', 'torrentzip', str(library.roms), str(target)))
+    assert result.exit_code == 2
+    assert 'Unknown container format' in result.stderr
