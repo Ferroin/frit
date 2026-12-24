@@ -302,7 +302,8 @@ A run that is killed can leave temporary files in TARGET. `manage` never removes
 
 To restore an old file, rename the backup to `<name>`. If a file with that name exists, it is the complete new one, and
 you can delete the backup instead. The backups of a converted ROM with several files belong together: if its primary
-file, such as the sheet, exists, the new files are complete, and otherwise all backups have to be restored. Do not do either while `manage` is running.
+file, such as the sheet, exists, the new files are complete, and otherwise all backups have to be restored. Do not do
+either while `manage` is running.
 
 ## Summary
 
