@@ -33,7 +33,7 @@ lazy from frit.core.types.format import FormatMatch
 lazy from frit.core.util import file_size, path_fingerprint, record_path_dependency, track_path_dependencies
 
 lazy from .dat_load import worker_collection
-lazy from .scan import ScanResult, load_rom, run_scan, scan_path
+lazy from .scan import ScanResult, describe_error, load_rom, run_scan, scan_path
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
@@ -487,8 +487,9 @@ def _detect_path(path: Path, /, *, options: ScanOptions, chosen: str | None = No
 
     try:
         return _convert(path, result, (_describe(loaded, whole=True),))
-    except (FRITException, OSError, ValueError) as exc:
-        return ScanResult(error=str(exc), claims=result.claims)
+    except Exception as exc:
+        # As for scan_path(), the data may be damaged.
+        return ScanResult(error=describe_error(path, exc), claims=result.claims)
 
 
 def select_by_detection(
@@ -557,7 +558,8 @@ def _match(loaded: tuple[_LoadedROM, ...], hashes: tuple[str, ...], collection: 
 
     try:
         together = collection.match_subjects_filtered(subjects, minimum=MatchKind.PARTIAL)
-    except (FRITException, OSError, ValueError):
+    except Exception:
+        # The error is raised again below for the ROM that caused it. As for scan_path(), its data may be damaged.
         together = None
 
     for index, (found, subject) in enumerate(zip(loaded, subjects, strict=True)):
@@ -569,7 +571,7 @@ def _match(loaded: tuple[_LoadedROM, ...], hashes: tuple[str, ...], collection: 
             )
             whole = any(record.image or record.sheet is not None for record in records)
             yield _describe(found, whole=whole, records=records, filtered=filtered)
-        except (FRITException, OSError, ValueError) as exc:
+        except Exception as exc:
             yield exc
 
 
@@ -634,7 +636,7 @@ def _match_batch(
             return _convert(path, result)
 
         item = next(remaining)
-        return ScanResult(error=str(item), claims=result.claims) if isinstance(item, Exception) else _convert(path, result, (item,))
+        return ScanResult(error=describe_error(path, item), claims=result.claims) if isinstance(item, Exception) else _convert(path, result, (item,))
 
     results = []
 

@@ -45,6 +45,7 @@ __all__: Final = (
     'ScanRequest',
     'ScanResult',
     'best_formats',
+    'describe_error',
     'directory_contains',
     'load_rom',
     'raw_fallback_exclusions',
@@ -282,6 +283,14 @@ def load_rom(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, *
     raise error if error is not None else FRITException(f'No format to load {path} as')
 
 
+def describe_error(path: Path, error: Exception, /) -> str:
+    '''Return the text for an error with a file, logging where it was raised if it is not of a kind that FRIT raises itself.'''
+    if not isinstance(error, (FRITException, OSError, ValueError)):
+        _LOGGER.debug(f'Unexpected error for {path}', exc_info=error)
+
+    return str(error) or type(error).__name__
+
+
 def scan_path[T](
     path: Path, options: ScanOptions, minimum: FormatMatch, describe: Describe[T], *, chosen: str | None = None,
 ) -> ScanResult[T]:
@@ -357,8 +366,9 @@ def scan_path[T](
             return ScanResult(children=children, directory=(stat.st_dev, stat.st_ino))
 
         return ScanResult(children=tuple(sorted(child.path for child in node.children)))
-    except (FRITException, OSError, ValueError) as exc:
-        return ScanResult(error=str(exc))
+    except Exception as exc:
+        # The libraries that read archives and compressed files raise many kinds of errors for damaged data.
+        return ScanResult(error=describe_error(path, exc))
     finally:
         _CLAIMS.reset(token)
 

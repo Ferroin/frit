@@ -690,6 +690,23 @@ def test_errors(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
     assert [failure.path.name for failure in library.detect(last_resort=True).errors] == ['a', 'b']
 
 
+@pytest.mark.parametrize('dat', (True, False))
+def test_damaged_archive(dat: bool, library: Library) -> None:
+    '''A member with damaged data MUST be an error without affecting other files.'''
+    data = synthetic_gb_rom(0)
+    archive = library.zip('damaged.zip', {'game.gb': data})
+    content = bytearray(archive.read_bytes())
+    # Members are not compressed, so this only makes the checksum wrong.
+    content[len(content) // 2] ^= 0xff
+    archive.write_bytes(content)
+    good = library.write('good.gb', data)
+    library.dat('dat', {'Game': {'game.gb': data}})
+    result = library.select() if dat else library.detect()
+
+    assert [game.paths for game in result.games] == [(good,)]
+    assert [(failure.path, 'Bad CRC-32' in failure.error) for failure in result.errors] == [(archive / 'game.gb', True)]
+
+
 def test_member_without_recorded_size(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
     '''The size of an archive member MUST be determined from its data if the archive does not record it.'''
     data = synthetic_gb_rom(0)

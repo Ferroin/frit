@@ -311,6 +311,19 @@ def test_run_scan_observer_finishes(tmp_path: Path) -> None:
     assert observer.calls == [('start',), ('finish',)]
 
 
+def test_scan_path_unexpected_error(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''An error of any kind MUST only affect its file, and MUST be logged with its traceback.'''
+    path = tmp_path / 'file'
+    path.touch()
+
+    def fail(*_: object, chosen: str | None) -> tuple[None, ...]:
+        raise EOFError
+
+    with caplog.at_level('DEBUG', logger='frit'):
+        assert scan_module.scan_path(path, replace(_options(path), last_resort=True), FormatMatch.NO_MATCH, fail).error == 'EOFError'
+    assert [record.exc_info is not None for record in caplog.records if 'Unexpected error' in record.message] == [True]
+
+
 def test_scan_path_error(tmp_path: Path) -> None:
     '''The error of a path that cannot be scanned MUST NOT name the path.'''
     path = tmp_path / 'game.bin'
