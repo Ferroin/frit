@@ -855,6 +855,16 @@ def test_store_after_limit_was_not_reached(caches: Caches) -> None:
     assert not caches.database.exists()
 
 
+def test_store_after_turning_off(caches: Caches, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A result that a thread was preparing when another one turned the cache off MUST be dropped.'''
+    cache = caches.open()
+    turn_off = getattr(cache, '_ROMDiskCache__turn_off')
+    current_state = cache_module._current_state
+    monkeypatch.setattr(cache_module, '_current_state', lambda path: (turn_off('test'), current_state(path))[1])
+    cache.store([caches.result('game')])
+    assert not getattr(cache, '_ROMDiskCache__results')
+
+
 @pytest.mark.usefixtures('small_steps')
 def test_metadata_cleanup(caches: Caches) -> None:
     '''A cleanup MUST also bring the metadata below its part of the limit, but keep the hashes if they fit.'''
@@ -1320,6 +1330,23 @@ def test_prune_during_cleanup(caches: Caches) -> None:
     assert (result.selection, result.content, result.compacted) == (1, 1, False)
     assert caches.counters()['cleaning'] == 1
     assert cache.prune().compacted
+    assert caches.counters()['cleaning'] == 0
+
+
+def test_prune_after_cleanup_with_larger_limit(caches: Caches) -> None:
+    '''Pruning MUST reach its own limit, even if another process with a larger one finishes a cleanup while it is waiting.'''
+    caches.fill([f'game{index:03}' for index in range(200)])
+    limit = caches.used_size() * 2 // 3
+    cache = caches.open(max_size=limit)
+    caches.sql("UPDATE state SET value = 1 WHERE name = 'cleaning'")
+    with FileLock(caches.database.with_suffix('.cleanup')):
+        thread = Thread(target=cache.prune)
+        thread.start()
+        thread.join(0.5)
+        assert thread.is_alive()
+        caches.sql("UPDATE state SET value = 0 WHERE name = 'cleaning'")
+    thread.join()
+    assert caches.used_size() < limit
     assert caches.counters()['cleaning'] == 0
 
 
