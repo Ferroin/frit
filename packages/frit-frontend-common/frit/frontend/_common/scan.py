@@ -10,6 +10,7 @@
 
 import logging
 
+from concurrent.futures import CancelledError
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
@@ -37,6 +38,7 @@ __all__: Final = (
     'ChooseFormat',
     'Describe',
     'FormatChoiceRequired',
+    'RunCancelled',
     'Scan',
     'ScanFailure',
     'ScanObserver',
@@ -107,6 +109,17 @@ class FormatChoiceRequired(Exception):
     def __init__(self: Self, formats: tuple[str, ...]) -> None:
         super().__init__(f'Formats {", ".join(formats)} match equally well')
         self.formats = formats
+
+
+class RunCancelled(CancelledError):
+    '''Raised by run_scan() when the function it was given says that the run was cancelled.
+
+       `errors` holds the errors found until then.'''
+    __slots__ = ('errors',)
+
+    def __init__(self: Self, errors: tuple[ScanFailure, ...] = ()) -> None:
+        super().__init__('The run was cancelled')
+        self.errors = errors
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -487,6 +500,7 @@ def run_scan[T](
     max_pending: int = 16,
     scan_batch: Callable[[tuple[ScanRequest, ...]], tuple[ScanResult[T], ...]] | None = None,
     batch_size: int = 1,
+    cancelled: Callable[[], bool] | None = None,
 ) -> ScanReport[T]:
     '''Scan the paths under a directory with `scan`, starting with the directory itself.
 
@@ -504,7 +518,12 @@ def run_scan[T](
        counted as an error.
 
        The result of a path that a ROM claims while the path is being
-       scanned is dropped, as if the path had not been scanned.'''
+       scanned is dropped, as if the path had not been scanned.
+
+       `cancelled` is called before each task, and again when tasks end.
+       When it returns True, RunCancelled is raised without waiting for
+       the tasks that are running. If `cancelled` is given, `executor` MAY
+       cancel its tasks once it returns True.'''
     if batch_size < 1 or (executor is not None and max_pending < 1):
         raise ValueError('Scan batch size and pending task limit must be positive')
     if scan_batch is None:
@@ -546,6 +565,10 @@ def run_scan[T](
             observer.advance(len(children))
             return children, None
 
+        def check() -> None:
+            if cancelled is not None and cancelled():
+                raise RunCancelled(report.errors)
+
         queue: deque[ScanRequest] = deque(((root, None),))
 
         def take_batch(slots: int = 1) -> tuple[ScanRequest, ...]:
@@ -573,6 +596,8 @@ def run_scan[T](
 
         if executor is None:
             while queue:
+                check()
+
                 if requests := take_batch():
                     record_batch(requests, scan_batch(requests))
         else:
@@ -581,10 +606,15 @@ def run_scan[T](
             try:
                 while queue or futures:
                     while queue and len(futures) < max_pending:
+                        check()
+
                         if requests := take_batch(max_pending - len(futures)):
                             futures[executor.submit(scan_batch, requests)] = requests
 
                     done, _ = wait(futures, return_when=FIRST_COMPLETED)
+                    # The tasks may have ended because they were cancelled.
+                    check()
+
                     for future in done:
                         record_batch(futures.pop(future), future.result())
             finally:

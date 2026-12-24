@@ -6,6 +6,7 @@
 import errno
 import os
 
+from concurrent.futures import BrokenExecutor, Future, ThreadPoolExecutor
 from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 lazy import gzip
@@ -34,6 +35,7 @@ lazy from tests.helpers import require_symlinks, wait_for_new_timestamp
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from concurrent.futures import Executor
     from typing import Any, Self
 
     from frit.core.types.file import ROBinary
@@ -76,10 +78,13 @@ class Target:
         selection = self.library.select() if selection is None else selection
         return make_plan(selection, TargetRules(), hash_source=lambda source: pytest.fail(str(source)), warn=pytest.fail, dat_name=False)
 
-    def run(self: Self, overwrite: Overwrite = Overwrite.NEVER, *, space_check: bool = True, plan: Plan | None = None) -> ManageSummary:
+    def run(
+        self: Self, overwrite: Overwrite = Overwrite.NEVER, *, space_check: bool = True, plan: Plan | None = None,
+        cancelled: Callable[[], bool] | None = None, executor: Executor | None = None,
+    ) -> ManageSummary:
         '''Write the games, checking that no temporary files are left.'''
         self.observer = Observer()
-        summary = run_plan(plan or self.plan(), self.options(overwrite, space_check=space_check), self.observer)
+        summary = run_plan(plan or self.plan(), self.options(overwrite, space_check=space_check), self.observer, cancelled, executor)
         assert not [name for name in self.files() if '.frit-' in name]
         assert len(self.observer.errors) == len(summary.errors)
         return summary
@@ -509,7 +514,7 @@ def test_progress_within_game(target: Target, monkeypatch: pytest.MonkeyPatch) -
     build = write.build_output
     advanced: list[int] = []
 
-    def build_output(output: PlannedOutput, options: WriteOptions, /) -> BuiltOutput:
+    def build_output(output: PlannedOutput, options: WriteOptions, /, *_: object) -> BuiltOutput:
         advanced.append(target.observer.advanced)
         return build(output, options)
 
@@ -531,7 +536,7 @@ def test_progress_of_shared_file(target: Target, monkeypatch: pytest.MonkeyPatch
     build = write.build_output
     advanced: list[tuple[str, int]] = []
 
-    def build_output(output: PlannedOutput, options: WriteOptions, /) -> BuiltOutput:
+    def build_output(output: PlannedOutput, options: WriteOptions, /, *_: object) -> BuiltOutput:
         advanced.append((output.path.as_posix(), target.observer.advanced))
         return BuiltOutput(path=options.target / output.path, error='Broken') if output.path.name == '0' else build(output, options)
 
@@ -636,3 +641,136 @@ def test_data(target: Target) -> None:
         'errors': [{'path': str(target.target / 'a'), 'error': 'There is a directory with the name of the file'}], 'stopped': None,
     }
     assert PurePosixPath('a') in {output.path for output in target.plan().outputs}
+
+
+class _CancelAfter:
+    '''Says that a run was cancelled once it was asked more than `count` times.'''
+    __slots__ = ('count',)
+
+    def __init__(self: Self, count: int) -> None:
+        self.count = count
+
+    def __call__(self: Self) -> bool:
+        self.count -= 1
+        return self.count < 0
+
+
+def test_cancel_between_files(target: Target) -> None:
+    '''A cancelled run MUST stop before the next file, and keep the files it has written.'''
+    target.games({'A': {'a': b'1'}, 'B': {'b': b'2'}, 'C': {'c': b'3'}})
+
+    # Each file is preceded by one check, and has one block.
+    summary = target.run(cancelled=_CancelAfter(2))
+    assert (_counts(summary), summary.stopped) == ((1, 1, 0, 0, 2), StopReason.CANCELLED)
+    assert target.files() == {'a': b'1'}
+    assert summary.data['stopped'] == 'cancelled'
+
+    summary = target.run(cancelled=lambda: False)
+    assert (_counts(summary), summary.stopped) == ((2, 2, 0, 1, 0), None)
+
+
+def test_cancel_during_copy(target: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A copy MUST stop between two blocks, and its temporary file MUST be deleted without counting as an error.'''
+    monkeypatch.setattr(write, '_BLOCK_SIZE', 2)
+    target.games({'A': {'a': b'123456'}})
+    written: list[bytes] = []
+    pass_block = write._pass_block
+
+    def record(cancelled: Callable[[], bool], block: bytes, /) -> bytes:
+        written.append(pass_block(cancelled, block))
+        return block
+
+    monkeypatch.setattr(write, '_pass_block', record)
+    summary = target.run(cancelled=_CancelAfter(3))
+    assert written == [b'12', b'34']
+    assert (_counts(summary), summary.stopped, summary.errors) == ((0, 0, 0, 0, 1), StopReason.CANCELLED, ())
+    assert target.files() == {}
+
+
+@pytest.mark.parametrize('checks', range(6))
+def test_cancel_while_replacing(checks: int, target: Target) -> None:
+    '''The old files of a game that is being replaced MUST be put back when the run is cancelled, whenever that is.'''
+    target.games({'A': {'a': b'1', 'b': b'2', 'c': b'3'}})
+    old = {'A/a': b'x', 'A/b': b'y', 'A/c': b'z'}
+    target.existing(old)
+    summary = target.run(Overwrite.ALWAYS, cancelled=_CancelAfter(checks))
+
+    assert target.files() == old
+    assert (summary.games_written, summary.files_replaced, summary.stopped) == (0, 0, StopReason.CANCELLED)
+    assert target.run(Overwrite.ALWAYS, cancelled=_CancelAfter(6)).stopped is None
+    assert target.files() == {'A/a': b'1', 'A/b': b'2', 'A/c': b'3'}
+
+
+def test_executor(target: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''With an executor, files MUST be written and compared by its tasks, with the same result.'''
+    from threading import current_thread
+
+    names: set[tuple[str, str]] = set()
+
+    def record[**P, T](function: Callable[P, T]) -> Callable[P, T]:
+        def recorded(*args: P.args, **kwargs: P.kwargs) -> T:
+            names.add((function.__name__, current_thread().name.rstrip('_0')))
+            return function(*args, **kwargs)
+        return recorded
+
+    monkeypatch.setattr(write, 'build_output', record(write.build_output))
+    monkeypatch.setattr(write, 'compare_output', record(write.compare_output))
+    target.games({'A': {'a': b'1'}, 'B': {'b': b'2'}, 'C': {'c': b'3'}, 'D': {'d': b'4'}})
+    target.existing({'a': b'1', 'b': b'x', 'c': b'longer'})
+
+    with ThreadPoolExecutor(1, thread_name_prefix='task') as executor:
+        summary = target.run(Overwrite.MISMATCH, executor=executor)
+
+    assert _counts(summary) == (3, 1, 2, 1, 0)
+    assert target.files() == {'a': b'1', 'b': b'2', 'c': b'3', 'd': b'4'}
+    assert names == {('build_output', 'task'), ('compare_output', 'task')}
+
+
+def test_executor_compare_error(target: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An error from comparing files in a task MUST be an error of the file, as without an executor.'''
+    target.games({'A': {'a': b'1'}, 'B': {'b': b'2'}})
+    target.existing({'a': b'x'})
+
+    def fail(*_: object) -> None:
+        raise ValueError('Damaged')
+
+    monkeypatch.setattr(write, 'hash_data', fail)
+
+    with ThreadPoolExecutor(1) as executor:
+        summary = target.run(Overwrite.MISMATCH, executor=executor)
+
+    assert (_counts(summary), target.observer.errors) == ((1, 1, 0, 0, 0), [('a', 'Damaged')])
+    assert target.files() == {'a': b'x', 'b': b'2'}
+
+
+@pytest.mark.parametrize(('error', 'stopped'), ((BrokenExecutor(), 'worker-lost'), (None, 'cancelled')))
+def test_executor_stops(error: Exception | None, stopped: str, target: Target) -> None:
+    '''A lost worker or a cancelled task MUST stop the run, put the old files of the game back, and keep the summary so far.'''
+    class Failing(ThreadPoolExecutor):
+        '''Runs three tasks, and then breaks or cancels.'''
+        __slots__ = ('left',)
+
+        def submit(self: Self, fn: Any, /, *args: Any, **kwargs: Any) -> Future[Any]:
+            self.left = getattr(self, 'left', 3) - 1
+
+            if self.left >= 0:
+                return super().submit(fn, *args, **kwargs)
+
+            future: Future[Any] = Future()
+
+            if error is None:
+                future.cancel()
+            else:
+                future.set_exception(error)
+
+            return future
+
+    target.games({'A': {'a': b'1'}, 'B': {'x': b'2', 'y': b'3', 'z': b'4'}, 'C': {'c': b'5'}})
+    target.existing({'B/x': b'old'})
+
+    with Failing(1) as executor:
+        summary = target.run(Overwrite.ALWAYS, executor=executor)
+
+    assert summary.data['stopped'] == stopped
+    assert (_counts(summary), summary.errors) == ((1, 2, 0, 0, 2), ())
+    assert target.files() == {'a': b'1', 'B/x': b'old', 'B/y': b'3'}

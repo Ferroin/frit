@@ -1900,7 +1900,7 @@ Rules that apply to every PR:
   | `header_only_disks` | number of MAME disks that matched by the SHA-1 in their header only |
   | `not_converted` | number of ROMs that `--convert` names but that were copied (added in PR 15) |
   | `errors` | a list, each with `path` and `error` |
-  | `stopped` | `null` if the run was completed, otherwise `disk-full` or `cancelled` |
+  | `stopped` | `null` if the run was completed, otherwise `disk-full`, `cancelled`, or `worker-lost` |
 
 - **Why**: The rule for a missing `--dat` option (D1) and the usage errors must be the same in both frontends.
 

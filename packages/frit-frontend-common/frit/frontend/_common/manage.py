@@ -12,6 +12,7 @@
 import logging
 import os
 
+from concurrent.futures import BrokenExecutor, CancelledError
 from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
@@ -31,12 +32,12 @@ lazy from .dat_source import DatSelection, resolve_dat_sources
 lazy from .match_hashes import match_hash_warnings
 lazy from .output_path import name_characters, portable_rules, probe_target
 lazy from .plan import make_plan
-lazy from .scan import ScanOptions
+lazy from .scan import RunCancelled, ScanOptions, describe_error
 lazy from .selection import DatChanged, select_by_detection, select_with_dats
-lazy from .write import WriteOptions, check_directories, hash_source, run_plan
+lazy from .write import ManageSummary, StopReason, WriteError, WriteOptions, check_directories, hash_source, run_plan
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Sequence
+    from collections.abc import Callable, Collection, Mapping, Sequence
     from concurrent.futures import Executor
     from contextlib import AbstractContextManager
     from typing import Final, Self
@@ -47,9 +48,9 @@ if TYPE_CHECKING:
 
     from .dat_source import DatSource, ResolvedDatSource
     from .output_path import TargetRules
-    from .scan import ChooseFormat, ScanObserver
-    from .selection import SelectionResult
-    from .write import ManageSummary, WriteObserver
+    from .scan import ChooseFormat, ScanFailure, ScanObserver
+    from .selection import SelectionResult, SourceRef
+    from .write import WriteObserver
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -92,7 +93,8 @@ class ManageOptions:
     exclude_dat_formats: tuple[str, ...] = ()
 
 
-def _first_format(_path: Path, formats: tuple[str, ...], /) -> str:
+def first_format(_path: Path, formats: tuple[str, ...], /) -> str:
+    '''Choose the format whose ID sorts first, for frontends that cannot ask the user.'''
     return min(formats)
 
 
@@ -118,7 +120,7 @@ class ManageFrontend:
 
     def scanning(self: Self) -> AbstractContextManager[tuple[ChooseFormat, ScanObserver | None]]:
         '''Return a context manager for the scan, yielding the function that chooses formats and the observer of the scan.'''
-        return nullcontext((_first_format, None))
+        return nullcontext((first_format, None))
 
     def writing(self: Self, total: int, /) -> AbstractContextManager[WriteObserver | None]:
         '''Return a context manager for writing up to `total` files, yielding the observer.'''
@@ -142,8 +144,33 @@ def _resolve_dats(options: ManageOptions, default: Path | None) -> tuple[Resolve
         raise ManageDatError(str(error)) from error
 
 
+def check_options(options: ManageOptions, /, *, config: Config) -> tuple[ResolvedDatSource, ...]:
+    '''Check what can be checked of the options before a run, returning the paths and databases to load DATs from, if any.
+
+       Raises ManageUsageError and ManageDatError as run_manage() does,
+       which calls this itself. Nothing is loaded or written.'''
+    try:
+        check_directories(options.source, options.target)
+    except ValueError as error:
+        raise ManageUsageError(str(error)) from error
+
+    resolved = _resolve_dats(options, config.dats)
+
+    if not resolved and options.dat_only_filters:
+        raise ManageUsageError(f'{", ".join(options.dat_only_filters)} cannot be used without a DAT')
+
+    return resolved
+
+
+def _check_cancelled(cancelled: Callable[[], bool] | None, errors: tuple[ScanFailure, ...] = ()) -> None:
+    '''Raise RunCancelled, with the errors found so far, if the run was cancelled.'''
+    if cancelled is not None and cancelled():
+        raise RunCancelled(errors)
+
+
 def _load_dats(
     dats: Sequence[ResolvedDatSource], options: ManageOptions, config: Config, frontend: ManageFrontend, executor: Executor | None,
+    cancelled: Callable[[], bool] | None,
 ) -> tuple[DatabaseCollection, DatSources]:
     '''Load the DATs, returning them with their description for worker processes. Raises ManageDatError if any of them cannot be loaded.'''
     cache = DiskCache(config.cache.dat_path, max_entries=config.cache.dat.disk_entries)
@@ -151,6 +178,7 @@ def _load_dats(
     direct: set[Path] = set()
 
     for source in dats:
+        _check_cancelled(cancelled)
         name = str(source) if isinstance(source, Path) else f'the {source.id} database'
 
         try:
@@ -207,7 +235,7 @@ def _scan_root(source: Path) -> Path:
 
 def _select(
     dats: tuple[DatabaseCollection, DatSources] | None, options: ManageOptions, config: Config, frontend: ManageFrontend,
-    executor: Executor | None,
+    executor: Executor | None, max_pending: int, cancelled: Callable[[], bool] | None,
 ) -> SelectionResult:
     '''Scan the source for the games to copy.'''
     # Without DATs, unrecognized files are only copied on request, whatever priority their format is configured to have.
@@ -222,13 +250,12 @@ def _select(
         last_resort=last_resort,
         excluded=options.target,
     )
-    max_pending = max(1, 4 * config.concurrency.worker_processes)
 
     with frontend.scanning() as (choose_format, observer):
         if dats is None:
             return select_by_detection(
                 options=scan_options, choose_format=choose_format, entry_filter=options.entry_filter, executor=executor, observer=observer,
-                max_pending=max_pending,
+                max_pending=max_pending, cancelled=cancelled,
             )
 
         collection, sources = dats
@@ -236,7 +263,7 @@ def _select(
         try:
             return select_with_dats(
                 collection, options=scan_options, sources=sources, choose_format=choose_format, hashes=options.match_hashes,
-                executor=executor, observer=observer, max_pending=max_pending,
+                executor=executor, observer=observer, max_pending=max_pending, cancelled=cancelled,
             )
         except (DatChanged, SourceChanged) as error:
             raise ManageDatError(str(error)) from error
@@ -251,41 +278,46 @@ def _prepare_target(options: ManageOptions, characters: Collection[str] = ()) ->
         raise ManageUsageError(f'Cannot write to the target {options.target}: {error.strerror or error}') from error
 
 
-def run_manage(
-    options: ManageOptions, /, *, config: Config, frontend: ManageFrontend | None = None, executor: Executor | None = None,
-) -> ManageSummary:
-    '''Copy the games found in `options.source` to `options.target`, and return what was done.
-
-       `config` gives the default DATs, whether unrecognized files are
-       matched, and the settings of the caches and limits. If `executor` is
-       given, the source is scanned in its worker processes.
-
-       Raises ManageUsageError for options that cannot be combined, a
-       source and target that overlap, and a target that cannot be written
-       to, and ManageDatError for problems with the DATs. No files are
-       written then. Errors with single files are listed in the summary
-       instead.'''
-    if frontend is None:
-        frontend = ManageFrontend()
-
+def _hash_task(source: SourceRef, options: WriteOptions, /) -> Mapping[str, str] | str:
+    '''Return the hashes of the data of a source, or the description of an error, as not every exception can be sent between processes.'''
     try:
-        check_directories(options.source, options.target)
-    except ValueError as error:
-        raise ManageUsageError(str(error)) from error
+        return hash_source(source, options)
+    except Exception as error:
+        return describe_error(source.path, error)
 
-    resolved = _resolve_dats(options, config.dats)
+
+def _hash_in_worker(
+    source: SourceRef, /, *, options: WriteOptions, executor: Executor, cancelled: Callable[[], bool] | None,
+) -> Mapping[str, str]:
+    '''Return the hashes of the data of a source, computed by a task of an executor.'''
+    _check_cancelled(cancelled)
+    result = executor.submit(_hash_task, source, options).result()
+
+    if isinstance(result, str):
+        raise WriteError(result)
+
+    return result
+
+
+def _run(
+    options: ManageOptions, resolved: tuple[ResolvedDatSource, ...], config: Config, frontend: ManageFrontend, executor: Executor | None,
+    cancelled: Callable[[], bool] | None, *, shared: bool,
+) -> ManageSummary:
+    '''Do the work of run_manage(), raising RunCancelled or CancelledError if the run is cancelled before anything is written.'''
     dats = None
 
     if resolved:
-        dats = _load_dats(resolved, options, config, frontend, executor)
+        dats = _load_dats(resolved, options, config, frontend, executor, cancelled)
 
         for message in match_hash_warnings(dats[0], options.match_hashes):
             frontend.warn(message)
-    elif options.dat_only_filters:
-        raise ManageUsageError(f'{", ".join(options.dat_only_filters)} cannot be used without a DAT')
 
+    _check_cancelled(cancelled)
     rules = _prepare_target(options)
-    selection = _select(dats, options, config, frontend, executor)
+    selection = _select(
+        dats, options, config, frontend, executor, max(1, (1 if shared else 4) * config.concurrency.worker_processes), cancelled,
+    )
+    _check_cancelled(cancelled, selection.errors)
 
     if not options.portable_names and (characters := name_characters(selection.games)):
         # Some filesystems only store the characters of one language, which cannot be tested before the names are known.
@@ -300,16 +332,68 @@ def run_manage(
         skip_container_formats=options.exclude_container_formats,
         patch_limits=config.limits.patch.to_patch_limits(),
     )
-    plan = make_plan(
-        selection, rules, hash_source=partial(hash_source, options=write_options), warn=frontend.warn, dat_name=options.dir_dat_name,
+    writers = executor if shared else None
+    hash_function = (
+        partial(hash_source, options=write_options)
+        if writers is None
+        else partial(_hash_in_worker, options=write_options, executor=writers, cancelled=cancelled)
     )
+    plan = make_plan(selection, rules, hash_source=hash_function, warn=frontend.warn, dat_name=options.dir_dat_name)
 
     for reason, paths in plan.skipped.items():
         for path in paths:
             _LOGGER.info(f'Skipped {path}: {reason.value}')
 
     with frontend.writing(len(plan.outputs)) as writer:
-        return run_plan(plan, write_options, writer)
+        return run_plan(plan, write_options, writer, cancelled, writers)
+
+
+def run_manage(
+    options: ManageOptions,
+    /,
+    *,
+    config: Config,
+    frontend: ManageFrontend | None = None,
+    executor: Executor | None = None,
+    cancelled: Callable[[], bool] | None = None,
+    shared: bool = False,
+) -> ManageSummary:
+    '''Copy the games found in `options.source` to `options.target`, and return what was done.
+
+       `config` gives the default DATs, whether unrecognized files are
+       matched, and the settings of the caches and limits. If `executor` is
+       given, the source is scanned in its worker processes. `shared` says
+       that they also do other work. Files are then read and written by
+       them as well, and only as many tasks as there are worker processes
+       are submitted at once, so that other work can start between them.
+
+       `cancelled` is called before each task, and while files are copied,
+       as described for run_scan() and run_plan(). When it returns True,
+       the run stops. If a worker process stops unexpectedly, so does the
+       run. ManageSummary.stopped gives the reason in both cases.
+
+       Raises ManageUsageError for options that cannot be combined, a
+       source and target that overlap, and a target that cannot be written
+       to, and ManageDatError for problems with the DATs. No files are
+       written then. Errors with single files are listed in the summary
+       instead.'''
+    if frontend is None:
+        frontend = ManageFrontend()
+
+    resolved = check_options(options, config=config)
+
+    try:
+        summary = _run(options, resolved, config, frontend, executor, cancelled, shared=shared)
+    except CancelledError as error:
+        # The executor may have cancelled a task before the run noticed that it was cancelled.
+        summary = ManageSummary.unwritten(StopReason.CANCELLED, error.errors if isinstance(error, RunCancelled) else ())
+    except BrokenExecutor:
+        summary = ManageSummary.unwritten(StopReason.WORKER_LOST)
+
+    if summary.stopped is StopReason.WORKER_LOST:
+        frontend.warn('The run was stopped because a worker process stopped unexpectedly')
+
+    return summary
 
 
 __all__: Final = (
@@ -317,5 +401,7 @@ __all__: Final = (
     'ManageFrontend',
     'ManageOptions',
     'ManageUsageError',
+    'check_options',
+    'first_format',
     'run_manage',
 )
