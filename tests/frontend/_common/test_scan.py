@@ -5,6 +5,7 @@
 
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import nullcontext
+from dataclasses import replace
 from threading import Event
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
@@ -17,6 +18,7 @@ from frit.core.types.exceptions import FRITException
 from frit.core.types.format import PRIORITY_LAST_RESORT, FormatMatch
 lazy from frit.core.file.patch import DEFAULT_LIMITS
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
@@ -453,6 +455,46 @@ def test_scan_path_weak_tie(tmp_path: Path) -> None:
 
     assert result == scan_module.ScanResult(items=((FormatMatch.NO_MATCH, 'a'),))
     assert chosen_formats == [None, 'a']
+
+
+def test_scan_path_excluded(tmp_path: Path) -> None:
+    '''Links to the excluded directory and to folders in it MUST NOT be followed, and other directories MUST be scanned.'''
+    require_symlinks()
+    root, target, other = tmp_path / 'root', tmp_path / 'target', tmp_path / 'other'
+    for directory in (root / 'sub', target / 'folder', other):
+        directory.mkdir(parents=True)
+    for name in ('root/sub/a', 'target/b', 'target/folder/c', 'other/d'):
+        (tmp_path / name).touch()
+    for name, path in (('target', target), ('folder', target / 'folder'), ('other', other)):
+        (root / name).symlink_to(path, target_is_directory=True)
+    seen: set[str] = set()
+
+    def scan(path: Path, /, *, chosen: str | None = None) -> scan_module.ScanResult[None]:
+        seen.add(path.relative_to(root).as_posix())
+        return scan_module.scan_path(path, replace(_options(root), excluded=target), FormatMatch.FULL_MATCH, lambda *_, chosen: ())
+
+    report = scan_module.run_scan(root, scan, None, choose_format=_never)
+
+    assert seen == {'.', 'folder', 'other', 'other/d', 'sub', 'sub/a', 'target'}
+    assert report.ignored == 2
+    assert not report.errors
+
+
+def test_directory_contains(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A directory MUST contain itself and what is in it, also by another spelling of its path, whether or not the paths exist.'''
+    inside = tmp_path / 'a' / 'b'
+    inside.mkdir(parents=True)
+
+    assert scan_module.directory_contains(tmp_path / 'a', tmp_path / 'a')
+    assert scan_module.directory_contains(tmp_path / 'a', inside / 'missing' / 'file')
+    assert scan_module.directory_contains(tmp_path / 'missing', tmp_path / 'missing' / 'file')
+    assert not scan_module.directory_contains(inside, tmp_path / 'a')
+    assert not scan_module.directory_contains(tmp_path / 'missing', inside)
+    assert not scan_module.directory_contains(tmp_path / 'a', tmp_path / 'ab')
+
+    # Without the comparison of paths, only the inode numbers can tell that the directory is the same.
+    monkeypatch.setattr(type(tmp_path), 'is_relative_to', lambda self, other: False)
+    assert scan_module.directory_contains(tmp_path / 'a', inside / 'missing')
 
 
 def test_run_scan_rejects_non_positive_limits(tmp_path: Path) -> None:

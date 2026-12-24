@@ -13,6 +13,8 @@ import logging
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
+lazy import os
+
 lazy from collections import deque
 lazy from concurrent.futures import FIRST_COMPLETED, wait
 lazy from functools import partial
@@ -43,6 +45,7 @@ __all__: Final = (
     'ScanRequest',
     'ScanResult',
     'best_formats',
+    'directory_contains',
     'load_rom',
     'raw_fallback_exclusions',
     'run_scan',
@@ -107,7 +110,11 @@ class FormatChoiceRequired(Exception):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ScanOptions:
-    '''Options for loading the ROMs found while scanning, which are sent to worker processes along with each path.'''
+    '''Options for loading the ROMs found while scanning, which are sent to worker processes along with each path.
+
+       `excluded` is a directory that is not scanned, together with
+       everything in it, even if a symbolic link under `root` leads into
+       it, or None. Links to single files in it are still followed.'''
     root: Path
     autopatch: bool
     skip_formats: tuple[str, ...]
@@ -115,6 +122,7 @@ class ScanOptions:
     skip_container_formats: tuple[str, ...]
     patch_limits: PatchLimits
     last_resort: bool | None = None
+    excluded: Path | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -148,6 +156,35 @@ class ScanResult[T]:
     children: tuple[Path, ...] = ()
     directory: tuple[int, int] | None = None
     claims: tuple[Path, ...] = ()
+
+
+def directory_contains(directory: Path, path: Path, /) -> bool:
+    '''Return whether `path` is `directory`, or is inside it, after resolving symbolic links. Neither has to exist.
+
+       Directories are also compared by their device and inode numbers, so
+       that other spellings of the same path are recognized, such as in
+       another case on a filesystem that ignores case.'''
+    directory, path = directory.resolve(), path.resolve()
+
+    if path.is_relative_to(directory):
+        return True
+
+    try:
+        expected = directory.stat()
+    except OSError:
+        return False
+
+    for candidate in (path, *path.parents):
+        try:
+            state = candidate.stat()
+        except OSError:
+            continue
+
+        # Filesystems without inode numbers report 0 for every file.
+        if state.st_ino and os.path.samestat(state, expected):
+            return True
+
+    return False
 
 
 def raw_fallback_exclusions(skip_formats: Sequence[str], last_resort: bool | None) -> tuple[str, ...]:
@@ -269,13 +306,18 @@ def scan_path[T](
        matches are not worth asking about.
 
        Only directories and regular files are listed as children of a
-       directory, so that special files are never opened. The secondary
+       directory, so that special files are never opened. A directory in
+       `options.excluded` has no children. The secondary
        paths of the ROMs loaded with load_rom() while describing the path
        are returned in ScanResult.claims.'''
     claims: list[Path] = []
     token = _CLAIMS.set(claims)
 
     try:
+        if options.excluded is not None and path.is_dir() and directory_contains(options.excluded, path):
+            _LOGGER.info(f'Skipping excluded directory: {path}')
+            return ScanResult()
+
         node = get_node(path, skip_container_formats=options.skip_container_formats)
         skip_formats = raw_fallback_exclusions(options.skip_formats, options.last_resort)
 
@@ -323,7 +365,7 @@ def scan_path[T](
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ScanFailure:
-    '''A path that could not be scanned, and why, in a text that does not name the path.'''
+    '''A path that could not be processed, such as one that could not be scanned, and why, in a text that does not name the path.'''
     path: Path
     error: str
 
