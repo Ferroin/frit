@@ -1,0 +1,124 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''A directory of ROMs and DATs for the tests of the selection and copying of games.'''
+
+from typing import TYPE_CHECKING, cast
+lazy import hashlib
+
+lazy from xml.sax.saxutils import quoteattr
+lazy from zipfile import ZipFile
+
+import pytest
+
+lazy from frit.core.dat.collection import DatabaseCollection
+lazy from frit.core.file.patch import DEFAULT_LIMITS
+lazy from frit.frontend._common import selection
+lazy from frit.frontend._common.dat_load import DatSources
+lazy from frit.frontend._common.scan import ScanOptions
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from concurrent.futures import Executor
+    from pathlib import Path
+    from typing import Any, Self
+
+    from frit.core.dat.filter import EntryFilter
+    from frit.frontend._common.scan import ChooseFormat
+    from frit.frontend._common.selection import SelectedGame, SelectionResult
+
+type Items = Mapping[str, bytes | str]
+
+
+def never_choose(path: Path, formats: tuple[str, ...], /) -> str:
+    '''Fail a test in which no format has to be chosen.'''
+    pytest.fail(f'Asked to choose between {formats} for {path}')
+
+
+def _rom(name: str, data: bytes | str) -> str:
+    '''Return the XML element of a file with the given data, or of a MAME disk if the SHA-1 is given instead.'''
+    if isinstance(data, str):
+        return f'<disk name={quoteattr(name)} sha1="{data}"/>'
+    return f'<rom name={quoteattr(name)} size="{len(data)}" sha1="{hashlib.sha1(data, usedforsecurity=False).hexdigest()}"/>'
+
+
+class Library:
+    '''A directory of ROMs, `roms`, and one of the DATs written by dat(), `dats`, which select() selects games with.'''
+    __slots__ = ('dats', 'roms')
+
+    def __init__(self: Self, directory: Path) -> None:
+        self.roms = directory / 'roms'
+        self.roms.mkdir()
+        self.dats = directory / 'dats'
+        self.dats.mkdir()
+
+    def write(self: Self, name: str, data: bytes) -> Path:
+        '''Write a file below `roms`.'''
+        path = self.roms / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def zip(self: Self, name: str, members: Mapping[str, bytes]) -> Path:
+        '''Write a ZIP archive below `roms`.'''
+        path = self.roms / name
+        with ZipFile(path, 'w') as archive:
+            for member, data in members.items():
+                archive.writestr(member, data)
+        return path
+
+    def dat(self: Self, name: str, games: Mapping[str, Items]) -> Path:
+        '''Write a DAT listing games by name, each with its files, whose names sorts it among the other DATs.'''
+        entries = ''.join(
+            f'<game name={quoteattr(game)}>{"".join(_rom(*item) for item in items.items())}</game>' for game, items in games.items()
+        )
+        path = self.dats / f'{name}.dat'
+        path.write_text(f'<?xml version="1.0"?><datafile><header><name>{name}</name></header>{entries}</datafile>', encoding='utf-8')
+        return path
+
+    def options(self: Self, *, last_resort: bool) -> ScanOptions:
+        return ScanOptions(
+            root=self.roms, autopatch=True, skip_formats=(), skip_patch_formats=(), skip_container_formats=(),
+            patch_limits=DEFAULT_LIMITS, last_resort=last_resort,
+        )
+
+    def collection(self: Self, entry_filter: EntryFilter | None = None) -> tuple[DatabaseCollection, DatSources]:
+        '''Load the DATs, returning them with their description for worker processes.'''
+        collection = DatabaseCollection.scan(self.dats).with_filter(entry_filter)
+        assert not collection.errors
+        return collection, DatSources(
+            databases=tuple((cast('Any', database).path, 'logiqx-xml') for database in collection), skip_container_formats=(), mem_entries=None,
+            disk_cache=None, entry_filter=entry_filter,
+        )
+
+    def select(
+        self: Self, *, last_resort: bool = True, choose_format: ChooseFormat = never_choose, entry_filter: EntryFilter | None = None,
+        executor: Executor | None = None,
+    ) -> SelectionResult:
+        '''Select games with the DATs, recognizing every file unless `last_resort` is False.'''
+        collection, sources = self.collection(entry_filter)
+        return selection.select_with_dats(
+            collection, options=self.options(last_resort=last_resort), sources=sources, choose_format=choose_format,
+            executor=executor,
+        )
+
+    def detect(
+        self: Self, *, last_resort: bool = False, choose_format: ChooseFormat = never_choose, entry_filter: EntryFilter | None = None,
+        executor: Executor | None = None,
+    ) -> SelectionResult:
+        '''Select games without DATs.'''
+        return selection.select_by_detection(
+            options=self.options(last_resort=last_resort), choose_format=choose_format, entry_filter=entry_filter,
+            executor=executor,
+        )
+
+    def skipped(self: Self, result: SelectionResult) -> dict[str, list[str]]:
+        '''Return the skipped files by reason, relative to `roms`.'''
+        return {reason.value: [path.relative_to(self.roms).as_posix() for path in paths] for reason, paths in result.skipped.items()}
+
+    def files(self: Self, game: SelectedGame) -> dict[str, str]:
+        '''Map the names of the files of a game to the paths of their preferred sources, with the names of the parts used.'''
+        return {
+            file.name: file.sources[0].path.relative_to(self.roms).as_posix() + (f'#{file.sources[0].part}' if file.sources[0].part else '')
+            for file in game.files
+        }
