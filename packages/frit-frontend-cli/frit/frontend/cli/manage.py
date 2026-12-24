@@ -194,7 +194,7 @@ def manage(
        The command prints a summary of the games and files written, the
        files skipped by reason, the incomplete games, and all clashes and
        errors. It exits with status 15 if some files could not be read or
-       written, or if the disk is full.'''
+       written, or if the run ended early, such as when the disk is full.'''
     options = ManageOptions(
         source=source,
         target=target,

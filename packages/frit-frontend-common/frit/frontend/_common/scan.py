@@ -521,9 +521,10 @@ def run_scan[T](
        scanned is dropped, as if the path had not been scanned.
 
        `cancelled` is called before each task, and again when tasks end.
-       When it returns True, RunCancelled is raised without waiting for
-       the tasks that are running. If `cancelled` is given, `executor` MAY
-       cancel its tasks once it returns True.'''
+       When it returns True, RunCancelled is raised. If `cancelled` is
+       given, `executor` MAY cancel its tasks once it returns True. When
+       this raises any exception, the tasks that have not started are
+       cancelled, and the others have ended.'''
     if batch_size < 1 or (executor is not None and max_pending < 1):
         raise ValueError('Scan batch size and pending task limit must be positive')
     if scan_batch is None:
@@ -618,8 +619,8 @@ def run_scan[T](
                     for future in done:
                         record_batch(futures.pop(future), future.result())
             finally:
-                for future in futures:
-                    future.cancel()
+                # Tasks that cannot be cancelled still read the files, which the caller may change once this returns.
+                wait(tuple(future for future in futures if not future.cancel()))
     finally:
         observer.finish()
 
