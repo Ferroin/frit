@@ -777,9 +777,9 @@ def test_readers_share_lease(test_format: type[FileDatabase], tmp_path: Path, mo
     class CountingLock(FileLock):
         __slots__ = ()
 
-        def acquire(self: CountingLock, *, blocking: bool = True) -> bool:
+        def acquire(self: CountingLock, *, blocking: bool = True, timeout: float | None = None) -> bool:
             acquired.append(self.path)
-            return super().acquire(blocking=blocking)
+            return super().acquire(blocking=blocking, timeout=timeout)
 
     cache_dir = tmp_path / 'cache'
     cache = DiskCache(cache_dir, max_entries=2)

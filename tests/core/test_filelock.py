@@ -3,6 +3,10 @@
 
 '''Tests for frit.core.filelock, with flock() and with the byte-range locks of msvcrt emulated by FakeMsvcrt.'''
 
+import os
+import subprocess
+import sys
+
 from typing import TYPE_CHECKING
 
 import pytest
@@ -95,6 +99,94 @@ def test_blocking_waits(backend: str, tmp_path: Path, shared: bool) -> None:
     holder.release()
     thread.join(timeout=5.0)
     assert acquired.is_set()
+
+
+@pytest.mark.parametrize('shared', (False, True))
+def test_timeout(backend: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shared: bool) -> None:
+    '''An acquire with a timeout MUST try the lock until it is free or the time is over.'''
+    path = tmp_path / 'file.lock'
+    holder = FileLock(path)
+    holder.acquire()
+    lock = FileLock(path, shared=shared)
+    now = 100.0
+    release_at = 100.05
+    pauses: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        nonlocal now
+        pauses.append(seconds)
+        now += seconds
+        if now >= release_at:
+            holder.release()
+
+    monkeypatch.setattr(export_module.time, 'monotonic', lambda: now)
+    monkeypatch.setattr(export_module.time, 'sleep', sleep)
+
+    # The lock stays held, so the last pause ends when the time is over.
+    assert not lock.acquire(timeout=0.025)
+    assert not _held(lock)
+    assert pauses == pytest.approx([0.01, 0.01, 0.005])
+    # It is tried once even without any time.
+    assert not lock.acquire(timeout=0)
+    assert len(pauses) == 3
+    # It is released during the wait.
+    assert lock.acquire(timeout=5)
+    assert 100.05 <= now < 100.07
+    lock.release()
+    # It is free.
+    pauses.clear()
+    assert lock.acquire(timeout=0)
+    assert pauses == []
+    lock.release()
+
+
+def test_timeout_without_blocking(tmp_path: Path) -> None:
+    '''A timeout without waiting makes no sense, so it MUST be refused.'''
+    lock = FileLock(tmp_path / 'file.lock')
+    with pytest.raises(ValueError, match='requires a blocking acquire'):
+        lock.acquire(blocking=False, timeout=1)
+    assert not _held(lock)
+
+
+def test_abandon(backend: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''abandon() MUST close the file without unlocking it, and do nothing if the lock is not held.'''
+    lock = FileLock(tmp_path / 'file.lock')
+    lock.abandon()
+    lock.acquire()
+    file = getattr(lock, '_FileLock__file')
+
+    def unexpected(*args: object) -> None:
+        pytest.fail('The lock was released')
+
+    monkeypatch.setattr(FileLock, '_FileLock__unlock_posix', unexpected)
+    monkeypatch.setattr(FileLock, '_FileLock__unlock_windows', unexpected)
+    lock.abandon()
+    assert not _held(lock)
+    assert file.closed
+    lock.release()
+
+
+@pytest.mark.skipif(not hasattr(os, 'fork'), reason='requires os.fork()')
+def test_abandon_after_fork(tmp_path: Path) -> None:
+    '''A lock that a child process abandons after a fork MUST stay held by its parent.'''
+    script = '''
+import os, sys
+from pathlib import Path
+from frit.core.filelock import FileLock
+path = Path(sys.argv[1])
+lock = FileLock(path)
+lock.acquire()
+child = os.fork()
+if child == 0:
+    lock.abandon()
+    os._exit(lock.locked)
+assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 0
+assert not FileLock(path).acquire(blocking=False)
+lock.release()
+assert FileLock(path).acquire(blocking=False)
+'''
+    process = subprocess.run([sys.executable, '-c', script, str(tmp_path / 'file.lock')], capture_output=True, text=True, timeout=25)
+    assert process.returncode == 0, process.stderr
 
 
 def test_failed_lock_closes_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
