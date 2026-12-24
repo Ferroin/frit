@@ -103,7 +103,11 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
   - `frit.core.rom.cache`: `ROMDiskCache`, a disk cache of the formats, hashes, and metadata of ROMs that threads and
     processes can share. `lookup()` and `lookup_many()` return a `LookupResult` for each `LookupRequest`, and `store()`
     takes `ROMResult` objects, which `flush()` writes. The caller builds the keys, and decides with an
-    `EnvironmentCheck` whether an entry made in another `RecordEnvironment` can still be used. No frontend uses it yet.
+    `EnvironmentCheck` whether an entry made in another `RecordEnvironment` can still be used. If the cache grows to 105%
+    of its limit, it is cleaned up before anything else is stored, which the `on_cleanup` callback is told about.
+    `stat()` returns a `ROMCacheStats` with the number of entries and the size. `prune()` removes entries of files that
+    were changed or deleted, brings the cache below its limit, compacts the database, and returns a
+    `ROMCachePruneResult`. With `check`, it also looks for damage. No frontend uses the cache yet.
 - `frit.core.formats`: built-in ROM format implementations organized by manufacturer or category, and the built-in ROM
   format plugin module (`REGISTRY` aliases `FORMAT_REGISTRY`).
   - `frit.core.formats.platform`: the `Platform` enumeration that identifies the platforms of the built-in ROM formats.
