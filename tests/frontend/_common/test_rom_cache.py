@@ -158,6 +158,7 @@ def test_second_command_does_not_load(loader: Loader, game: Path) -> None:
     {'skip_patch_formats': frozenset({'bps'})},
     {'raw_fallback': True},
     {'patch_limits': None},
+    {'follow_playlists': False},
 ))
 def test_settings_that_share_hashes(changes: dict[str, Any], loader: Loader, game: Path) -> None:
     '''Commands MUST share the hashes of the same data, however the format was found.'''
@@ -171,7 +172,6 @@ def test_settings_that_share_hashes(changes: dict[str, Any], loader: Loader, gam
 
 @pytest.mark.parametrize('changes', (
     {'skip_container_formats': frozenset({'zip'})},
-    {'follow_playlists': False},
     {'verify_recorded': True},
 ))
 def test_settings_that_do_not_share_hashes(changes: dict[str, Any], loader: Loader, game: Path) -> None:
@@ -179,6 +179,14 @@ def test_settings_that_do_not_share_hashes(changes: dict[str, Any], loader: Load
     loader.hash(LoadSettings(path=game, verify_recorded=False))
     assert not loader.hash(LoadSettings(path=game, **({'verify_recorded': False} | changes)))[1]
     assert loader.counts()[1] == 2
+
+
+@pytest.mark.parametrize('format_id', ('m3u', 'bizhawk-multidisk'))
+def test_playlists_that_are_not_followed(format_id: str, game: Path) -> None:
+    '''The identifiers of a playlist depend on whether it is followed, so this MUST lead to other records.'''
+    selection = Selection(format_id=format_id, member=None, match_level=None, patches=())
+    keys = {LoadSettings(path=game, follow_playlists=follow).content_key(selection) for follow in (True, False)}
+    assert len(keys) == 2
 
 
 def test_selection_keys(game: Path) -> None:

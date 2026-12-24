@@ -28,7 +28,7 @@ from frit.core.rom.hash import get_verify_recorded_hashes
 lazy from frit.core.file.patch import autopatch_names
 lazy from frit.core.filelock import FileLock
 lazy from frit.core.registry import FORMAT_REGISTRY, PATCH_REGISTRY
-lazy from frit.core.rom.cache import LookupRequest, ROMDiskCache, ROMResult, Selection
+lazy from frit.core.rom.cache import LookupRequest, ROMDiskCache, ROMResult, Selection, is_playlist
 lazy from frit.core.rom.flat import FlatROM
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.types.format import PRIORITY_LAST_RESORT
@@ -129,7 +129,8 @@ class LoadSettings:
         return _digest(
             'content', str(self.source), selection.member, selection.format_id,
             [(str(path.absolute()), patch_format) for path, patch_format in selection.patches], sorted(self.skip_container_formats),
-            self.follow_playlists, self.verify_recorded, asdict(self.patch_limits) if selection.patches else None,
+            self.follow_playlists if is_playlist(selection.format_id) else None, self.verify_recorded,
+            asdict(self.patch_limits) if selection.patches else None,
         )
 
     @property
