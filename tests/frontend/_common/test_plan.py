@@ -8,7 +8,7 @@ lazy from pathlib import Path
 
 import pytest
 
-lazy from frit.frontend._common.output_path import TargetRules
+lazy from frit.frontend._common.output_path import PathLayout, TargetRules
 lazy from frit.frontend._common.plan import Plan, make_plan
 lazy from frit.frontend._common.scan import ScanFailure
 lazy from frit.frontend._common.selection import GameKind, SelectedFile, SelectedGame, SelectionResult, SkipReason, SourceRef, UnselectedGame
@@ -56,7 +56,7 @@ def test_plan() -> None:
         games=(_game('B', _file('2', 'b2', size=2, sha1='x'), _file('1', 'b1')), _game('A', _file('a', 'a'))),
         skipped=frozendict({SkipReason.UNMATCHED: (Path('other'),)}), incomplete=(incomplete,), errors=(failure,),
     )
-    plan = make_plan(selection, TargetRules(), hash_source=_no_hash, warn=pytest.fail, dat_name=False)
+    plan = make_plan(selection, TargetRules(), hash_source=_no_hash, warn=pytest.fail, layout=PathLayout(dat_name=False))
 
     assert [(str(output.path), output.size, output.source.path.name, output.digests) for output in plan.outputs] == [
         ('B/2', 2, 'b2', {'sha1': 'x'}), ('B/1', 1, 'b1', {}), ('a', 1, 'a', {}),

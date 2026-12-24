@@ -397,6 +397,67 @@ def test_detected_arcade_set(archive: bool, library: Library) -> None:
     }
 
 
+def test_source_folders(library: Library, tmp_path: Path) -> None:
+    '''The folder of a game MUST be that of its first file, or of its set, on disk, so archives MUST NOT be part of it.'''
+    rom = synthetic_gb_rom(0)
+    for name in ('top.gb', 'a/b/loose.gb'):
+        library.write(name, rom)
+    library.write('a/packed.gb.gz', gzip.compress(rom))
+    library.zip('a/zipped.zip', {'inner/zipped.gb': rom})
+    members = {name: name.encode() for name in ARCADE}
+    library.zip('a/b/archived.zip', members)
+    library.zip('a/wrapped.zip', {f'wrapper/{name}': data for name, data in members.items()})
+    for name, data in members.items():
+        library.write(f'sets/directory/{name}', data)
+
+    folders = {game.name: game.source_folder for game in library.detect().games}
+    assert folders == {
+        'top': '', 'loose': 'a/b', 'packed': 'a', 'zipped': 'a', 'archived': 'a/b', 'wrapped': 'a', 'directory': 'sets',
+    }
+
+    library.write('z/1', b'1')
+    library.write('y/2', b'2')
+    # The track is outside of the directory that is scanned.
+    track = b'\1' * 2352
+    (tmp_path / 'track.bin').write_bytes(track)
+    sheet = b'FILE "../../track.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+    library.write('z/disc.cue', sheet)
+    library.dat('DAT', {
+        'Order': {'first': b'1', 'second': b'2'}, 'Reverse': {'first': b'2', 'second': b'1'},
+        # The sheet of the second disc does not match, so it is copied whole and its first file is the sheet.
+        'Disc': {'track.bin': track, 'disc.cue': sheet}, 'Whole': {'track.bin': track, 'disc.cue': b'?'},
+    })
+    assert {game.name: game.source_folder for game in library.select().games} == {'Order': 'z', 'Reverse': 'y', 'Disc': '', 'Whole': 'z'}
+
+
+def test_disk_folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Folders MUST be relative to the root, however it is given, and paths that leave it MUST have none.'''
+    (tmp_path / 'root' / 'a' / 'b').mkdir(parents=True)
+    (tmp_path / 'root' / 'a' / 'file').touch()
+    (tmp_path / 'other').mkdir()
+    monkeypatch.chdir(tmp_path / 'root')
+
+    for root in (tmp_path / 'root', Path(), Path('../root')):
+        folder = selection.disk_folders(root)
+        names = ('x', 'a/x', 'a/b/x', 'a/file/b/x', 'a/../a/b/x', '../other/x')
+        assert [folder(root / name) for name in names] == ['', 'a', 'a/b', 'a', 'a/b', '']
+        assert folder(tmp_path / 'other' / 'x') == ''
+
+
+def test_dat_fields(library: Library) -> None:
+    '''A game MUST have the description of its DAT, and the folder that is given for it.'''
+    library.write('a', b'a')
+    library.dat('One', {'A': {'a': b'a'}}, description='The first')
+    library.dat('Two', {'A': {'a': b'a'}})
+    assert [(game.description, game.dat_folder) for game in library.select().games] == [('The first', ''), (None, '')]
+
+    collection, sources = library.collection()
+    result = selection.select_with_dats(
+        collection, options=library.options(last_resort=True), sources=sources, choose_format=never_choose, dat_folders=('x', 'y/z'),
+    )
+    assert [game.dat_folder for game in result.games] == ['x', 'y/z']
+
+
 def test_detected_root_set(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
     '''A set in the scanned directory itself MUST have the name of the directory, even if that is given without its name.'''
     for name in ARCADE:
@@ -726,8 +787,11 @@ def test_member_without_recorded_size(library: Library, monkeypatch: pytest.Monk
 def test_later_part_found_first() -> None:
     '''A ROM that was loaded from two of its files MUST be one game, and prefer the one loaded from its primary file.'''
     reference = selection.SourceRef(path=Path('b'), format='x')
-    first = selection._FoundROM(path=Path('a'), source=Path('b'), paths=(), reference=reference, group='', name='', kind=GameKind.ROM)
-    primary = selection._FoundROM(path=Path('b'), source=Path('b'), paths=(), reference=reference, group='', name='', kind=GameKind.ROM)
+    first, primary = (
+        selection._FoundROM(
+            path=Path(path), source=Path('b'), location=Path('b'), paths=(), reference=reference, group='', name='', kind=GameKind.ROM,
+        ) for path in ('a', 'b')
+    )
 
     assert selection._unique_roms((first, primary)) == selection._unique_roms((primary, first)) == (primary,)
 

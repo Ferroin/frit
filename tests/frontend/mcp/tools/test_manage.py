@@ -342,6 +342,12 @@ def test_usage_errors(server: Server) -> None:
     assert 'Invalid filters' in server.error(filters={'filter_regex': ['(']})
     assert 'nope' in server.error(match_hashes=['nope'])
     assert 'overwrite' in server.error(overwrite='sometimes')
+    assert 'cannot be used together' in server.error(dir_mirror=True, dir_dat_mirror=True)
+    assert 'without dir-letter' in server.error(dir_letter_count=2)
+    assert 'between' in server.error(dir_letter=True, dir_letter_count=0)
+    assert 'dir_game_subdir' in server.error(dir_game_subdir='some')
+    assert 'without a DAT' in server.error(dats=['none'], dir_dat_mirror=True)
+    assert 'without a DAT' in server.error(dats=['none'], dir_dat_description=True)
     assert 'Unknown job' in server.error('job_status', job_id='0')
     assert 'Unknown job' in server.error('job_cancel', job_id='0')
     assert not server.target.exists()
@@ -364,6 +370,29 @@ def test_options(server: Server) -> None:
     assert server.manage(dats=['none'], raw_fallback=True)['summary']['files_written'] == 3
     server.target = server.directory / 'excluded'
     assert server.manage(dats=['none'], exclude_rom_formats=['gb'])['summary']['files_written'] == 0
+
+
+def test_folders(server: Server) -> None:
+    '''Each option for folders MUST have the effect of that of the command.'''
+    server.library.dat('sub/more', {'C': {'c': b'4'}}, description='About')
+    server.library.write('in/4', b'4')
+    cases: tuple[tuple[dict[str, Any], str], ...] = (
+        ({'dir_mirror': True}, 'in/more/c'),
+        ({'dir_dat_mirror': True}, 'sub/more/c'),
+        ({'dir_dat_name': False}, 'c'),
+        ({'dir_dat_description': True}, 'more/About/c'),
+        ({'dir_letter': True}, 'more/C/c'),
+        ({'dir_game_subdir': 'always'}, 'more/C/c'),
+        ({'dir_game_subdir': 'never'}, 'more/c'),
+        (
+            {'dir_dat_mirror': True, 'dir_dat_description': True, 'dir_letter': True, 'dir_letter_count': 2, 'dir_game_subdir': 'always'},
+            'sub/more/About/CA/C/c',
+        ),
+    )
+    for number, (options, expected) in enumerate(cases):
+        server.target = server.directory / f'folders{number}'
+        assert server.manage(filters={'filter_regex': ['^C$']}, **options)['summary']['files_written'] == 1
+        assert server.files() == [expected]
 
 
 def test_configured_dats(server: Server) -> None:

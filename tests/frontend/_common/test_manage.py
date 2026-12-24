@@ -13,6 +13,7 @@ lazy import logging
 lazy from concurrent.futures import BrokenExecutor, Future, ThreadPoolExecutor
 lazy from pathlib import Path
 lazy from types import SimpleNamespace
+lazy from zipfile import ZipFile
 
 import pytest
 
@@ -25,7 +26,7 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common import manage
 lazy from frit.frontend._common.dat_filter import build_filter
 lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, run_manage
-lazy from frit.frontend._common.output_path import TargetRules
+lazy from frit.frontend._common.output_path import GameSubdir, TargetRules
 lazy from frit.frontend._common.selection import DatChanged
 lazy from tests.frontend.rom_library import Library
 lazy from tests.helpers import require_symlinks, synthetic_gb_rom
@@ -200,6 +201,92 @@ def test_raw_fallback(option: bool | None, configured: bool, run: Run) -> None:
 
     run(DatSelection.NONE, raw_fallback=option, target=run.target / 'none')
     assert ('none/Unknown/unknown.xyz' in run.files()) is (option is True)
+
+
+def test_folders(run: Run, tmp_path: Path) -> None:
+    '''Each option for folders MUST have its effect, and all that can be combined MUST be.'''
+    data = synthetic_gb_rom(1)
+    run.library.write('in/put.gb', data)
+    run.library.dat('more/dats/sub', {'Other': {'other.gb': data}}, description='A/B')
+
+    # The other DAT has no description, and neither it nor its ROM is in a folder.
+    cases: tuple[tuple[dict[str, Any], list[str]], ...] = (
+        ({'dir_mirror': True}, ['dat/game.gb', 'in/sub/other.gb']),
+        ({'dir_dat_mirror': True}, ['dat/game.gb', 'more/dats/sub/other.gb']),
+        ({'dir_dat_name': False}, ['game.gb', 'other.gb']),
+        ({'dir_dat_description': True}, ['dat/game.gb', 'sub/A-B/other.gb']),
+        ({'dir_letter': True}, ['dat/G/game.gb', 'sub/O/other.gb']),
+        ({'dir_letter': True, 'dir_letter_count': 2}, ['dat/GA/game.gb', 'sub/OT/other.gb']),
+        ({'dir_game_subdir': GameSubdir.ALWAYS}, ['dat/Game/game.gb', 'sub/Other/other.gb']),
+        (
+            {'dir_dat_mirror': True, 'dir_dat_description': True, 'dir_letter': True, 'dir_game_subdir': GameSubdir.ALWAYS},
+            ['dat/G/Game/game.gb', 'more/dats/sub/A-B/O/Other/other.gb'],
+        ),
+    )
+    for number, (options, expected) in enumerate(cases):
+        run.target = tmp_path / f'target{number}'
+        # The second run loads the DATs from the cache.
+        assert run(run.library.dats, **options).files_written == 2
+        assert run.files() == expected
+        assert run(run.library.dats, **options).files_present == 2
+
+
+def test_dat_folders(run: Run, tmp_path: Path) -> None:
+    '''Folders of DATs MUST be relative to the directory given for them, and MUST NOT be used for files, archives, and databases.'''
+    data = (run.library.roms / 'source.gb').read_bytes()
+    path = run.library.dat('sub/packed', {'Game': {'game.gb': data}})
+    archive = path.with_suffix('.zip')
+    with ZipFile(archive, 'w') as file:
+        file.write(path, 'inner/packed.dat')
+    path.unlink()
+    run.configure(dats=run.library.dats)
+
+    cases: tuple[tuple[tuple[DatSource, ...], list[str]], ...] = (
+        ((run.library.dats,), ['dat/game.gb', 'sub/packed/game.gb']),
+        ((run.library.dats / 'sub',), ['packed/game.gb']),
+        ((archive,), ['packed/game.gb']),
+        ((run.library.dats / 'dat.dat', run.library.dats), ['dat/game.gb', 'sub/packed/game.gb']),
+        # The managed database holds the same DATs.
+        ((DatabaseID(id='test'), run.library.dats / 'sub'), ['dat/game.gb', 'packed/game.gb']),
+        ((DatSelection.DEFAULT,), ['dat/game.gb', 'sub/packed/game.gb']),
+    )
+    for number, (dats, expected) in enumerate(cases):
+        run.target = tmp_path / f'target{number}'
+        run(*dats, dir_dat_mirror=True)
+        assert run.files() == expected
+
+
+def test_folders_without_dats(run: Run) -> None:
+    '''The options that need no DAT MUST be combined in the same way without one.'''
+    run.library.write('a/b/source.gb', (run.library.roms / 'source.gb').read_bytes())
+    (run.library.roms / 'source.gb').unlink()
+    run(DatSelection.NONE, dir_mirror=True, dir_letter=True, dir_letter_count=3, dir_game_subdir=GameSubdir.ALWAYS)
+    assert run.files() == ['a/b/Nintendo Game Boy/SOU/source/source.gb']
+
+
+def test_clash_without_game_folder(run: Run) -> None:
+    '''Games that only clash because they get no folder MUST be handled as other clashes.'''
+    run.library.write('1', b'1')
+    run.library.write('2', b'2')
+    run.library.dat('dat', {'A': {'x': b'1', 'y': b'2'}, 'B': {'x': b'2', 'y': b'1'}})
+    summary = run(run.library.dats, dir_game_subdir=GameSubdir.NEVER)
+    assert run.files() == ['dat/x', 'dat/y']
+    assert len(summary.clashes) == 1
+
+
+@pytest.mark.parametrize(('options', 'message'), (
+    ({'dir_mirror': True, 'dir_dat_mirror': True}, 'dir-mirror and dir-dat-mirror cannot be used together'),
+    ({'dir_letter_count': 1}, 'dir-letter-count cannot be used without dir-letter'),
+    ({'dir_letter': True, 'dir_letter_count': 0}, 'between 1 and 255'),
+    ({'dir_letter': True, 'dir_letter_count': 256}, 'between 1 and 255'),
+    ({'dir_dat_mirror': True}, 'dir-dat-mirror cannot be used without a DAT'),
+    ({'dir_dat_description': True, 'dat_only_filters': ('no_device',)}, 'dir-dat-description, no_device cannot be used without a DAT'),
+))
+def test_folder_usage_errors(options: dict[str, Any], message: str, run: Run) -> None:
+    '''Options for folders that cannot be used together, or without a DAT, MUST be refused before anything is done.'''
+    with pytest.raises(ManageUsageError, match=message):
+        run(DatSelection.NONE, **options)
+    assert not run.target.exists()
 
 
 def test_filter(run: Run) -> None:

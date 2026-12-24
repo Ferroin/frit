@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from pathlib import Path, PurePosixPath
     from typing import Final, Self
 
-    from .output_path import TargetRules
+    from .output_path import PathLayout, TargetRules
     from .selection import SelectedFile, SelectedGame, SelectionResult, SourceRef, UnselectedGame
 
 
@@ -195,11 +195,11 @@ def make_plan(
     *,
     hash_source: Callable[[SourceRef], Mapping[str, str]],
     warn: Callable[[str], None],
-    dat_name: bool = True,
+    layout: PathLayout | None = None,
 ) -> Plan:
     '''Plan the files to write for the selected games, in their order.
 
-       The paths are those of output_paths() for `rules` and `dat_name`. A
+       The paths are those of output_paths() for `rules` and `layout`. A
        game is left out as a whole if one of its paths is not possible, or
        is needed for other data by the game itself or a game before it.
        Paths are compared as described for path_key(), and a path also
@@ -221,7 +221,7 @@ def make_plan(
         name = GameName(group=game.group, name=game.name)
 
         try:
-            planner.add(name, map(_output, output_paths(game, rules, dat_name=dat_name), game.files))
+            planner.add(name, map(_output, output_paths(game, rules, layout), game.files))
         except UnsafePath as error:
             refused.append((game, error.reason))
             warn(f'Skipping {name}: {error}')

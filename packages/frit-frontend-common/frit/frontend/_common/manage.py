@@ -24,16 +24,18 @@ from frit.core.types.exceptions import FRITException
 lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.diskcache import DiskCache
+lazy from frit.core.dat.formats.frit_cache import DATCache
 lazy from frit.core.dat.plugin import database_plugin
 
+from .output_path import GameSubdir
 from .write import Overwrite
 lazy from .dat_load import DatSources, database_collection
 lazy from .dat_source import DatSelection, resolve_dat_sources
 lazy from .match_hashes import match_hash_warnings
-lazy from .output_path import name_characters, portable_rules, probe_target
+lazy from .output_path import PathLayout, name_characters, portable_rules, probe_target
 lazy from .plan import make_plan
 lazy from .scan import RunCancelled, ScanOptions, describe_error
-lazy from .selection import DatChanged, select_by_detection, select_with_dats
+lazy from .selection import DatChanged, disk_folders, select_by_detection, select_with_dats
 lazy from .write import ManageSummary, StopReason, WriteError, WriteOptions, check_directories, hash_source, run_plan
 
 if TYPE_CHECKING:
@@ -54,6 +56,9 @@ if TYPE_CHECKING:
 
 _LOGGER: Final = logging.getLogger(__name__)
 
+#: The largest number of letters in the name of a letter folder, as no supported filesystem has longer names.
+MAX_LETTER_COUNT: Final = 255
+
 
 class ManageUsageError(FRITException):
     '''Raised when the options of a run cannot be used, before anything is scanned.'''
@@ -71,16 +76,25 @@ class ManageOptions:
        the DATs at the configured path are used, or none if there is no
        such path. `raw_fallback` is None if the option was not given, so
        that the configuration applies if there are DATs, and unrecognized
-       files are left out if there are none. `entry_filter` selects the
-       games, and `dat_only_filters` names those of its options that need
-       data from a DAT, as given by dat_only_filters(), in the spelling of
-       the frontend.'''
+       files are left out if there are none. The options that start with
+       `dir` select the folders of the games, as described for PathLayout.
+       `dir_letter_count` is None if it was not given, which stands for 1
+       if `dir_letter` is True. `entry_filter` selects the games, and
+       `dat_only_filters` names those of its options that need data from a
+       DAT, as given by dat_only_filters(), in the spelling of the
+       frontend.'''
     source: Path
     target: Path
     dats: tuple[DatSource, ...] = ()
     match_hashes: tuple[str, ...] = FILE_HASHES
     overwrite: Overwrite = Overwrite.NEVER
+    dir_mirror: bool = False
+    dir_dat_mirror: bool = False
     dir_dat_name: bool = True
+    dir_dat_description: bool = False
+    dir_letter: bool = False
+    dir_letter_count: int | None = None
+    dir_game_subdir: GameSubdir = GameSubdir.MULTIPLE
     raw_fallback: bool | None = None
     autopatch: bool = True
     portable_names: bool = False
@@ -91,6 +105,28 @@ class ManageOptions:
     exclude_patch_formats: tuple[str, ...] = ()
     exclude_container_formats: tuple[str, ...] = ()
     exclude_dat_formats: tuple[str, ...] = ()
+
+
+def _path_layout(options: ManageOptions, /) -> PathLayout:
+    '''Return the layout that the options select. Raises ManageUsageError if they cannot be combined.'''
+    if options.dir_mirror and options.dir_dat_mirror:
+        raise ManageUsageError('dir-mirror and dir-dat-mirror cannot be used together')
+
+    count = options.dir_letter_count
+
+    if count is not None and not options.dir_letter:
+        raise ManageUsageError('dir-letter-count cannot be used without dir-letter')
+    if count is not None and not 1 <= count <= MAX_LETTER_COUNT:
+        raise ManageUsageError(f'dir-letter-count has to be between 1 and {MAX_LETTER_COUNT}')
+
+    return PathLayout(
+        mirror=options.dir_mirror,
+        dat_mirror=options.dir_dat_mirror,
+        dat_name=options.dir_dat_name,
+        dat_description=options.dir_dat_description,
+        letter_count=(1 if count is None else count) if options.dir_letter else 0,
+        game_subdir=options.dir_game_subdir,
+    )
 
 
 def first_format(_path: Path, formats: tuple[str, ...], /) -> str:
@@ -154,10 +190,14 @@ def check_options(options: ManageOptions, /, *, config: Config) -> tuple[Resolve
     except ValueError as error:
         raise ManageUsageError(str(error)) from error
 
+    _path_layout(options)
     resolved = _resolve_dats(options, config.dats)
 
-    if not resolved and options.dat_only_filters:
-        raise ManageUsageError(f'{", ".join(options.dat_only_filters)} cannot be used without a DAT')
+    if not resolved:
+        folders = {'dir-dat-mirror': options.dir_dat_mirror, 'dir-dat-description': options.dir_dat_description}
+
+        if needs_dat := (*(name for name, given in folders.items() if given), *options.dat_only_filters):
+            raise ManageUsageError(f'{", ".join(needs_dat)} cannot be used without a DAT')
 
     return resolved
 
@@ -168,14 +208,30 @@ def _check_cancelled(cancelled: Callable[[], bool] | None, errors: tuple[ScanFai
         raise RunCancelled(errors)
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _LoadedDats:
+    '''The DATs of a run, with their description for worker processes, and the folder of each below the directory given for it.'''
+    collection: DatabaseCollection
+    sources: DatSources
+    folders: tuple[str, ...]
+
+
+def _original_path(database: FileDatabase, /) -> Path:
+    '''Return the absolute path of the DAT that a database was loaded from, also if that was done through the disk cache.'''
+    source = database.source if isinstance(database, DATCache) else None
+    recorded = None if source is None else source.get('path')
+    return database.path.absolute() if recorded is None else Path(recorded)
+
+
 def _load_dats(
     dats: Sequence[ResolvedDatSource], options: ManageOptions, config: Config, frontend: ManageFrontend, executor: Executor | None,
     cancelled: Callable[[], bool] | None,
-) -> tuple[DatabaseCollection, DatSources]:
-    '''Load the DATs, returning them with their description for worker processes. Raises ManageDatError if any of them cannot be loaded.'''
+) -> _LoadedDats:
+    '''Load the DATs. Raises ManageDatError if any of them cannot be loaded.'''
     cache = DiskCache(config.cache.dat_path, max_entries=config.cache.dat.disk_entries)
     databases: list[FileDatabase] = []
     direct: set[Path] = set()
+    folders: list[str] = []
 
     for source in dats:
         _check_cancelled(cancelled)
@@ -211,15 +267,22 @@ def _load_dats(
             # The parsed data of managed databases is already in the format of the cache.
             direct.update(database.path for database in loaded)
 
+        if isinstance(source, Path) and source.is_dir():
+            # The paths recorded in the disk cache are absolute.
+            folder = disk_folders(source.absolute())
+            folders.extend(folder(_original_path(database)) for database in loaded)
+        else:
+            folders.extend('' for _ in loaded)
+
     collection = DatabaseCollection(databases, entry_filter=options.entry_filter)
-    return collection, DatSources(
+    return _LoadedDats(collection=collection, folders=tuple(folders), sources=DatSources(
         databases=tuple((database.path, database.META.id) for database in databases),
         skip_container_formats=options.exclude_container_formats,
         mem_entries=config.cache.dat.mem_entries,
         disk_cache=(cache.directory, cache.max_entries) if cache.max_entries > 0 else None,
         entry_filter=options.entry_filter,
         direct_paths=frozenset(direct),
-    )
+    ))
 
 
 def _scan_root(source: Path) -> Path:
@@ -234,7 +297,7 @@ def _scan_root(source: Path) -> Path:
 
 
 def _select(
-    dats: tuple[DatabaseCollection, DatSources] | None, options: ManageOptions, config: Config, frontend: ManageFrontend,
+    dats: _LoadedDats | None, options: ManageOptions, config: Config, frontend: ManageFrontend,
     executor: Executor | None, max_pending: int, cancelled: Callable[[], bool] | None,
 ) -> SelectionResult:
     '''Scan the source for the games to copy.'''
@@ -258,12 +321,10 @@ def _select(
                 max_pending=max_pending, cancelled=cancelled,
             )
 
-        collection, sources = dats
-
         try:
             return select_with_dats(
-                collection, options=scan_options, sources=sources, choose_format=choose_format, hashes=options.match_hashes,
-                executor=executor, observer=observer, max_pending=max_pending, cancelled=cancelled,
+                dats.collection, options=scan_options, sources=dats.sources, choose_format=choose_format, dat_folders=dats.folders,
+                hashes=options.match_hashes, executor=executor, observer=observer, max_pending=max_pending, cancelled=cancelled,
             )
         except (DatChanged, SourceChanged) as error:
             raise ManageDatError(str(error)) from error
@@ -305,11 +366,12 @@ def _run(
 ) -> ManageSummary:
     '''Do the work of run_manage(), raising RunCancelled or CancelledError if the run is cancelled before anything is written.'''
     dats = None
+    layout = _path_layout(options)
 
     if resolved:
         dats = _load_dats(resolved, options, config, frontend, executor, cancelled)
 
-        for message in match_hash_warnings(dats[0], options.match_hashes):
+        for message in match_hash_warnings(dats.collection, options.match_hashes):
             frontend.warn(message)
 
     _check_cancelled(cancelled)
@@ -319,7 +381,7 @@ def _run(
     )
     _check_cancelled(cancelled, selection.errors)
 
-    if not options.portable_names and (characters := name_characters(selection.games)):
+    if not options.portable_names and (characters := name_characters(selection.games, layout)):
         # Some filesystems only store the characters of one language, which cannot be tested before the names are known.
         rules = _prepare_target(options, characters)
 
@@ -338,7 +400,7 @@ def _run(
         if writers is None
         else partial(_hash_in_worker, options=write_options, executor=writers, cancelled=cancelled)
     )
-    plan = make_plan(selection, rules, hash_source=hash_function, warn=frontend.warn, dat_name=options.dir_dat_name)
+    plan = make_plan(selection, rules, hash_source=hash_function, warn=frontend.warn, layout=layout)
 
     for reason, paths in plan.skipped.items():
         for path in paths:
@@ -397,6 +459,7 @@ def run_manage(
 
 
 __all__: Final = (
+    'MAX_LETTER_COUNT',
     'ManageDatError',
     'ManageFrontend',
     'ManageOptions',

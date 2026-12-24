@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, cast
 lazy import os
 
 lazy from collections import defaultdict
-lazy from functools import partial
+lazy from functools import cache, partial
 lazy from pathlib import Path, PurePath
 lazy from stat import S_ISREG
 
@@ -169,12 +169,22 @@ class SelectedGame:
        `group` is the name of its DAT, or its platform without a DAT.
        `paths` lists the files that the preferred sources of its files are
        read from, including patches, which are not skipped if the game is
-       copied.'''
+       copied.
+
+       `description` is that of the DAT, if it has one. `dat_folder` is the
+       folder of the DAT, relative to the directory it was found in, and
+       `source_folder` that of the preferred source of its first file, or
+       of its directory or archive if it is a `SET`, relative to the
+       directory that was scanned. Both are separated by `/`, do not
+       include archives, and are empty for the directory itself.'''
     group: str
     name: str
     kind: GameKind
     files: tuple[SelectedFile, ...]
     paths: tuple[Path, ...] = ()
+    description: str | None = None
+    dat_folder: str = ''
+    source_folder: str = ''
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -214,15 +224,17 @@ class _FoundROM:
     '''What a scan returns for a ROM, which can be sent between processes.
 
        `path` is the path the ROM was loaded from, and `source` its primary
-       path, which identifies it. `paths` lists all of its files, and
-       `files` describes them if the ROM may be copied whole. `archived` is
-       True if these files are members of an archive. `parts` maps
-       the parts that present the data of a compressed file to the path of
-       that file. `reference` refers to the file at `path`. `records` and
-       `filtered` hold the matches with the entries that pass the filter,
-       and with those that do not.'''
+       path, which identifies it. `location` is the path of the directory
+       or archive that holds a whole set, and `source` for any other ROM.
+       `paths` lists all of its files, and `files` describes them if the
+       ROM may be copied whole. `archived` is True if these files are
+       members of an archive. `parts` maps the parts that present the data
+       of a compressed file to the path of that file. `reference` refers to
+       the file at `path`. `records` and `filtered` hold the matches with
+       the entries that pass the filter, and with those that do not.'''
     path: Path
     source: Path
+    location: Path
     paths: tuple[Path, ...]
     reference: SourceRef
     group: str
@@ -243,6 +255,33 @@ class _SkippedFile:
 
 
 type _Item = _FoundROM | _SkippedFile
+
+
+def disk_folders(root: Path, /) -> Callable[[Path], str]:
+    '''Return a function that returns the folder of a path below the directory `root`, relative to it and separated by `/`.
+
+       For the member of an archive, this is the folder of the archive. The
+       result is empty for paths that are directly in `root`, or not below
+       it. The function remembers which paths are directories, so it should
+       not be kept for long.'''
+    @cache
+    def existing(folder: Path) -> Path:
+        '''Return `folder`, or the closest folder above it that is on disk, relative to `root`.'''
+        if folder == folder.parent:
+            return folder
+
+        parent = existing(folder.parent)
+        return folder if parent == folder.parent and (root / folder).is_dir() else parent
+
+    def relative(path: Path, /) -> str:
+        if not path.is_relative_to(root):
+            return ''
+
+        folder = Path(os.path.normpath(path.relative_to(root))).parent
+        found = Path() if '..' in folder.parts else existing(folder)
+        return '' if found == Path() else found.as_posix()
+
+    return relative
 
 
 def _set_root(rom: ROM) -> Path:
@@ -424,6 +463,7 @@ def _describe(
     return _FoundROM(
         path=rom.path,
         source=rom.primary_path,
+        location=_set_root(rom) if rom.whole_set else rom.primary_path,
         paths=loaded.paths,
         reference=reference,
         group=rom.META.platform,
@@ -524,6 +564,7 @@ def select_by_detection(
         cancelled=cancelled,
     )
     reasons = {item.path: item.reason for item in report.items if isinstance(item, _SkippedFile)}
+    folder = disk_folders(options.root)
     games = []
     used: set[Path] = set()
 
@@ -531,7 +572,9 @@ def select_by_detection(
         if entry_filter is None or entry_filter(DatabaseEntry(name=rom.name)):
             files = tuple(replace(file, ending=None) for file in rom.files)
             paths = (*rom.paths, *rom.reference.patches)
-            games.append(SelectedGame(group=rom.group, name=rom.name, kind=rom.kind, files=files, paths=paths))
+            games.append(SelectedGame(
+                group=rom.group, name=rom.name, kind=rom.kind, files=files, paths=paths, source_folder=folder(rom.location),
+            ))
             used.update(paths)
         else:
             reasons.update(dict.fromkeys(rom.paths, SkipReason.FILTERED))
@@ -683,11 +726,15 @@ class _Selector:
     '''Turns complete entries into games by choosing between their sources.'''
     __slots__ = (
         '__collection',
+        '__dat_folders',
+        '__folder',
         '__roms',
     )
 
-    def __init__(self: Self, collection: DatabaseCollection, roms: Mapping[Path, _FoundROM]) -> None:
+    def __init__(self: Self, collection: DatabaseCollection, dat_folders: Sequence[str], roms: Mapping[Path, _FoundROM], root: Path) -> None:
         self.__collection = collection
+        self.__dat_folders = dat_folders
+        self.__folder = disk_folders(root)
         self.__roms = roms
 
     def __rom(self: Self, source: object) -> _FoundROM:
@@ -701,8 +748,10 @@ class _Selector:
            by _preference().'''
         database = self.__collection[game.database]
         entry = database[game.entry]
+        files: tuple[SelectedFile, ...]
 
         if game.direct:
+            kind = GameKind.ITEMS
             chosen = tuple(self.__item(entry.items[position], records) for position, records in game.items.items())
             files = tuple(file for file, _ in chosen)
 
@@ -711,13 +760,16 @@ class _Selector:
                 files = tuple(replace(file, fixed=not (file.disk or _has_extension(file.name, SHEET_EXTENSIONS))) for file in files)
 
             paths = tuple(dict.fromkeys(path for _, used in chosen for path in used))
-            return SelectedGame(group=database.name, name=entry.name, kind=GameKind.ITEMS, files=files, paths=paths)
+        else:
+            kind = GameKind.IMAGE
+            rom = min(map(self.__rom, game.images), key=lambda x: _preference(x.files[0].sources[0]))
+            matched = frozenset(name for record in game.images[rom.source] for name in record.matched)
+            files = tuple(replace(file, matched=matched) for file in rom.files)
+            paths = (*rom.paths, *rom.reference.patches)
 
-        rom = min(map(self.__rom, game.images), key=lambda x: _preference(x.files[0].sources[0]))
-        matched = frozenset(name for record in game.images[rom.source] for name in record.matched)
         return SelectedGame(
-            group=database.name, name=entry.name, kind=GameKind.IMAGE, files=tuple(replace(file, matched=matched) for file in rom.files),
-            paths=(*rom.paths, *rom.reference.patches),
+            group=database.name, name=entry.name, kind=kind, files=files, paths=paths, description=database.metadata.description,
+            dat_folder=self.__dat_folders[game.database] if self.__dat_folders else '', source_folder=self.__folder(files[0].sources[0].path),
         )
 
     def __item(self: Self, item: EntryItem, records: Iterable[MatchRecord]) -> tuple[SelectedFile, tuple[Path, ...]]:
@@ -771,6 +823,7 @@ def select_with_dats(
     options: ScanOptions,
     sources: DatSources,
     choose_format: ChooseFormat,
+    dat_folders: Sequence[str] = (),
     hashes: Iterable[str] = FILE_HASHES,
     executor: Executor | None = None,
     observer: ScanObserver | None = None,
@@ -783,6 +836,8 @@ def select_with_dats(
        only entries that pass its filter are selected. `sources` describes
        the same DATs, in the same order and with the same filter, for the
        worker processes, which load them again if `executor` is given.
+       `dat_folders` holds the folder of each of them for
+       SelectedGame.dat_folder, or nothing if these are all empty.
        `hashes` selects the hashes that files are matched by, as for
        MatchSubject.
 
@@ -811,7 +866,7 @@ def select_with_dats(
     for rom in roms.values():
         assembler.add(rom.records)
 
-    selector = _Selector(collection, roms)
+    selector = _Selector(collection, dat_folders, roms, options.root)
 
     try:
         complete = {(game.database, game.entry): game for game in assembler.games()}
@@ -850,6 +905,7 @@ __all__: Final = (
     'SkipReason',
     'SourceRef',
     'UnselectedGame',
+    'disk_folders',
     'group_skipped',
     'select_by_detection',
     'select_with_dats',
