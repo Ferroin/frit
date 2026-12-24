@@ -562,7 +562,8 @@ The function then makes the path safe:
    target at the start of a run, and then removes the directory. It creates the target first if it does not exist. This
    also handles cases such as an exFAT card on Linux. On Windows, reserved device names get a `_`, and trailing dots and
    spaces are removed.
-4. A path that is longer than the target allows, as a whole or in one part, is refused as in step 2.
+4. A path that is longer than the target allows, as a whole or in one part, is refused as in step 2. The temporary names
+   that files get in the same folder while the game is written or replaced (C6) have to fit as well.
 
 A copied disc works only if the names that its sheet refers to stay the same. This also holds for other files that must
 keep their names. If one of these names would be changed or refused by the steps above, or if a sheet gives a file as an
