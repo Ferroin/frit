@@ -26,25 +26,31 @@ lazy from frit.config import load_plugin_modules
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common.workers import ForwardHandler, apply_core_settings, send_logs_to_queue
+lazy from frit.frontend._common.write import StopReason
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
+lazy from ._jobs import JobManager
 lazy from ._worker import ROMCache
 lazy from .submissions import TEMP_PREFIX, SubmissionStore
 lazy from .tools import create_tools
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping
+    from ctypes import c_byte
     from multiprocessing.queues import Queue
     from typing import Final, Self
 
     from frit.config import Config
     from frit.core.file.patch import PatchLimits
+    from frit.frontend._common.write import ManageSummary
+
+    from ._jobs import Job
 
 
 #: Tools that are only available when local files are enabled.
 LOCAL_ONLY_TOOLS: Final = frozenset({
     'cache_prune', 'container_cp', 'rom_fs_cp', 'config_get', 'config_set', 'config_setup', 'db_clean', 'db_update',
-    'patch_auto_apply', 'patch_auto_list', 'rom_report', 'dat_report', 'lr_report', 'ra_report',
+    'patch_auto_apply', 'patch_auto_list', 'rom_report', 'dat_report', 'lr_report', 'ra_report', 'manage', 'job_status', 'job_cancel',
 })
 
 HASH_TOOL_NAMES: Final = frozendict({f'hash_{name}': name for name in available_file_hashes()})
@@ -55,16 +61,19 @@ TOOL_NAMES: Final = frozenset({
     'cache_prune', 'cache_stat', 'config_dump', 'config_get', 'config_set', 'config_setup', 'container_cat',
     'container_convert', 'container_cp', 'container_create', 'container_format_detect', 'container_format_info',
     'container_format_list', 'container_info', 'container_ls', 'container_stat', 'container_verify', 'dat_cache',
-    'dat_convert', 'dat_format_detect', 'dat_format_info', 'dat_format_list', 'dat_info', 'dat_match', 'dat_report', 'db_clean',
-    'db_export', 'db_list', 'db_status', 'db_update', 'features', 'lr_crc', 'lr_lookup', 'lr_report', 'patch_apply',
-    'patch_auto_apply', 'patch_auto_list', 'patch_check', 'patch_convert', 'patch_create', 'patch_format_detect',
-    'patch_format_info', 'patch_format_list', 'patch_info', 'plugins', 'ra_hash', 'ra_lookup', 'ra_report',
-    'rom_convert', 'rom_format_detect', 'rom_format_info', 'rom_format_list', 'rom_fs_cat', 'rom_fs_cp', 'rom_fs_list',
-    'rom_fs_stat', 'rom_info', 'rom_report', 'rom_verify',
+    'dat_convert', 'dat_format_detect', 'dat_format_info', 'dat_format_list', 'dat_info', 'dat_match', 'dat_report',
+    'db_clean', 'db_export', 'db_list', 'db_status', 'db_update', 'features', 'job_cancel', 'job_status', 'lr_crc',
+    'lr_lookup', 'lr_report', 'manage', 'patch_apply', 'patch_auto_apply', 'patch_auto_list', 'patch_check',
+    'patch_convert', 'patch_create', 'patch_format_detect', 'patch_format_info', 'patch_format_list', 'patch_info',
+    'plugins', 'ra_hash', 'ra_lookup', 'ra_report', 'rom_convert', 'rom_format_detect', 'rom_format_info',
+    'rom_format_list', 'rom_fs_cat', 'rom_fs_cp', 'rom_fs_list', 'rom_fs_stat', 'rom_info', 'rom_report', 'rom_verify',
 })
 
 # Messages about tool state keep the logger of the tools module, which logging configurations may name.
 _LOGGER: Final = logging.getLogger('frit.frontend.mcp.tools')
+
+#: The number of seconds between checks whether a job that waits for something else was cancelled.
+_CANCEL_INTERVAL: Final = 0.1
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -147,26 +156,45 @@ class _CancellableExecutor(Executor):
     '''Submits tasks to another executor, and can cancel those that have not started yet.
 
        Tasks submitted after cancel() are cancelled at once. Shutting this
-       executor down does not shut down the other one. All methods are
+       executor down does not shut down the other one. Tasks are forgotten
+       when they end, so that their results are not kept. All methods are
        safe for concurrent use from multiple threads.'''
     __slots__ = ('__cancelled', '__executor', '__futures', '__lock')
 
     def __init__(self: Self, executor: Executor) -> None:
         self.__executor = executor
-        self.__futures: list[Future[Any]] = []
+        self.__futures: set[Future[Any]] = set()
         self.__cancelled = False
         self.__lock = Lock()
 
     def submit[**P, R](self: Self, fn: Callable[P, R], /, *args: P.args, **kwargs: P.kwargs) -> Future[R]:
         with self.__lock:
-            if self.__cancelled:
-                future: Future[R] = Future()
-                future.cancel()
-                return future
+            cancelled = self.__cancelled
 
-            future = self.__executor.submit(fn, *args, **kwargs)
-            self.__futures.append(future)
+        if cancelled:
+            future: Future[R] = Future()
+            future.cancel()
+            # Without this, concurrent.futures.wait() would wait for the task forever.
+            future.set_running_or_notify_cancel()
             return future
+
+        # The lock is not held here, as a broken process pool calls __forget() while it holds a lock that submit() needs.
+        future = self.__executor.submit(fn, *args, **kwargs)
+
+        with self.__lock:
+            self.__futures.add(future)
+            cancelled = self.__cancelled
+
+        future.add_done_callback(self.__forget)
+
+        if cancelled:
+            future.cancel()
+
+        return future
+
+    def __forget(self: Self, future: Future[Any]) -> None:
+        with self.__lock:
+            self.__futures.discard(future)
 
     def cancel(self: Self) -> None:
         '''Cancel the submitted tasks that have not started, and every task submitted later.'''
@@ -178,6 +206,35 @@ class _CancellableExecutor(Executor):
             future.cancel()
 
 
+@dataclass(frozen=True, kw_only=True, slots=True)
+class _WorkerPool:
+    '''The worker processes, with what they share with this process.
+
+       `cancel_flag` is a byte in shared memory that is not 0 while the
+       running job is being cancelled. It is not a multiprocessing.Event,
+       because a worker process that is killed while it uses the lock of
+       one would block this process forever.'''
+    executor: ProcessPoolExecutor
+    listener: QueueListener
+    log_queue: Queue[logging.LogRecord]
+    cancel_flag: c_byte
+
+
+class _JobCancelled:
+    '''Function that returns whether a job was cancelled, also when it is sent to a worker process with a task.'''
+    __slots__ = ('__job',)
+
+    def __init__(self: Self, job: Job) -> None:
+        self.__job = job
+
+    def __call__(self: Self) -> bool:
+        return self.__job.cancelled
+
+    def __reduce__(self: Self) -> tuple[Callable[[], Callable[[], bool]], tuple[()]]:
+        # Shared memory cannot be sent with a task, so the worker process uses the flag that it was started with.
+        return _worker_cancelled_function, ()
+
+
 class ToolState:
     '''Mutable state shared by MCP tool functions, supporting atomic live configuration updates.
 
@@ -186,18 +243,20 @@ class ToolState:
        process when `concurrency.workers` is 0. The pool is
        started when first needed and replaced on configuration updates.
        Each worker loads the configured plugins and applies the core settings.
-       Log records of worker processes are handled in this process.'''
+       Log records of worker processes are handled in this process. `jobs`
+       runs the jobs that outlive a tool call, which are started with
+       start_job().'''
 
     __slots__ = (
         '__config',
         '__dats_done',
         '__dats_job',
-        '__listener',
         '__in_worker',
         '__pool',
         '__pool_lock',
         '__rwlock',
         'config_file',
+        'jobs',
         'roms',
         'snapshot',
         'submissions',
@@ -214,9 +273,9 @@ class ToolState:
         self.config_file = config_file
         self.__rwlock = _RWLock()
         self.__pool_lock = Lock()
-        self.__pool: ProcessPoolExecutor | None = None
-        self.__listener: tuple[QueueListener, Queue[logging.LogRecord]] | None = None
+        self.__pool: _WorkerPool | None = None
         self.__dats_job: tuple[Thread, _CancellableExecutor] | None = None
+        self.jobs = JobManager()
         self.__apply(config)
 
     def __apply(self: Self, config: Config) -> None:
@@ -250,16 +309,24 @@ class ToolState:
            stopped, and the worker processes are stopped after the calls
            running in them finish, as described for close(), and new ones
            are started when they are next needed. This MUST be called while
-           holding write_lock().'''
-        self.close()
+           holding write_lock(), and no job may be running, as is the case
+           in a block of `jobs.paused()` that was entered before.'''
+        self.__stop_workers()
         self.__apply(config)
 
     def close(self: Self) -> None:
-        '''Stop caching the configured DATs, and stop the worker processes once the calls running in them finish.
+        '''Cancel the running job and wait for it, stop caching the configured DATs, and stop the worker processes.
 
-           DAT files whose caching has not started yet are skipped, and this
-           waits for those whose caching has started. Worker processes are
-           started again when next needed.'''
+           The worker processes stop once the calls running in them
+           finish. DAT files whose caching has not started yet are skipped,
+           and this waits for those whose caching has started. Worker
+           processes are started again when next needed, but no more jobs
+           can be started.'''
+        self.jobs.close()
+        self.__stop_workers()
+
+    def __stop_workers(self: Self) -> None:
+        '''Stop caching the configured DATs, and stop the worker processes once the calls running in them finish.'''
         job, self.__dats_job = self.__dats_job, None
 
         if job is not None:
@@ -268,64 +335,92 @@ class ToolState:
 
         with self.__pool_lock:
             pool, self.__pool = self.__pool, None
-            listener, self.__listener = self.__listener, None
 
-        self.__stop(pool, listener, wait=True)
+        if pool is not None:
+            self.__stop(pool, wait=True)
 
     @staticmethod
-    def __stop(
-        pool: ProcessPoolExecutor | None,
-        listener: tuple[QueueListener, Queue[logging.LogRecord]] | None,
-        *,
-        wait: bool,
-    ) -> None:
-        if pool is not None:
-            pool.shutdown(wait=wait, cancel_futures=not wait)
+    def __stop_listener(listener: QueueListener, log_queue: Queue[logging.LogRecord]) -> None:
+        listener.stop()
+        log_queue.close()
+        log_queue.join_thread()
 
-        if listener is not None:
-            listener[0].stop()
-            listener[1].close()
-            listener[1].join_thread()
+    @classmethod
+    def __stop(cls: type[Self], pool: _WorkerPool, *, wait: bool) -> None:
+        pool.executor.shutdown(wait=wait, cancel_futures=not wait)
+        cls.__stop_listener(pool.listener, pool.log_queue)
 
-    def __executor(self: Self) -> ProcessPoolExecutor:
-        '''Return the pool of worker processes, creating it if needed.'''
+    def __workers(self: Self) -> _WorkerPool:
+        '''Return the worker processes, starting them if needed.'''
         with self.__pool_lock:
             if self.__pool is None:
                 context = multiprocessing.get_context()
                 queue: Queue[logging.LogRecord] = context.Queue()
+                cancel_flag = context.Value('b', 0, lock=False)
                 listener = QueueListener(queue, ForwardHandler())
                 listener.start()
 
-                initargs: tuple[Any, ...] = (
-                    (self.__config, queue, logging.getLogger().getEffectiveLevel())
-                    if self.config_file is None
-                    else (self.__config, queue, logging.getLogger().getEffectiveLevel(), self.config_file)
-                )
                 try:
-                    self.__pool = ProcessPoolExecutor(
+                    executor = ProcessPoolExecutor(
                         max_workers=self.workers,
                         mp_context=context,
                         initializer=_initialize_worker,
-                        initargs=initargs,
+                        initargs=(self.__config, queue, logging.getLogger().getEffectiveLevel(), self.config_file, cancel_flag),
                     )
                 except BaseException:
-                    self.__stop(None, (listener, queue), wait=False)
+                    self.__stop_listener(listener, queue)
                     raise
 
-                self.__listener = (listener, queue)
+                self.__pool = _WorkerPool(executor=executor, listener=listener, log_queue=queue, cancel_flag=cancel_flag)
 
             return self.__pool
 
-    def __discard(self: Self, pool: ProcessPoolExecutor) -> None:
+    def __discard(self: Self, executor: Executor) -> None:
         '''Stop a broken pool of worker processes without waiting, so that the next call starts a new one.'''
         with self.__pool_lock:
-            if self.__pool is not pool:
+            pool = self.__pool
+
+            if pool is None or pool.executor is not executor:
                 return
 
             self.__pool = None
-            listener, self.__listener = self.__listener, None
 
-        self.__stop(pool, listener, wait=False)
+        self.__stop(pool, wait=False)
+
+    def start_job(self: Self, function: Callable[[Job, Executor | None, Callable[[], bool]], ManageSummary], /) -> Job:
+        '''Start a job that calls `function` in a thread of this process, and return it.
+
+           `function` is given the job, an executor that runs tasks in the
+           worker processes, or None if `concurrency.workers` is 0, and a
+           function that returns whether the job was cancelled, which can
+           be sent with a task. Tasks that have not started when the job is
+           cancelled are cancelled. This MUST be called while holding
+           read_lock(), so that the configuration does not change before
+           the job is known. Raises JobError as JobManager.start() does.'''
+        def run(job: Job) -> ManageSummary:
+            cancelled = _JobCancelled(job)
+
+            if self.workers == 0:
+                return function(job, None, cancelled)
+
+            pool = self.__workers()
+            executor = _CancellableExecutor(pool.executor)
+            # An earlier job may have been cancelled. None of its tasks still use the flag, as it waited for those that do.
+            pool.cancel_flag.value = 0
+
+            def cancel() -> None:
+                pool.cancel_flag.value = 1
+                executor.cancel()
+
+            job.on_cancel(cancel)
+            summary = function(job, executor, cancelled)
+
+            if summary.stopped is StopReason.WORKER_LOST:
+                self.__discard(pool.executor)
+
+            return summary
+
+        return self.jobs.start(run)
 
     def start_caching_dats(self: Self) -> None:
         '''Start storing the DAT files at the configured `dats` path in the DAT disk cache in the background.
@@ -351,7 +446,7 @@ class ToolState:
             _LOGGER.warning(f'Configured DAT path {dats} does not exist, so it was not cached')
             return
 
-        pool = self.__executor() if self.workers and dats.is_dir() else None
+        pool = self.__workers().executor if self.workers and dats.is_dir() else None
         executor: Executor = pool if pool is not None else ThreadPoolExecutor(max_workers=1, thread_name_prefix='frit-dat-cache')
         cancellable = _CancellableExecutor(executor)
         done = self.__dats_done
@@ -360,9 +455,16 @@ class ToolState:
         self.__dats_job = (thread, cancellable)
         thread.start()
 
-    def wait_for_dats(self: Self) -> None:
-        '''Wait until caching the configured DATs, if started by start_caching_dats(), finishes or is stopped.'''
-        self.__dats_done.wait()
+    def wait_for_dats(self: Self, cancelled: Callable[[], bool] | None = None) -> None:
+        '''Wait until caching the configured DATs, if started by start_caching_dats(), finishes or is stopped.
+
+           If `cancelled` is given, this also returns when it returns True.'''
+        if cancelled is None:
+            self.__dats_done.wait()
+            return
+
+        while not self.__dats_done.wait(_CANCEL_INTERVAL) and not cancelled():
+            pass
 
     def __cache_dats(
         self: Self,
@@ -407,7 +509,7 @@ class ToolState:
 
     def run_tool(self: Self, name: str, args: tuple[Any, ...], kwargs: dict[str, Any]) -> dict[str, Any]:
         '''Dispatch one complete tool call to the process pool.'''
-        pool = self.__executor()
+        pool = self.__workers().executor
 
         try:
             return pool.submit(_call_tool, name, args, kwargs).result()
@@ -417,6 +519,7 @@ class ToolState:
 
 
 _WORKER_TOOLS: dict[str, Callable[..., dict[str, Any]]] | None = None
+_WORKER_CANCEL_FLAG: c_byte | None = None
 _WORKER_TOOLS_LOCK: Final = Lock()
 
 
@@ -425,9 +528,10 @@ def _initialize_worker(
     log_queue: Queue[logging.LogRecord],
     log_level: int,
     config_file: Path | None = None,
+    cancel_flag: c_byte | None = None,
 ) -> None:
     '''Set up logging, plugins, and tool state once in each worker process.'''
-    global _WORKER_TOOLS
+    global _WORKER_CANCEL_FLAG, _WORKER_TOOLS
 
     send_logs_to_queue(log_queue, log_level)
     load_plugin_modules(config)
@@ -435,6 +539,18 @@ def _initialize_worker(
 
     with _WORKER_TOOLS_LOCK:
         _WORKER_TOOLS = tools
+        _WORKER_CANCEL_FLAG = cancel_flag
+
+
+def _worker_cancelled_function() -> Callable[[], bool]:
+    '''Return the function that takes the place of a _JobCancelled in this worker process.'''
+    with _WORKER_TOOLS_LOCK:
+        flag = _WORKER_CANCEL_FLAG
+
+    if flag is None:
+        raise RuntimeError('The worker process was not initialized')
+
+    return lambda: flag.value != 0
 
 
 def _call_tool(name: str, args: tuple[Any, ...], kwargs: dict[str, Any]) -> dict[str, Any]:

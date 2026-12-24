@@ -7,6 +7,7 @@ import logging
 
 from typing import TYPE_CHECKING, Any, NoReturn
 lazy import base64
+lazy import gc
 lazy import hashlib
 lazy import io
 lazy import os
@@ -34,7 +35,7 @@ lazy from tests.core.file.patch.helpers import detection_only_format
 from .helpers import IN_PROCESS
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Callable, Iterable, Iterator
     from multiprocessing.queues import Queue
     from threading import Barrier
     from typing import Self
@@ -927,6 +928,10 @@ class _FakeFuture:
     def cancel(self: Self) -> bool:
         return False
 
+    def add_done_callback(self: Self, function: Callable[[Any], object]) -> None:
+        # The result is known from the start.
+        function(self)
+
 
 @pytest.fixture
 def root_logger() -> Iterator[logging.Logger]:
@@ -1191,10 +1196,10 @@ def test_process_pool(caplog: pytest.LogCaptureFixture) -> None:
 
 
 def _initialize_parallel_test_worker(
-    config: Config, log_queue: Queue[logging.LogRecord], log_level: int, barrier: Barrier,
+    config: Config, log_queue: Queue[logging.LogRecord], log_level: int, *args: Any, barrier: Barrier,
 ) -> None:
     '''Install a tool that can only finish after a second worker starts running it.'''
-    dispatch_module._initialize_worker(config, log_queue, log_level)
+    dispatch_module._initialize_worker(config, log_queue, log_level, *args)
 
     def features() -> dict[str, int]:
         barrier.wait(timeout=10)
@@ -1426,7 +1431,7 @@ def test_close_stops_caching(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ca
 
 def test_cancellable_executor() -> None:
     '''Tasks submitted after cancel() MUST be cancelled without running, and the underlying executor MUST keep running.'''
-    from concurrent.futures import ThreadPoolExecutor
+    from concurrent.futures import ThreadPoolExecutor, wait
 
     from frit.frontend.mcp._dispatch import _CancellableExecutor
 
@@ -1434,8 +1439,81 @@ def test_cancellable_executor() -> None:
         executor = _CancellableExecutor(pool)
         assert executor.submit(lambda: 1).result() == 1
         executor.cancel()
-        assert executor.submit(lambda: 2).cancelled()
+        late = executor.submit(lambda: 2)
+        assert late.cancelled()
+        # The task MUST count as ended, or a caller would wait for it forever.
+        assert wait((late,), timeout=5).done == {late}
         assert pool.submit(lambda: 3).result() == 3
+
+
+def test_cancellable_executor_tasks() -> None:
+    '''cancel() MUST cancel waiting tasks but not the running one, and tasks that ended MUST NOT be kept.'''
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from weakref import ref
+
+    from frit.frontend.mcp._dispatch import _CancellableExecutor
+
+    class Result:
+        __slots__ = ('__weakref__',)
+
+    started, release = Event(), Event()
+
+    def block() -> bool:
+        started.set()
+        return release.wait(10)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        executor = _CancellableExecutor(pool)
+        result = ref(executor.submit(Result).result())
+        # The thread of the pool drops its own reference before it runs the next task.
+        running, waiting = executor.submit(block), executor.submit(block)
+        assert started.wait(10)
+        gc.collect()
+        assert result() is None
+        executor.cancel()
+        assert waiting.cancelled()
+        release.set()
+        assert running.result() is True
+
+
+def test_cancellable_executor_broken() -> None:
+    '''A pool that ends tasks while it holds a lock that submitting needs MUST NOT cause a deadlock, as a broken process pool does.'''
+    from concurrent.futures import Executor, Future
+    from threading import Event, Lock, Thread
+
+    from frit.frontend.mcp._dispatch import _CancellableExecutor
+
+    lock = Lock()
+    submitting, breaking = Event(), Event()
+    first: Future[None] = Future()
+
+    class Pool(Executor):
+        __slots__ = ('calls',)
+
+        def submit(self: Self, fn: Any, /, *args: Any, **kwargs: Any) -> Future[Any]:
+            if not first.done() and submitting.is_set() is False and not breaking.is_set():
+                submitting.set()
+                return first
+
+            breaking.wait(10)
+            with lock:
+                return Future()
+
+    executor = _CancellableExecutor(Pool())
+    executor.submit(print)
+
+    def break_pool() -> None:
+        with lock:
+            breaking.set()
+            first.set_exception(RuntimeError('broken'))
+
+    threads = (Thread(target=executor.submit, args=(print,), daemon=True), Thread(target=break_pool, daemon=True))
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    assert not any(thread.is_alive() for thread in threads)
 
 
 @pytest.mark.parametrize('valid', (True, False))

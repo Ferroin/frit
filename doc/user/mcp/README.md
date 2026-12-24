@@ -150,12 +150,15 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `db_clean` | `db_id` (one ID or a list), optional `parsed` | Database ID and whether parsed data was also removed. |
 | `db_export` | `db_id` (one ID or a list), `destination` or `archive_format` | Exported directory or archive, or a Base64 archive. Available without local files, but `destination` requires them; without `destination`, `archive_format` is required and the archive is limited by `mcp.max-cat-size`. |
 | `rom_report`, `dat_report`, `lr_report`, `ra_report` | Local `directory` | Scan summary and report text (`json`, `yaml`, or `csv`), or the selected `output_path`. JSON and YAML reports hold the rows under `rows`. `lr_report` and `ra_report` include a row for each ROM without matches, as the CLI does, while `dat_report` counts such ROMs as `ignored`. Each report scans its directory in the worker handling the call, one file at a time. The other files of a ROM made up of several files, such as the tracks named by a CUE sheet, are not reported or counted on their own. |
+| `manage` | Local `source` and `target` directories | Status of a new job that [organizes a collection](#organizing-collections). |
+| `job_status` | `job_id` | Status of the job, with its summary once it has ended. |
+| `job_cancel` | `job_id` | Status of the job after telling it to stop. |
 
 The server registers `cache_prune`, `config_get`, `config_set`, `config_setup`, `container_cp`, `db_clean`,
-`db_update`, both `patch_auto` tools, `rom_fs_cp`, and the four report tools only when local files are enabled. The tool
-list updates when the configuration reloads. When local files are disabled, `cache_stat` and `db_status` leave out the
-paths of files on the server, and `dat_match` against the configured `dats` shows the paths of DAT files relative to the
-configured directory, or only the file name when `dats` names a file.
+`db_update`, `job_cancel`, `job_status`, `manage`, both `patch_auto` tools, `rom_fs_cp`, and the four report tools only
+when local files are enabled. The tool list updates when the configuration reloads. When local files are disabled,
+`cache_stat` and `db_status` leave out the paths of files on the server, and `dat_match` against the configured `dats`
+shows the paths of DAT files relative to the configured directory, or only the file name when `dats` names a file.
 
 For patch operations with multiple inputs, the original uses `data` and `filename` or `file_path`. The patch uses
 `patch_data` and `patch_filename` or `patch_path`. The modified file for `patch_create` uses `target_data` and
@@ -270,6 +273,61 @@ discovery is disabled. The ROM checks use the patched data and container checks 
 Both tools return `format`, `passed`, and `checks` under `result`. Each check has a `target`, a `check` name, a
 `passed` result, and a `detail` string. An individual result can be `null` if the check could not be performed or did
 not apply to the input. Any failed check sets the overall result to `false`.
+
+## Organizing collections
+
+`manage` copies the ROMs found under the server-local directory `source` into the directory `target`, sorted and named
+as [`frit manage`](../cli/manage.md) does. That page describes which files are copied and how they are named. The files
+in `source` are never changed.
+
+The copy runs as a job in the server, as it can take longer than clients wait for a tool call. There are two ways to use
+it:
+
+- By default, `manage` returns at once. Pass the `job_id` in its result to `job_status` to follow the job.
+- With `wait` set to `true`, the call returns once the job has ended, and sends progress notifications until then to
+  clients that ask for them. If the client stops waiting, the job continues.
+
+Problems with the arguments, such as a `target` inside `source`, are errors of the `manage` call. All three tools return
+the status of the job:
+
+| Key | Value |
+| --- | --- |
+| `job_id` | the ID of the job |
+| `state` | `running`, `cancelling`, `cancelled`, `failed`, or `done` |
+| `reason` | why the job was cancelled (`job-cancel`, `reload`, or `shutdown`), or an error message if it failed; otherwise null |
+| `phase` | `scan` while the DATs are loaded and `source` is scanned, and then `write` |
+| `completed` | the number of paths scanned, or of files finished, in this phase |
+| `total` | the number of files to write, or null during the scan |
+| `summary` | once the job has ended, the summary that `frit manage` gives as JSON, or null if an error left none |
+
+A job is `done` when it ended by itself, even if some files could not be read or written. Check `errors` and `stopped` in
+the summary for these.
+
+One job runs at a time. The server keeps the status of the last job until another one is started, and loses it when it
+stops. `manage` accepts these arguments:
+
+- `dats` lists DAT files or directories, `db:ID` for a [managed database](#databases), `db:all` for all of them,
+  `default` for the configured DATs, or only `none` to use no DATs. `db_ids` lists IDs of managed databases instead. If
+  both are omitted, the configured DATs are used if there are any, and otherwise none.
+- `match_hashes`, `filters`, and `autopatch` work as for [`dat_report`](#reports).
+- `overwrite` is `never` (the default), `always`, or `mismatch`.
+- `dir_dat_name` (default `true`), `portable_names` (default `false`), and `space_check` (default `true`) work as the CLI
+  options do.
+- `raw_fallback` also copies unrecognized files. If omitted, the [raw-fallback setting](../CONFIG.md#raw-fallback)
+  applies with DATs, and it is off without them.
+- `exclude_rom_formats`, `exclude_patch_formats`, `exclude_container_formats`, and `exclude_dat_formats` work as for
+  other tools.
+
+If several formats match a file equally well, the one whose ID sorts first is used where the CLI asks.
+
+`job_cancel` returns before the job has stopped. Files that are being scanned are finished first, while copies stop
+early. Files that are finished are kept, the file being written is deleted, and the old files of a game that was being
+replaced are put back. A job is also cancelled when the server [reloads its configuration](../CONFIG.md#reloading) or is
+stopped. Call `manage` again with the same arguments to complete the work: files that are already in `target` are not
+written again, unless `overwrite` is `always`.
+
+If a worker process stops unexpectedly, the job fails, and `stopped` in its summary is `worker-lost`. The file it was
+writing may be left in `target` under a temporary name.
 
 ## Reports
 

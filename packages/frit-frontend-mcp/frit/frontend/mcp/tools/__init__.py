@@ -5,7 +5,9 @@
 
    The tools are grouped into families, each in its own module, whose
    tools() function returns the tools of the family. create_tools()
-   combines them and wraps each for dispatch.'''
+   combines them and wraps each for dispatch. The tools that start and
+   control jobs run in the server process instead, and are returned by
+   create_job_tools().'''
 
 from typing import TYPE_CHECKING, TypedDict
 
@@ -17,13 +19,15 @@ lazy from . import (
     dat as _dat,
     hash as _hash,
     lookup as _lookup,
+    manage as _manage,
     patch as _patch,
     report as _report,
     rom as _rom,
 )
 
 if TYPE_CHECKING:
-    from typing import Final
+    from collections.abc import Awaitable, Callable
+    from typing import Any, Final
 
     from frit.config import Config
 
@@ -113,4 +117,9 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
     return {name: wrap_tool(state, name, tools[name]) for name in _TOOL_ORDER}
 
 
-__all__ = ('LOCAL_ONLY_TOOLS', 'TOOL_NAMES', 'SubmittedPatch', 'ToolState', 'create_tools')
+def create_job_tools(state: ToolState) -> dict[str, Callable[..., Awaitable[dict[str, Any]]]]:
+    '''Create the MCP tool functions that start and control the jobs of `state`, which MUST be that of the server process.'''
+    return _manage.job_tools(ToolContext(state))
+
+
+__all__ = ('LOCAL_ONLY_TOOLS', 'TOOL_NAMES', 'SubmittedPatch', 'ToolState', 'create_job_tools', 'create_tools')
