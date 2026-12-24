@@ -382,7 +382,7 @@ def test_load_failures(test_format: type[FileDatabase], tmp_path: Path, monkeypa
     cache = DiskCache(tmp_path / 'cache')
     cache.load(dat, test_format)
     header = tmp_path / 'cache' / read_dat_index(tmp_path / 'cache')[0]['directory'] / HEADER
-    header.write_text('{"format":"frit-dat-cache-v0"}')
+    header.write_text('{"format":"frit-dat-cache-v1"}')
 
     assert isinstance(cache.load(dat, test_format), test_format)
     assert 'Could not load the cached copy' in caplog.text

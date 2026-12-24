@@ -63,7 +63,7 @@ and can be configured or disabled like any other plugin module.
 | `frit.core.dat.formats` | `frit-core` | DAT | `ares_bml`, `bizhawk_gamedb`, `clrmamepro`, `doscenter`, `fdat`, `libretro_rdb`, `logiqx`, `mame_listxml`, `openmsx`, `ra_json`, `smdb` |
 | `frit.core.dat.databases` | `frit-core` | Managed databases | [`bizhawk`](../databases/bizhawk.md#bizhawk-game-database), [`fbneo`](../databases/fbneo.md#finalburn-neo-database), [`libretro`](../databases/libretro.md#libretro-database), [`lost_level_archive`](../databases/lost_level_archive.md#lost-level-archive-database), [`mame`](../databases/mame.md#mame-database), [`nointro`](../databases/nointro.md#no-intro-database), [`redump`](../databases/redump.md#redump-database), [`retroachievements`](../databases/retroachievements.md#retroachievements-database), [`tosec`](../databases/tosec.md#tosec-database) |
 
-The `frit-dat-cache-v0` format used by the DAT cache is not provided by a plugin and cannot be disabled.
+The `frit-dat-cache-v1` format used by the DAT cache is not provided by a plugin and cannot be disabled.
 
 The plugins of `frit.core.formats` are:
 

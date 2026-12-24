@@ -112,7 +112,7 @@ def test_detection(fixture: Callable[[str], Path], name: str) -> None:
 
 @pytest.mark.parametrize('data', (
     b'{"format": "frit-ra-json", "$fdat": "1.0"}',
-    b'{"format": "frit-dat-cache-v0"}',
+    b'{"format": "frit-dat-cache-v1"}',
     b'{"entries": [], "$fdat": "1.0"}',
     b'[{"$fdat": "1.0"}]',
     b'',

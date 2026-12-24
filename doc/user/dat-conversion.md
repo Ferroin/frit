@@ -7,7 +7,7 @@ FRIT FDAT (`fdat`) DAT files. Use `frit dat convert` from the [CLI](cli/README.m
 ## What can be converted
 
 Any DAT file that FRIT can read can be converted, except for the files FRIT writes for its own use: the
-`frit-dat-cache-v0` DAT cache and the `frit-ra-json` RetroAchievements snapshot. The databases FRIT manages can be
+`frit-dat-cache-v1` DAT cache and the `frit-ra-json` RetroAchievements snapshot. The databases FRIT manages can be
 converted too, unless they are stored in one of those formats, as `retroachievements` is. Each DAT of a managed database
 is written to its own file, named after the DAT.
 

@@ -114,7 +114,7 @@ def test_metadata() -> None:
         'mode': {'type': 'str', 'default': 'plain', 'description': 'Writing mode.', 'choices': ('plain', 'fancy')},
     }
 
-    for fmt in ('frit-dat-cache-v0', 'frit-ra-json'):
+    for fmt in ('frit-dat-cache-v1', 'frit-ra-json'):
         assert DATABASE_REGISTRY[fmt].META.internal
 
     assert not DATABASE_REGISTRY['openmsx-xml'].META.internal
@@ -343,7 +343,7 @@ def test_check_source_format() -> None:
     check_source_format('openmsx-xml')
     check_source_format('logiqx')
 
-    for fmt in ('frit-dat-cache-v0', 'frit-ra-json'):
+    for fmt in ('frit-dat-cache-v1', 'frit-ra-json'):
         with pytest.raises(DATConversionError, match='internal'):
             check_source_format(fmt)
 

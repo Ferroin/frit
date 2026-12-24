@@ -132,7 +132,7 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
     entries that several ROMs complete together.
   - `frit.core.dat.collection` and `frit.core.dat.diskcache`: `DatabaseCollection` (scanning directories or archives of
     DATs and matching against them together, optionally only against the entries an `EntryFilter` selects, with
-    `FilteredMatches` holding the matches it leaves out) and `DiskCache` (persistent `frit-dat-cache-v0` cache, with an
+    `FilteredMatches` holding the matches it leaves out) and `DiskCache` (persistent `frit-dat-cache-v1` cache, with an
     SQLite index that threads and processes can share). `load()` and `load_cached()` mark databases as used right away,
     and `delete_old_cache()` deletes the cache of versions without that index.
   - `frit.core.dat.plugin`: `DatabasePlugin` and `database_plugins()` for managed databases.

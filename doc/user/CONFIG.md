@@ -226,7 +226,7 @@ subdirectory instead, which [`frit cache prune`](cli/README.md#dat-cache) delete
   were not used lately are removed until 95% of it is left. A nonnegative integer; defaults to `1000`. A warning is
   logged when a directory of DAT files that is matched against or cached, including the `dats` path by the MCP server,
   holds more DATs than this, as they cannot all stay cached and some are parsed again each time they are used.
-- `cache.dat.mem-entries`: limits memory use while matching. Each DAT in the `frit-dat-cache-v0` format, including DATs
+- `cache.dat.mem-entries`: limits memory use while matching. Each DAT in the `frit-dat-cache-v1` format, including DATs
   from the disk cache and the parsed data of managed databases, and each RetroAchievements snapshot in the
   `frit-ra-json` format keeps at most this many chunks of up to 100 entries in memory, and at most this many other DATs
   have their entries loaded at once. It is also the default of the `mem_entries` option of every database plugin (see
@@ -356,7 +356,7 @@ plugins:
   frit.core.file.patch: false
 ```
 
-The `frit-dat-cache-v0` DAT format used by the DAT cache cannot be disabled. A warning is logged when a kind of format
+The `frit-dat-cache-v1` DAT format used by the DAT cache cannot be disabled. A warning is logged when a kind of format
 is first used if no formats of that kind, other than ones that cannot be disabled, are available. Patch files whose
 format is disabled are ignored when looking for softpatches.
 

@@ -135,7 +135,7 @@ def test_dat_convert_internal(convert: _Tool, tmp_path: Path) -> None:
     cache = write_cache(LogiqxDAT(source), tmp_path / 'cache')
 
     with pytest.raises(ToolError, match='internal to FRIT'):
-        convert('logiqx', file_path=str(cache), format='frit-dat-cache-v0')
+        convert('logiqx', file_path=str(cache), format='frit-dat-cache-v1')
 
 
 def test_dat_convert_managed(convert: _Tool, tmp_path: Path) -> None:
