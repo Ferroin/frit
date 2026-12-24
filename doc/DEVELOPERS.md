@@ -143,7 +143,8 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
   `FormatBase`, `FormatMatch`, `AutodetectionRegistry`, and `PRIORITY_*` constants (`frit.core.types.format`), and
   `ObjectInfo` (`frit.core.types.info`).
 - `frit.core.sqlite`: `connect()` and `set_sqlite_settings()` for SQLite databases with the journal mode the user chose
-  or the default of each database, and `clock_scan()`, which decides which rows of a cache to remove with the CLOCK rule.
+  or the default of each database, which `get_journal_mode()` returns, and `clock_scan()`, which decides which rows of a
+  cache to remove with the CLOCK rule.
 - `frit.core.filelock` and `frit.core.util`: cross-process advisory `FileLock`, which can be acquired with a timeout and
   abandoned by a child process after a fork (`abandon()`), stream locking (`stream_lock()`), atomic
   output helpers, bounded reads of binary records (`read_bounded()`, `skip_bounded()`, `le_int()`, and `iter_chunks()`), and

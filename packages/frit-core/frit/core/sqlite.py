@@ -74,6 +74,12 @@ def set_sqlite_settings(journal_mode: JournalMode | None, journal_size_limit: in
         _settings = journal_mode, journal_size_limit
 
 
+def get_journal_mode(default: JournalMode = DEFAULT_JOURNAL_MODE) -> JournalMode:
+    '''Return the journal mode that connect() asks for with `default` as its `default_journal_mode`.'''
+    with _SETTINGS_LOCK:
+        return _settings[0] or default
+
+
 class _Connection(sqlite3.Connection):
     __slots__ = ('optimize', 'read_only')
 

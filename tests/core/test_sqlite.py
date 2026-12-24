@@ -81,6 +81,14 @@ def test_connect_journal_mode(
         assert db.execute('PRAGMA journal_mode').fetchone() == (expected.lower(),)
 
 
+def test_get_journal_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The mode that the user chose MUST be returned, or else the given default.'''
+    monkeypatch.setattr(sqlite, '_settings', (None, 0))
+    assert (sqlite.get_journal_mode(), sqlite.get_journal_mode('WAL')) == (sqlite.DEFAULT_JOURNAL_MODE, 'WAL')
+    monkeypatch.setattr(sqlite, '_settings', ('PERSIST', 0))
+    assert sqlite.get_journal_mode('WAL') == 'PERSIST'
+
+
 def test_connect_without_optimize(tmp_path: Path) -> None:
     '''Closing a connection opened with `optimize=False` MUST NOT run maintenance.'''
     trace: list[str] = []

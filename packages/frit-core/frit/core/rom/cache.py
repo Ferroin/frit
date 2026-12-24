@@ -10,8 +10,9 @@
    the keys of the records contain is decided by the users of the cache,
    as are the rules for using a record made with other plugins.
 
-   Looking up a record takes no lock of FRIT's own, and only writes the
-   first time that a record is used again. Four files next to each other
+   Looking up a record takes no lock of FRIT's own, unless the database has
+   to be created or switched to another journal mode first, and only writes
+   the first time that a record is used again. Four files next to each other
    are used, here for a database named `cache-v1.sqlite3`:
 
    - `cache-v1.sqlite3`: The database, with the journal files of SQLite.
@@ -59,7 +60,7 @@ lazy from .helpers.playlist import PlaylistROM
 lazy from ..filelock import FileLock
 lazy from ..plugin import ROMInfoCacheAction
 lazy from ..registry import FORMAT_REGISTRY
-lazy from ..sqlite import clock_scan, connect
+lazy from ..sqlite import clock_scan, connect, get_journal_mode
 lazy from ..util import path_fingerprint
 
 if TYPE_CHECKING:
@@ -1331,28 +1332,48 @@ class ROMDiskCache:
                 return True
         if not self.__path.is_file():
             return False
+        if self.__attach():
+            return True
         try:
             with self.__write_lock():
                 self.__initialize()
         except _Busy:
             # Another process is writing, so the database is probably ready for use. The journal mode is left as it is.
-            with self.__state:
-                if not self.__ready:
-                    self.__join()
-                    try:
-                        db = self.__connect(set_mode=False)
-                        try:
-                            self.__ready = db.execute('PRAGMA user_version').fetchone()[0] == _SCHEMA_VERSION
-                        finally:
-                            if self.__ready:
-                                self.__idle.append(db)
-                            else:
-                                db.close()
-                    finally:
-                        self.__leave()
-                    if not self.__ready:
-                        raise
+            if not self.__attach(any_mode=True):
+                raise
         return True
+
+    def __attach(self: Self, *, any_mode: bool = False) -> bool:
+        '''Use a database that another process has prepared, without the lock file. Return False if it has to be prepared first.
+
+           Unless `any_mode`, this includes a database that does not use WAL
+           although it should, or the reverse.'''
+        with self.__state:
+            if self.__ready:
+                return True
+            self.__join()
+            try:
+                # The shared lock keeps the database from being deleted after this, so that connecting never creates it.
+                if not self.__path.is_file():
+                    return False
+                chosen = get_journal_mode('WAL').lower()
+                self.__journal_mode = chosen
+                db = self.__connect(set_mode=False)
+                try:
+                    mode, = db.execute('PRAGMA journal_mode').fetchone()
+                    version, = db.execute('PRAGMA user_version').fetchone()
+                    self.__ready = version == _SCHEMA_VERSION and (any_mode or (mode == 'wal') == (chosen == 'wal'))
+                finally:
+                    if self.__ready:
+                        self.__idle.append(db)
+                    else:
+                        db.close()
+            except sqlite3.Error as error:
+                if not _is_busy(error):
+                    raise
+            finally:
+                self.__leave()
+            return self.__ready
 
     @contextmanager
     def __connection(self: Self) -> Iterator[sqlite3.Connection]:
