@@ -14,6 +14,7 @@ import yaml
 lazy from click.testing import CliRunner
 
 lazy from frit.core.dat.diskcache import DiskCache
+lazy from frit.core.filelock import FileLock
 lazy from frit.core.rom.cache import ROMDiskCache
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
@@ -65,10 +66,10 @@ def test_stat_empty(cache_home: Path) -> None:
 
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert json.loads(result.stdout) == {
-        'dat': {'path': str(cache_home / 'dats'), 'entries': 0, 'size': 0},
+        'dat': {'path': str(cache_home / 'dat-v1'), 'entries': 0, 'size': 0},
         'rom': _empty(cache_home, result.stdout),
     }
-    assert not (cache_home / 'dats').exists()
+    assert not (cache_home / 'dat-v1').exists()
     assert not (cache_home / 'rom').exists()
 
 
@@ -76,11 +77,11 @@ def test_stat(cache_home: Path, tmp_path: Path) -> None:
     '''`cache stat` MUST report the number of entries and total apparent size of the DAT cache.'''
     _fill(tmp_path)
     result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'cache', 'stat'))
-    expected = DiskCache(cache_home / 'dats').stat()
+    expected = DiskCache(cache_home / 'dat-v1').stat()
 
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert yaml.safe_load(result.stdout) == {
-        'dat': {'path': str(cache_home / 'dats'), 'entries': 3, 'size': expected.size},
+        'dat': {'path': str(cache_home / 'dat-v1'), 'entries': 3, 'size': expected.size},
         'rom': _empty(cache_home, result.stdout),
     }
     assert expected.size > 0
@@ -97,9 +98,9 @@ def test_prune(cache_home: Path, tmp_path: Path, config_home: Path) -> None:
 
     config = config_home / 'config.yaml'
     config.write_text('version: 1\ncache:\n  dat:\n    disk-entries: 1\n')
-    before = DiskCache(cache_home / 'dats').stat().size
+    before = DiskCache(cache_home / 'dat-v1').stat().size
     result = CliRunner().invoke(CLI, ('--output-format', 'json', 'cache', 'prune'))
-    after = DiskCache(cache_home / 'dats').stat()
+    after = DiskCache(cache_home / 'dat-v1').stat()
 
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     output = json.loads(result.stdout)
@@ -109,16 +110,16 @@ def test_prune(cache_home: Path, tmp_path: Path, config_home: Path) -> None:
 
 
 def test_configured_path(tmp_path: Path, config_home: Path) -> None:
-    '''The DAT cache MUST be the `dats` subdirectory of the configured cache path, resolved against the configuration file.'''
+    '''The DAT cache MUST be the `dat-v1` subdirectory of the configured cache path, resolved against the configuration file.'''
     (config_home / 'config.yaml').write_text('version: 1\ncache:\n  path: my-cache\n')
     _fill(tmp_path)
     result = CliRunner().invoke(CLI, ('--output-format', 'json', 'cache', 'stat'))
 
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert json.loads(result.stdout)['dat'] == {
-        'path': str(config_home / 'my-cache' / 'dats'),
+        'path': str(config_home / 'my-cache' / 'dat-v1'),
         'entries': 3,
-        'size': DiskCache(config_home / 'my-cache' / 'dats').stat().size,
+        'size': DiskCache(config_home / 'my-cache' / 'dat-v1').stat().size,
     }
     assert json.loads(result.stdout)['rom'] == _empty(config_home / 'my-cache', result.stdout)
 
@@ -142,6 +143,29 @@ def test_group() -> None:
 
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert 'stat' in result.output and 'prune' in result.output
+
+
+def test_prune_old_dat_cache(cache_home: Path) -> None:
+    '''`cache prune` MUST delete the DAT cache of older versions unless it is in use, and report this.'''
+    old = cache_home / 'dats'
+    old.mkdir()
+    (old / 'index.json').write_bytes(bytes(100))
+
+    def prune() -> dict[str, object]:
+        result = CliRunner().invoke(CLI, ('--output-format', 'json', 'cache', 'prune'))
+        assert result.exit_code == ExitStatus.SUCCESS, result.output
+        output: dict[str, object] = json.loads(result.stdout)
+        assert output['removed'] == 0
+        return output
+
+    with FileLock(old / 'index.lock'):
+        assert prune()['dat'] == {'removed': 0, 'freed': 0, 'old-directory': False}
+
+    output = prune()
+    assert output['dat'] == {'removed': 0, 'freed': 100, 'old-directory': True}
+    assert output['freed'] == 100
+    assert not (old / 'index.json').exists()
+    assert prune()['dat'] == {'removed': 0, 'freed': 0, 'old-directory': None}
 
 
 @pytest.mark.parametrize(('command', 'method', 'message'), (
@@ -181,7 +205,7 @@ def test_prune_rom_cache(cache_home: Path, get_test_data: Callable[[str], Path],
         output = json.loads(result.stdout)
         assert output['removed'] == output['rom']['removed'] == 3 * removed
         assert output['freed'] == output['rom']['freed']
-        assert output['dat'] == {'removed': 0, 'freed': 0}
+        assert output['dat'] == {'removed': 0, 'freed': 0, 'old-directory': None}
         assert output['rom'] == {
             'removed': 3 * removed, 'freed': output['freed'], 'selection': removed, 'content': removed, 'metadata': removed,
             'compacted': True, 'old-database': deleted,

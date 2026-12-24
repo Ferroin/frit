@@ -285,7 +285,7 @@ def test_match_uses_disk_cache(dat_file: Path, sample_rom: Path, cache_home: Pat
     assert first.exit_code == second.exit_code == ExitStatus.SUCCESS
     assert json.loads(first.stdout) == json.loads(second.stdout)
     assert json.loads(second.stdout)['matched'] is True
-    assert DiskCache(cache_home / 'dats').stat().entries == 1
+    assert DiskCache(cache_home / 'dat-v1').stat().entries == 1
 
 
 @pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)))

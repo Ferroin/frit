@@ -10,17 +10,16 @@ import zipfile
 from contextlib import contextmanager
 from importlib import import_module
 from typing import TYPE_CHECKING, Protocol, cast
-lazy import json
 
 import pytest
 
 lazy from frit.core.dat import libretro
-lazy from frit.core.dat.diskcache import INDEX_FILE, DiskCache
+lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.dat.libretro import LibretroFetchError, fetch_database, load_database, lookup_database
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.util import read_shared_bytes
 lazy from frit.core.version import VERSION
-lazy from tests.helpers import require_symlinks
+lazy from tests.helpers import query_dat_index, require_symlinks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -300,10 +299,7 @@ def test_database_cache_revision(tmp_path: Path) -> None:
     load_database(local_db=db_dir, disk_cache=cache)
     old_header = cache.lookup(rdb, 'libretro-rdb')
     assert old_header is not None
-    index = cache.directory / INDEX_FILE
-    data = json.loads(index.read_text(encoding='utf-8'))
-    del data['entries'][0]['format_revision']
-    index.write_text(json.dumps(data), encoding='utf-8')
+    query_dat_index(cache.directory, 'UPDATE entry SET format_revision = 0')
 
     assert not cache.is_cached(rdb, 'libretro-rdb')
     load_database(local_db=db_dir, disk_cache=cache)

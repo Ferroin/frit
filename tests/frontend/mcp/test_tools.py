@@ -803,14 +803,14 @@ def test_dat_match_disk_cache(tmp_path: Path, cache_home: Path) -> None:
 
     submitted = tools['dat_match'](data=rom_b64, filename='sample.lnx', dat_data=dat_b64, dat_filename='custom.dat')['result']
     assert submitted['matched'] is True
-    assert DiskCache(cache_dir / 'dats').stat().entries == 0
+    assert DiskCache(cache_dir / 'dat-v1').stat().entries == 0
 
     first = tools['dat_match'](data=rom_b64, filename='sample.lnx')['result']
     second = tools['dat_match'](data=rom_b64, filename='sample.lnx')['result']
     assert first == second
     assert first['matched'] is True
-    assert DiskCache(cache_dir / 'dats').stat().entries == 1
-    assert not (cache_home / 'dats').exists()
+    assert DiskCache(cache_dir / 'dat-v1').stat().entries == 1
+    assert not (cache_home / 'dat-v1').exists()
 
 
 def test_dat_match_runs_concurrently(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1272,7 +1272,7 @@ def test_cache_dats(workers: int, single: bool, pooled: bool, tmp_path: Path, ca
         'version': 1, 'dats': str(path), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': workers},
     })))
 
-    assert DiskCache(tmp_path / 'cache' / 'dats').stat().entries == (1 if single else 2)
+    assert DiskCache(tmp_path / 'cache' / 'dat-v1').stat().entries == (1 if single else 2)
     expected = '1 added, 0 updated, 0 failed' if single else '2 added, 0 updated, 1 failed'
     assert f'Cached the DAT files at {path}: {expected}' in caplog.text
     checks = [r for r in caplog.records if r.getMessage().startswith(f'Checking {dats / "a.dat"} against format')]

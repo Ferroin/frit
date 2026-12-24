@@ -14,17 +14,20 @@ import pytest
 
 import frit.frontend._common.dat_load as load_module
 
+lazy from frit.core.dat import diskcache
 lazy from frit.core.dat.diskcache import DiskCache
+lazy from frit.core.dat.formats.logiqx import LogiqxDAT
 lazy from frit.core.dat.plugin import DatabaseParseError
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Sequence
     from pathlib import Path
     from typing import Any
 
     from frit.core.dat.collection import DatabaseCollection
+    from frit.core.dat.formats.frit_cache import DATCache
     from frit.core.dat.plugin import PopulateProgress
 
 
@@ -79,17 +82,41 @@ def test_load_dat_sources(dats: Path) -> None:
     assert [database.name for database in collection] == ['Other', 'Homebrew']
 
 
+def test_load_collection_marks_once(dats: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''All cached DATs MUST be loaded at once, so that they are marked together, and only the others one by one.'''
+    paths = (dats / 'homebrew.dat', dats / 'sub' / 'other.dat')
+    cache = DiskCache(tmp_path / 'cache')
+    cache.store(LogiqxDAT(paths[1]))
+    calls: list[int] = []
+    load_cached = DiskCache.load_cached
+
+    def recording(self: DiskCache, targets: Sequence[Any], **options: Any) -> dict[int, DATCache]:
+        calls.append(len(targets))
+        return load_cached(self, targets, **options)
+
+    monkeypatch.setattr(DiskCache, 'load_cached', recording)
+    sources = load_module.DatSources(
+        databases=tuple((path, 'logiqx-xml') for path in paths), skip_container_formats=(), mem_entries=None, disk_cache=(tmp_path / 'cache', 4),
+    )
+    assert [database.name for database in load_module.load_collection(sources)] == ['Homebrew', 'Other']
+    assert calls == [2, 1]
+    calls.clear()
+    assert [database.name for database in load_module.load_collection(sources)] == ['Homebrew', 'Other']
+    assert calls == [2]
+
+
 def test_load_collection_cache_failure(
     dats: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    '''Failures to update the disk cache index MUST be logged without failing.'''
-    def fail(self: DiskCache) -> None:
+    '''Failures to mark the DATs as used MUST be logged without failing.'''
+    def fail(*args: object) -> None:
         raise OSError('read-only')
 
-    monkeypatch.setattr(DiskCache, 'flush', fail)
+    DiskCache(tmp_path / 'cache').store(LogiqxDAT(dats / 'homebrew.dat'))
+    monkeypatch.setattr(diskcache._Index, 'mark', fail)
     sources = load_module.DatSources(
         databases=((dats / 'homebrew.dat', 'logiqx-xml'),), skip_container_formats=(), mem_entries=None, disk_cache=(tmp_path / 'cache', 4),
     )

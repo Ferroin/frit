@@ -16,10 +16,11 @@ import yaml
 
 lazy from click.testing import CliRunner
 
-lazy from frit.core.dat.diskcache import INDEX_FILE, DiskCache
+lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.dat.formats.frit_cache import HEADER
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
+lazy from tests.helpers import read_dat_index
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -38,7 +39,7 @@ def test_cache_file_and_skip_and_force(dat_file: Path, cache_home: Path) -> None
         'missing': 0,
         'errors': [],
     }
-    assert DiskCache(cache_home / 'dats').stat().entries == 1
+    assert DiskCache(cache_home / 'dat-v1').stat().entries == 1
 
     second = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'cache', str(dat_file)))
     assert second.exit_code == ExitStatus.SUCCESS, second.output
@@ -116,9 +117,8 @@ def test_cache_eviction_broken_missing(dat_file: Path, tmp_path: Path, cache_hom
 
     # Now remove d2 from disk (missing) and break d3's cache header (broken), then cache d1.
     d2.unlink()
-    index = json.loads((cache_home / 'dats' / INDEX_FILE).read_text(encoding='utf-8'))
-    d3_dir = next(e['dir'] for e in index['entries'] if e['path'] == str(d3.absolute()))
-    (cache_home / 'dats' / d3_dir / HEADER).unlink()
+    d3_dir = next(e['directory'] for e in read_dat_index(cache_home / 'dat-v1') if e['path'] == str(d3.absolute()))
+    (cache_home / 'dat-v1' / d3_dir / HEADER).unlink()
 
     res2 = CliRunner().invoke(CLI, ('--output-format', 'json', 'dat', 'cache', str(d1)))
     assert res2.exit_code == ExitStatus.SUCCESS, res2.output
@@ -162,7 +162,7 @@ def test_cache_database_noop(source: str, cache_home: Path, database_manager: ob
     result = CliRunner().invoke(CLI, ('--output-format', 'json', 'dat', 'cache', '--force', source))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert json.loads(result.stdout) == {'added': 0, 'updated': 0, 'evicted': 0, 'broken': 0, 'missing': 0, 'errors': []}
-    assert not (cache_home / 'dats').exists()
+    assert not (cache_home / 'dat-v1').exists()
 
 
 def test_cache_unknown_database(database_manager: object) -> None:
@@ -209,7 +209,7 @@ def test_cache_worker_pool(workers: int, dat_file: Path, tmp_path: Path, cache_h
     output = json.loads(result.stdout)
     assert (output['added'], output['updated']) == (3, 0)
     assert [os.path.basename(error['path']) for error in output['errors']] == ['broken.dat']
-    assert DiskCache(cache_home / 'dats').stat().entries == 3
+    assert DiskCache(cache_home / 'dat-v1').stat().entries == 3
 
 
 def test_cache_archive_directory(dat_file: Path, tmp_path: Path, cache_home: Path) -> None:
@@ -225,4 +225,4 @@ def test_cache_archive_directory(dat_file: Path, tmp_path: Path, cache_home: Pat
         assert result.exit_code == ExitStatus.SUCCESS, result.output
         assert json.loads(result.stdout)['added'] == 1
 
-    assert DiskCache(cache_home / 'dats').stat().entries == 2
+    assert DiskCache(cache_home / 'dat-v1').stat().entries == 2

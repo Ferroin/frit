@@ -331,11 +331,6 @@ def load_dat(fmt: type[FileDatabase], path: Path, skip_container_formats: Sequen
         cache = dat_disk_cache()
         database = cache.load(path, fmt, skip_container_formats=skip_container_formats, mem_entries=get_config().cache.dat.mem_entries)
 
-        try:
-            cache.flush()
-        except OSError as exc:
-            _LOGGER.warning(f'Could not update the DAT cache in {cache.directory}: {exc}')
-
         if progress is not None:
             progress(1, 1)
 

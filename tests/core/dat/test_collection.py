@@ -18,13 +18,13 @@ import pytest
 
 from frit.core.dat import collection
 lazy from frit.core.dat.collection import DatabaseCollection, ScanError, populate_cache, safe_member
-lazy from frit.core.dat.diskcache import INDEX_FILE, DiskCache
+lazy from frit.core.dat.diskcache import DiskCache, _Index
 lazy from frit.core.dat.filter import EntryFilter
 lazy from frit.core.dat.formats.frit_cache import HEADER, DATCache, write_cache
 lazy from frit.core.dat.formats.logiqx import LogiqxDAT
 lazy from frit.core.dat.match import MatchKind, MatchSubject
 lazy from frit.core.types.exceptions import FRITException
-lazy from tests.helpers import require_symlinks
+lazy from tests.helpers import query_dat_index, read_dat_index, require_symlinks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterator, Mapping
@@ -267,10 +267,10 @@ def test_populate_cache(test_format: type[FileDatabase], tmp_path: Path, executo
     assert forced.updated == 2
     assert forced.evicted == 0
 
-    # Updating B alone makes A the least recently used entry, as A and B may be stored in either order in parallel.
-    assert populate_cache(dat_b, cache, force=True, executor=executor).updated == 1
+    # Using B leaves A as the only unused entry, as storing them in advance does not count as using them.
+    assert cache.lookup(dat_b, 'frit-test-db') is not None
 
-    # Adding a third DAT with max_entries=2 evicts 1 LRU entry.
+    # Adding a third DAT with max_entries=2 evicts 1 unused entry.
     dat_c = tmp_path / 'c.testdb'
     dat_c.write_bytes(_db('C', 'entry|Game C|||', 'item|c.bin|1|crc32=00000003|||'))
     evicted = populate_cache(dat_c, cache, executor=executor)
@@ -279,8 +279,7 @@ def test_populate_cache(test_format: type[FileDatabase], tmp_path: Path, executo
 
     # Broken and missing entries are counted separately from evicted.
     dat_b.unlink()
-    index = json.loads((tmp_path / 'cache' / INDEX_FILE).read_text())
-    c_dir = next(e['dir'] for e in index['entries'] if e['path'] == str(dat_c.absolute()))
+    c_dir = next(e['directory'] for e in read_dat_index(tmp_path / 'cache') if e['path'] == str(dat_c.absolute()))
     (tmp_path / 'cache' / c_dir / HEADER).unlink()
     dat_d = tmp_path / 'd.testdb'
     dat_d.write_bytes(_db('D', 'entry|Game D|||', 'item|d.bin|1|crc32=00000004|||'))
@@ -455,7 +454,7 @@ def test_scan_parallel_over_cache_capacity(
     cache = DiskCache(tmp_path / 'cache', max_entries=2)
     cache.load(paths[0], LogiqxDAT)
     prune_calls: list[int] = []
-    puts: list[tuple[Path, bool]] = []
+    puts: list[tuple[Path, bool, bool]] = []
     progress: list[tuple[int, int]] = []
     original_prune, original_put = DiskCache.prune, DiskCache.put
 
@@ -463,9 +462,9 @@ def test_scan_parallel_over_cache_capacity(
         prune_calls.append(required)
         return original_prune(instance, required)
 
-    def put(instance: DiskCache, database: FileDatabase, /, *, verify: bool = True) -> StoreResult:
-        puts.append((database.path, verify))
-        return original_put(instance, database, verify=verify)
+    def put(instance: DiskCache, database: FileDatabase, /, *, verify: bool = True, used: bool = False) -> StoreResult:
+        puts.append((database.path, verify, used))
+        return original_put(instance, database, verify=verify, used=used)
 
     def unexpected_load(*args: object, **kwargs: object) -> NoReturn:
         raise AssertionError('A worker result should already be available through its cache reader')
@@ -481,7 +480,7 @@ def test_scan_parallel_over_cache_capacity(
 
     assert prune_calls == [0]
     if not processes:
-        assert sorted(puts) == [(path, False) for path in paths[1:]]
+        assert sorted(puts) == [(path, False, True) for path in paths[1:]]
     assert progress == [(number, 5) for number in range(6)]
     assert found.errors == ()
     assert all(isinstance(database, DATCache) for database in found)
@@ -600,9 +599,8 @@ def test_detection_reused_across_scans(tmp_path: Path, probed: list[Path]) -> No
     DatabaseCollection.scan(root, disk_cache=cache)
     assert probed == [plain]
 
-    entries = json.loads((tmp_path / 'cache' / INDEX_FILE).read_bytes())['entries']
-    assert {entry['detection']['source'] for entry in entries} == {str(plain.absolute()), str(nested.absolute())}
-    assert all(entry['detection']['found'] == [['', 'logiqx-xml']] for entry in entries)
+    rows = query_dat_index(tmp_path / 'cache', 'SELECT source, found FROM detection')
+    assert sorted(rows) == sorted((os.fsencode(path.absolute()), '[["","logiqx-xml"]]') for path in (plain, nested))
 
 
 def test_detection_reused_by_populate(tmp_path: Path, probed: list[Path], executor: Executor | None) -> None:
@@ -625,7 +623,7 @@ def test_detection_reused_by_populate(tmp_path: Path, probed: list[Path], execut
 
 
 def test_detection_kept_only_for_cached_files(tmp_path: Path, probed: list[Path]) -> None:
-    '''Formats MUST only be recorded for files with databases in the cache, and the old manifest MUST be removed.'''
+    '''Formats MUST only be recorded for files with databases in the cache.'''
     root = tmp_path / 'dats'
     root.mkdir()
     (root / 'a.dat').write_text(_xml('A'))
@@ -633,13 +631,9 @@ def test_detection_kept_only_for_cached_files(tmp_path: Path, probed: list[Path]
     write_cache(DatabaseCollection.scan(root / 'a.dat')[0], tmp_path / 'parsed')
     require_symlinks()
     (root / HEADER).symlink_to(tmp_path / 'parsed' / HEADER)
-    cache_path = tmp_path / 'cache'
-    cache_path.mkdir()
-    (cache_path / '.detection.json').write_text('{}')
-    cache = DiskCache(cache_path, max_entries=1)
+    cache = DiskCache(tmp_path / 'cache', max_entries=1)
 
     DatabaseCollection.scan(root, disk_cache=cache)
-    assert not (cache_path / '.detection.json').exists()
     probed.clear()
     DatabaseCollection.scan(root, disk_cache=cache)
     # One of the two XML DATs is not kept in the cache, nor is the frit DAT cache, so their formats are checked again.
@@ -655,10 +649,7 @@ def test_invalid_detection_ignored(tmp_path: Path, probed: list[Path], found: li
     cache = DiskCache(tmp_path / 'cache')
     DatabaseCollection.scan(root, disk_cache=cache)
 
-    index_path = tmp_path / 'cache' / INDEX_FILE
-    index = json.loads(index_path.read_bytes())
-    index['entries'][0]['detection']['found'] = found
-    index_path.write_text(json.dumps(index))
+    query_dat_index(tmp_path / 'cache', 'UPDATE detection SET found = ?', json.dumps(found))
     probed.clear()
     assert [db.name for db in DatabaseCollection.scan(root, disk_cache=cache)] == ['A']
     assert probed == [root / 'a.dat']
@@ -680,7 +671,7 @@ def test_detection_record_failures(tmp_path: Path, probed: list[Path], monkeypat
 
     DatabaseCollection.scan(root, disk_cache=cache)
     probed.clear()
-    monkeypatch.setattr(DiskCache, '_detections', fail)
+    monkeypatch.setattr(DiskCache, '_detection', fail)
     assert [db.name for db in DatabaseCollection.scan(root, disk_cache=cache)] == ['A']
     assert probed == [root / 'a.dat']
 
@@ -688,28 +679,90 @@ def test_detection_record_failures(tmp_path: Path, probed: list[Path], monkeypat
 def test_detection_without_cache_directory(tmp_path: Path) -> None:
     '''Reading or recording formats MUST NOT create a missing cache directory.'''
     cache = DiskCache(tmp_path / 'cache')
-    assert cache._detections('key') == {}
+    assert cache._detection('key', str(tmp_path / 'a.dat')) is None
     cache._record_detections('key', {str(tmp_path / 'a.dat'): [[0, 0, 0], [['', 'logiqx-xml']]]})
     assert not (tmp_path / 'cache').exists()
 
 
-@pytest.mark.parametrize('detection', (
-    'x', {'key': 1}, {'key': 'k', 'source': 'relative', 'state': [1, 2, 3], 'found': []},
-    {'key': 'k', 'source': '/x', 'state': [1, 2], 'found': []}, {'key': 'k', 'source': '/x', 'state': [1, 2, 3], 'found': [['a']]},
+@pytest.mark.parametrize(('column', 'value'), (
+    ('found', '{'), ('found', '1'), ('found', '[["a"]]'), ('found', '[["a", 1]]'), ('state', '{'), ('state', '[1, 2]'),
+    ('state', '[1, 2, 3.5]'), ('state', b'\xff'), ('key', 'other'),
 ))
-def test_invalid_detection_entry(tmp_path: Path, detection: object) -> None:
-    '''Index entries with a malformed detection result MUST be discarded.'''
-    root = tmp_path / 'dats'
-    root.mkdir()
-    (root / 'a.dat').write_text(_xml('A'))
+def test_invalid_detection_row(tmp_path: Path, probed: list[Path], column: str, value: str | bytes) -> None:
+    '''Malformed detection results, and those with another key, MUST be ignored and replaced, and MUST NOT affect the entries.'''
+    path = tmp_path / 'a.dat'
+    path.write_text(_xml('A'))
     cache = DiskCache(tmp_path / 'cache')
-    DatabaseCollection.scan(root, disk_cache=cache)
+    DatabaseCollection.scan(path, disk_cache=cache)
+    rows = query_dat_index(cache.directory, 'SELECT * FROM detection')
+    query_dat_index(cache.directory, f'UPDATE detection SET {column} = ?', value)
+    probed.clear()
 
-    index_path = tmp_path / 'cache' / INDEX_FILE
-    index = json.loads(index_path.read_bytes())
-    index['entries'][0]['detection'] = detection
-    index_path.write_text(json.dumps(index))
-    assert cache.stat().entries == 0
+    for _ in range(2):
+        assert isinstance(DatabaseCollection.scan(path, disk_cache=cache)[0], DATCache)
+        assert probed == [path]
+        assert query_dat_index(cache.directory, 'SELECT * FROM detection') == rows
+
+
+def test_detection_deleted_with_last_entry(tmp_path: Path) -> None:
+    '''The formats of a file MUST be deleted together with the last entry for a database in it.'''
+    archive, other = tmp_path / 'a.zip', tmp_path / 'b.dat'
+    other.write_text(_xml('Other'))
+
+    with ZipFile(archive, 'w') as output:
+        output.writestr('a.dat', _xml('A'))
+        output.writestr('b.dat', _xml('B'))
+
+    cache = DiskCache(tmp_path / 'cache')
+
+    for path in (archive, other):
+        DatabaseCollection.scan(path, disk_cache=cache)
+
+    def sources() -> set[bytes]:
+        return {source for source, in query_dat_index(cache.directory, 'SELECT source FROM detection')}
+
+    directories = {entry['path']: cache.directory / entry['directory'] for entry in read_dat_index(cache.directory)}
+    assert sources() == {os.fsencode(archive), os.fsencode(other)}
+    (directories[str(archive / 'a.dat')] / HEADER).unlink()
+    assert cache.prune().removed == 1
+    assert sources() == {os.fsencode(archive), os.fsencode(other)}
+    # Storing a database again keeps the result of its file.
+    cache.store(LogiqxDAT(other))
+    assert sources() == {os.fsencode(archive), os.fsencode(other)}
+    (directories[str(archive / 'b.dat')] / HEADER).unlink()
+    assert cache.prune().removed == 1
+    assert sources() == {os.fsencode(other)}
+
+
+def test_detections_written_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Recording formats MUST only write those that changed, and none for files without an entry.'''
+    paths = [tmp_path / f'{name}.dat' for name in 'abc']
+    cache = DiskCache(tmp_path / 'cache')
+
+    for path in paths[:2]:
+        path.write_text(_xml(path.stem))
+        cache.store(LogiqxDAT(path))
+
+    written: list[str] = []
+    record = _Index.record_detection
+
+    def recording(self: _Index, source: str, values: tuple[str, str, str]) -> None:
+        written.append(source)
+        record(self, source, values)
+
+    monkeypatch.setattr(_Index, 'record_detection', recording)
+    results: dict[str, list[object]] = {str(path): [[1, 2, 3], [['', 'logiqx-xml']]] for path in paths}
+
+    for _ in range(2):
+        cache._record_detections('key', results)
+        assert written == [str(path) for path in paths[:2]]
+
+    results[str(paths[1])] = [[1, 2, 4], [['', 'logiqx-xml']]]
+    written.clear()
+    cache._record_detections('key', results)
+    assert written == [str(paths[1])]
+    assert [cache._detection('key', str(path)) for path in paths] == [results[str(paths[0])], results[str(paths[1])], None]
+    assert cache._detection('other', str(paths[0])) is None
 
 
 def test_scan_executor_ignored(test_format: type[FileDatabase], tmp_path: Path) -> None:

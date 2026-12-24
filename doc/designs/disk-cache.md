@@ -667,7 +667,7 @@ SQLite database replaces `index.json`.
 | `entry` | `id`; unique `path` with `format` | mark, source file, directory, state of the source file, revision of the format, dependencies |
 | `detection` | `source` | the formats found in a file, its state, and the detection options they were found with |
 | `pending` | `directory` | directories that no entry uses, and that could not be deleted yet |
-| `state` | `name` | position of CLOCK, whether entries are being removed |
+| `state` | `name` | position of CLOCK, and the end of its round |
 
 - The index holds what `index.json` holds today, except that a mark replaces the time of use. Detection results are
   stored once for each file, not in each entry. As today, results are only kept for files that have an entry. The row
@@ -1585,8 +1585,9 @@ Rules that apply to every PR:
     This is no longer true. `__locked()` therefore uses a new `_InUse` after each commit that adds to `pending`, and
     not the one from before the change.
   - `load_cached()` marks all entries it returns in one transaction. `load()` stores a DAT with a mark, and `put()` and
-    `store()` without one. The `touch` argument and `flush()` are removed, because no times are kept. If a mark cannot
-    be saved, a warning is logged, as for `flush()` today.
+    `store()` without one. With `used=True`, `put()` sets a mark too. Workers that parse the DATs of a scan use this,
+    because the scan needs them (B2). The `touch` argument and `flush()` are removed, because no times are kept. If a
+    mark cannot be saved, a warning is logged, as for `flush()` today.
   - Entries are removed with `clock_scan()` until 95% of the limit is left.
   - `_detection(key, source)` returns the result for one file and replaces `_detections(key)`. `_record_detections()`
     keeps its arguments. It only writes rows that change, and none for files without an entry. When an entry is

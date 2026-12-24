@@ -455,7 +455,8 @@ def test_cache_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
     config = Config(version=1)
 
     assert config.cache == CacheConfig(path=tmp_path, dat=DatCacheConfig.model_validate({'disk-entries': 1000, 'mem-entries': 16}))
-    assert config.cache.dat_path == tmp_path / 'dats'
+    assert config.cache.dat_path == tmp_path / 'dat-v1'
+    assert config.cache.old_dat_path == tmp_path / 'dats'
     assert config.cache.file_check_interval == 10
     assert config.cache.file_check_seconds == 0.01
 
@@ -469,7 +470,8 @@ def test_cache(path: str, tmp_path: Path) -> None:
     )
 
     assert config.cache.path == tmp_path / path
-    assert config.cache.dat_path == tmp_path / path / 'dats'
+    assert config.cache.dat_path == tmp_path / path / 'dat-v1'
+    assert config.cache.old_dat_path == tmp_path / path / 'dats'
     assert (config.cache.dat.disk_entries, config.cache.dat.mem_entries) == (0, 1)
     dumped = config.model_dump(mode='json')
     assert dumped['cache']['dat'] == {'disk-entries': 0, 'mem-entries': 1}
