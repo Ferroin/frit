@@ -392,9 +392,11 @@ All tables are in one SQLite database. The names of columns are part of the desi
   `match/`.
 - The match level says how well the format fits. Scans compare it with the level that the user asks for. It is null if
   the command does not know it, as `rom info`. A scan then detects the format again, and adds the level.
-- `variant` is a digest of what changes a report but not the data: the path as typed, which the report shows, and the
-  settings that decide which patches are found: whether they are looked for, the excluded patch formats and the patch
-  limits. All of this is known before the ROM is loaded. The dependencies of the metadata include the paths of all
+- `variant` is a digest of what changes a report but not the data: the path and the paths of given patches as typed,
+  which the report shows, the settings that decide which patches are found, and the order of the active filename
+  parsers, in which the report lists their results. The settings are whether patches are looked for, the excluded patch
+  formats and the patch limits. If only the priority of a filename parser is changed, only the report is made again.
+  All of this is known before the ROM is loaded. The dependencies of the metadata include the paths of all
   patches that were looked for.
 - The lookups use the unique keys. They do not need statistics that SQLite collects. A test of the current cache showed
   that outdated statistics can make a lookup read a whole table.
@@ -593,7 +595,8 @@ rules as above, but without the step limit. It stops when the size is below 95% 
    turn.
 4. When the write-ahead log is larger than 32 MiB after a commit, the cleanup moves its contents to the database and
    empties it.
-5. The user is told that the cache is being cleaned up. Each commit saves the progress in `state`. If the command is
+5. The user is told that the cache is being cleaned up, by a warning that names the setting for the limit and
+   `frit cache prune`. Each commit saves the progress in `state`. If the command is
    stopped, the next write continues from there.
 6. The target of 250 ms for commits does not apply to the cleanup.
 

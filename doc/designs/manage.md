@@ -28,7 +28,7 @@ The work also changes existing commands:
   removed, which is a breaking change;
 - a final fallback format gives hashes for files FRIT does not recognize. Format priorities above 9999 are no longer
   accepted, which is a breaking change;
-- hashes are kept in the ROM information cache, so that a second scan does not hash unchanged files again;
+- hashes are kept in the ROM cache, so that a second scan does not hash unchanged files again;
 - the report tools of the MCP server scan in the same way as the CLI;
 - every command that writes files works on filesystems without hard links.
 
@@ -138,7 +138,7 @@ Building the command on the current code is not enough, because it has these gap
     shown.
 11. **Shared scan code.** The CLI and MCP use the same scan code, in `frit.frontend._common`.
 12. **No repeated hashing.** Every command and tool that uses the hashes of a local ROM, except `rom verify`, takes them
-    from the ROM information cache if the ROM has not changed and the cache holds them (C8).
+    from the ROM cache if the ROM has not changed and the cache holds them (C8).
 
 ## Non-Goals
 
@@ -153,8 +153,8 @@ Building the command on the current code is not enough, because it has these gap
 - Generating a DAT from a directory, or a DAT of missing games.
 - Removing files from the target that are not in the DATs.
 - Matching by RetroAchievements hashes, libretro CRCs or serial numbers.
-- Changing how the ROM information cache is sized, or which entries it removes. [issue
-  #110](https://github.com/Ferroin/frit/issues/110) tracks this. It does not depend on `manage`.
+- Changing how the ROM cache is sized, or which entries it removes. [disk-cache.md](disk-cache.md) covers this. It does
+  not depend on `manage`.
 - Control over when hashes that a container records, such as the CRC32 of a ZIP member, are used without reading the
   data. This is a known issue, and is handled separately.
 
@@ -376,7 +376,7 @@ These settings apply to `dat match`, `dat report`, `rom info` and `manage`. In `
 unless the option is given, whatever the configuration says, so that only recognized ROMs are copied by default.
 
 `rom info` uses the `unknown-raw` format, reports `Unrecognized file` and exits with success. Scripts that use its exit status to test for a
-ROM need `--no-raw-fallback`, and the release notes say so. The setting is part of the key of the ROM information cache.
+ROM need `--no-raw-fallback`, and the release notes say so. The setting is part of the key of the ROM cache.
 
 ### Part B: Putting games together
 
@@ -668,26 +668,23 @@ current guarantee. The documentation of the limit in `doc/user/cli/README.md` is
 #### C8. Hash cache
 
 `dat report` hashes every ROM again on each run, which is a bug. After the fix, every command and tool that uses the
-hashes of a local ROM, except `rom verify`, takes them from the ROM information cache, and adds those it had to compute.
-This covers the reports, the `dat`, `lr` and `ra` lookups, and `manage`. ROMs are still detected and loaded on each run,
-but unchanged files are not read again for hashing.
+hashes of a local ROM, except `rom verify`, takes them from the ROM cache of [disk-cache.md](disk-cache.md), and adds
+those it had to compute. This covers the reports, the `dat`, `lr` and `ra` lookups, and `manage`. The cache also knows
+the format, the archive member and the patches of a file, so an unchanged file is neither detected nor hashed again.
 
-- The cache gets the hashes of the views used for matching, such as tracks and patched data, beside those in ROM
-  reports.
+- The cache gets the hashes of the views used for matching, such as tracks and patched data, beside those that
+  `rom info` stores.
 - Its existing rules decide when an entry is still valid. The cache expects that a file gets a new modification time,
   inode or size when it is changed. A change that keeps all three is not noticed, and the old hashes are used. The
   documentation states this clearly.
-- Worker processes read and write entries in batches, because each access locks the whole cache.
-- The limit of the cache (10,000 ROMs by default) and the way it removes entries do not change here. [issue
-  #110](https://github.com/Ferroin/frit/issues/110) tracks that work. Until it is done, a scan of more files than the
-  limit has two problems. The least recently used entries are removed first, so a repeated scan finds almost nothing in
-  the cache. And each time entries are removed, FRIT checks every entry on disk while other processes wait, which can
-  happen hundreds of times in one large scan. Such a scan logs a warning that names `cache.rom-info.disk-entries`, and
-  the documentation recommends raising it for large collections. The issue should be resolved before PR 6 is merged. No
-  other PR depends on PR 6, so this cannot delay `manage`. Until then, each scan hashes the files again.
+- Hashes of views smaller than `cache.rom.min-hash-size`, which is 64 KiB by default, are not stored. These files are
+  read again on each run, which takes about as long as a lookup.
+- Worker processes look up entries in batches, and write them at the end of each batch.
+- The cache is limited in size with `cache.rom.max-size`, and removes entries as `disk-cache.md` describes. A scan of
+  more files than it can hold gets hits for a part of them.
 - Whether a hash that a container records can be used without reading the data is decided by the existing rule for ROM
   hashes.
-- `cache.rom-info.disk-entries: 0` still turns the cache off.
+- `cache.rom.max-size: 0` turns the cache off.
 
 ### Part D: Commands and tools
 
@@ -1052,8 +1049,8 @@ The author rejected each of these.
 | The report tools of the MCP server return other results | Every change is in the table in C1, in a release note and in the tests of PR 4. |
 | `--default-dats` is removed | Release note. `default` as `DATPATH` does the same. |
 | A file is changed but keeps its size, modification time and inode, so old hashes are used, or it is copied under the wrong name | Accepted. The documentation states what the cache expects. `rom verify` never uses the cache, and the cache can be turned off. |
-| Worker processes wait for each other at the hash cache | Entries are read and written in batches, and PR 6 measures the time with several processes. |
-| A scan of more files than the hash cache can hold is slow, because the whole cache is checked each time entries are removed (C8) | [issue #110](https://github.com/Ferroin/frit/issues/110) should be resolved before PR 6 is merged. PR 6 measures such a scan, and FRIT logs a warning. |
+| Worker processes wait for each other at the ROM cache | Reading takes no lock, and entries are written in batches. PR 6 measures the time with several processes. |
+| A scan of more files than the ROM cache can hold only finds a part of them there (C8) | The new cache removes entries in small steps and without checking files, so such a scan is not slowed down. The documentation says how many ROMs fit. PR 6 measures such a scan. |
 | A format priority above 9999 is in use, or another format is set to 9999 | Release note. The first is a clear error, and the effect of the second is documented (A5). |
 | A name in a DAT leads out of the target | Such paths are refused, and the game is skipped with a warning (C4). |
 | A link in the target leads into the source, so that source files could be replaced | The real path of every folder is checked before writing (C6). |
@@ -1078,7 +1075,7 @@ gives its Conventional Commit subject. Paths are relative to the root of the rep
 | 3 | Match MAME disks | 2 |
 | 4 | Share the scan code | none |
 | 5 | Select the matching hashes | 3, 4 |
-| 6 | Take hashes from the ROM information cache | 5, and issue #110 if possible |
+| 6 | Take hashes from the ROM cache | 5, and PR 6 of [disk-cache.md](disk-cache.md) |
 | 7 | Accept `default` and `db:` as DAT arguments | 4 |
 | 8 | Add the final fallback format | 4 |
 | 9 | Select and assemble games | 5, 7, 8 |
@@ -1421,13 +1418,16 @@ Rules that apply to every PR:
 - `doc/PLUGIN_DEVELOPMENT.md`: databases that implement `match_subject()` should read `subject.hashes`.
 - `doc/designs/fdat.md`: the note that defers matching by the added hashes points to this design.
 
-### PR 6: `fix(frontend): take the hashes of ROMs from the ROM information cache`
+### PR 6: `fix(frontend): take the hashes of ROMs from the ROM cache`
+
+This PR builds on PR 6 of [disk-cache.md](disk-cache.md), which adds the cache itself, its keys, and `cached_rom()` in
+`frit.frontend._common.rom_cache`. It only adds what is left out there.
 
 #### 1. `packages/frit-core/frit/core/rom/hash.py` (Modify)
 
-- **Proposed Changes**: `Hashes` can be given values that are already known, and can return the values computed so far.
-  It also gets a method that returns selected hashes of a match view, and keeps them with the others. A view is
-  identified by its part, name, role and size.
+- **Proposed Changes**: `Hashes` gets a method that returns selected hashes of a match view, and keeps them with the
+  others. `Hashes.preload()` and `Hashes.known()`, which already exist, cover them too. A view is identified by its
+  part, name, role and size. The text for it in the cache starts with `match/`.
 - **Why**: Code that reads `rom.hashes`, in FRIT and in plugins, then uses cached values without any change.
 
 #### 2. `packages/frit-core/frit/core/dat/match.py` (Modify)
@@ -1435,26 +1435,17 @@ Rules that apply to every PR:
 - **Proposed Changes**: `SubjectView` gets its hashes through the new method of `Hashes`.
 - **Why**: Views compute their own hashes today, which are lost with the view.
 
-#### 3. `packages/frit-core/frit/core/rom/infocache.py` (Modify)
+#### 3. `packages/frit-frontend-common/frit/frontend/_common/rom_cache.py` (Modify)
 
-- **Proposed Changes**:
-  - A new table for the hashes of views. A cache entry may have hashes without a report. The schema version becomes 2.
-    If a cache has the old version, its tables are dropped and created again.
-  - Methods that look up and store several entries while holding the lock once.
-- **Why**: A scan does not need reports, and one lock per ROM would make worker processes wait for each other. The
-  contents of the cache can be computed again, so converting old entries is not worth the code. An older version of FRIT
-  treats the new cache as unusable, and works without it.
+- **Proposed Changes**: A form of `cached_rom()` for a batch of files, which looks them all up with
+  `ROMDiskCache.lookup_many()`. The match level that a scan finds is stored with the selection.
+- **Why**: Scans look up many files, and compare the match level with the one that the user asks for.
 
-#### 4. `packages/frit-frontend-common/frit/frontend/_common/rom_info.py` (Modify)
+#### 4. Selected formats (Modify)
 
-- **Proposed Changes**: A context manager that loads a ROM, gives it the cached hashes, and afterwards stores those that
-  were computed. A second form does this for a batch. `rom_info()` uses the same key and code, so reports and scans
-  share their hashes. The key has everything that changes the loaded data: the format, the excluded formats, the patches
-  and their format, the patch limits, whether patches are found automatically, whether playlists are followed, and the
-  `raw-fallback` setting if PR 8 is already merged. The signature that is part of each entry today stays. The names that
-  the CLI and the MCP server each add to the key are removed. The key keeps the path as the user wrote it, as today, so
-  a relative and an absolute path do not share hashes.
-- **Why**: All frontends need the same behavior, including when the cache is turned off or cannot be read.
+- **Proposed Changes**: All commands and tools of item 5 load a ROM in the format that the cache knows for it, instead
+  of detecting the format again. A new argument that can change what is loaded is added to `LoadSettings`.
+- **Why**: Detection is a large part of the time of a repeated scan.
 
 #### 5. Users of hashes (Modify)
 
@@ -1470,7 +1461,7 @@ Rules that apply to every PR:
   and `packages/frit-frontend-mcp/frit/frontend/mcp/tools/report.py`.
 - **Proposed Changes**: Load local ROMs with the context manager. It takes the function that loads the ROM, so MCP tools
   other than the reports can still use `ROMCache`. Files submitted to the MCP server do not use the persistent cache, as
-  today. A scan that finds more files than `cache.rom-info.disk-entries` logs a warning (C8).
+  today.
 - **If `manage` already exists**: `selection.py` and `write.py` in
   `packages/frit-frontend-common/frit/frontend/_common/` use the context manager as well, with tests: for matching (PR
   9), and for the hashes of clashes and of `--overwrite mismatch` (PR 11). If PR 6 is merged first, PRs 9 and 11 do
@@ -1479,16 +1470,14 @@ Rules that apply to every PR:
 
 #### 6. Tests (Modify)
 
-- `tests/core/rom/test_hash.py`, `tests/core/rom/test_infocache.py`, `tests/core/dat/test_match.py`,
+- `tests/core/rom/test_hash.py`, `tests/core/dat/test_match.py`, `tests/frontend/_common/test_rom_cache.py`,
   `tests/frontend/_common/test_rom_info.py`, and the tests of each command and tool above.
 - Cases: a second run reads no ROM data for hashing; adding a hash to the selection computes only that hash; a changed
-  file, patch or track; a new plugin version; a cache with the old schema; several processes; the cache turned off,
+  file, patch or track; a new plugin version; data below the cutoff; several processes; the cache turned off,
   damaged or read-only; the same results with and without the cache.
 
 #### 7. Documentation (Modify)
 
-- The description of the PR refers to issue #110 for the size of the cache and the cost of removing entries. A release
-  note says that an older FRIT that shares the cache directory works without the cache.
 - `doc/user/CONFIG.md`: what the cache now holds, how its limit relates to the size of a collection, and that a file
   must get a new modification time, inode or size when it is changed.
 - `doc/user/cli/README.md` and `doc/user/mcp/README.md`: which commands and tools use it.
@@ -1621,7 +1610,9 @@ Rules that apply to every PR:
 
 #### 8. `packages/frit-frontend-common/frit/frontend/_common/rom_info.py` (Modify)
 
-- **Proposed Changes**: Add the `raw-fallback` setting to the cache key.
+- **Proposed Changes**: Add the `raw-fallback` setting to the cache key. In the new cache, it is part of the selection
+  key with its three states: on, off and not given. A selection with the final fallback format is not stored, unless
+  the user named the format.
 - **Why**: The same file gives different results with and without the final fallback format.
 
 #### 9. Commands (Modify)
@@ -2244,7 +2235,7 @@ Rules that apply to every PR:
   changes are the matching rules in PRs 1 and 3, the derivations and companion files in PR 2, the `warnings` list in PR
   5, the removed option in PR 7, and the final fallback format in PR 8.
 - **Hash cache**: for PR 6, run `dat report` twice on a local collection. The second run must give the same report, and
-  read no more of each file than detection needs. Record both times, with one and with several worker processes, and the
+  only read files whose hashes are below the cutoff (C8). Record both times, with one and with several worker processes, and the
   time of a run with the cache turned off. Also measure a scan of more files than the cache can hold.
 - **Real collections**: for PRs 11 to 15, run `manage` on local ROMs and DATs that stay outside the repository. Then run
   `dat report` on the target, and check that every file written without conversion matches the entry it was written for.
