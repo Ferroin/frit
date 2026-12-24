@@ -9,11 +9,14 @@
 
 import re
 
+from contextlib import contextmanager
 from io import BytesIO
 from typing import TYPE_CHECKING, ClassVar, Self, cast
 lazy import hashlib
 lazy import zlib
 
+lazy from concurrent.futures import ThreadPoolExecutor
+lazy from functools import partial
 lazy from threading import Event, get_ident
 
 import pytest
@@ -49,11 +52,12 @@ from frit.core.rom.hash import (
     set_verify_recorded_hashes,
     update_hashes,
 )
+lazy from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
 lazy from frit.core.rom.cache import HashValue
 lazy from frit.core.threads import reserve_threads, set_max_threads
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Buffer, Generator
     from typing import Final, Literal
 
     from frit.core.rom.base import ROM
@@ -1170,3 +1174,190 @@ def test_preload_after_use(access: str) -> None:
                 hashes.preload((value,))
     with pytest.raises(RuntimeError, match='before any'):
         hashes.preload((value,))
+
+
+class _ViewROM:
+    '''Provides the parts of a ROM used by Hashes.match_digests(), with a view of the whole byte stream and views of other data.'''
+    __slots__ = ('_hash_data', '_whole_hash_data', '_whole_storage_digests', 'hashes', 'match_views')
+
+    _hash_components: ClassVar[frozendict[str, BytesIO]] = frozendict()
+    _hash_container: ClassVar[frozendict[str, ContainerHash]] = frozendict()
+    _component_storage_digests: ClassVar[frozendict[str, frozendict[str, RecordedDigest]]] = frozendict()
+
+    def __init__(self: Self, *views: tuple[str, bytes], recorded: str | None = None) -> None:
+        self._hash_data = self._whole_hash_data = ROMFile(file=BytesIO(b'whole'), name='game.bin')
+        self._whole_storage_digests = frozendict(
+            {} if recorded is None else {'game.bin:crc32': RecordedDigest(type='crc32', value=recorded)},
+        )
+        self.match_views = (
+            ROMView(name='game.bin', role=ROMViewRole.STORED, data=self._whole_hash_data, part='raw'),
+            *(ROMView(name=name, role=ROMViewRole.DERIVED, data=ROMFile(file=BytesIO(data), name=name)) for name, data in views),
+        )
+        self.hashes = Hashes(cast('ROM', self), RAFullMD5, LibRetroCRC)
+
+
+def test_match_digests(hashlib_names: list[str]) -> None:
+    '''The digests of a view MUST be kept with the other hashes, computing only those that are missing.'''
+    rom = _ViewROM(('track.bin', b'track'))
+    view = rom.match_views[1]
+    assert rom.hashes.match_digests(view, ('sha1', 'md5')) == _digests(b'track', ('sha1', 'md5'))
+    assert hashlib_names == ['sha1', 'md5']
+
+    hashlib_names.clear()
+    assert rom.hashes.match_digests(view, ('md5',)) == _digests(b'track', ('md5',))
+    assert rom.hashes.match_digests(view, ('sha1', 'sha256')) == _digests(b'track', ('sha1', 'sha256'))
+    assert hashlib_names == ['sha256']
+    assert _rows(rom.hashes) == {
+        ('match//derived/5/track.bin', name): (value, 5, None) for name, value in _digests(b'track', ('sha1', 'md5', 'sha256')).items()
+    }
+
+
+def test_match_digests_of_whole_stream(hashlib_names: list[str]) -> None:
+    '''The digests of a view of the whole byte stream MUST be shared with those of the ROM.'''
+    rom = _ViewROM()
+    view = rom.match_views[0]
+    with select_hashes(('md5',)):
+        assert rom.hashes['md5'] == _digests(b'whole', ('md5',))['md5']
+    hashlib_names.clear()
+    # The selection has no effect.
+    with select_hashes(('sha512',)):
+        assert rom.hashes.match_digests(view, ('md5', 'sha1')) == _digests(b'whole', ('md5', 'sha1'))
+    assert hashlib_names == ['sha1']
+    assert {key[0] for key in _rows(rom.hashes)} == {'rom'}
+    with select_hashes(('sha1',)):
+        assert rom.hashes['sha1'] == _digests(b'whole', ('sha1',))['sha1']
+    assert hashlib_names == ['sha1']
+
+
+@pytest.mark.parametrize('verify', (False, True))
+def test_match_digests_recorded(verify: bool) -> None:
+    '''Digests recorded by a container MUST be used for the whole byte stream, unless they are verified.'''
+    set_verify_recorded_hashes(verify)
+    try:
+        rom = _ViewROM(recorded='deadbeef')
+        expected = _digests(b'whole', ('crc32',))['crc32'] if verify else 'deadbeef'
+        assert rom.hashes.match_digests(rom.match_views[0], ('crc32',)) == {'crc32': expected}
+    finally:
+        set_verify_recorded_hashes(False)
+
+
+def test_match_digests_of_equal_views() -> None:
+    '''Digests MUST NOT be kept if it is not known which of several views they belong to.'''
+    rom = _ViewROM(('a', b'first'), ('a', b'other'), ('b', b'third'))
+    for view, data in zip(rom.match_views[1:], (b'first', b'other', b'third'), strict=True):
+        assert rom.hashes.match_digests(view, ('md5',)) == _digests(data, ('md5',))
+    assert {key[0] for key in _rows(rom.hashes)} == {'match//derived/5/b'}
+
+
+def test_preload_match_digests(hashlib_names: list[str]) -> None:
+    '''Preloaded digests of views MUST be used, even if several ROMs have views with the same names.'''
+    source = _ViewROM(('track.bin', b'track'))
+    for view in source.match_views:
+        source.hashes.match_digests(view, ('md5',))
+
+    rom = _ViewROM(('track.bin', b'track'))
+    rom.hashes.preload((*source.hashes.known(), HashValue(view='match//derived/5/track.bin', algorithm='unknown', value='x', size=5)))
+    hashlib_names.clear()
+    for view, data in zip(rom.match_views, (b'whole', b'track'), strict=True):
+        assert rom.hashes.match_digests(view, ('md5',)) == _digests(data, ('md5',))
+    assert hashlib_names == []
+    assert set(rom.hashes.known()) == set(source.hashes.known())
+    with pytest.raises(RuntimeError, match='before any'):
+        rom.hashes.preload(())
+
+
+@contextmanager
+def _enter(entered: list[str], name: str) -> Generator[None]:
+    '''Record that a context manager with a name was entered.'''
+    entered.append(name)
+    yield
+
+
+def test_compute_within_threads() -> None:
+    '''Threads that use the same instance MUST only compute hashes in their own contexts, in whatever order the blocks end.'''
+    entered: list[str] = []
+    rom = _ComponentROM()
+    rom._whole_hash_data = BytesIO(b'whole')
+    hashes = rom.hashes = Hashes(cast('ROM', rom), RAFullMD5, LibRetroCRC)
+
+    def names() -> set[str]:
+        '''Return the names of the contexts used since the last call.'''
+        found = set(entered)
+        entered.clear()
+        return found
+
+    with ThreadPoolExecutor(1) as first, ThreadPoolExecutor(1) as second, ThreadPoolExecutor(1) as other:
+        blocks = tuple(hashes.compute_within(partial(_enter, entered, name)) for name in ('first', 'second'))
+        # Each block is entered and left by one thread, but they overlap. The hashes are not among the default ones, as the first
+        # computation includes those.
+        first.submit(blocks[0].__enter__).result()
+        second.submit(blocks[1].__enter__).result()
+        assert other.submit(hashes.__getitem__, 'sha224').result()
+        assert names() == set()
+        assert first.submit(hashes.__getitem__, 'sha384').result()
+        assert names() == {'first'}
+        first.submit(blocks[0].__exit__, None, None, None).result()
+        assert second.submit(hashes.__getitem__, 'sha512').result()
+        assert names() == {'second'}
+        second.submit(blocks[1].__exit__, None, None, None).result()
+
+        for thread, algorithm in ((first, 'blake2b'), (second, 'blake2s')):
+            assert thread.submit(hashes.__getitem__, algorithm).result()
+        assert names() == set()
+
+
+def test_compute_within_overlapping_blocks() -> None:
+    '''Only the innermost block MUST be used, and one that ends early MUST NOT affect the others.'''
+    entered: list[str] = []
+    rom = _ComponentROM()
+    rom._whole_hash_data = BytesIO(b'whole')
+    hashes = rom.hashes = Hashes(cast('ROM', rom), RAFullMD5, LibRetroCRC)
+    outer, inner = (hashes.compute_within(partial(_enter, entered, name)) for name in ('outer', 'inner'))
+    outer.__enter__()
+    inner.__enter__()
+    outer.__exit__(None, None, None)
+    assert hashes['md5']
+    assert set(entered) == {'inner'}
+    inner.__exit__(None, None, None)
+    entered.clear()
+    assert hashes['sha1']
+    assert entered == []
+
+
+def test_compute_within() -> None:
+    '''Every computation MUST run in the context given for it, and only while it is active.'''
+    active: list[str] = []
+    entered: list[str] = []
+
+    @contextmanager
+    def context() -> Generator[None]:
+        entered.append('+')
+        active.append('+')
+        yield
+        active.pop()
+
+    class Stream(BytesIO):
+        __slots__ = ()
+
+        def read(self: Self, size: int | None = -1, /) -> bytes:
+            assert active
+            return super().read(size)
+
+        def readinto(self: Self, buffer: Buffer, /) -> int:
+            assert active
+            return super().readinto(buffer)
+
+    rom = _ComponentROM()
+    rom._whole_hash_data = Stream(b'whole')
+    hashes = rom.hashes = Hashes(cast('ROM', rom), RAFullMD5, LibRetroCRC)
+    with hashes.compute_within(context), select_hashes(('md5', 'ra_hash')):
+        assert hashes['md5'] == _digests(b'whole', ('md5',))['md5']
+        assert hashes.components
+        assert hashes.container == {}
+        count = len(entered)
+        assert hashes['md5']
+        assert len(entered) == count
+    assert count > 0
+    assert active == []
+    with select_hashes(('sha1',)), pytest.raises(AssertionError):
+        assert hashes['sha1']

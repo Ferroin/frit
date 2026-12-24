@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from typing import Final, Literal, Self
 
     from frit.core.rom.base import ROM, ROMView, ViewDerivation
+    from frit.core.rom.hash import Hashes
     from frit.core.types.info import InfoDict, InfoProp
 
     from .base import ROMDatabase
@@ -64,17 +65,25 @@ class SubjectView(ObjectInfo):
        `hash_names` holds the names of the hashes selected for matching,
        which are some of the MATCH_HASHES whose optional dependencies are
        installed. They are computed together the first time any of them is
-       needed, and are kept for the life of the view.'''
+       needed, and are kept for the life of the view.
+
+       `rom_hashes` is ROM.hashes of the ROM that the view belongs to. If it
+       is given, the hashes are taken from it, so that they are also kept
+       there. Otherwise, they are always computed.'''
     __slots__ = (
         '__disk_sha1',
         '__hash_names',
         '__hashes',
         '__lock',
+        '__rom_hashes',
         '__view',
     )
 
-    def __init__(self: Self, view: ROMView, /, hash_names: tuple[str, ...] = FILE_HASHES) -> None:
+    def __init__(
+        self: Self, view: ROMView, /, hash_names: tuple[str, ...] = FILE_HASHES, *, rom_hashes: Hashes | None = None,
+    ) -> None:
         self.__view = view
+        self.__rom_hashes = rom_hashes
         self.__hash_names = hash_names
         self.__disk_sha1: str | None | Literal[False] = False
         self.__hashes: frozendict[str, str] | None = None
@@ -136,7 +145,11 @@ class SubjectView(ObjectInfo):
 
         with self.__lock:
             if self.__hashes is None:
-                self.__hashes = hash_data(self.__view.data, self.__hash_names)
+                rom_hashes = self.__rom_hashes
+                self.__hashes = (
+                    hash_data(self.__view.data, self.__hash_names) if rom_hashes is None
+                    else rom_hashes.match_digests(self.__view, self.__hash_names)
+                )
 
             return self.__hashes
 
@@ -177,7 +190,7 @@ class MatchSubject:
         selected = normalize_hash_names(hashes, allowed=MATCH_HASHES)
         self.__hashes = tuple(name for name in MATCH_HASHES if name in selected)
         self.__rom = rom
-        self.__views = tuple(SubjectView(view, self.__hashes) for view in rom.match_views)
+        self.__views = tuple(SubjectView(view, self.__hashes, rom_hashes=rom.hashes) for view in rom.match_views)
         self.__identifiers: dict[str, str | None] = {}
         self.__lock = Lock()
 

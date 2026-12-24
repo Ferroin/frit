@@ -21,6 +21,7 @@ lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_companion_cue, write_mds, write_toc
+lazy from tests.helpers import ViewHashes
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -43,8 +44,8 @@ class FakeROM:
     identifier: str = ''
 
     @property
-    def hashes(self: Self) -> dict[str, str]:
-        return {'retroachievements_hash': self.identifier, 'libretro_crc': ''}
+    def hashes(self: Self) -> ViewHashes:
+        return ViewHashes({'retroachievements_hash': self.identifier, 'libretro_crc': ''})
 
 
 def item(name: str, data: bytes = b'', *, kind: ItemKind = ItemKind.ROM, dump_status: DumpStatus = DumpStatus.GOOD) -> EntryItem:

@@ -32,6 +32,7 @@ lazy from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
 lazy from frit.core.rom.hash import hash_data
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from frit.core.util import path_fingerprint, replace_file
+lazy from tests.helpers import ViewHashes
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -384,7 +385,7 @@ class _FakeROM:
     def __init__(self: Self, path: Path, views: tuple[ROMView, ...] = (), unreproducible: frozenset[str] = frozenset()) -> None:
         self.path = path
         self.serial = 'SLUS-00001'
-        self.hashes = {'retroachievements_hash': 'Not Supported', 'libretro_crc': ''}
+        self.hashes = ViewHashes({'retroachievements_hash': 'Not Supported', 'libretro_crc': ''})
         self.match_views = views
         self.match_unreproducible = unreproducible
 
