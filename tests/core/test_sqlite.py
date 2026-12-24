@@ -159,7 +159,6 @@ def test_unsupported_journal_mode_rejected() -> None:
         set_sqlite_settings(cast(Any, 'INVALID'), 1024)
 
 
-
 @pytest.mark.parametrize('table', ('record', 'metadata', 'entry'))
 def test_clock_scan(table: sqlite.ClockTable) -> None:
     '''A scan MUST clear marks, return used rows without one, skip new rows, and look at no more rows than allowed.'''

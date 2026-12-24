@@ -18,8 +18,8 @@
 
    - `fill`: The first scan of the files, in which all processes store.
    - `hits_unmarked` and `hits_marked`: Lookups of single ROMs in random
-     order, with 1 process and with all of them. The first of these saves
-     marks.
+     order, with 1 process and with all of them. No ROM is looked up twice
+     in a measurement. The first of these saves a mark for each hit.
    - `rescan`: A repeated scan of all files, in batches of 32.
    - `commits` and `commits_removing`: One process stores batches of 32
      ROMs with pauses of 10 ms while the others read. The second is for a
@@ -42,6 +42,7 @@ lazy import argparse
 lazy import json
 lazy import platform
 lazy import random
+lazy import shutil
 lazy import sqlite3
 lazy import statistics
 lazy import subprocess  # nosec B404
@@ -142,7 +143,11 @@ class Bench:
                 self.commit(missing[:BATCH])
                 del missing[:BATCH]
 
-        self.commit(missing)
+        if missing:
+            self.commit(missing)
+        else:
+            # Only save the marks, which is not a commit that stores results.
+            self.cache.flush()
         return hits
 
     def commit(self: Bench, results: Sequence[ROMResult]) -> None:
@@ -183,8 +188,9 @@ def _task_scan(bench: Bench, start: int, stop: int, step: int) -> Iterator[Any]:
     yield {'hits': hits, 'commits': bench.commits}
 
 
-def _task_look_up(bench: Bench, stop: int, count: int, seed: int) -> Iterator[Any]:
-    indexes = random.Random(seed).sample(range(stop), count)  # nosec B311
+def _task_look_up(bench: Bench, stop: int, count: int, seed: int, part: int, parts: int) -> Iterator[Any]:
+    '''Look up `count` random ROMs, which differ between the `parts` processes that use the same seed.'''
+    indexes = random.Random(seed).sample(range(stop), count * parts)[part::parts]  # nosec B311
     bench.cache.lookup(bench.request(indexes[0]))
     yield None
     times = bench.look_up(indexes)
@@ -316,8 +322,12 @@ def measure(directory: Path, files: int, processes: int, lookups: int, commits: 
     def hits(name: str) -> None:
         results[name] = {}
         for label, count in (('1', 1), ('all', processes)):
+            # Lookups save marks, so each measurement uses its own copy. No process has the original open.
+            database = Path(shutil.copyfile(main, directory / f'{name}-{label}.sqlite3'))
             found, seconds = run(directory, [
-                (main, UNLIMITED, 'look_up', {'stop': stored, 'count': min(lookups, stored), 'seed': len(name) + count + index})
+                (database, UNLIMITED, 'look_up', {
+                    'stop': stored, 'count': max(1, min(lookups, stored // count)), 'seed': len(name) + count, 'part': index, 'parts': count,
+                })
                 for index in range(count)
             ])
             times = [value for values in found for value in values]
