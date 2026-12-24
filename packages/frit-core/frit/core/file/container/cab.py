@@ -13,7 +13,7 @@ from ._seven_zip import _NATIVE, AVAILABLE, ReadOnlyNativeArchive
 from ._sfx import SFXArchive
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ._sfx import OffsetFile, archive_offset, find_archive
-lazy from ...util import open_shared, record_path_dependency
+lazy from ...util import note_read_errors, open_shared, record_path_dependency
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -85,7 +85,8 @@ class _CabinetReader(ReadOnlyNativeArchive, base=True):
             record_path_dependency(sibling)
             if not sibling.is_file():
                 record_path_dependency(directory)
-                matches = [entry for entry in directory.iterdir() if entry.name.casefold() == name.casefold()]
+                with note_read_errors():
+                    matches = [entry for entry in directory.iterdir() if entry.name.casefold() == name.casefold()]
                 if len(matches) == 1:
                     sibling = matches[0]
             sibling = sibling.resolve()

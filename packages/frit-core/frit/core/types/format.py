@@ -29,6 +29,7 @@ lazy from ..util import (
     path_fingerprint,
     record_path_dependency,
     track_path_dependencies,
+    track_read_errors,
 )
 
 if TYPE_CHECKING:
@@ -254,7 +255,9 @@ class FormatBase(
            detect_format().
 
            Results for FileObjectInfo instances are not cached, because
-           their contents need not match the file at their path.'''
+           their contents need not match the file at their path, and neither
+           are those found in spite of an error, as described for
+           frit.core.util.track_read_errors().'''
         _LOGGER.debug(f'Checking {file} against format {cls.META.id}')
 
         if not isinstance(file, Path):
@@ -279,10 +282,11 @@ class FormatBase(
 
             return cached[0]
 
-        with track_path_dependencies() as dependencies:
+        with track_path_dependencies() as dependencies, track_read_errors() as errors:
             ret = cls._match_format(file, *args, **kwargs)
 
-        cls._MATCH_CACHE[key] = (ret, frozenset(dependencies))
+        if not errors.found:
+            cls._MATCH_CACHE[key] = (ret, frozenset(dependencies))
         return ret
 
     @classmethod

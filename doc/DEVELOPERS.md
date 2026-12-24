@@ -99,6 +99,8 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
   - `frit.core.rom.fs`: embedded filesystem implementations (ISO 9660, UDF, FAT, Nitro, CTR, XDVDFS, OperaFS, CD-RTOS,
     CP/M, and N88-BASIC) and virtual-root path resolution (`frit.core.rom.fs.access`).
   - `frit.core.rom.hash`: `Hashes`, `FullHash`, `DeferredHash`, `select_hashes()`, and `available_hashes()`.
+    `Hashes.known()` returns the hashes computed so far as `HashValue` objects, and `Hashes.preload()` uses such values
+    for the same data instead of computing them again.
   - `frit.core.rom.convert`: `ROMConverter` and conversion helpers.
   - `frit.core.rom.cache`: `ROMDiskCache`, a disk cache of the formats, hashes, and metadata of ROMs that threads and
     processes can share. `lookup()` and `lookup_many()` return a `LookupResult` for each `LookupRequest`, and `store()`
@@ -364,5 +366,11 @@ path, identifies the ROM in the results.
   `frit.core.file.expansion.set_max_expanded_size()` and `frit.core.file.tempfile` (`set_max_memory_size()`,
   `set_compression_level()`), and per-call patch budgets with `frit.core.file.patch.PatchLimits`. Long-running processes
   that open many cached DAT files at once on POSIX systems can call `frit.core.util.raise_open_file_limit()` at startup.
+- `frit.core.util.track_path_dependencies()` records the files that the code in a `with` block depends on, and
+  `frit.core.util.track_read_errors()` notes whether the system reported an error while a file was opened or read. Many
+  formats handle such errors by not matching, so results from a block with an error should not be cached. Plugins should
+  open files with `frit.core.util.open_shared()`, or use `frit.core.util.note_read_errors()` around code that opens files
+  or lists directories in other ways. Both kinds of blocks only cover other threads that run in a copy of the context, as
+  those of `map_parallel()` do.
 - Domain-specific exceptions raised by `frit.core` inherit from `frit.core.types.exceptions.FRITException`
   (`ConfigError` in `frit.config` derives directly from `Exception`).

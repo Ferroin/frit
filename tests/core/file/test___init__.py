@@ -4,11 +4,13 @@
 '''Tests for frit.core.file.'''
 
 from typing import TYPE_CHECKING, Final, cast
+lazy import errno
 lazy import gc
 lazy import gzip
 lazy import os
 
 lazy from concurrent.futures import ThreadPoolExecutor
+lazy from contextlib import suppress
 lazy from io import BytesIO
 lazy from threading import Event, Thread
 
@@ -23,7 +25,7 @@ lazy from frit.core.file import FileObjectInfo, FileSource, SharedFileView, Sour
 lazy from frit.core.file.patch import load_patch
 lazy from frit.core.types.exceptions import SoftPatchFailed
 lazy from frit.core.types.format import FormatMatch
-lazy from frit.core.util import replace_file
+lazy from frit.core.util import note_read_errors, replace_file
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -1045,3 +1047,28 @@ def test_open_file_size_cache_concurrent(tmp_path: Path) -> None:
 
     assert sizes == (len(DATA),) * 32
     assert export_module._SIZE_CACHE[(path, frozenset())][1] == len(DATA)
+
+
+def test_open_file_read_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A file that was opened in spite of a read error MUST be opened again the next time.'''
+    path = tmp_path / 'file'
+    path.write_bytes(b'data')
+    get_node = export_module.get_node
+    calls: list[Path] = []
+
+    def fail(path: Path, *args: Any, **kwargs: Any) -> Any:
+        calls.append(path)
+        if len(calls) == 1:
+            with suppress(OSError), note_read_errors():
+                raise OSError(errno.EIO, 'failed')
+        return get_node(path, *args, **kwargs)
+
+    monkeypatch.setattr(export_module, 'get_node', fail)
+    first = open_file(path)
+    opened = len(calls)
+    second = open_file(path)
+    assert len(calls) > opened
+    opened = len(calls)
+    open_file(path)
+    assert len(calls) == opened
+    assert first.file.read() == second.file.read() == b'data'

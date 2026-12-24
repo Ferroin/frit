@@ -12,17 +12,19 @@ import tarfile
 
 from typing import IO, TYPE_CHECKING, Any, Final, Literal, Self, cast
 lazy from functools import partial
+lazy from io import BufferedReader
 
 from ..node import Archive
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_STEP
 lazy from ..expansion import ExpansionLimitError, LimitedExpansionReader, check_expanded_size
 lazy from ..tempfile import SpooledCompressedTempFile
-lazy from ...util import copy_file_data
+lazy from ...util import copy_file_data, open_shared
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
     from os import PathLike
     from pathlib import Path
+    from types import TracebackType
 
     from ...rom.hash import ContainerHash
     from ...types.file import ROBinaryFile
@@ -73,16 +75,43 @@ def _no_digests() -> Mapping[str, ContainerHash]:
 
 
 class _LimitedTarFile(tarfile.TarFile):
-    '''Bound the decoded TAR stream before tarfile reads headers or skips data.'''
+    '''Bound the decoded TAR stream before tarfile reads headers or skips data.
 
-    __slots__ = ()
+       Instances have a __dict__, as those of tarfile.TarFile do.'''
+
+    __slots__ = ('__shared',)
+
+    __shared: BufferedReader
+
+    @classmethod
+    def open_path(cls: type[Self], path: Path, **kwargs: Any) -> Self:
+        '''Open the archive at `path` for reading with open_shared(). The file is closed with the archive.'''
+        file = open_shared(path)
+        try:
+            archive = cls.open(fileobj=file, mode='r:*', **kwargs)
+        except BaseException:
+            file.close()
+            raise
+        archive.__shared = file
+        return archive
+
+    def close(self: Self) -> None:
+        try:
+            super().close()
+        finally:
+            self.__shared.close()
+
+    def __exit__(self: Self, _exc_type: type | None, _exc_value: BaseException | None, _traceback: TracebackType | None) -> None:
+        # TarFile only closes files that it opened itself if the block raises an exception.
+        self.close()
 
     @classmethod
     def taropen(
         cls: type[Self], name: str | bytes | PathLike[str] | PathLike[bytes] | None,
         mode: Literal['r', 'a', 'w', 'x'] = 'r', fileobj: object | None = None, **kwargs: Any,
     ) -> Self:
-        if fileobj is not None and mode == 'r':
+        # An archive that is not compressed is read from the file itself, which needs no limit.
+        if fileobj is not None and mode == 'r' and not isinstance(fileobj, BufferedReader):
             fileobj = LimitedExpansionReader(cast('ROBinaryFile', fileobj))
         return super().taropen(name, mode, cast('Any', fileobj), **kwargs)
 
@@ -131,7 +160,7 @@ class TAR(
         self.__members = frozendict(members)
 
     def _open_handle(self: Self) -> tarfile.TarFile:
-        return _LimitedTarFile.open(self.path, mode='r:*')
+        return _LimitedTarFile.open_path(self.path)
 
     @staticmethod
     def _close_handle(handle: object) -> None:
@@ -176,7 +205,7 @@ class TAR(
     ) -> Iterator[tuple[str, Callable[[], Mapping[str, ContainerHash]], Callable[[], ROBinaryFile]]]:
         # Open a separate handle so all headers are walked, including
         # those of entries with duplicate names and special entries.
-        with _LimitedTarFile.open(self.path, mode='r:*', tarinfo=_VerifiedTarInfo) as archive:
+        with _LimitedTarFile.open_path(self.path, tarinfo=_VerifiedTarInfo) as archive:
             for info in archive:
                 if info.isreg():
                     if info.sparse is not None:
@@ -193,7 +222,7 @@ class TAR(
     @classmethod
     def _structure_match(cls: type[TAR], path: Path) -> bool:
         try:
-            with _LimitedTarFile.open(path, mode='r:*'):
+            with _LimitedTarFile.open_path(path):
                 return True
         except (tarfile.TarError, ExpansionLimitError):
             return False

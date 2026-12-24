@@ -34,6 +34,8 @@ lazy from frit.core.util import (
     is_power_of_two,
     iter_chunks,
     le_int,
+    note_read_errors,
+    open_shared,
     path_dependencies_unchanged,
     path_fingerprint,
     raise_open_file_limit,
@@ -43,6 +45,7 @@ lazy from frit.core.util import (
     skip_bounded,
     stream_lock,
     track_path_dependencies,
+    track_read_errors,
     write_all,
 )
 lazy from tests.helpers import require_symlinks
@@ -51,6 +54,7 @@ lazy from ..helpers import ShortStream, wait_for_new_timestamp
 
 if TYPE_CHECKING:
     from collections.abc import Buffer, Callable
+    from io import BufferedReader
     from pathlib import Path
 
     from frit.core.types.file import ROBinary, WRBinary
@@ -1461,3 +1465,112 @@ def test_open_shared_closes_windows_handle_if_descriptor_creation_fails(
         export_module.open_shared(path)
     assert fake.opened == [(str(path), 0x80000000, 0x7, 0, 3, 0x80, 0)]
     assert fake.closed == [7]
+
+
+def _break_reads(file: BufferedReader) -> None:
+    '''Make the system report an error for each read of an open file, by replacing it with one that is only open for writing.'''
+    with open(os.devnull, 'wb') as output:
+        os.dup2(output.fileno(), file.fileno())
+
+
+@pytest.mark.parametrize('size', (-1, 1, 0x10_0000))
+def test_track_read_errors_reading(size: int, tmp_path: Path) -> None:
+    '''Errors when reading a file opened with open_shared() MUST be noted, even when it was opened before.'''
+    path = tmp_path / 'file'
+    path.write_bytes(b'data')
+    with track_read_errors() as errors, open_shared(path) as file:
+        assert file.read(size) == b'data'[:size if size > 0 else None]
+    assert not errors.found
+
+    with open_shared(path) as file:
+        _break_reads(file)
+        # Without a block, errors are only raised.
+        with pytest.raises(OSError):
+            file.read(size)
+        with track_read_errors() as errors:
+            with pytest.raises(OSError):
+                file.read(size)
+            assert errors.found
+
+
+def test_track_read_errors_unbuffered(tmp_path: Path) -> None:
+    '''Errors MUST be noted for each method of the unbuffered file.'''
+    path = tmp_path / 'file'
+    path.write_bytes(b'data')
+    with open_shared(path) as file:
+        _break_reads(file)
+        raw = cast('Any', file.raw)
+        for read in (lambda: raw.read(1), raw.readall, lambda: raw.readinto(bytearray(1))):
+            with track_read_errors() as errors, pytest.raises(OSError):
+                read()
+            assert errors.found
+
+
+def test_track_read_errors_opening(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Errors when opening a file MUST be noted, except for missing files and directories.'''
+    (tmp_path / 'file').write_bytes(b'')
+    with track_read_errors() as errors:
+        for name in ('missing', 'file/below', ''):
+            with pytest.raises(OSError):
+                open_shared(tmp_path / name)
+    assert not errors.found
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise PermissionError(errno.EACCES, 'denied')
+
+    monkeypatch.setattr(export_module, '_SharedFile', fail)
+    with track_read_errors() as errors, pytest.raises(PermissionError):
+        export_module._open_noting(tmp_path / 'file')
+    assert errors.found
+    with track_read_errors() as errors, pytest.raises(PermissionError):
+        export_module._open_noting(tmp_path)
+    assert not errors.found
+
+
+def test_open_shared_closes_file_on_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The unbuffered file MUST be closed when no buffer can be created for it.'''
+    opened: list[Any] = []
+
+    def fail(file: Any, _size: int) -> None:
+        opened.append(file)
+        raise MemoryError
+
+    monkeypatch.setattr(export_module.io, 'BufferedReader', fail)
+    path = tmp_path / 'file'
+    path.write_bytes(b'')
+    with pytest.raises(MemoryError):
+        export_module._open_noting(path)
+    assert opened[0].closed
+
+
+def test_track_read_errors_nested() -> None:
+    '''An error in an inner block MUST be noted for enclosing blocks, but not for blocks beside it.'''
+    with track_read_errors() as outer:
+        with track_read_errors() as first:
+            pass
+        with pytest.raises(OSError), track_read_errors() as second, note_read_errors():
+            raise OSError(errno.EIO, 'failed')
+        with track_read_errors() as third:
+            pass
+    assert (outer.found, first.found, second.found, third.found) == (True, False, True, False)
+
+
+@pytest.mark.parametrize('error, found', (
+    (OSError(errno.EIO, 'failed'), True),
+    (OSError(errno.ENOENT, 'missing'), False),
+    (OSError('damaged data'), False),
+    (ValueError('invalid'), False),
+))
+def test_note_read_errors(error: Exception, found: bool) -> None:
+    '''note_read_errors() MUST only note errors from the system for files that exist, also when they caused another error.'''
+    with track_read_errors() as errors, pytest.raises(type(error)), note_read_errors():
+        raise error
+    assert errors.found is found
+
+    with track_read_errors() as errors, pytest.raises(RuntimeError), note_read_errors():
+        raise RuntimeError('wrapped') from error
+    assert errors.found is found
+
+    # Without a block, errors are only raised.
+    with pytest.raises(type(error)), note_read_errors():
+        raise error

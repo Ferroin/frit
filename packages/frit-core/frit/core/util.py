@@ -3,6 +3,7 @@
 
 '''Utility classes and functions for frit.'''
 
+import io
 import logging
 
 from annotationlib import Format
@@ -24,7 +25,7 @@ lazy from importlib import import_module
 lazy from uuid import uuid4
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Buffer, Callable, Iterable, Iterator
     from contextlib import AbstractContextManager
     from io import BufferedReader
     from pathlib import Path
@@ -568,6 +569,124 @@ def track_path_dependencies() -> Iterator[set[PathDependency]]:
             enclosing.update(dependencies)
 
 
+class ReadErrors:
+    '''Whether an error was noted in a track_read_errors() block.
+
+       Instances are shared by the threads that run code within the block
+       with its context. `found` only ever changes from False to True, so
+       access to it is not synchronized.'''
+    __slots__ = ('found',)
+
+    def __init__(self: Self) -> None:
+        self.found = False
+
+
+# The innermost track_read_errors() block of the current context, if any.
+_READ_ERRORS: Final[ContextVar[ReadErrors | None]] = ContextVar('frit_read_errors', default=None)
+
+
+@contextmanager
+def track_read_errors() -> Iterator[ReadErrors]:
+    '''Note whether the system reports an error when the code run within the block reads a file, even if the code handles it.
+
+       A result found in spite of such an error may be different the next
+       time, so it should not be kept. The errors are still raised where
+       they occur.
+
+       Errors are noted for files opened with open_shared(), including those
+       opened before the block, and in note_read_errors() blocks. Missing
+       files are not errors, as they are recorded for
+       track_path_dependencies() instead, and neither is damaged data. When
+       blocks are nested, an error in an inner block is also noted for the
+       enclosing one when the inner block exits.
+
+       Errors are noted per context, so those in other threads are missed,
+       unless they run in a copy of this context.'''
+    errors = ReadErrors()
+    token = _READ_ERRORS.set(errors)
+
+    try:
+        yield errors
+    finally:
+        _READ_ERRORS.reset(token)
+        enclosing = _READ_ERRORS.get()
+
+        if enclosing is not None and errors.found:
+            enclosing.found = True
+
+
+def _note_read_error(error: OSError) -> None:
+    '''Note an error for track_read_errors() if it is one that the system reported for a file that exists.'''
+    errors = _READ_ERRORS.get()
+
+    if errors is not None and error.errno not in (None, errno.ENOENT, errno.ENOTDIR, errno.EISDIR):
+        errors.found = True
+
+
+@contextmanager
+def note_read_errors() -> Iterator[None]:
+    '''Note errors raised by the block for track_read_errors(), for code that reads files without open_shared().
+
+       An error that was raised because of an OSError, or while handling
+       one, is noted as well.'''
+    try:
+        yield
+    except Exception as exc:
+        error: BaseException | None = exc
+        while error is not None:
+            if isinstance(error, OSError):
+                _note_read_error(error)
+            error = error.__cause__ or error.__context__
+        raise
+
+
+class _SharedFile(io.FileIO):
+    '''The unbuffered file behind open_shared(), which notes errors for track_read_errors().
+
+       Instances have a __dict__, as those of io.FileIO do.'''
+    __slots__ = ()
+
+    def read(self: Self, size: int | None = -1, /) -> bytes:
+        try:
+            return super().read(size)
+        except OSError as error:
+            _note_read_error(error)
+            raise
+
+    def readall(self: Self) -> bytes:
+        try:
+            return super().readall()
+        except OSError as error:
+            _note_read_error(error)
+            raise
+
+    def readinto(self: Self, buffer: Buffer, /) -> int:
+        try:
+            return cast(int, super().readinto(buffer))
+        except OSError as error:
+            _note_read_error(error)
+            raise
+
+
+def _open_noting(path: Path | str, opener: Callable[[str, int], int] | None = None) -> BufferedReader:
+    '''Open a file for reading as open() does, noting errors for track_read_errors().'''
+    try:
+        file = _SharedFile(os.fspath(path), 'rb', opener=opener)
+    except OSError as error:
+        # Windows does not report EISDIR for directories.
+        if not os.path.isdir(path):
+            _note_read_error(error)
+        raise
+
+    try:
+        # This is the size that open() uses.
+        block_size = cast(int, getattr(file, '_blksize'))
+        return io.BufferedReader(file, max(min(block_size, 0x80_0000), io.DEFAULT_BUFFER_SIZE))
+    except BaseException:
+        file.close()
+        raise
+
+
 def _links_unsupported(error: OSError, /) -> bool:
     '''Return whether a failed hard link failed because the filesystem does not support hard links to the file.'''
     return error.errno in {
@@ -689,11 +808,12 @@ def open_shared(path: Path | str) -> BufferedReader:
        without sharing delete access, so that a file frit holds open, such
        as one kept by the open_file() cache, could not be renamed,
        replaced, or deleted, including by frit itself. On Windows, the file
-       is opened with all sharing modes instead.'''
-    if os.name != 'nt':
-        from pathlib import Path
+       is opened with all sharing modes instead.
 
-        return Path(path).open('rb')
+       Errors that occur when opening or reading the file are noted for
+       track_read_errors().'''
+    if os.name != 'nt':
+        return _open_noting(path)
 
     winapi = cast('_WinApi', import_module('_winapi'))
     msvcrt = cast('_OsfHandles', import_module('msvcrt'))
@@ -701,13 +821,15 @@ def open_shared(path: Path | str) -> BufferedReader:
 
     if os.path.isdir(name):
         # Directories cannot be opened as files, which Python reports as IsADirectoryError or PermissionError.
-        return open(path, 'rb')
+        return _open_noting(path)
 
     try:
         # GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, OPEN_EXISTING, and FILE_ATTRIBUTE_NORMAL.
         handle = winapi.CreateFile(name, 0x80000000, 0x7, 0, 3, 0x80, 0)
     except OSError as error:
-        raise OSError(error.errno, error.strerror, name, getattr(error, 'winerror', None)) from None
+        failure = OSError(error.errno, error.strerror, name, getattr(error, 'winerror', None))
+        _note_read_error(failure)
+        raise failure from None
 
     try:
         fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | getattr(os, 'O_BINARY', 0))
@@ -716,7 +838,7 @@ def open_shared(path: Path | str) -> BufferedReader:
         raise
 
     # Opening the path with an opener that returns the descriptor keeps the path as the name of the file object.
-    return open(name, 'rb', opener=lambda _path, _flags: fd)
+    return _open_noting(name, lambda _path, _flags: fd)
 
 
 def read_shared_bytes(path: Path | str) -> bytes:
@@ -727,8 +849,6 @@ def read_shared_bytes(path: Path | str) -> bytes:
 
 def read_shared_text(path: Path | str, encoding: str = 'utf-8', errors: str = 'strict') -> str:
     '''Read the contents of a text file, opened with open_shared(), translating newlines as Path.read_text() does.'''
-    import io
-
     with io.TextIOWrapper(open_shared(path), encoding=encoding, errors=errors) as file:
         return file.read()
 
@@ -963,12 +1083,14 @@ __all__: Final = (
     'rename_path',
     'replace_file',
     'new_output',
+    'note_read_errors',
     'path_fingerprint',
     'publish_new_output',
     'PathDependency',
     'PathFingerprint',
     'read_bounded',
     'read_exact',
+    'ReadErrors',
     'read_shared_bytes',
     'read_shared_text',
     'record_path_dependency',
@@ -976,6 +1098,7 @@ __all__: Final = (
     'skip_bounded',
     'stream_lock',
     'track_path_dependencies',
+    'track_read_errors',
     'write_all',
     'raise_open_file_limit',
     'preserve_stream_position',

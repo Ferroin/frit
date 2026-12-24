@@ -37,7 +37,7 @@ lazy from ._volumes import VolumeFile, numbered_paths
 lazy from ..expansion import open_zip_entry
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...rom.hash import CRC32, ContainerHash, RecordedDigest, update_hashes
-lazy from ...util import copy_file_data, open_shared, record_path_dependency
+lazy from ...util import copy_file_data, note_read_errors, open_shared, record_path_dependency
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
@@ -96,7 +96,8 @@ def open_volumes(path: Path) -> VolumeFile | None:
     # The final disk index comes from the archive, but the filenames come only from the supplied path.
     paths = []
     stem = path.stem
-    names = {sibling.name.lower(): sibling for sibling in sorted(path.parent.iterdir())}
+    with note_read_errors():
+        names = {sibling.name.lower(): sibling for sibling in sorted(path.parent.iterdir())}
     for number in range(1, disk + 1):
         name = f'{stem}.z{number:02d}'
         volume = path.with_name(name)

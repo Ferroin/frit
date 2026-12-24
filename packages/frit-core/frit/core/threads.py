@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 lazy import os
 
 lazy from concurrent.futures import ThreadPoolExecutor
+lazy from contextvars import copy_context
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -107,7 +108,9 @@ def map_parallel[T, R](function: Callable[[T], R], items: Iterable[T], /, *, nam
        than the number of items is reserved with `reserve_threads()` for
        the rest, so the calls are made one after another on the calling
        thread when none can be reserved. `name` prefixes the names of the
-       threads. Every call is made even if some raise; the exception raised
+       threads, which run in copies of the current context, so what the
+       calls record for frit.core.util.track_path_dependencies() and
+       frit.core.util.track_read_errors() is not lost. Every call is made even if some raise; the exception raised
        by the first of them in the order of `items` is then raised again.'''
     values = tuple(items)
     results: dict[int, R] = {}
@@ -131,7 +134,7 @@ def map_parallel[T, R](function: Callable[[T], R], items: Iterable[T], /, *, nam
     with reserve_threads(len(values) - 1) as reservation:
         if reservation.count:
             with ThreadPoolExecutor(max_workers=reservation.count, thread_name_prefix=name) as executor:
-                workers = tuple(executor.submit(work) for _ in range(reservation.count))
+                workers = tuple(executor.submit(copy_context().run, work) for _ in range(reservation.count))
                 work()
 
                 for worker in workers:

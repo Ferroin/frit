@@ -8,6 +8,8 @@ import zipfile
 
 from pathlib import Path
 from typing import Any, cast
+lazy import errno
+lazy import os
 lazy import zlib
 
 import pytest
@@ -19,6 +21,8 @@ from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.helpers import requires_native
 lazy import frit.core.formats.arcade.arcade as arcade_module
 
+lazy from frit.core.file.node import Directory
+lazy from frit.core.util import track_read_errors
 lazy from tests.helpers import wait_for_new_timestamp
 
 
@@ -373,3 +377,26 @@ def test_nested_archive_rejected(tmp_path: Path) -> None:
     assert FORMAT_REGISTRY.match(ArcadeROM, path) == FormatMatch.NO_MATCH
     with pytest.raises(InvalidFormat):
         ArcadeROM(path)
+
+
+def test_unreadable_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A directory below a set that cannot be listed MUST be left out, and the error noted.'''
+    (tmp_path / 'sub').mkdir()
+    (tmp_path / 'file').write_bytes(b'')
+    (tmp_path / 'sub' / 'file').write_bytes(b'')
+    node = Directory(tmp_path)
+    with track_read_errors() as errors:
+        assert arcade_module._entries(node) == ('file', 'sub/', 'sub/file')
+    assert not errors.found
+
+    scandir = os.scandir
+
+    def fail(path: Path) -> Any:
+        if str(path).endswith('sub'):
+            raise PermissionError(errno.EACCES, 'denied')
+        return scandir(path)
+
+    monkeypatch.setattr(os, 'scandir', fail)
+    with track_read_errors() as errors:
+        assert arcade_module._entries(node) == ('file', 'sub/')
+    assert errors.found

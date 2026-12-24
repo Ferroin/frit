@@ -24,7 +24,15 @@ lazy import frit.core.file.tempfile as tempfile
 from . import patch
 from ..types.cache import Cache, KeyedLock
 from ..types.file import ROBinaryFile, ROFileBase
-from ..util import PathDependency, PathFingerprint, path_dependencies_unchanged, path_fingerprint, record_path_dependency, track_path_dependencies
+from ..util import (
+    PathDependency,
+    PathFingerprint,
+    path_dependencies_unchanged,
+    path_fingerprint,
+    record_path_dependency,
+    track_path_dependencies,
+    track_read_errors,
+)
 lazy from . import container
 lazy from .expansion import get_max_expanded_size
 lazy from .node import File, FileBase, Node, get_node
@@ -378,21 +386,30 @@ class _OpenFileEntry:
 
        `checked` is the time.monotonic_ns() value at which the paths in
        `dependencies` were last found unchanged. It is only read or
-       written while the construction lock for the entry's key is held.'''
-    __slots__ = ('checked', 'dependencies', 'node', 'state')
+       written while the construction lock for the entry's key is held.
+       `failed` says whether an error was noted when the file was opened, as
+       described for frit.core.util.track_read_errors(), in which case the
+       entry is only held until it is evicted and is not used again.'''
+    __slots__ = ('checked', 'dependencies', 'failed', 'node', 'state')
 
-    def __init__(self: Self, state: _OpenFileState, node: Node, dependencies: frozenset[PathDependency], checked: int, /) -> None:
+    def __init__(
+        self: Self, state: _OpenFileState, node: Node, dependencies: frozenset[PathDependency], checked: int, /, *, failed: bool = False,
+    ) -> None:
         self.state = state
         self.node = node
         self.dependencies = dependencies
         self.checked = checked
+        self.failed = failed
 
     def unchanged(self: Self) -> bool:
-        '''Check whether the paths the entry depends on appear unchanged.
+        '''Check whether the entry can be used again, as the paths it depends on appear unchanged.
 
            The paths are checked on disk at most once per interval set
            by set_change_check_interval(); in between, they are assumed
            to be unchanged.'''
+        if self.failed:
+            return False
+
         now = time.monotonic_ns()
 
         if now - self.checked < _check_interval_ns:
@@ -575,10 +592,10 @@ def open_file(
 
         checked = time.monotonic_ns()
 
-        with track_path_dependencies() as dependencies:
+        with track_path_dependencies() as dependencies, track_read_errors() as errors:
             opened, state = _open_file(filename, patches, autopatch, skip, skip_containers, patch_limits)
 
-        entry = _OpenFileEntry(state, opened.node, frozenset(dependencies), checked)
+        entry = _OpenFileEntry(state, opened.node, frozenset(dependencies), checked, failed=errors.found)
         _OPEN_FILE_CACHE[key] = entry
 
         if held is not None:
