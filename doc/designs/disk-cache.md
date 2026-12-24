@@ -582,7 +582,9 @@ user lowers the limit. FRIT then cleans up the cache in **cleanup passes**. A pa
 rules as above, but without the step limit. It stops when the size is below 95% of the limit.
 
 1. At 105%, all processes stop storing results until the cleanup has finished. A process that has results to store
-   keeps them in memory, for at most 10,000 ROMs. If there are more, it drops the oldest. Marks are still saved.
+   keeps them in memory, for at most 10,000 ROMs. If there are more, it drops the oldest. Marks are still saved. The
+   process that cleans up holds a third lock file, `cache-v1.cleanup`, so that only one does so at a time. At the end of
+   a command, others wait for it for up to 5 seconds.
 2. The cleanup ends when the size is below 95%, or when two passes in a row remove nothing. One such pass is normal,
    because the first pass only clears marks if all records have one. If the size is still 105% or more at the end, the
    limit cannot be reached, for example because it is smaller than an empty database. The process then warns once,

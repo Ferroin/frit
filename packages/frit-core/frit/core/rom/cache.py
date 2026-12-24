@@ -11,11 +11,13 @@
    as are the rules for using a record made with other plugins.
 
    Looking up a record takes no lock of FRIT's own, and only writes the
-   first time that a record is used again. Three files next to each other
+   first time that a record is used again. Four files next to each other
    are used, here for a database named `cache-v1.sqlite3`:
 
    - `cache-v1.sqlite3`: The database, with the journal files of SQLite.
    - `cache-v1.lock`: Locked exclusively for each write.
+   - `cache-v1.cleanup`: Locked exclusively by the process that cleans up
+     the database, which takes many writes.
    - `cache-v1.users`: Each process holds a shared lock on it while it has
      a connection to the database, so that a damaged database is only
      deleted if no other process uses it.
@@ -26,13 +28,17 @@
    than a tenth of the records are new, the oldest of those are removed,
    and parts of their keys are kept in the table `removed`. A record whose
    key is found there counts as used when it is stored again. Otherwise,
-   frit.core.sqlite.clock_scan() decides which used records are removed.'''
+   frit.core.sqlite.clock_scan() decides which used records are removed.
+
+   Each write only removes a few records. If the database still reaches
+   105% of its limit, such as after the limit was lowered, nothing is
+   stored until one process has cleaned it up by the same rules.'''
 
 import logging
 import os
 
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from threading import Lock
 from typing import TYPE_CHECKING, Literal
@@ -40,8 +46,9 @@ from weakref import WeakSet
 lazy import json
 lazy import sqlite3
 lazy import stat
+lazy import time
 
-lazy from collections import deque
+lazy from collections import Counter, deque
 lazy from compression import zstd
 lazy from contextlib import closing, suppress
 lazy from itertools import batched
@@ -57,6 +64,7 @@ lazy from ..util import path_fingerprint
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+    from contextlib import AbstractContextManager
     from typing import Any, Final, Self
 
     from ..types.info import SafeInfoProp
@@ -81,6 +89,13 @@ _LOCK_TIMEOUT: Final = 5.0
 _STEP_LIMIT: Final = 2048
 # How many of them are looked at between checks of the size.
 _SCAN_ROWS: Final = 64
+# How long a cleanup writes before it commits, and how long it then waits so that others can write, in seconds.
+_CLEANUP_COMMIT: Final = 0.25
+_CLEANUP_PAUSE: Final = 0.05
+# The size of the write-ahead log above which a cleanup empties it.
+_MAX_LOG_SIZE: Final = 32 << 20
+# How many records are checked at once when pruning.
+_PRUNE_BATCH: Final = 1024
 # How much of a key is remembered after its record was removed.
 _REMEMBERED_BYTES: Final = 8
 # An estimate of what a row of metadata takes in addition to its values, including its index entry and unused space on its page.
@@ -134,6 +149,16 @@ _SELECT_METADATA: Final = '''
 _SELECT_METADATA_BY_ID: Final = '''
     SELECT m.id, m.mark, m.dependencies, m.encoding, m.report, e.selection_signature, e.content_signature, e.plugins, e.version
     FROM metadata AS m LEFT JOIN environment AS e ON e.id = m.environment WHERE m.id = ?
+'''
+
+_SELECT_RECORD_BATCH: Final = '''
+    SELECT r.id, r.kind, r.mark, r.path, r.dependencies, r.format, r.member, r.match_level, r.patches, r.environment,
+        e.selection_signature, e.content_signature, e.plugins, e.version
+    FROM record AS r LEFT JOIN environment AS e ON e.id = r.environment WHERE r.id > ? ORDER BY r.id LIMIT ?
+'''
+_SELECT_METADATA_OF_RECORD: Final = '''
+    SELECT m.id, m.mark, m.dependencies, m.encoding, m.report, e.selection_signature, e.content_signature, e.plugins, e.version
+    FROM metadata AS m LEFT JOIN environment AS e ON e.id = m.environment WHERE m.content = ?
 '''
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -239,6 +264,32 @@ class ROMResult:
     '''The files that the metadata depends on.'''
 
 
+@dataclass(frozen=True, kw_only=True, slots=True)
+class ROMCacheStats:
+    '''The number of entries of each kind in a cache, and its size in bytes.'''
+    selection: int
+    content: int
+    metadata: int
+    size: int
+    '''The size of the parts of the database that are in use, which is compared with the limit.'''
+    file_size: int
+    '''The size of the database and its write-ahead log on the disk.'''
+    max_size: int
+    '''The limit.'''
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class ROMCachePruneResult:
+    '''How many entries of each kind ROMDiskCache.prune() has removed, and what this achieved.'''
+    selection: int
+    content: int
+    metadata: int
+    freed: int
+    '''By how many bytes `file_size` has become smaller.'''
+    compacted: bool
+    '''Whether unused space was returned to the filesystem, which something else that uses the database can prevent.'''
+
+
 type EnvironmentCheck = Callable[[RecordEnvironment, RecordKind, str], ROMInfoCacheAction]
 
 
@@ -311,6 +362,34 @@ class _Batch:
     results: list[_Prepared] = field(default_factory=list)
     marks: list[_RowID] = field(default_factory=list)
     damaged: list[_RowID] = field(default_factory=list)
+
+
+@dataclass(kw_only=True, slots=True)
+class _Passes:
+    '''Counts how often a cleanup went through a table without removing anything. Instances MUST NOT be shared between threads.'''
+    whole: bool = False
+    '''Whether the current pass covers the whole table. The first one only covers the rest of the round that CLOCK is in.'''
+    removed: bool = False
+    '''Whether the current pass has removed something.'''
+    idle: int = 0
+    '''How many whole passes in a row have removed nothing.'''
+
+    def end(self: Self) -> None:
+        if self.removed:
+            self.idle = 0
+        elif self.whole:
+            self.idle += 1
+        self.whole, self.removed = True, False
+
+
+@dataclass(kw_only=True, slots=True)
+class _Cleanup:
+    '''The progress of a cleanup in this process. Instances MUST NOT be shared between threads.'''
+    records: _Passes = field(default_factory=_Passes)
+    metadata: _Passes = field(default_factory=_Passes)
+    done: bool = False
+    reached: bool = True
+    '''Whether the size ended up below the one at which a cleanup starts.'''
 
 
 def _dump(value: object) -> str:
@@ -479,6 +558,62 @@ def _unchanged(states: Mapping[str, _State], known: _States) -> bool:
     return True
 
 
+def _file_size(path: Path) -> int:
+    '''Return the size of a file, or 0 if it does not exist.'''
+    try:
+        return path.stat().st_size
+    except FileNotFoundError:
+        return 0
+
+
+def _has_entries(directory: str) -> bool:
+    '''Return whether a directory exists and is not empty. The directory where a drive is mounted is empty without the drive.'''
+    try:
+        with os.scandir(directory) as entries:
+            return next(entries, None) is not None
+    except OSError:
+        return False
+
+
+def _is_deleted(path: str, occupied: dict[str, bool]) -> bool:
+    '''Return whether a missing file was deleted, and is not just on a drive that is not connected or cannot be read.
+
+       `occupied` keeps the results of _has_entries() for the directories
+       that were looked at.'''
+    try:
+        os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        # A link can lead to a drive that is not connected.
+        directory = os.path.dirname(os.path.realpath(path))
+        if directory not in occupied:
+            occupied[directory] = _has_entries(directory)
+        return occupied[directory]
+    except OSError:
+        pass
+    # The file cannot be read, or exists again.
+    return False
+
+
+def _is_outdated(states: Mapping[str, _State], known: _States, occupied: dict[str, bool]) -> bool:
+    '''Return whether pruning drops an entry, because one of its files has changed, was deleted, or did not exist before.
+
+       `known` is used as in _unchanged(), and `occupied` as in
+       _is_deleted().'''
+    for path, state in states.items():
+        if path not in known:
+            known[path] = _current_state(path)
+        current = known[path]
+        if current == state:
+            continue
+        if current is None:
+            if _is_deleted(path, occupied):
+                return True
+        # A directory that is empty now can also be one where a drive was mounted.
+        elif state is None or not stat.S_ISDIR(current[1]) or _has_entries(path):
+            return True
+    return False
+
+
 @lru_cache(maxsize=64)
 def _decode_environment(selection: object, content: object, plugins: object, version: object) -> RecordEnvironment:
     '''Decode the columns of the table `environment`. Few are in use at once, and most records share one.'''
@@ -624,20 +759,34 @@ def _over(size: int, limit: int, removing: bool) -> bool:
     return size >= limit or (removing and size * 100 >= limit * 95)
 
 
+def _oversized(size: int, limit: int) -> bool:
+    '''Return whether a cleanup is needed, which is the case from 105% of the limit on.'''
+    return size * 100 >= limit * 105
+
+
+def _used_size(db: sqlite3.Connection) -> int:
+    '''Return the size of the pages in use, which SQLite knows without reading the tables.'''
+    pages, = db.execute('PRAGMA page_count').fetchone()
+    free, = db.execute('PRAGMA freelist_count').fetchone()
+    size, = db.execute('PRAGMA page_size').fetchone()
+    return int((pages - free) * size)
+
+
 class _Counters:
     '''The values in the table `state`, which are written back at the end of a transaction.
 
        Instances MUST NOT be shared between threads.'''
     __slots__ = (
-        '__saved', 'clock_end', 'clock_position', 'metadata_end', 'metadata_position', 'metadata_removing', 'metadata_size',
-        'new_position', 'new_records', 'records', 'remembered', 'removing',
+        '__saved', 'cleaning', 'clock_end', 'clock_position', 'metadata_end', 'metadata_position', 'metadata_removing',
+        'metadata_size', 'new_position', 'new_records', 'records', 'remembered', 'removing',
     )
 
     NAMES: Final = (
-        'clock_end', 'clock_position', 'metadata_end', 'metadata_position', 'metadata_removing', 'metadata_size',
+        'cleaning', 'clock_end', 'clock_position', 'metadata_end', 'metadata_position', 'metadata_removing', 'metadata_size',
         'new_position', 'new_records', 'records', 'remembered', 'removing',
     )
 
+    cleaning: int
     clock_end: int
     clock_position: int
     metadata_end: int
@@ -666,10 +815,12 @@ class _Counters:
 
 class _Transaction:
     '''The changes that one transaction makes to the tables. Instances MUST NOT be shared between threads.'''
-    __slots__ = ('__check', '__counters', '__db', '__environments')
+    __slots__ = ('__check', '__counters', '__db', '__environments', '__removed')
 
-    def __init__(self: Self, db: sqlite3.Connection, check: EnvironmentCheck) -> None:
+    def __init__(self: Self, db: sqlite3.Connection, check: EnvironmentCheck, removed: Counter[RecordKind]) -> None:
         self.__db = db
+        # Counts the entries of each kind that are deleted.
+        self.__removed = removed
         self.__check = check
         self.__counters = _Counters(db)
         self.__environments: dict[tuple[str, str, str, str], int] = {}
@@ -704,6 +855,22 @@ class _Transaction:
             else:
                 self.__delete_metadata('id', row_id)
 
+    def drop_outdated(self: Self, table: Literal['record', 'metadata'], row_id: int, dependencies: object) -> None:
+        '''Delete a row whose files have changed, unless another process has changed its dependencies since they were read.'''
+        if table == 'record':
+            row = self.__db.execute('SELECT dependencies FROM record WHERE id = ?', (row_id,)).fetchone()
+            if row == (dependencies,):
+                self.__delete_record(row_id)
+        else:
+            row = self.__db.execute('SELECT dependencies FROM metadata WHERE id = ?', (row_id,)).fetchone()
+            if row == (dependencies,):
+                self.__delete_metadata('id', row_id)
+
+    def drop_unused_environments(self: Self) -> None:
+        self.__db.execute('''
+            DELETE FROM environment WHERE id NOT IN (SELECT environment FROM record UNION SELECT environment FROM metadata)
+        ''').close()
+
     def __delete_metadata(self: Self, column: Literal['id', 'content'], value: int) -> None:
         select, delete = {
             'id': (
@@ -718,14 +885,16 @@ class _Transaction:
         rows = self.__db.execute(select, (value,)).fetchall()
         if rows:
             self.__counters.metadata_size -= sum(size + _METADATA_OVERHEAD for size, in rows)
+            self.__removed['metadata'] += len(rows)
             self.__db.execute(delete, (value,)).close()
 
     def __delete_record(self: Self, record: int) -> None:
         '''Delete a record with everything that belongs to it.'''
-        mark, = self.__db.execute('SELECT mark FROM record WHERE id = ?', (record,)).fetchone()
+        kind, mark = self.__db.execute('SELECT kind, mark FROM record WHERE id = ?', (record,)).fetchone()
         self.__delete_metadata('content', record)
         self.__db.execute('DELETE FROM hash WHERE content = ?', (record,)).close()
         self.__db.execute('DELETE FROM record WHERE id = ?', (record,)).close()
+        self.__removed['selection' if kind == _SELECTION else 'content'] += 1
         self.__counters.records -= 1
         if mark == 0:
             self.__counters.new_records -= 1
@@ -851,26 +1020,75 @@ class _Transaction:
             ).close()
             self.__counters.metadata_size += size - row[5] - _METADATA_OVERHEAD
 
-    def __size(self: Self) -> int:
-        '''Return the size of the pages in use, which SQLite knows without reading the tables.'''
-        pages, = self.__db.execute('PRAGMA page_count').fetchone()
-        free, = self.__db.execute('PRAGMA freelist_count').fetchone()
-        size, = self.__db.execute('PRAGMA page_size').fetchone()
-        return int((pages - free) * size)
-
     def remove(self: Self, max_size: int) -> None:
         '''Remove entries if the database or the metadata in it has reached its limit, looking at _STEP_LIMIT rows of each.'''
         counters = self.__counters
-        counters.removing = self.__remove(lambda: self.__size(), max_size, counters.removing, self.__remove_records)
+        counters.removing = self.__remove(lambda: _used_size(self.__db), max_size, counters.removing, self.__remove_records)
         counters.metadata_removing = self.__remove(
             lambda: counters.metadata_size, max_size // 2, counters.metadata_removing, self.__remove_metadata,
         )
-        # Forget the oldest keys if there are more than records.
+        self.__forget()
+
+    def __forget(self: Self) -> None:
+        '''Forget the oldest keys if there are more than records.'''
+        counters = self.__counters
         excess = min(counters.remembered - counters.records, _STEP_LIMIT)
         if excess > 0:
             counters.remembered -= self.__db.execute(
                 'DELETE FROM removed WHERE id IN (SELECT id FROM removed ORDER BY id LIMIT ?)', (excess,),
             ).rowcount
+
+    def needs_cleanup(self: Self, max_size: int | None) -> bool:
+        '''Return whether a cleanup is running or was interrupted. If a limit is given and is exceeded by 5%, one is started.'''
+        if max_size is not None and _oversized(_used_size(self.__db), max_size):
+            self.__counters.cleaning = 1
+        return bool(self.__counters.cleaning)
+
+    def start_cleanup(self: Self, max_size: int) -> bool:
+        '''Start a cleanup if remove() would remove anything. Return whether one is needed or was interrupted.'''
+        counters = self.__counters
+        if (
+            _over(_used_size(self.__db), max_size, bool(counters.removing))
+            or _over(counters.metadata_size, max_size // 2, bool(counters.metadata_removing))
+        ):
+            counters.cleaning = 1
+        return bool(counters.cleaning)
+
+    def clean(self: Self, cleanup: _Cleanup, max_size: int) -> None:
+        '''Go on with a cleanup until it is done, or the time for one transaction is over.'''
+        counters = self.__counters
+        deadline = time.monotonic() + _CLEANUP_COMMIT
+
+        def over() -> bool:
+            return _over(_used_size(self.__db), max_size, True)
+
+        def metadata_over() -> bool:
+            return _over(counters.metadata_size, max_size // 2, True)
+
+        while cleanup.records.idle < 2 and over():
+            before = counters.records
+            # Only CLOCK goes through the table in rounds.
+            clock = not self.__too_many_new()
+            looked_at = self.__remove_records(_SCAN_ROWS)
+            cleanup.records.removed |= counters.records < before
+            if clock and looked_at == 0:
+                cleanup.records.end()
+            self.__forget()
+            if time.monotonic() >= deadline:
+                return
+        while cleanup.metadata.idle < 2 and metadata_over():
+            before = self.__removed['metadata']
+            looked_at = self.__remove_metadata(_SCAN_ROWS)
+            cleanup.metadata.removed |= self.__removed['metadata'] > before
+            if looked_at == 0:
+                cleanup.metadata.end()
+            if time.monotonic() >= deadline:
+                return
+
+        counters.cleaning = 0
+        counters.removing, counters.metadata_removing = over(), metadata_over()
+        cleanup.done = True
+        cleanup.reached = not _oversized(_used_size(self.__db), max_size)
 
     @staticmethod
     def __remove(size: Callable[[], int], limit: int, removing: int, step: Callable[[int], int]) -> bool:
@@ -952,33 +1170,43 @@ class ROMDiskCache:
        KEEP. It may be called while the cache is locked for writing, so it
        MUST NOT use the cache.
 
+       If the database reaches 105% of `max_size`, it is cleaned up before
+       anything else is stored. This can take several seconds, so
+       `on_cleanup` is called with True when this cache starts to do so, and
+       with False when it ends, in the thread that called the method of the
+       cache. It MUST NOT use the cache either. While something else cleans
+       up the database, results are kept in memory. If the size cannot be
+       brought below 105%, this is logged as a warning once, and nothing more
+       is stored, but the entries in the cache are still used.
+
        Results and marks are kept in memory, and written once there are
        enough of them, so flush() MUST be called when a command ends.
        lookup(), store(), flush(), and close() do not raise errors of SQLite
-       or the filesystem. A damaged database is replaced if nothing else
-       uses it. After other errors, the cache is turned off, which means
-       that nothing is found or stored. Each of these is logged as a
-       warning.
+       or the filesystem, but stat() and prune() do. A damaged database is
+       replaced if nothing else uses it. After other errors, the cache is
+       turned off, which means that nothing is found or stored. Each of
+       these is logged as a warning.
 
        Instances are safe for concurrent use by several threads, which each
        use their own connection. The child process after a fork opens its
        own connections as well, and does not keep the unsaved results of
        its parent.'''
     __slots__ = (
-        '__active', '__check', '__compression', '__damaged', '__generation', '__held', '__idle', '__journal_mode', '__marks',
-        '__max_size', '__min_hash_size', '__new_marks', '__new_results', '__off', '__path', '__ready', '__results', '__state', '__suspect',
-        '__users', '__warned', '__weakref__',
+        '__active', '__check', '__compression', '__damaged', '__full', '__generation', '__held', '__idle', '__journal_mode', '__marks',
+        '__max_size', '__min_hash_size', '__new_marks', '__new_results', '__off', '__on_cleanup', '__path', '__ready', '__results',
+        '__state', '__suspect', '__users', '__warned', '__weakref__',
     )
 
     def __init__(
         self: Self, path: Path, /, *, max_size: int, min_hash_size: int, compression: ROMInfoCompression,
-        check_environment: EnvironmentCheck,
+        check_environment: EnvironmentCheck, on_cleanup: Callable[[bool], None] | None = None,
     ) -> None:
         self.__path = path.absolute()
         self.__max_size = max_size
         self.__min_hash_size = min_hash_size
         self.__compression: ROMInfoCompression = compression
         self.__check = check_environment
+        self.__on_cleanup = on_cleanup
         # Protects everything below. It is not held while waiting for the lock file or running statements for a caller.
         self.__state = Condition()
         # Connections that no thread is using, and how many threads are using or opening one.
@@ -988,7 +1216,9 @@ class ROMDiskCache:
         self.__ready = False
         self.__journal_mode: str | None = None
         self.__off = False
-        # The shared lock that shows others that this process has connections, and the locks held for writing.
+        # Whether a cleanup could not reach the limit, so that nothing more is stored.
+        self.__full = False
+        # The shared lock that shows others that this process has connections, and the locks held for writing and cleaning up.
         self.__users: FileLock | None = None
         self.__held: set[FileLock] = set()
         # Counts how often the database was found to be damaged, so that several threads handle this only once.
@@ -1008,11 +1238,11 @@ class ROMDiskCache:
     # Locks and connections
 
     @contextmanager
-    def __write_lock(self: Self) -> Iterator[None]:
-        '''Hold the lock file for writing. Raises _Busy if this takes too long.'''
+    def __lock(self: Self, suffix: Literal['.cleanup', '.lock'], timeout: float) -> Iterator[None]:
+        '''Hold a lock file. Raises _Busy if this takes too long. The one for cleanups MUST be acquired before the one for writing.'''
         self.__path.parent.mkdir(parents=True, exist_ok=True)
-        lock = FileLock(self.__path.with_suffix('.lock'))
-        if not lock.acquire(timeout=_LOCK_TIMEOUT):
+        lock = FileLock(self.__path.with_suffix(suffix))
+        if not lock.acquire(timeout=timeout):
             raise _Busy
         with self.__state:
             self.__held.add(lock)
@@ -1022,6 +1252,10 @@ class ROMDiskCache:
             with self.__state:
                 self.__held.discard(lock)
             lock.release()
+
+    def __write_lock(self: Self) -> AbstractContextManager[None]:
+        '''Hold the lock file for writing. Raises _Busy if this takes too long.'''
+        return self.__lock('.lock', _LOCK_TIMEOUT)
 
     def __join(self: Self) -> None:
         '''Show others that this process has connections. The caller MUST hold the state lock.'''
@@ -1379,16 +1613,17 @@ class ROMDiskCache:
 
            A result is not stored if one of its files has changed since it
            was read. Hashes are added to those that are already stored for
-           the same data. If the database stays busy, the results of the
-           last 10,000 ROMs are kept.'''
+           the same data. If the database stays busy or is being cleaned up,
+           the results of the last 10,000 ROMs are kept.'''
         for result in results:
-            with self.__state:
-                if self.__off:
-                    return
+            if not self.__is_storing():
+                return
             prepared = self.__prepare(result)
             if prepared is None:
                 continue
             with self.__state:
+                if self.__full:
+                    return
                 self.__results.append(prepared)
                 self.__new_results += 1
                 if len(self.__results) > _MAX_HELD:
@@ -1396,6 +1631,11 @@ class ROMDiskCache:
                 due = self.__new_results >= _BATCH
             if due:
                 self.__save(_BATCH)
+
+    def __is_storing(self: Self) -> bool:
+        '''Return whether results are of any use, or neither the cache nor storing has been turned off.'''
+        with self.__state:
+            return not (self.__off or self.__full)
 
     def __prepare(self: Self, result: ROMResult) -> _Prepared | None:
         '''Encode a result, or return None if it must not be stored or there is nothing to store.'''
@@ -1484,27 +1724,62 @@ class ROMDiskCache:
         with self.__state:
             if self.__off:
                 return
-            self.__results.extendleft(reversed(batch.results))
+            if not self.__full:
+                self.__results.extendleft(reversed(batch.results))
             while len(self.__results) > _MAX_HELD:
                 self.__results.popleft()
             if batch.generation == self.__generation:
                 self.__marks = dict.fromkeys(batch.marks) | self.__marks
                 self.__damaged = dict.fromkeys(batch.damaged) | self.__damaged
 
+    @property
+    def __log(self: Self) -> Path:
+        return self.__path.with_name(f'{self.__path.name}-wal')
+
+    @contextmanager
+    def __transaction(self: Self, removed: Counter[RecordKind] | None = None) -> Iterator[_Transaction]:
+        '''Hold the lock file, and commit the changes at the end.
+
+           A cleanup and pruning give `removed`, in which the entries that are
+           deleted are counted. The write-ahead log is only emptied for them,
+           as it seldom grows large otherwise.'''
+        with self.__write_lock():
+            self.__initialize()
+            with self.__connection() as db:
+                db.execute('BEGIN IMMEDIATE').close()
+                transaction = _Transaction(db, self.__check, Counter() if removed is None else removed)
+                yield transaction
+                transaction.finish()
+                db.execute('COMMIT').close()
+                if removed is not None and _file_size(self.__log) > _MAX_LOG_SIZE:
+                    # This does nothing if something else keeps reading from the log.
+                    db.execute('PRAGMA wal_checkpoint(TRUNCATE)').close()
+
     def __save(self: Self, minimum: int) -> bool:
-        '''Write to the database until less than `minimum` is kept in memory. Return False if it is busy.'''
+        '''Write to the database until less than `minimum` is kept in memory. Return False if results are left as it is busy.'''
         failed = False
         while (batch := self.__take(minimum)) is not None:
+            storing = bool(batch.results)
+            saved = False
             try:
-                with self.__write_lock():
-                    self.__initialize()
-                    with self.__connection() as db:
-                        self.__write(db, batch)
+                with self.__transaction() as transaction:
+                    cleaning = self.__write(transaction, batch)
+                if cleaning:
+                    # Everything else was written.
+                    saved = not storing
+                    self.__put_back(replace(batch, marks=[], damaged=[]))
+                    batch = _Batch(generation=batch.generation)
+                    # Only wait for the cleanup of another process if the results may not get another chance.
+                    if not self.__clean(_LOCK_TIMEOUT if storing and minimum == 1 else 0, Counter()):
+                        self.__stop_storing()
                 failed = False
             except (OSError, sqlite3.Error, _Busy, _Damaged) as error:
                 if _is_busy(error):
+                    if saved:
+                        # Only the cleanup has to wait.
+                        continue
                     self.__put_back(batch)
-                    _LOGGER.debug(f'{self.__path}: The ROM cache is busy, so {len(batch.results)} results are kept in memory')
+                    _LOGGER.debug(f'{self.__path}: The ROM cache is busy, so results are kept in memory')
                     return False
                 if failed:
                     self.__turn_off(str(error) or type(error).__name__)
@@ -1514,18 +1789,209 @@ class ROMDiskCache:
                 self.__put_back(batch)
         return True
 
-    def __write(self: Self, db: sqlite3.Connection, batch: _Batch) -> None:
-        db.execute('BEGIN IMMEDIATE').close()
-        transaction = _Transaction(db, self.__check)
+    def __write(self: Self, transaction: _Transaction, batch: _Batch) -> bool:
+        '''Write a batch, or everything but its results if the database has to be cleaned up first. Return whether this is the case.'''
         for table, row in batch.damaged:
             transaction.drop_damaged(table, row)
         transaction.mark(batch.marks)
+        if transaction.needs_cleanup(self.__max_size if batch.results else None):
+            return True
         for result in batch.results:
             transaction.store(result)
         if batch.results:
             transaction.remove(self.__max_size)
-        transaction.finish()
-        db.execute('COMMIT').close()
+        return False
+
+    # Cleaning up
+
+    def __clean(self: Self, timeout: float, removed: Counter[RecordKind]) -> bool:
+        '''Clean up the database, unless this has been finished since it was found to be needed.
+
+           Raises _Busy if something else is still cleaning up after
+           `timeout` seconds. Returns False if the limit cannot be reached.'''
+        with self.__lock('.cleanup', timeout):
+            with self.__connection() as db:
+                row = db.execute("SELECT value FROM state WHERE name = 'cleaning'").fetchone()
+            if row is None or not row[0]:
+                return True
+            cleanup = _Cleanup()
+            _LOGGER.debug(f'{self.__path}: Cleaning up the ROM cache')
+            if self.__on_cleanup is not None:
+                self.__on_cleanup(True)
+            try:
+                while True:
+                    with self.__transaction(removed) as transaction:
+                        transaction.clean(cleanup, self.__max_size)
+                    if cleanup.done:
+                        return cleanup.reached
+                    time.sleep(_CLEANUP_PAUSE)
+            finally:
+                if self.__on_cleanup is not None:
+                    self.__on_cleanup(False)
+
+    def __stop_storing(self: Self) -> None:
+        '''Drop the results that are kept in memory and all later ones, and log this once.'''
+        with self.__state:
+            if self.__full:
+                return
+            self.__full = True
+            self.__results.clear()
+        _LOGGER.warning(
+            f'{self.__path}: Storing nothing more in the ROM cache, as its size cannot be brought below the limit of {self.__max_size} bytes',
+        )
+
+    # Maintenance
+
+    def __file_size(self: Self) -> int:
+        return _file_size(self.__path) + _file_size(self.__log)
+
+    def stat(self: Self) -> ROMCacheStats:
+        '''Count the entries, and return the size of the cache.
+
+           Results that were not written yet are not counted. Raises OSError
+           or sqlite3.Error if the database cannot be read, which includes
+           TimeoutError if another process keeps it locked.'''
+        try:
+            if not self.__initialize_for_reading():
+                return ROMCacheStats(selection=0, content=0, metadata=0, size=0, file_size=0, max_size=self.__max_size)
+            with self.__connection() as db:
+                db.execute('BEGIN').close()
+                kinds = dict(db.execute('SELECT kind, count(*) FROM record GROUP BY kind'))
+                metadata, = db.execute('SELECT count(*) FROM metadata').fetchone()
+                size = _used_size(db)
+        except _Busy as error:
+            raise TimeoutError(f'{self.__path}: The ROM cache is in use by another process') from error
+        except _Damaged as error:
+            raise sqlite3.DatabaseError(f'{self.__path}: The ROM cache is damaged: {error}') from error
+        return ROMCacheStats(
+            selection=kinds.get(_SELECTION, 0), content=kinds.get(_CONTENT, 0), metadata=metadata, size=size, file_size=self.__file_size(),
+            max_size=self.__max_size,
+        )
+
+    def prune(self: Self, *, check: bool = False) -> ROMCachePruneResult:
+        '''Remove entries that are of no use any more, bring the cache below its limit, and compact the database.
+
+           An entry is removed if one of its files has changed or was
+           deleted, or if a file exists now that did not when the entry was
+           made. If the directory of a missing file is missing or empty, the
+           entry is kept, as the file may be on a drive that is not
+           connected. Entries for which this cannot be told, as they are
+           damaged, are removed as well.
+
+           With `check`, all of each entry is decoded to find other damaged
+           ones, and SQLite checks the database. A damaged database is
+           replaced with an empty one, which is logged as a warning, and its
+           entries are not counted as removed.
+
+           Other threads and processes can use the cache in the meantime.
+           Raises OSError or sqlite3.Error if the cache cannot be pruned,
+           which includes TimeoutError if another process keeps it locked.'''
+        if not self.__path.is_file():
+            return ROMCachePruneResult(selection=0, content=0, metadata=0, freed=0, compacted=True)
+        before = self.__file_size()
+        # Damage that the check before replacing the database does not notice only leads to this at the second attempt.
+        for _ in range(3):
+            removed: Counter[RecordKind] = Counter()
+            with self.__state:
+                generation = self.__generation
+            try:
+                compacted = self.__prune(check, removed)
+                return ROMCachePruneResult(
+                    selection=removed['selection'], content=removed['content'], metadata=removed['metadata'],
+                    freed=max(0, before - self.__file_size()), compacted=compacted,
+                )
+            except _Busy as error:
+                raise TimeoutError(f'{self.__path}: The ROM cache is in use by another process') from error
+            except (sqlite3.Error, _Damaged) as error:
+                if not _is_damage(error):
+                    raise
+                damage = str(error)
+            try:
+                self.__replace(generation)
+            except (_Busy, _InUse) as error:
+                raise sqlite3.DatabaseError(
+                    f'{self.__path}: The ROM cache is damaged, and cannot be replaced while something else is using it: {damage}',
+                ) from error
+        raise sqlite3.DatabaseError(f'{self.__path}: The ROM cache is still damaged after replacing it: {damage}')
+
+    def __prune(self: Self, check: bool, removed: Counter[RecordKind]) -> bool:
+        '''Prune the cache, counting the entries in `removed`. Return whether the database was compacted.'''
+        with self.__write_lock():
+            self.__initialize()
+        if check:
+            with self.__connection() as db:
+                result, = db.execute('PRAGMA integrity_check(1)').fetchone()
+            if result != 'ok':
+                raise _Damaged(result)
+
+        position: int | None = 0
+        while position is not None:
+            position = self.__prune_batch(position, check, removed)
+        with self.__transaction(removed) as transaction:
+            needed = transaction.start_cleanup(self.__max_size)
+        if needed:
+            try:
+                self.__clean(_LOCK_TIMEOUT, removed)
+            except _Busy:
+                # Another process is still doing this. Compacting the database only makes sense afterwards.
+                return False
+        with self.__transaction(removed) as transaction:
+            transaction.drop_unused_environments()
+        return self.__compact()
+
+    def __prune_batch(self: Self, position: int, check: bool, removed: Counter[RecordKind]) -> int | None:
+        '''Prune the next records with ids above `position`. Return the id of the last one, or None if there are no more.
+
+           The lock is not held while the files are checked, as this can take
+           long.'''
+        damaged: list[_RowID] = []
+        found: list[tuple[_RowID, object, _States]] = []
+        with self.__connection() as db:
+            db.execute('BEGIN').close()
+            rows = db.execute(_SELECT_RECORD_BATCH, (position, _PRUNE_BATCH)).fetchall()
+            for row in rows:
+                record, kind = row[:2]
+                try:
+                    if kind == _SELECTION:
+                        decoded = _decode_record(row, _SELECTION)
+                    else:
+                        decoded = _read_content(db, row)[0] if check else _decode_record(row, _CONTENT)
+                except _INVALID:
+                    damaged.append(('record', record))
+                    continue
+                found.append((('record', record), row[4], decoded.states))
+                if kind == _SELECTION:
+                    continue
+                for metadata in db.execute(_SELECT_METADATA_OF_RECORD, (record,)):
+                    try:
+                        states = _decode_metadata(metadata).states if check else _unpack_states(metadata[2])
+                    except _INVALID:
+                        damaged.append(('metadata', metadata[0]))
+                    else:
+                        found.append((('metadata', metadata[0]), metadata[2], states))
+
+        known: _States = {}
+        occupied: dict[str, bool] = {}
+        outdated = [(row_id, dependencies) for row_id, dependencies, states in found if _is_outdated(states, known, occupied)]
+        if damaged or outdated:
+            with self.__transaction(removed) as transaction:
+                for table, row_id in damaged:
+                    transaction.drop_damaged(table, row_id)
+                for (table, row_id), dependencies in outdated:
+                    transaction.drop_outdated(table, row_id, dependencies)
+        return rows[-1][0] if rows else None
+
+    def __compact(self: Self) -> bool:
+        '''Make the database as small as possible. Return False if something else that uses it prevents this.'''
+        try:
+            with self.__write_lock(), self.__connection() as db:
+                db.execute('VACUUM').close()
+                # In WAL mode, the new contents are only in the log until now. The first value is 1 if not all could be moved.
+                return not db.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0]
+        except (_Busy, sqlite3.OperationalError) as error:
+            if not _is_busy(error):
+                raise
+            return False
 
     def close(self: Self) -> None:
         '''Write everything that is kept in memory, and close all connections. The cache can still be used afterwards.'''
@@ -1603,6 +2069,8 @@ __all__: Final = (
     'LookupResult',
     'RecordEnvironment',
     'RecordKind',
+    'ROMCachePruneResult',
+    'ROMCacheStats',
     'ROMDiskCache',
     'ROMInfoCompression',
     'ROMResult',

@@ -30,6 +30,10 @@
      after one scan of others that take 10%, 50%, and 100% of its size.
    - `other_collection`: The share of hits in four scans of a collection
      that takes 90% of the limit, starting with a cache full of others.
+   - `cleanup`: How long a cleanup of all files' records takes in one
+     process while the others read. All records have a mark. It is measured
+     for a cache at 105% of its limit, and one whose limit was halved.
+     `longest_lookup` includes waiting to save marks.
 
    The results are written as JSON, with times in milliseconds unless the
    name says otherwise. `targets` says which targets are met. The target
@@ -81,7 +85,7 @@ TARGETS: Final = (
 
 class Bench:
     '''Generates the requests and results for the files in `directory`, and runs them on one cache.'''
-    __slots__ = ('cache', 'commits', 'directory', 'environment')
+    __slots__ = ('cache', 'cleanups', 'commits', 'directory', 'environment')
 
     def __init__(self: Bench, directory: Path, database: Path, max_size: int) -> None:
         self.directory = directory
@@ -91,11 +95,16 @@ class Bench:
             plugins=frozendict({f'frit.core.formats:plugin-{index}': '1.0.0' for index in range(60)}), version='1.0.0',
         )
         self.commits: list[float] = []
+        # When each cleanup in this process started and ended.
+        self.cleanups: list[float] = []
 
         def check(environment: RecordEnvironment, kind: str, format_id: str) -> ROMInfoCacheAction:
             return ROMInfoCacheAction.KEEP if environment == self.environment else ROMInfoCacheAction.REFRESH_ALL
 
-        self.cache = ROMDiskCache(database, max_size=max_size, min_hash_size=0x10000, compression='auto', check_environment=check)
+        self.cache = ROMDiskCache(
+            database, max_size=max_size, min_hash_size=0x10000, compression='auto', check_environment=check,
+            on_cleanup=lambda started: self.cleanups.append(time.perf_counter()),
+        )
 
     def source(self: Bench, index: int) -> Path:
         return self.directory / f'{index // 1000:03}' / f'Generated Game {index:06} - The Subtitle (World) (Rev {index % 7}).bin'
@@ -199,16 +208,20 @@ def _task_look_up(bench: Bench, stop: int, count: int, seed: int, part: int, par
 
 
 def _task_read(bench: Bench, stop: int, seed: int, finished: str) -> Iterator[Any]:
-    '''Look up ROMs until the file `finished` exists. Some may have been removed.'''
+    '''Look up ROMs until the file `finished` exists, and return how long the longest lookup took. Some may have been removed.'''
     generator = random.Random(seed)  # nosec B311
     marker = Path(finished)
     bench.cache.lookup(bench.request(0))
     yield None
+    longest = 0.0
     while not marker.exists():
         for _ in range(50):
-            bench.cache.lookup(bench.request(generator.randrange(stop)))
+            request = bench.request(generator.randrange(stop))
+            start = time.perf_counter()
+            bench.cache.lookup(request)
+            longest = max(longest, time.perf_counter() - start)
     bench.cache.flush()
-    yield None
+    yield longest
 
 
 def _task_store(bench: Bench, start: int, stop: int, pause: float, finished: str) -> Iterator[Any]:
@@ -219,6 +232,16 @@ def _task_store(bench: Bench, start: int, stop: int, pause: float, finished: str
         time.sleep(pause)
     Path(finished).touch()
     yield bench.commits
+
+
+def _task_clean(bench: Bench, stop: int, finished: str) -> Iterator[Any]:
+    '''Store a result, which cleans up the cache first, and return how long the cleanup took and the share of ROMs that are left.'''
+    bench.cache.lookup(bench.request(0))
+    yield None
+    bench.commit([bench.result(0)])
+    Path(finished).touch()
+    started, ended = bench.cleanups
+    yield {'seconds': round(ended - started, 3), 'left': round(bench.cache.stat().content / stop, 3)}
 
 
 def _task_scans(bench: Bench, scans: list[tuple[int, int]], check: tuple[int, int] | None) -> Iterator[Any]:
@@ -232,7 +255,7 @@ def _task_scans(bench: Bench, scans: list[tuple[int, int]], check: tuple[int, in
 
 
 TASKS: Final[dict[str, Callable[..., Iterator[Any]]]] = {
-    'look_up': _task_look_up, 'read': _task_read, 'scan': _task_scan, 'scans': _task_scans, 'store': _task_store,
+    'clean': _task_clean, 'look_up': _task_look_up, 'read': _task_read, 'scan': _task_scan, 'scans': _task_scans, 'store': _task_store,
 }
 
 
@@ -356,6 +379,18 @@ def measure(directory: Path, files: int, processes: int, lookups: int, commits: 
 
     commit('commits', UNLIMITED, capacity)
     commit('commits_removing', limit, capacity)
+
+    def cleanup(name: str, max_size: int) -> dict[str, Any]:
+        database = Path(shutil.copyfile(main, directory / f'cleanup-{name}.sqlite3'))
+        finished = str(directory / f'cleanup-{name}.finished')
+        found, _ = run(directory, [
+            (database, max_size, 'clean', {'stop': files, 'finished': finished}),
+            *((database, UNLIMITED, 'read', {'stop': files, 'seed': index, 'finished': finished}) for index in range(processes - 1)),
+        ])
+        return found[0] | {'longest_lookup': round(max(found[1:], default=0) * 1000, 3)}
+
+    size = used_size(main)
+    results['cleanup'] = {'bytes': size, 'at_105_percent': cleanup('full', size * 100 // 105), 'halved': cleanup('halved', size // 2)}
 
     # The shares of hits do not depend on the time, so these are measured at once.
     other = capacity * 9 // 10

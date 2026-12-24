@@ -12,8 +12,9 @@ import sys
 from contextlib import closing
 from dataclasses import replace
 from hashlib import blake2b
+from itertools import pairwise
 from threading import Barrier, Event, Thread
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -21,11 +22,22 @@ from frit.core import sqlite
 from frit.core.filelock import FileLock
 from frit.core.plugin import ROMInfoCacheAction
 from frit.core.rom import cache as cache_module
-from frit.core.rom.cache import HashValue, LookupRequest, LookupResult, RecordEnvironment, ROMDiskCache, ROMResult, Selection
+from frit.core.rom.cache import (
+    HashValue,
+    LookupRequest,
+    LookupResult,
+    RecordEnvironment,
+    ROMCachePruneResult,
+    ROMCacheStats,
+    ROMDiskCache,
+    ROMResult,
+    Selection,
+)
 from frit.core.util import path_fingerprint
+lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Callable, Iterable, Iterator
     from pathlib import Path
     from typing import Any, Self
 
@@ -92,9 +104,10 @@ class Caches:
 
     def open(
         self: Self, *, max_size: int = 1 << 30, compression: ROMInfoCompression = 'auto', check: EnvironmentCheck = same_environment,
+        on_cleanup: Callable[[bool], None] | None = None,
     ) -> ROMDiskCache:
         cache = ROMDiskCache(
-            self.database, max_size=max_size, min_hash_size=0x10000, compression=compression, check_environment=check,
+            self.database, max_size=max_size, min_hash_size=0x10000, compression=compression, check_environment=check, on_cleanup=on_cleanup,
         )
         self.__caches.append(cache)
         return cache
@@ -668,22 +681,23 @@ def test_metadata_limit(caches: Caches) -> None:
     assert caches.sql('SELECT count(*) FROM metadata WHERE mark = 1 AND id <= ?', (counters['metadata_position'],))[0][0] > 0
 
 
-def test_tiny_limit(caches: Caches) -> None:
-    '''A limit that cannot be reached MUST NOT keep a write from ending.'''
-    caches.store(caches.open(max_size=1), caches.result('game', report={'name': 'Game'}))
-    assert caches.names() == set()
-    caches.check_counters()
-
-
 def test_wrong_counters(caches: Caches) -> None:
     '''Wrong counters MUST NOT keep a write from ending, and invalid ones MUST be ignored.'''
     caches.fill(['game'], used=True)
     for name, value in (('new_records', 1000), ('clock_end', 'x'), ('metadata_size', -5), ('new_position', 1000)):
         caches.sql('UPDATE state SET value = ? WHERE name = ?', (value, name))
-    caches.store(caches.open(max_size=1), caches.result('other', selection_key=None))
+    caches.store(caches.open(max_size=caches.used_size()), caches.result('other', selection_key=None))
     # The wrong position hides the new record.
     assert caches.names() == {'other'}
     assert min(caches.counters().values()) == 0
+
+
+def test_wrong_metadata_size(caches: Caches) -> None:
+    '''A write MUST end if there is no metadata to remove although its size says otherwise.'''
+    caches.fill(['game'])
+    caches.sql("UPDATE state SET value = 1 << 40 WHERE name = 'metadata_size'")
+    caches.fill(['other'], used=True)
+    assert caches.counters()['metadata_removing'] == 1
 
 
 def test_remembered_keys_are_limited(caches: Caches) -> None:
@@ -697,6 +711,677 @@ def test_remembered_keys_are_limited(caches: Caches) -> None:
     counters = caches.counters()
     assert 0 < counters['remembered'] <= counters['records']
     assert caches.sql('SELECT min(id) FROM removed')[0][0] > 1
+
+
+# Cleaning up
+
+
+@pytest.fixture
+def small_steps(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Let a cleanup commit after every few rows, without waiting in between.'''
+    monkeypatch.setattr(cache_module, '_SCAN_ROWS', 4)
+    monkeypatch.setattr(cache_module, '_CLEANUP_COMMIT', 0)
+    monkeypatch.setattr(cache_module, '_CLEANUP_PAUSE', 0)
+
+
+def pauses(monkeypatch: pytest.MonkeyPatch, action: Callable[[], None]) -> None:
+    '''Call a function each time that a cleanup waits between two commits.'''
+    monkeypatch.setattr(cache_module.time, 'sleep', lambda seconds: action())
+
+
+@pytest.mark.usefixtures('small_steps')
+@pytest.mark.parametrize('used', (True, False))
+def test_cleanup(caches: Caches, monkeypatch: pytest.MonkeyPatch, used: bool) -> None:
+    '''After the limit was lowered, the first write MUST bring the size below 95% of it in many commits, and then store its results.'''
+    names = [f'game{index:03}' for index in range(200)]
+    caches.fill(names, used=used, report={'name': 'Game' * 20})
+    limit = caches.used_size() // 2
+    calls: list[bool] = []
+    sizes: list[int] = []
+    cache = caches.open(max_size=limit, on_cleanup=calls.append)
+
+    def pause() -> None:
+        assert calls == [True]
+        assert caches.counters()['cleaning'] == 1
+        # Nothing keeps others from writing now.
+        with FileLock(caches.database.with_suffix('.lock')) as lock:
+            assert lock.locked
+        caches.check_counters()
+        sizes.append(caches.used_size())
+
+    pauses(monkeypatch, pause)
+    caches.store(cache, caches.result('new'))
+    assert calls == [True, False]
+    assert len(sizes) > 10
+    assert sizes == sorted(sizes, reverse=True)
+    assert caches.used_size() < limit
+    remaining = caches.names()
+    assert 'new' in remaining
+    assert 20 < len(remaining) < 120
+    # Only the keys of new records are remembered.
+    assert (caches.counters()['remembered'] == 0) == used
+    assert caches.counters()['cleaning'] == caches.counters()['removing'] == 0
+    caches.check_counters()
+
+    caches.store(cache, caches.result('other'))
+    assert calls == [True, False]
+
+
+@pytest.mark.usefixtures('small_steps')
+def test_cleanup_starts_at_105_percent(caches: Caches) -> None:
+    '''A size below 105% of the limit MUST be left to the removal in small steps, as MUST a write without results.'''
+    caches.fill([f'game{index:03}' for index in range(100)])
+    size = caches.used_size()
+    calls: list[bool] = []
+    caches.store(caches.open(max_size=size * 100 // 104, on_cleanup=calls.append), caches.result('new'))
+    assert calls == []
+    cache = caches.open(max_size=size // 4, on_cleanup=calls.append)
+    assert cache.lookup(caches.request('new')).hashes
+    cache.flush()
+    assert calls == []
+
+
+@pytest.mark.usefixtures('small_steps')
+@pytest.mark.parametrize('position', ('start', 'middle', 'end'))
+def test_cleanup_of_marked_records(caches: Caches, position: str) -> None:
+    '''A cleanup MUST go on after a pass that only clears marks, wherever CLOCK was before.'''
+    caches.fill([f'game{index:03}' for index in range(200)], used=True)
+    limit = caches.used_size() * 2 // 3
+    caches.sql("UPDATE state SET value = 400 WHERE name = 'clock_end'")
+    caches.sql("UPDATE state SET value = ? WHERE name = 'clock_position'", ({'start': 0, 'middle': 200, 'end': 400}[position],))
+    caches.store(caches.open(max_size=limit), caches.result('new'))
+    assert 50 < len(caches.names()) < 180
+    assert caches.used_size() < limit
+    caches.check_counters()
+
+
+@pytest.mark.usefixtures('small_steps')
+def test_cleanup_without_effect(caches: Caches, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''A cleanup MUST end after two passes that remove nothing. Nothing more MUST be stored then, with one warning.'''
+    names = [f'game{index}' for index in range(10)]
+    caches.fill(names, used=True)
+    calls: list[bool] = []
+    passes = 0
+    cache = caches.open(max_size=1000, on_cleanup=calls.append)
+
+    def pause() -> None:
+        # Other processes use all records again and again.
+        nonlocal passes
+        passes += caches.counters()['clock_position'] == 20
+        caches.sql('UPDATE record SET mark = 2')
+
+    pauses(monkeypatch, pause)
+    cache.store(caches.result(f'new{index}') for index in range(3))
+    cache.flush()
+    assert calls == [True, False]
+    assert 2 <= passes <= 3
+    limit_warning = f'{caches.database}: Storing nothing more in the ROM cache, as its size cannot be brought below the limit of 1000 bytes'
+    assert messages(caplog) == [limit_warning]
+    assert caches.names() == set(names)
+
+    caches.sql('UPDATE record SET mark = 1')
+    caches.store(cache, caches.result('new'))
+    assert not getattr(cache, '_ROMDiskCache__results')
+    # The entries are still used, and marked.
+    assert all(found.hashes for found in cache.lookup_many(map(caches.request, names)))
+    cache.flush()
+    assert caches.sql('SELECT DISTINCT mark FROM record') == [(2,)]
+    assert calls == [True, False]
+    assert messages(caplog) == [limit_warning]
+
+
+def test_limit_below_empty_database(caches: Caches, caplog: pytest.LogCaptureFixture) -> None:
+    '''A limit that even an empty database exceeds MUST end with one warning.'''
+    cache = caches.open(max_size=1)
+    for name in ('first', 'second'):
+        caches.store(cache, caches.result(name, report={'name': 'Game'}))
+    assert caches.names() == set()
+    assert len(messages(caplog)) == 1
+    assert 'cannot be brought below the limit of 1 bytes' in caplog.text
+    caches.check_counters()
+
+
+def test_store_after_limit_was_not_reached(caches: Caches) -> None:
+    '''Results that another thread was preparing or writing when storing was stopped MUST be dropped.'''
+    cache = caches.open()
+    stop = getattr(cache, '_ROMDiskCache__stop_storing')
+    path_state = cache_module._current_state
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(cache_module, '_current_state', lambda path: (stop(), path_state(path))[1])
+        caches.store(cache, caches.result('prepared'))
+    batch = cache_module._Batch(generation=0, results=[cast('cache_module._Prepared', None)])
+    getattr(cache, '_ROMDiskCache__put_back')(batch)
+    assert not getattr(cache, '_ROMDiskCache__results')
+    assert not caches.database.exists()
+
+
+@pytest.mark.usefixtures('small_steps')
+def test_metadata_cleanup(caches: Caches) -> None:
+    '''A cleanup MUST also bring the metadata below its part of the limit, but keep the hashes if they fit.'''
+    names = [f'game{index:03}' for index in range(100)]
+    caches.fill(names, used=True, report={'name': 'Game' * 20})
+    # The estimated size of the metadata is set higher, so that it is still too large after records were removed.
+    size = caches.counters()['metadata_size']
+    limit = caches.used_size() * 100 // 106
+    caches.sql("UPDATE state SET value = ? WHERE name = 'metadata_size'", (limit // 2 + size // 2,))
+    caches.store(caches.open(max_size=limit), caches.result('new'))
+    counters = caches.counters()
+    assert counters['metadata_size'] < limit // 2
+    assert counters['cleaning'] == counters['metadata_removing'] == 0
+    count, = caches.sql('SELECT count(*) FROM metadata')[0]
+    assert 0 < count < len(caches.names()) - 10
+
+
+@pytest.mark.usefixtures('small_steps')
+def test_cleanup_with_wrong_counters(caches: Caches) -> None:
+    '''Wrong counters MUST NOT keep a cleanup from ending.'''
+    caches.fill(['game'], used=True)
+    for name in ('new_records', 'metadata_size', 'new_position', 'clock_position'):
+        caches.sql('UPDATE state SET value = 1000000 WHERE name = ?', (name,))
+    caches.store(caches.open(max_size=1), caches.result('new'))
+    assert caches.names() == set()
+
+
+@pytest.mark.usefixtures('small_steps')
+def test_cleanup_empties_log(caches: Caches, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A cleanup MUST empty the write-ahead log after a commit that leaves it larger than allowed.'''
+    log = caches.database.with_name('cache-v1.sqlite3-wal')
+    caches.fill([f'game{index:03}' for index in range(100)])
+    limit = caches.used_size() // 2
+    sizes: list[int] = []
+    pauses(monkeypatch, lambda: sizes.append(log.stat().st_size))
+    cache = caches.open(max_size=limit)
+    monkeypatch.setattr(cache_module, '_MAX_LOG_SIZE', 100_000)
+    cache.store(map(caches.result, ('new0', 'new1')))
+    # A connection that stays open keeps the log from being deleted, and one that reads from it keeps it from being emptied.
+    with closing(sqlite3.connect(caches.database)):
+        cache.flush()
+    assert max(sizes) <= 100_000
+    # It has been emptied at least once in between.
+    assert any(after < before for before, after in pairwise(sizes))
+
+
+@pytest.mark.usefixtures('small_steps')
+def test_interrupted_cleanup(caches: Caches) -> None:
+    '''A cleanup in a process that is stopped MUST be continued by the next write, even if it only saves marks.'''
+    directory = caches.database.parent
+    directory.mkdir()
+    for index in range(300):
+        (directory / f'game{index}').touch()
+    process = run(directory, '''
+import os
+from frit.core.rom import cache as module
+cache.store(result(f'game{index}', digest('crc32')) for index in range(300))
+cache.close()
+size = cache.stat().size
+small = ROMDiskCache(
+    directory / 'cache-v1.sqlite3', max_size=size // 2, min_hash_size=0x10000, compression='auto',
+    check_environment=lambda *_: ROMInfoCacheAction.KEEP,
+)
+module._SCAN_ROWS = 4
+module._CLEANUP_COMMIT = 0
+module.time.sleep = lambda seconds: os._exit(3)
+small.store([result('game0', digest('sha1'))])
+small.flush()
+''')
+    assert process.returncode == 3, process.stderr
+    counters = caches.counters()
+    assert counters['cleaning'] == 1
+    assert counters['records'] == 296
+    calls: list[bool] = []
+    limit = caches.used_size() * 2 // 3
+    cache = caches.open(max_size=limit, on_cleanup=calls.append)
+    assert cache.lookup(LookupRequest(path=directory / 'game299', selection_key=None, content_key=b'game299')).hashes
+    cache.flush()
+    assert calls == [True, False]
+    assert caches.used_size() < limit
+    assert 'game299' in caches.names()
+    caches.check_counters()
+
+
+@pytest.mark.usefixtures('small_steps', 'short_timeout')
+def test_store_during_cleanup(caches: Caches, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''While another process cleans up, results MUST be kept up to a limit, marks MUST be saved, and lookups MUST work.'''
+    monkeypatch.setattr(cache_module, '_MAX_HELD', 40)
+    caches.fill([f'game{index:03}' for index in range(200)])
+    limit = caches.used_size() // 2
+    other_calls: list[bool] = []
+    other = caches.open(max_size=limit, on_cleanup=other_calls.append)
+    cache = caches.open(max_size=limit)
+    names = [f'other{index:02}' for index in range(50)]
+    paused = False
+
+    def pause() -> None:
+        nonlocal paused
+        if paused:
+            return
+        paused = True
+        assert other.lookup(caches.request('game199')).hashes
+        # This only saves marks, so there is nothing to warn about.
+        other.flush()
+        assert messages(caplog) == []
+        assert caches.sql('SELECT mark FROM record WHERE key = ?', (key('content', 'game199'),)) == [(2,)]
+        other.store(map(caches.result, names))
+        assert messages(caplog) == []
+        other.flush()
+        assert len(messages(caplog)) == 1
+        assert not caches.names() & set(names)
+        assert len(getattr(other, '_ROMDiskCache__results')) == 40
+
+    pauses(monkeypatch, pause)
+    caches.store(cache, caches.result('new'))
+    assert paused
+    other.flush()
+    assert {'new', *names[10:]} <= caches.names()
+    assert not caches.names() & set(names[:10])
+    assert other_calls == []
+    caches.check_counters()
+
+
+def test_flush_waits_for_cleanup(caches: Caches) -> None:
+    '''The end of a command MUST wait for the cleanup of another process, and then store the results.'''
+    caches.fill(['game'])
+    calls: list[bool] = []
+    cache = caches.open(on_cleanup=calls.append)
+    cache.store([caches.result('new')])
+    caches.sql("UPDATE state SET value = 1 WHERE name = 'cleaning'")
+    with FileLock(caches.database.with_suffix('.cleanup')):
+        thread = Thread(target=cache.flush)
+        thread.start()
+        thread.join(0.1)
+        assert thread.is_alive()
+        assert caches.names() == {'game'}
+        caches.sql("UPDATE state SET value = 0 WHERE name = 'cleaning'")
+    thread.join()
+    assert caches.names() == {'game', 'new'}
+    assert calls == []
+
+
+def test_marks_are_kept_if_commit_fails(caches: Caches, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Marks that could not be committed MUST be kept, even if the database also has to be cleaned up.'''
+    monkeypatch.setattr(sqlite, '_settings', ('DELETE', 0))
+    connect = sqlite.connect
+    monkeypatch.setattr(cache_module, 'connect', lambda path, **options: connect(path, timeout=0.05, **options))
+    caches.fill(['game'])
+    caches.sql("UPDATE state SET value = 1 WHERE name = 'cleaning'")
+    cache = caches.open()
+    assert cache.lookup(caches.request('game')).hashes
+    with closing(sqlite3.connect(caches.database, isolation_level=None)) as db:
+        db.execute('BEGIN').close()
+        assert db.execute('SELECT count(*) FROM record').fetchone() == (2,)
+        cache.flush()
+        db.execute('ROLLBACK').close()
+    cache.flush()
+    assert caches.sql('SELECT DISTINCT mark FROM record') == [(2,)]
+    assert caches.counters()['cleaning'] == 0
+
+
+@pytest.mark.usefixtures('small_steps')
+def test_error_during_cleanup(caches: Caches, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''An error in a cleanup MUST be handled like others, and MUST end it.'''
+    caches.fill([f'game{index:03}' for index in range(100)])
+    calls: list[bool] = []
+    cache = caches.open(max_size=caches.used_size() // 2, on_cleanup=calls.append)
+
+    def fail() -> None:
+        raise OSError('broken')
+
+    pauses(monkeypatch, fail)
+    caches.store(cache, caches.result('new'))
+    assert calls == [True, False]
+    assert messages(caplog) == [f'{caches.database}: Continuing without the ROM cache: broken']
+    lock = FileLock(caches.database.with_suffix('.cleanup'))
+    assert lock.acquire(blocking=False)
+    lock.release()
+
+
+# Maintenance
+
+
+def test_stat(caches: Caches) -> None:
+    '''The number of entries of each kind and the sizes MUST be reported, without creating a database.'''
+    cache = caches.open(max_size=1 << 20)
+    assert cache.stat() == ROMCacheStats(selection=0, content=0, metadata=0, size=0, file_size=0, max_size=1 << 20)
+    assert not caches.database.parent.exists()
+    caches.store(
+        cache, caches.result('both', report={'name': 'Game'}), caches.result('direct', selection_key=None),
+        caches.result('small', replace(CRC32, size=0)), caches.result('smaller', replace(CRC32, size=0)),
+    )
+    stats = cache.stat()
+    assert (stats.selection, stats.content, stats.metadata) == (3, 2, 1)
+    assert stats.size == caches.used_size()
+    assert stats.file_size == sum(caches.database.with_name(f'cache-v1.sqlite3{suffix}').stat().st_size for suffix in ('', '-wal'))
+    cache.close()
+    assert caches.open().stat().file_size == caches.database.stat().st_size
+
+
+@pytest.mark.usefixtures('short_timeout')
+def test_maintenance_errors(caches: Caches, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Errors MUST be raised, without turning the cache off.'''
+    caches.fill(['game'])
+    cache = caches.open()
+    with FileLock(caches.database.with_suffix('.lock')), pytest.raises(TimeoutError, match='in use by another process'):
+        cache.prune()
+
+    def fail(self: FileLock, **kwargs: object) -> bool:
+        return False
+
+    with monkeypatch.context() as patch, pytest.raises(TimeoutError, match='in use by another process'):
+        patch.setattr(FileLock, 'acquire', fail)
+        caches.open().stat()
+
+    error = sqlite3.OperationalError('disk I/O error')
+    error.sqlite_errorcode = sqlite3.SQLITE_IOERR
+
+    def fail_decoding(*args: object) -> None:
+        raise error
+
+    with monkeypatch.context() as patch, pytest.raises(sqlite3.OperationalError, match='disk I/O'):
+        patch.setattr(cache_module, '_decode_record', fail_decoding)
+        cache.prune()
+    with monkeypatch.context() as patch, pytest.raises(sqlite3.OperationalError, match='disk I/O'):
+        patch.setattr(sqlite._Connection, 'execute', failing_vacuum(error))
+        cache.prune()
+    assert cache.lookup(caches.request('game')).hashes
+
+    caches.sql('PRAGMA user_version = 2')
+    with pytest.raises(sqlite3.DatabaseError, match='damaged: Unsupported schema version 2'):
+        caches.open().stat()
+
+
+def failing_vacuum(error: sqlite3.Error) -> Callable[..., sqlite3.Cursor]:
+    '''Return a replacement for the method execute() of connections that cannot compact the database.'''
+    execute = sqlite._Connection.execute
+
+    def replacement(self: sqlite._Connection, sql: str, parameters: Any = (), /) -> sqlite3.Cursor:
+        if sql == 'VACUUM':
+            raise error
+        return execute(self, sql, parameters)
+
+    return replacement
+
+
+def test_prune_without_database(caches: Caches) -> None:
+    '''Pruning MUST NOT create a database.'''
+    assert caches.open().prune(check=True) == ROMCachePruneResult(selection=0, content=0, metadata=0, freed=0, compacted=True)
+    assert not caches.database.parent.exists()
+
+
+@pytest.mark.parametrize('check', (False, True))
+def test_prune(caches: Caches, monkeypatch: pytest.MonkeyPatch, check: bool) -> None:
+    '''Entries MUST be dropped if a file has changed, was deleted, or exists now, and kept if its directory is missing or empty.'''
+    monkeypatch.setattr(cache_module, '_PRUNE_BATCH', 3)
+    directories = {name: caches.directory / name for name in ('kept', 'disconnected', 'removed', 'folder', 'emptied')}
+    for directory in directories.values():
+        directory.mkdir()
+    files = {
+        name: directories[directory] / name for name, directory in (
+            ('same', 'kept'), ('changed', 'kept'), ('deleted', 'kept'), ('patched', 'kept'), ('empty', 'disconnected'), ('gone', 'removed'),
+        )
+    }
+    for path in files.values():
+        path.touch()
+        os.utime(path, (1_000_000_000, 1_000_000_000))
+    inside = directories['emptied'] / 'file'
+    inside.touch()
+    for name in ('folder', 'emptied'):
+        os.utime(directories[name], (1_000_000_000, 1_000_000_000))
+        files[name] = directories[name]
+
+    def result(name: str) -> ROMResult:
+        source = files[name]
+        patch = source.with_suffix('.ips')
+        states = ((source, path_fingerprint(source)), (patch, path_fingerprint(patch)))
+        # The record depends on the file alone, and the selection and metadata also on the patch that was not found.
+        return caches.result(
+            name, path=source, dependencies=states[:1], selection_dependencies=states, variant=b'variant', report={'name': name},
+            report_dependencies=states,
+        )
+
+    caches.store(caches.open(), *map(result, files))
+    os.utime(files['changed'], (1_000_000_002, 1_000_000_002))
+    files['deleted'].unlink()
+    files['patched'].with_suffix('.ips').touch()
+    files['empty'].unlink()
+    files['gone'].unlink()
+    directories['removed'].rmdir()
+    # A directory with other contents has changed, and an empty one may be where a drive was mounted.
+    (directories['folder'] / 'new').touch()
+    inside.unlink()
+    for name in ('folder', 'emptied'):
+        os.utime(directories[name], (1_000_000_002, 1_000_000_002))
+
+    kept = {'same', 'empty', 'gone', 'emptied'}
+    found = caches.open().prune(check=check)
+    assert (found.selection, found.content, found.metadata, found.compacted) == (4, 3, 4, True)
+    assert caches.names(0) == kept
+    assert caches.names(1) == kept | {'patched'}
+    assert caches.sql('SELECT count(*) FROM metadata') == [(4,)]
+    caches.check_counters()
+    # If the file comes back, the entry is used again.
+    files['empty'].touch()
+    os.utime(files['empty'], (1_000_000_000, 1_000_000_000))
+    again = caches.open().prune(check=check)
+    assert (again.selection, again.content, again.metadata) in ((0, 0, 0), (1, 1, 1))
+
+
+def test_prune_other_drives(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A file that cannot be read MUST NOT count as deleted, and neither MUST a link to a drive that is not connected.'''
+    (tmp_path / 'file').touch()
+    missing = str(tmp_path / 'missing')
+    assert cache_module._is_deleted(missing, {})
+    # The directory is only looked at once.
+    assert not cache_module._is_deleted(missing, {os.path.realpath(tmp_path): False})
+    # It exists again.
+    assert not cache_module._is_deleted(str(tmp_path / 'file'), {})
+    with monkeypatch.context() as patch:
+        patch.setattr(cache_module.os.path, 'realpath', lambda path: str(tmp_path / 'drive' / 'file'))
+        assert not cache_module._is_deleted(missing, {})
+
+    def fail(path: str) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(cache_module.os, 'stat', fail)
+    assert not cache_module._is_deleted(missing, {})
+
+
+def test_prune_link(caches: Caches) -> None:
+    '''The entry of a link MUST be kept while the drive that it leads to is not connected.'''
+    require_symlinks()
+    drive = caches.directory / 'drive'
+    drive.mkdir()
+    (drive / 'game').touch()
+    link = caches.directory / 'game'
+    link.symlink_to(drive / 'game')
+    caches.fill(['game'])
+    (drive / 'game').unlink()
+    assert caches.open().prune().content == 0
+    (drive / 'other').touch()
+    assert caches.open().prune().content == 1
+
+
+def test_prune_damaged_entries(caches: Caches) -> None:
+    '''Entries whose files are not known MUST be dropped, and others that are damaged only if all of each entry is checked.'''
+    names = ['dependencies', 'hash', 'kind', 'metadata', 'report', 'same']
+    caches.fill(names, report={'name': 'Game'})
+    ids = {name: caches.sql('SELECT id FROM record WHERE key = ?', (key('content', name),))[0][0] for name in names}
+    for statement, name in (
+        ("UPDATE record SET dependencies = x'00' WHERE id = ?", 'dependencies'), ('UPDATE hash SET valid = 5 WHERE content = ?', 'hash'),
+        ('UPDATE record SET kind = 7 WHERE id = ?', 'kind'), ('UPDATE metadata SET dependencies = 1 WHERE content = ?', 'metadata'),
+        ("UPDATE metadata SET encoding = 'other' WHERE content = ?", 'report'),
+    ):
+        caches.sql(statement, (ids[name],))
+
+    result = caches.open().prune()
+    assert (result.selection, result.content, result.metadata) == (0, 2, 3)
+    assert caches.names() == {'hash', 'metadata', 'report', 'same'}
+    result = caches.open().prune(check=True)
+    assert (result.selection, result.content, result.metadata) == (0, 1, 2)
+    assert caches.names() == {'metadata', 'report', 'same'}
+    assert caches.sql('SELECT content FROM metadata') == [(ids['same'],)]
+    assert caches.open().prune(check=True) == ROMCachePruneResult(selection=0, content=0, metadata=0, freed=0, compacted=True)
+
+
+def test_prune_keeps_new_results(caches: Caches, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Entries that another process stores again or removes after their files were checked MUST be left alone.'''
+    for name in ('stored', 'removed'):
+        os.utime(caches.source(name), (1_000_000_000, 1_000_000_000))
+    caches.fill(['stored', 'removed'], report={'name': 'Game'})
+    for name in ('stored', 'removed'):
+        os.utime(caches.source(name), (1_000_000_002, 1_000_000_002))
+    is_outdated = cache_module._is_outdated
+    changed = False
+
+    def check(*args: Any) -> bool:
+        nonlocal changed
+        if not changed:
+            changed = True
+            caches.fill(['stored'], report={'name': 'New'})
+            ids = caches.sql('SELECT id FROM record WHERE key IN (?, ?)', (key('content', 'removed'), key('selection', 'removed')))
+            for row in ids:
+                for statement in (
+                    'DELETE FROM record WHERE id = ?', 'DELETE FROM hash WHERE content = ?', 'DELETE FROM metadata WHERE content = ?',
+                ):
+                    caches.sql(statement, row)
+        # The states that were read before this are out of date.
+        return is_outdated(*args)
+
+    monkeypatch.setattr(cache_module, '_is_outdated', check)
+    result = caches.open().prune()
+    assert (result.selection, result.content, result.metadata) == (0, 0, 0)
+    assert caches.open().lookup(caches.request('stored', report=True)).report == {'name': 'New'}
+
+
+def test_prune_to_limit(caches: Caches) -> None:
+    '''Pruning MUST bring a cache that is above its limit below it, and make the file smaller.'''
+    caches.fill([f'game{index:03}' for index in range(300)], used=True, report={'name': 'Game'})
+    limit = caches.used_size() // 2
+    cache = caches.open(max_size=limit)
+    before = cache.stat()
+    result = cache.prune()
+    after = cache.stat()
+    assert result.compacted
+    assert result.freed == before.file_size - after.file_size > 0
+    assert after.size < limit
+    assert after.file_size < limit
+    assert (before.selection - after.selection, before.content - after.content, before.metadata - after.metadata) == (
+        result.selection, result.content, result.metadata,
+    )
+    assert after.content > 50
+    caches.check_counters()
+    # There is nothing left to do.
+    assert cache.prune() == ROMCachePruneResult(selection=0, content=0, metadata=0, freed=0, compacted=True)
+
+
+def test_prune_environments(caches: Caches) -> None:
+    '''Environments that no record and no metadata uses MUST be deleted.'''
+    cache = caches.open(check=lambda *_: KEEP)
+    versions = {name: replace(ENVIRONMENT, version=name) for name in ('unused', 'record', 'metadata')}
+    caches.store(cache, caches.result('game', environment=versions['unused']))
+    caches.store(cache, caches.result('game', environment=versions['metadata'], report={'name': 'Game'}))
+    caches.store(cache, caches.result('game', environment=versions['record']))
+    assert caches.sql('SELECT count(*) FROM environment') == [(3,)]
+    cache.prune()
+    assert set(caches.sql('SELECT version FROM environment')) == {('record',), ('metadata',)}
+
+
+@pytest.mark.usefixtures('short_timeout')
+@pytest.mark.parametrize('mode', ('WAL', 'DELETE'))
+def test_prune_while_in_use(caches: Caches, monkeypatch: pytest.MonkeyPatch, mode: sqlite.JournalMode) -> None:
+    '''Pruning MUST succeed and say so if something else that reads the database keeps it from being compacted.'''
+    monkeypatch.setattr(sqlite, '_settings', (mode, 0))
+    connect = sqlite.connect
+    monkeypatch.setattr(cache_module, 'connect', lambda path, **options: connect(path, timeout=0.05, **options))
+    caches.fill([f'game{index:03}' for index in range(50)])
+    cache = caches.open()
+    with closing(sqlite3.connect(caches.database, isolation_level=None)) as db:
+        db.execute('BEGIN').close()
+        assert db.execute('SELECT count(*) FROM record').fetchone() == (100,)
+        if mode == 'WAL':
+            assert not cache.prune().compacted
+        else:
+            # Without WAL, a reader keeps every write from being committed.
+            with pytest.raises(sqlite3.OperationalError, match='locked'):
+                cache.prune()
+            assert not getattr(cache, '_ROMDiskCache__compact')()
+        db.execute('ROLLBACK').close()
+    assert cache.prune().compacted
+
+
+@pytest.mark.usefixtures('short_timeout')
+def test_prune_during_cleanup(caches: Caches) -> None:
+    '''Pruning MUST leave the cleanup of another process alone, and MUST NOT compact the database then.'''
+    caches.fill(['game', 'deleted'])
+    (caches.directory / 'deleted').unlink()
+    caches.sql("UPDATE state SET value = 1 WHERE name = 'cleaning'")
+    cache = caches.open()
+    with FileLock(caches.database.with_suffix('.cleanup')):
+        result = cache.prune()
+    assert (result.selection, result.content, result.compacted) == (1, 1, False)
+    assert caches.counters()['cleaning'] == 1
+    assert cache.prune().compacted
+    assert caches.counters()['cleaning'] == 0
+
+
+@pytest.mark.parametrize('damage', ('data', 'version', 'index'))
+def test_prune_damaged_database(caches: Caches, caplog: pytest.LogCaptureFixture, damage: str) -> None:
+    '''A damaged database MUST be replaced with an empty one, including damage that only the full check of SQLite finds.'''
+    caches.fill(['game'])
+    if damage == 'data':
+        caches.database.write_bytes(b'This is not a database. ' * 1000)
+    elif damage == 'version':
+        caches.sql('PRAGMA user_version = 2')
+    else:
+        # The key is in the table and in its index, and only one of them is changed.
+        data = caches.database.read_bytes()
+        assert data.count(key('content', 'game')) == 2
+        caches.database.write_bytes(data.replace(key('content', 'game'), key('content', 'other'), 1))
+    result = caches.open().prune(check=True)
+    assert (result.selection, result.content, result.metadata, result.compacted) == (0, 0, 0, True)
+    assert messages(caplog) == [f'{caches.database}: The ROM cache was damaged, and has been replaced with an empty one']
+    assert caches.names() == set()
+    caches.fill(['new'], used=True)
+
+
+@pytest.mark.usefixtures('short_timeout')
+def test_prune_damaged_database_fails(caches: Caches, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A damaged database that cannot be replaced MUST be reported.'''
+    caches.fill(['game'])
+    caches.sql('DROP TABLE hash')
+    cache = caches.open()
+    with FileLock(caches.database.with_suffix('.users'), shared=True), pytest.raises(sqlite3.DatabaseError, match='while something else'):
+        cache.prune(check=True)
+
+    def fail(*args: object) -> None:
+        raise cache_module._Damaged('broken')
+
+    monkeypatch.setattr(cache_module._Transaction, 'drop_unused_environments', fail)
+    with pytest.raises(sqlite3.DatabaseError, match='still damaged after replacing it: broken'):
+        cache.prune()
+
+
+def test_prune_while_storing(caches: Caches) -> None:
+    '''Pruning MUST NOT lose results that other processes and threads store at the same time.'''
+    directory = caches.database.parent
+    directory.mkdir()
+    names = [f'game{index}' for index in range(200)]
+    for name in names:
+        (directory / name).touch()
+    script = '''
+for index in range(200):
+    cache.store([result(f'game{index}', digest('crc32'))])
+    if index % 10 == 9:
+        cache.flush()
+cache.close()
+'''
+    process = subprocess.Popen([sys.executable, '-c', SCRIPT_HEADER + script, str(directory)], stderr=subprocess.PIPE, text=True)
+    cache = caches.open()
+    while process.poll() is None:
+        result = cache.prune(check=True)
+        assert (result.selection, result.content, result.metadata) == (0, 0, 0)
+    assert process.communicate()[1] == ''
+    assert caches.names() == set(names)
+    caches.check_counters()
 
 
 # Damaged entries and databases

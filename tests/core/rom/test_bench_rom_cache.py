@@ -28,6 +28,7 @@ def test_results(tmp_path: Path) -> None:
     assert results['commits']['count'] == results['commits_removing']['count'] == 3
     assert len(results['larger_collection']) == len(results['other_collection']) == 4
     assert set(results['one_off_scan']) == {'0.1', '0.5', '1.0'}
+    assert results['cleanup']['halved']['left'] < results['cleanup']['at_105_percent']['left'] < 1
     assert len(output['targets']) == 8
     assert process.returncode == (0 if all(output['targets'].values()) else 1)
     assert list(tmp_path.iterdir()) == []
