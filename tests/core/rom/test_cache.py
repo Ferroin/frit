@@ -711,6 +711,14 @@ def test_remembered_keys_are_limited(caches: Caches) -> None:
     ("UPDATE record SET patches = CAST(x'ff' AS TEXT) WHERE kind = 0", ()),
     ("UPDATE record SET match_level = 'high' WHERE kind = 0", ()),
     ("UPDATE record SET member = 'text' WHERE kind = 0", ()),
+    ("UPDATE record SET dependencies = '{}' WHERE kind = 0", ()),
+    ('''UPDATE record SET dependencies = '""' WHERE kind = 1''', ('selection',)),
+    ("UPDATE metadata SET dependencies = '{}'", ('selection', 'hashes')),
+    ("UPDATE record SET patches = '{}' WHERE kind = 0", ()),
+    ('UPDATE record SET mark = 3 WHERE kind = 0', ()),
+    ('UPDATE record SET mark = -1 WHERE kind = 1', ('selection',)),
+    ('UPDATE metadata SET mark = 0', ('selection', 'hashes')),
+    ('UPDATE metadata SET mark = 3', ('selection', 'hashes')),
     ('UPDATE record SET kind = 1 WHERE kind = 0', ()),
     ("UPDATE record SET path = 'text' WHERE kind = 1", ('selection',)),
     ('UPDATE record SET environment = 100 WHERE kind = 1', ('selection',)),
@@ -868,6 +876,64 @@ def test_database_replaced_by_another_process(caches: Caches, caplog: pytest.Log
     handle(broken, 1)
     assert cache.lookup(caches.request('game')) == LookupResult()
     assert len(messages(caplog)) == 1
+
+
+def test_replaced_during_lookup(caches: Caches) -> None:
+    '''Marks for records of a database that was replaced since they were read MUST NOT be saved in the new one.'''
+    caches.fill(['old'])
+    replaced = False
+
+    def check(environment: RecordEnvironment, kind: RecordKind, format_id: str) -> ROMInfoCacheAction:
+        nonlocal replaced
+        if not replaced:
+            replaced = True
+            caches.sql('DROP TABLE hash')
+            getattr(cache, '_ROMDiskCache__handle')(cache_module._Damaged('test'), 0)
+            # The new records have the same ids as the old ones.
+            caches.fill(['new'])
+        return KEEP
+
+    cache = caches.open(check=check)
+    assert cache.lookup(caches.request('old')).hashes
+    cache.flush()
+    assert caches.names() == {'new'}
+    assert caches.sql('SELECT id, mark FROM record ORDER BY id') == [(1, 0), (2, 0)]
+    caches.check_counters()
+
+
+def test_turned_off_during_lookup(caches: Caches) -> None:
+    '''Marks MUST NOT be kept if another thread turned the cache off since the records were read.'''
+    caches.fill(['game'])
+
+    def check(environment: RecordEnvironment, kind: RecordKind, format_id: str) -> ROMInfoCacheAction:
+        getattr(cache, '_ROMDiskCache__turn_off')('test')
+        return KEEP
+
+    cache = caches.open(check=check)
+    assert cache.lookup(caches.request('game')).hashes
+    assert not getattr(cache, '_ROMDiskCache__marks')
+
+
+def test_damaged_again_after_storing(caches: Caches, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Damage that is found after other results were stored MUST be handled like the first, instead of turning the cache off.'''
+    store = cache_module._Transaction.store
+    calls = 0
+
+    def fail(self: cache_module._Transaction, prepared: Any) -> None:
+        nonlocal calls
+        calls += 1
+        if calls in (1, 3):
+            raise cache_module._Damaged('broken')
+        store(self, prepared)
+
+    monkeypatch.setattr(cache_module._Transaction, 'store', fail)
+    cache = caches.open()
+    cache.store([caches.result('first'), caches.result('second')])
+    # The same call writes each of them in a transaction of its own.
+    monkeypatch.setattr(cache_module, '_BATCH', 1)
+    cache.flush()
+    assert calls == 4
+    assert cache.lookup(caches.request('second')).hashes
 
 
 def test_damaged_while_storing(caches: Caches, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1188,6 +1254,37 @@ def test_journal_mode(caches: Caches, monkeypatch: pytest.MonkeyPatch, mode: sql
     assert caches.sql('PRAGMA journal_mode') == [('delete' if mode is None else 'wal',)]
 
 
+@pytest.mark.parametrize('mode', ('TRUNCATE', 'PERSIST'))
+def test_journal_mode_of_later_connections(caches: Caches, monkeypatch: pytest.MonkeyPatch, mode: sqlite.JournalMode) -> None:
+    '''Every connection MUST use the mode that the user chose, as the database only stores whether it uses WAL.'''
+    monkeypatch.setattr(sqlite, '_settings', (mode, 0))
+    caches.fill(['game'])
+    cache = caches.open()
+
+    def content_key(selection: Selection) -> bytes:
+        cache.lookup(caches.request('game'))
+        return key('content', 'game')
+
+    cache.lookup(replace(caches.request('game'), content_key=content_key))
+    connections = getattr(cache, '_ROMDiskCache__idle')
+    assert [db.execute('PRAGMA journal_mode').fetchone()[0] for db in connections] == [mode.lower()] * 2
+
+
+@pytest.mark.usefixtures('short_timeout')
+def test_journal_mode_needs_lock(caches: Caches, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''No connection MUST switch the database to WAL without holding the lock file.'''
+    monkeypatch.setattr(sqlite, '_settings', ('DELETE', 0))
+    caches.fill(['game'])
+    monkeypatch.setattr(sqlite, '_settings', (None, 0))
+    cache = caches.open()
+    with FileLock(caches.database.with_suffix('.lock')):
+        assert cache.lookup(caches.request('game')).hashes
+        # Without other connections, nothing else would prevent the change.
+        getattr(cache, '_ROMDiskCache__idle').pop().close()
+        assert cache.lookup(caches.request('game')).hashes
+        assert caches.sql('PRAGMA journal_mode') == [('delete',)]
+
+
 def test_threads(caches: Caches) -> None:
     '''Threads that use one cache at once MUST each get correct results, and closing it MUST close all connections.'''
     names = [f'game{index}' for index in range(40)]
@@ -1216,7 +1313,9 @@ def test_threads(caches: Caches) -> None:
     caches.check_counters()
     cache.close()
     assert getattr(cache, '_ROMDiskCache__idle') == []
-    assert FileLock(caches.database.with_suffix('.users')).acquire(blocking=False)
+    users = FileLock(caches.database.with_suffix('.users'))
+    assert users.acquire(blocking=False)
+    users.release()
     # The cache opens a new connection if it is used again.
     assert cache.lookup(caches.request('game0')).hashes
 

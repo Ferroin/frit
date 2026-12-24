@@ -57,7 +57,7 @@ lazy from ..util import path_fingerprint
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-    from typing import Final, Self
+    from typing import Any, Final, Self
 
     from ..types.info import SafeInfoProp
     from ..util import PathDependency
@@ -403,6 +403,14 @@ def _pack_states(states: Mapping[str, _State]) -> str | bytes:
     return compressed if len(compressed) < len(text) else text
 
 
+def _load_list(text: str) -> list[Any]:
+    '''Decode a JSON array. Other empty values would look like an empty one if they were not refused.'''
+    values = json.loads(text)
+    if not isinstance(values, list):
+        raise ValueError('Invalid list in the ROM cache')
+    return values
+
+
 def _unpack_states(data: object) -> _States:
     if isinstance(data, bytes):
         try:
@@ -412,7 +420,7 @@ def _unpack_states(data: object) -> _States:
     if not isinstance(data, str):
         raise ValueError('Invalid dependencies in the ROM cache')
     result: _States = {}
-    for path, state in json.loads(data):
+    for path, state in _load_list(data):
         if state is not None:
             inode, mode, size, mtime = state
             if any(type(value) is not int for value in state):
@@ -487,8 +495,11 @@ def _decode_environment(selection: object, content: object, plugins: object, ver
 def _decode_record(row: Sequence[object], kind: int) -> _Record:
     '''Decode a row read with _SELECT_RECORD. Raises one of _INVALID if it is damaged or of another kind.'''
     record, stored_kind, mark, path, dependencies, format_id, member, match_level, patches, environment, *columns = row
-    if stored_kind != kind or type(record) is not int or type(mark) is not int or type(environment) is not int:
+    if stored_kind != kind or type(record) is not int or type(environment) is not int:
         raise ValueError('Invalid record in the ROM cache')
+    # CLOCK never removes a row with another mark.
+    if type(mark) is not int or mark not in (0, 1, 2):
+        raise ValueError('Invalid mark in the ROM cache')
     if not isinstance(path, bytes) or not isinstance(format_id, str):
         raise ValueError('Invalid path or format in the ROM cache')
     selection = None
@@ -496,7 +507,7 @@ def _decode_record(row: Sequence[object], kind: int) -> _Record:
         if not isinstance(patches, str) or (match_level is not None and type(match_level) is not int):
             raise ValueError('Invalid selection in the ROM cache')
         applied = []
-        for patch, patch_format in json.loads(patches):
+        for patch, patch_format in _load_list(patches):
             if not isinstance(patch_format, str):
                 raise ValueError('Invalid patch in the ROM cache')
             applied.append((Path(_valid_path(patch)), patch_format))
@@ -514,8 +525,11 @@ def _decode_record(row: Sequence[object], kind: int) -> _Record:
 def _decode_metadata(row: Sequence[object]) -> _Metadata:
     '''Decode a row read with _SELECT_METADATA. Raises one of _INVALID if it is damaged.'''
     metadata, mark, dependencies, encoding, report, *columns = row
-    if type(metadata) is not int or type(mark) is not int or not isinstance(encoding, str) or not isinstance(report, (str, bytes)):
+    if type(metadata) is not int or not isinstance(encoding, str) or not isinstance(report, (str, bytes)):
         raise ValueError('Invalid metadata in the ROM cache')
+    # Metadata is never new.
+    if type(mark) is not int or mark not in (1, 2):
+        raise ValueError('Invalid mark in the ROM cache')
     return _Metadata(
         id=metadata, mark=mark, environment=_decode_environment(*columns), states=_unpack_states(dependencies),
         report=_decode_report(encoding, report),
@@ -951,8 +965,8 @@ class ROMDiskCache:
        own connections as well, and does not keep the unsaved results of
        its parent.'''
     __slots__ = (
-        '__active', '__check', '__compression', '__damaged', '__generation', '__held', '__idle', '__marks', '__max_size',
-        '__min_hash_size', '__new_marks', '__new_results', '__off', '__path', '__ready', '__results', '__state', '__suspect',
+        '__active', '__check', '__compression', '__damaged', '__generation', '__held', '__idle', '__journal_mode', '__marks',
+        '__max_size', '__min_hash_size', '__new_marks', '__new_results', '__off', '__path', '__ready', '__results', '__state', '__suspect',
         '__users', '__warned', '__weakref__',
     )
 
@@ -970,8 +984,9 @@ class ROMDiskCache:
         # Connections that no thread is using, and how many threads are using or opening one.
         self.__idle: list[sqlite3.Connection] = []
         self.__active = 0
-        # Whether this process has checked the tables and set the journal mode.
+        # Whether this process has checked the tables and set the journal mode, and which one is in use since then.
         self.__ready = False
+        self.__journal_mode: str | None = None
         self.__off = False
         # The shared lock that shows others that this process has connections, and the locks held for writing.
         self.__users: FileLock | None = None
@@ -1023,14 +1038,24 @@ class ROMDiskCache:
             self.__users = None
 
     def __connect(self: Self, *, set_mode: bool = True) -> sqlite3.Connection:
-        '''Open a connection, without changing the journal mode of the database unless `set_mode`.'''
+        '''Open a connection. The caller MUST hold the state lock, and if `set_mode`, also the lock file.
+
+           Unless `set_mode`, a database that uses WAL keeps it, and others do
+           not start to. The other modes are not stored in the database, so
+           the connection uses the one that was chosen when this process
+           prepared the database.'''
         db = connect(
             self.__path, isolation_level=None, check_same_thread=False, default_journal_mode='WAL', optimize=False,
             read_only=not set_mode,
         )
         try:
             db.text_factory = _text_factory
-            if db.execute('PRAGMA journal_mode').fetchone()[0] == 'wal':
+            mode, = db.execute('PRAGMA journal_mode').fetchone()
+            if set_mode:
+                self.__journal_mode = mode
+            elif 'wal' not in (mode, self.__journal_mode) and self.__journal_mode not in (None, mode):
+                db.execute(f'PRAGMA journal_mode = {self.__journal_mode}').close()
+            if mode == 'wal':
                 # The last commits can be lost with the power, but the database stays intact. This is not so in other modes.
                 db.execute('PRAGMA synchronous = NORMAL').close()
         except BaseException:
@@ -1105,7 +1130,7 @@ class ROMDiskCache:
             if db is None:
                 try:
                     self.__join()
-                    db = self.__connect()
+                    db = self.__connect(set_mode=False)
                 except BaseException:
                     self.__release(None)
                     raise
@@ -1226,19 +1251,22 @@ class ROMDiskCache:
         results: list[LookupResult] = []
         known: _States = {}
         for batch in batched(requests, _BATCH):
-            found = self.__read(batch)
-            if found is None:
+            read = self.__read(batch)
+            if read is None:
                 results.extend(LookupResult() for _ in batch)
             else:
-                results.extend(self.__evaluate(request, records, known) for request, records in zip(batch, found, strict=True))
+                found, generation = read
+                results.extend(self.__evaluate(request, records, generation, known) for request, records in zip(batch, found, strict=True))
         with self.__state:
             due = self.__new_marks >= _BATCH
         if due:
             self.__save(_BATCH)
         return tuple(results)
 
-    def __read(self: Self, requests: Sequence[LookupRequest]) -> list[_Found] | None:
-        '''Read the records for requests in one transaction, or return None if this is not possible.'''
+    def __read(self: Self, requests: Sequence[LookupRequest]) -> tuple[list[_Found], int] | None:
+        '''Read the records for requests in one transaction, or return None if this is not possible.
+
+           The second value is the generation of the database that the records are from.'''
         with self.__state:
             if self.__off:
                 return None
@@ -1260,7 +1288,7 @@ class ROMDiskCache:
             with self.__state:
                 if generation == self.__generation:
                     self.__damaged.update(dict.fromkeys(damaged))
-        return found
+        return found, generation
 
     def __fetch(self: Self, db: sqlite3.Connection, request: LookupRequest, damaged: list[_RowID]) -> _Found:
         '''Read the records for a request, adding those that are damaged to `damaged`.'''
@@ -1305,7 +1333,7 @@ class ROMDiskCache:
     def __log_damaged(self: Self, request: LookupRequest, kind: RecordKind, error: BaseException) -> None:
         _LOGGER.debug(f'{self.__path}: Ignoring a damaged {kind} entry for {request.path}: {error}')
 
-    def __evaluate(self: Self, request: LookupRequest, found: _Found, known: _States) -> LookupResult:
+    def __evaluate(self: Self, request: LookupRequest, found: _Found, generation: int, known: _States) -> LookupResult:
         '''Leave out the records that are out of date, and mark the others as used.'''
         path = _encode_text(str(request.path.absolute()))
         used: list[_RowID] = []
@@ -1337,9 +1365,11 @@ class ROMDiskCache:
                         used.append(('metadata', metadata.id))
         if used:
             with self.__state:
-                before = len(self.__marks)
-                self.__marks.update(dict.fromkeys(used))
-                self.__new_marks += len(self.__marks) - before
+                # The ids belong to other records if the database was replaced since they were read.
+                if not self.__off and generation == self.__generation:
+                    before = len(self.__marks)
+                    self.__marks.update(dict.fromkeys(used))
+                    self.__new_marks += len(self.__marks) - before
         return LookupResult(selection=None if selection is None else selection.selection, hashes=hashes, report=report)
 
     # Writing
@@ -1470,6 +1500,7 @@ class ROMDiskCache:
                     self.__initialize()
                     with self.__connection() as db:
                         self.__write(db, batch)
+                failed = False
             except (OSError, sqlite3.Error, _Busy, _Damaged) as error:
                 if _is_busy(error):
                     self.__put_back(batch)
