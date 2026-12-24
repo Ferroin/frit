@@ -6,7 +6,9 @@
 import tarfile
 
 from typing import TYPE_CHECKING, Literal
+lazy import errno
 lazy import gzip
+lazy import os
 
 lazy from concurrent.futures import ThreadPoolExecutor
 lazy from io import BytesIO
@@ -20,7 +22,7 @@ lazy from frit.core.file.container.tar import TAR
 lazy from frit.core.file.node import ArchiveMemberDirectory, ArchiveMemberFile, File, get_node
 lazy from frit.core.file.tempfile import SpooledCompressedTempFile
 lazy from frit.core.registry import CONTAINER_REGISTRY
-lazy from frit.core.util import open_shared
+lazy from frit.core.util import _open_noting, open_shared, track_read_errors
 
 if TYPE_CHECKING:
     from io import BufferedReader
@@ -251,3 +253,41 @@ def test_archive_file_closed(extension: str, mode: _WriteMode, tmp_path: Path) -
         with pytest.raises(tarfile.ReadError):
             tar_module._LimitedTarFile.open_path(invalid)
     assert [file.closed for file in opened] == [True] * 3
+
+
+@pytest.mark.parametrize('extension, mode', COMPRESSIONS)
+def test_open_errors_are_noted(extension: str, mode: _WriteMode, tmp_path: Path) -> None:
+    '''An error of the system when an archive is opened MUST be noted, but not damaged data.'''
+    path = make_archive(tmp_path, extension, mode)
+
+    def fail(path: str, flags: int) -> int:
+        raise OSError(errno.EIO, 'failed')
+
+    with pytest.MonkeyPatch.context() as patch, track_read_errors() as errors:
+        patch.setattr(tar_module, 'open_shared', lambda path: _open_noting(path, fail))
+        with pytest.raises(OSError, match='failed'):
+            TAR(path)
+    assert errors.found
+
+    path.write_bytes(b'invalid')
+    with track_read_errors() as errors, pytest.raises(tarfile.ReadError):
+        TAR(path)
+    assert not errors.found
+
+
+@pytest.mark.parametrize('extension, mode', COMPRESSIONS)
+def test_read_errors_are_noted(extension: str, mode: _WriteMode, tmp_path: Path) -> None:
+    '''An error of the system when an archive that is already open is read MUST be noted.'''
+    path = make_archive(tmp_path, extension, mode)
+
+    def broken(path: Path) -> BufferedReader:
+        file = open_shared(path)
+        with open(os.devnull, 'wb') as output:
+            os.dup2(output.fileno(), file.fileno())
+        return file
+
+    with pytest.MonkeyPatch.context() as patch, track_read_errors() as errors:
+        patch.setattr(tar_module, 'open_shared', broken)
+        with pytest.raises((OSError, tarfile.ReadError)):
+            TAR(path)
+    assert errors.found
