@@ -49,6 +49,7 @@ from frit.core.rom.hash import (
     set_verify_recorded_hashes,
     update_hashes,
 )
+lazy from frit.core.rom.cache import HashValue
 lazy from frit.core.threads import reserve_threads, set_max_threads
 
 if TYPE_CHECKING:
@@ -1049,3 +1050,123 @@ def test_hash_data_without_algorithms() -> None:
             pytest.fail('The data was read')
 
     assert hash_data(Unreadable(b'data'), ()) == {}
+
+
+def _rows(hashes: Hashes) -> dict[tuple[str, str], tuple[str | None, int, bool | None]]:
+    '''Return what Hashes.known() returns by view and algorithm.'''
+    known = hashes.known()
+    rows = {(value.view, value.algorithm): (value.value, value.size, value.valid) for value in known}
+    assert len(rows) == len(known)
+    return rows
+
+
+def test_known_hashes(hashlib_names: list[str]) -> None:
+    '''known() MUST return exactly the hashes computed so far, by view, without computing any.'''
+    hashes = Hashes(cast('ROM', _ComponentROM()), RAFullMD5, LibRetroCRC)
+    assert hashes.known() == ()
+
+    whole = _digests(b'whole', ('sha1',))['sha1']
+    with select_hashes(('sha1',)):
+        assert hashes['sha1'] == whole
+        # A component that is the whole ROM shares its digests.
+        assert _rows(hashes) == {
+            ('rom', 'sha1'): (whole, 5, None),
+            ('rom/components/all', 'sha1'): (whole, 5, None),
+        }
+        assert hashes.components
+    hashlib_names.clear()
+    assert _rows(hashes) == {
+        ('rom', 'sha1'): (whole, 5, None),
+        ('rom/components/all', 'sha1'): (whole, 5, None),
+        ('rom/components/part', 'sha1'): (_digests(b'part', ('sha1',))['sha1'], 4, None),
+    }
+    assert hashlib_names == []
+
+
+def test_known_hashes_without_whole_stream() -> None:
+    '''Hashes that do not apply MUST be returned by known() as None, with the size of all components.'''
+    rom = _ComponentROM()
+    rom._hash_components = frozendict({'a': BytesIO(b'part'), 'b': BytesIO(b'other')})
+    setattr(rom, '_whole_hash_data', None)
+    hashes = Hashes(cast('ROM', rom), LibRetroCRC, RAFullMD5)
+
+    with select_hashes(('crc32',)):
+        assert hashes['crc32'] is None
+        assert hashes.components
+    assert _rows(hashes) == {
+        ('rom', 'crc32'): (None, 9, None),
+        ('rom/components/a', 'crc32'): (_digests(b'part', ('crc32',))['crc32'], 4, None),
+        ('rom/components/b', 'crc32'): (_digests(b'other', ('crc32',))['crc32'], 5, None),
+    }
+
+
+def test_known_container_hashes() -> None:
+    '''known() MUST return checksums of the container, once they were all worked out.'''
+    hashes = Hashes(cast('ROM', _StoredROM(b'data', 'deadbeef')), LibRetroCRC, RAFullMD5)
+    assert hashes.container
+    assert _rows(hashes) == {('container/game.bin:crc32', 'crc32'): ('deadbeef', 0, None)}
+
+
+def test_preload_hashes(hashlib_names: list[str]) -> None:
+    '''Preloaded hashes MUST be used instead of being computed, and other hashes MUST still be computed.'''
+    original = _ComponentROM()
+    source = original.hashes = Hashes(cast('ROM', original), RAFullMD5, LibRetroCRC)
+    with select_hashes(('sha1', 'ra_hash')):
+        expected = source.info
+    known = source.known()
+
+    rom = _ComponentROM()
+    hashes = Hashes(cast('ROM', rom), RAFullMD5, LibRetroCRC)
+    hashes.preload(known)
+    hashlib_names.clear()
+    with select_hashes(('sha1', 'ra_hash')):
+        assert hashes.info == expected
+    assert hashlib_names == []
+    assert rom._whole_hash_data.tell() == 0
+    assert set(hashes.known()) == set(known)
+
+    with select_hashes(('md5',)):
+        assert hashes['md5'] == _digests(b'whole', ('md5',))['md5']
+        assert hashes.components == {name: _digests(data, ('md5',)) for name, data in (('part', b'part'), ('all', b'whole'))}
+
+
+def test_preload_container_hashes(verify_recorded: None) -> None:
+    '''Preloaded checksums of the container MUST be used without verifying them again.'''
+    rom = _StoredROM(b'data', 'deadbeef')
+    hashes = Hashes(cast('ROM', rom), LibRetroCRC, RAFullMD5)
+    hashes.preload((HashValue(view='container/game.bin:crc32', algorithm='crc32', value='deadbeef', size=0, valid=False),))
+    assert hashes.container == {'game.bin:crc32': ContainerHash(type='crc32', value='deadbeef', valid=False)}
+    assert rom._hash_data.tell() == 0
+
+
+def test_preload_ignores_unusable() -> None:
+    '''preload() MUST ignore unknown algorithms and views, and keep that a hash does not apply.'''
+    hashes = Hashes(cast('ROM', _FakeROM(b'data')), LibRetroCRC, RAFullMD5)
+    hashes.preload((
+        HashValue(view='rom', algorithm='unknown', value='x', size=4),
+        HashValue(view='rom', algorithm='libretro_crc', value=None, size=4),
+        HashValue(view='rom/components/a', algorithm='unknown', value='x', size=4),
+        HashValue(view='rom/components/a', algorithm='crc32', value=None, size=4),
+        HashValue(view='files/a/rom', algorithm='crc32', value='x', size=4),
+    ))
+    assert _rows(hashes) == {('rom', 'libretro_crc'): (None, 4, None)}
+    assert hashes['libretro_crc'] is None
+
+
+@pytest.mark.parametrize('access', ('whole', 'components', 'container', 'preload'))
+def test_preload_after_use(access: str) -> None:
+    '''preload() MUST fail once any hash is known.'''
+    hashes = Hashes(cast('ROM', _StoredComponentROM()), LibRetroCRC, RAFullMD5)
+    value = HashValue(view='rom', algorithm='md5', value='x', size=5)
+    with select_hashes(('md5',)):
+        match access:
+            case 'whole':
+                assert hashes['md5']
+            case 'components':
+                assert hashes.components
+            case 'container':
+                assert hashes.container
+            case _:
+                hashes.preload((value,))
+    with pytest.raises(RuntimeError, match='before any'):
+        hashes.preload((value,))

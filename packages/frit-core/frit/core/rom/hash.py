@@ -23,9 +23,10 @@ lazy import blake3
 lazy import xxhash
 
 from ..types.info import InfoDict, ObjectInfo
+lazy from .cache import HashValue
 lazy from .optical.base import OpticalROM, _DiscHashPart
 lazy from ..threads import get_max_threads, reserve_threads
-lazy from ..util import _read_ahead, stream_lock
+lazy from ..util import _read_ahead, file_size, stream_lock
 
 if TYPE_CHECKING:
     import re
@@ -812,6 +813,22 @@ class _RecordedValue:
     value: str
 
 
+@dataclass(frozen=True, kw_only=True, slots=True)
+class _PreloadedValue:
+    '''A hash of a ROM given to Hashes.preload().'''
+    value: str
+
+
+_COMPONENT_VIEW: Final = 'rom/components/'
+_CONTAINER_VIEW: Final = 'container/'
+
+
+def _stream_size(stream: ROBinary) -> int:
+    '''Return the size of the data of a part of a ROM or another stream.'''
+    size = getattr(stream, 'size', None)
+    return size if isinstance(size, int) else file_size(stream)
+
+
 class Hashes(ObjectInfo, Mapping[str, str | None]):
     '''Class for representing a collection of ROM hashes.
 
@@ -841,6 +858,10 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
        properties report and compute. The mapping interface is not
        limited by it.
 
+       known() returns the hashes that were computed so far, which can be
+       given to preload() of another instance for the same data, so that
+       only other hashes are computed.
+
        If computing a hash fails, nothing computed as part of that
        attempt is retained, and the next access computes it again.'''
     __slots__ = (
@@ -866,7 +887,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
         self.__components: dict[str, dict[str, str]] = {}
         self.__container: frozendict[str, ContainerHash] | None = None
         self.__legacy: dict[str, str] = {}
-        self.__computed: dict[str, ROMHash | _RecordedValue | None] = {}
+        self.__computed: dict[str, ROMHash | _PreloadedValue | _RecordedValue | None] = {}
         self.__recorded: frozendict[str, RecordedDigest] | None = None
         self.__component_recorded: frozendict[str, frozendict[str, RecordedDigest]] | None = None
         self.__trusted_components: set[tuple[str, str]] = set()
@@ -1153,6 +1174,73 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
             )
             for name, digests in recorded.items() for key, digest in digests.items()
         }
+
+    def preload(self: Self, values: Iterable[HashValue], /) -> None:
+        '''Use hashes that known() returned for the same data instead of computing them.
+
+           The data MUST have been loaded in the same way, and with the same
+           setting for set_verify_recorded_hashes(). If there are checksums
+           of the container among the values, they MUST be all that it has.
+           Values for other views, and for algorithms that are not available,
+           are ignored.
+
+           Raises RuntimeError if any hash was already computed.'''
+        with self.__lock:
+            if self.__computed or self.__legacy or self.__chd_container or self.__container is not None or any(self.__components.values()):
+                raise RuntimeError('Hashes can only be preloaded before any of them are computed')
+
+            container = {}
+            for value in values:
+                if value.view == 'rom':
+                    if value.algorithm in self.__factories:
+                        self.__computed[value.algorithm] = None if value.value is None else _PreloadedValue(value=value.value)
+                elif value.value is None:
+                    continue
+                elif value.view.startswith(_COMPONENT_VIEW):
+                    if value.algorithm in _DIGESTS:
+                        name = value.view.removeprefix(_COMPONENT_VIEW)
+                        self.__components.setdefault(name, {})[value.algorithm] = value.value
+                elif value.view.startswith(_CONTAINER_VIEW):
+                    name = value.view.removeprefix(_CONTAINER_VIEW)
+                    container[name] = ContainerHash(type=value.algorithm, value=value.value, valid=value.valid)
+            if container:
+                self.__container = frozendict(container)
+
+    def known(self: Self) -> tuple[HashValue, ...]:
+        '''Return the hashes that are known so far, without computing any, including those given to preload().
+
+           The views are those described for frit.core.rom.cache.HashValue,
+           and hashes that do not apply to the ROM have a value of None.
+           The size of the identifiers, and of the digests of a ROM without a
+           single byte stream, is that of the whole ROM. Checksums of the
+           container are only included once all of them were worked out, and
+           their size is 0. Digests of the original identifier input are
+           left out.'''
+        with self.__lock:
+            values: list[HashValue] = []
+            if self.__computed or any(self.__components.values()):
+                whole = self.__rom._whole_hash_data
+                streams = self.__get_component_streams()
+                sizes = {name: _stream_size(stream) for name, stream in streams.items()}
+                if isinstance(whole, _DiscHashPart):
+                    sizes |= {name: size for name, _, size in whole.components if size is not None}
+                size = sum(sizes.values()) if whole is None else _stream_size(whole)
+                computed = {key: None if result is None else result.value for key, result in self.__computed.items()}
+                values.extend(HashValue(view='rom', algorithm=key, value=value, size=size) for key, value in computed.items())
+                for name in dict.fromkeys((*streams, *self.__components)):
+                    digests = dict(self.__components.get(name, {}))
+                    if whole is not None and streams.get(name) is whole:
+                        digests |= {key: value for key, value in computed.items() if key in _DIGESTS and value is not None}
+                    values.extend(
+                        HashValue(view=f'{_COMPONENT_VIEW}{name}', algorithm=key, value=value, size=sizes.get(name, size))
+                        for key, value in digests.items()
+                    )
+            if self.__container is not None:
+                values.extend(
+                    HashValue(view=f'{_CONTAINER_VIEW}{name}', algorithm=digest.type, value=digest.value, size=0, valid=digest.valid)
+                    for name, digest in self.__container.items()
+                )
+            return tuple(values)
 
     @property
     def info(self: Self) -> InfoDict:
