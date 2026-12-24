@@ -47,7 +47,8 @@ class Environment:
        digests, so they do not reveal decryption keys. Plugin versions are
        not part of them, so that they can be compared separately.'''
     selection_signature: str
-    '''Signature for the choice of a format, archive member, and patches, which also covers the active formats and their priorities.'''
+    '''Signature for the choice of a format, archive member, and patches, which also covers the active ROM, container, and patch formats
+       and their priorities.'''
     content_signature: str
     '''Signature for hashes and metadata of a ROM whose format is already known.'''
     versions: frozendict[str, str]
@@ -149,7 +150,8 @@ def _snapshot(manager: PluginManager) -> tuple[Environment, _Configs | None]:
        if any of them has configuration that may change unnoticed, in which
        case the environment MUST NOT be kept.'''
     registries = (FORMAT_REGISTRY, CONTAINER_REGISTRY, PATCH_REGISTRY, NAME_REGISTRY)
-    formats = tuple(registry.detection_signature() for registry in registries)
+    # Filename parsers only change reports, whose keys include `name_parsers`.
+    formats = tuple(registry.detection_signature() for registry in (FORMAT_REGISTRY, CONTAINER_REGISTRY, PATCH_REGISTRY))
     modules = {module.module: module.version for module in manager.modules()}
     versions = {}
     plugins = {}
@@ -178,7 +180,7 @@ def _snapshot(manager: PluginManager) -> tuple[Environment, _Configs | None]:
             continue
         versions[ident] = modules[info.module]
         config = info.config
-        # The priorities of active formats are already part of `formats`.
+        # The priorities of active formats are already part of `formats`, and those of filename parsers of `name_parsers`.
         omit = ('priorities',) if isinstance(plugin, FormatPlugin) else ()
         described = is_dataclass(config) and not isinstance(config, type)
         values[ident] = _config_value(config, set(), omit) if described else repr(config)
@@ -193,7 +195,7 @@ def _snapshot(manager: PluginManager) -> tuple[Environment, _Configs | None]:
     environment = Environment(
         selection_signature=_digest(('selection', formats, *common)), content_signature=_digest(('content', *common)),
         versions=frozendict(versions), plugins=frozendict(plugins),
-        name_parsers=tuple(name for name, priority, *_ in sorted(formats[-1], key=lambda item: (item[1], item[0]))),
+        name_parsers=tuple(name for name, *_ in NAME_REGISTRY.detection_signature()),
     )
     return environment, tuple(configs) if fixed else None
 

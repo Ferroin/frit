@@ -20,6 +20,8 @@ lazy from frit.core.file.container.zip import Zip
 lazy from frit.core.file.expansion import get_max_expanded_size, set_max_expanded_size
 lazy from frit.core.file.naming import REGISTRY as NAME_REGISTRY
 lazy from frit.core.file.naming._base import NameInfoRegistry
+lazy from frit.core.file.naming.nointro import NoIntroInfo
+lazy from frit.core.file.naming.tosec import TOSECInfo
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.nintendo.nes import iNES
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginInfo, PluginManager, PluginRef, PluginState
@@ -147,6 +149,8 @@ def test_kept_until_a_part_changes(monkeypatch: pytest.MonkeyPatch) -> None:
             lambda: module.FORMAT_REGISTRY.register(iNES, owner=owner),
             lambda: module.CONTAINER_REGISTRY.register(Zip, owner=owner),
             lambda: module.PATCH_REGISTRY.register(IPSPatch, owner=owner),
+        )
+        neither: tuple[Callable[[], object], ...] = (
             lambda: module.NAME_REGISTRY.register(NAME_REGISTRY['no-intro'], owner=owner),
         )
         both: tuple[Callable[[], object], ...] = (
@@ -156,11 +160,12 @@ def test_kept_until_a_part_changes(monkeypatch: pytest.MonkeyPatch) -> None:
         )
         previous = current_environment()
         try:
-            for change in (*selection, *both):
+            for change in (*selection, *neither, *both):
                 assert current_environment() is previous
                 change()
                 environment = current_environment()
-                assert environment.selection_signature != previous.selection_signature
+                assert environment is not previous
+                assert (environment.selection_signature != previous.selection_signature) is (change not in neither)
                 assert (environment.content_signature != previous.content_signature) is (change in both)
                 previous = environment
         finally:
@@ -267,6 +272,19 @@ def test_priorities_only_affect_the_selection(monkeypatch: pytest.MonkeyPatch) -
     first, second = environments
     assert first.selection_signature != second.selection_signature
     assert first.content_signature == second.content_signature
+
+
+@pytest.mark.usefixtures('isolated')
+def test_filename_parsers_only_affect_the_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Changed filename parsers MUST change `name_parsers`, and MUST NOT change the signatures.'''
+    with _manager(monkeypatch, _Plugin).activate():
+        module.NAME_REGISTRY.register(NoIntroInfo, priority=500)
+        module.NAME_REGISTRY.register(TOSECInfo, priority=600)
+        first = current_environment()
+        module.NAME_REGISTRY.register(TOSECInfo, priority=400)
+        second = current_environment()
+    assert (first.name_parsers, second.name_parsers) == (('no-intro', 'tosec'), ('tosec', 'no-intro'))
+    assert (second.selection_signature, second.content_signature) == (first.selection_signature, first.content_signature)
 
 
 @pytest.mark.usefixtures('isolated')
