@@ -476,23 +476,28 @@ def convert_database(
     return report.to_file(path)
 
 
-def output_name(name: str, extension: str, used: set[str], /) -> str:
-    '''Return a file name for a database named `name`, with the given extension, that is not in `used`.
+def portable_component(name: str, /) -> str:
+    '''Return `name` changed so that it can be used as the name of a file or directory on every platform.
 
        Characters that cannot be used in file names on some platform are
        replaced with `_`, and trailing dots and spaces are removed. Names
        that Windows reserves for devices, such as `NUL` or `com1.v2`, get
        `_` appended to the device name, as Windows ignores what follows
-       it. A name
-       already in `used`, compared without regard to case, gets `-N`
+       it. The result is empty if nothing else is left of the name. Its
+       length is not limited.'''
+    component = _UNSAFE_NAME.sub('_', name).rstrip('. ')
+    device, dot, rest = component.partition('.')
+    return f'{device}_{dot}{rest}' if device.rstrip(' ').upper() in _RESERVED_NAMES else component
+
+
+def output_name(name: str, extension: str, used: set[str], /) -> str:
+    '''Return a file name for a database named `name`, with the given extension, that is not in `used`.
+
+       The name is made safe for every platform with portable_component().
+       A name already in `used`, compared without regard to case, gets `-N`
        appended, with the lowest positive integer N that makes it unused.
        The name returned is added to `used`, in lowercase.'''
-    stem = _UNSAFE_NAME.sub('_', name).rstrip('. ') or 'database'
-    device, dot, rest = stem.partition('.')
-
-    if device.rstrip(' ').upper() in _RESERVED_NAMES:
-        stem = f'{device}_{dot}{rest}'
-
+    stem = portable_component(name) or 'database'
     candidate = f'{stem}{extension}'
     number = 1
 
@@ -597,6 +602,7 @@ __all__: Final = (
     'output_extension',
     'output_file',
     'output_name',
+    'portable_component',
     'scalar_text',
     'writable_entry',
     'writable_format',

@@ -35,6 +35,7 @@ lazy from frit.core.dat.write import (
     output_extension,
     output_file,
     output_name,
+    portable_component,
     scalar_text,
     writable_entry,
     writable_format,
@@ -397,6 +398,14 @@ def test_output_name() -> None:
 def test_output_name_reserved(name: str, expected: str) -> None:
     '''Names that Windows reserves for devices, whatever follows them, MUST be changed on every platform.'''
     assert output_name(name, '.dat', set()) == expected
+
+
+def test_portable_component() -> None:
+    '''Components MUST be made safe in the same way as output names, and MUST be empty if nothing is left of them.'''
+    assert portable_component('a:b.nes') == 'a_b.nes'
+    assert portable_component('aux.nes') == 'aux_.nes'
+    assert portable_component('Dr. ') == 'Dr'
+    assert portable_component('. .') == ''
 
 
 def test_convert_collection(memory_database: Callable[..., ROMDatabase], tmp_path: Path) -> None:
