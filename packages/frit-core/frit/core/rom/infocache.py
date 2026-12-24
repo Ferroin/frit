@@ -10,13 +10,13 @@ from typing import TYPE_CHECKING
 lazy import json
 lazy import stat
 
-lazy from compression import zstd
 lazy from sqlite3 import DatabaseError
 lazy from time import time_ns
 lazy from uuid import uuid4
 
 lazy from frit.core.sqlite import connect
 
+lazy from .cache import ROMInfoCompression, _decode_report, _dump, _encode_report
 lazy from .hash import HASH_SELECTORS
 lazy from ..filelock import FileLock
 lazy from ..util import path_fingerprint
@@ -25,20 +25,15 @@ if TYPE_CHECKING:
     import sqlite3
 
     from collections.abc import Iterator
-    from typing import Final, Literal, Self
+    from typing import Final, Self
 
     from ..types.info import SafeInfoProp
     from ..util import PathDependency, PathFingerprint
 
-_JSON_ENCODING: Final = 'json'
-_ZSTD_ENCODING: Final = 'json-zstd'
-_COMPRESSION_LEVEL: Final = 1
-_AUTO_MIN_BYTES: Final = 512
 _SCHEMA: Final = 1
 
 type HashLocation = tuple[str | int, ...]
 type CachedHashes = dict[tuple[HashLocation, str], str]
-type ROMInfoCompression = Literal['auto', 'always', 'never']
 type _PathBinding = tuple[Path, Path]
 
 
@@ -67,37 +62,6 @@ class ROMInfoPruneResult:
     freed: int
 
 
-def _dump(value: object) -> str:
-    return json.dumps(value, separators=(',', ':'))
-
-
-def _pack_report(value: SafeInfoProp) -> SafeInfoProp:
-    '''Escape integer keys without conflating them with strings in JSON objects.'''
-    match value:
-        case dict():
-            return {
-                f'~{key}' if isinstance(key, int) or key.startswith('~') else key: _pack_report(item)
-                for key, item in value.items()
-            }
-        case list():
-            return [_pack_report(item) for item in value]
-        case _:
-            return value
-
-
-def _unpack_report(value: SafeInfoProp) -> SafeInfoProp:
-    match value:
-        case dict():
-            return {
-                key[1:] if key.startswith('~~') else int(key[1:]) if key.startswith('~') else key: _unpack_report(item)
-                for key, item in value.items() if isinstance(key, str)
-            }
-        case list():
-            return [_unpack_report(item) for item in value]
-        case _:
-            return value
-
-
 def _absolute_path(value: str) -> Path:
     path = Path(value)
     if not path.is_absolute() or '\0' in value:
@@ -115,36 +79,6 @@ def _path(value: str) -> Path:
 def canonical_rom_info_path(path: Path) -> Path:
     '''Resolve an input path, allowing a missing file or virtual archive member.'''
     return _path(str(path.resolve(strict=False)))
-
-
-def _encode_report(report: SafeInfoProp, compression: ROMInfoCompression) -> tuple[str, str | bytes]:
-    text = _dump(_pack_report(report))
-    if compression == 'never':
-        return _JSON_ENCODING, text
-    data = text.encode()
-    if compression == 'auto' and len(data) <= _AUTO_MIN_BYTES:
-        return _JSON_ENCODING, text
-    compressed = zstd.compress(data, level=_COMPRESSION_LEVEL)
-    # Compare exactly, so a saving of precisely one percent qualifies.
-    if compression == 'always' or len(compressed) * 100 <= len(data) * 99:
-        return _ZSTD_ENCODING, compressed
-    return _JSON_ENCODING, text
-
-
-def _decode_report(encoding: str, data: str | bytes) -> SafeInfoProp:
-    if encoding == _JSON_ENCODING and isinstance(data, str):
-        text = data
-    elif encoding == _ZSTD_ENCODING and isinstance(data, bytes):
-        try:
-            text = zstd.decompress(data).decode()
-        except zstd.ZstdError as error:
-            raise ValueError('Invalid Zstd ROM report') from error
-    else:
-        raise ValueError('Unsupported ROM report encoding')
-    report = _unpack_report(json.loads(text))
-    if not isinstance(report, dict):
-        raise ValueError('Invalid ROM report')
-    return report
 
 
 def _hash_target(report: SafeInfoProp, location: HashLocation) -> bool:
