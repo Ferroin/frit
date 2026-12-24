@@ -2211,9 +2211,11 @@ def test_removal_while_reader_is_paused(tmp_path: Path, monkeypatch: pytest.Monk
         else:
             cache.store(stored)
 
-        # Without a lease, nothing keeps the directory.
-        assert old.exists() is (step != 'found')
-        assert _pending(cache_dir) == ([] if step == 'found' else [old.name])
+        # Without a lease, nothing keeps the directory. A new lease does not name it until the lock of the index is released,
+        # so the waiting thread may delete it before that. The process then finds that the entry is gone.
+        kept = old.exists()
+        assert step == 'opened' or kept is (step != 'found')
+        assert _pending(cache_dir) == ([old.name] if kept else [])
         result = reader.go_on()
         current = read_dat_index(cache_dir)[0]['directory']
 
