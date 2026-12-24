@@ -9,7 +9,7 @@
    data of each file of each game comes from without holding any of the
    data, so that the later steps do not depend on how a game was found.'''
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING, cast
 lazy import os
@@ -22,7 +22,7 @@ lazy from stat import S_ISREG
 from frit.core.dat.types import FILE_HASHES
 from frit.core.rom.base import ViewDerivation
 from frit.core.types.exceptions import FRITException
-lazy from frit.core.dat.assembly import GameAssembler, UnusedReason, match_records, record_refusal
+lazy from frit.core.dat.assembly import SHEET_EXTENSIONS, GameAssembler, UnusedReason, match_records, record_refusal
 lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.match import MatchKind, MatchSubject
 lazy from frit.core.dat.types import DatabaseEntry, ItemKind
@@ -36,7 +36,7 @@ lazy from .dat_load import worker_collection
 lazy from .scan import ScanResult, load_rom, run_scan, scan_path
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Mapping, Sequence
+    from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
     from concurrent.futures import Executor
     from typing import Final, Self
 
@@ -55,6 +55,9 @@ ACCEPTED_DERIVATIONS: Final = frozenset({ViewDerivation.PATCHED, ViewDerivation.
 '''The ways in which data may differ from the stored files and still supply a file of a DAT, as described for GameAssembler.'''
 
 _BATCH_SIZE: Final = 8
+
+#: Extensions of the sheets that may hold the names of the other files of the disc. The files of a CCD sheet are found by its name.
+_NAMING_SHEETS: Final = frozenset({'.cue', '.gdi', '.mds', '.toc'})
 
 
 class DatChanged(FRITException):
@@ -134,28 +137,43 @@ class SelectedFile:
        may include folders separated by `/`. `sources` lists the sources
        that all hold its data, with the one to use first. `matched` holds
        the names of the hashes that matched, and is empty without a DAT.
+       `digests` maps the names of the hashes that are known for the data
+       of the file itself to their values, so it is empty for MAME disks
+       and the files of an `IMAGE` game.
 
        For the files of an `IMAGE` game, `ending` is what follows the name
        of the game if the file is named after it, and None if the file has
-       to keep its own name because another file may refer to it. `disk` is
+       to keep its own name because another file may refer to it. `fixed`
+       is True for the files of any game that would no longer be found if
+       their names were changed, and `absolute` for those that a sheet
+       gives by their absolute path, so that no copy is found. `disk` is
        True for MAME disks, and `header_only` if only the SHA-1 in the
        header of the disk was compared.'''
     name: str
     size: int
     sources: tuple[SourceRef, ...]
     matched: frozenset[str] = frozenset()
+    digests: frozendict[str, str] = frozendict()
     ending: str | None = None
+    fixed: bool = False
+    absolute: bool = False
     disk: bool = False
     header_only: bool = False
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SelectedGame:
-    '''A game to copy. `group` is the name of its DAT, or its platform without a DAT.'''
+    '''A game to copy.
+
+       `group` is the name of its DAT, or its platform without a DAT.
+       `paths` lists the files that the preferred sources of its files are
+       read from, including patches, which are not skipped if the game is
+       copied.'''
     group: str
     name: str
     kind: GameKind
     files: tuple[SelectedFile, ...]
+    paths: tuple[Path, ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -269,6 +287,11 @@ def _strip_extension(name: str, extensions: Iterable[str]) -> str:
     return name[:-len(found)] if 0 < len(found) < len(name) else PurePath(name).stem
 
 
+def _has_extension(name: str, extensions: Collection[str]) -> bool:
+    '''Return whether the name of a file, which may include folders, has one of the given lowercase extensions.'''
+    return PurePath(name).suffix.lower() in extensions
+
+
 def _stored_size(path: Path, skip_container_formats: frozenset[str]) -> int:
     '''Return the size of a file on disk, or of a member of an archive, without reading it if the archive records it.'''
     node = get_node(path, skip_container_formats=skip_container_formats)
@@ -294,7 +317,7 @@ def _set_files(rom: ROM, reference: SourceRef, archived: bool) -> tuple[Selected
         prefix = f'{root.relative_to(rom.primary_path).as_posix()}/'
 
     return tuple(
-        SelectedFile(name=view.name.removeprefix(prefix), size=view.data.size, sources=(SourceRef(
+        SelectedFile(name=view.name.removeprefix(prefix), size=view.data.size, fixed=True, sources=(SourceRef(
             path=rom.path if view.path is None else view.path, part=view.part if view.path is None else None,
             format=reference.format, contained=reference.contained if view.path is None else archived, fingerprints=reference.fingerprints,
         ),))
@@ -312,6 +335,7 @@ def _rom_files(rom: ROM, paths: tuple[Path, ...], reference: SourceRef, archived
     parents = tuple(os.path.normpath(path.parent) for path in paths)
     root = Path(os.path.commonpath(parents))
     renamable = rom.renamable_files
+    absolute = {os.path.normpath(view.name) for view in rom.match_views if os.path.isabs(view.name)}
     files = []
 
     for path, parent in zip(paths, parents, strict=True):
@@ -340,6 +364,8 @@ def _rom_files(rom: ROM, paths: tuple[Path, ...], reference: SourceRef, archived
             size=_stored_size(path, rom.skip_container_formats) if part is None else rom[part].size,
             sources=(source,),
             ending=ending,
+            fixed=ending is None,
+            absolute=os.path.normpath(path) in absolute,
         ))
 
     return tuple(files)
@@ -427,7 +453,7 @@ def _convert(path: Path, result: ScanResult[_LoadedROM], items: tuple[_Item, ...
     )
 
 
-def _sorted_skipped(reasons: Mapping[Path, SkipReason]) -> frozendict[SkipReason, tuple[Path, ...]]:
+def group_skipped(reasons: Mapping[Path, SkipReason]) -> frozendict[SkipReason, tuple[Path, ...]]:
     '''Group skipped files by reason.'''
     grouped: defaultdict[SkipReason, list[Path]] = defaultdict(list)
 
@@ -498,15 +524,16 @@ def select_by_detection(
 
     for rom in _unique_roms(report.items):
         if entry_filter is None or entry_filter(DatabaseEntry(name=rom.name)):
-            files = tuple(SelectedFile(name=file.name, size=file.size, sources=file.sources) for file in rom.files)
-            games.append(SelectedGame(group=rom.group, name=rom.name, kind=rom.kind, files=files))
-            used.update(rom.paths, rom.reference.patches)
+            files = tuple(replace(file, ending=None) for file in rom.files)
+            paths = (*rom.paths, *rom.reference.patches)
+            games.append(SelectedGame(group=rom.group, name=rom.name, kind=rom.kind, files=files, paths=paths))
+            used.update(paths)
         else:
             reasons.update(dict.fromkeys(rom.paths, SkipReason.FILTERED))
 
     return SelectionResult(
         games=tuple(games),
-        skipped=_sorted_skipped({path: reason for path, reason in reasons.items() if path not in used}),
+        skipped=group_skipped({path: reason for path, reason in reasons.items() if path not in used}),
         errors=report.errors,
     )
 
@@ -647,17 +674,15 @@ def _record_paths(rom: _FoundROM, record: MatchRecord) -> tuple[Path, ...]:
 
 
 class _Selector:
-    '''Turns complete entries into games by choosing between their sources, keeping track of the files that are used.'''
+    '''Turns complete entries into games by choosing between their sources.'''
     __slots__ = (
         '__collection',
         '__roms',
-        'used',
     )
 
     def __init__(self: Self, collection: DatabaseCollection, roms: Mapping[Path, _FoundROM]) -> None:
         self.__collection = collection
         self.__roms = roms
-        self.used: set[Path] = set()
 
     def __rom(self: Self, source: object) -> _FoundROM:
         return self.__roms[cast('Path', source)]
@@ -672,29 +697,37 @@ class _Selector:
         entry = database[game.entry]
 
         if game.direct:
-            files = tuple(self.__item(entry.items[position], records) for position, records in game.items.items())
-            return SelectedGame(group=database.name, name=entry.name, kind=GameKind.ITEMS, files=files)
+            chosen = tuple(self.__item(entry.items[position], records) for position, records in game.items.items())
+            files = tuple(file for file, _ in chosen)
+
+            # The names of the files that a sheet lists are part of the sheet, so they are the ones in the DAT.
+            if any(_has_extension(file.name, _NAMING_SHEETS) for file in files):
+                files = tuple(replace(file, fixed=not (file.disk or _has_extension(file.name, SHEET_EXTENSIONS))) for file in files)
+
+            paths = tuple(dict.fromkeys(path for _, used in chosen for path in used))
+            return SelectedGame(group=database.name, name=entry.name, kind=GameKind.ITEMS, files=files, paths=paths)
 
         rom = min(map(self.__rom, game.images), key=lambda x: _preference(x.files[0].sources[0]))
         matched = frozenset(name for record in game.images[rom.source] for name in record.matched)
-        self.used.update(rom.paths, rom.reference.patches)
-        return SelectedGame(group=database.name, name=entry.name, kind=GameKind.IMAGE, files=tuple(
-            SelectedFile(name=file.name, size=file.size, sources=file.sources, matched=matched, ending=file.ending) for file in rom.files
-        ))
+        return SelectedGame(
+            group=database.name, name=entry.name, kind=GameKind.IMAGE, files=tuple(replace(file, matched=matched) for file in rom.files),
+            paths=(*rom.paths, *rom.reference.patches),
+        )
 
-    def __item(self: Self, item: EntryItem, records: Iterable[MatchRecord]) -> SelectedFile:
-        '''Choose the source of a file listed by a DAT.'''
+    def __item(self: Self, item: EntryItem, records: Iterable[MatchRecord]) -> tuple[SelectedFile, tuple[Path, ...]]:
+        '''Choose the source of a file listed by a DAT, returning the file and the paths that its data comes from.'''
         found = sorted(((_record_source(self.__rom(record.source), record), record) for record in records), key=lambda x: _preference(x[0]))
         source, record = found[0]
-        self.used.update(_record_paths(self.__rom(record.source), record), source.patches)
+        paths = (*_record_paths(self.__rom(record.source), record), *source.patches)
         return SelectedFile(
             name=item.name,
             size=record.size,
             sources=tuple(dict.fromkeys(source for source, _ in found)),
             matched=record.matched,
+            digests=frozendict() if record.disk else frozendict((name, item.hashes[name]) for name in sorted(record.matched)),
             disk=item.kind is ItemKind.DISK,
             header_only=record.disk,
-        )
+        ), paths
 
 
 def _skip_reasons(rom: _FoundROM, games: Mapping[tuple[int, int], AssembledGame]) -> Iterator[tuple[Path, SkipReason]]:
@@ -784,6 +817,7 @@ def select_with_dats(
         _check_dats(dats)
         raise
 
+    used = {path for game in games for path in game.paths}
     order = tuple(SkipReason).index
     reasons = {item.path: item.reason for item in report.items if isinstance(item, _SkippedFile)}
 
@@ -793,7 +827,7 @@ def select_with_dats(
 
     return SelectionResult(
         games=games,
-        skipped=_sorted_skipped({path: reason for path, reason in reasons.items() if path not in selector.used}),
+        skipped=group_skipped({path: reason for path, reason in reasons.items() if path not in used}),
         incomplete=incomplete,
         errors=report.errors,
     )
@@ -809,6 +843,7 @@ __all__: Final = (
     'SkipReason',
     'SourceRef',
     'UnselectedGame',
+    'group_skipped',
     'select_by_detection',
     'select_with_dats',
 )

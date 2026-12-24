@@ -13,13 +13,11 @@ lazy import shutil
 lazy from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 lazy from io import BytesIO
 lazy from pathlib import Path
-lazy from xml.sax.saxutils import quoteattr
 lazy from zipfile import ZipFile
 
 import pytest
 
 lazy from frit.core.dat.collection import DatabaseCollection
-lazy from frit.core.file.patch import DEFAULT_LIMITS
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM
@@ -28,122 +26,22 @@ lazy from frit.core.util import path_dependencies_unchanged
 lazy from frit.frontend._common import selection
 lazy from frit.frontend._common.dat_filter import build_filter
 lazy from frit.frontend._common.dat_load import DatSources
-lazy from frit.frontend._common.scan import ScanOptions
-lazy from frit.frontend._common.selection import GameKind, SelectionResult, SkipReason
+lazy from frit.frontend._common.selection import GameKind, SkipReason
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_companion_cue
 lazy from tests.dolphin_images import build_gamecube_image
+lazy from tests.frontend.rom_library import Library, never_choose
 lazy from tests.helpers import synthetic_gb_rom, wait_for_new_timestamp
 lazy from tests.isz_images import build_isz
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
-    from concurrent.futures import Executor
-    from typing import Any, Final, Self
+    from collections.abc import Callable
+    from typing import Any, Final
 
-    from frit.core.dat.filter import EntryFilter
-    from frit.frontend._common.scan import ChooseFormat
-    from frit.frontend._common.selection import SelectedGame
-
-type Items = Mapping[str, bytes | str]
 
 #: Names that make a directory or archive an arcade ROM set.
 ARCADE: Final = ('201-p1.p1', '201-c1.c1', '201-m1.m1')
 TIED: Final = bytes(0x4000)
 '''Data that several formats match equally well in a file with the extension `.bin`.'''
-
-
-def _never(path: Path, formats: tuple[str, ...], /) -> str:
-    '''Fail a test in which no format has to be chosen.'''
-    pytest.fail(f'Asked to choose between {formats} for {path}')
-
-
-def _rom(name: str, data: bytes | str) -> str:
-    '''Return the XML element of a file with the given data, or of a MAME disk if the SHA-1 is given instead.'''
-    if isinstance(data, str):
-        return f'<disk name={quoteattr(name)} sha1="{data}"/>'
-    return f'<rom name={quoteattr(name)} size="{len(data)}" sha1="{hashlib.sha1(data, usedforsecurity=False).hexdigest()}"/>'
-
-
-class Library:
-    '''A directory of ROMs, `roms`, and the DATs written by dat(), which select() selects games with.'''
-    __slots__ = ('__dats', 'roms')
-
-    def __init__(self: Self, directory: Path) -> None:
-        self.roms = directory / 'roms'
-        self.roms.mkdir()
-        self.__dats = directory / 'dats'
-        self.__dats.mkdir()
-
-    def write(self: Self, name: str, data: bytes) -> Path:
-        '''Write a file below `roms`.'''
-        path = self.roms / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-        return path
-
-    def zip(self: Self, name: str, members: Mapping[str, bytes]) -> Path:
-        '''Write a ZIP archive below `roms`.'''
-        path = self.roms / name
-        with ZipFile(path, 'w') as archive:
-            for member, data in members.items():
-                archive.writestr(member, data)
-        return path
-
-    def dat(self: Self, name: str, games: Mapping[str, Items]) -> Path:
-        '''Write a DAT listing games by name, each with its files, whose names sorts it among the other DATs.'''
-        entries = ''.join(
-            f'<game name={quoteattr(game)}>{"".join(_rom(*item) for item in items.items())}</game>' for game, items in games.items()
-        )
-        path = self.__dats / f'{name}.dat'
-        path.write_text(f'<?xml version="1.0"?><datafile><header><name>{name}</name></header>{entries}</datafile>', encoding='utf-8')
-        return path
-
-    def options(self: Self, *, last_resort: bool) -> ScanOptions:
-        return ScanOptions(
-            root=self.roms, autopatch=True, skip_formats=(), skip_patch_formats=(), skip_container_formats=(),
-            patch_limits=DEFAULT_LIMITS, last_resort=last_resort,
-        )
-
-    def collection(self: Self, entry_filter: EntryFilter | None = None) -> tuple[DatabaseCollection, DatSources]:
-        '''Load the DATs, returning them with their description for worker processes.'''
-        collection = DatabaseCollection.scan(self.__dats).with_filter(entry_filter)
-        assert not collection.errors
-        return collection, DatSources(
-            databases=tuple((cast('Any', database).path, 'logiqx-xml') for database in collection), skip_container_formats=(), mem_entries=None,
-            disk_cache=None, entry_filter=entry_filter,
-        )
-
-    def select(
-        self: Self, *, last_resort: bool = True, choose_format: ChooseFormat = _never, entry_filter: EntryFilter | None = None,
-        executor: Executor | None = None,
-    ) -> SelectionResult:
-        '''Select games with the DATs, recognizing every file unless `last_resort` is False.'''
-        collection, sources = self.collection(entry_filter)
-        return selection.select_with_dats(
-            collection, options=self.options(last_resort=last_resort), sources=sources, choose_format=choose_format,
-            executor=executor,
-        )
-
-    def detect(
-        self: Self, *, last_resort: bool = False, choose_format: ChooseFormat = _never, entry_filter: EntryFilter | None = None,
-        executor: Executor | None = None,
-    ) -> SelectionResult:
-        '''Select games without DATs.'''
-        return selection.select_by_detection(
-            options=self.options(last_resort=last_resort), choose_format=choose_format, entry_filter=entry_filter,
-            executor=executor,
-        )
-
-    def skipped(self: Self, result: SelectionResult) -> dict[str, list[str]]:
-        '''Return the skipped files by reason, relative to `roms`.'''
-        return {reason.value: [path.relative_to(self.roms).as_posix() for path in paths] for reason, paths in result.skipped.items()}
-
-    def files(self: Self, game: SelectedGame) -> dict[str, str]:
-        '''Map the names of the files of a game to the paths of their preferred sources, with the names of the parts used.'''
-        return {
-            file.name: file.sources[0].path.relative_to(self.roms).as_posix() + (f'#{file.sources[0].part}' if file.sources[0].part else '')
-            for file in game.files
-        }
 
 
 @pytest.fixture
@@ -187,6 +85,47 @@ def test_items(library: Library) -> None:
     assert result.incomplete == (selection.UnselectedGame(group='a', name='Partial', missing=('gone', 'lost')),)
     assert result.skipped == {SkipReason.UNMATCHED: (extra,)}
     assert result.errors == ()
+
+
+def test_items_of_sheet(library: Library) -> None:
+    '''The tracks that a DAT lists beside a sheet that names them MUST be fixed, but not those of a sheet that does not.'''
+    library.dat('dat', {name: {f'{name}.{sheet}': sheet.encode(), f'{name}.bin': name.encode()} for name, sheet in (('A', 'cue'), ('B', 'ccd'))})
+    for name in ('cue', 'ccd', 'A', 'B'):
+        library.write(name, name.encode())
+    games = library.select().games
+
+    assert {file.name: file.fixed for game in games for file in game.files} == {'A.cue': False, 'A.bin': True, 'B.ccd': False, 'B.bin': False}
+
+
+@pytest.mark.parametrize('detour', ('', '../roms'))
+def test_references_of_sheet(detour: str, library: Library) -> None:
+    '''The files that a sheet names MUST be fixed, and those that it gives by their absolute path MUST be marked, whatever its form.'''
+    folder = library.roms.resolve() / detour
+    for name in ('a.bin', 'b.bin'):
+        library.write(name, b'\1' * 2352)
+    library.write('disc.cue', ''.join(
+        f'FILE "{name}" BINARY\n  TRACK {track:02} MODE1/2352\n    INDEX 01 00:00:00\n' for track, name in enumerate(('a.bin', folder / 'b.bin'), 1)
+    ).encode())
+    game, = library.detect().games
+
+    assert {file.name: (file.fixed, file.absolute) for file in game.files} == {
+        'disc.cue': (False, False), 'a.bin': (True, False), 'b.bin': (True, True),
+    }
+
+
+def test_known_hashes(library: Library, get_test_data: Callable[[str], Path]) -> None:
+    '''The hashes of the data MUST be given with their values, but not for a disk whose header holds the hash.'''
+    sha1 = bytes.fromhex('6c96e06d b071f85d a8bb601b e46c1e67 974a65c5').hex()
+    library.dat('dat', {'Game': {'file': b'x', 'disk': sha1}})
+    path = library.write('x', b'x')
+    disk = library.roms / 'disk.chd'
+    shutil.copyfile(get_test_data('chd-raw.chd'), disk)
+    game, = library.select().games
+
+    assert {file.name: file.digests for file in game.files} == {
+        'file': {'sha1': hashlib.sha1(b'x', usedforsecurity=False).hexdigest()}, 'disk': {},
+    }
+    assert set(game.paths) == {path, disk}
 
 
 def test_source_data(library: Library, get_test_data: Callable[[str], Path]) -> None:
@@ -778,7 +717,7 @@ def test_dat_changed_before_scan(library: Library) -> None:
     library.dat('dat', {'Another': {'item': b'another'}, 'Game': {'item': b'game'}})
 
     with pytest.raises(selection.DatChanged, match=r'dat\.dat changed during the scan') as info:
-        selection.select_with_dats(collection, options=library.options(last_resort=True), sources=sources, choose_format=_never)
+        selection.select_with_dats(collection, options=library.options(last_resort=True), sources=sources, choose_format=never_choose)
 
     assert info.value.path == path
     copy = pickle.loads(pickle.dumps(info.value))
@@ -820,7 +759,7 @@ def test_unloadable_dats(library: Library) -> None:
 
     with ThreadPoolExecutor(1) as executor:
         result = selection.select_with_dats(
-            collection, options=library.options(last_resort=False), sources=missing, choose_format=_never, executor=executor,
+            collection, options=library.options(last_resort=False), sources=missing, choose_format=never_choose, executor=executor,
         )
 
     assert [failure.path.name for failure in result.errors] == ['game.gb']
