@@ -23,7 +23,7 @@ lazy import frit.core.formats.arcade.arcade as arcade_module
 
 lazy from frit.core.file.node import Directory
 lazy from frit.core.util import track_read_errors
-lazy from tests.helpers import wait_for_new_timestamp
+lazy from tests.helpers import require_symlinks, wait_for_new_timestamp
 
 
 @pytest.mark.parametrize(('names', 'expected'), (
@@ -377,6 +377,21 @@ def test_nested_archive_rejected(tmp_path: Path) -> None:
     assert FORMAT_REGISTRY.match(ArcadeROM, path) == FormatMatch.NO_MATCH
     with pytest.raises(InvalidFormat):
         ArcadeROM(path)
+
+
+def test_links_are_left_out(tmp_path: Path) -> None:
+    '''Links to files and directories, and those without a target, MUST NOT be part of a set.'''
+    require_symlinks()
+    other = tmp_path / 'other'
+    path = tmp_path / 'set'
+    for directory in (other, path, path / 'sub'):
+        directory.mkdir()
+        (directory / 'file').write_bytes(b'')
+    for parent in (path, path / 'sub'):
+        (parent / 'directory-link').symlink_to(other, target_is_directory=True)
+        (parent / 'file-link').symlink_to(other / 'file')
+        (parent / 'broken-link').symlink_to(tmp_path / 'missing')
+    assert arcade_module._entries(Directory(path)) == ('file', 'sub/', 'sub/file')
 
 
 def test_unreadable_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
