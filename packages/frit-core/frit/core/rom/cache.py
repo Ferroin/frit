@@ -1044,15 +1044,14 @@ class _Transaction:
             self.__counters.cleaning = 1
         return bool(self.__counters.cleaning)
 
-    def start_cleanup(self: Self, max_size: int) -> bool:
-        '''Start a cleanup if remove() would remove anything. Return whether one is needed or was interrupted.'''
+    def start_cleanup(self: Self, max_size: int) -> None:
+        '''Start a cleanup if remove() would remove anything.'''
         counters = self.__counters
         if (
             _over(_used_size(self.__db), max_size, bool(counters.removing))
             or _over(counters.metadata_size, max_size // 2, bool(counters.metadata_removing))
         ):
             counters.cleaning = 1
-        return bool(counters.cleaning)
 
     def clean(self: Self, cleanup: _Cleanup, max_size: int) -> None:
         '''Go on with a cleanup until it is done, or the time for one transaction is over.'''
@@ -1622,7 +1621,8 @@ class ROMDiskCache:
             if prepared is None:
                 continue
             with self.__state:
-                if self.__full:
+                # This may have changed in the meantime.
+                if self.__off or self.__full:
                     return
                 self.__results.append(prepared)
                 self.__new_results += 1
@@ -1804,12 +1804,19 @@ class ROMDiskCache:
 
     # Cleaning up
 
-    def __clean(self: Self, timeout: float, removed: Counter[RecordKind]) -> bool:
+    def __clean(self: Self, timeout: float, removed: Counter[RecordKind], *, prune: bool = False) -> bool:
         '''Clean up the database, unless this has been finished since it was found to be needed.
+
+           With `prune`, this also starts a cleanup if there is anything to
+           remove, instead of only from 105% of the limit on. This is decided
+           while holding the lock, as others can have a larger limit.
 
            Raises _Busy if something else is still cleaning up after
            `timeout` seconds. Returns False if the limit cannot be reached.'''
         with self.__lock('.cleanup', timeout):
+            if prune:
+                with self.__transaction(removed) as transaction:
+                    transaction.start_cleanup(self.__max_size)
             with self.__connection() as db:
                 row = db.execute("SELECT value FROM state WHERE name = 'cleaning'").fetchone()
             if row is None or not row[0]:
@@ -1927,14 +1934,11 @@ class ROMDiskCache:
         position: int | None = 0
         while position is not None:
             position = self.__prune_batch(position, check, removed)
-        with self.__transaction(removed) as transaction:
-            needed = transaction.start_cleanup(self.__max_size)
-        if needed:
-            try:
-                self.__clean(_LOCK_TIMEOUT, removed)
-            except _Busy:
-                # Another process is still doing this. Compacting the database only makes sense afterwards.
-                return False
+        try:
+            self.__clean(_LOCK_TIMEOUT, removed, prune=True)
+        except _Busy:
+            # Another process is still doing this. Compacting the database only makes sense afterwards.
+            return False
         with self.__transaction(removed) as transaction:
             transaction.drop_unused_environments()
         return self.__compact()

@@ -387,7 +387,7 @@ def measure(directory: Path, files: int, processes: int, lookups: int, commits: 
             (database, max_size, 'clean', {'stop': files, 'finished': finished}),
             *((database, UNLIMITED, 'read', {'stop': files, 'seed': index, 'finished': finished}) for index in range(processes - 1)),
         ])
-        return found[0] | {'longest_lookup': round(max(found[1:], default=0) * 1000, 3)}
+        return {**found[0], 'longest_lookup': round(max(found[1:], default=0) * 1000, 3)}
 
     size = used_size(main)
     results['cleanup'] = {'bytes': size, 'at_105_percent': cleanup('full', size * 100 // 105), 'halved': cleanup('halved', size // 2)}
