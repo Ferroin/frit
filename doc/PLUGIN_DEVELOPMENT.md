@@ -169,6 +169,34 @@ tuning=ROMTuning(chd=CHDTuning(hash_window_bytes=4 * 1024 * 1024, hunks_per_thre
 to `CHDFile()`, or to `open_chd()` in `frit.core.rom.optical.chd.content`, to tune an individual reader. The defaults are a 32 MiB hash window
 and 64 compressed hunks per decode thread. See `CHDTuning` for the effective window and thread limits.
 
+## Container formats that can be written
+
+Archive formats that FRIT can create subclass `frit.core.file.node.WritableArchive`, implement its `_new_archive()` and
+`_new_member()` methods, and declare the creation flags they accept with the `create_flags` class parameter. The
+docstrings of the class describe these methods. `frit manage --container` accepts every such format, and uses two public
+class methods:
+
+- `create_from_members(members, target, flags)` creates an archive from pairs of a member name and a function that opens
+  the data of the member. `create()` uses it as well. It calls `_new_archive()` and `_write_members()`, so formats do
+  not override it. A format that overrides `_write_members()`, for example to add several members at once, has to use
+  what each function returns as a context manager, and only read from the stream that it gives. The stream does not have
+  to be a file on disk.
+- `is_valid_output(path, flags)` returns whether an existing archive is a valid example of what `create()` writes with
+  the given flags. `frit manage` then copies the archive instead of creating it again. The default only checks that the
+  file is in the format, as `check_structure()` does. Override it if a flag selects a variant of the format that can be
+  recognized:
+
+```python
+@classmethod
+def is_valid_output(cls, path: Path, flags: Mapping[str, CreateFlagValue] = frozendict()) -> bool:
+    # check_flags() adds the defaults of the flags that were not given, and refuses invalid ones.
+    variant = cls.check_flags(flags)['type']
+    return cls.check_structure(path) and (variant == 'plain' or has_variant_marker(path, variant))
+```
+
+The method should be fast, as it is called for each archive that might be copied. It does not have to check the members,
+or flags that leave no trace in the archive, such as a compression level.
+
 ## DAT formats
 
 DAT format classes subclass `frit.core.dat.base.FileDatabase`, whose docstrings describe the methods to implement. A format
