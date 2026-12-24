@@ -30,7 +30,7 @@ _RANGE: Final = 1 << 30
 # How many bytes a shared lock tries on Windows before concluding that an exclusive lock is held, as the byte it
 # chose may be held by another shared lock instead.
 _SHARED_ATTEMPTS: Final = 8
-# How long to wait between attempts to take a lock on Windows, which cannot wait for one.
+# How long to wait between attempts to take a lock with a timeout, or any lock on Windows, which cannot wait for one.
 _RETRY_DELAY: Final = 0.01
 
 
@@ -76,18 +76,33 @@ class FileLock:
         '''Whether the lock is held.'''
         return self.__file is not None
 
-    def acquire(self: Self, *, blocking: bool = True) -> bool:
+    def acquire(self: Self, *, blocking: bool = True, timeout: float | None = None) -> bool:
         '''Acquire the lock, waiting for it if `blocking`, and return whether it was acquired.
 
-           Raises RuntimeError if the lock is already held.'''
+           If `timeout` is given, the lock is tried repeatedly until it is
+           acquired or that many seconds have passed. It is tried at least
+           once. Raises ValueError if `timeout` is given without `blocking`,
+           and RuntimeError if the lock is already held.'''
+        if timeout is not None and not blocking:
+            raise ValueError('A timeout requires a blocking acquire')
+
         if self.__file is not None:
             raise RuntimeError(f'The lock on {self.__path} is already held')
 
         file = open(self.__path, 'a+b')
         windows = _windows()
+        deadline = None if timeout is None else time.monotonic() + timeout
+        # The system cannot limit how long it waits for a lock, so the lock is polled instead if there is a timeout.
+        wait = blocking and deadline is None
 
         try:
-            acquired = self.__lock_windows(file, blocking) if windows else self.__lock_posix(file, blocking)
+            while True:
+                acquired = self.__lock_windows(file, wait) if windows else self.__lock_posix(file, wait)
+
+                if acquired or deadline is None or (remaining := deadline - time.monotonic()) <= 0:
+                    break
+
+                time.sleep(min(_RETRY_DELAY, remaining))
         except BaseException:
             file.close()
             raise
@@ -149,6 +164,18 @@ class FileLock:
             else:
                 self.__unlock_posix(file)
         finally:
+            file.close()
+
+    def abandon(self: Self) -> None:
+        '''Forget the lock and close its file, without unlocking it. Abandoning a lock that is not held does nothing.
+
+           This is for the child process after a fork. It inherits the open
+           files of its parent, so release() would release the lock of the
+           parent, while closing the file leaves it in place.'''
+        file = self.__file
+        self.__file = None
+
+        if file is not None:
             file.close()
 
     @staticmethod
