@@ -526,8 +526,14 @@ def _detection_key(
     return sha256(key.encode()).hexdigest()
 
 
-def _safe_member(name: str, /) -> bool:
-    '''Check that a member path read from disk cannot escape the archive.'''
+def safe_member(name: str, /) -> bool:
+    '''Check that a relative path read from a file, such as of the member of an archive, cannot leave its directory.
+
+       Absolute paths, paths with a `..` component or a drive letter, and
+       paths with a null character are rejected, by the rules of both POSIX
+       systems and Windows on every platform. The path is not changed, and
+       may still not be a valid file name. An empty path is accepted, as it
+       stands for the directory or archive itself.'''
     if not name:
         return True
     posix, windows = PurePosixPath(name), PureWindowsPath(name)
@@ -569,7 +575,7 @@ def _detect_file(
     if (
         found and _file_state(file) == fingerprint
         and all(_covered_by_source(dependency, file, fingerprint) for dependency in recorded)
-        and all(_safe_member(member) for member, _ in found)
+        and all(safe_member(member) for member, _ in found)
     ):
         return found, [list(fingerprint[3:]), [[member, fmt.META.id] for member, fmt in found]]
 
@@ -697,7 +703,7 @@ def _restore(saved: object, fingerprint: tuple[Path, int, int, int, int, int], f
        used.'''
     state, found = cast('tuple[list[int], list[list[str]]]', saved)
 
-    if state != list(fingerprint[3:]) or not found or any(name not in formats or not _safe_member(member) for member, name in found):
+    if state != list(fingerprint[3:]) or not found or any(name not in formats or not safe_member(member) for member, name in found):
         return None
 
     return tuple((member, formats[name]) for member, name in found)
@@ -1074,4 +1080,5 @@ __all__: Final = (
     'FilteredMatches',
     'ScanError',
     'populate_cache',
+    'safe_member',
 )

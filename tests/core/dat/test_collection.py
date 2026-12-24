@@ -17,7 +17,7 @@ lazy from zipfile import ZipFile
 import pytest
 
 from frit.core.dat import collection
-lazy from frit.core.dat.collection import DatabaseCollection, ScanError, populate_cache
+lazy from frit.core.dat.collection import DatabaseCollection, ScanError, populate_cache, safe_member
 lazy from frit.core.dat.diskcache import INDEX_FILE, DiskCache
 lazy from frit.core.dat.filter import EntryFilter
 lazy from frit.core.dat.formats.frit_cache import HEADER, DATCache, write_cache
@@ -802,3 +802,12 @@ def test_over_limit_warning(
 
     run(root, 2)
     assert len(warnings()) == 2
+
+
+@pytest.mark.parametrize(('name', 'safe'), (
+    ('', True), ('a', True), ('a/b', True), ('./a', True), ('a:b/c', False), ('.', False), ('..', False), ('a/../b', False), ('a\\..\\b', False),
+    ('/a', False), ('\\a', False), ('C:a', False), ('//host/share', False), ('a\0b', False), ('ab:c', True),
+))
+def test_safe_member(name: str, safe: bool) -> None:
+    '''Paths that leave their directory on any platform MUST be rejected on every platform.'''
+    assert safe_member(name) is safe
