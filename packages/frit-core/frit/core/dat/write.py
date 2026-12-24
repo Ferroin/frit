@@ -50,7 +50,7 @@ lazy from tempfile import TemporaryDirectory
 
 from frit.core.types.exceptions import FRITException
 from frit.core.types.info import ObjectInfo
-lazy from frit.core.util import new_output, publish_new_output, refuse_existing_path
+lazy from frit.core.util import new_output, publish_outputs, refuse_existing_path
 
 from .types import FILE_HASHES
 lazy from .registry import DATABASE_REGISTRY
@@ -558,7 +558,6 @@ def convert_collection(
 
     created = not os.path.lexists(directory)
     directory.mkdir(parents=True, exist_ok=True)
-    published: list[Path] = []
 
     try:
         with TemporaryDirectory(prefix='.frit-', dir=directory) as staging:
@@ -570,13 +569,8 @@ def convert_collection(
 
                 reports.append(report.to_file(path))
 
-            for _, path in targets:
-                publish_new_output(Path(staging) / path.name, path)
-                published.append(path)
+            publish_outputs(Path(staging), directory)
     except BaseException:
-        for path in published:
-            path.unlink(missing_ok=True)
-
         if created:
             with contextlib.suppress(OSError):
                 directory.rmdir()

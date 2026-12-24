@@ -17,7 +17,7 @@ from frit.core.dat.filter import EntryFilter
 from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, SupportStatus
 from frit.core.dat.write import WritableDatabase
 from frit.core.file.node import CreateFlag
-lazy from frit.core.dat import write as write_module
+lazy from frit.core import util
 lazy from frit.core.dat.formats.clrmamepro import ClrMameProDAT
 lazy from frit.core.dat.formats.logiqx import LogiqxDAT
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
@@ -468,7 +468,7 @@ def test_convert_collection_publish_failure(
         published.append(target)
         os.link(temporary, target)
 
-    monkeypatch.setattr(write_module, 'publish_new_output', publish)
+    monkeypatch.setattr(util, 'publish_new_output', publish)
 
     with pytest.raises(OSError, match='publish failed'):
         convert_collection(databases, _Writable, tmp_path)
