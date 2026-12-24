@@ -156,7 +156,7 @@ The command prints a summary in the selected [output format](README.md#output-an
 | `clashes` | the paths that several games needed, with the games |
 | `header_only_disks` | MAME disks that matched only by the SHA-1 in their header |
 | `errors` | the files that could not be read or written |
-| `stopped` | `disk-full` if the disk was full, and otherwise null |
+| `stopped` | why the run ended early: `disk-full`, or `worker-lost` if a worker process stopped unexpectedly; otherwise null |
 
 Clashes, unsafe names, and errors are also printed on stderr. To list the other skipped files, use `--log-level info`
 before `manage`. A file that is used for any game is not counted as skipped. Other files are counted once, for the first
@@ -184,4 +184,4 @@ Patches found beside a ROM are applied before it is compared and copied. Use `--
 | 1 | options that cannot be combined, directories that overlap, or a target that cannot be written to |
 | 2 | an option or argument that is not valid by itself |
 | 12 | a DAT could not be loaded, changed during the scan, or was not found |
-| 15 | some files could not be read or written, or the disk is full |
+| 15 | some files could not be read or written, or the run ended early |

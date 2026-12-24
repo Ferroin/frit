@@ -36,7 +36,7 @@ lazy from .dat_load import worker_collection
 lazy from .scan import ScanResult, describe_error, load_rom, run_scan, scan_path
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+    from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
     from concurrent.futures import Executor
     from typing import Final, Self
 
@@ -502,6 +502,7 @@ def select_by_detection(
     executor: Executor | None = None,
     observer: ScanObserver | None = None,
     max_pending: int = 16,
+    cancelled: Callable[[], bool] | None = None,
 ) -> SelectionResult:
     '''Select every ROM found under `options.root` that FRIT recognizes, ordered by the paths of their primary files.
 
@@ -520,6 +521,7 @@ def select_by_detection(
        The other arguments are those of run_scan().'''
     report = run_scan(
         options.root, partial(_detect_path, options=options), executor, choose_format=choose_format, observer=observer, max_pending=max_pending,
+        cancelled=cancelled,
     )
     reasons = {item.path: item.reason for item in report.items if isinstance(item, _SkippedFile)}
     games = []
@@ -623,7 +625,7 @@ def _match_batch(
         _check_dats(dats)
 
         try:
-            databases = worker_collection(sources) if collection is None else collection
+            databases = worker_collection(sources, dats) if collection is None else collection
         except (FRITException, OSError, ValueError) as exc:
             found = (exc,) * len(loaded)
         else:
@@ -773,6 +775,7 @@ def select_with_dats(
     executor: Executor | None = None,
     observer: ScanObserver | None = None,
     max_pending: int = 16,
+    cancelled: Callable[[], bool] | None = None,
 ) -> SelectionResult:
     '''Select the entries of DATs that the ROMs found under `options.root` complete, in the order of the DATs and their entries.
 
@@ -797,7 +800,7 @@ def select_with_dats(
     ))
     report = run_scan(
         options.root, None, executor, choose_format=choose_format, observer=observer, max_pending=max_pending, batch_size=_BATCH_SIZE,
-        scan_batch=partial(
+        cancelled=cancelled, scan_batch=partial(
             _match_batch, options=options, sources=sources, dats=dats, hashes=tuple(hashes), collection=None if executor is not None else collection,
         ),
     )

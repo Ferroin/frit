@@ -600,3 +600,55 @@ def test_scan_raw_fallback_with_configured_priority(
     result = scan_module.scan_path(path, options, FormatMatch.POSSIBLE_MATCH, describe)
     expected = scan_module.ScanResult(ignored=True) if last_resort is False else scan_module.ScanResult(items=('unknown-raw',))
     assert result == expected
+
+
+@pytest.mark.parametrize('threads', (0, 2))
+def test_run_scan_cancelled(threads: int, tmp_path: Path) -> None:
+    '''A cancelled scan MUST NOT start more tasks, and MUST raise the errors found until then.'''
+    paths = tuple(tmp_path / f'{index}.rom' for index in range(20))
+    scanned: list[Path] = []
+    observer = _Recorder()
+
+    def scan(path: Path, *, chosen: str | None = None) -> scan_module.ScanResult[str]:
+        if path == tmp_path:
+            return scan_module.ScanResult(children=paths, directory=(0, 0))
+
+        scanned.append(path)
+        return scan_module.ScanResult(error='broken')
+
+    def run(executor: Executor | None) -> None:
+        scan_module.run_scan(
+            tmp_path, scan, executor, choose_format=_never, observer=observer, max_pending=2, cancelled=lambda: bool(scanned),
+        )
+
+    with pytest.raises(scan_module.RunCancelled) as caught:
+        if threads:
+            with ThreadPoolExecutor(threads) as pool:
+                run(pool)
+        else:
+            run(None)
+
+    assert len(scanned) <= max(threads, 1)
+    assert {failure.path for failure in caught.value.errors} <= set(scanned)
+    assert threads or caught.value.errors == (scan_module.ScanFailure(path=paths[0], error='broken'),)
+    assert observer.calls[-1] == ('finish',)
+
+
+def test_run_scan_cancelled_tasks(tmp_path: Path) -> None:
+    '''Tasks that an executor cancels once the scan is cancelled MUST NOT hide that it was cancelled.'''
+    state = [False]
+
+    class CancellingExecutor:
+        __slots__ = ()
+
+        def submit(self: Self, _fn: Any, _requests: Any) -> Future[tuple[scan_module.ScanResult[str], ...]]:
+            future: Future[tuple[scan_module.ScanResult[str], ...]] = Future()
+            state[0] = future.cancel()
+            future.set_running_or_notify_cancel()
+            return future
+
+    with pytest.raises(scan_module.RunCancelled):
+        scan_module.run_scan(
+            tmp_path, lambda _path, /, *, chosen=None: scan_module.ScanResult(), cast('Executor', CancellingExecutor()), choose_format=_never,
+            cancelled=lambda: state[0],
+        )

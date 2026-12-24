@@ -17,6 +17,7 @@ import frit.frontend._common.dat_load as load_module
 lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.dat.plugin import DatabaseParseError
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.core.util import path_fingerprint
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -117,6 +118,20 @@ def test_worker_collection(dats: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert load_module.worker_collection(first) is not collection
     assert loaded == [first, second, first]
     assert tuple(load_module._WORKER_COLLECTION) == (first,)
+
+
+def test_worker_collection_state(dats: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The collection MUST be loaded again when the files it is read from have another state.'''
+    monkeypatch.setattr(load_module, '_WORKER_COLLECTION', {})
+    path = dats / 'homebrew.dat'
+    sources = load_module.DatSources(databases=((path, 'logiqx-xml'),), skip_container_formats=(), mem_entries=None, disk_cache=None)
+    state = ((path, path_fingerprint(path)),)
+
+    collection = load_module.worker_collection(sources, state)
+    assert load_module.worker_collection(sources, state) is collection
+    other = load_module.worker_collection(sources, ((path, None),))
+    assert other is not collection
+    assert load_module.worker_collection(sources, ((path, None),)) is other
 
 
 def test_worker_collection_threads(dats: Path, monkeypatch: pytest.MonkeyPatch) -> None:

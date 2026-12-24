@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from frit.core.dat.filter import EntryFilter
     from frit.core.dat.plugin import DatabasePlugin, PopulateProgress
     from frit.core.dat.types import DatabaseEntry
+    from frit.core.util import PathDependency
 
     from .dat_source import ResolvedDatSource
 
@@ -64,7 +65,7 @@ class DatSources:
 
 
 _WORKER_LOCK: Final = Lock()
-_WORKER_COLLECTION: Final[dict[DatSources, DatabaseCollection]] = {}
+_WORKER_COLLECTION: Final[dict[DatSources, tuple[tuple[PathDependency, ...], DatabaseCollection]]] = {}
 
 
 def load_collection(sources: DatSources) -> DatabaseCollection:
@@ -106,18 +107,22 @@ def load_dat_sources[Source: ResolvedDatSource](
     )
 
 
-def worker_collection(sources: DatSources) -> DatabaseCollection:
+def worker_collection(sources: DatSources, state: tuple[PathDependency, ...] = ()) -> DatabaseCollection:
     '''Return the collection of the DATs listed by `sources` for this process, loading it the first time it is needed.
 
-       Only the collection last loaded is kept.'''
+       Only the collection last loaded is kept. It is loaded again if
+       `state` differs from the one it was loaded for. A process that runs
+       longer than the DATs stay the same MUST be given the files they are
+       read from with their fingerprints, or it keeps using the old data.'''
     with _WORKER_LOCK:
-        collection = _WORKER_COLLECTION.get(sources)
+        loaded = _WORKER_COLLECTION.get(sources)
 
-        if collection is None:
-            collection = load_collection(sources)
-            _WORKER_COLLECTION.clear()
-            _WORKER_COLLECTION[sources] = collection
+        if loaded is not None and loaded[0] == state:
+            return loaded[1]
 
+        collection = load_collection(sources)
+        _WORKER_COLLECTION.clear()
+        _WORKER_COLLECTION[sources] = (state, collection)
         return collection
 
 

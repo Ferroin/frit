@@ -12,6 +12,7 @@
 import errno
 import logging
 
+from concurrent.futures import BrokenExecutor, CancelledError
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum, StrEnum, unique
@@ -20,6 +21,7 @@ lazy import os
 lazy import shutil
 lazy import stat
 
+lazy from functools import partial
 lazy from uuid import uuid4
 
 from frit.core.types.exceptions import FRITException
@@ -33,6 +35,7 @@ lazy from .scan import ScanFailure, directory_contains
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping
+    from concurrent.futures import Executor
     from pathlib import Path
     from typing import Final, Self
 
@@ -49,6 +52,9 @@ _FULL: Final = frozenset({errno.ENOSPC, getattr(errno, 'EDQUOT', errno.ENOSPC)})
 
 #: The hashes that data is compared by if none of its hashes are known.
 _COMPARED: Final = ('sha256',)
+
+#: The number of bytes copied at once when the copy can be cancelled.
+_BLOCK_SIZE: Final = 1024 * 1024
 
 
 @unique
@@ -70,6 +76,8 @@ class Published(StrEnum):
 class StopReason(StrEnum):
     '''Why a run ended before all files were processed.'''
     DISK_FULL = 'disk-full'
+    CANCELLED = 'cancelled'
+    WORKER_LOST = 'worker-lost'
 
 
 class WriteError(FRITException):
@@ -97,11 +105,14 @@ class BuiltOutput:
 
        `temporary` is the finished file, which the caller has to publish or
        delete, or None if there was an error, which `error` then describes.
-       `full` is True if the error is that the disk is full.'''
+       `full` is True if the error is that the disk is full. If
+       `cancelled` is True, there is neither a file nor an error, as the
+       run was cancelled.'''
     path: Path
     temporary: Path | None = None
     error: str | None = None
     full: bool = False
+    cancelled: bool = False
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -127,6 +138,14 @@ class ManageSummary:
     header_only_disks: int
     errors: tuple[ScanFailure, ...]
     stopped: StopReason | None = None
+
+    @classmethod
+    def unwritten(cls: type[Self], stopped: StopReason, errors: tuple[ScanFailure, ...] = ()) -> Self:
+        '''Return the summary of a run that was stopped before the files to write were known.'''
+        return cls(
+            games_written=0, files_written=0, files_replaced=0, files_present=0, files_not_attempted=0, skipped=frozendict(), incomplete=(),
+            clashes=(), header_only_disks=0, errors=errors, stopped=stopped,
+        )
 
     @property
     def data(self: Self) -> dict[str, object]:
@@ -270,13 +289,23 @@ def check_space(output: PlannedOutput, options: WriteOptions, /) -> None:
         raise OSError(errno.ENOSPC, f'Not enough free space: {needed} needed, {left} free')
 
 
-def build_output(output: PlannedOutput, options: WriteOptions, /) -> BuiltOutput:
+def _pass_block(cancelled: Callable[[], bool], block: bytes, /) -> bytes:
+    '''Return a block that is being copied, or raise CancelledError if the run was cancelled.'''
+    if cancelled():
+        raise CancelledError
+
+    return block
+
+
+def build_output(output: PlannedOutput, options: WriteOptions, /, cancelled: Callable[[], bool] | None = None) -> BuiltOutput:
     '''Write the data of an output to a new temporary file in its folder, which is created if it does not exist.
 
        The size of the data, and the state of every file it is read from,
        have to be those found by the scan. No exception is raised for
        errors, which are described by the result, and there is then no
-       temporary file. This can run in a worker process.'''
+       temporary file. `cancelled` is called between the blocks of the
+       data, and the temporary file is deleted if it returns True. This can
+       run in a worker process.'''
     path = options.target / output.path
     temporary: Path | None = None
 
@@ -287,7 +316,12 @@ def build_output(output: PlannedOutput, options: WriteOptions, /) -> BuiltOutput
 
         with _open_source(output.source, options) as source, open(candidate, 'xb') as target:
             temporary = candidate
-            copy_file_data(source, target)
+
+            if cancelled is None:
+                copy_file_data(source, target)
+            else:
+                copy_file_data(source, target, buffer_size=_BLOCK_SIZE, transform=partial(_pass_block, cancelled))
+
             size = target.seek(0, os.SEEK_END)
 
         if size != output.size:
@@ -297,11 +331,30 @@ def build_output(output: PlannedOutput, options: WriteOptions, /) -> BuiltOutput
             temporary.unlink(missing_ok=True)
         if not isinstance(error, Exception):
             raise
+        if isinstance(error, CancelledError):
+            return BuiltOutput(path=path, cancelled=True)
 
         # Formats, including those from plugins, may raise any error for damaged data, which must not affect other games.
         return BuiltOutput(path=path, error=_describe(error), full=_is_full(error))
 
     return BuiltOutput(path=path, temporary=temporary)
+
+
+def compare_output(output: PlannedOutput, options: WriteOptions, /) -> bool | BuiltOutput:
+    '''Return whether the existing file at the path of an output, which has the same size, also has its data.
+
+       No exception is raised for errors, which are described by a
+       BuiltOutput instead. This can run in a worker process.'''
+    path = options.target / output.path
+
+    try:
+        expected = output.digests or hash_source(output.source, options)
+
+        with open_shared(path) as stream:
+            return hash_data(stream, expected) == expected
+    except Exception as error:
+        # The data of the source may have to be read, which can raise any error, as for build_output().
+        return BuiltOutput(path=path, error=_describe(error), full=_is_full(error))
 
 
 def publish_output(built: BuiltOutput, /, *, replace: bool = False) -> Published:
@@ -330,14 +383,16 @@ class _State(Enum):
 
 
 class _GameFailed(Exception):
-    '''Raised to undo what was replaced for a game after one of its files failed.'''
+    '''Raised to undo what was replaced for a game after one of its files failed, or the run was stopped.'''
     __slots__ = ()
 
 
 class _Writer:
     '''Writes the outputs of a plan and keeps track of their states. Instances are not meant to be used from several threads at once.'''
     __slots__ = (
+        '__cancelled',
         '__counted',
+        '__executor',
         '__observer',
         '__options',
         '__plan',
@@ -346,10 +401,15 @@ class _Writer:
         'stopped',
     )
 
-    def __init__(self: Self, plan: Plan, options: WriteOptions, observer: WriteObserver) -> None:
+    def __init__(
+        self: Self, plan: Plan, options: WriteOptions, observer: WriteObserver, cancelled: Callable[[], bool] | None,
+        executor: Executor | None,
+    ) -> None:
         self.__plan = plan
         self.__options = options
         self.__observer = observer
+        self.__cancelled = cancelled
+        self.__executor = executor
         #: The positions of the outputs that the observer was told about.
         self.__counted: set[int] = set()
         self.errors: list[ScanFailure] = []
@@ -380,42 +440,44 @@ class _Writer:
         kind = 'directory' if stat.S_ISDIR(mode) else 'symbolic link' if stat.S_ISLNK(mode) else 'special file'
         raise WriteError(f'There is a {kind} with the name of the file')
 
-    def __is_current(self: Self, output: PlannedOutput, path: Path) -> bool:
-        '''Return whether an existing file has the data of an output.'''
-        if path.stat().st_size != output.size:
-            return False
+    def __run[**P, T](self: Self, function: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs) -> T:
+        '''Call a function as a task of the executor, if there is one.'''
+        return function(*args, **kwargs) if self.__executor is None else self.__executor.submit(function, *args, **kwargs).result()
 
-        expected = output.digests or hash_source(output.source, self.__options)
-
-        with open_shared(path) as stream:
-            return hash_data(stream, expected) == expected
-
-    def __keeps(self: Self, output: PlannedOutput, path: Path) -> bool:
-        '''Return whether an existing file is kept instead of being replaced with an output.'''
+    def __keeps(self: Self, output: PlannedOutput, path: Path) -> bool | BuiltOutput:
+        '''Return whether an existing file is kept instead of being replaced with an output, or the error from comparing them.'''
         match self.__options.overwrite:
             case Overwrite.NEVER:
                 return True
             case Overwrite.ALWAYS:
                 return False
             case Overwrite.MISMATCH:
-                return self.__is_current(output, path)
+                return path.stat().st_size == output.size and self.__run(compare_output, output, self.__options)
 
     def __write(self: Self, output: PlannedOutput, set_aside: Callable[[Path], bool] | None) -> tuple[_State, str | None, bool]:
         '''Write an output, returning its new state, and the description of the error and whether the disk is full if it failed.
 
-           If `set_aside` is given, an existing file is moved with it rather than replaced directly.'''
+           If `set_aside` is given, an existing file is moved with it
+           rather than replaced directly. Raises CancelledError if the run
+           was cancelled, and BrokenExecutor if a worker process was lost.'''
         path = self.__options.target / output.path
 
         try:
             output_folder(output, self.__options)
             exists = self.__exists(path)
 
-            if exists and self.__keeps(output, path):
+            keeps = exists and self.__keeps(output, path)
+
+            if isinstance(keeps, BuiltOutput):
+                return _State.FAILED, keeps.error, keeps.full
+            if keeps:
                 return _State.PRESENT, None, False
 
             check_space(output, self.__options)
-            built = build_output(output, self.__options)
+            built = self.__run(build_output, output, self.__options, self.__cancelled)
 
+            if built.cancelled:
+                raise CancelledError
             if built.error is not None:
                 return _State.FAILED, built.error, built.full
             if exists and set_aside is not None:
@@ -426,20 +488,30 @@ class _Writer:
                     raise
 
             publish_output(built, replace=exists and set_aside is None)
+        except (BrokenExecutor, CancelledError):
+            raise
         except Exception as error:
-            # The data of the source may be read for a comparison, which can raise any error, as for build_output().
             return _State.FAILED, _describe(error), _is_full(error)
 
         return _State.REPLACED if exists else _State.WRITTEN, None, False
 
     def __write_files(self: Self, game: PlannedGame, set_aside: Callable[[Path], bool] | None) -> None:
-        '''Write the outputs of a game that are not written yet. Raises _GameFailed if one of them fails.'''
+        '''Write the outputs of a game that are not written yet. Raises _GameFailed if one of them fails, or the run is stopped.'''
         for position in game.outputs:
             if self.states[position] not in {_State.PENDING, _State.RESTORED}:
                 continue
 
             output = self.__plan.outputs[position]
-            self.states[position], error, full = self.__write(output, set_aside)
+
+            try:
+                if self.__cancelled is not None and self.__cancelled():
+                    raise CancelledError
+
+                self.states[position], error, full = self.__write(output, set_aside)
+            except (BrokenExecutor, CancelledError) as stop:
+                # The file was not written, and is not at fault, so it counts as not attempted.
+                self.stopped = StopReason.CANCELLED if isinstance(stop, CancelledError) else StopReason.WORKER_LOST
+                raise _GameFailed from None
 
             if error is not None:
                 self.__error(self.__options.target / output.path, error)
@@ -452,7 +524,7 @@ class _Writer:
         '''Write the outputs of a game that are not written yet, or none of them if one failed before.
 
            If the game has several files, those that it replaced are
-           restored if one of its files fails.'''
+           restored if one of its files fails or the run is stopped.'''
         if any(self.states[position] is _State.FAILED for position in game.outputs):
             return
 
@@ -486,7 +558,13 @@ class _Writer:
                 self.states[position] = state
 
 
-def run_plan(plan: Plan, options: WriteOptions, observer: WriteObserver | None = None) -> ManageSummary:
+def run_plan(
+    plan: Plan,
+    options: WriteOptions,
+    observer: WriteObserver | None = None,
+    cancelled: Callable[[], bool] | None = None,
+    executor: Executor | None = None,
+) -> ManageSummary:
     '''Write the files of a plan in order, one at a time, and return what was done.
 
        Existing files are kept or replaced as given by
@@ -505,11 +583,20 @@ def run_plan(plan: Plan, options: WriteOptions, observer: WriteObserver | None =
        aside with frit.core.util.set_aside_outputs() until all of its files
        are written, and restored if one of them fails. A file that was
        replaced and then restored is not counted in the summary, unless
-       another game replaces it later.'''
+       another game replaces it later.
+
+       `cancelled` is called before each file, and while the data of a file
+       is copied. When it returns True, the run stops, the file being
+       written is deleted, and the old files of its game are restored.
+
+       If `executor` is given, the data of the files is read and written by
+       its tasks, still one at a time. `cancelled` MUST then be picklable
+       if it is a process pool, and the executor MAY cancel its tasks once
+       it returns True. The run also stops if the executor breaks.'''
     if observer is None:
         observer = WriteObserver()
 
-    writer = _Writer(plan, options, observer)
+    writer = _Writer(plan, options, observer, cancelled, executor)
     # The last game that needs each output.
     last = {position: index for index, game in enumerate(plan.games) for position in game.outputs}
 
@@ -558,6 +645,7 @@ __all__: Final = (
     'build_output',
     'check_directories',
     'check_space',
+    'compare_output',
     'hash_source',
     'output_folder',
     'publish_output',

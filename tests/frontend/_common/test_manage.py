@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, cast
 lazy import errno
 lazy import logging
 
+lazy from concurrent.futures import BrokenExecutor, Future, ThreadPoolExecutor
 lazy from pathlib import Path
 lazy from types import SimpleNamespace
 
@@ -30,6 +31,8 @@ lazy from tests.frontend.rom_library import Library
 lazy from tests.helpers import require_symlinks, synthetic_gb_rom
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from concurrent.futures import Executor
     from typing import Any, Self
 
     from frit.frontend._common.dat_source import DatSource
@@ -64,9 +67,14 @@ class Run:
         self.config = Config(version=CONFIG_VERSION)
         self.frontend = Frontend(self.library)
 
-    def __call__(self: Self, *dats: DatSource, **options: Any) -> ManageSummary:
+    def __call__(
+        self: Self, *dats: DatSource, executor: Executor | None = None, cancelled: Callable[[], bool] | None = None, shared: bool = False,
+        **options: Any,
+    ) -> ManageSummary:
         base = ManageOptions(source=self.library.roms, target=self.target, dats=dats)
-        return run_manage(replace(base, **options), config=self.config, frontend=self.frontend)
+        return run_manage(
+            replace(base, **options), config=self.config, frontend=self.frontend, executor=executor, cancelled=cancelled, shared=shared,
+        )
 
     def configure(self: Self, **fields: Any) -> None:
         self.config = self.config.model_copy(update=fields)
@@ -352,3 +360,117 @@ def test_undecodable_names(run: Run) -> None:
         pytest.skip('The filesystem only stores valid Unicode')
     run(DatSelection.NONE)
     assert run.files() == ['Nintendo Game Boy/bad\udcff.gb', 'Nintendo Game Boy/source.gb']
+
+
+@pytest.mark.parametrize('dats', (True, False))
+def test_cancel(dats: bool, run: Run) -> None:
+    '''A run that is cancelled at any check MUST return a summary that says so, and repeating it MUST complete the work.'''
+    sources = (run.library.dats,) if dats else (DatSelection.NONE,)
+    checks = 0
+
+    def cancelled() -> bool:
+        nonlocal checks
+        checks += 1
+        return checks > limit
+
+    for limit in range(100):
+        checks = 0
+        summary = run(*sources, cancelled=cancelled)
+
+        if summary.stopped is None:
+            break
+
+        assert summary.data['stopped'] == 'cancelled'
+        assert run.files() == []
+
+    assert summary.files_written == 1
+    # Before the DATs, before and during the scan, before the plan, before the file, and in its copy.
+    assert limit > 5
+
+
+def test_shared_executor(run: Run) -> None:
+    '''With a shared executor, files MUST also be written by its tasks, and no more tasks than workers MUST be pending.'''
+    run.configure(concurrency=run.config.concurrency.model_copy(update={'workers': 2}))
+    for index in range(30):
+        run.library.write(f'{index}.bin', str(index).encode())
+
+    tasks: list[str] = []
+    pending = 0
+    most = 0
+
+    class Counting(ThreadPoolExecutor):
+        __slots__ = ()
+
+        def submit(self: Self, fn: Any, /, *args: Any, **kwargs: Any) -> Future[Any]:
+            nonlocal pending, most
+            pending = sum(not future.done() for future in futures) + 1
+            most = max(most, pending)
+            tasks.append(getattr(fn, '__name__', 'scan'))
+            future = super().submit(fn, *args, **kwargs)
+            futures.append(future)
+            return future
+
+    futures: list[Future[Any]] = []
+
+    with Counting(2) as executor:
+        assert run(DatSelection.NONE, executor=executor, raw_fallback=True).files_written == 32
+        assert 'build_output' not in tasks
+        assert run(DatSelection.NONE, executor=executor, shared=True, raw_fallback=True, target=run.target / 'shared').files_written == 32
+        assert tasks.count('build_output') == 32
+        futures.clear()
+        most = 0
+        run(DatSelection.NONE, executor=executor, shared=True, raw_fallback=True)
+
+    assert most <= 2
+
+
+@pytest.mark.parametrize('fail', (False, True))
+def test_shared_executor_hashes(fail: bool, run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Files with the same path MUST be compared by a task, whose errors MUST be reported as without an executor.'''
+    data = (run.library.roms / 'source.gb').read_bytes()
+    run.library.write('sub/source.gb', data)
+
+    def broken(*_: object, **__: object) -> None:
+        raise OSError('Unreadable')
+
+    if fail:
+        monkeypatch.setattr(manage, 'hash_source', broken)
+
+    with ThreadPoolExecutor(1) as executor:
+        summary = run(DatSelection.NONE, executor=executor, shared=True)
+
+    assert (len(summary.clashes), [failure.error for failure in summary.errors]) == ((1, ['Unreadable']) if fail else (0, []))
+    assert run.files() == ['Nintendo Game Boy/source.gb']
+
+
+@pytest.mark.parametrize('broken_task', ('scan', '_hash_task', 'build_output'))
+def test_lost_worker(broken_task: str, run: Run) -> None:
+    '''A worker process that is lost in any phase MUST stop the run with a warning and a summary.'''
+    run.library.write('sub/source.gb', (run.library.roms / 'source.gb').read_bytes())
+
+    class Breaking(ThreadPoolExecutor):
+        __slots__ = ()
+
+        def submit(self: Self, fn: Any, /, *args: Any, **kwargs: Any) -> Future[Any]:
+            if getattr(fn, '__name__', 'scan') == broken_task:
+                raise BrokenExecutor
+            return super().submit(fn, *args, **kwargs)
+
+    with Breaking(1) as executor:
+        summary = run(DatSelection.NONE, executor=executor, shared=True)
+
+    assert summary.data['stopped'] == 'worker-lost'
+    assert 'worker process' in run.frontend.warnings[-1]
+    assert run.files() == []
+
+
+def test_check_options(run: Run) -> None:
+    '''Options that cannot be used MUST be found without starting a run.'''
+    options = ManageOptions(source=run.library.roms, target=run.target)
+    assert manage.check_options(options, config=run.config) == ()
+    assert manage.check_options(replace(options, dats=(run.library.dats,)), config=run.config) == (run.library.dats,)
+    with pytest.raises(ManageUsageError, match='inside'):
+        manage.check_options(replace(options, target=run.library.roms / 'target'), config=run.config)
+    with pytest.raises(ManageUsageError, match='no_device cannot be used without a DAT'):
+        manage.check_options(replace(options, dat_only_filters=('no_device',)), config=run.config)
+    assert not run.target.exists()

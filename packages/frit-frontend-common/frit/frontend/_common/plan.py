@@ -9,6 +9,7 @@
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+lazy from concurrent.futures import BrokenExecutor, CancelledError
 
 lazy from .output_path import UnsafePath, output_paths, path_key
 lazy from .scan import ScanFailure, describe_error
@@ -134,6 +135,8 @@ class _Planner:
         for source in (a, b):
             try:
                 digests.append(self.__hash_source(source))
+            except (BrokenExecutor, CancelledError):
+                raise
             except Exception as error:
                 # Any error means that the data cannot be compared, including those of formats from plugins.
                 self.errors.append(ScanFailure(path=source.path, error=describe_error(source.path, error)))
@@ -206,7 +209,8 @@ def make_plan(
        `hash_source` returns the hashes of the data of a source by name. It
        is only called for files with the same path and size whose known
        hashes have no name in common. If it fails, the files are handled as
-       different. `warn` is called with a message for each game that is
+       different, except that BrokenExecutor and CancelledError are not
+       caught. `warn` is called with a message for each game that is
        left out, as soon as it is.'''
     planner = _Planner(hash_source)
     clashes = []
