@@ -652,8 +652,8 @@ class SQLiteConfig(_Model):
 
     journal_mode: JournalMode | None = Field(default=None, description=(
         'SQLite journal mode for all databases, one of `DELETE`, `TRUNCATE`, `PERSIST`, `MEMORY`, or `WAL`, or `null` to '
-        'use the default of each database. All databases currently default to `TRUNCATE` on Windows and `DELETE` '
-        'elsewhere. `WAL` may improve performance and requires filesystem support. Defaults to `null`.'
+        'use the default of each database, which is `WAL` for the ROM cache, and `TRUNCATE` on Windows and `DELETE` '
+        'elsewhere for all others. `WAL` may improve performance and requires filesystem support. Defaults to `null`.'
     ))
     journal_size_limit: StrictInt = Field(default=DEFAULT_JOURNAL_SIZE_LIMIT, ge=-1, le=(1 << 63) - 1, description=(
         'Size in bytes to which SQLite trims a retained rollback journal or WAL file when it resets it. '
