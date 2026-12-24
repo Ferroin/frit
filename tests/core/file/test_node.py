@@ -3,7 +3,8 @@
 
 '''Tests for node locking and archive paths.'''
 
-from typing import TYPE_CHECKING, cast
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any, Final, cast
 lazy import errno
 lazy import gzip
 lazy import os
@@ -11,6 +12,8 @@ lazy import subprocess
 lazy import sys
 
 lazy from concurrent.futures import ThreadPoolExecutor
+lazy from functools import partial
+lazy from io import BytesIO
 lazy from pathlib import Path
 lazy from shutil import copyfile
 lazy from threading import Event, Thread
@@ -34,18 +37,19 @@ lazy from frit.core.file.node import (
     File,
     FileBase,
     Node,
+    WritableArchive,
     _node_lock,
     get_node,
     observe_creation,
 )
+lazy from frit.core.registry import CONTAINER_REGISTRY
 lazy from frit.core.types.exceptions import InvalidPath
 lazy from frit.core.types.format import FormatMatch, LiteAutodetectionRegistry
 lazy from frit.core.util import note_read_errors
 lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-    from typing import Final
+    from collections.abc import Callable, Iterator
 
     from frit.core.file.node import Container, CreateFlagValue
     from frit.core.types.file import WRBinary
@@ -610,6 +614,81 @@ def test_check_flags_invalid(flags: dict[str, CreateFlagValue], message: str) ->
     '''Unknown flags, values of the wrong type, and values outside of the choices MUST raise ValueError.'''
     with pytest.raises(ValueError, match=message):
         Zip.check_flags(flags)
+
+
+#: Every type of archive that can be written, with the native packages it needs.
+WRITABLE_ARCHIVES: Final = (
+    pytest.param('zip', {'type': 'zip'}, id='zip'),
+    pytest.param('zip', {'type': 'torrentzip'}, id='torrentzip', marks=requires_native('zip')),
+    pytest.param('zip', {'type': 'rvzstd'}, id='rvzstd', marks=requires_native('zip')),
+    pytest.param('7z', {}, id='7z', marks=requires_native('seven_zip')),
+)
+
+
+def _writable(fmt: str) -> type[WritableArchive[Any]]:
+    return cast('type[WritableArchive[Any]]', CONTAINER_REGISTRY[fmt])
+
+
+def test_writable_archives() -> None:
+    '''The tests below MUST cover every archive format that can be written.'''
+    writable = {name for name in CONTAINER_REGISTRY if issubclass(CONTAINER_REGISTRY[name], WritableArchive)}
+    assert writable <= {'zip', '7z'}
+
+
+@pytest.mark.parametrize(('fmt', 'flags'), WRITABLE_ARCHIVES)
+def test_create_from_members(fmt: str, flags: dict[str, CreateFlagValue], tmp_path: Path) -> None:
+    '''An archive MUST be created from streams, each of which MUST be opened once and closed.'''
+    data = {'b/c.bin': b'second', 'a.bin': b'first', 'empty': b''}
+    calls: list[str] = []
+
+    @contextmanager
+    def opened(name: str) -> Iterator[BytesIO]:
+        calls.append(f'open {name}')
+        yield BytesIO(data[name])
+        calls.append(f'close {name}')
+
+    archive = _writable(fmt).create_from_members(((name, partial(opened, name)) for name in data), tmp_path / 'target', flags)
+
+    assert sorted(calls) == sorted(f'{action} {name}' for action in ('open', 'close') for name in data)
+    assert set(archive.members) == set(data)
+
+    for name, value in data.items():
+        with archive.open_member(name) as stream:
+            assert stream.read() == value
+
+
+@pytest.mark.parametrize(('fmt', 'flags'), WRITABLE_ARCHIVES)
+def test_create_from_members_failure(fmt: str, flags: dict[str, CreateFlagValue], tmp_path: Path) -> None:
+    '''A member that cannot be opened MUST be an error that leaves no archive, and bad flags MUST be refused before opening any.'''
+    container = _writable(fmt)
+    target = tmp_path / 'target'
+
+    def fail() -> BytesIO:
+        raise EOFError('damaged')
+
+    with pytest.raises(EOFError, match='damaged'):
+        container.create_from_members((('a', lambda: BytesIO(b'a')), ('b', fail)), target, flags)
+    assert not target.exists()
+
+    with pytest.raises(ValueError, match='Unknown flag'):
+        container.create_from_members((('b', fail),), target, {'unknown': True})
+    assert not target.exists()
+
+
+@pytest.mark.parametrize(('fmt', 'flags'), WRITABLE_ARCHIVES)
+def test_is_valid_output(fmt: str, flags: dict[str, CreateFlagValue], tmp_path: Path) -> None:
+    '''What a format writes MUST be a valid example for the same flags, and other files MUST NOT be.'''
+    container = _writable(fmt)
+    target, other = tmp_path / 'target', tmp_path / 'other'
+    container.create_from_members((('a', lambda: BytesIO(b'a')),), target, flags)
+    other.write_bytes(b'something else')
+
+    assert container.is_valid_output(target, flags)
+    assert not container.is_valid_output(other, flags)
+    assert not container.is_valid_output(tmp_path / 'missing', flags)
+
+    with pytest.raises(ValueError, match='Unknown flag'):
+        container.is_valid_output(target, {'unknown': True})
 
 
 @pytest.mark.parametrize('container', (Zip, Zstd))
