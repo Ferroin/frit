@@ -158,3 +158,28 @@ def test_unsupported_journal_mode_rejected() -> None:
     with pytest.raises(ValueError, match='Unsupported SQLite journal mode'):
         set_sqlite_settings(cast(Any, 'INVALID'), 1024)
 
+
+
+@pytest.mark.parametrize('table', ('record', 'metadata', 'entry'))
+def test_clock_scan(table: sqlite.ClockTable) -> None:
+    '''A scan MUST clear marks, return used rows without one, skip new rows, and look at no more rows than allowed.'''
+    with closing(sqlite3.connect(':memory:')) as db:
+        db.execute(f'CREATE TABLE {table} (id INTEGER PRIMARY KEY, mark INTEGER NOT NULL)').close()
+
+        def marks() -> list[int]:
+            return [mark for mark, in db.execute(f'SELECT mark FROM {table} ORDER BY id')]
+
+        def scan(position: int, end: int, limit: int = 3) -> tuple[tuple[int, ...], int, int, int]:
+            result = sqlite.clock_scan(db, table, position=position, end=end, limit=limit)
+            return result.remove, result.position, result.end, result.looked_at
+
+        assert scan(0, 0) == ((), 0, 0, 0)
+        db.executemany(f'INSERT INTO {table} VALUES (?, ?)', ((1, 2), (3, 1), (5, 0), (6, 1), (7, 2), (9, 1))).close()
+        assert scan(0, 0) == ((), 0, 9, 0)
+        assert scan(0, 9) == ((3,), 5, 9, 3)
+        assert marks() == [1, 1, 0, 1, 2, 1]
+        # A row that was added since the round began is left for the next round. Nothing is deleted.
+        db.execute(f'INSERT INTO {table} VALUES (10, 2)').close()
+        assert scan(5, 9, 10) == ((6, 9), 9, 9, 3)
+        assert marks() == [1, 1, 0, 1, 1, 1, 2]
+        assert scan(9, 9) == ((), 0, 10, 0)

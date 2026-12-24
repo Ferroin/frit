@@ -7,6 +7,7 @@ import logging
 import os
 import sqlite3
 
+from dataclasses import dataclass
 from threading import Lock
 from typing import TYPE_CHECKING, Literal, get_args
 lazy from contextlib import suppress
@@ -24,6 +25,40 @@ _SETTINGS_LOCK: Final = Lock()
 _settings: tuple[JournalMode | None, int] = (None, DEFAULT_JOURNAL_SIZE_LIMIT)
 _WAL_WARNED_LOCK: Final = Lock()
 _WAL_WARNED: Final[set[str]] = set()
+
+type ClockTable = Literal['record', 'metadata', 'entry']
+
+# The statements of clock_scan() for each table: read the next rows, clear their marks, and find the end of the next round.
+_CLOCK_STATEMENTS: Final[frozendict[ClockTable, tuple[str, str, str]]] = frozendict({
+    'record': (
+        'SELECT id, mark FROM record WHERE id > ? AND id <= ? ORDER BY id LIMIT ?',
+        'UPDATE record SET mark = 1 WHERE id > ? AND id <= ? AND mark = 2',
+        'SELECT max(id) FROM record',
+    ),
+    'metadata': (
+        'SELECT id, mark FROM metadata WHERE id > ? AND id <= ? ORDER BY id LIMIT ?',
+        'UPDATE metadata SET mark = 1 WHERE id > ? AND id <= ? AND mark = 2',
+        'SELECT max(id) FROM metadata',
+    ),
+    'entry': (
+        'SELECT id, mark FROM entry WHERE id > ? AND id <= ? ORDER BY id LIMIT ?',
+        'UPDATE entry SET mark = 1 WHERE id > ? AND id <= ? AND mark = 2',
+        'SELECT max(id) FROM entry',
+    ),
+})
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class ClockScan:
+    '''The result of one step of clock_scan().'''
+    remove: tuple[int, ...]
+    '''The ids of the rows that the caller should delete.'''
+    position: int
+    '''The `position` of the next step.'''
+    end: int
+    '''The `end` of the next step.'''
+    looked_at: int
+    '''How many rows were looked at, or 0 if this step only started a new round.'''
 
 
 def set_sqlite_settings(journal_mode: JournalMode | None, journal_size_limit: int) -> None:
@@ -81,6 +116,36 @@ def _set_journal_mode(db: sqlite3.Connection, database: str | Path, mode: Journa
                 return
             _WAL_WARNED.add(key)
         _LOGGER.warning(f'{database}: SQLite journal mode WAL is not available, using {DEFAULT_JOURNAL_MODE} instead')
+
+
+def clock_scan(db: sqlite3.Connection, table: ClockTable, /, *, position: int, end: int, limit: int) -> ClockScan:
+    '''Go through the next rows of a table with the CLOCK rule, which decides what to remove from a cache.
+
+       The table MUST have an integer primary key `id`, and a column `mark`
+       that is 0 for new rows, 1 for used ones, and 2 for used ones that
+       were used again since the rule last came to them. This looks at no
+       more than `limit` rows with an `id` above `position` and up to
+       `end`. It changes a mark of 2 to 1, and returns the ids of the rows
+       that already had 1. New rows are skipped, but count toward the
+       limit. Nothing is deleted, as what belongs to a row depends on the
+       table.
+
+       A round covers the rows that existed when it began, so that rows
+       added since do not keep it from returning to old ones. If no rows
+       are left in it, the result is the start of the next round, with
+       `looked_at` set to 0. The first round starts with a `position` and
+       `end` of 0.
+
+       The caller MUST have a write transaction open, and MUST store
+       `position` and `end` in the same transaction.'''
+    select, unmark, last = _CLOCK_STATEMENTS[table]
+    rows = db.execute(select, (position, end, limit)).fetchall()
+    if not rows:
+        return ClockScan(remove=(), position=0, end=db.execute(last).fetchone()[0] or 0, looked_at=0)
+
+    reached = rows[-1][0]
+    db.execute(unmark, (position, reached)).close()
+    return ClockScan(remove=tuple(row for row, mark in rows if mark == 1), position=reached, end=end, looked_at=len(rows))
 
 
 def connect(
