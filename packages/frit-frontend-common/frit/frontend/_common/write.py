@@ -8,8 +8,8 @@
    publish_output() then gives it its final name, so that every file with
    its final name is complete. This includes archives, whose files are not
    written on their own. A converted ROM can have several files, and is
-   complete if its primary file has its final name. Nothing in the target is replaced unless the
-   options allow it.'''
+   complete if its primary file has its final name. Nothing in the target
+   is replaced unless the options allow it.'''
 
 import errno
 import logging
@@ -24,6 +24,7 @@ lazy import shutil
 lazy import stat
 
 lazy from functools import partial
+lazy from pathlib import Path, PurePosixPath
 lazy from tempfile import TemporaryDirectory, mkdtemp
 lazy from uuid import uuid4
 
@@ -53,7 +54,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping
     from concurrent.futures import Executor
     from contextlib import AbstractContextManager
-    from pathlib import Path, PurePosixPath
     from typing import Final, Self
 
     from frit.core.file.node import Archive, WritableArchive
@@ -560,9 +560,11 @@ def _converted_files(output: PlannedConversion, path: Path, /) -> tuple[Path, ..
     return additional
 
 
-def verify_conversion(output: PlannedConversion, options: WriteOptions, /) -> tuple[str, ...] | BuiltOutput:
-    '''Return the names of the files of the existing converted ROM at the path of an output, or an empty tuple if it cannot be read.
+def verify_conversion(output: PlannedConversion, options: WriteOptions, /) -> tuple[PurePosixPath, ...] | BuiltOutput:
+    '''Return the files of the existing converted ROM at the path of an output, or an empty tuple if it cannot be read.
 
+       The paths are relative to the target. Files outside of it, which a
+       sheet that was not written by FRIT can name, are left out.
        It is only checked that FRIT can read the ROM in its format, and not
        which ROM it is. No exception is raised for errors, which are
        described by a BuiltOutput instead. This can run in a worker
@@ -574,7 +576,13 @@ def verify_conversion(output: PlannedConversion, options: WriteOptions, /) -> tu
     except Exception as error:
         return BuiltOutput(path=path, error=_describe(error), full=_is_full(error))
 
-    return () if additional is None else (*(each.name for each in additional), path.name)
+    if additional is None:
+        return ()
+
+    # The files are not always beside the primary file, as they are for a ROM that was converted by run_plan().
+    target = Path(os.path.abspath(options.target))
+    files = (Path(os.path.abspath(each)) for each in additional)
+    return (*(PurePosixPath(file.relative_to(target).as_posix()) for file in files if file.is_relative_to(target)), output.path)
 
 
 def verify_archive(output: PlannedArchive, options: WriteOptions, /) -> bool | BuiltOutput:
@@ -769,9 +777,8 @@ class _Writer:
             if key in self.__planned or self.__taken.get(key, position) != position:
                 raise WriteError(f'The additional file {name!r} has the path of another file')
 
-    def __record_converted(self: Self, position: int, output: PlannedConversion, names: Iterable[str]) -> None:
+    def __record_converted(self: Self, position: int, paths: tuple[PurePosixPath, ...]) -> None:
         '''Record the files of a converted ROM that are in the target now.'''
-        paths = tuple(map(output.path.with_name, names))
         self.__converted[position] = paths
         self.__taken.update((path_key(path), position) for path in paths)
 
@@ -825,12 +832,12 @@ class _Writer:
                 if self.__options.overwrite is Overwrite.NEVER:
                     return _State.PRESENT, None, False
                 if self.__options.overwrite is Overwrite.INVALID:
-                    names = self.__run(verify_conversion, output, self.__options)
+                    files = self.__run(verify_conversion, output, self.__options)
 
-                    if isinstance(names, BuiltOutput):
-                        return _State.FAILED, names.error, names.full
-                    if names:
-                        self.__record_converted(position, output, names)
+                    if isinstance(files, BuiltOutput):
+                        return _State.FAILED, files.error, files.full
+                    if files:
+                        self.__record_converted(position, files)
                         return _State.PRESENT, None, False
 
             built = self.__run(build_output, output, self.__options)
@@ -843,7 +850,7 @@ class _Writer:
             finally:
                 _remove_built(cast('Path', built.temporary))
 
-            self.__record_converted(position, output, built.names)
+            self.__record_converted(position, tuple(map(output.path.with_name, built.names)))
             return state, None, False
         except (BrokenExecutor, CancelledError):
             raise

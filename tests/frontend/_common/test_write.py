@@ -1475,6 +1475,34 @@ def test_convert_existing_directory(disc: Target) -> None:
         assert disc.files() == {}
 
 
+def test_convert_existing_folders(disc: Target, tmp_path: Path) -> None:
+    '''With `invalid`, the files that a readable sheet names MUST be protected where they are, and not beside the sheet.'''
+    plan = disc.plan()
+    assert disc.run(plan=plan).errors == ()
+    places = dict(zip(TRACKS, (f'sub/{TRACKS[0]}', f'../{TRACKS[1]}', str(tmp_path / TRACKS[2]), f'sub/../{TRACKS[3]}', TRACKS[4]), strict=True))
+    sheet = disc.target / 'Game.cue'
+    text = sheet.read_text(encoding='utf-8')
+    (disc.target / 'sub').mkdir()
+    for name, place in places.items():
+        text = text.replace(name, place)
+        (disc.target / name).rename(disc.target / place)
+    sheet.write_text(text, encoding='utf-8')
+    before = disc.files()
+
+    first, = plan.outputs
+    assert isinstance(first, PlannedConversion)
+    assert write.verify_conversion(first, disc.options()) == tuple(map(PurePosixPath, (f'sub/{TRACKS[0]}', *TRACKS[3:], 'Game.cue')))
+
+    def rerun(path: str) -> list[str]:
+        outputs = (first, replace(first, path=PurePosixPath(path)))
+        both = replace(plan, outputs=outputs, games=(plan.games[0], replace(plan.games[0], outputs=(1,))))
+        return [failure.error for failure in disc.run(Overwrite.INVALID, plan=both).errors]
+
+    assert rerun('sub/Game.xyz') == [f'The additional file {TRACKS[0]!r} has the path of another file']
+    assert rerun('Game.xyz') == [f'The additional file {TRACKS[3]!r} has the path of another file']
+    assert disc.files() == before
+
+
 def test_convert_missing_companion(target: Target, tmp_path: Path) -> None:
     '''With `invalid`, a converted ROM without one of its files MUST be replaced, also if FRIT can load it without that file.'''
     cue = write_companion_cue(tmp_path)
@@ -1482,7 +1510,7 @@ def test_convert_missing_companion(target: Target, tmp_path: Path) -> None:
         path=PurePosixPath('disc.cue'), source=SourceRef(path=cue, format='raw'), format='unknown-cue', originals=(),
     )
     options = replace(target.options(), target=tmp_path)
-    assert write.verify_conversion(output, options) == ('disc.bin', 'disc.cdt', 'disc.sbi', 'disc.cue')
+    assert write.verify_conversion(output, options) == tuple(map(PurePosixPath, ('disc.bin', 'disc.cdt', 'disc.sbi', 'disc.cue')))
     (tmp_path / 'disc.bin').unlink()
     assert write.verify_conversion(output, options) == ()
 
@@ -1577,7 +1605,7 @@ def test_convert_worker_data(disc: Target) -> None:
     assert built.names == (*TRACKS, 'Game.cue')
     assert write.publish_output(built) is write.Published.WRITTEN
     assert set(disc.files()) == {*TRACKS, 'Game.cue'}
-    assert pickle.loads(pickle.dumps(write.verify_conversion(output, options))) == (*TRACKS, 'Game.cue')
+    assert pickle.loads(pickle.dumps(write.verify_conversion(output, options))) == tuple(map(PurePosixPath, (*TRACKS, 'Game.cue')))
 
 
 def test_convert_with_executor(disc: Target, tmp_path: Path) -> None:
