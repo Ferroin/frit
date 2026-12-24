@@ -390,6 +390,7 @@ def _select(
         patch_limits=config.limits.patch.to_patch_limits(),
         last_resort=last_resort,
         excluded=options.target,
+        cache=config.cache,
     )
 
     with frontend.scanning() as (choose_format, observer):
@@ -517,6 +518,7 @@ def _run(
         skip_container_formats=options.exclude_container_formats,
         patch_limits=config.limits.patch.to_patch_limits(),
         archive_format=None if packer is None else packer.format,
+        cache=config.cache,
     )
     writers = executor if shared else None
     hash_function = (

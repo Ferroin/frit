@@ -254,10 +254,12 @@ noticed until it passes. A nonnegative number; `0` checks the file every time it
 
 #### ROM cache
 
-`rom info` and the `rom_info` tool of the MCP server keep what they find out about local ROMs in the `rom` subdirectory of
-`cache.path`: the format, the archive member and the patches that belong to a path, the hashes, and the metadata. The next
-time, FRIT only loads the ROM if something is missing. Hashes are shared by all commands that load the same data, for
-example with and without `--format`.
+FRIT keeps what it finds out about local ROMs in the `rom` subdirectory of `cache.path`: the format, the archive member
+and the patches that belong to a path, and the hashes, including those of tracks and patched data that are matched against
+DATs. `rom info` and the `rom_info` tool of the MCP server also keep the metadata. The next time, FRIT neither detects the
+format nor computes a hash again, unless it is missing. Hashes are shared by all commands that load the same data, for
+example `dat report` and `manage`. The [CLI](cli/README.md#rom-cache) and [MCP](mcp/README.md#rom-cache) documentation
+lists the commands and tools that use the cache.
 
 - **Size.** Without metadata, 256 MiB holds about 240,000 ROMs with four hashes each. Metadata takes about as much space
   again for each ROM, and is limited to half of the cache. If the cache is full, FRIT mostly removes entries that were
@@ -267,7 +269,8 @@ example with and without `--format`.
   `frit cache prune` is run.
 - **Changed files.** An entry is used as long as the ROM, the other files that it needs, and the patches found next to
   it have the same size, modification time, and inode. A change that keeps all three is not noticed, and FRIT then
-  reports the old results. Set a new modification time in this case. `rom verify` never uses the cache.
+  uses the old results, so `manage` can copy the file under the wrong name. Set a new modification time in this case.
+  `rom verify` never uses the cache.
 - **Moved files.** Entries belong to the path of a file, so files that were moved or renamed are hashed again.
 - **Changed settings.** Changes to the configuration of a plugin, including its decryption keys, make the entries of all
   ROMs outdated. If only priorities are changed, the hashes are kept. The cache holds a digest of the configuration, and

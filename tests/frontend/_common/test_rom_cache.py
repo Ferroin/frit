@@ -12,6 +12,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 lazy import errno
 
+lazy from functools import partial
 lazy from io import BytesIO
 lazy from pathlib import Path
 lazy from types import SimpleNamespace
@@ -21,7 +22,7 @@ import pytest
 
 from frit.config.model import CacheConfig
 from frit.frontend._common import rom_cache as module, rom_environment
-from frit.frontend._common.rom_cache import LoadSettings, cached_rom, close_rom_caches, open_rom_cache
+from frit.frontend._common.rom_cache import LoadSettings, cached_rom, cached_roms, close_rom_caches, open_rom_cache
 lazy from frit.core.file.patch import PatchLimits
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.filelock import FileLock
@@ -29,9 +30,9 @@ lazy from frit.core.plugin import ROMInfoCacheAction
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.cache import HashValue, Selection
 lazy from frit.core.rom.hash import select_hashes
-lazy from frit.core.util import note_read_errors, track_read_errors
+lazy from frit.core.util import note_read_errors, record_path_dependency, track_read_errors
 lazy from frit.frontend._common.scan import raw_fallback_exclusions
-lazy from tests.helpers import require_symlinks
+lazy from tests.helpers import require_symlinks, wait_for_new_timestamp
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -196,7 +197,7 @@ def test_selection_keys(game: Path) -> None:
         {'path': game.with_name('other')}, {'format': INES}, {'skip_formats': frozenset({'a'})}, {'skip_patch_formats': frozenset({'a'})},
         {'skip_container_formats': frozenset({'a'})}, {'patches': (Path('a'),)}, {'patch_format': 'ips'}, {'autopatch': True},
         {'patch_limits': PatchLimits(max_records=1)}, {'follow_playlists': False}, {'raw_fallback': True}, {'raw_fallback': False},
-        {'verify_recorded': True}, {'format': 'unknown'},
+        {'verify_recorded': True}, {'format': 'unknown'}, {'scanned': True}, {'all_formats': True},
     )
     keys = {replace(base, **change).selection_key for change in changes} | {base.selection_key}
     assert len(keys) == len(changes) + 1
@@ -442,6 +443,92 @@ def test_unknown_patch_names(loader: Loader, game: Path, monkeypatch: pytest.Mon
     value, _ = loader.hash(LoadSettings(path=game))
     assert loader.counts() == (1, 1, 0)
     assert loader.hash(LoadSettings(path=game)) == (value, True)
+
+
+def test_batch(loader: Loader, tmp_path: Path) -> None:
+    '''ROMs that are used together MUST be looked up and stored together, and only depend on their own files and errors.'''
+    paths = [tmp_path / name for name in ('a.nes', 'b.nes', 'c.nes')]
+    for index, path in enumerate(paths):
+        path.write_bytes(ROM_DATA + bytes((index,)) * 0x2000)
+    settings = [LoadSettings(path=path) for path in paths]
+
+    def run() -> list[tuple[bool, bool]]:
+        '''Hash the ROMs after loading them all, with a read error for the second one, and return what was known about each.'''
+        with cached_roms(cache := open_rom_cache(loader.config)) as batch, select_hashes(('crc32',)):
+            found = batch.look_up(settings)
+            roms = [
+                cached.load(partial(loader.load, item, None if cached.selection is None else cached.selection.format_id))
+                for item, cached in zip(settings, found, strict=True)
+            ]
+            known = [(cached.selection is not None, bool(cached.hashes)) for cached in found]
+            for index, rom in enumerate(roms):
+                assert rom.hashes['crc32']
+                if index == 1:
+                    with found[1].track():
+                        fail_read()
+        assert cache is not None
+        cache.flush()
+        return known
+
+    assert run() == [(False, False)] * 3
+    assert loader.counts() == (3, 2, 0)
+
+    changed = paths[2]
+    wait_for_new_timestamp(changed)
+    changed.write_bytes(changed.read_bytes())
+    assert run() == [(True, True), (True, False), (False, False)]
+
+
+def test_batch_with_chosen_format(loader: Loader, game: Path) -> None:
+    '''A format that was chosen MUST NOT be stored, but the hashes MUST be shared.'''
+    settings = LoadSettings(path=game)
+    value, _ = loader.hash(settings)
+    with cached_roms(open_rom_cache(loader.config)) as batch, select_hashes(('crc32',)):
+        cached = batch.chosen(replace(settings, scanned=True))
+        assert cached.selection is None
+        assert cached.load(lambda: loader.load(settings, INES)).hashes['crc32'] == value
+        assert cached.hashes
+        with pytest.raises(RuntimeError, match='not loaded'):
+            batch.chosen(settings).rom()
+    assert loader.counts() == (1, 1, 0)
+
+
+def test_batch_without_cache(loader: Loader, game: Path) -> None:
+    '''Without a cache, the ROMs MUST be loaded as they are.'''
+    settings = LoadSettings(path=game)
+    with cached_roms(None) as batch:
+        cached, = batch.look_up((settings,))
+        assert cached.load(lambda: loader.load(settings, None)).hashes['crc32']
+
+
+def test_failed_batch_stores_nothing(loader: Loader, game: Path) -> None:
+    settings = LoadSettings(path=game)
+    with pytest.raises(RuntimeError, match='failed'), cached_roms(open_rom_cache(loader.config)) as batch:
+        batch.look_up((settings,))[0].load(lambda: loader.load(settings, None))
+        raise RuntimeError('failed')
+    assert loader.counts() == (0, 0, 0)
+
+
+def test_only_new_results_are_stored(loader: Loader, game: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Nothing MUST be written if everything was in the cache already.'''
+    settings = LoadSettings(path=game)
+    loader.hash(settings)
+
+    def fail(*_args: object) -> None:
+        pytest.fail('Something was stored')
+
+    monkeypatch.setattr(module.ROMDiskCache, 'store', fail)
+    assert loader.hash(settings)[1]
+
+
+def test_other_files_are_not_dependencies(loader: Loader, game: Path, tmp_path: Path) -> None:
+    '''Without metadata, files that the block uses for something else MUST NOT make the records out of date.'''
+    other = tmp_path / 'other'
+    with loader.open(LoadSettings(path=game)) as cached, select_hashes(('crc32',)):
+        assert cached.rom().hashes['crc32']
+        record_path_dependency(other)
+    other.touch()
+    assert loader.hash(LoadSettings(path=game))[1]
 
 
 def test_without_cache(loader: Loader, game: Path) -> None:

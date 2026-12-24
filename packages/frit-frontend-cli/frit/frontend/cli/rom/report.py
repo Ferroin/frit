@@ -12,7 +12,7 @@ import rich_click as click
 
 from frit.core.types.format import FormatMatch
 lazy from frit.core.rom.flat import FlatROM
-lazy from frit.frontend._common.scan import ScanOptions, load_rom, scan_path
+lazy from frit.frontend._common.scan import SCAN_BATCH_SIZE, ScanOptions, load_rom, scan_batch
 
 from .util import EXCLUDE_ROM_FORMATS
 from .._paths import ArchivePath
@@ -156,10 +156,16 @@ def report(
         skip_patch_formats=tuple(exclude_patch_formats),
         skip_container_formats=tuple(exclude_container_formats),
         patch_limits=config.limits.patch.to_patch_limits(),
+        cache=config.cache,
+        # The report lists every format that matches best.
+        all_formats=True,
     )
     describe = functools.partial(_describe, options=options)
-    scan = functools.partial(scan_path, options=options, minimum=FormatMatch[min_match.upper()], describe=describe)
-    result = run_scan(directory, scan, get_executor(), max_pending=max(1, 4 * config.concurrency.worker_processes))
+    scan = functools.partial(scan_batch, options=options, minimum=FormatMatch[min_match.upper()], describe=describe)
+    result = run_scan(
+        directory, None, get_executor(), scan_batch=scan, batch_size=SCAN_BATCH_SIZE,
+        max_pending=max(1, 4 * config.concurrency.worker_processes),
+    )
     rows = sorted(result.items, key=lambda x: str(x[0]))
     write_report(output, report_format, COLUMNS, rows)
     summary = {'matched': len(rows), 'ignored': result.ignored, 'errors': len(result.errors)}

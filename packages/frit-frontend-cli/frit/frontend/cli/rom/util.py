@@ -5,6 +5,7 @@
 
 import logging
 
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 import rich_click as click
@@ -12,6 +13,8 @@ import rich_click as click
 from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.types.format import FormatMatch
+lazy from frit.frontend._common.rom_cache import LoadSettings, cached_rom, close_rom_caches, open_rom_cache
+lazy from frit.frontend._common.scan import raw_fallback_exclusions
 
 from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message, processing_status
@@ -21,11 +24,14 @@ lazy from ..patch.util import get_patch
 _LOGGER: Final = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterator, Sequence
+    from contextlib import AbstractContextManager
     from pathlib import Path
     from typing import Final
 
     from frit.core.rom.base import ROM
+    from frit.core.rom.cache import ROMDiskCache
+    from frit.frontend._common.rom_cache import CachedROM
 
 ROM_ID_TYPE: Final = FormatIDType(lambda: FORMAT_REGISTRY, 'ROM')
 
@@ -162,3 +168,76 @@ def get_rom(
     except (OSError, IOError):
         log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
+
+
+def rom_loader(
+    ctx: click.Context,
+    path: Path,
+    fmt: str | None = None,
+    pfmt: str | None = None,
+    patches: Sequence[Path] = (),
+    autopatch: bool = True,
+    skip_formats: Sequence[str] = (),
+    skip_patch_formats: Sequence[str] = (),
+    skip_container_formats: Sequence[str] = (),
+    *,
+    raw_fallback: bool | None = None,
+    quiet: bool = False,
+) -> tuple[ROMDiskCache | None, LoadSettings, Callable[[CachedROM, str | None], AbstractContextManager[ROM]]]:
+    '''Return what is needed to load a ROM with get_rom() through the ROM cache.
+
+       These are the cache, which is closed when the command ends, or None
+       if it is turned off, the settings to look the ROM up with, and the
+       function that loads it, as for
+       frit.frontend._common.rom_info.rom_info().
+
+       raw_fallback is the value of the option of that name, or None if the
+       command does not have it. The other arguments are those of get_rom().'''
+    config = get_config()
+    cache = open_rom_cache(config.cache)
+    if cache is not None:
+        ctx.call_on_close(close_rom_caches)
+    settings = LoadSettings(
+        path=path, format=fmt, skip_formats=frozenset(skip_formats), skip_patch_formats=frozenset(skip_patch_formats),
+        skip_container_formats=frozenset(skip_container_formats), patches=tuple(patches), patch_format=pfmt, autopatch=autopatch,
+        patch_limits=config.limits.patch.to_patch_limits(), raw_fallback=raw_fallback,
+    )
+    skip_rom = raw_fallback_exclusions(skip_formats, raw_fallback)
+
+    @contextmanager
+    def load(cached: CachedROM, known: str | None) -> Iterator[ROM]:
+        yield get_rom(
+            ctx, path, fmt if known is None else known, pfmt, patches, autopatch, skip_rom, skip_patch_formats, skip_container_formats,
+            last_resort=raw_fallback is True, quiet=quiet, on_ambiguous=cached.indefinite,
+        )
+
+    return cache, settings, load
+
+
+@contextmanager
+def open_rom(
+    ctx: click.Context,
+    path: Path,
+    fmt: str | None = None,
+    pfmt: str | None = None,
+    patches: Sequence[Path] = (),
+    autopatch: bool = True,
+    skip_formats: Sequence[str] = (),
+    skip_patch_formats: Sequence[str] = (),
+    skip_container_formats: Sequence[str] = (),
+    *,
+    raw_fallback: bool | None = None,
+    quiet: bool = False,
+) -> Iterator[ROM]:
+    '''Provide a ROM loaded with get_rom(), which takes the hashes that are known from the ROM cache.
+
+       The hashes that the block computes are added to the cache, unless it
+       raises an exception, so it SHOULD NOT exit after hashing the ROM.
+       The arguments are those of rom_loader().'''
+    cache, settings, load = rom_loader(
+        ctx, path, fmt, pfmt, patches, autopatch, skip_formats, skip_patch_formats, skip_container_formats,
+        raw_fallback=raw_fallback, quiet=quiet,
+    )
+
+    with cached_rom(cache, settings, lambda known: load(cached, known)) as cached:
+        yield cached.rom()

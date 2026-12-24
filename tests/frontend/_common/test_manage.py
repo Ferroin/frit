@@ -20,22 +20,24 @@ import pytest
 from frit.frontend._common.archive_output import CopyContainers, Packer
 from frit.frontend._common.dat_source import DatabaseID, DatSelection
 from frit.frontend._common.manage import ManageFrontend
-lazy from frit.config.model import CONFIG_VERSION, Config
+lazy from frit.config.model import CONFIG_VERSION, CacheConfig, Config
 lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.collection import DatabaseCollection, ScanError
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom import hash as hash_module
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.frontend._common import manage
+lazy from frit.frontend._common import manage, write as write_module
 lazy from frit.frontend._common.dat_filter import build_filter
 lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, check_options, run_manage
 lazy from frit.frontend._common.output_path import GameSubdir, TargetRules
+lazy from frit.frontend._common.rom_cache import close_rom_caches
 lazy from frit.frontend._common.selection import DatChanged, SkipReason
-lazy from frit.frontend._common.write import StopReason
+lazy from frit.frontend._common.write import Overwrite, StopReason
 lazy from tests.frontend.rom_library import Library
-lazy from tests.helpers import require_symlinks, synthetic_gb_rom, synthetic_n64_rom
+lazy from tests.helpers import require_symlinks, synthetic_gb_rom, synthetic_n64_rom, wait_for_new_timestamp
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from concurrent.futures import Executor
     from typing import Any, Self
 
@@ -746,3 +748,85 @@ def test_convert_to_compound_format(run: Run) -> None:
     options = ManageOptions(source=run.library.roms, target=run.target, convert={'nintendo-64-native': compound})
     with pytest.raises(ManageUsageError, match='is not supported'):
         check_options(options, config=run.config)
+
+
+def _hashed(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, tuple[str, ...]]]:
+    '''Record the sizes of the data that is hashed, and the names of the hashes.'''
+    calls: list[tuple[int, tuple[str, ...]]] = []
+
+    def record(stream: Any, names: tuple[str, ...]) -> frozendict[str, str]:
+        calls.append((stream.size, tuple(names)))
+        return original(stream, names)
+
+    original = hash_module.hash_data
+    monkeypatch.setattr(hash_module, 'hash_data', record)
+    return calls
+
+
+@pytest.fixture
+def cached_run(run: Run, tmp_path: Path) -> Iterator[Run]:
+    '''A run with a new ROM cache that also holds the hashes of small files.'''
+    run.configure(cache=CacheConfig.model_validate({'path': tmp_path / 'cache', 'rom': {'min-hash-size': 0}}))
+    yield run
+    close_rom_caches()
+
+
+def test_repeated_run_uses_cache(cached_run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A repeated run with DATs MUST NOT hash the source again, and MUST select the same games.'''
+    hashed = _hashed(monkeypatch)
+    first = cached_run(cached_run.library.dats)
+    assert hashed
+    hashed.clear()
+    second = cached_run(cached_run.library.dats, target=cached_run.target / 'second')
+    assert hashed == []
+    assert (second.files_written, second.data['skipped']) == (first.files_written, first.data['skipped'])
+
+
+@pytest.mark.parametrize('shared', (False, True))
+def test_clash_uses_cache(shared: bool, cached_run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The hashes that files with the same path are compared by MUST be taken from the cache.'''
+    data = (cached_run.library.roms / 'source.gb').read_bytes()
+    cached_run.library.write('sub/source.gb', data)
+    cached_run.library.zip('pack.zip', {'source.gb': data})
+    hashed = _hashed(monkeypatch)
+
+    with ThreadPoolExecutor(1) as executor:
+        for expected in (3, 0):
+            summary = cached_run(DatSelection.NONE, executor=executor if shared else None, shared=shared)
+            assert (summary.clashes, summary.errors) == ((), ())
+            assert len(hashed) <= expected
+            assert bool(hashed) is bool(expected)
+            hashed.clear()
+
+
+def test_clash_of_rom_that_does_not_load(cached_run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''If the ROM of a file cannot be loaded to use its hashes from the cache, the data of the file itself MUST be compared.'''
+    cached_run.library.write('sub/source.gb', (cached_run.library.roms / 'source.gb').read_bytes())
+    failed: list[object] = []
+    load = write_module._load_source
+
+    def fail(source: Any, options: Any) -> Any:
+        if not failed:
+            failed.append(source)
+            raise ValueError('Damaged')
+        return load(source, options)
+
+    monkeypatch.setattr(write_module, '_load_source', fail)
+    summary = cached_run(DatSelection.NONE)
+    assert failed
+    assert (summary.clashes, summary.errors) == ((), ())
+    assert cached_run.files() == ['Nintendo Game Boy/source.gb']
+
+
+def test_overwrite_mismatch_uses_cache(cached_run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Without DATs, comparing the source with the files in the target MUST only hash the target once the source is known.'''
+    cached_run(DatSelection.NONE)
+    assert cached_run(DatSelection.NONE, overwrite=Overwrite.MISMATCH).files_written == 0
+    hashed = _hashed(monkeypatch)
+    assert cached_run(DatSelection.NONE, overwrite=Overwrite.MISMATCH).files_written == 0
+    assert hashed == []
+
+    path = cached_run.library.roms / 'source.gb'
+    wait_for_new_timestamp(path)
+    path.write_bytes(path.read_bytes()[:-1] + b'\x01')
+    assert cached_run(DatSelection.NONE, overwrite=Overwrite.MISMATCH).files_replaced == 1

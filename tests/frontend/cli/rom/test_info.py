@@ -19,6 +19,7 @@ lazy import yaml
 lazy from click.testing import CliRunner, _NamedTextIOWrapper
 
 lazy import frit.frontend.cli.rom.info as info_module
+lazy import frit.frontend.cli.rom.util as rom_util
 
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.nintendo.nes import iNES
@@ -164,7 +165,7 @@ def test_info_units(configured: str, options: tuple[str, ...], expected: str, tm
         'headers': {'sample': {'fields': {'size': 1536}, 'data': {'extra': {'file_size': 1536}}}},
         'header': {'stream_buffer_size': 1536},
     }
-    monkeypatch.setattr(info_module, 'get_rom', lambda *args, **kwargs: SimpleNamespace(serializable_info_with_hashes=lambda names: output))
+    monkeypatch.setattr(rom_util, 'get_rom', lambda *args, **kwargs: SimpleNamespace(serializable_info_with_hashes=lambda names: output))
     rom = tmp_path / 'game.nes'
     rom.touch()
     result = CliRunner().invoke(CLI, ('-c', str(config), *options, 'rom', 'info', str(rom)))
@@ -182,7 +183,8 @@ def test_rahash_unsupported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     path.write_bytes(b'rom')
     rom = SimpleNamespace(META=SimpleNamespace(name='Test', ra_hash=SimpleNamespace(NAME='Not Supported')))
     messages: list[str] = []
-    monkeypatch.setattr(info_module, 'get_rom', lambda *args: rom)
+    monkeypatch.setattr(rom_util, 'get_rom', lambda *args, **kwargs: rom)
+    monkeypatch.setattr(rom_util, 'open_rom_cache', lambda _config: None)
     monkeypatch.setattr(info_module, 'log_message', lambda log, level, msg: messages.append(msg))
     result = CliRunner().invoke(info_module.rahash, (str(path),))
     assert result.exit_code == ExitStatus.NOT_SUPPORTED
@@ -259,7 +261,7 @@ def test_info_marks_ambiguous_uncached(get_test_data: Callable[[str], Path], mon
             on_ambiguous()
         return original(*args, on_ambiguous=on_ambiguous, **kwargs)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(info_module, 'get_rom', wrapped)
+    monkeypatch.setattr(rom_util, 'get_rom', wrapped)
     result = CliRunner().invoke(CLI, (
         '--output-format', 'json', 'rom', 'info', '--format', INES, '--skip-hashes', '--no-autopatch', str(get_test_data('240pee.nes')),
     ))
@@ -276,7 +278,7 @@ def test_info_cache_reuses_report_and_selected_hashes(
     config.write_text('version: 1\ncache: {path: cache, rom: {min-hash-size: 0}}\n')
     args = ('-c', str(config), '--output-format', 'json', 'rom', 'info', '--format', INES, '--no-autopatch')
     runner = CliRunner()
-    original_load = info_module.get_rom
+    original_load = rom_util.get_rom
     original_info = iNES.serializable_info_with_hashes
     computed = []
 
@@ -291,7 +293,7 @@ def test_info_cache_reuses_report_and_selected_hashes(
     first = runner.invoke(CLI, (*args, '--hashes', 'crc32', str(path)))
     assert first.exit_code == 0, first.output
 
-    monkeypatch.setattr(info_module, 'get_rom', fail)
+    monkeypatch.setattr(rom_util, 'get_rom', fail)
     hit = runner.invoke(CLI, (*args, '--hashes', 'crc32', str(path)))
     assert hit.exit_code == 0, hit.output
     assert hit.stdout == first.stdout
@@ -299,7 +301,7 @@ def test_info_cache_reuses_report_and_selected_hashes(
     assert skipped.exit_code == 0, skipped.output
     assert json.loads(skipped.stdout)['hashes'] == {}
 
-    monkeypatch.setattr(info_module, 'get_rom', original_load)
+    monkeypatch.setattr(rom_util, 'get_rom', original_load)
     wider = runner.invoke(CLI, (*args, '--hashes', 'crc32,sha1', str(path)))
     assert wider.exit_code == 0, wider.output
     assert computed == [('crc32',), ('crc32', 'sha1')]
@@ -419,7 +421,7 @@ def test_info_cache_relative_path(
     def fail(*args: object, **kwargs: object) -> None:
         pytest.fail('Cache hit reopened the ROM')
 
-    monkeypatch.setattr(info_module, 'get_rom', fail)
+    monkeypatch.setattr(rom_util, 'get_rom', fail)
     hit = runner.invoke(CLI, args)
     assert hit.exit_code == 0, hit.output
     assert hit.stdout == first.stdout
@@ -453,7 +455,7 @@ def test_info_cache_cue_parent_track(
     (tmp_path / 'unrelated').write_bytes(b'')
     st = tmp_path.stat()
     os.utime(tmp_path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
-    monkeypatch.setattr(info_module, 'get_rom', fail)
+    monkeypatch.setattr(rom_util, 'get_rom', fail)
     hit = runner.invoke(CLI, args)
     assert hit.exit_code == 0, hit.output
     assert hit.stdout == first.stdout
@@ -483,13 +485,13 @@ def test_info_cache_ambiguous_format(get_test_data: Callable[[str], Path], tmp_p
     '''If the user has to choose the format, later commands MUST ask again.'''
     config = tmp_path / 'config.yaml'
     config.write_text('version: 1\ncache: {path: cache, rom: {min-hash-size: 0}}\n')
-    original_load = info_module.get_rom
+    original_load = rom_util.get_rom
 
     def ambiguous(*args: object, on_ambiguous: Callable[[], None], **kwargs: object) -> object:
         on_ambiguous()
         return original_load(*args, on_ambiguous=on_ambiguous, **kwargs)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(info_module, 'get_rom', ambiguous)
+    monkeypatch.setattr(rom_util, 'get_rom', ambiguous)
     prefix = ('-c', str(config), '--output-format', 'json')
     result = CliRunner().invoke(CLI, (*prefix, 'rom', 'info', '--hashes', 'crc32', str(get_test_data('240pee.nes'))))
     assert result.exit_code == 0, result.output

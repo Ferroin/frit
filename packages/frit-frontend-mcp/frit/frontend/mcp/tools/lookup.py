@@ -51,6 +51,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         with submitted_source(data, filename, file_path, files) as (path, name):
             return _worker.database_match(
                 state.roms, path, name, options, collection, 'libretro database', entry_filter=selected,
+                cache=state.snapshot.config.cache if file_path is not None else None,
             )
 
     def ra_lookup(
@@ -89,6 +90,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                 state.roms, path, name, options, plugin.cache(api_key=api_key), console, plugin.config.consoles,
                 # Only server-local playlists may open the files they name.
                 follow_playlists=file_path is not None, entry_filter=selected,
+                rom_cache=state.snapshot.config.cache if file_path is not None else None,
             )
 
     return {

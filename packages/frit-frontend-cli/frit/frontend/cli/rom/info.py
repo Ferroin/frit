@@ -14,11 +14,9 @@ import rich_click as click
 from frit.core.rom.hash import ALL_SELECTION, DEFAULT_HASHES, DEFAULT_SELECTION, HASH_SELECTORS, OPTIONAL_HASHES, parse_hash_selection
 lazy from frit.core.rom.header.exceptions import BadHeader
 lazy from frit.core.verify import Step, Verification, failed_rom_verification, verify_rom
-lazy from frit.frontend._common.rom_cache import LoadSettings, close_rom_caches, open_rom_cache
 lazy from frit.frontend._common.rom_info import rom_info
-lazy from frit.frontend._common.scan import raw_fallback_exclusions
 
-from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
+from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom, open_rom, rom_loader
 from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
@@ -137,27 +135,17 @@ def info(
        For a list of supported ROM formats, run `frit rom format list`.
 
        For a list of supported patch formats, run `frit patch format list`.'''
-    config = get_config()
-    cache = open_rom_cache(config.cache)
-    if cache is not None:
-        ctx.call_on_close(close_rom_caches)
-    settings = LoadSettings(
-        path=romfile, format=fmt, skip_formats=frozenset(exclude_rom_formats), skip_patch_formats=frozenset(exclude_patch_formats),
-        skip_container_formats=frozenset(exclude_container_formats), patches=tuple(patch), patch_format=pfmt, autopatch=autopatch,
-        patch_limits=config.limits.patch.to_patch_limits(), raw_fallback=raw_fallback,
+    cache, settings, load_rom = rom_loader(
+        ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats,
+        raw_fallback=raw_fallback,
     )
-    skip_rom = raw_fallback_exclusions(exclude_rom_formats, raw_fallback)
 
     @contextmanager
     def load(cached: CachedROM, known: str | None) -> Iterator[ROM]:
-        rom = get_rom(
-            ctx, romfile, fmt if known is None else known, pfmt, patch, autopatch, skip_rom, exclude_patch_formats,
-            exclude_container_formats, last_resort=raw_fallback, on_ambiguous=cached.indefinite,
-        )
-        with processing_status('Hashing ROM', quiet=skip_hashes):
+        with load_rom(cached, known) as rom, processing_status('Hashing ROM', quiet=skip_hashes):
             yield rom
 
-    output = rom_info(cache, settings, load, hashes=None if skip_hashes else config.hashes if hashes is None else hashes)
+    output = rom_info(cache, settings, load, hashes=None if skip_hashes else get_config().hashes if hashes is None else hashes)
     emit_output(output)
 
 
@@ -231,14 +219,15 @@ def rahash(
        For a list of supported ROM formats, run `frit rom format list`.
 
        For a list of supported patch formats, run `frit patch format list`.'''
-    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
+    with open_rom(
+        ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats,
+    ) as rom:
+        if rom.META.ra_hash.NAME == 'Not Supported':
+            log_message(_LOGGER, logging.ERROR, f'{rom.META.name} ROMs are not supported by RetroAchievements')
+            ctx.exit(ExitStatus.NOT_SUPPORTED)
 
-    if rom.META.ra_hash.NAME == 'Not Supported':
-        log_message(_LOGGER, logging.ERROR, f'{rom.META.name} ROMs are not supported by RetroAchievements')
-        ctx.exit(ExitStatus.NOT_SUPPORTED)
-
-    with processing_status('Hashing ROM'):
-        output = rom.hashes['retroachievements_hash']
+        with processing_status('Hashing ROM'):
+            output = rom.hashes['retroachievements_hash']
 
     # Playlists have no hash of their own when their first entry is missing or not supported.
     if not output:
@@ -316,8 +305,9 @@ def lrid(
        For a list of supported ROM formats, run `frit rom format list`.
 
        For a list of supported patch formats, run `frit patch format list`.'''
-    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
-    with processing_status('Hashing ROM'):
+    with open_rom(
+        ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats,
+    ) as rom, processing_status('Hashing ROM'):
         output = rom.hashes['libretro_crc']
     emit_output(output)
 

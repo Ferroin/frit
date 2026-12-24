@@ -15,7 +15,7 @@ lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.rom.hash import apply_hash_selection
 lazy from frit.core.types.format import FormatMatch
 lazy from frit.frontend._common.match_hashes import match_hash_warnings, select_match_hashes
-lazy from frit.frontend._common.scan import ScanOptions, load_rom, run_scan, scan_path
+lazy from frit.frontend._common.scan import SCAN_BATCH_SIZE, ScanOptions, load_rom, run_scan, scan_batch
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from ._context import _database, _database_collection, _database_collections
@@ -86,6 +86,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         options = ScanOptions(
             root=root, autopatch=autopatch, skip_formats=skip_rom, skip_patch_formats=patch_exclusions(None),
             skip_container_formats=skip_container, patch_limits=state.snapshot.patch_limits, last_resort=last_resort,
+            cache=state.snapshot.config.cache,
         )
 
         def describe_path(
@@ -103,7 +104,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
         # The tool already runs in a worker process, so the scan does not use any.
         scan = run_scan(
-            root, partial(scan_path, options=options, minimum=minimum, describe=describe_path), None, choose_format=_first_format,
+            root, None, None, choose_format=_first_format, batch_size=SCAN_BATCH_SIZE,
+            scan_batch=partial(scan_batch, options=options, minimum=minimum, describe=describe_path),
         )
         found = scan.items
         rows = [described.row for described in found if described.row is not None]

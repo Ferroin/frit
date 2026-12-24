@@ -705,8 +705,19 @@ frit dat cache /path/to/dats
 
 ## ROM cache
 
-`rom info` keeps the formats, hashes, and metadata of ROMs in the [ROM cache](../CONFIG.md#rom-cache). `cache stat`
-reports it as `rom`, with these keys beside `path`, `entries`, and `size`:
+These commands take the formats and hashes of ROMs from the [ROM cache](../CONFIG.md#rom-cache) if the files have not
+changed, and add what is missing:
+
+- `rom info`, which also keeps the metadata, and `rom report`;
+- `dat match` and `dat report`;
+- `lr crc`, `lr lookup`, and `lr report`;
+- `ra hash`, `ra lookup`, and `ra report`;
+- `manage`, for the files in the source directory. Files in the target are always read.
+
+`rom verify` and `hash` always read the files. If several formats match a ROM equally well and one has to be chosen, the
+choice is not kept, but the hashes are.
+
+`cache stat` reports the cache as `rom`, with these keys beside `path`, `entries`, and `size`:
 
 - `selection`, `content`, and `metadata`: the number of entries that hold the format, the hashes, and the metadata of a
   ROM. `entries` is their sum.

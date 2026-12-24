@@ -86,6 +86,14 @@ files = {name: base64.b64encode(Path(name).read_bytes()).decode('ascii') for nam
 arguments = {'files': files, 'filename': 'game.cue'}
 ```
 
+## ROM cache
+
+`rom_info`, `dat_match`, `lr_crc`, `lr_lookup`, `ra_hash`, `ra_lookup`, the report tools (`rom_report`, `dat_report`,
+`lr_report`, and `ra_report`), and `manage` take the formats and hashes of files on the server from the
+[ROM cache](../CONFIG.md#rom-cache), which they share with the CLI, and add what is missing. Nothing is stored there about
+files that a client submits as Base64 data. `rom_verify` and the `hash_<algorithm>` tools always read the
+files.
+
 ## Tools
 
 In the table, `file_path` can replace the pair `data` and `filename` when local file submissions are enabled, and

@@ -233,7 +233,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
         with submitted_source(data, filename, file_path, files) as (path, name):
-            return _worker.lr_crc(state.roms, path, name, options)
+            return _worker.lr_crc(
+                state.roms, path, name, options, cache=state.snapshot.config.cache if file_path is not None else None,
+            )
 
     def ra_hash(
         data: str | None = None,
@@ -257,7 +259,10 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
         with submitted_source(data, filename, file_path, files) as (path, name):
             # Only server-local playlists may open the files they name.
-            return _worker.ra_hash(state.roms, path, name, options, follow_playlists=file_path is not None)
+            return _worker.ra_hash(
+                state.roms, path, name, options, follow_playlists=file_path is not None,
+                cache=state.snapshot.config.cache if file_path is not None else None,
+            )
 
     def rom_fs_list(
         data: str | None = None,

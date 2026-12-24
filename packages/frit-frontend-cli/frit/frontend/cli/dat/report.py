@@ -21,7 +21,7 @@ lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common.dat_load import DatSources, worker_collection
 lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection
-lazy from frit.frontend._common.scan import ScanOptions, ScanResult, load_rom, scan_path
+lazy from frit.frontend._common.scan import SCAN_BATCH_SIZE, ScanOptions, ScanResult, cached_scan, load_rom, scan_path
 
 from .util import (
     DAT_ID_TYPE,
@@ -67,7 +67,6 @@ if TYPE_CHECKING:
     from .._report import Row
 
 _LOGGER: Final = logging.getLogger(__name__)
-_BATCH_SIZE: Final = 8
 
 #: Names of the columns of a CSV report, and of the keys of the ROM objects of YAML and JSON reports, in order.
 COLUMNS: Final = ('dat', 'game', 'status', 'path', *(flag.value for flag in EntryFlag))
@@ -104,13 +103,9 @@ def _scan_batch(
     def prepare(path: Path, level: FormatMatch, formats: tuple[type[ROM], ...], /, *, chosen: str | None) -> tuple[MatchSubject, ...]:
         return (MatchSubject(load_rom(path, formats, options, chosen=chosen), match_hashes),)
 
-    scanned = tuple(
-        scan_path(path, options, FormatMatch.POSSIBLE_MATCH, prepare, chosen=chosen) for path, chosen in requests
-    )
-    subjects = tuple(result.items[0] for result in scanned if result.items)
     positions: dict[int, int] = {}
 
-    def match_batch() -> tuple[FilteredMatches | Exception, ...]:
+    def match_batch(subjects: tuple[MatchSubject, ...]) -> tuple[FilteredMatches | Exception, ...]:
         if not subjects:
             return ()
         try:
@@ -131,7 +126,13 @@ def _scan_batch(
                     matches.append(exc)
             return tuple(matches)
 
-    matches = iter(match_batch())
+    with cached_scan(options) as cache:
+        scanned = tuple(
+            scan_path(path, options, FormatMatch.POSSIBLE_MATCH, prepare, chosen=chosen, cached=cached)
+            for (path, chosen), cached in zip(requests, cache.look_up(requests), strict=True)
+        )
+        matches = iter(match_batch(tuple(result.items[0] for result in scanned if result.items)))
+
     results: list[ScanResult[_Found]] = []
     for (path, _), scanned_path in zip(requests, scanned, strict=True):
         if not scanned_path.items:
@@ -364,6 +365,7 @@ def report(
         skip_patch_formats=tuple(exclude_patch_formats),
         skip_container_formats=tuple(exclude_container_formats),
         patch_limits=config.limits.patch.to_patch_limits(),
+        cache=config.cache,
     )
     sources = DatSources(
         databases=tuple((database.path, database.META.id) for database in cast('Sequence[FileDatabase]', collection)),
@@ -380,7 +382,7 @@ def report(
         collection=None if executor is not None else collection,
     )
     result = run_scan(
-        directory, None, executor, scan_batch=scan, batch_size=_BATCH_SIZE, max_pending=max(1, 4 * config.concurrency.worker_processes),
+        directory, None, executor, scan_batch=scan, batch_size=SCAN_BATCH_SIZE, max_pending=max(1, 4 * config.concurrency.worker_processes),
     )
     rows = [row for _, row in result.items]
     matched = len({row[3] for row in rows})

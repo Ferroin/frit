@@ -23,6 +23,7 @@ lazy from frit.core.file.node import WritableArchive
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.frontend._common.archive_output import archive_class
 lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, run_manage
+lazy from frit.frontend._common.rom_cache import close_rom_caches
 
 from .container.util import EXCLUDE_CONTAINER_FORMATS
 from .dat.util import DATABASE_OPTION, EXCLUDE_DAT_FORMATS, DatPathType, dat_filter_options
@@ -389,6 +390,8 @@ def manage(
     except ManageDatError as error:
         log_message(_LOGGER, logging.ERROR, str(error))
         ctx.exit(ExitStatus.BAD_DAT)
+    finally:
+        close_rom_caches()
 
     emit_output(summary.data)
 
