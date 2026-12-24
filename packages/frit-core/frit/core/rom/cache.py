@@ -710,7 +710,7 @@ def _is_container_view(view: str) -> bool:
     return False
 
 
-def _is_playlist(format_id: str) -> bool:
+def is_playlist(format_id: str) -> bool:
     '''Return whether the identifiers of a ROM format are those of the first entry of a playlist.'''
     rom_format = FORMAT_REGISTRY.formats.get(format_id)
     return rom_format is not None and issubclass(rom_format, PlaylistROM)
@@ -1658,7 +1658,7 @@ class ROMDiskCache:
                 if value.algorithm not in _IDENTIFIERS:
                     continue
                 if playlist is None:
-                    playlist = _is_playlist(result.format_id)
+                    playlist = is_playlist(result.format_id)
                 if not playlist:
                     continue
             hashes.append((value.view, value.algorithm, _encode_hash(value.value), value.valid))
@@ -2069,6 +2069,7 @@ if hasattr(os, 'register_at_fork'):
 __all__: Final = (
     'EnvironmentCheck',
     'HashValue',
+    'is_playlist',
     'LookupRequest',
     'LookupResult',
     'RecordEnvironment',

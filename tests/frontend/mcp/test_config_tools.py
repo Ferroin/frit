@@ -27,16 +27,16 @@ def test_config_get_sources_and_redaction(tmp_path: Path) -> None:
     '''config_get MUST support effective, file, and default sources while redacting plugin option values.'''
     cfg_path = tmp_path / 'config.yaml'
     cfg_path.write_text(
-        'version: 1\nconcurrency:\n  workers: 0\ncache:\n  rom-info:\n    disk-entries: 777\n'
+        'version: 1\nconcurrency:\n  workers: 0\ncache:\n  rom:\n    max-size: 777\n'
         'plugins:\n  frit.core.formats:\n    nintendo_wii:\n      rvz_compression: lzma2\n',
     )
     loaded = load_config_file(cfg_path)
     state = ToolState(loaded, config_file=cfg_path)
     tools = create_tools(loaded, state=state)
 
-    assert tools['config_get'](key='cache.rom_info.disk_entries')['result'] == 777
-    assert tools['config_get'](key='cache.rom-info.disk-entries', source='file')['result'] == 777
-    assert tools['config_get'](key='cache.rom-info.disk-entries', source='default')['result'] == 10_000
+    assert tools['config_get'](key='cache.rom.max_size')['result'] == 777
+    assert tools['config_get'](key='cache.rom.max-size', source='file')['result'] == 777
+    assert tools['config_get'](key='cache.rom.max-size', source='default')['result'] is None
     assert tools['config_get'](key='hashes[0]')['result'] == 'crc32'
 
     # Plugin option mappings collapse to True just like config_dump, and indexing into options is rejected.
@@ -57,9 +57,9 @@ def test_config_set_mutations_secrets_and_warnings(tmp_path: Path) -> None:
     state = ToolState(config, config_file=cfg_path)
     tools = create_tools(config, state=state)
 
-    saved = tools['config_set'](key='cache.rom_info.disk_entries', value=1234)['result']
+    saved = tools['config_set'](key='cache.rom.max_size', value=1234)['result']
     assert saved == {'status': 'saved', 'path': str(cfg_path), 'warnings': []}
-    assert tomllib.loads(cfg_path.read_text()) == {'version': 1, 'cache': {'rom-info': {'disk-entries': 1234}}}
+    assert tomllib.loads(cfg_path.read_text()) == {'version': 1, 'cache': {'rom': {'max-size': 1234}}}
 
     # Append single element and extend list.
     tools['config_set'](key='exclude_formats.rom[]', value='nds')
@@ -67,7 +67,7 @@ def test_config_set_mutations_secrets_and_warnings(tmp_path: Path) -> None:
     assert load_config_file(cfg_path).exclude_formats.rom == ('nds', 'gba', 'snes')
 
     # Unset removes setting and prunes empty table.
-    tools['config_set'](key='cache.rom-info.disk-entries', unset=True)
+    tools['config_set'](key='cache.rom.max-size', unset=True)
     assert 'cache' not in tomllib.loads(cfg_path.read_text())
 
     # Non-secret plugin option succeeds; secret plugin option is rejected.

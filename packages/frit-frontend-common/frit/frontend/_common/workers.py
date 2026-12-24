@@ -41,11 +41,29 @@ def apply_core_settings(config: Config) -> None:
     set_max_memory_size(config.temp_files.max_memory_size)
 
 
+#: Loggers whose warnings are about a cache that all worker processes share.
+_SHARED_LOGGERS: Final = frozenset({'frit.core.rom.cache', 'frit.frontend._common.rom_cache'})
+
+
 class ForwardHandler(logging.Handler):
-    '''Handles log records received from worker processes with the logger of the same name in this process.'''
-    __slots__ = ()
+    '''Handles log records received from worker processes with the logger of the same name in this process.
+
+       If several worker processes log the same warning about the ROM cache,
+       it is only handled once.
+
+       Instances have a __dict__, as those of logging.Handler do.'''
+    __slots__ = ('__seen',)
+
+    def __init__(self: Self) -> None:
+        super().__init__()
+        self.__seen: set[str] = set()
 
     def emit(self: Self, record: logging.LogRecord) -> None:
+        if record.name in _SHARED_LOGGERS and record.levelno >= logging.WARNING:
+            message = record.getMessage()
+            if message in self.__seen:
+                return
+            self.__seen.add(message)
         logging.getLogger(record.name).handle(record)
 
 

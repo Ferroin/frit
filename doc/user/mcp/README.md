@@ -129,8 +129,8 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `config_get` | `key`, optional `source` (`effective` by default, `file`, or `default`) | Configuration value or section selected by a Python/JSON-style key path, with plugin option values omitted as in `config_dump`. |
 | `config_set` | `key`, `value` (unless `unset`), optional `unset` (`false` by default) | Set, append (`key[]`), extend (`key[+]`), or unset a configuration value in the server configuration file; returns `{status, path, warnings}`. |
 | `config_setup` | None | Save configuration changes entered through MCP form elicitation. |
-| `cache_stat` | None | Entries, size in bytes, and path of the DAT cache (`dat`) and the submission cache (`submission`). |
-| `cache_prune` | None | Number of stale or excess entries removed and bytes freed, in total and for the DAT cache (`dat`) and the submission cache (`submission`). |
+| `cache_stat` | None | Entries, size in bytes, and path of the DAT cache (`dat`), the ROM cache (`rom`), and the submission cache (`submission`). The other keys of `rom` are those of [`frit cache stat`](../cli/README.md#rom-cache). |
+| `cache_prune` | Optional `check` (`false` by default) to also look for damaged entries of the ROM cache | Number of stale or excess entries removed and bytes freed, in total and for the DAT cache (`dat`), the ROM cache (`rom`), and the submission cache (`submission`). The other keys of `rom` are those of [`frit cache prune`](../cli/README.md#rom-cache). |
 | `rom_convert` | ROM submission, `output_format` | Converted ROM. Output formats made of several files return `{primary, files}`, mapping each filename to Base64 data, in the same form as a `files` submission. With `output_path`, the other files are written beside it, `files` lists the path and size of each, and no file is written unless all can be. |
 | `rom_fs_cp` | ROM submission, `path`, `destination` | Local path of the extracted file or directory. |
 | `patch_check` | Original and patch submissions | Whether the original file verifies against the patch. |

@@ -4,6 +4,7 @@
 '''Tests for the MCP file and configuration workflows.'''
 
 import errno
+import sqlite3
 
 from typing import TYPE_CHECKING
 lazy import base64
@@ -22,6 +23,8 @@ lazy from mcp.server.mcpserver.exceptions import ToolError
 lazy from mcp.types import CallToolResult
 
 lazy from frit.config import Config
+lazy from frit.core.rom.cache import ROMDiskCache
+lazy from frit.frontend._common.rom_cache import close_rom_caches
 lazy from frit.frontend.mcp import _io as io_module
 lazy from frit.frontend.mcp.server import create_server_controller
 lazy from frit.frontend.mcp.tools import create_tools
@@ -289,11 +292,44 @@ def test_dat_cache_tools(workflows: dict[str, Callable[..., dict[str, Any]]], tm
     assert workflows['cache_stat']()['result']['dat']['entries'] == 1
     dat.unlink()
     pruned = workflows['cache_prune']()['result']
-    assert pruned['removed'] == pruned['dat']['removed'] + pruned['submission']['removed'] == 1
+    assert pruned['removed'] == pruned['dat']['removed'] + pruned['rom']['removed'] + pruned['submission']['removed'] == 1
     assert pruned['submission'] == {'removed': 0, 'freed': 0}
     stats = workflows['cache_stat']()['result']
     assert stats['dat']['entries'] == 0
     assert set(stats['submission']) == {'path', 'entries', 'size'}
+
+
+def test_rom_cache_tools(workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path) -> None:
+    '''A local ROM MUST be cached until it is deleted, and submitted files MUST NOT be cached.'''
+    data = b'NES\x1a\x04\x01' + bytes(10 + 0x12000)
+    path = tmp_path / 'game.nes'
+    path.write_bytes(data)
+    counts = ('entries', 'selection', 'content', 'metadata')
+    submitted = workflows['rom_info'](data=base64.b64encode(data).decode(), filename='game.nes')['result']
+    assert [workflows['cache_stat']()['result']['rom'][key] for key in counts] == [0, 0, 0, 0]
+    results = [workflows['rom_info'](file_path=str(path))['result'] for _ in range(2)]
+    assert results[0] == results[1]
+    assert results[0]['hashes'] == submitted['hashes']
+    assert [workflows['cache_stat']()['result']['rom'][key] for key in counts] == [3, 1, 1, 1]
+    close_rom_caches()
+    path.unlink()
+    pruned = workflows['cache_prune'](check=True)['result']
+    assert pruned['rom'] == {
+        'removed': 3, 'freed': pruned['rom']['freed'], 'selection': 1, 'content': 1, 'metadata': 1, 'compacted': True, 'old-database': None,
+    }
+
+
+@pytest.mark.parametrize(('tool', 'method'), (('cache_stat', 'stat'), ('cache_prune', 'prune')))
+def test_rom_cache_tool_errors(
+    tool: str, method: str, workflows: dict[str, Callable[..., dict[str, Any]]], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''A ROM cache that cannot be used MUST be reported as an error of the tool.'''
+    def fail(_cache: ROMDiskCache, **_options: object) -> None:
+        raise sqlite3.OperationalError('broken')
+
+    monkeypatch.setattr(ROMDiskCache, method, fail)
+    with pytest.raises(ToolError, match='the ROM cache: broken'):
+        workflows[tool]()
 
 
 def test_rom_convert_and_dat_report(workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path) -> None:
@@ -518,6 +554,7 @@ def test_configured_dats_paths(tmp_path: Path, local_files: bool) -> None:
     stats = tools['cache_stat']()['result']
     assert ('path' in stats['dat']) is local_files
     assert ('path' in stats['submission']) is local_files
+    assert ('path' in stats['rom']) is local_files
 
     single = create_tools(Config.model_validate({
         'version': 1, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')}, 'dats': str(bad),

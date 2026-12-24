@@ -8,6 +8,7 @@ import contextlib
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 lazy import os
+lazy import sqlite3
 lazy import stat
 
 lazy from pathlib import Path
@@ -19,6 +20,7 @@ lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.node import Archive
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common.match_hashes import select_match_hashes
+lazy from frit.frontend._common.rom_cache import prune_rom_cache, rom_cache_stats
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from ._context import _database, _database_collections, _for_databases
@@ -535,16 +537,24 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             raise ToolError(str(error)) from error
 
     def cache_stat() -> dict[str, Any]:
-        '''Report the path, number of entries, and apparent size in bytes of the DAT cache (dat) and submission cache (submission).
+        '''Report the path, number of entries, and size in bytes of the DAT cache (dat), ROM cache (rom), and submission cache (submission).
 
+        For rom, the numbers of entries with a detected format (selection), hashes (content), and metadata (metadata) are
+        reported as well, with the size of its files (file-size) and its limit (max-size), which applies to size.
         The paths are left out without local files.
         '''
         cache = dat_disk_cache()
         stats = cache.stat()
         submissions = state.submissions
         entries, size = submissions.stat()
+        config = state.snapshot.config.cache
+        try:
+            roms = rom_cache_stats(config)
+        except (OSError, sqlite3.Error) as error:
+            raise ToolError(f'Failed to read the ROM cache: {error}') from error
         result = {
             'dat': {'path': str(cache.directory), 'entries': stats.entries, 'size': stats.size},
+            'rom': roms,
             'submission': {'path': str(submissions.directory), 'entries': entries, 'size': size},
         }
         if not state.snapshot.local_files:
@@ -552,16 +562,24 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                 del each['path']
         return {'result': result}
 
-    def cache_prune() -> dict[str, Any]:
-        '''Remove stale and excess entries of the DAT and submission caches.
+    def cache_prune(check: bool = False) -> dict[str, Any]:
+        '''Remove stale and excess entries of the DAT, ROM, and submission caches.
 
-        Return the total number removed and bytes freed, and those of each cache under dat and submission.
+        Return the total number removed and bytes freed, and those of each cache under dat, rom, and submission.
+        Set check to True to also look for damage by reading every entry of the ROM cache, which can take a while.
+        For rom, compacted is false if something else that uses the cache prevented making its file smaller. old-database
+        is true if the ROM info cache of older versions was deleted, false if it is in use, and null if there is none.
         '''
         result = dat_disk_cache().prune()
+        try:
+            roms = prune_rom_cache(state.snapshot.config.cache, check=check)
+        except (OSError, sqlite3.Error) as error:
+            raise ToolError(f'Failed to prune the ROM cache: {error}') from error
         removed, freed = state.submissions.prune()
         return {'result': {
-            'removed': result.removed + removed, 'freed': result.freed + freed,
+            'removed': result.removed + roms['removed'] + removed, 'freed': result.freed + roms['freed'] + freed,
             'dat': {'removed': result.removed, 'freed': result.freed},
+            'rom': roms,
             'submission': {'removed': removed, 'freed': freed},
         }}
 

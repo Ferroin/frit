@@ -23,7 +23,8 @@ lazy import frit.frontend.cli.rom.info as info_module
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.nintendo.nes import iNES
 lazy from frit.core.plugin import FormatPlugin, ROMInfoCacheAction
-lazy from frit.frontend._common import rom_environment as rom_environment_module, rom_info as rom_cache_module
+lazy from frit.core.rom.hash import Hashes
+lazy from frit.frontend._common import rom_environment as rom_environment_module
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
 
@@ -78,10 +79,11 @@ def test_info_skip_hashes(get_test_data: Callable[[str], Path], monkeypatch: pyt
     assert expected['hashes']
     expected['hashes'] = {}
 
-    def fail(self: iNES) -> None:
-        pytest.fail('ROM hashes were accessed')
+    def fail(*_args: object) -> None:
+        pytest.fail('ROM hashes were computed')
 
-    monkeypatch.setattr(iNES, 'hashes', property(fail))
+    monkeypatch.setattr(Hashes, 'info', property(fail))
+    monkeypatch.setattr(Hashes, '__getitem__', fail)
     result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'rom', 'info', '--skip-hashes',
                                      '--format', INES, '--no-autopatch', str(path)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
@@ -155,7 +157,7 @@ def test_info_skip_hashes_with_hashes(get_test_data: Callable[[str], Path]) -> N
 def test_info_units(configured: str, options: tuple[str, ...], expected: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Human ROM info MUST apply the selected units while preserving header data and ordinary counts.'''
     config = tmp_path / 'config.yaml'
-    config.write_text(f'version: 1\ncache: {{rom-info: {{disk-entries: 0}}}}\n{configured}')
+    config.write_text(f'version: 1\ncache: {{rom: {{max-size: 0}}}}\n{configured}')
     output = {
         'file_size': 1536,
         'patches': [{'patched_file_size': 1536, 'records': 1536}],
@@ -271,7 +273,7 @@ def test_info_cache_reuses_report_and_selected_hashes(
     path = tmp_path / 'game.nes'
     path.write_bytes(get_test_data('240pee.nes').read_bytes())
     config = tmp_path / 'config.yaml'
-    config.write_text('version: 1\ncache: {path: cache}\n')
+    config.write_text('version: 1\ncache: {path: cache, rom: {min-hash-size: 0}}\n')
     args = ('-c', str(config), '--output-format', 'json', 'rom', 'info', '--format', INES, '--no-autopatch')
     runner = CliRunner()
     original_load = info_module.get_rom
@@ -300,7 +302,7 @@ def test_info_cache_reuses_report_and_selected_hashes(
     monkeypatch.setattr(info_module, 'get_rom', original_load)
     wider = runner.invoke(CLI, (*args, '--hashes', 'crc32,sha1', str(path)))
     assert wider.exit_code == 0, wider.output
-    assert computed == [('crc32',), ('sha1',)]
+    assert computed == [('crc32',), ('crc32', 'sha1')]
     assert json.loads(wider.stdout) == original_info(iNES(path, autopatch=False), ('crc32', 'sha1'))
 
 
@@ -313,7 +315,7 @@ def test_info_cache_detects_new_automatic_patch(
     modified = original[:-1] + bytes((original[-1] ^ 0xff,))
     path.write_bytes(original)
     config = tmp_path / 'config.yaml'
-    config.write_text('version: 1\ncache: {path: cache}\n')
+    config.write_text('version: 1\ncache: {path: cache, rom: {min-hash-size: 0}}\n')
     args = ('-c', str(config), '--output-format', 'json', 'rom', 'info', '--format', INES, '--hashes', 'crc32', str(path))
     runner = CliRunner()
     first = runner.invoke(CLI, args)
@@ -321,7 +323,9 @@ def test_info_cache_detects_new_automatic_patch(
     assert json.loads(first.stdout)['patches'] == []
     stats = runner.invoke(CLI, ('-c', str(config), '--output-format', 'json', 'cache', 'stat'))
     assert stats.exit_code == 0, stats.output
-    assert json.loads(stats.stdout)['rom-info']['entries'] == 1
+    assert {key: json.loads(stats.stdout)['rom'][key] for key in ('selection', 'content', 'metadata')} == {
+        'selection': 1, 'content': 1, 'metadata': 1,
+    }
 
     path.with_suffix('.ips').write_bytes(IPSPatch.generate(BytesIO(original), BytesIO(modified)))
     patched = runner.invoke(CLI, args)
@@ -333,7 +337,7 @@ def test_info_cache_detects_new_automatic_patch(
 @pytest.mark.parametrize(('action', 'expected'), (
     ('default', []),
     ('KEEP', []),
-    ('REFRESH_METADATA', [()]),
+    ('REFRESH_METADATA', [('crc32',)]),
     ('REFRESH_ALL', [('crc32',)]),
 ))
 @pytest.mark.usefixtures('clear_environments')
@@ -345,13 +349,12 @@ def test_info_cache_plugin_transition(
     path = tmp_path / 'game.nes'
     path.write_bytes(get_test_data('240pee.nes').read_bytes())
     config = tmp_path / 'config.yaml'
-    config.write_text('version: 1\ncache: {path: cache}\n')
+    config.write_text('version: 1\ncache: {path: cache, rom: {min-hash-size: 0}}\n')
     args = (
         '-c', str(config), '--output-format', 'json', 'rom', 'info', '--format', INES, '--no-autopatch',
         '--hashes', 'crc32', str(path),
     )
     runner = CliRunner()
-    monkeypatch.setattr(rom_cache_module, 'VERSION', '1000.0.0')
     monkeypatch.setattr(rom_environment_module, 'VERSION', '1000.0.0')
     first = runner.invoke(CLI, args)
     assert first.exit_code == 0, first.output
@@ -378,7 +381,6 @@ def test_info_cache_plugin_transition(
     rom_environment_module._clear()
     monkeypatch.setattr(rom_environment_module, '_snapshot', newer)
     monkeypatch.setattr(iNES, 'serializable_info_with_hashes', observe)
-    monkeypatch.setattr(rom_cache_module, 'VERSION', '1000.0.1')
     monkeypatch.setattr(rom_environment_module, 'VERSION', '1000.0.1')
     if action != 'default':
         monkeypatch.setattr(FormatPlugin, 'rom_info_cache_action', transition)
@@ -404,7 +406,7 @@ def test_info_cache_relative_path(
     with ZipFile(tmp_path / 'game.zip', 'w') as archive:
         archive.write(source, 'game.nes')
     config = tmp_path / 'config.yaml'
-    config.write_text('version: 1\ncache: {path: cache}\n')
+    config.write_text('version: 1\ncache: {path: cache, rom: {min-hash-size: 0}}\n')
     args = (
         '-c', str(config), '--output-format', 'json', 'rom', 'info', '--format', INES, '--no-autopatch',
         '--patch', 'sub/../change.ips', '--hashes', 'crc32', argument,
@@ -428,13 +430,13 @@ def test_info_cache_cue_parent_track(
 ) -> None:
     '''Parent-relative CUE track paths MUST remain valid dependencies on lookup.'''
     (tmp_path / 'sub').mkdir()
-    (tmp_path / 'cache' / 'rom-info').mkdir(parents=True)
+    (tmp_path / 'cache' / 'rom').mkdir(parents=True)
     track_name = '240pTestSuitePS1.bin'
     (tmp_path / track_name).write_bytes(get_test_data(track_name).read_bytes())
     sheet = tmp_path / 'disc.cue'
     sheet.write_text(f'FILE "sub/../{track_name}" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
     config = tmp_path / 'config.yaml'
-    config.write_text('version: 1\ncache: {path: cache}\n')
+    config.write_text('version: 1\ncache: {path: cache, rom: {min-hash-size: 0}}\n')
     args = (
         '-c', str(config), '--output-format', 'json', 'rom', 'info', '--format', 'sony-playstation-1-cue',
         '--no-autopatch', '--hashes', 'crc32', str(sheet),
@@ -457,33 +459,42 @@ def test_info_cache_cue_parent_track(
     assert hit.stdout == first.stdout
 
 
-@pytest.mark.parametrize('stage', ('lookup', 'put'))
-def test_info_cache_io_error_falls_back(
-    get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str,
-) -> None:
-    config = tmp_path / 'config.yaml'
-    config.write_text('version: 1\ncache: {path: cache}\n')
+def test_info_cache_io_error_falls_back(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''A cache that cannot be used MUST NOT change the report or make the command fail.'''
     path = get_test_data('240pee.nes')
-    args = (
-        '-c', str(config), '--output-format', 'json', 'rom', 'info', '--format', INES, '--no-autopatch',
-        '--hashes', 'crc32', str(path),
-    )
     runner = CliRunner()
-    healthy = runner.invoke(CLI, args)
-    assert healthy.exit_code == 0, healthy.output
-    faults = []
+    outputs = []
+    for name in ('healthy', 'broken'):
+        config = tmp_path / f'{name}.yaml'
+        config.write_text(f'version: 1\ncache: {{path: {name}, rom: {{min-hash-size: 0}}}}\n')
+        (tmp_path / name).mkdir()
+        if name == 'broken':
+            (tmp_path / name / 'rom').write_bytes(b'not a directory')
+        for _ in range(2):
+            result = runner.invoke(CLI, (
+                '-c', str(config), '--output-format', 'json', 'rom', 'info', '--format', INES, '--no-autopatch', '--hashes', 'crc32', str(path),
+            ))
+            assert result.exit_code == 0, result.output
+            outputs.append(result.stdout)
+    assert outputs == outputs[:1] * 4
 
-    def fail(*_args: object, **_kwargs: object) -> None:
-        faults.append(stage)
-        raise OSError('cache unavailable')
 
-    failed_cache = tmp_path / 'failed.yaml'
-    failed_cache.write_text('version: 1\ncache: {path: failed-cache}\n')
-    monkeypatch.setattr(rom_cache_module.ROMInfoCache, stage, fail)
-    result = runner.invoke(CLI, ('-c', str(failed_cache), *args[2:]))
+def test_info_cache_ambiguous_format(get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''If the user has to choose the format, later commands MUST ask again.'''
+    config = tmp_path / 'config.yaml'
+    config.write_text('version: 1\ncache: {path: cache, rom: {min-hash-size: 0}}\n')
+    original_load = info_module.get_rom
+
+    def ambiguous(*args: object, on_ambiguous: Callable[[], None], **kwargs: object) -> object:
+        on_ambiguous()
+        return original_load(*args, on_ambiguous=on_ambiguous, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(info_module, 'get_rom', ambiguous)
+    prefix = ('-c', str(config), '--output-format', 'json')
+    result = CliRunner().invoke(CLI, (*prefix, 'rom', 'info', '--hashes', 'crc32', str(get_test_data('240pee.nes'))))
     assert result.exit_code == 0, result.output
-    assert result.stdout == healthy.stdout
-    assert faults == [stage]
+    stats = CliRunner().invoke(CLI, (*prefix, 'cache', 'stat'))
+    assert {key: json.loads(stats.stdout)['rom'][key] for key in ('selection', 'content')} == {'selection': 0, 'content': 1}
 
 
 @pytest.mark.parametrize('configured, lower_priority, flag, enabled', (
@@ -502,7 +513,7 @@ def test_info_raw_fallback(
     from frit.core.registry import FORMAT_REGISTRY
 
     config = tmp_path / 'config.yaml'
-    config.write_text(f'version: 1\nraw-fallback: {str(configured).lower()}\ncache: {{path: cache}}\n')
+    config.write_text(f'version: 1\nraw-fallback: {str(configured).lower()}\ncache: {{path: cache, rom: {{min-hash-size: 0}}}}\n')
     path = tmp_path / 'plain'
     path.touch()
     prefix = ('-c', str(config), '--output-format', 'json')

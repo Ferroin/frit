@@ -320,8 +320,8 @@ def test_apply_key_change_and_list_ops(monkeypatch: pytest.MonkeyPatch) -> None:
     }
 
     # Unsetting prunes empty intermediate dicts and ignores already-unset paths.
-    nested = {'version': 1, 'cache': {'rom-info': {'disk-entries': 50}}, 'logging': {'level': 'INFO'}}
-    assert apply_key_change(nested, ('cache', 'rom-info', 'disk-entries'), unset=True) == {
+    nested = {'version': 1, 'cache': {'rom': {'max-size': 50}}, 'logging': {'level': 'INFO'}}
+    assert apply_key_change(nested, ('cache', 'rom', 'max-size'), unset=True) == {
         'version': 1,
         'logging': {'level': 'INFO'},
     }

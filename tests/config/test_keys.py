@@ -39,10 +39,10 @@ class _ExtraModel(BaseModel):
 
 @pytest.mark.parametrize(('expr', 'allow_write', 'expected'), (
     ('version', False, ('version',)),
-    ('cache.rom-info.disk-entries', False, ('cache', 'rom-info', 'disk-entries')),
-    ('cache.rom_info.disk_entries', False, ('cache', 'rom_info', 'disk_entries')),
-    ('["cache"]["rom-info"]["disk-entries"]', False, ('cache', 'rom-info', 'disk-entries')),
-    ("['cache']['rom-info']", False, ('cache', 'rom-info')),
+    ('cache.rom.max-size', False, ('cache', 'rom', 'max-size')),
+    ('cache.rom.max_size', False, ('cache', 'rom', 'max_size')),
+    ('["cache"]["rom"]["max-size"]', False, ('cache', 'rom', 'max-size')),
+    ("['cache']['rom']", False, ('cache', 'rom')),
     ('plugins["frit.core.formats"].nintendo_wii.rvz_compression', False, ('plugins', 'frit.core.formats', 'nintendo_wii', 'rvz_compression')),
     (r'plugins["a\"b\\c"].opt', False, ('plugins', 'a"b\\c', 'opt')),
     (r"plugins['a\'b'].opt", False, ('plugins', "a'b", 'opt')),
@@ -96,7 +96,7 @@ def test_parse_config_key_invalid(expr: str, allow_write: bool, match: str) -> N
 
 @pytest.mark.parametrize(('path', 'expected'), (
     (('version',), 'version'),
-    (('cache', 'rom-info', 'disk-entries'), 'cache.rom-info.disk-entries'),
+    (('cache', 'rom', 'max-size'), 'cache.rom.max-size'),
     (('plugins', 'frit.core.formats', 'nintendo_wii'), 'plugins["frit.core.formats"].nintendo_wii'),
     (('a.b', 'c'), '["a.b"].c'),
     (('hashes', 0), 'hashes[0]'),
@@ -110,8 +110,8 @@ def test_format_config_key(path: tuple[AnyKeySegment, ...], expected: str) -> No
 
 
 @pytest.mark.parametrize(('raw', 'canonical'), (
-    (('cache', 'rom_info', 'disk_entries'), ('cache', 'rom-info', 'disk-entries')),
-    (('cache', 'rom-info', 'disk-entries'), ('cache', 'rom-info', 'disk-entries')),
+    (('cache', 'rom', 'max_size'), ('cache', 'rom', 'max-size')),
+    (('cache', 'rom', 'max-size'), ('cache', 'rom', 'max-size')),
     (('exclude_formats', 'rom', 0), ('exclude-formats', 'rom', 0)),
     (('exclude-formats', 'rom', ListWriteOp.APPEND), ('exclude-formats', 'rom', ListWriteOp.APPEND)),
     (('mcp', 'submission_cache', 'max_disk_usage'), ('mcp', 'submission-cache', 'max-disk-usage')),
@@ -178,14 +178,14 @@ def test_resolve_config_key() -> None:
         'version': 1,
         'dats': None,
         'hashes': ['crc32', 'sha1'],
-        'cache': {'rom-info': {'disk-entries': 5000}},
+        'cache': {'rom': {'max-size': 5000}},
         'plugins': {'frit.core.formats': {'nintendo_wii': {'rvz_compression': 'zstd'}}},
     }
     assert resolve_config_key(doc, ('version',)) == 1
     assert resolve_config_key(doc, ('dats',)) is None
     assert resolve_config_key(doc, ('hashes', 0)) == 'crc32'
     assert resolve_config_key(doc, ('hashes', -1)) == 'sha1'
-    assert resolve_config_key(doc, ('cache', 'rom-info', 'disk-entries')) == 5000
+    assert resolve_config_key(doc, ('cache', 'rom', 'max-size')) == 5000
     assert resolve_config_key(doc, ('plugins', 'frit.core.formats', 'nintendo_wii', 'rvz_compression')) == 'zstd'
 
     with pytest.raises(ConfigKeyError, match='Key logging is not set'):

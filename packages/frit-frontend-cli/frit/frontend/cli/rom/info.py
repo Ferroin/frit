@@ -6,7 +6,6 @@
 import logging
 
 from contextlib import contextmanager
-from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -15,6 +14,7 @@ import rich_click as click
 from frit.core.rom.hash import ALL_SELECTION, DEFAULT_HASHES, DEFAULT_SELECTION, HASH_SELECTORS, OPTIONAL_HASHES, parse_hash_selection
 lazy from frit.core.rom.header.exceptions import BadHeader
 lazy from frit.core.verify import Step, Verification, failed_rom_verification, verify_rom
+lazy from frit.frontend._common.rom_cache import LoadSettings, close_rom_caches, open_rom_cache
 lazy from frit.frontend._common.rom_info import rom_info
 lazy from frit.frontend._common.scan import raw_fallback_exclusions
 
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from typing import Final
 
     from frit.core.rom.base import ROM
+    from frit.frontend._common.rom_cache import CachedROM
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -137,31 +138,26 @@ def info(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     config = get_config()
+    cache = open_rom_cache(config.cache)
+    if cache is not None:
+        ctx.call_on_close(close_rom_caches)
+    settings = LoadSettings(
+        path=romfile, format=fmt, skip_formats=frozenset(exclude_rom_formats), skip_patch_formats=frozenset(exclude_patch_formats),
+        skip_container_formats=frozenset(exclude_container_formats), patches=tuple(patch), patch_format=pfmt, autopatch=autopatch,
+        patch_limits=config.limits.patch.to_patch_limits(), raw_fallback=raw_fallback,
+    )
     skip_rom = raw_fallback_exclusions(exclude_rom_formats, raw_fallback)
-    ambiguous = False
-
-    def mark_ambiguous() -> None:
-        nonlocal ambiguous
-        ambiguous = True
 
     @contextmanager
-    def load() -> Iterator[ROM]:
+    def load(cached: CachedROM, known: str | None) -> Iterator[ROM]:
         rom = get_rom(
-            ctx, romfile, fmt, pfmt, patch, autopatch, skip_rom, exclude_patch_formats, exclude_container_formats,
-            last_resort=raw_fallback, on_ambiguous=mark_ambiguous,
+            ctx, romfile, fmt if known is None else known, pfmt, patch, autopatch, skip_rom, exclude_patch_formats,
+            exclude_container_formats, last_resort=raw_fallback, on_ambiguous=cached.indefinite,
         )
         with processing_status('Hashing ROM', quiet=skip_hashes):
             yield rom
 
-    output = rom_info(
-        config.cache, romfile, load,
-        options=(
-            'cli', fmt, pfmt, autopatch, tuple(exclude_rom_formats), tuple(exclude_patch_formats), tuple(exclude_container_formats),
-            asdict(config.limits.patch.to_patch_limits()),
-        ),
-        hashes=None if skip_hashes else config.hashes if hashes is None else hashes,
-        patches=tuple(patch), cacheable=lambda: not ambiguous, raw_fallback=raw_fallback,
-    )
+    output = rom_info(cache, settings, load, hashes=None if skip_hashes else config.hashes if hashes is None else hashes)
     emit_output(output)
 
 

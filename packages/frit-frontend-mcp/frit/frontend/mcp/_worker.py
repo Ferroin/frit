@@ -24,6 +24,8 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint, record_path_dependency, track_path_dependencies
 lazy from frit.core.verify import failed_rom_verification, failed_verification, verify_container, verify_rom
 lazy from frit.frontend._common.match_hashes import match_hash_warnings
+lazy from frit.frontend._common.rom_cache import LoadSettings, open_rom_cache
+lazy from frit.frontend._common.rom_info import rom_info as cached_rom_info
 lazy from frit.frontend._common.scan import raw_fallback_exclusions
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
@@ -45,6 +47,7 @@ if TYPE_CHECKING:
     from frit.core.types.file import ROBinaryFile
     from frit.core.types.format import CompoundFormat
     from frit.core.util import PathDependency
+    from frit.frontend._common.rom_cache import CachedROM
 
 #: Options a ROM is loaded from a submitted file with: the format, and the ROM and container format IDs to exclude.
 type ROMOptions = tuple[str | None, tuple[str, ...], tuple[str, ...]]
@@ -326,16 +329,25 @@ def rom_info(
     cache: CacheConfig | None = None,
 ) -> dict[str, Any]:
     '''Dump all information about a ROM, reporting only the hashes named in `hashes`, or none if `skip_hashes` is true.'''
-    if cache is None or cache.rom_info.disk_entries == 0:
+    opened = None if cache is None else open_rom_cache(cache)
+    if opened is None:
         with _rom(roms, path, filename, options, raw_fallback=raw_fallback) as rom:
             info = rom.serializable_info_without_hashes() if skip_hashes else rom.serializable_info_with_hashes(hashes)
     else:
-        from frit.frontend._common.rom_info import rom_info as cached_rom_info
-
-        info = cached_rom_info(
-            cache, path, lambda: contextlib.nullcontext(_load_rom(path, filename, options, raw_fallback=raw_fallback)),
-            options=('mcp', options), hashes=None if skip_hashes else hashes, raw_fallback=raw_fallback,
+        format, skip_rom, skip_container = options
+        settings = LoadSettings(
+            path=path, format=format, skip_formats=frozenset(skip_rom), skip_container_formats=frozenset(skip_container),
+            follow_playlists=False, raw_fallback=raw_fallback,
         )
+
+        def load(_cached: CachedROM, known: str | None) -> contextlib.AbstractContextManager[ROM]:
+            chosen = format if known is None else known
+            return contextlib.nullcontext(_load_rom(path, filename, (chosen, skip_rom, skip_container), raw_fallback=raw_fallback))
+
+        try:
+            info = cached_rom_info(opened, settings, load, hashes=None if skip_hashes else hashes)
+        finally:
+            opened.flush()
     return {'result': sanitize_paths(info, path, filename)}
 
 

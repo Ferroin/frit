@@ -16,6 +16,7 @@ lazy from frit.frontend._common.workers import ForwardHandler, initialize_worker
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from multiprocessing.queues import Queue
+    from typing import Self
 
 _CONFIG: dict[str, object] = {
     'version': 1,
@@ -106,3 +107,25 @@ def test_forward_handler(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING, logger='frit.test.forward'):
         ForwardHandler().handle(record)
     assert [(x.name, x.getMessage()) for x in caplog.records] == [('frit.test.forward', 'from a worker')]
+
+
+def test_forward_shared_warnings_once(root_logger: logging.Logger) -> None:
+    '''A warning about the ROM cache that several workers log MUST be handled once, and all other records each time.'''
+    records: list[tuple[str, str]] = []
+
+    class Recorder(logging.Handler):
+        __slots__ = ()
+
+        def emit(self: Self, record: logging.LogRecord) -> None:
+            records.append((record.name, record.getMessage()))
+
+    root_logger.addHandler(Recorder())
+    root_logger.setLevel(logging.INFO)
+    handler = ForwardHandler()
+    for _ in range(2):
+        for name, level in (('frit.core.rom.cache', logging.WARNING), ('frit.core.rom.cache', logging.INFO), ('frit.other', logging.WARNING)):
+            handler.handle(logging.LogRecord(name, level, __file__, 1, 'message %s', (level,), None))
+    assert records == [
+        ('frit.core.rom.cache', 'message 30'), ('frit.core.rom.cache', 'message 20'), ('frit.other', 'message 30'),
+        ('frit.core.rom.cache', 'message 20'), ('frit.other', 'message 30'),
+    ]

@@ -15,7 +15,7 @@ import pytest
 lazy import frit.core.file.patch as export_module
 
 lazy from frit.core.file import open_file
-lazy from frit.core.file.patch import UnreadablePatch, autopatch_candidates, get_autopatches, load_patch
+lazy from frit.core.file.patch import UnreadablePatch, autopatch_candidates, autopatch_names, get_autopatches, load_patch
 lazy from frit.core.file.patch.bps import BPSPatch
 lazy from frit.core.file.patch.bsdiff import BSDiffPatch
 lazy from frit.core.file.patch.ips import IPSPatch
@@ -111,6 +111,23 @@ def test_candidate_precedence(tmp_path: Path) -> None:
         IPSPatch, BPSPatch, UPSPatch, VCDIFFPatch, VCDIFFPatch, VCDIFFPatch, VCDIFFPatch, BSDiffPatch, BSDiffPatch, RUPPatch, PPF,
         XDelta1Patch,
     )
+
+
+def test_names(tmp_path: Path) -> None:
+    '''Every path that a softpatch file could have MUST be returned, whether or not it exists.'''
+    rom = tmp_path / 'test.sfc'
+    rom.touch()
+    names = autopatch_names(rom)
+    assert {tmp_path / name for name in (*SLOT_FILES[:-1], 'test.bps', 'test.ppf9')} <= names
+    assert tmp_path / 'test.ips10' not in names
+    assert rom not in names
+    assert autopatch_names(tmp_path) == frozenset()
+
+    archive = tmp_path / 'set.zip'
+    with ZipFile(archive, 'w') as output:
+        output.writestr('sub/test.sfc', b'')
+    assert autopatch_names(archive / 'sub/test.sfc') == names
+    assert tmp_path / 'set.ips' in autopatch_names(archive, skip_container_formats=('zip',))
 
 
 def write_patch(path: Path, patch_type: type[CreatablePatch], source: bytes, target: bytes) -> None:

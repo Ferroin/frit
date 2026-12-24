@@ -28,12 +28,12 @@ def no_logging(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_get_effective_and_cli_overrides(config_home: Path) -> None:
     '''Default and explicit --effective MUST reflect loaded settings and global CLI overrides.'''
     (config_home / 'config.yaml').write_text(
-        'version: 1\ncache:\n  rom-info:\n    disk-entries: 4321\ncli:\n  units: iso\n'
+        'version: 1\ncache:\n  rom:\n    max-size: 4321\ncli:\n  units: iso\n'
         'plugins:\n  frit.core.formats:\n    nintendo_wii:\n      rvz_compression: lzma2\n',
     )
     runner = CliRunner()
 
-    res_default_mode = runner.invoke(CLI, ('config', 'get', 'cache.rom_info.disk_entries'))
+    res_default_mode = runner.invoke(CLI, ('config', 'get', 'cache.rom.max_size'))
     assert res_default_mode.exit_code == 0, res_default_mode.output
     assert res_default_mode.stdout == '4321\n'
 

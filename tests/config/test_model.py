@@ -22,6 +22,7 @@ lazy from frit.config.model import (
     ExcludeFormatsConfig,
     LoggingConfig,
     MCPConfig,
+    ROMCacheSettings,
 )
 
 
@@ -644,3 +645,62 @@ def test_raw_fallback_configuration() -> None:
     assert not Config.model_validate({'version': 1, 'raw-fallback': False}).raw_fallback
     with pytest.raises(ValidationError):
         Config.model_validate({'version': 1, 'raw-fallback': 'false'})
+
+
+@pytest.mark.parametrize(('rom', 'filesystem', 'expected'), (
+    ({}, 0, 256 << 20),
+    ({}, 50 << 30, (50 << 30) // 100),
+    ({}, 1 << 40, 1 << 30),
+    ({'max-size': -1}, 1 << 40, 1 << 30),
+    ({'max-size': None}, 0, 256 << 20),
+    ({'max-size': 0}, 1 << 40, 0),
+    ({'max-size': '2GiB'}, 0, 2 << 30),
+))
+def test_rom_cache_max_size(rom: dict[str, object], filesystem: int, expected: int) -> None:
+    '''`cache.rom.max-size` MUST default to 1% of the filesystem, but at least 256 MiB and at most 1 GiB.'''
+    settings = CacheConfig.model_validate({'rom': rom}).rom_settings(filesystem)
+    assert settings == ROMCacheSettings(max_size=expected, min_hash_size=64 << 10, compression='auto', ignored=())
+
+
+@pytest.mark.parametrize(('cache', 'max_size', 'compression', 'ignored'), (
+    ({'rom-info': {'disk-entries': 0}}, 0, 'auto', ()),
+    ({'rom-info': {'disk-entries': 5}}, 1 << 30, 'auto', ('disk-entries',)),
+    ({'rom-info': {'disk-entries': None, 'compression': None}}, 1 << 30, 'auto', ()),
+    ({'rom-info': {'disk-entries': 0}, 'rom': {'max-size': '1MiB'}}, 1 << 20, 'auto', ('disk-entries',)),
+    ({'rom-info': {'disk-entries': 0}, 'rom': {'max-size': None}}, 1 << 30, 'auto', ('disk-entries',)),
+    ({'rom-info': {'disk-entries': 0}, 'rom': {'max-size': -1}}, 1 << 30, 'auto', ('disk-entries',)),
+    ({'rom-info': {'compression': 'never'}}, 1 << 30, 'never', ()),
+    ({'rom-info': {'compression': 'never'}, 'rom': {'compression': 'auto'}}, 1 << 30, 'auto', ('compression',)),
+))
+def test_old_rom_cache_settings(cache: dict[str, object], max_size: int, compression: str, ignored: tuple[str, ...]) -> None:
+    '''Old settings MUST only be used if the new ones are not set, and be listed if they have no effect.'''
+    settings = CacheConfig.model_validate(cache).rom_settings(1 << 40)
+    assert (settings.max_size, settings.compression) == (max_size, compression)
+    assert settings.ignored == tuple(f'cache.rom-info.{name}' for name in ignored)
+
+
+def test_rom_cache_min_hash_size() -> None:
+    '''`cache.rom.min-hash-size` MUST accept sizes, including 0.'''
+    for value, expected in ((0, 0), ('1MiB', 1 << 20)):
+        assert CacheConfig.model_validate({'rom': {'min-hash-size': value}}).rom_settings(0).min_hash_size == expected
+
+
+@pytest.mark.parametrize('cache', (
+    {'rom': {'max-size': -2}},
+    {'rom': {'max-size': True}},
+    {'rom': {'min-hash-size': None}},
+    {'rom': {'min-hash-size': -1}},
+    {'rom': {'min-hash-size': 'small'}},
+    {'rom': {'compression': None}},
+    {'rom-info': {'disk-entries': -1}},
+    {'rom-info': {'compression': 'fast'}},
+))
+def test_invalid_rom_cache(cache: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        CacheConfig.model_validate(cache)
+
+
+def test_rom_cache_paths(tmp_path: Path) -> None:
+    config = CacheConfig(path=tmp_path)
+    assert config.rom_path == tmp_path / 'rom' / 'cache-v1.sqlite3'
+    assert config.rom_info_path == tmp_path / 'rom-info' / 'cache.sqlite3'

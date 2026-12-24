@@ -33,14 +33,14 @@ def test_set_creates_default_yaml_and_updates_keys(config_home: Path) -> None:
     '''config set MUST create config.yaml when missing, update scalars/lists/plugins, and support --unset.'''
     runner = CliRunner()
 
-    res = runner.invoke(CLI, ('config', 'set', 'cache.rom_info.disk_entries', '2500'))
+    res = runner.invoke(CLI, ('config', 'set', 'cache.rom.max_size', '2500'))
     assert res.exit_code == 0, res.output
     assert res.stdout == ''
     assert res.stderr == ''
 
     cfg_file = config_home / 'config.yaml'
     assert cfg_file.is_file()
-    assert load_config_file(cfg_file).cache.rom_info.disk_entries == 2500
+    assert load_config_file(cfg_file).cache.rom.max_size == 2500
 
     # Append single element to unset list (`exclude-formats.rom[]`) and extend (`exclude-formats.rom[+]`).
     res_append = runner.invoke(CLI, ('config', 'set', 'exclude_formats.rom[]', 'nds'))
@@ -69,7 +69,7 @@ def test_set_creates_default_yaml_and_updates_keys(config_home: Path) -> None:
     assert raw['plugins']['frit.core.formats']['nintendo_wii']['wii_common_key'] == hex_key
 
     # Unset section option prunes empty sections.
-    res_unset = runner.invoke(CLI, ('config', 'set', '--unset', 'cache.rom-info.disk-entries'))
+    res_unset = runner.invoke(CLI, ('config', 'set', '--unset', 'cache.rom.max-size'))
     assert res_unset.exit_code == 0, res_unset.output
     assert 'cache' not in yaml.safe_load(cfg_file.read_text())
 
