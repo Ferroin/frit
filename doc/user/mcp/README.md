@@ -310,10 +310,12 @@ stops. `manage` accepts these arguments:
   `default` for the configured DATs, or only `none` to use no DATs. `db_ids` lists IDs of managed databases instead. If
   both are omitted, the configured DATs are used if there are any, and otherwise none.
 - `match_hashes`, `filters`, and `autopatch` work as for [`dat_report`](#reports).
-- `overwrite` is `never` (the default), `always`, or `mismatch`.
+- `overwrite` is `never` (the default), `always`, `mismatch`, or `invalid`, as for the
+  [CLI option](../cli/manage.md#existing-files).
 - `portable_names` (default `false`) and `space_check` (default `true`) work as the CLI options do.
 - The arguments that start with `dir` choose the folders between `target` and the files of a game. They are listed
   [below](#folders).
+- `container`, and the arguments that belong to it, write games to archives. They are listed [below](#archives).
 - `raw_fallback` also copies unrecognized files. If omitted, the [raw-fallback setting](../CONFIG.md#raw-fallback)
   applies with DATs, and it is off without them.
 - `exclude_rom_formats`, `exclude_patch_formats`, `exclude_container_formats`, and `exclude_dat_formats` work as for
@@ -339,13 +341,27 @@ combined in this order:
 `dir_mirror` and `dir_dat_mirror` cannot be given together, `dir_letter_count` needs `dir_letter`, and `dir_dat_mirror`
 and `dir_dat_description` need a DAT.
 
+### Archives
+
+These arguments of `manage` have the effect of the [CLI options](../cli/manage.md#archives) of the same names. All
+others need `container`:
+
+| Argument | Default | Meaning |
+| --- | --- | --- |
+| `container` | null | the format of the archives, such as `zip`, `7z`, `torrentzip`, or `rvzstd`; null writes loose files |
+| `container_flags` | none | creation flags as an object, such as `{"type": "zip"}`; `container_format_info` lists them |
+| `copy_containers` | `valid` | which archives in `source` are copied unchanged: `none`, `always`, or `valid` |
+| `container_exclude` | none | globs for the names of files whose games are written as loose files |
+| `container_exclude_regex` | none | the same with regular expressions |
+
 ### Stopping a job
 
 `job_cancel` returns before the job has stopped. DATs that are being loaded and files that are being scanned are finished
-first, while copies stop early. Files that are finished are kept, the file being written is deleted, and the old files of a game that was being
-replaced are put back. A job is also cancelled when the server [reloads its configuration](../CONFIG.md#reloading) or is
-stopped. Call `manage` again with the same arguments to complete the work: files that are already in `target` are not
-written again, unless `overwrite` is `always`.
+first, and so is an archive that is being created, which can take a while for a large game. Copies stop early. Files that
+are finished are kept, a copy that was not finished is deleted, and the old files of a game that was being replaced are
+put back. A job is also cancelled when the server [reloads its configuration](../CONFIG.md#reloading) or is stopped.
+Call `manage` again with the same arguments to complete the work: files that are already in `target` are not written
+again, unless `overwrite` is `always`.
 
 If a worker process stops unexpectedly, the job fails, and `stopped` in its summary is `worker-lost`. The file it was
 writing may be left in `target` under a temporary name.

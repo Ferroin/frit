@@ -536,8 +536,10 @@ def log_message(log: logging.Logger, level: int, msg: str) -> None:
     log.log(level, msg)
 
 
-def parse_flags(declared: Mapping[str, CreateFlag], values: Sequence[str], kind: str, /) -> dict[str, CreateFlagValue]:
-    '''Parse `NAME[=VALUE]` items given with a `--flags` option against the flags a format declares.
+def parse_flags(
+    declared: Mapping[str, CreateFlag], values: Sequence[str], kind: str, /, *, option: str = '--flags',
+) -> dict[str, CreateFlagValue]:
+    '''Parse `NAME[=VALUE]` items given with the option named by `option` against the flags a format declares.
 
        Boolean flags given without a value are set to True. Integers are
        parsed with any base prefix Python accepts. `kind` describes the
@@ -552,10 +554,10 @@ def parse_flags(declared: Mapping[str, CreateFlag], values: Sequence[str], kind:
         flag = declared.get(name)
 
         if flag is None:
-            raise click.BadParameter(f'Unknown flag {name!r} for {kind}', param_hint='--flags')
+            raise click.BadParameter(f'Unknown flag {name!r} for {kind}', param_hint=option)
 
         if name in flags:
-            raise click.BadParameter(f'Flag {name!r} given more than once', param_hint='--flags')
+            raise click.BadParameter(f'Flag {name!r} given more than once', param_hint=option)
 
         try:
             if flag.type is bool:
@@ -567,7 +569,7 @@ def parse_flags(declared: Mapping[str, CreateFlag], values: Sequence[str], kind:
             else:
                 flags[name] = raw
         except (ValueError, click.BadParameter) as error:
-            raise click.BadParameter(f'Invalid value for flag {name!r}: {error}', param_hint='--flags') from error
+            raise click.BadParameter(f'Invalid value for flag {name!r}: {error}', param_hint=option) from error
 
     return flags
 

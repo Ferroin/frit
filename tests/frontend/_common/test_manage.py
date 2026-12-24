@@ -17,6 +17,7 @@ lazy from zipfile import ZipFile
 
 import pytest
 
+from frit.frontend._common.archive_output import CopyContainers, Packer
 from frit.frontend._common.dat_source import DatabaseID, DatSelection
 from frit.frontend._common.manage import ManageFrontend
 lazy from frit.config.model import CONFIG_VERSION, Config
@@ -25,9 +26,10 @@ lazy from frit.core.dat.collection import DatabaseCollection, ScanError
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common import manage
 lazy from frit.frontend._common.dat_filter import build_filter
-lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, run_manage
+lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, check_options, run_manage
 lazy from frit.frontend._common.output_path import GameSubdir, TargetRules
-lazy from frit.frontend._common.selection import DatChanged
+lazy from frit.frontend._common.selection import DatChanged, SkipReason
+lazy from frit.frontend._common.write import StopReason
 lazy from tests.frontend.rom_library import Library
 lazy from tests.helpers import require_symlinks, synthetic_gb_rom
 
@@ -562,3 +564,91 @@ def test_check_options(run: Run) -> None:
     with pytest.raises(ManageUsageError, match='no_device cannot be used without a DAT'):
         manage.check_options(replace(options, dat_only_filters=('no_device',)), config=run.config)
     assert not run.target.exists()
+
+
+def test_containers(run: Run) -> None:
+    '''Games MUST be written to archives, except for those with a file whose name is excluded, and a second run MUST keep them.'''
+    run.library.dat('dat', {'Game': {'a': b'a', 'b': b'b'}, 'Glob': {'x.ISO': b'x'}, 'Regex': {'1.y2': b'y', 'z': b'z'}})
+    for data in (b'a', b'b', b'x', b'y', b'z'):
+        run.library.write(f'{data.decode()}.bin', data)
+    options: dict[str, Any] = {
+        'container': 'zip', 'container_flags': {'type': 'zip'}, 'container_exclude': ('*.iso',), 'container_exclude_regex': (r'\.y\d',),
+    }
+    summary = run(run.library.dats, **options)
+
+    assert run.files() == ['dat/Game.zip', 'dat/Regex/1.y2', 'dat/Regex/z', 'dat/x.ISO']
+    assert (summary.games_written, summary.files_written) == (3, 4)
+    assert run(run.library.dats, **options).files_present == 4
+
+
+@pytest.mark.parametrize(('copy', 'copied'), (
+    (None, True), (CopyContainers.NONE, False), (CopyContainers.VALID, True), (CopyContainers.ALWAYS, True),
+))
+@pytest.mark.parametrize('dat', (True, False))
+def test_copied_containers(dat: bool, copy: CopyContainers | None, copied: bool, run: Run) -> None:
+    '''An archive with exactly the files of a game MUST be preferred as its source, and be copied unless this is disabled.'''
+    data = (run.library.roms / 'source.gb').read_bytes()
+    (run.library.roms / 'source.gb').unlink()
+    if dat:
+        run.library.write('0.gb', data)
+    source = run.library.zip('Game.zip', {'game.gb': data})
+    run(run.library.dats if dat else DatSelection.NONE, container='zip', container_flags={'type': 'zip'}, copy_containers=copy)
+
+    file, = run.files()
+    # Without a DAT, the game is named after its file.
+    assert file == ('dat/Game.zip' if dat else 'Nintendo Game Boy/game.zip')
+    assert ((run.target / file).read_bytes() == source.read_bytes()) is copied
+
+
+@pytest.mark.parametrize(('options', 'message'), (
+    ({'container_flags': {'type': 'zip'}}, 'container_flags cannot be used without container'),
+    ({'copy_containers': CopyContainers.NONE, 'container_exclude': ('x',)}, 'copy_containers, container_exclude cannot be used without container'),
+    ({'container_exclude_regex': ('x',), 'option_name': str.upper}, 'CONTAINER_EXCLUDE_REGEX cannot be used without CONTAINER'),
+    ({'container': 'no-such'}, 'Unknown container format'),
+    ({'container': 'gzip'}, 'gzip is not an archive format'),
+    ({'container': 'torrentzip', 'container_flags': {'type': 'zip'}}, 'cannot be combined with the flag type=zip'),
+    ({'container': 'zip', 'container_flags': {'type': 'zip'}, 'container_exclude_regex': ('(',)}, 'regular expression'),
+))
+def test_container_usage_errors(options: dict[str, Any], message: str, run: Run) -> None:
+    '''Options for archives that cannot be used MUST be refused before anything is loaded, also by the check of a frontend.'''
+    with pytest.raises(ManageUsageError, match=message):
+        run(run.library.dats, **options)
+    with pytest.raises(ManageUsageError, match=message):
+        check_options(ManageOptions(source=run.library.roms, target=run.target, **options), config=run.config)
+    assert not run.target.exists()
+
+
+def test_cancel_container_search(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A run that is cancelled while archives are examined MUST stop without writing anything.'''
+    data = (run.library.roms / 'source.gb').read_bytes()
+    run.library.zip('Game.zip', {'game.gb': data})
+    cancelled = False
+    find = Packer.find_copy
+
+    def cancel(*args: Any, **options: Any) -> Any:
+        nonlocal cancelled
+        cancelled = True
+        return find(*args, **options)
+
+    monkeypatch.setattr(Packer, 'find_copy', cancel)
+    summary = run(run.library.dats, container='zip', container_flags={'type': 'zip'}, cancelled=lambda: cancelled)
+    assert cancelled
+    assert summary.stopped is StopReason.CANCELLED
+    assert run.files() == []
+
+
+def test_unusable_name_with_containers(run: Run) -> None:
+    '''A game whose files cannot be named in an archive MUST be skipped without stopping the run.'''
+    data = (run.library.roms / 'source.gb').read_bytes()
+    run.library.write('other', b'other')
+    run.library.dat('dat', {'Bad': {'../x': b'other'}, 'Game': {'game.gb': data}})
+    summary = run(run.library.dats, container='zip', container_flags={'type': 'zip'})
+    assert run.files() == ['dat/Game.zip']
+    assert summary.skipped[SkipReason.CLASH] == (run.library.roms / 'other',)
+
+
+def test_shared_executor_containers(run: Run) -> None:
+    '''Archives MUST be created by the tasks of a shared executor.'''
+    with ThreadPoolExecutor(1) as executor:
+        run(DatSelection.NONE, executor=executor, shared=True, container='zip', container_flags={'type': 'zip'})
+    assert run.files() == ['Nintendo Game Boy/source.zip']

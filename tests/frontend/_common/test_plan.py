@@ -3,13 +3,15 @@
 
 '''Tests for the plan of the files to write, shared by the frontends.'''
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
 import pytest
 
+lazy from frit.frontend._common.archive_output import Packer, archive_format, glob_pattern
 lazy from frit.frontend._common.output_path import PathLayout, TargetRules
-lazy from frit.frontend._common.plan import Plan, make_plan
+lazy from frit.frontend._common.plan import Plan, PlannedArchive, PlannedOutput, make_plan
 lazy from frit.frontend._common.scan import ScanFailure
 lazy from frit.frontend._common.selection import GameKind, SelectedFile, SelectedGame, SelectionResult, SkipReason, SourceRef, UnselectedGame
 
@@ -58,7 +60,8 @@ def test_plan() -> None:
     )
     plan = make_plan(selection, TargetRules(), hash_source=_no_hash, warn=pytest.fail, layout=PathLayout(dat_name=False))
 
-    assert [(str(output.path), output.size, output.source.path.name, output.digests) for output in plan.outputs] == [
+    outputs = [output for output in plan.outputs if isinstance(output, PlannedOutput)]
+    assert [(str(output.path), output.size, output.source.path.name, output.digests) for output in outputs] == [
         ('B/2', 2, 'b2', {'sha1': 'x'}), ('B/1', 1, 'b1', {}), ('a', 1, 'a', {}),
     ]
     assert [game.outputs for game in plan.games] == [(0, 1), (2,)]
@@ -185,3 +188,93 @@ def test_skipped_files() -> None:
     # Unsafe paths are not clashes with another file, but the user is told about them as well.
     assert len(plan.clashes) == 1
     assert len(warnings) == 4
+
+
+def _packed(*games: SelectedGame, warnings: list[str] | None = None, exclude: tuple[str, ...] = ()) -> Plan:
+    '''Plan games that are written to ZIP archives.'''
+    packer = Packer(archive_format('zip', {'type': 'zip'}), exclude=map(glob_pattern, exclude))
+    selection = SelectionResult(games=games, skipped=frozendict())
+    return make_plan(
+        selection, TargetRules(), hash_source=_no_hash, warn=pytest.fail if warnings is None else warnings.append, packer=packer,
+    )
+
+
+def _contents(plan: Plan) -> dict[str, list[str] | None]:
+    '''Return the names of the files in each archive of a plan by its path, with None for files that are not packed.'''
+    return {
+        str(output.path): [str(member.path) for member in output.members] if isinstance(output, PlannedArchive) else None
+        for output in plan.outputs
+    }
+
+
+def test_archives() -> None:
+    '''Each game MUST get one archive with its files in order, in the names that they would have as loose files.'''
+    plan = _packed(
+        _game('One', _file('a', '1')), _game('Two', _file('x/b', '2'), _file('a', '3', size=7, sha1='x')),
+        _game('Loose', _file('a', '4'), _file('b.ISO', '5')), exclude=('*.iso',),
+    )
+
+    assert _contents(plan) == {'DAT/One.zip': ['a'], 'DAT/Two.zip': ['x/b', 'a'], 'DAT/Loose/a': None, 'DAT/Loose/b.ISO': None}
+    assert [game.outputs for game in plan.games] == [(0,), (1,), (2, 3)]
+    archive = plan.outputs[1]
+    assert isinstance(archive, PlannedArchive)
+    assert (archive.copy, archive.members[1].size, archive.members[1].digests) == (None, 7, {'sha1': 'x'})
+
+
+def test_archive_with_disk() -> None:
+    '''MAME disks MUST be written beside the archive, and a game that only has disks MUST NOT get an archive.'''
+    disk = replace(_file('disk', '1'), disk=True)
+    plan = _packed(_game('Game', _file('rom', '2'), disk), _game('Disk', disk))
+
+    assert _contents(plan) == {'DAT/Game.zip': ['rom'], 'DAT/Game/disk.chd': None, 'DAT/Disk/disk.chd': None}
+    assert plan.games[0].outputs == (0, 1)
+
+
+def test_same_archive() -> None:
+    '''An archive MUST be written once for games that need the same files in it, whatever their order is.'''
+    first, second = _file('a', 'x', sha1='1'), _file('b', 'y')
+    plan = _packed(_game('Game', first, second), _game('GAME', second, _file('A', 'z', sha1='1')))
+    assert (_names(plan), len(plan.outputs), plan.clashes) == (['Game', 'GAME'], 1, ())
+
+
+@pytest.mark.parametrize('files', (
+    (_file('a', 'x', sha1='1'),),
+    (_file('a', 'x', sha1='1'), _file('c', 'y')),
+    (_file('a', 'z', sha1='2'), _file('b', 'y')),
+))
+def test_archive_clash(files: tuple[SelectedFile, ...]) -> None:
+    '''Games that need archives with the same path but other files MUST clash.'''
+    warnings: list[str] = []
+    plan = _packed(_game('Game', _file('a', 'x', sha1='1'), _file('b', 'y')), _game('game', *files), warnings=warnings)
+    assert _clashes(plan) == [('DAT/game.zip', ['Game', 'game'])]
+    assert (_names(plan), len(warnings)) == (['Game'], 1)
+
+
+def test_archive_and_file_clash() -> None:
+    '''An archive MUST clash with a loose file at its path, whose data is not compared with it.'''
+    warnings: list[str] = []
+    plan = _packed(_game('a', _file('x', '1')), _game('Loose', _file('A.zip', '2')), exclude=('*.zip',), warnings=warnings)
+    assert _clashes(plan) == [('DAT/A.zip', ['a', 'Loose'])]
+
+
+def test_clash_in_archive() -> None:
+    '''Files of a game that need the same name in its archive MUST be handled as if they were not packed.'''
+    warnings: list[str] = []
+    plan = _packed(
+        _game('Twice', _file('a', 'x', sha1='1'), _file('A', 'y', sha1='1')), _game('Clash', _file('a', 'v', sha1='1'), _file('A', 'w', sha1='2')),
+        _game('Folder', _file('a/b', 't'), _file('A', 'u')), _game('Other', _file('a', 's', sha1='3')), warnings=warnings,
+    )
+
+    assert _contents(plan) == {'DAT/Twice.zip': ['a'], 'DAT/Other.zip': ['a']}
+    assert _clashes(plan) == [('DAT/Clash.zip/A', ['Clash']), ('DAT/Folder.zip/a', ['Folder'])]
+
+
+def test_unreadable_file_of_archive() -> None:
+    '''The error of a file that has to be compared with another in the same archive MUST be reported.'''
+    def fail(source: SourceRef) -> Mapping[str, str]:
+        raise OSError('Unreadable')
+
+    selection = SelectionResult(games=(_game('Game', _file('a', 'x'), _file('A', 'y')),), skipped=frozendict())
+    packer = Packer(archive_format('zip', {'type': 'zip'}))
+    plan = make_plan(selection, TargetRules(), hash_source=fail, warn=lambda _: None, packer=packer)
+    assert (plan.games, plan.errors) == ((), (ScanFailure(path=Path('x'), error='Unreadable'),))

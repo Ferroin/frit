@@ -24,15 +24,17 @@ from frit.core.types.exceptions import FRITException
 lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.diskcache import DiskCache
+lazy from frit.core.dat.filter import parse_regex
 lazy from frit.core.dat.formats.frit_cache import DATCache
 lazy from frit.core.dat.plugin import database_plugin
 
 from .output_path import GameSubdir
 from .write import Overwrite
+lazy from .archive_output import CopyContainers, Packer, archive_format, glob_pattern
 lazy from .dat_load import DatSources, database_collection
 lazy from .dat_source import DatSelection, resolve_dat_sources
 lazy from .match_hashes import match_hash_warnings
-lazy from .output_path import PathLayout, name_characters, portable_rules, probe_target
+lazy from .output_path import PathLayout, UnsafePath, member_paths, name_characters, portable_rules, probe_target
 lazy from .plan import make_plan
 lazy from .scan import RunCancelled, ScanOptions, describe_error
 lazy from .selection import DatChanged, disk_folders, select_by_detection, select_with_dats
@@ -47,11 +49,12 @@ if TYPE_CHECKING:
     from frit.config import Config
     from frit.core.dat.base import FileDatabase
     from frit.core.dat.filter import EntryFilter
+    from frit.core.file.node import CreateFlagValue
 
     from .dat_source import DatSource, ResolvedDatSource
     from .output_path import TargetRules
     from .scan import ChooseFormat, ScanFailure, ScanObserver
-    from .selection import SelectionResult, SourceRef
+    from .selection import SelectedGame, SelectionResult, SourceRef
     from .write import WriteObserver
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -79,7 +82,19 @@ class ManageOptions:
        files are left out if there are none. The options that start with
        `dir` select the folders of the games, as described for PathLayout.
        `dir_letter_count` is None if it was not given, which stands for 1
-       if `dir_letter` is True. `entry_filter` selects the games, and
+       if `dir_letter` is True.
+
+       `container` is the name of the format of the archives to write, as
+       for archive_format(), or None to write loose files. The other options
+       that start with `container`, and `copy_containers`, can only be given
+       with it. `container_flags` holds creation flags.
+       `copy_containers` is None if it was not given, which stands for
+       CopyContainers.VALID. Games with a file whose name matches one of the
+       globs in `container_exclude`, or of the regular expressions in
+       `container_exclude_regex`, as for frit.core.dat.filter.parse_regex(),
+       are written as loose files.
+
+       `entry_filter` selects the games, and
        `dat_only_filters` names those of its options that need data from a
        DAT, as given by dat_only_filters(), in the spelling of the
        frontend. `option_name` returns the spelling of the frontend for the
@@ -96,6 +111,11 @@ class ManageOptions:
     dir_letter: bool = False
     dir_letter_count: int | None = None
     dir_game_subdir: GameSubdir = GameSubdir.MULTIPLE
+    container: str | None = None
+    container_flags: Mapping[str, CreateFlagValue] = frozendict()
+    copy_containers: CopyContainers | None = None
+    container_exclude: tuple[str, ...] = ()
+    container_exclude_regex: tuple[str, ...] = ()
     raw_fallback: bool | None = None
     autopatch: bool = True
     portable_names: bool = False
@@ -128,6 +148,31 @@ def _path_layout(options: ManageOptions, /) -> PathLayout:
         dat_description=options.dir_dat_description,
         letter_count=(1 if count is None else count) if options.dir_letter else 0,
         game_subdir=options.dir_game_subdir,
+    )
+
+
+def _packer(options: ManageOptions, /, cancelled: Callable[[], bool] | None = None) -> Packer | None:
+    '''Return what packs games, or None if they are written as loose files. Raises ManageUsageError for options that cannot be used.'''
+    if options.container is None:
+        dependent = {
+            'container_flags': options.container_flags, 'copy_containers': options.copy_containers,
+            'container_exclude': options.container_exclude, 'container_exclude_regex': options.container_exclude_regex,
+        }
+
+        if given := tuple(options.option_name(name) for name, value in dependent.items() if value):
+            raise ManageUsageError(f'{", ".join(given)} cannot be used without {options.option_name("container")}')
+
+        return None
+
+    try:
+        fmt = archive_format(options.container, options.container_flags)
+        exclude = (*map(glob_pattern, options.container_exclude), *map(parse_regex, options.container_exclude_regex))
+    except ValueError as error:
+        raise ManageUsageError(str(error)) from error
+
+    return Packer(
+        fmt, copy=options.copy_containers or CopyContainers.VALID, exclude=exclude, skip_container_formats=options.exclude_container_formats,
+        check=lambda: _check_cancelled(cancelled),
     )
 
 
@@ -193,6 +238,7 @@ def check_options(options: ManageOptions, /, *, config: Config) -> tuple[Resolve
         raise ManageUsageError(str(error)) from error
 
     _path_layout(options)
+    _packer(options)
     resolved = _resolve_dats(options, config.dats)
 
     if not resolved:
@@ -301,6 +347,7 @@ def _scan_root(source: Path) -> Path:
 def _select(
     dats: _LoadedDats | None, options: ManageOptions, config: Config, frontend: ManageFrontend,
     executor: Executor | None, max_pending: int, cancelled: Callable[[], bool] | None,
+    find_archive: Callable[[SelectedGame], Path | None] | None,
 ) -> SelectionResult:
     '''Scan the source for the games to copy.'''
     # Without DATs, unrecognized files are only copied on request, whatever priority their format is configured to have.
@@ -327,6 +374,7 @@ def _select(
             return select_with_dats(
                 dats.collection, options=scan_options, sources=dats.sources, choose_format=choose_format, dat_folders=dats.folders,
                 hashes=options.match_hashes, executor=executor, observer=observer, max_pending=max_pending, cancelled=cancelled,
+                find_archive=find_archive,
             )
         except (DatChanged, SourceChanged) as error:
             raise ManageDatError(str(error)) from error
@@ -339,6 +387,20 @@ def _prepare_target(options: ManageOptions, characters: Collection[str] = ()) ->
         return portable_rules(options.target) if options.portable_names else probe_target(options.target, characters)
     except OSError as error:
         raise ManageUsageError(f'Cannot write to the target {options.target}: {error.strerror or error}') from error
+
+
+def _find_archive(game: SelectedGame, /, *, packer: Packer, rules: TargetRules) -> Path | None:
+    '''Return the path of an archive that can be copied for a game, or None if there is none.'''
+    if not packer.packs(game):
+        return None
+
+    try:
+        source = packer.find_copy(game.files, member_paths(game, rules))
+    except UnsafePath:
+        # The game is skipped later, unless it has another form.
+        return None
+
+    return None if source is None else source.path
 
 
 def _hash_task(source: SourceRef, options: WriteOptions, /) -> Mapping[str, str] | str:
@@ -369,6 +431,7 @@ def _run(
     '''Do the work of run_manage(), raising RunCancelled or CancelledError if the run is cancelled before anything is written.'''
     dats = None
     layout = _path_layout(options)
+    packer = _packer(options, cancelled)
 
     if resolved:
         dats = _load_dats(resolved, options, config, frontend, executor, cancelled)
@@ -380,6 +443,7 @@ def _run(
     rules = _prepare_target(options)
     selection = _select(
         dats, options, config, frontend, executor, max(1, (1 if shared else 4) * config.concurrency.worker_processes), cancelled,
+        None if packer is None else partial(_find_archive, packer=packer, rules=rules),
     )
     _check_cancelled(cancelled, selection.errors)
 
@@ -395,6 +459,7 @@ def _run(
         skip_patch_formats=options.exclude_patch_formats,
         skip_container_formats=options.exclude_container_formats,
         patch_limits=config.limits.patch.to_patch_limits(),
+        archive_format=None if packer is None else packer.format,
     )
     writers = executor if shared else None
     hash_function = (
@@ -402,7 +467,7 @@ def _run(
         if writers is None
         else partial(_hash_in_worker, options=write_options, executor=writers, cancelled=cancelled)
     )
-    plan = make_plan(selection, rules, hash_source=hash_function, warn=frontend.warn, layout=layout)
+    plan = make_plan(selection, rules, hash_source=hash_function, warn=frontend.warn, layout=layout, packer=packer)
 
     for reason, paths in plan.skipped.items():
         for path in paths:

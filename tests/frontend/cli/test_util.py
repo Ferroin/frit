@@ -690,3 +690,7 @@ def test_parse_flags_invalid(values: tuple[str, ...], message: str) -> None:
         parse_flags(declared, values, 'test files')
 
     assert caught.value.param_hint == '--flags'
+
+    with pytest.raises(click.BadParameter) as caught:
+        parse_flags(declared, values, 'test files', option='--other')
+    assert caught.value.param_hint == '--other'

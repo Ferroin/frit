@@ -890,3 +890,47 @@ def test_workers(library: Library, get_test_data: Callable[[str], Path]) -> None
             selection.select_with_dats(
                 collection, options=library.options(last_resort=True), sources=sources, choose_format=choose, executor=executor,
             )
+
+
+def test_archive_preference(library: Library) -> None:
+    '''The files of an archive that can be copied MUST be preferred to files on disk, also for the files that are not skipped.'''
+    library.dat('dat', {'Game': {'a': b'a', 'b': b'b'}})
+    library.write('a', b'a')
+    library.write('b', b'b')
+    first = library.zip('1.zip', {'a': b'a', 'b': b'b'})
+    second = library.zip('sub.zip', {'a': b'a', 'b': b'b'})
+    seen: list[selection.SelectedGame] = []
+
+    def find(game: selection.SelectedGame) -> Path | None:
+        seen.append(game)
+        return second
+
+    result = library.select(find_archive=find)
+    assert library.files(result.games[0]) == {'a': 'sub.zip/a', 'b': 'sub.zip/b'}
+    assert library.skipped(result) == {'duplicate': ['1.zip/a', '1.zip/b', 'a', 'b']}
+    assert {source.path for source in seen[0].files[0].sources} == {library.roms / 'a', first / 'a', second / 'a'}
+    assert library.files(library.select(find_archive=lambda _: None).games[0]) == {'a': 'a', 'b': 'b'}
+
+
+def test_archive_preference_image(library: Library, get_test_data: Callable[[str], Path]) -> None:
+    '''An archive with a disc image MUST be preferred to the loose files of the game only if it can be copied.'''
+    data = get_test_data('dreamcast-synthetic.chd').read_bytes()
+    chd = library.write('image.chd', data)
+    views = [view for view in cast('Callable[[Path], ROM]', FORMAT_REGISTRY['sega-dreamcast-chd'])(chd).match_views if view.derivations]
+    tracks = {f'track{index}.bin': view.data.read() for index, view in enumerate(views, 1)}
+    chd.unlink()
+    archive = library.zip('image.zip', {'Game.chd': data})
+    library.dat('dat', {'Game': tracks})
+    for name, track in tracks.items():
+        library.write(f'loose/{name}', track)
+
+    def find(game: selection.SelectedGame) -> Path | None:
+        return archive if game.kind is GameKind.IMAGE else None
+
+    assert library.files(library.select(find_archive=find).games[0]) == {'Game.chd': 'image.zip/Game.chd'}
+    assert set(library.files(library.select(find_archive=lambda _: None).games[0])) == set(tracks)
+
+    # Without the loose files, there is only the image to ask for.
+    shutil.rmtree(library.roms / 'loose')
+    for archives in (find, lambda _: None):
+        assert library.files(library.select(find_archive=archives).games[0]) == {'Game.chd': 'image.zip/Game.chd'}

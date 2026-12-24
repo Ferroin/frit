@@ -14,13 +14,18 @@ import rich_click as click
 
 lazy from rich.progress import MofNCompleteColumn
 
+from frit.frontend._common.archive_output import ARCHIVE_ALIASES, CopyContainers
 from frit.frontend._common.manage import MAX_LETTER_COUNT, ManageFrontend
 from frit.frontend._common.output_path import GameSubdir
 from frit.frontend._common.write import Overwrite, WriteObserver
+lazy from frit.core.file.container import REGISTRY
+lazy from frit.core.file.node import WritableArchive
+lazy from frit.frontend._common.archive_output import archive_class
 lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, run_manage
 
 from .container.util import EXCLUDE_CONTAINER_FORMATS
 from .dat.util import DATABASE_OPTION, EXCLUDE_DAT_FORMATS, DatPathType, dat_filter_options
+from .format_id import FormatIDType
 from .patch.util import EXCLUDE_PATCH_FORMATS
 from .rom.util import EXCLUDE_ROM_FORMATS
 from .util import (
@@ -32,6 +37,7 @@ from .util import (
     log_message,
     make_progress,
     match_hashes_option,
+    parse_flags,
     processing_status,
     progress_option,
     raw_fallback_option,
@@ -42,16 +48,38 @@ lazy from ._report import scan_display
 lazy from .dat.util import dat_load_progress
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterator, Mapping
     from contextlib import AbstractContextManager
     from typing import Final, Self
 
     from frit.core.dat.collection import DatabaseCollection
     from frit.core.dat.filter import EntryFilter
+    from frit.core.file.node import CreateFlagValue
     from frit.frontend._common.dat_source import DatabaseID, DatSource
     from frit.frontend._common.scan import ChooseFormat, ScanObserver
 
 _LOGGER: Final = logging.getLogger(__name__)
+
+
+class _ArchiveFormatType(FormatIDType):
+    '''Accepts the formats of archives that several files can be written to, and the names that stand for one with some flags.'''
+    __slots__ = ()
+
+    def __init__(self: Self) -> None:
+        super().__init__(lambda: REGISTRY, 'container')
+
+    @property
+    def choices(self: Self) -> tuple[str, ...]:
+        writable = (choice for choice in super().choices if issubclass(REGISTRY[choice], WritableArchive))
+        return tuple(sorted((*writable, *ARCHIVE_ALIASES)))
+
+
+def _container_flags(container: str | None, values: tuple[str, ...]) -> Mapping[str, CreateFlagValue]:
+    '''Parse the creation flags of archives. Without a format, which is an error reported later, they are only named.'''
+    if container is None:
+        return dict.fromkeys(values, True)
+
+    return parse_flags(archive_class(container).META.create_flags, values, f'{container} containers', option='--container-flag')
 
 
 class _WriteDisplay(WriteObserver):
@@ -113,7 +141,8 @@ class _Frontend(ManageFrontend):
     '--overwrite', type=click.Choice(tuple(mode.value for mode in Overwrite), case_sensitive=False), default=Overwrite.NEVER.value,
     show_default=True,
     help='Which existing files in TARGET to replace: `never` replaces none, `always` replaces every file that is written, and '
-         '`mismatch` replaces files with a different size or hash than the file to write.',
+         '`mismatch` replaces files with a different size or hash than the file to write. `invalid` does the same, but only replaces '
+         'archives that cannot be read or do not hold the files of the game.',
 )
 @click.option(
     '--dir-mirror', is_flag=True,
@@ -142,6 +171,29 @@ class _Frontend(ManageFrontend):
     default=GameSubdir.MULTIPLE.value, show_default=True,
     help='Which games to write to a folder named after the game: `never` for none, `multiple` for those with several files, and '
          '`always` for all. MAME disks, and whole sets found without a DAT, always get this folder.',
+)
+@click.option(
+    '--container', type=_ArchiveFormatType(), metavar='FORMAT',
+    help='Write each game to an archive in this format, named after the game: `zip`, `7z`, or another archive format that FRIT can write. '
+         '`torrentzip` and `rvzstd` stand for ZIP archives of these types. MAME disks are written beside the archive.',
+)
+@click.option(
+    '--container-flag', '--container-flags', 'container_flags', multiple=True, metavar='NAME[=VALUE]',
+    help='Set a creation flag of the format given with `--container`. May be given multiple times. '
+         'Run `frit container format info FORMAT` to list supported flags.',
+)
+@click.option(
+    '--copy-containers', type=click.Choice(tuple(mode.value for mode in CopyContainers), case_sensitive=False),
+    help='Which archives in SOURCE to copy if they hold exactly the files of a game, instead of creating them again: `none`, `always` for '
+         'all in the right format, or `valid`, which is the default, for those that also have the right type, such as TorrentZip.',
+)
+@click.option(
+    '--container-exclude', multiple=True, metavar='GLOB',
+    help='Write games as loose files if the name of any of their files matches this glob, ignoring case. May be given multiple times.',
+)
+@click.option(
+    '--container-exclude-regex', multiple=True, metavar='PATTERN',
+    help='Write games as loose files if the name of any of their files matches this regular expression. May be given multiple times.',
 )
 @click.option(
     '--portable-names/--no-portable-names', 'portable_names', default=False, show_default=True,
@@ -176,6 +228,11 @@ def manage(
     dir_letter: bool,
     dir_letter_count: int | None,
     dir_game_subdir: str,
+    container: str | None,
+    container_flags: tuple[str, ...],
+    copy_containers: str | None,
+    container_exclude: tuple[str, ...],
+    container_exclude_regex: tuple[str, ...],
     portable_names: bool,
     space_check: bool,
     autopatch: bool,
@@ -213,6 +270,13 @@ def manage(
        letters, and the name of the game. `--dir-dat-mirror` and
        `--dir-dat-description` need a DAT.
 
+       With `--container`, each game is written to a single archive
+       instead, and the files in it have the names that they would
+       otherwise have in the folder of the game. An archive under SOURCE
+       that already holds exactly these files is copied unchanged if
+       `--copy-containers` allows it. The other options that start with
+       `--container`, and `--copy-containers`, need `--container`.
+
        The whole source is scanned before anything is written. If two
        games need the same path for different data, the first is written,
        and the other is skipped with a warning on stderr. Existing files
@@ -246,6 +310,11 @@ def manage(
         dir_letter=dir_letter,
         dir_letter_count=dir_letter_count,
         dir_game_subdir=GameSubdir(dir_game_subdir.lower()),
+        container=container,
+        container_flags=_container_flags(container, container_flags),
+        copy_containers=None if copy_containers is None else CopyContainers(copy_containers.lower()),
+        container_exclude=container_exclude,
+        container_exclude_regex=container_exclude_regex,
         raw_fallback=raw_fallback,
         autopatch=autopatch,
         portable_names=portable_names,

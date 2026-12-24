@@ -23,6 +23,7 @@ from frit.frontend._common.write import WriteObserver
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.frontend._common.archive_output import CopyContainers
 lazy from frit.frontend._common.dat_filter import dat_only_filters
 lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection, parse_dat_source
 lazy from frit.frontend._common.manage import ManageOptions, check_options, first_format, run_manage
@@ -170,11 +171,14 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
 
     async def manage(
         ctx: Context[Any, Any], source: str, target: str, dats: list[str] | None = None, db_ids: list[str] | None = None, *,
-        wait: bool = False, match_hashes: list[str] | None = None, overwrite: Literal['never', 'always', 'mismatch'] = 'never',
+        wait: bool = False, match_hashes: list[str] | None = None, overwrite: Literal['never', 'always', 'mismatch', 'invalid'] = 'never',
         dir_mirror: bool = False, dir_dat_mirror: bool = False, dir_dat_name: bool = True, dir_dat_description: bool = False,
         dir_letter: bool = False, dir_letter_count: int | None = None,
-        dir_game_subdir: Literal['never', 'multiple', 'always'] = 'multiple', portable_names: bool = False, space_check: bool = True,
-        autopatch: bool = True, raw_fallback: bool | None = None, filters: DatFilters | None = None, exclude_rom_formats: list[str] | None = None,
+        dir_game_subdir: Literal['never', 'multiple', 'always'] = 'multiple', container: str | None = None,
+        container_flags: dict[str, str | int | bool] | None = None, copy_containers: Literal['none', 'always', 'valid'] | None = None,
+        container_exclude: list[str] | None = None, container_exclude_regex: list[str] | None = None,
+        portable_names: bool = False, space_check: bool = True, autopatch: bool = True, raw_fallback: bool | None = None,
+        filters: DatFilters | None = None, exclude_rom_formats: list[str] | None = None,
         exclude_patch_formats: list[str] | None = None, exclude_container_formats: list[str] | None = None,
         exclude_dat_formats: list[str] | None = None,
     ) -> dict[str, Any]:
@@ -196,7 +200,8 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         match_hashes works as in dat_report.
 
         overwrite selects the existing files to replace: never replaces none, always replaces every file that is
-        written, and mismatch replaces files with a different size or hash. portable_names replaces the characters that
+        written, and mismatch replaces files with a different size or hash. invalid does the same, but only replaces
+        archives that cannot be read or do not hold the files of the game. portable_names replaces the characters that
         any supported platform cannot store in names, instead of only those that target cannot store. space_check stops
         the job before a file that is larger than the free space.
 
@@ -207,6 +212,15 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         name, or the number of letters given as dir_letter_count, with # for other characters. dir_game_subdir adds the
         name of the game never, for games with multiple files, or always; MAME disks and whole sets found without a DAT
         always get this folder. dir_dat_mirror and dir_dat_description need a DAT.
+
+        container writes each game to one archive named after the game instead of loose files. It is zip, 7z, or the ID of
+        another archive format that FRIT can write several files to. torrentzip and rvzstd stand for ZIP archives of these
+        types. container_flags sets creation flags, as listed by container_format_info. An archive in source that holds
+        exactly the files of a game is copied unchanged as selected by copy_containers: none, always for all in the right
+        format, or valid (the default) for those that also have the right type, such as TorrentZip. Games with a file
+        whose name matches a glob in container_exclude, ignoring case, or a regular expression in container_exclude_regex
+        are written as loose files. MAME disks are always written beside the archive, in the folder of the game. These
+        arguments need container.
 
         Patches found beside a ROM are applied to it, unless autopatch is false. raw_fallback also copies unrecognized
         files. If omitted, the raw-fallback configuration key is used with DATs, and it is off without DATs. If several
@@ -240,6 +254,11 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
                 dir_letter=dir_letter,
                 dir_letter_count=dir_letter_count,
                 dir_game_subdir=GameSubdir(dir_game_subdir),
+                container=container,
+                container_flags=container_flags or {},
+                copy_containers=None if copy_containers is None else CopyContainers(copy_containers),
+                container_exclude=tuple(container_exclude or ()),
+                container_exclude_regex=tuple(container_exclude_regex or ()),
                 raw_fallback=raw_fallback,
                 autopatch=autopatch,
                 portable_names=portable_names,
@@ -304,8 +323,9 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         '''Stop a job started with manage, returning at once. Its state is cancelling until it has stopped.
 
         Nothing has been written if the job is stopped during the scan. Otherwise, the files that are finished are kept,
-        the file being written is deleted, and the old files of a game that was being replaced are put back. Call
-        job_status to see when the job has stopped, and for the summary. A job that has ended is not changed.
+        the file being written is deleted, and the old files of a game that was being replaced are put back. An archive
+        that is being created is finished first. Call job_status to see when the job has stopped, and for the summary. A
+        job that has ended is not changed.
         '''
         check_local_files('job_cancel')
         job = find(job_id)
