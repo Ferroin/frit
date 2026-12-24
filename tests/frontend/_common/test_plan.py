@@ -1,0 +1,187 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for the plan of the files to write, shared by the frontends.'''
+
+from typing import TYPE_CHECKING
+lazy from pathlib import Path
+
+import pytest
+
+lazy from frit.frontend._common.output_path import TargetRules
+lazy from frit.frontend._common.plan import Plan, make_plan
+lazy from frit.frontend._common.scan import ScanFailure
+lazy from frit.frontend._common.selection import GameKind, SelectedFile, SelectedGame, SelectionResult, SkipReason, SourceRef, UnselectedGame
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+
+def _file(name: str, source: str, *, size: int = 1, part: str | None = None, others: tuple[str, ...] = (), **digests: str) -> SelectedFile:
+    '''Return a file whose data comes from the file named `source`, with `others` holding the same data.'''
+    sources = tuple(SourceRef(path=Path(path), format='raw', part=part) for path in (source, *others))
+    return SelectedFile(name=name, size=size, sources=sources, digests=frozendict(digests))
+
+
+def _game(name: str, *files: SelectedFile, group: str = 'DAT') -> SelectedGame:
+    paths = tuple(file.sources[0].path for file in files)
+    return SelectedGame(group=group, name=name, kind=GameKind.ITEMS, files=files, paths=paths)
+
+
+def _no_hash(source: SourceRef) -> Mapping[str, str]:
+    '''Fail a test in which no data has to be read.'''
+    pytest.fail(f'Hashed {source.path}')
+
+
+def _plan(*games: SelectedGame, warnings: list[str] | None = None, skipped: Mapping[SkipReason, tuple[Path, ...]] | None = None) -> Plan:
+    '''Plan games none of whose data has to be read.'''
+    unused: list[str] = []
+    selection = SelectionResult(games=games, skipped=frozendict(skipped or {}), incomplete=(), errors=())
+    return make_plan(selection, TargetRules(), hash_source=_no_hash, warn=(warnings if warnings is not None else unused).append)
+
+
+def _clashes(plan: Plan) -> list[tuple[str, list[str]]]:
+    return [(clash.path, [game.name for game in clash.games]) for clash in plan.clashes]
+
+
+def _names(plan: Plan) -> list[str]:
+    return [game.game.name for game in plan.games]
+
+
+def test_plan() -> None:
+    '''The plan MUST list the outputs in the order of the games, with what the selection found about them.'''
+    failure = ScanFailure(path=Path('bad'), error='Broken')
+    incomplete = UnselectedGame(group='DAT', name='Partial', missing=('gone',))
+    selection = SelectionResult(
+        games=(_game('B', _file('2', 'b2', size=2, sha1='x'), _file('1', 'b1')), _game('A', _file('a', 'a'))),
+        skipped=frozendict({SkipReason.UNMATCHED: (Path('other'),)}), incomplete=(incomplete,), errors=(failure,),
+    )
+    plan = make_plan(selection, TargetRules(), hash_source=_no_hash, warn=pytest.fail, dat_name=False)
+
+    assert [(str(output.path), output.size, output.source.path.name, output.digests) for output in plan.outputs] == [
+        ('B/2', 2, 'b2', {'sha1': 'x'}), ('B/1', 1, 'b1', {}), ('a', 1, 'a', {}),
+    ]
+    assert [game.outputs for game in plan.games] == [(0, 1), (2,)]
+    assert (plan.skipped, plan.incomplete, plan.errors, plan.clashes) == (selection.skipped, (incomplete,), (failure,), ())
+
+
+def test_same_data() -> None:
+    '''A file that several games need MUST be planned once, without reading it if the scan already shows that the data is the same.'''
+    plan = _plan(
+        _game('One', _file('same', 'x', sha1='1')),
+        _game('Two', _file('SAME', 'y', sha1='1', md5='2')),
+        _game('Three', _file('same', 'x')),
+        _game('Four', _file('part', 'z', part='data')),
+        _game('Five', _file('part', 'z', part='data')),
+    )
+
+    assert _names(plan) == ['One', 'Two', 'Three', 'Four', 'Five']
+    assert [game.outputs for game in plan.games] == [(0,), (0,), (0,), (1,), (1,)]
+    assert (plan.clashes, plan.skipped) == ((), {})
+
+
+def test_clash_between_games() -> None:
+    '''The first of two games that need a path for different data MUST be kept, and the other MUST be skipped as a whole.'''
+    warnings: list[str] = []
+    plan = _plan(
+        _game('One', _file('Pok\u00e9', 'x', size=1)),
+        _game('Two', _file('POKE\u0301', 'y', size=2)),
+        _game('Three', _file('a', 'a', sha1='1')),
+        _game('Four', _file('a', 'b', sha1='2')),
+        warnings=warnings,
+    )
+
+    assert _names(plan) == ['One', 'Three']
+    assert _clashes(plan) == [('DAT/POKE\u0301', ['One', 'Two']), ('DAT/a', ['Three', 'Four'])]
+    assert plan.skipped == {SkipReason.CLASH: (Path('b'), Path('y'))}
+    assert len(warnings) == 2
+    assert "'Four' of 'DAT'" in warnings[-1]
+
+
+def test_hashing() -> None:
+    '''Data MUST only be read if the paths and sizes are the same and no hash that both have decides it.'''
+    data = {'x': '1', 'y': '1', 'z': '2'}
+    hashed: list[str] = []
+
+    def hash_source(source: SourceRef) -> Mapping[str, str]:
+        hashed.append(source.path.name)
+        if source.path.name not in data:
+            raise EOFError
+        return {'sha256': data[source.path.name]}
+
+    selection = SelectionResult(
+        games=(
+            _game('One', _file('a', 'x', sha1='1')), _game('Same', _file('a', 'y', md5='1')), _game('Other', _file('a', 'z')),
+            _game('Size', _file('a', 'x', size=2)), _game('Path', _file('b', 'z')), _game('Broken', _file('a', 'bad')),
+        ),
+        skipped=frozendict(), incomplete=(), errors=(),
+    )
+    plan = make_plan(selection, TargetRules(), hash_source=hash_source, warn=lambda _: None)
+
+    assert hashed == ['x', 'y', 'x', 'z', 'x', 'bad']
+    assert _names(plan) == ['One', 'Same', 'Path']
+    assert [names for _, names in _clashes(plan)] == [['One', 'Other'], ['One', 'Size'], ['One', 'Broken']]
+    # The error has no message of its own.
+    assert plan.errors == (ScanFailure(path=Path('bad'), error='EOFError'),)
+
+
+def test_clash_within_game() -> None:
+    '''A game that needs a path for different data MUST be skipped, while a file that it lists twice MUST be written once.'''
+    warnings: list[str] = []
+    plan = _plan(
+        _game('Twice', _file('a', 'x', sha1='1'), _file('A', 'y', sha1='1'), _file('b', 'z')),
+        _game('Clash', _file('a', 'v', sha1='1'), _file('A', 'w', sha1='2')),
+        _game('Folder', _file('a/b', 't'), _file('A', 'u')),
+        warnings=warnings,
+    )
+
+    assert _names(plan) == ['Twice']
+    assert plan.games[0].outputs == (0, 1)
+    assert _clashes(plan) == [('DAT/Clash/A', ['Clash']), ('DAT/Folder/a', ['Folder'])]
+    assert all('several of its files' in warning for warning in warnings)
+
+
+def test_folder_clash() -> None:
+    '''A path MUST NOT be used for both a file and a folder, whichever is planned first.'''
+    plan = _plan(
+        _game('Game', _file('a', '1'), _file('b', '2')), _game('File', _file('game', '3')),
+        _game('Single', _file('Name', '4')), _game('name', _file('a', '5'), _file('b', '6')),
+    )
+
+    assert _names(plan) == ['Game', 'Single']
+    assert _clashes(plan) == [('DAT/game', ['Game', 'File']), ('DAT/name', ['Single', 'name'])]
+
+
+def test_rejected_game_reserves_nothing() -> None:
+    '''The other paths of a game that is skipped MUST stay free for the games after it.'''
+    plan = _plan(
+        _game('One', _file('a', '1', size=1)),
+        _game('Two/x', _file('f/g', '2'), _file('../a', '3')),
+        _game('Two', _file('a', '4', size=2)),
+        _game('Two', _file('x', '5'), _file('y', '6')),
+    )
+
+    assert _names(plan) == ['One', 'Two']
+    assert [str(output.path) for output in plan.outputs] == ['DAT/a', 'DAT/Two/x', 'DAT/Two/y']
+
+
+def test_skipped_files() -> None:
+    '''The files of a skipped game MUST be counted once for the first reason, unless another game uses them.'''
+    fixed = SelectedFile(name='../x', size=1, sources=(SourceRef(path=Path('fixed'), format='raw'),), fixed=True)
+    warnings: list[str] = []
+    plan = _plan(
+        _game('Kept', _file('a', 'kept')),
+        _game('Out', _file('a', 'lost', size=2, others=('other', 'kept'))),
+        _game('Fixed', fixed),
+        _game('Both', _file('../b', 'both')),
+        _game('Both', SelectedFile(name='..', size=1, sources=(SourceRef(path=Path('both'), format='raw'),), fixed=True)),
+        warnings=warnings,
+        skipped={SkipReason.DUPLICATE: (Path('other'),), SkipReason.UNMATCHED: (Path('none'),)},
+    )
+
+    assert {reason: list(map(str, paths)) for reason, paths in plan.skipped.items()} == {
+        SkipReason.CLASH: ['both', 'lost', 'other'], SkipReason.FIXED_NAME: ['fixed'], SkipReason.UNMATCHED: ['none'],
+    }
+    # Unsafe paths are not clashes with another file, but the user is told about them as well.
+    assert len(plan.clashes) == 1
+    assert len(warnings) == 4

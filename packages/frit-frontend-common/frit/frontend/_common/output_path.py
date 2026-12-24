@@ -1,0 +1,297 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Paths of the files written for selected games, shared by the frontends.
+
+   output_paths() decides every path below the target directory. What the
+   target can store is described by TargetRules, which probe_target() finds
+   out by writing files. Only probe_target() and portable_rules() access the
+   filesystem, so the rules of any system can be used on every system.'''
+
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
+lazy import errno
+lazy import os
+
+lazy from pathlib import Path, PurePosixPath
+lazy from tempfile import TemporaryDirectory
+lazy from unicodedata import normalize
+
+from frit.core.types.exceptions import FRITException
+lazy from frit.core.dat.collection import safe_member
+lazy from frit.core.dat.write import portable_component
+
+lazy from .selection import GameKind, SkipReason
+
+if TYPE_CHECKING:
+    from collections.abc import Collection, Iterable, Sequence
+    from typing import Final, Self
+
+    from .selection import SelectedFile, SelectedGame
+
+#: The prefix of the names of temporary files and directories, as for frit.core.util.new_output().
+TEMPORARY_PREFIX: Final = '.frit-'
+
+#: A name as long as that of a temporary file, which is written beside each file before it gets its name.
+_TEMPORARY_NAME: Final = TEMPORARY_PREFIX + '0' * 32
+
+#: A name as long as the shorter one that frit.core.util.set_aside_outputs() gives to an old file of a game with several files.
+_BACKUP_NAME: Final = f'{TEMPORARY_PREFIX}backup-{"0" * 32}'
+
+#: Printable ASCII characters and control characters that some system or filesystem cannot store in names, other than `/`.
+_SUSPECT_CHARACTERS: Final = ('"*:<>?\\|\x7f', ''.join(map(chr, range(1, 32))))
+
+#: How many characters are tested with a single file.
+_PROBE_SIZE: Final = 32
+
+
+class UnsafePath(FRITException):
+    '''Raised when a file of a game cannot be written below the target with a path that is safe and works.
+
+       `reason` is the reason to skip the game for: `CLASH`, or `FIXED_NAME`
+       if the file has to keep a name that the target cannot use.'''
+    __slots__ = ('reason',)
+
+    def __init__(self: Self, message: str, reason: SkipReason) -> None:
+        super().__init__(message, reason)
+        self.reason = reason
+
+    def __str__(self: Self) -> str:
+        return str(self.args[0])
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TargetRules:
+    '''What a directory can store.
+
+       `unsafe` holds the characters that names cannot contain. If `windows`
+       is True, the rules of Windows for characters, device names, and
+       trailing dots and spaces apply as well. `name_limit` is the length
+       of the longest name, and `path_limit` that of the longest path below
+       the directory. Lengths are counted in UTF-16 code units if
+       `wide_names` or `wide_paths` is True, and in bytes otherwise.'''
+    unsafe: frozenset[str] = frozenset()
+    windows: bool = False
+    name_limit: int = 255
+    wide_names: bool = False
+    path_limit: int = 4095
+    wide_paths: bool = False
+
+    def portable(self: Self) -> TargetRules:
+        '''Return rules for names that every platform can store. Only the limit for whole paths is kept.'''
+        # No name is longer in UTF-16 code units than in bytes, so the limit in bytes covers both.
+        return replace(self, unsafe=frozenset(), windows=True, name_limit=255, wide_names=False)
+
+
+def _length(text: str, wide: bool, /) -> int:
+    '''Return the length of a name or path in UTF-16 code units or bytes.'''
+    return len(text.encode('utf-16-le', 'surrogatepass')) // 2 if wide else len(text.encode('utf-8', 'surrogatepass'))
+
+
+def _path_limit(target: Path, /) -> tuple[int, bool]:
+    '''Return the length of the longest path below a directory, and whether it is counted in UTF-16 code units.'''
+    if os.name == 'nt':
+        import ctypes
+
+        # Windows only accepts paths of up to 259 characters unless long paths are enabled for the system.
+        long_paths = getattr(ctypes, 'WinDLL')('ntdll').RtlAreLongPathsEnabled
+        # The result is a BOOLEAN of one byte, and the rest of the register that ctypes reads by default is undefined.
+        long_paths.restype = ctypes.c_ubyte
+        limit, wide = 32_766 if long_paths() else 259, True
+    else:
+        try:
+            limit, wide = os.pathconf(target, 'PC_PATH_MAX') - 1, False
+        except (OSError, ValueError):
+            limit, wide = -1, False
+
+        # The limit is -1 if there is none, but system calls do not accept longer paths anyway.
+        limit = limit if limit > 0 else 4095
+
+    return limit - _length(str(target.absolute()), wide) - 1, wide
+
+
+def portable_rules(target: Path, /) -> TargetRules:
+    '''Return the rules for names that every platform can store below `target`, without writing anything to it.'''
+    limit, wide = _path_limit(target)
+    return TargetRules(path_limit=limit, wide_paths=wide).portable()
+
+
+def _can_store(directory: Path, name: str, /) -> bool:
+    '''Return whether a file can be created with the given name, and is then listed with it, leaving `directory` empty.
+
+       Some systems create a file with another name instead of reporting an
+       error, such as Windows for names with a colon or a trailing dot.'''
+    try:
+        with open(directory / name, 'xb'):
+            pass
+    except (OSError, ValueError) as error:
+        if isinstance(error, OSError) and error.errno in {errno.ENOSPC, errno.EROFS, getattr(errno, 'EDQUOT', errno.ENOSPC)}:
+            raise
+        return False
+
+    # Some filesystems only store decomposed characters.
+    found = tuple(directory.iterdir())
+    stored = normalize('NFC', name) in {normalize('NFC', path.name) for path in found}
+
+    for path in found:
+        path.unlink()
+
+    return stored
+
+
+def _unsafe_characters(directory: Path, characters: Iterable[str], /) -> frozenset[str]:
+    '''Return those of the characters that names of files in `directory` cannot contain.'''
+    ordered = sorted(set(characters))
+    groups = (ordered[start:start + _PROBE_SIZE] for start in range(0, len(ordered), _PROBE_SIZE))
+    return frozenset(
+        character for group in groups if not _can_store(directory, f'a{"".join(group)}a')
+        for character in group if not _can_store(directory, f'a{character}a')
+    )
+
+
+def _name_limit(directory: Path, /) -> tuple[int, bool]:
+    '''Return the length of the longest name in `directory`, and whether it is counted in UTF-16 code units.'''
+    if os.name == 'nt':
+        # Every filesystem of Windows has this limit, and testing it could exceed the limit for whole paths.
+        return 255, True
+
+    low, high = 1, 255
+
+    if not _can_store(directory, 'a' * high):
+        while high - low > 1:
+            middle = (low + high) // 2
+            low, high = (middle, high) if _can_store(directory, 'a' * middle) else (low, middle)
+    else:
+        low = high
+
+    return low, _can_store(directory, '\u00e9' * low)
+
+
+def probe_target(target: Path, /, characters: Iterable[str] = ()) -> TargetRules:
+    '''Find out what an existing directory can store by creating files in a temporary directory in it, which is then removed.
+
+       `characters` are tested in addition to the characters that are known
+       to cause problems on some system. Raises OSError if `target` cannot
+       be written to.'''
+    with TemporaryDirectory(dir=target, prefix=TEMPORARY_PREFIX) as name:
+        directory = Path(name)
+        suspects = {character for group in _SUSPECT_CHARACTERS for character in group}
+        unsafe = _unsafe_characters(directory, suspects) | _unsafe_characters(directory, set(characters) - suspects - {'/', '\0'})
+        windows = os.name == 'nt' or not _can_store(directory, 'a.')
+        name_limit, wide_names = _name_limit(directory)
+
+    path_limit, wide_paths = _path_limit(target)
+    return TargetRules(
+        unsafe=unsafe, windows=windows, name_limit=name_limit, wide_names=wide_names, path_limit=path_limit, wide_paths=wide_paths,
+    )
+
+
+def path_key(path: PurePosixPath, /) -> str:
+    '''Return a key that is equal for paths that are the same file on some system, by ignoring case and normalizing Unicode.'''
+    return normalize('NFD', normalize('NFD', str(path)).casefold())
+
+
+def _components(name: str, rules: TargetRules, /, *, fixed: bool = False) -> tuple[str, ...]:
+    '''Split a name into components that the target can store. Raises UnsafePath if that is not possible.
+
+       If the name is `fixed`, this is also the case if it has to be changed.'''
+    reason = SkipReason.FIXED_NAME if fixed else SkipReason.CLASH
+
+    if not name or not safe_member(name):
+        raise UnsafePath(f'{name!r} is not a path that stays inside the target', reason)
+
+    parts = PurePosixPath(name).parts
+    table = {ord(character): '_' for character in rules.unsafe}
+    safe = tuple((portable_component(part) if rules.windows else part).translate(table) for part in parts)
+
+    if fixed and safe != parts:
+        raise UnsafePath(f'{name!r} has to be kept as it is, but the target cannot store it', reason)
+
+    for part in safe:
+        if not part:
+            raise UnsafePath(f'Nothing is left of a part of {name!r} that the target can store', reason)
+        if _length(part, rules.wide_names) > rules.name_limit:
+            raise UnsafePath(f'{part!r} is too long for the target', reason)
+
+    return safe
+
+
+def _file_name(game: SelectedGame, file: SelectedFile, /) -> str:
+    '''Return the name of a file of a game in the folder of the game, or in that of its group if the game has no folder.'''
+    if game.kind is not GameKind.IMAGE or file.ending is None:
+        return f'{file.name}.chd' if file.disk else file.name
+    if len(game.files) == 1:
+        return f'{game.name}{file.ending}'
+
+    # The folder of the game already includes the folders in its name.
+    return str(PurePosixPath(file.name).with_name(f'{PurePosixPath(game.name).name}{file.ending}'))
+
+
+def _has_folder(game: SelectedGame, /) -> bool:
+    '''Return whether the files of a game are written to a folder of their own.'''
+    match game.kind:
+        case GameKind.SET:
+            return True
+        case GameKind.ITEMS:
+            return any(file.disk for file in game.files) or len({file.name for file in game.files}) > 1
+        case _:
+            return len(game.files) > 1
+
+
+def output_paths(game: SelectedGame, rules: TargetRules, /, *, dat_name: bool = True) -> tuple[PurePosixPath, ...]:
+    '''Return the path of each file of a game, in order, relative to the target.
+
+       The path of a file consists of the group of the game, if `dat_name`
+       is True, the name of the game, if the game gets a folder, and the
+       name of the file. Characters that the target cannot store are
+       replaced with `_`. Raises UnsafePath if a path would leave the
+       target, is too long, or changes a name that has to be kept.'''
+    folder: tuple[str, ...] = ()
+
+    if dat_name:
+        folder += _components(game.group.replace('/', '-'), rules)
+    if _has_folder(game):
+        folder += _components(game.name, rules)
+
+    # Old files are only set aside if the game has several files.
+    reserved = _BACKUP_NAME if len(game.files) > 1 else _TEMPORARY_NAME
+    paths = []
+
+    for file in game.files:
+        if file.absolute:
+            raise UnsafePath(f'{file.name!r} is given by its absolute path in a sheet, so a copy would not be found', SkipReason.FIXED_NAME)
+
+        path = PurePosixPath(*folder, *_components(_file_name(game, file), rules, fixed=file.fixed))
+        # The temporary file that is written first, and the old file that is set aside, have to fit as well.
+        longest = max(_length(str(item), rules.wide_paths) for item in (path, path.with_name(reserved)))
+
+        if longest > rules.path_limit or len(reserved) > rules.name_limit:
+            raise UnsafePath(f'{str(path)!r} is too long for the target', SkipReason.FIXED_NAME if file.fixed else SkipReason.CLASH)
+
+        paths.append(path)
+
+    return tuple(paths)
+
+
+def name_characters(games: Sequence[SelectedGame], /) -> Collection[str]:
+    '''Return the characters outside of ASCII in the names that the paths of `games` are made of.'''
+    characters: set[str] = set()
+
+    for game in games:
+        for name in (game.group, game.name, *(file.name for file in game.files)):
+            if not name.isascii():
+                characters.update(name)
+
+    return {character for character in characters if not character.isascii()}
+
+
+__all__: Final = (
+    'TEMPORARY_PREFIX',
+    'TargetRules',
+    'UnsafePath',
+    'name_characters',
+    'output_paths',
+    'path_key',
+    'portable_rules',
+    'probe_target',
+)

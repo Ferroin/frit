@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from typing import Final
 
 WIA_CHUNK: Final = 0x200000
+NFS_TEST_KEY: Final = bytes(range(0x40, 0x50))
 
 
 def sha1(data: bytes) -> bytes:
@@ -276,6 +277,37 @@ APPLOADER_BODY: Final = 0x100
 APPLOADER_TRAILER: Final = 0x40
 # Text segment 0 and data segment 0, as offsets from the start of the disc, where rcheevos reads them.
 SEGMENTS: Final = ((0x9000, 0x300), (0xa000, 0x120))
+
+
+def write_nfs(
+    root: Path, disc: bytes, *, key: bool = True, name: str = 'hif_000000.nfs', directory: str = 'content', file_size: int | None = None,
+) -> Path:
+    '''Write the disc as an NFS image holding the blocks it does not leave empty, and the key of the title.
+
+       If `file_size` is given, the image is split into files of that size, named as the files of an NFS image are.'''
+    blocks = [disc[i:i + 0x8000].ljust(0x8000, b'\0') for i in range(0, len(disc), 0x8000)]
+    used = [index for index, block in enumerate(blocks) if any(block)]
+    ranges: list[tuple[int, int]] = []
+
+    for index in used:
+        if ranges and ranges[-1][0] + ranges[-1][1] == index:
+            ranges[-1] = (ranges[-1][0], ranges[-1][1] + 1)
+        else:
+            ranges.append((index, 1))
+
+    path = root / directory / name
+    path.parent.mkdir(parents=True)
+    data = nfs_header(ranges) + b''.join(nfs_block(NFS_TEST_KEY, index, blocks[index]) for index in used)
+    size = len(data) if file_size is None else file_size
+
+    for index, offset in enumerate(range(0, len(data), size)):
+        path.with_name(name if index == 0 else f'hif_{index:06}.nfs').write_bytes(data[offset:offset + size])
+
+    if key:
+        (root / 'code').mkdir()
+        (root / 'code' / 'htk.bin').write_bytes(NFS_TEST_KEY)
+
+    return path
 
 
 def build_gamecube_image(
