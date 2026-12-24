@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Final, overload
 lazy import hashlib
 lazy import zlib
 
+lazy from collections import Counter
 lazy from concurrent.futures import ThreadPoolExecutor
 lazy from importlib import import_module
 lazy from itertools import chain
@@ -32,9 +33,10 @@ if TYPE_CHECKING:
     import re
 
     from collections.abc import Callable, Collection, Generator, Iterable
+    from contextlib import AbstractContextManager
     from typing import Any, ClassVar, Literal, Self
 
-    from .base import ROM, ROMPart
+    from .base import ROM, ROMPart, ROMView
     from .optical.chd.file import CHDFile
     from ..types.file import ROBinary
 
@@ -587,6 +589,17 @@ ALL_SELECTION: Final = 'all'
 _SELECTED: Final = ContextVar('frit_selected_rom_hashes', default=frozenset(HASH_SELECTORS[name] for name in DEFAULT_HASHES))
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class _ComputeContext:
+    '''A block of Hashes.compute_within().'''
+    hashes: Hashes
+    context: Callable[[], AbstractContextManager[object]]
+
+
+#: The blocks of Hashes.compute_within() that are active in the current context, with the innermost one last.
+_COMPUTE_CONTEXTS: Final[ContextVar[tuple[_ComputeContext, ...]]] = ContextVar('frit_hash_compute_contexts', default=())
+
+
 @functools.cache
 def _module_available(name: str) -> bool:
     '''Return whether the module named `name` can be imported.
@@ -815,12 +828,18 @@ class _RecordedValue:
 
 @dataclass(frozen=True, kw_only=True, slots=True)
 class _PreloadedValue:
-    '''A hash of a ROM given to Hashes.preload().'''
+    '''A hash of a ROM given to Hashes.preload(), or computed by Hashes.match_digests().'''
     value: str
 
 
 _COMPONENT_VIEW: Final = 'rom/components/'
 _CONTAINER_VIEW: Final = 'container/'
+_MATCH_VIEW: Final = 'match/'
+
+
+def _match_view_id(view: ROMView) -> str:
+    '''Return the text that identifies a view of a ROM used for matching among the hashes of the ROM.'''
+    return f'{_MATCH_VIEW}{view.part or ""}/{view.role}/{view.data.size}/{view.name}'
 
 
 def _stream_size(stream: ROBinary) -> int:
@@ -858,6 +877,9 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
        properties report and compute. The mapping interface is not
        limited by it.
 
+       match_digests() returns the digests of a single view of the ROM, as
+       used for matching.
+
        known() returns the hashes that were computed so far, which can be
        given to preload() of another instance for the same data, so that
        only other hashes are computed.
@@ -875,8 +897,11 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
         '__factories',
         '__in_progress',
         '__lock',
+        '__match_sizes',
+        '__match_values',
         '__recorded',
         '__rom',
+        '__shared_match_views',
         '__trusted_components',
     )
 
@@ -892,6 +917,11 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
         self.__component_recorded: frozendict[str, frozendict[str, RecordedDigest]] | None = None
         self.__trusted_components: set[tuple[str, str]] = set()
         self.__in_progress: set[str] = set()
+        # The digests of views used for matching, and the sizes of those that were asked for, by the identifiers of the views.
+        self.__match_values: dict[str, dict[str, str]] = {}
+        self.__match_sizes: dict[str, int] = {}
+        # The identifiers that several views have, once they are known.
+        self.__shared_match_views: frozenset[str] | None = None
         self.__lock = RLock()
         self.__factories = frozendict({
             **{name: _DIGESTS[name] for name in available_hashes() if name in _DIGESTS},
@@ -917,7 +947,8 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
     def __getitem__(self: Self, key: str) -> str | None:
         with self.__lock:
             if key not in self.__computed:
-                self.__compute(key)
+                with self.__computing():
+                    self.__compute(key)
 
             result = self.__computed[key]
             return result.value if result is not None else None
@@ -966,13 +997,90 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
                     cached[recorded.type] = recorded.value
                     self.__trusted_components.add((name, recorded.type))
 
+    def __use_recorded(self: Self) -> None:
+        '''Take the digests of the whole stream that a container records from it instead of computing them, unless verifying.'''
+        if _VERIFY_RECORDED:
+            return
+        for recorded in self.__recorded_digests().values():
+            if recorded.type in _DIGESTS and recorded.type in self.__factories:
+                self.__computed.setdefault(recorded.type, _RecordedValue(value=recorded.value))
+
+    @contextlib.contextmanager
+    def compute_within(self: Self, context: Callable[[], AbstractContextManager[object]], /) -> Generator[None, None, None]:
+        '''Compute hashes within a context manager returned by `context` while this one is active, whatever they are needed for.
+
+           This can record which files are read to compute the hashes of one
+           of several ROMs that are used together. Context managers can be
+           nested, if a hash needs another one.
+
+           Like select_hashes(), this only affects the current context, so
+           several threads can use it for the same instance at once, and
+           each only computes hashes within its own context managers. A hash
+           that another thread has computed is not computed again. `context`
+           is called with the lock of the instance held, so it MUST NOT wait
+           for a thread that uses the instance.'''
+        entry = _ComputeContext(self, context)
+        _COMPUTE_CONTEXTS.set((*_COMPUTE_CONTEXTS.get(), entry))
+
+        try:
+            yield
+        finally:
+            # Blocks do not have to end in the reverse order, so only this one is taken out.
+            _COMPUTE_CONTEXTS.set(tuple(other for other in _COMPUTE_CONTEXTS.get() if other is not entry))
+
+    def __computing(self: Self) -> AbstractContextManager[object]:
+        '''Return the context manager to compute hashes in, which is that of the innermost compute_within() block of the current context.'''
+        entry = next((entry for entry in reversed(_COMPUTE_CONTEXTS.get()) if entry.hashes is self), None)
+        return contextlib.nullcontext() if entry is None else entry.context()
+
+    def match_digests(self: Self, view: ROMView, names: Iterable[str], /) -> frozendict[str, str]:
+        '''Return standard digests of a view of the ROM, which MUST be one of ROM.match_views, by name.
+
+           `names` are names returned by available_file_hashes(). Those that
+           are not known yet are computed in a single pass, and kept like
+           the other hashes, so known() and preload() include them.
+
+           If the view presents the whole byte stream of the ROM, these are
+           the standard digests of the ROM, and those that a container
+           records are reused as described for set_verify_recorded_hashes().
+           Selections made with select_hashes() have no effect.'''
+        names = tuple(names)
+        with self.__lock:
+            if view.data is self.__rom._whole_hash_data:
+                return self.__whole_digests(view.data, names)
+
+            view_id = _match_view_id(view)
+            if self.__shared_match_views is None:
+                counts = Counter(map(_match_view_id, self.__rom.match_views))
+                self.__shared_match_views = frozenset(other for other, count in counts.items() if count > 1)
+            if view_id in self.__shared_match_views:
+                # It is not known which of the views a digest belongs to.
+                with self.__computing():
+                    return hash_data(view.data, names)
+
+            self.__match_sizes[view_id] = view.data.size
+            known = self.__match_values.get(view_id, {})
+            if missing := tuple(name for name in names if name not in known):
+                with self.__computing():
+                    known = known | hash_data(view.data, missing)
+                self.__match_values[view_id] = known
+            return frozendict({name: known[name] for name in names})
+
+    def __whole_digests(self: Self, whole: ROMPart, names: tuple[str, ...]) -> frozendict[str, str]:
+        '''Return digests of the whole byte stream, computing only those that are missing.'''
+        self.__use_recorded()
+        known = {name: result.value for name in names if (result := self.__computed.get(name)) is not None}
+        if missing := tuple(name for name in names if name not in known):
+            with self.__computing():
+                computed = hash_data(whole, missing)
+            self.__computed.update((name, _PreloadedValue(value=value)) for name, value in computed.items())
+            known |= computed
+        return frozendict({name: known[name] for name in names})
+
     def __compute_full(self: Self, key: str) -> None:
-        if not _VERIFY_RECORDED:
-            for recorded in self.__recorded_digests().values():
-                if recorded.type in _DIGESTS and recorded.type in self.__factories:
-                    self.__computed.setdefault(recorded.type, _RecordedValue(value=recorded.value))
-            if key in self.__computed:
-                return
+        self.__use_recorded()
+        if key in self.__computed:
+            return
 
         whole = self.__rom._whole_hash_data
         legacy = self.__rom._hash_data
@@ -1092,7 +1200,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
 
            Only the digests selected by select_hashes() are computed and
            listed.'''
-        with self.__lock:
+        with self.__lock, self.__computing():
             streams = self.__get_component_streams()
             self.__use_recorded_components()
             selected = tuple(k for k in _DIGESTS if k in _SELECTED.get())
@@ -1120,7 +1228,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
            stream of the ROM are trusted or verified against the standard
            digests of the ROM, as set by set_verify_recorded_hashes().
         '''
-        with self.__lock:
+        with self.__lock, self.__computing():
             if self.__container is None:
                 result = dict(self.__rom._hash_container)
                 verify = _VERIFY_RECORDED
@@ -1186,7 +1294,10 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
 
            Raises RuntimeError if any hash was already computed.'''
         with self.__lock:
-            if self.__computed or self.__legacy or self.__chd_container or self.__container is not None or any(self.__components.values()):
+            if (
+                self.__computed or self.__legacy or self.__chd_container or self.__container is not None or self.__match_values
+                or any(self.__components.values())
+            ):
                 raise RuntimeError('Hashes can only be preloaded before any of them are computed')
 
             container = {}
@@ -1200,6 +1311,9 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
                     if value.algorithm in _DIGESTS:
                         name = value.view.removeprefix(_COMPONENT_VIEW)
                         self.__components.setdefault(name, {})[value.algorithm] = value.value
+                elif value.view.startswith(_MATCH_VIEW):
+                    if value.algorithm in _DIGESTS:
+                        self.__match_values.setdefault(value.view, {})[value.algorithm] = value.value
                 elif value.view.startswith(_CONTAINER_VIEW):
                     name = value.view.removeprefix(_CONTAINER_VIEW)
                     container[name] = ContainerHash(type=value.algorithm, value=value.value, valid=value.valid)
@@ -1214,8 +1328,9 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
            The size of the identifiers, and of the digests of a ROM without a
            single byte stream, is that of the whole ROM. Checksums of the
            container are only included once all of them were worked out, and
-           their size is 0. Digests of the original identifier input are
-           left out.'''
+           their size is 0. So is that of digests given to preload() for a
+           view that match_digests() was not called for. Digests of the
+           original identifier input are left out.'''
         with self.__lock:
             values: list[HashValue] = []
             if self.__computed or any(self.__components.values()):
@@ -1235,6 +1350,10 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
                         HashValue(view=f'{_COMPONENT_VIEW}{name}', algorithm=key, value=value, size=sizes.get(name, size))
                         for key, value in digests.items()
                     )
+            values.extend(
+                HashValue(view=view, algorithm=key, value=value, size=self.__match_sizes.get(view, 0))
+                for view, digests in self.__match_values.items() for key, value in digests.items()
+            )
             if self.__container is not None:
                 values.extend(
                     HashValue(view=f'{_CONTAINER_VIEW}{name}', algorithm=digest.type, value=digest.value, size=0, valid=digest.valid)

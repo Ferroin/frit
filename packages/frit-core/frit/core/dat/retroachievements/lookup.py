@@ -6,6 +6,7 @@
 from typing import TYPE_CHECKING
 
 lazy from frit.core.dat.match import MatchSubject
+lazy from frit.core.rom.cache import HashValue
 lazy from frit.core.rom.helpers.playlist import retroachievements_target
 
 from .api import DEFAULT_REQUEST_RATE, RateLimiter
@@ -80,6 +81,10 @@ def lookup(
     subject = MatchSubject(target)
     if progress is not None:
         progress(0)
+    if target is not rom and (value := rom.hashes[HASH]):
+        # The hash of a playlist is that of its target, and may be known already.
+        target.hashes.preload((HashValue(view='rom', algorithm=HASH, value=value, size=0),))
+    if progress is not None:
         subject.identifier(HASH)
         progress(1)
 

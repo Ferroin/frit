@@ -100,7 +100,9 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
     CP/M, and N88-BASIC) and virtual-root path resolution (`frit.core.rom.fs.access`).
   - `frit.core.rom.hash`: `Hashes`, `FullHash`, `DeferredHash`, `select_hashes()`, and `available_hashes()`.
     `Hashes.known()` returns the hashes computed so far as `HashValue` objects, and `Hashes.preload()` uses such values
-    for the same data instead of computing them again.
+    for the same data instead of computing them again. `Hashes.match_digests()` returns the digests of one of
+    `ROM.match_views` and keeps them with the others. `Hashes.compute_within()` runs all computations in a given context
+    manager while it is active, for example to record the files that they read.
   - `frit.core.rom.convert`: `ROMConverter` and conversion helpers.
   - `frit.core.rom.cache`: `ROMDiskCache`, a disk cache of the formats, hashes, and metadata of ROMs that threads and
     processes can share. `lookup()` and `lookup_many()` return a `LookupResult` for each `LookupRequest`, and `store()`

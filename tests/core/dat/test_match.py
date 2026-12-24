@@ -19,6 +19,7 @@ import pytest
 
 from frit.core.dat.types import FILE_HASHES, MATCH_HASHES, DatabaseEntry, DumpStatus, EntryItem, ItemKind
 from frit.core.rom.base import ROMFile, ROMView, ROMViewRole, ViewDerivation
+from tests.helpers import ViewHashes
 lazy from frit.core.dat.match import (
     IDENTIFIERS,
     ItemMatch,
@@ -48,7 +49,7 @@ class FakeROM:
     '''Stand-in for a ROM providing only what MatchSubject uses.'''
     views: tuple[ROMView, ...] = ()
     unreproducible: frozenset[str] = frozenset()
-    hashes: dict[str, str] = field(default_factory=dict)
+    hashes: ViewHashes = field(default_factory=ViewHashes)
     path: Path = Path('game.bin')
     serial: object = None
 
@@ -181,7 +182,7 @@ def test_match_subject() -> None:
     rom = FakeROM(
         views=(view().view,),
         unreproducible=frozenset({'.cue'}),
-        hashes={'retroachievements_hash': 'Not Supported', 'libretro_crc': 'ABC|serial'},
+        hashes=ViewHashes({'retroachievements_hash': 'Not Supported', 'libretro_crc': 'ABC|serial'}),
         serial='SLUS-00001',
     )
     subject = MatchSubject(cast('ROM', rom))
@@ -280,7 +281,7 @@ def test_selected_hashes_single_pass() -> None:
 
 def test_match_subject_hashes() -> None:
     '''Subjects MUST use the default hashes unless told otherwise, check the names, and list them strongest first.'''
-    rom = cast('ROM', FakeROM(views=(view().view,), hashes={'libretro_crc': 'ABC|crc'}))
+    rom = cast('ROM', FakeROM(views=(view().view,), hashes=ViewHashes({'libretro_crc': 'ABC|crc'})))
 
     assert MatchSubject(rom).hashes == MatchSubject(rom).views[0].hash_names == FILE_HASHES
     assert MatchSubject(rom, ['crc32', 'SHA512', 'md5', 'crc32']).hashes == ('sha512', 'md5', 'crc32')
@@ -473,7 +474,7 @@ def test_match_subject_identifier_concurrent() -> None:
 
     calls = 0
 
-    class CountingHashes(dict[str, str]):
+    class CountingHashes(ViewHashes):
         __slots__ = ()
 
         def __getitem__(self: Self, key: str) -> str:
@@ -499,3 +500,22 @@ def test_match_subject_identifier_concurrent() -> None:
 
     assert calls == 1
     assert results == ['ABC|serial'] * 4
+
+
+def test_views_use_hashes_of_rom() -> None:
+    '''The hashes of views MUST be taken from the ROM, which can know them already, once they are needed.'''
+    calls: list[tuple[ROMView, tuple[str, ...]]] = []
+
+    class KnownHashes(ViewHashes):
+        __slots__ = ()
+
+        def match_digests(self: Self, view: ROMView, names: tuple[str, ...]) -> frozendict[str, str]:
+            calls.append((view, names))
+            return frozendict(dict.fromkeys(names, 'known'))
+
+    stored = view().view
+    subject = MatchSubject(cast('ROM', FakeROM(views=(stored,), hashes=KnownHashes())), ('md5', 'sha1'))
+    assert calls == []
+    for _ in range(2):
+        assert subject.views[0].hashes == {'md5': 'known', 'sha1': 'known'}
+    assert [(seen, set(names)) for seen, names in calls] == [(stored, {'md5', 'sha1'})]

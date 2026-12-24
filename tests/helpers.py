@@ -21,6 +21,7 @@ import pytest
 lazy from frit.core.formats import FRIT_PLUGINS
 lazy from frit.core.plugin import PluginKind, PluginManager
 lazy from frit.core.registry import FORMAT_REGISTRY, ROMAutodetectionRegistry
+lazy from frit.core.rom.hash import hash_data
 lazy from frit.core.util import path_fingerprint, stream_lock
 
 if TYPE_CHECKING:
@@ -30,7 +31,7 @@ if TYPE_CHECKING:
     from typing import Any, BinaryIO, Self
 
     from frit.core.dat.plugin import DatabasePlugin
-    from frit.core.rom.base import ROM
+    from frit.core.rom.base import ROM, ROMView
 
 
 #: The coarsest timestamp resolution of common local file systems, that of FAT, in nanoseconds.
@@ -258,6 +259,14 @@ def load_seven_zip_fallback() -> ModuleType:
         patch.setitem(sys.modules, name, module)
         spec.loader.exec_module(module)
     return module
+
+
+class ViewHashes(dict[str, str]):
+    '''Stand-in for the Hashes of a ROM that has the given identifiers, and hashes its views each time.'''
+    __slots__ = ()
+
+    def match_digests(self: Self, view: ROMView, names: tuple[str, ...]) -> frozendict[str, str]:
+        return hash_data(view.data, names)
 
 
 class ShortStream(BytesIO):

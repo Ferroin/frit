@@ -192,8 +192,8 @@ class HashValue:
     '''A hash of a view of a ROM, or a checksum that a container records about its own data.'''
     view: str
     '''What was hashed: `rom` for the whole ROM and its identifiers, `rom/components/NAME` for a component, and
-       `container/NAME` for a checksum of the container. If it is not at the top level of the ROM, its location comes
-       first, as in `parts/1/rom`.'''
+       `container/NAME` for a checksum of the container. Other views that are matched against DATs start with `match/`.
+       If it is not at the top level of the ROM, its location comes first, as in `parts/1/rom`.'''
     algorithm: str
     value: str | None
     '''The value, or None if the hash does not apply to the view.'''
