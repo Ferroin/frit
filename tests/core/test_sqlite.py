@@ -4,6 +4,7 @@
 '''Tests for FRIT's SQLite connection lifecycle.'''
 
 import logging
+import os
 import sqlite3
 
 from typing import TYPE_CHECKING
@@ -182,3 +183,35 @@ def test_clock_scan(table: sqlite.ClockTable) -> None:
         assert scan(5, 9, 10) == ((6, 9), 9, 9, 3)
         assert marks() == [1, 1, 0, 1, 1, 1, 2]
         assert scan(9, 9) == ((), 0, 10, 0)
+
+
+def test_clock_scan_max_remove() -> None:
+    '''A scan MUST stop at the last row that the caller wants to remove, and leave the marks after it.'''
+    with closing(sqlite3.connect(':memory:')) as db:
+        db.execute('CREATE TABLE entry (id INTEGER PRIMARY KEY, mark INTEGER NOT NULL)').close()
+        db.executemany('INSERT INTO entry VALUES (?, ?)', enumerate((2, 1, 2, 1, 2, 1), 1)).close()
+        result = sqlite.clock_scan(db, 'entry', position=0, end=6, limit=10, max_remove=2)
+        assert result == sqlite.ClockScan(remove=(2, 4), position=4, end=6, looked_at=4)
+        assert [mark for mark, in db.execute('SELECT mark FROM entry ORDER BY id')] == [1, 1, 1, 1, 2, 1]
+        result = sqlite.clock_scan(db, 'entry', position=4, end=6, limit=10, max_remove=2)
+        assert result == sqlite.ClockScan(remove=(6,), position=6, end=6, looked_at=2)
+
+
+@pytest.mark.parametrize('name', ('cache.sqlite', 'a ?#%&=é.sqlite' if os.name != 'nt' else 'a #%&=é.sqlite'))
+def test_connect_without_creating(tmp_path: Path, name: str) -> None:
+    '''Without `create`, a missing database MUST be an error and MUST NOT be created, and an existing one MUST be opened.'''
+    path = tmp_path / name
+
+    with pytest.raises(sqlite3.OperationalError) as error:
+        sqlite.connect(path, create=False)
+
+    assert error.value.sqlite_errorcode == sqlite3.SQLITE_CANTOPEN
+    assert list(tmp_path.iterdir()) == []
+
+    with closing(sqlite.connect(path)) as db, db:
+        db.execute('CREATE TABLE cache (value INTEGER)').close()
+
+    with closing(sqlite.connect(path, create=False)) as db:
+        assert db.execute('SELECT count(*) FROM cache').fetchone() == (0,)
+
+    assert [file.name for file in tmp_path.iterdir()] == [name]

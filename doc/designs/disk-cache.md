@@ -672,6 +672,7 @@ SQLite database replaces `index.json`.
 - The index holds what `index.json` holds today, except that a mark replaces the time of use. Detection results are
   stored once for each file, not in each entry. As today, results are only kept for files that have an entry. The row
   of a file is deleted together with its last entry.
+- The `id` of `entry` uses `AUTOINCREMENT`, as that of `record` does, so new entries always wait for the next round.
 - The rules for when an entry can be used do not change. A lookup reads only the rows it needs.
 - The index uses a rollback journal, unless the user sets another mode (A7). Each write takes the lock file of the
   index, as today.
@@ -1118,7 +1119,8 @@ Rules that apply to every PR:
   `limit` of them. It sets `mark` from 2 to 1, and returns the ids of rows that already had 1. Rows with 0 are new.
   They are skipped, but count toward the limit. It does not delete anything. If there are no rows left, it returns the
   start of the next round: position 0, the highest `id` as `end`, and `looked_at` 0. The caller calls it with 64 rows
-  at a time, until enough is removed or the step limit is reached.
+  at a time, until enough is removed or the step limit is reached. PR 7 adds `max_remove`. The scan stops at the row
+  with which it has found that many to remove.
 
   ```python
   @dataclass(frozen=True, kw_only=True, slots=True)
@@ -1130,6 +1132,7 @@ Rules that apply to every PR:
 
   def clock_scan(
       db: sqlite3.Connection, table: Literal['record', 'metadata', 'entry'], /, *, position: int, end: int, limit: int,
+      max_remove: int | None = None,
   ) -> ClockScan: ...
   ```
 
@@ -1588,6 +1591,8 @@ Rules that apply to every PR:
     `store()` without one. With `used=True`, `put()` sets a mark too. Workers that parse the DATs of a scan use this,
     because the scan needs them (B2). The `touch` argument and `flush()` are removed, because no times are kept. If a
     mark cannot be saved, a warning is logged, as for `flush()` today.
+  - Reads do not create the database, as a writer may have just deleted a damaged one. `connect()` gets the argument
+    `create` for this. `stat()` is such a read, and does not delete pending directories.
   - Entries are removed with `clock_scan()` until 95% of the limit is left.
   - `_detection(key, source)` returns the result for one file and replaces `_detections(key)`. `_record_detections()`
     keeps its arguments. It only writes rows that change, and none for files without an entry. When an entry is

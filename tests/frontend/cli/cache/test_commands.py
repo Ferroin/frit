@@ -182,6 +182,17 @@ def test_rom_cache_errors(monkeypatch: pytest.MonkeyPatch, command: str, method:
     assert message in result.output
 
 
+@pytest.mark.parametrize(('command', 'message'), (('stat', 'Failed to read the DAT cache'), ('prune', 'Failed to prune the DAT cache')))
+def test_dat_cache_errors(monkeypatch: pytest.MonkeyPatch, command: str, message: str) -> None:
+    def broken(self: DiskCache) -> None:
+        raise OSError('index unavailable')
+
+    monkeypatch.setattr(DiskCache, command, broken)
+    result = CliRunner().invoke(CLI, ('cache', command))
+    assert result.exit_code == ExitStatus.FAILED_TO_OPEN_FILE
+    assert message in result.output
+
+
 def test_prune_rom_cache(cache_home: Path, get_test_data: Callable[[str], Path], tmp_path: Path, config_home: Path) -> None:
     '''`cache prune` MUST remove entries of deleted ROMs and the cache of older versions, and report both.'''
     (config_home / 'config.yaml').write_text('version: 1\ncache: {rom: {min-hash-size: 0}}\n')

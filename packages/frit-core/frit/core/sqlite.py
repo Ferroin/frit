@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from threading import Lock
 from typing import TYPE_CHECKING, Literal, get_args
 lazy from contextlib import suppress
+lazy from urllib.parse import quote
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -118,7 +119,7 @@ def _set_journal_mode(db: sqlite3.Connection, database: str | Path, mode: Journa
         _LOGGER.warning(f'{database}: SQLite journal mode WAL is not available, using {DEFAULT_JOURNAL_MODE} instead')
 
 
-def clock_scan(db: sqlite3.Connection, table: ClockTable, /, *, position: int, end: int, limit: int) -> ClockScan:
+def clock_scan(db: sqlite3.Connection, table: ClockTable, /, *, position: int, end: int, limit: int, max_remove: int | None = None) -> ClockScan:
     '''Go through the next rows of a table with the CLOCK rule, which decides what to remove from a cache.
 
        The table MUST have an integer primary key `id`, and a column `mark`
@@ -129,6 +130,11 @@ def clock_scan(db: sqlite3.Connection, table: ClockTable, /, *, position: int, e
        that already had 1. New rows are skipped, but count toward the
        limit. Nothing is deleted, as what belongs to a row depends on the
        table.
+
+       If `max_remove` is given, the scan stops at the row that makes the
+       number of rows returned reach it, so that a caller that only needs
+       to remove a few rows can still look at many at once. It MUST be
+       positive.
 
        A round covers the rows that existed when it began, so that rows
        added since do not keep it from returning to old ones. If no rows
@@ -143,15 +149,27 @@ def clock_scan(db: sqlite3.Connection, table: ClockTable, /, *, position: int, e
     if not rows:
         return ClockScan(remove=(), position=0, end=db.execute(last).fetchone()[0] or 0, looked_at=0)
 
-    reached = rows[-1][0]
+    remove: list[int] = []
+    looked_at = 0
+
+    for row, mark in rows:
+        looked_at += 1
+
+        if mark == 1:
+            remove.append(row)
+
+            if len(remove) == max_remove:
+                break
+
+    reached = rows[looked_at - 1][0]
     db.execute(unmark, (position, reached)).close()
-    return ClockScan(remove=tuple(row for row, mark in rows if mark == 1), position=reached, end=end, looked_at=len(rows))
+    return ClockScan(remove=tuple(remove), position=reached, end=end, looked_at=looked_at)
 
 
 def connect(
     database: str | Path, /, *, read_only: bool = False, uri: bool = False, timeout: float = 5,
     isolation_level: Literal['DEFERRED', 'IMMEDIATE', 'EXCLUSIVE'] | None = 'DEFERRED', check_same_thread: bool = True,
-    default_journal_mode: JournalMode = DEFAULT_JOURNAL_MODE, optimize: bool = True,
+    default_journal_mode: JournalMode = DEFAULT_JOURNAL_MODE, optimize: bool = True, create: bool = True,
 ) -> sqlite3.Connection:
     '''Open a managed connection. Callers using read-only URIs must set `read_only`.
 
@@ -162,12 +180,25 @@ def connect(
        change the mode.
 
        If `optimize` is false, closing the connection does not run SQLite's
-       opportunistic maintenance.'''
+       opportunistic maintenance.
+
+       If `create` is false, `database` MUST be a path, and a database that
+       does not exist is an error with the code `SQLITE_CANTOPEN` instead of
+       being created. Unlike with `mode=ro`, SQLite can still roll back a
+       transaction that a stopped process left unfinished.'''
     with _SETTINGS_LOCK:
         journal_mode, journal_size_limit = _settings
 
+    target = database
+
+    if not create:
+        # All special characters are quoted, including separators, so that SQLite does not take the server of a UNC path for
+        # the authority of the URI.
+        target = f'file:{quote(os.fsencode(database), safe="")}?mode=rw'
+        uri = True
+
     db = sqlite3.connect(
-        database, timeout=timeout, isolation_level=isolation_level, check_same_thread=check_same_thread,
+        target, timeout=timeout, isolation_level=isolation_level, check_same_thread=check_same_thread,
         factory=_Connection, uri=uri,
     )
     db.optimize = optimize

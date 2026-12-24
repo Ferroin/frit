@@ -148,9 +148,10 @@ _FORMAT_REVISIONS: Final = frozendict({
 
 _SCHEMA_VERSION: Final = 1
 _SCHEMA: Final = (
-    # A row with any other mark would never be removed by clock_scan().
+    # A row with any other mark would never be removed by clock_scan(). An id is never used twice, as a new row could otherwise
+    # get one that is part of the current round.
     '''CREATE TABLE entry (
-        id INTEGER PRIMARY KEY, path BLOB NOT NULL, format TEXT NOT NULL, mark INTEGER NOT NULL CHECK (mark IN (1, 2)),
+        id INTEGER PRIMARY KEY AUTOINCREMENT, path BLOB NOT NULL, format TEXT NOT NULL, mark INTEGER NOT NULL CHECK (mark IN (1, 2)),
         source BLOB NOT NULL, directory TEXT NOT NULL, source_mtime INTEGER NOT NULL, format_revision INTEGER NOT NULL,
         dependencies TEXT NOT NULL, UNIQUE (path, format)
     )''',
@@ -927,8 +928,7 @@ class _Index:
         position, end = state.get('position', 0), state.get('end', 0)
 
         while removed < excess and rounds < _MAX_ROUNDS:
-            # A step never finds more entries than it looks at, so this does not remove too many.
-            scan = clock_scan(self.__db, 'entry', position=position, end=end, limit=min(_SCAN_ROWS, excess - removed))
+            scan = clock_scan(self.__db, 'entry', position=position, end=end, limit=_SCAN_ROWS, max_remove=excess - removed)
             position, end = scan.position, scan.end
             freed += sum(map(self.remove, scan.remove))
             removed += len(scan.remove)
@@ -997,9 +997,24 @@ class DiskCache:
             yield None
             return
 
-        with _index_errors(), closing(connect(path, read_only=True, isolation_level=None)) as db:
-            index = _Index(db, self.__directory)
-            yield index if index.exists() else None
+        with _index_errors():
+            # The database is not created, as this does not hold the lock of the index.
+            try:
+                opened = connect(path, read_only=True, isolation_level=None, create=False)
+            except sqlite3.OperationalError:
+                # A damaged index may have been deleted since the check.
+                if path.is_file():
+                    raise
+
+                opened = None
+
+            if opened is None:
+                yield None
+                return
+
+            with closing(opened) as db:
+                index = _Index(db, self.__directory)
+                yield index if index.exists() else None
 
     def __warn_damaged(self: Self, error: _DamagedIndex) -> None:
         _LOGGER.warning(f'Ignoring damaged DAT cache index in {self.__directory}: {error}')
@@ -1121,8 +1136,16 @@ class DiskCache:
     def stat(self: Self) -> CacheStats:
         '''Return the number of databases in the cache and the total apparent size of the cache directory.
 
-           A cache directory that does not exist is not created.'''
-        entries = self.__update(_Index.count) or 0
+           Nothing is changed, and a cache directory that does not exist is
+           not created. The size includes directories that wait for being
+           deleted. A damaged index is ignored with a warning.'''
+        try:
+            with self.__reading() as index:
+                entries = 0 if index is None else index.count()
+        except _DamagedIndex as exc:
+            self.__warn_damaged(exc)
+            entries = 0
+
         return CacheStats(entries=entries, size=_tree_size(self.__directory))
 
     @staticmethod
@@ -1442,9 +1465,12 @@ def delete_old_cache(directory: Path, /) -> tuple[bool | None, int]:
     def matching(suffix: str = '') -> list[Path]:
         '''Return the paths of the cache directories, or with a suffix, those of the files named after them.'''
         try:
-            return sorted(p for p in directory.iterdir() if p.name.endswith(suffix) and _OLD_DIRECTORY.fullmatch(p.name.removesuffix(suffix)))
-        except FileNotFoundError:
+            paths = [p for p in directory.iterdir() if p.name.endswith(suffix) and _OLD_DIRECTORY.fullmatch(p.name.removesuffix(suffix))]
+        except (FileNotFoundError, NotADirectoryError):
             return []
+
+        # Anything else with such a name does not belong to the cache.
+        return sorted(p for p in paths if not p.is_symlink() and (p.is_file() if suffix else p.is_dir()))
 
     index = directory / _OLD_INDEX_FILE
 
