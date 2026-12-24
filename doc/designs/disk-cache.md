@@ -61,9 +61,12 @@ file on each run. PR 6 of this design changes its text, so that scans take forma
   are called **rollback journal** modes here.
 - **p99:** the time that 99% of operations stay within.
 
-## The Current ROM Info Cache
+## The Old ROM Info Cache
 
-Only `frit rom info` and the `rom_info` MCP tool use the cache today. It is an SQLite database with one entry for each
+All PRs of this design have been merged. This section and the next describe FRIT as it was before them. "Today" and
+"the current cache" mean the same in the rest of this document.
+
+Only `frit rom info` and the `rom_info` MCP tool used the ROM info cache. It was an SQLite database with one entry for each
 combination of path, loading options, frontend and signature of the plugin snapshot. The plugin versions are stored in
 the entry, not in its key. An entry holds the whole report, the hashes computed so far, and the state of the files it
 was made from. The limit is a number of entries, 10,000 by default.
@@ -155,7 +158,8 @@ The DAT cache has a smaller problem of the same kind. Recording that a DAT was u
    The target for commits was tested with one process that stores results with short pauses, while seven others read.
    Storing without a pause can take longer (see Limits of the Measurements), and few users are expected to have such a
    load. The first scan of a collection by 8 processes is a normal load, but was not tested. The benchmark of PR 4
-   measures it. A result above 250 ms counts as a missed target there too.
+   measures it. A result above 250 ms counts as a missed target there too. This happened on btrfs, and the author has
+   accepted it (see Results of the Implementation).
 
    Scans only use the cache after PR 6 of `doc/designs/manage.md`, so the target for the repeated scan is checked
    there. The PRs of this design check it with generated records. The last target includes loading the plugins. Before
@@ -203,7 +207,7 @@ The DAT cache has a smaller problem of the same kind. Recording that a DAT was u
 - Sharing a cache between systems. Several processes on one system can share it.
 - Storing data outside SQLite, or in a format of FRIT's own (Alternative I).
 - Deciding by benchmark which hashes are worth caching.
-- Changing how the DAT cache stores the contents of DATs. Only its index changes.
+- Changing how the DAT cache stores the contents of DATs. Only its index and the ID of the format change (Part B).
 - Finding the entries of a file that was moved or renamed. Its path is part of the keys, so its hashes are computed
   again. This also applies to a whole collection if its directory is renamed.
 - Caching failed or ambiguous format detection. Such files are detected again on each scan, because a failure can have
@@ -230,10 +234,10 @@ The DAT cache has a smaller problem of the same kind. Recording that a DAT was u
 
 ## Open Questions
 
-- **Is the plugin snapshot reused often enough to meet the 1 ms target?** This has not been prototyped. PR 2 measures
-  it.
-- **Does the complete lookup meet the targets?** Its parts were only tested separately. The benchmark of PR 4 answers
-  this for generated records, and PR 6 for real ROMs.
+Two questions were answered by the PRs, as Results of the Implementation shows: the plugin snapshot is reused often
+enough to meet the 1 ms target, and the complete lookup meets the targets with generated records. These are still open:
+
+- **Does a repeated scan of real ROMs meet its target?** This is measured after PR 6 of `doc/designs/manage.md`.
 - **Do the cutoff and the targets fit slow systems?** All measurements were made on two fast systems with local
   storage. No PR answers this. The user can change the cutoff.
 
@@ -353,8 +357,10 @@ give another result:
 - Only the final fallback format matched, which PR 8 of `doc/designs/manage.md` adds. It means that FRIT does not know
   the file.
 
-In the same way, a hash is not stored if a file that it needs could not be read. A content record is only stored if it
-has a hash or metadata, so a small ROM may only have a selection record.
+In the same way, a hash is not stored if a file that it needs could not be read. Metadata is not stored if any file
+could not be read while the ROM was loaded or used, because the report may lack something. If the name of a component
+cannot be written as UTF-8, nothing is stored for the ROM. A content record is only stored if it has a hash or
+metadata, so a small ROM may only have a selection record.
 
 #### A2. Tables
 
@@ -364,7 +370,7 @@ All tables are in one SQLite database. The names of columns are part of the desi
 | ------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `environment` | `id`; unique on all other columns                    | the two signatures (A4), the plugin versions, and the version of FRIT                                                                                                   |
 | `record`      | `id`; unique `key`                                   | kind (selection or content); new, used or marked; environment, path, dependencies, format; for selections also member, match level and patches                          |
-| `hash`        | `content` (an `id` of `record`), `view`, `algorithm` | the value, in binary, or null if the hash does not apply to the view; for a checksum of a container, whether it is valid                                                |
+| `hash`        | `content` (an `id` of `record`), `view`, `algorithm` | the value, in binary, or as text if it is not lowercase hexadecimal, such as those of libretro, or null if the hash does not apply to the view; for a checksum of a container, whether it is valid                                                |
 | `metadata`    | `id`; unique `content` with `variant`                | mark, environment, dependencies, encoding, report                                                                                                                       |
 | `removed`     | `id`; unique `key`                                   | remembered keys: the first 8 bytes of the keys of new records that were removed                                                                                         |
 | `state`       | `name`                                               | positions of the removal, the end of the CLOCK round, number of all and of new records, size of the metadata, whether entries are being removed or a cleanup is running |
@@ -476,7 +482,7 @@ An environment has two signatures, because the records depend on different thing
 
 | | Selection | Content and metadata |
 |---|---|---|
-| Active formats of each kind and their priorities | yes | no |
+| Active ROM, container and patch formats, and their priorities | yes | no |
 | Plugins that provide ROM, container, patch or file name formats, and the plugins they need | yes | yes |
 | Configuration of these plugins, without priorities | yes | yes |
 | Expanded size limit: how large data may become when it is decompressed | yes | yes |
@@ -484,6 +490,9 @@ An environment has two signatures, because the records depend on different thing
 
 Configuration includes decryption keys. Only a digest of a key goes into a signature, never the key itself. Today a
 changed key is not noticed.
+
+File name parsers only change reports, so which ones are active and their priorities are in neither signature. The
+`variant` of the metadata has their order instead (A2).
 
 The priorities are left out of the second signature, because the content key already names the format. Playlists are an
 exception: their RetroAchievements identifier is that of the first entry, whose format is detected at that time. Content
@@ -603,7 +612,10 @@ rules as above, but without the step limit. It stops when the size is below 95% 
 
 #### A7. Several processes, and problems with the file
 
-- **Reading** takes no lock of FRIT's own. In WAL mode, readers and one writer work at the same time.
+- **Reading** takes no lock of FRIT's own. In WAL mode, readers and one writer work at the same time. This includes the
+  first lookup of a process, unless the database has no tables yet or has to be switched to or from WAL. This also
+  applies where WAL was asked for but does not work, because each process tries again. The first lookup then waits for
+  `cache-v1.lock` for up to 5 seconds. If it does not get the lock, it uses the database in the mode it has.
 - **Writing** takes FRIT's lock file for writing, `cache-v1.lock`, and then the write lock of SQLite. `AGENTS.md`
   requires the first, and it also shortened the longest waits in a test, because SQLite sleeps for up to 100 ms between
   two tries. A process tries for up to 5 seconds. If it does not get the lock, it keeps the results and marks in
@@ -612,9 +624,11 @@ rules as above, but without the step limit. It stops when the size is below 95% 
   next command that needs it. A lost mark only means that the entry may be removed earlier.
 - **Creating the database** is a write. One process creates the tables and sets the journal mode while it holds the
   lock file. Without this, several processes that switch a new database to WAL at the same time can fail at once.
-- **Connections** are kept open for each process and thread. A child process opens its own. After a fork, it does not
-  use or close the connections it inherited, and closes the inherited lock files without unlocking them, because
-  unlocking would release the locks of the parent.
+- **Connections** are kept open in a pool for each process. A thread takes one that no other thread is using, or opens
+  another. Before a fork, the parent waits for up to 5 seconds until no thread is using a connection, and closes those
+  in the pool, because a child that inherits them could miss locks of SQLite. The child opens its own. If a connection
+  was still in use, the child does not use the cache. It closes the inherited lock files without unlocking them,
+  because unlocking would release the locks of the parent.
 - **Journal mode.** `sqlite.journal_mode` has no default value any more. If the user sets it, all databases use it. If
   not, the ROM cache asks for WAL, and all others use a rollback journal. SQLite reports the mode it uses. If that is
   not WAL, FRIT uses the rollback journal of the platform. If the user asked for WAL, FRIT also warns. If the mode
@@ -657,8 +671,9 @@ rules as above, but without the step limit. It stops when the size is below 95% 
 
 ### Part B: The DAT cache
 
-The DAT cache keeps one directory per DAT, which holds the parsed data. This does not change. Only its index does: an
-SQLite database replaces `index.json`.
+The DAT cache keeps one directory per DAT, which holds the parsed data. Its layout does not change. Only the index
+does: an SQLite database replaces `index.json`. The ID of the format of the parsed data becomes `frit-dat-cache-v1`, to
+have the same version as the new directory (B1). FRIT does not accept the old ID, `frit-dat-cache-v0`, any more.
 
 #### B1. The index
 
@@ -942,6 +957,33 @@ records, which took 256 MiB, the cleanup took 5 to 8 seconds from 105%, and 10 t
 halved. No process waited longer than 2.7 seconds to save marks. With one transaction for each pass, some waited for
 more than 5 seconds, and the write-ahead log grew to 340 MiB.
 
+### Results of the Implementation
+
+These are from the descriptions of the pull requests. PR 2 reduced the time to get the environment again from 33 to
+0.012 ms on Linux, and from 21 to 35 ms to about 0.01 ms on Windows.
+
+The benchmark of PR 4 used 50,000 generated ROMs and 8 processes. The Linux columns are the range of three runs, and
+Windows is one run:
+
+| | Target | Linux, ext4 | Linux, btrfs | Windows |
+|---|---|---|---|---|
+| Hit on a marked entry, 1 process, median | 1 ms | 0.18 to 0.19 ms | 0.19 to 0.25 ms | 0.28 ms |
+| Hit on a marked entry, 8 processes, median | 2 ms | 0.19 to 0.20 ms | 0.20 to 0.33 ms | 0.50 ms |
+| Hit on a marked entry, 8 processes, p99 | 20 ms | 0.34 ms | 0.34 to 0.38 ms | 1.03 ms |
+| Hits per second, 8 processes | at least 4,000 | 35,115 to 36,365 | 23,914 to 36,222 | 15,348 |
+| Commit during the first scan, 8 processes store, p99 | 250 ms | 150 to 179 ms | 350 to 371 ms | 139 ms |
+| Commit while 7 processes read, p99 | 250 ms | 15 to 20 ms | 24 to 27 ms | 30 ms |
+| The same, and entries are removed, p99 | 250 ms | 50 to 66 ms | 99 to 105 ms | 80 ms |
+| Repeated scan of all ROMs | 60 s | 1.0 to 1.1 s | 1.1 to 1.9 s | 2.7 s |
+
+Only the target for commits during the first scan was missed, and only on btrfs. Most of that time is spent waiting for
+the lock file. The author has accepted this. With a high load on the system, commits that remove entries also missed the
+target there in one of three runs, with 324 ms.
+
+In PR 6, a cached `frit rom info` in a new process took 1,296 ms on Linux and 1,313 ms on Windows, and 1,266 and 1,319
+ms before this design. The Linux system was under heavy load, so the difference there is within the noise. The reports
+of 184 real ROMs were the same without the cache, and on the first and second run with it.
+
 ### Limits of the Measurements
 
 - The cleanup was tested once for each case, and its times differed by up to a factor of two between sessions. At 1
@@ -1034,8 +1076,9 @@ Rules that apply to every PR:
   - `current_environment()` returns the last `Environment` if the active manager is the same object, and the counters
     of the manager and of the four registries, and the expanded size limit are the same. Otherwise it builds a new one.
     It reads the counters before and after building, and builds again if they changed.
-  - The result is not kept if a loaded plugin has `config_replaced`, or a configuration that is neither `None` nor a
-    frozen dataclass that can be hashed. The configurations of all 156 built-in plugins that have one can be.
+  - The result is not kept if a loaded plugin has `config_replaced`, or a configuration that could be modified. This
+    is checked for all values in it: dataclasses have to be frozen, and other values need a hash of their own. The
+    configurations of all 156 built-in plugins that have one can be hashed.
   - The last `Environment` is kept for each manager through a weak reference, under a lock.
 - **Why**: The snapshot takes 20 to 32 ms, and a hit has a target of 1 ms.
 
@@ -1163,8 +1206,7 @@ Rules that apply to every PR:
   class Selection:
       format_id: str
       member: str | None
-            match_level: int | None                 # None if it is not known
-
+      match_level: int | None                 # None if it is not known
       patches: tuple[tuple[Path, str], ...]   # path and format, in the order they are applied
 
   @dataclass(frozen=True, kw_only=True, slots=True)
@@ -1226,7 +1268,7 @@ Rules that apply to every PR:
     later.
   - Each write takes `cache-v1.lock` for at most 5 seconds and then starts the transaction with `BEGIN IMMEDIATE`.
     Reads take no lock. Each process holds a shared lock on `cache-v1.users` while it has a connection (A7).
-  - Connections are kept for each process and thread. They are opened with `default_journal_mode='WAL'` and
+  - Connections are kept in a pool for each process (A7). They are opened with `default_journal_mode='WAL'` and
     `optimize=False`. If SQLite reports WAL, they use `synchronous=NORMAL`. Otherwise, the default of SQLite is kept.
   - The encoding of reports moves here from `infocache.py`, which imports it from here until PR 6 deletes it.
   - Values that are read are checked before they are used, as `infocache.py` does today.
@@ -1402,11 +1444,12 @@ Rules that apply to every PR:
   class CachedROM:
       selection: Selection | None
       hashes: tuple[HashValue, ...]
-            report: SafeInfoProp | None             # assign to it to store a new report
+      report: SafeInfoProp | None             # assign to it to store a new report
       match_level: int | None                 # assign to it after a detection, if it is known
 
       def rom(self) -> ROM: ...               # loads the ROM on the first call
       def indefinite(self) -> None: ...       # the selection must not be stored
+      def add_hashes(self, values: Iterable[HashValue], /) -> None: ...   # hashes that only the report has
 
   def open_rom_cache(config: CacheConfig, /) -> ROMDiskCache | None: ...
 
@@ -1416,7 +1459,16 @@ Rules that apply to every PR:
       /, *, report: bool = False,
   ) -> Iterator[CachedROM]: ...
 
+  def close_rom_caches() -> None: ...         # writes everything that is kept in memory
+
+  @contextmanager
+  def maintained_rom_cache(config: CacheConfig, /) -> Iterator[ROMDiskCache]: ...   # also if it is turned off
+
   def delete_old_rom_cache(config: CacheConfig, /) -> tuple[bool | None, int]: ...
+
+  # what the cache commands and tools report (item 7)
+  def rom_cache_stats(config: CacheConfig, /) -> dict[str, Any]: ...
+  def prune_rom_cache(config: CacheConfig, /, *, check: bool = False) -> dict[str, Any]: ...
   ```
 
   - `LoadSettings` builds both keys of A3 and splits a path that leads into an archive into the archive and the member.
@@ -1434,7 +1486,9 @@ Rules that apply to every PR:
   - With `cache=None`, everything works without a cache. `open_rom_cache()` returns `None` if the cache is turned off,
     and the same object for the same settings otherwise. It logs one warning about ignored old settings, and one for
     each run if the cache cannot be used. A cleanup is logged when it starts. Worker processes send these messages to
-    the main process with their log records.
+    the main process with their log records, and `ForwardHandler` in `workers.py` shows equal ones only once.
+  - The dependencies of a content record leave out patches that were looked for but not applied.
+    `autopatch_names()` in `frit.core.file.patch` returns their paths.
   - The cache is flushed when a command or an MCP tool call ends, and in a worker process at the end of each batch.
   - `delete_old_rom_cache()` deletes the database in `rom_info_path` with its journal files while it holds
     `cache.lock`. It does not wait for the lock, and deletes nothing if it is held. It returns `True`, `False` if the
@@ -1478,7 +1532,8 @@ Rules that apply to every PR:
 #### 6. `packages/frit-frontend-common/frit/frontend/_common/rom_info.py` (Modify)
 
 - **Proposed Changes**: `rom_info(cache, settings, load, *, hashes)` uses `cached_rom()`, and builds the report from
-  cached metadata and hashes. It removes and adds hash values as today. A selected hash is missing if a view named in
+  cached metadata and hashes. Its `load` gets the `CachedROM` as an additional first argument, so that it can call
+  `indefinite()`. It removes and adds hash values as today. A selected hash is missing if a view named in
   the report has no value for it. The ROM is only loaded if the report or a hash is missing. The code for the old cache
   is removed.
 - **Why**: It is the main user of the old cache. The others are the cache commands (item 7).
