@@ -26,7 +26,7 @@ lazy from ...rom.base import ROMView, ROMViewRole
 lazy from ...rom.hash import CRC32, update_hashes
 lazy from ...rom.systems.neogeo import unpack
 lazy from ...types.format import FormatMatch, InvalidFormat
-lazy from ...util import open_shared, record_path_dependency
+lazy from ...util import _note_read_error, note_read_errors, open_shared, record_path_dependency
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable
@@ -86,15 +86,12 @@ def _entries(node: Archive | ArchiveMemberDirectory | Directory) -> tuple[str, .
         return tuple(node.members)
     if isinstance(node, ArchiveMemberDirectory):
         return _member_entries(node)
-    names = []
-    for path in node.path.rglob('*'):
-        if path.is_symlink():
-            continue
-        name = path.relative_to(node.path).as_posix()
-        if path.is_dir():
-            names.append(name + '/')
-        elif path.is_file():
-            names.append(name)
+    names: list[str] = []
+    # Directories that cannot be listed are left out, but the results are then not kept.
+    for root, directories, files in node.path.walk(on_error=_note_read_error):
+        prefix = root.relative_to(node.path)
+        names.extend(f'{(prefix / name).as_posix()}/' for name in directories)
+        names.extend((prefix / name).as_posix() for name in files if not (root / name).is_symlink() and (root / name).is_file())
     return tuple(sorted(names))
 
 
@@ -287,14 +284,16 @@ class ArcadeROM(
         if isinstance(node, Directory):
             # A physical directory may be a collection of separate games. Inspect the root, or the single directory it
             # wraps if it holds nothing else, so that a collection holding one set alongside other files is not a set.
-            entries = [p for p in node.path.iterdir() if not p.is_symlink()]
+            with note_read_errors():
+                entries = [p for p in node.path.iterdir() if not p.is_symlink()]
             roots = [p for p in entries if p.is_dir()]
             files = [p for p in entries if p.is_file()]
             match, _ = _classify(p.name for p in files)
             if len(roots) == 1 and not files:
                 # The wrapped directory is listed directly, so the cached match also depends on its state.
                 record_path_dependency(roots[0])
-                wrapper, _ = _classify(p.name for p in roots[0].iterdir() if not p.is_symlink() and p.is_file())
+                with note_read_errors():
+                    wrapper, _ = _classify(p.name for p in roots[0].iterdir() if not p.is_symlink() and p.is_file())
                 return max(match, wrapper)
             return match
         return FormatMatch.NO_MATCH

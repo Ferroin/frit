@@ -20,8 +20,10 @@ lazy from frit.core.file.container.tar import TAR
 lazy from frit.core.file.node import ArchiveMemberDirectory, ArchiveMemberFile, File, get_node
 lazy from frit.core.file.tempfile import SpooledCompressedTempFile
 lazy from frit.core.registry import CONTAINER_REGISTRY
+lazy from frit.core.util import open_shared
 
 if TYPE_CHECKING:
+    from io import BufferedReader
     from pathlib import Path
     from typing import Final
 
@@ -224,3 +226,28 @@ def test_member_recorded_size(extension: str, mode: _WriteMode, tmp_path: Path) 
     member = get_node(archive.path / 'sub' / 'c.dat')
     assert isinstance(member, ArchiveMemberFile)
     assert member.recorded_size() == 3
+
+
+@pytest.mark.parametrize('extension, mode', COMPRESSIONS)
+def test_archive_file_closed(extension: str, mode: _WriteMode, tmp_path: Path) -> None:
+    '''The file of an archive MUST be closed with it, also if the archive cannot be opened or a block using it fails.'''
+    opened = []
+
+    def record(path: Path) -> BufferedReader:
+        opened.append(open_shared(path))
+        return opened[-1]
+
+    path = make_archive(tmp_path, extension, mode)
+    invalid = tmp_path / 'invalid.tar'
+    invalid.write_bytes(b'invalid')
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(tar_module, 'open_shared', record)
+        with tar_module._LimitedTarFile.open_path(path) as archive:
+            assert archive.getnames()
+            assert not opened[0].closed
+        with pytest.raises(RuntimeError):
+            with tar_module._LimitedTarFile.open_path(path):
+                raise RuntimeError
+        with pytest.raises(tarfile.ReadError):
+            tar_module._LimitedTarFile.open_path(invalid)
+    assert [file.closed for file in opened] == [True] * 3

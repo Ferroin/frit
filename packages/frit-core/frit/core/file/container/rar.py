@@ -14,11 +14,12 @@ lazy import rarfile
 
 from ._sfx import SFXArchive
 from ..node import Archive
+from ...types.file import ROFileBase
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_STEP
 lazy from ..expansion import LimitedExpansionReader, check_expanded_size, get_max_expanded_size
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...types.format import FormatMatch
-lazy from ...util import open_shared
+lazy from ...util import note_read_errors, open_shared
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
@@ -61,6 +62,40 @@ def _have_tools() -> bool:
     return available
 
 
+class _MemberStream(ROFileBase):
+    '''A member stream of rarfile, which reads the archive by its path.
+
+       Errors are noted for frit.core.util.track_read_errors(). Instances
+       require exclusive use.'''
+    __slots__ = ('__stream',)
+
+    def __init__(self: Self, stream: ROBinaryFile) -> None:
+        self.__stream = stream
+
+    def read(self: Self, size: int = -1) -> bytes:
+        with note_read_errors():
+            return self.__stream.read(size)
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        # Seeking reads the data up to the new position.
+        with note_read_errors():
+            return self.__stream.seek(offset, whence)
+
+    def tell(self: Self) -> int:
+        return self.__stream.tell()
+
+    def close(self: Self) -> None:
+        self.__stream.close()
+
+    @property
+    def closed(self: Self) -> bool:
+        return self.__stream.closed
+
+    @property
+    def name(self: Self) -> str | Path:
+        return self.__stream.name
+
+
 class _RarfileReader(Archive, base=True):
     '''Read RAR archives through rarfile, which needs an external command to decompress them.
 
@@ -78,7 +113,8 @@ class _RarfileReader(Archive, base=True):
             self.__members = tuple(cast(list[str], cast(rarfile.RarFile, handle).namelist()))
 
     def _open_handle(self: Self) -> rarfile.RarFile:
-        return rarfile.RarFile(self.path, mode='r', errors='strict')
+        with note_read_errors():
+            return rarfile.RarFile(self.path, mode='r', errors='strict')
 
     @staticmethod
     def _close_handle(handle: object) -> None:
@@ -100,8 +136,9 @@ class _RarfileReader(Archive, base=True):
                         break
                     check_expanded_size(cast(int, predecessor.file_size))
             check_expanded_size(size)
-            stream = cast('ROBinaryFile', archive.open(member, mode='r'))
-            return SpooledSequentialFile(LimitedExpansionReader(stream), size)
+            with note_read_errors():
+                stream = cast('ROBinaryFile', archive.open(member, mode='r'))
+            return SpooledSequentialFile(LimitedExpansionReader(_MemberStream(stream)), size)
 
     def member_recorded_size(self: Self, member: str) -> int | None:
         with self._handle() as handle:
@@ -161,7 +198,8 @@ class RARSFX(
     @classmethod
     def _archive_match(cls: type[RARSFX], path: Path) -> bool:
         try:
-            return rarfile.is_rarfile_sfx(path) and _have_tools()
+            with note_read_errors():
+                return rarfile.is_rarfile_sfx(path) and _have_tools()
         except OSError:
             return False
 
@@ -197,7 +235,8 @@ try:
                 })
 
         def _open_handle(self: Self) -> rars.RarFile:
-            archive = rars.RarFile(self.path)
+            with note_read_errors():
+                archive = rars.RarFile(self.path)
             if archive.is_volume and archive.is_first_volume is False:
                 archive.close()
                 raise rars.VolumeOrderError('Open the first RAR volume to read the archive')
@@ -225,7 +264,8 @@ try:
                         if predecessor == entry:
                             break
                         check_expanded_size(predecessor.file_size)
-                contents = archive.read(entry, options=options)
+                with note_read_errors():
+                    contents = archive.read(entry, options=options)
             check_expanded_size(len(contents))
             return _MemberFile(member, contents)
 
@@ -245,7 +285,9 @@ try:
         @classmethod
         def _structure_match(cls: type[RarsRAR], path: Path) -> bool:
             try:
-                return rars.is_rarfile(path)
+                # rars does not report errors here, but open_shared() still notes them.
+                with open_shared(path) as file:
+                    return rars.is_rarfile(file)
             except OSError:
                 return False
 
@@ -271,9 +313,11 @@ try:
         @classmethod
         def _archive_match(cls: type[RarsRARSFX], path: Path) -> bool:
             try:
-                if not rars.is_rarfile_sfx(path):
-                    return False
-                rars.RarFile(path).close()
+                with open_shared(path) as file:
+                    if not rars.is_rarfile_sfx(file):
+                        return False
+                with note_read_errors():
+                    rars.RarFile(path).close()
             except (OSError, rars.Error):
                 return False
             return True

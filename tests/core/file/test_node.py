@@ -4,6 +4,7 @@
 '''Tests for node locking and archive paths.'''
 
 from typing import TYPE_CHECKING, cast
+lazy import errno
 lazy import gzip
 lazy import os
 lazy import subprocess
@@ -39,6 +40,7 @@ lazy from frit.core.file.node import (
 )
 lazy from frit.core.types.exceptions import InvalidPath
 lazy from frit.core.types.format import FormatMatch, LiteAutodetectionRegistry
+lazy from frit.core.util import note_read_errors
 lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
@@ -1088,3 +1090,26 @@ def test_node_misc_edge_cases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(os.path, 'altsep', '/')
     assert clean_member_path('a/b\\c?.txt ') == 'a\\b\\c_.txt'
 
+
+
+def test_node_cache_read_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A node created in spite of a read error MUST NOT be reused.'''
+    path = tmp_path / 'file.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('member', b'')
+    match = Zip.file_match
+
+    def fail(*args: object, **kwargs: object) -> FormatMatch:
+        try:
+            with note_read_errors():
+                raise OSError(errno.EIO, 'failed')
+        except OSError:
+            return FormatMatch.NO_MATCH
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Zip, 'file_match', fail)
+        assert not isinstance(get_node(path), Zip)
+    monkeypatch.setattr(Zip, 'file_match', match)
+    node = get_node(path)
+    assert isinstance(node, Zip)
+    assert get_node(path) is node

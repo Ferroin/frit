@@ -345,9 +345,11 @@ def test_cd_hashes_share_logical_windows(
         reads.append((offset, size, partial))
         return read_range(chd, offset, size, partial=partial)
 
-    def record_submit(executor: ThreadPoolExecutor, load: Callable[[int], bytes], offset: int) -> Future[bytes]:
+    def record_submit(
+        executor: ThreadPoolExecutor, run: Callable[..., bytes], load: Callable[[int], bytes], offset: int,
+    ) -> Future[bytes]:
         submitted.append(offset)
-        return submit(executor, load, offset)
+        return submit(executor, run, load, offset)
 
     def record_extraction(data: bytes, *, frame_size: int, offset: int, size: int) -> bytes:
         submissions_at_extraction.append(tuple(submitted))

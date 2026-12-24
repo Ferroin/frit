@@ -6,6 +6,7 @@
 import logging
 
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self
+lazy import errno
 lazy import os
 lazy import sys
 
@@ -32,6 +33,7 @@ lazy from frit.core.file import FileObjectInfo, open_file
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PLUGIN_MANAGER, PluginKind, PluginState, format_plugin
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
 lazy from frit.core.types.exceptions import InvalidPath
+lazy from frit.core.util import note_read_errors
 lazy from tests.helpers import wait_for_new_timestamp, wait_for_stable_fingerprint
 
 if TYPE_CHECKING:
@@ -546,6 +548,27 @@ def _calls(file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> int:
     before = _CountingFormat.calls
     _CountingFormat.file_match(file, *args, **kwargs)
     return _CountingFormat.calls - before
+
+
+def test_match_cache_read_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Results found in spite of a read error MUST NOT be reused.'''
+    path = tmp_path / 'file.test'
+    path.write_bytes(b'a')
+    match = _CountingFormat._match_format
+
+    def fail(file: Path, *args: Any, **kwargs: Any) -> FormatMatch:
+        try:
+            with note_read_errors():
+                raise OSError(errno.EIO, 'failed')
+        except OSError:
+            return match(file)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(_CountingFormat, '_match_format', fail)
+        assert _calls(path) == 1
+        assert _calls(path) == 1
+    assert _calls(path) == 1
+    assert _calls(path) == 0
 
 
 def test_match_cache_file_changes(tmp_path: Path) -> None:

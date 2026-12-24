@@ -36,6 +36,7 @@ lazy import zlib
 
 lazy from binascii import crc_hqx
 lazy from concurrent.futures import ThreadPoolExecutor
+lazy from contextvars import copy_context
 lazy from threading import RLock
 
 from ....types.cache import Cache
@@ -882,7 +883,8 @@ class _LogicalHashScan:
                 if self._reservation.count:
                     self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='frit-chd-window')
             if self._executor is not None:
-                self._future = self._executor.submit(self._load, self._offset)
+                # The context lets errors that occur when reading be noted.
+                self._future = self._executor.submit(copy_context().run, self._load, self._offset)
         self._sha1.update(self._current)
         if self._md5 is not None:
             self._md5.update(self._current)

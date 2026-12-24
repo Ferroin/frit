@@ -39,6 +39,7 @@ lazy from ..util import (
     path_fingerprint,
     record_path_dependency,
     track_path_dependencies,
+    track_read_errors,
 )
 
 if TYPE_CHECKING:
@@ -1285,7 +1286,9 @@ def get_node(path: Path, node_type: type[N] | None = None, *, skip_container_for
        created from appears unchanged, as described for
        frit.core.util.path_fingerprint(). The path is recorded with that
        fingerprint for frit.core.util.track_path_dependencies(), along with
-       any dependencies observed while identifying or opening the node.'''
+       any dependencies observed while identifying or opening the node. A
+       Node created in spite of an error, as described for
+       frit.core.util.track_read_errors(), is not cached.'''
     skip = frozenset(skip_container_formats)
     key = (path, skip, get_max_expanded_size())
 
@@ -1303,7 +1306,7 @@ def get_node(path: Path, node_type: type[N] | None = None, *, skip_container_for
                 return node
 
         ret: Node | None = None
-        with track_path_dependencies() as dependencies:
+        with track_path_dependencies() as dependencies, track_read_errors() as errors:
             if node_type is not None:
                 ret = node_type(path, skip_container_formats=skip)
             elif path.is_dir():
@@ -1336,7 +1339,8 @@ def get_node(path: Path, node_type: type[N] | None = None, *, skip_container_for
             if ret is None:
                 ret = Node(path, skip_container_formats=skip)
 
-        _NODE_CACHE[key] = (ret, fingerprint, frozenset(item for item in dependencies if item[0] != path))
+        if not errors.found:
+            _NODE_CACHE[key] = (ret, fingerprint, frozenset(item for item in dependencies if item[0] != path))
         return ret
 
 

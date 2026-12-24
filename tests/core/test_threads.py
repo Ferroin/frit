@@ -4,14 +4,19 @@
 '''Tests for frit.core.threads'''
 
 from typing import TYPE_CHECKING
+lazy import errno
+
+lazy from threading import Barrier
 lazy from typing import cast
 
 import pytest
 
 lazy from frit.core.threads import ThreadReservation, get_max_threads, map_parallel, reserve_threads, set_max_threads
+lazy from frit.core.util import note_read_errors, record_path_dependency, track_path_dependencies, track_read_errors
 
 if TYPE_CHECKING:
     from collections.abc import Generator
+    from pathlib import Path
 
 
 def test_default(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -192,3 +197,28 @@ def test_map_parallel_errors(limit: int) -> None:
         set_max_threads(None)
 
     assert sorted(called) == [0, 1, 2, 3]
+
+
+def test_map_parallel_context(tmp_path: Path) -> None:
+    '''What calls made by map_parallel() on other threads record MUST be seen by the caller.'''
+    barrier = Barrier(2)
+
+    def call(name: str) -> None:
+        # Both threads have to take part.
+        barrier.wait(5)
+        record_path_dependency(tmp_path / name)
+        try:
+            with note_read_errors():
+                raise OSError(errno.EIO if name == 'b' else errno.ENOENT, 'failed')
+        except OSError:
+            pass
+
+    try:
+        set_max_threads(2)
+        with track_path_dependencies() as dependencies, track_read_errors() as errors:
+            map_parallel(call, ('a', 'b'))
+    finally:
+        set_max_threads(None)
+
+    assert {path.name for path, _ in dependencies} == {'a', 'b'}
+    assert errors.found

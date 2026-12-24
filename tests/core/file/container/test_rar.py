@@ -7,6 +7,8 @@
    RAR commands. These test the adapter contract, not RAR decoding.'''
 
 from typing import TYPE_CHECKING
+lazy import errno
+lazy import os
 lazy import sys
 
 lazy from concurrent.futures import ThreadPoolExecutor
@@ -23,6 +25,7 @@ lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from io import BufferedReader
     from pathlib import Path
     from types import ModuleType
     from typing import Final, Self
@@ -364,3 +367,49 @@ def test_rars_structure_match_os_error(tmp_path: Path, monkeypatch: pytest.Monke
 
     monkeypatch.setattr(rars, 'is_rarfile', unreadable)
     assert not RarsRAR._structure_match(tmp_path / 'archive.rar')
+
+
+def test_rarfile_member_read_errors(solid_rar: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Errors when reading a member through rarfile MUST be noted, as it does not use open_shared().'''
+    from frit.core.util import track_read_errors
+
+    module = load_backend(monkeypatch)
+    source = BytesIO(b'data')
+    setattr(source, 'name', 'member')
+    stream = module._MemberStream(source)
+    with track_read_errors() as errors:
+        assert stream.seek(1) == stream.tell() == 1
+        assert stream.read() == b'ata'
+    assert not errors.found
+    assert stream.name == 'member'
+    assert not stream.closed
+    stream.close()
+    assert stream.closed
+
+    stream = module._MemberStream(Mock(read=Mock(side_effect=OSError(errno.EIO, 'failed'))))
+    with track_read_errors() as errors, pytest.raises(OSError, match='failed'):
+        stream.read()
+    assert errors.found
+
+
+@pytest.mark.parametrize('kind, method', (('RarsRAR', '_structure_match'), ('RarsRARSFX', '_archive_match')))
+def test_rars_match_read_errors(kind: str, method: str, tmp_path: Path) -> None:
+    '''Errors that rars leaves out when looking for a signature MUST still be noted.'''
+    pytest.importorskip('rars')
+    import frit.core.file.container.rar as rar_module
+
+    from frit.core.util import open_shared, track_read_errors
+
+    path = tmp_path / 'file.exe'
+    path.write_bytes(executable_stub())
+
+    def broken(path: Path) -> BufferedReader:
+        file = open_shared(path)
+        with open(os.devnull, 'wb') as output:
+            os.dup2(output.fileno(), file.fileno())
+        return file
+
+    with pytest.MonkeyPatch.context() as patch, track_read_errors() as errors:
+        patch.setattr(rar_module, 'open_shared', broken)
+        assert not getattr(getattr(rar_module, kind), method)(path)
+    assert errors.found
