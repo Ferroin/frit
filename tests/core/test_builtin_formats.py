@@ -287,8 +287,8 @@ def test_builtin_database_plugins() -> None:
 
 def test_required_dat_format() -> None:
     '''The frit DAT cache format MUST be registered as a required format, without being provided by a plugin.'''
-    assert DATABASE_REGISTRY['frit-dat-cache-v0'] is DATCache
-    assert DATABASE_REGISTRY._required == {'frit-dat-cache-v0'}
+    assert DATABASE_REGISTRY['frit-dat-cache-v1'] is DATCache
+    assert DATABASE_REGISTRY._required == {'frit-dat-cache-v1'}
     assert all('frit_cache' not in plugin.MODULES[0] for plugin in dat_formats.FRIT_PLUGINS.values())
 
 
@@ -331,7 +331,7 @@ def test_builtin_modules_reload() -> None:
     for kind in ('rom', 'patch', 'container'):
         assert _registry(kind)._current().formats == {}
 
-    assert set(DATABASE_REGISTRY._current().formats) == {'frit-dat-cache-v0'}
+    assert set(DATABASE_REGISTRY._current().formats) == {'frit-dat-cache-v1'}
 
     for modname in modules:
         PLUGIN_MANAGER.reload_plugin_module(modname)

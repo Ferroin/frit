@@ -10,11 +10,11 @@ and cannot be disabled.
 - **Write Support**: Yes
 - **Detection**: Header
 - **File Extensions**: `.json`
-- **Format ID**: `frit-dat-cache-v0`
+- **Format ID**: `frit-dat-cache-v1`
 
 An internal FRIT format holding the parsed contents of another DAT, used by the
 [DAT cache](../../user/cli/README.md#dat-cache). A cache is a directory loaded from its `header.json` file, which must start
-with a `format` key set to `frit-dat-cache-v0`, and a match index in `index.sqlite`, an SQLite database whose
+with a `format` key set to `frit-dat-cache-v1`, and a match index in `index.sqlite`, an SQLite database whose
 `application_id` is `0x46524954` and whose `meta` table records the same format ID. Chunks of up to 100 entries are
 compressed with Zstandard and stored in the SQLite `chunks` table. A file matches fully when both its content and its
 extension match, and partially when only its content matches. The entries and metadata are those of the DAT the cache

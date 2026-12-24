@@ -167,10 +167,10 @@ def test_empty(test_format: type[FileDatabase], tmp_path: Path) -> None:
 def test_registration(tmp_path: Path) -> None:
     '''The format MUST be registered and detected from the header of a cache.'''
     assert DATABASE_REGISTRY[FORMAT] is DATCache
-    assert DATCache.META.id == 'frit-dat-cache-v0'
+    assert DATCache.META.id == 'frit-dat-cache-v1'
 
     header = tmp_path / HEADER
-    header.write_text('{"format":"frit-dat-cache-v0"}')
+    header.write_text('{"format":"frit-dat-cache-v1"}')
     other = tmp_path / 'other.json'
     other.write_text('{"format":"something-else"}')
 
@@ -179,12 +179,12 @@ def test_registration(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize('header', (
-    '{"format":"frit-dat-cache-v0"}',
-    '{"format":"frit-dat-cache-v0","metadata":{},"entries":-1,"chunk_size":100,"source":null}',
-    '{"format":"frit-dat-cache-v0","metadata":{},"entries":1,"chunk_size":0,"source":null}',
-    '{"format":"frit-dat-cache-v0","metadata":[],"entries":1,"chunk_size":1,"source":null}',
-    '{"format":"frit-dat-cache-v0","metadata":{},"entries":"1","chunk_size":1,"source":null}',
-    '{"format":"frit-dat-cache-v0" nope',
+    '{"format":"frit-dat-cache-v1"}',
+    '{"format":"frit-dat-cache-v1","metadata":{},"entries":-1,"chunk_size":100,"source":null}',
+    '{"format":"frit-dat-cache-v1","metadata":{},"entries":1,"chunk_size":0,"source":null}',
+    '{"format":"frit-dat-cache-v1","metadata":[],"entries":1,"chunk_size":1,"source":null}',
+    '{"format":"frit-dat-cache-v1","metadata":{},"entries":"1","chunk_size":1,"source":null}',
+    '{"format":"frit-dat-cache-v1" nope',
 ))
 def test_invalid_header(tmp_path: Path, header: str) -> None:
     '''Malformed headers MUST be rejected.'''
@@ -231,7 +231,7 @@ def test_invalid_index(test_format: type[FileDatabase], get_test_data: Callable[
     index = header.parent / INDEX
     statements = {
         'application_id': 'PRAGMA application_id = 1',
-        'format': "UPDATE meta SET value = 'frit-dat-cache-v1' WHERE key = 'format'",
+        'format': "UPDATE meta SET value = 'frit-dat-cache-v0' WHERE key = 'format'",
         'unsized': "UPDATE meta SET value = 2 WHERE key = 'unsized'",
         'no meta': 'DROP TABLE meta',
         'no hashes': 'DROP TABLE hashes',
@@ -703,7 +703,7 @@ def test_invalid_source(tmp_path: Path) -> None:
     path = tmp_path / HEADER
 
     for source in ('"x"', '{"path":1}'):
-        path.write_text(f'{{"format":"frit-dat-cache-v0","metadata":{{}},"entries":0,"chunk_size":1,"source":{source}}}')
+        path.write_text(f'{{"format":"frit-dat-cache-v1","metadata":{{}},"entries":0,"chunk_size":1,"source":{source}}}')
 
         with pytest.raises(InvalidFormat, match='source'):
             DATCache(path)

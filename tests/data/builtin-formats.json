@@ -236,7 +236,7 @@
       ],
       ".json": [
         "fdat",
-        "frit-dat-cache-v0",
+        "frit-dat-cache-v1",
         "frit-ra-json"
       ],
       ".rdb": [
@@ -261,7 +261,7 @@
       "clrmamepro-txt",
       "doscenter",
       "fdat",
-      "frit-dat-cache-v0",
+      "frit-dat-cache-v1",
       "frit-ra-json",
       "htgdb-smdb",
       "libretro-rdb",

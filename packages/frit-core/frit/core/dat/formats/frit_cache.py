@@ -62,7 +62,7 @@ if TYPE_CHECKING:
     from frit.core.types.file import ROBinary
     from frit.core.types.info import InfoDict, InfoProp
 
-FORMAT: Final = 'frit-dat-cache-v0'
+FORMAT: Final = 'frit-dat-cache-v1'
 '''The value of the `format` key of the header of a cache.'''
 
 HEADER: Final = 'header.json'

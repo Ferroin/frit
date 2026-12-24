@@ -9,7 +9,7 @@ Each managed database has an ID used to select it in commands and tools such as 
 [`frit dat match --db`](../user/cli/README.md#report-on-a-directory-of-roms-against-dats),
 [`db_list`](../user/mcp/README.md#databases), and [`dat_match`](../user/mcp/README.md#tools). Fetched files and parsed
 DAT caches are kept in a subdirectory named after the database ID inside [`state-dir`](../user/CONFIG.md#state-dir):
-fetched files are stored under `<db_id>/dats/`, and parsed [`frit-dat-cache-v0`](../formats/dat/frit_cache.md#frit-dat-cache)
+fetched files are stored under `<db_id>/dats/`, and parsed [`frit-dat-cache-v1`](../formats/dat/frit_cache.md#frit-dat-cache)
 generations are stored under `<db_id>/parsed/`. Databases whose files must be used together, such as `bizhawk`,
 `fbneo`, and `libretro`, store their fetched files under `<db_id>/fetched/` instead, in a new generation directory for
 each fetch, of which the one named by `current.json` there is used, so that the files can be replaced while they are

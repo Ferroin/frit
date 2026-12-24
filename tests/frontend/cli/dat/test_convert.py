@@ -159,7 +159,7 @@ def test_convert_losses(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> Non
 def test_convert_internal(dat_file: Path, tmp_path: Path) -> None:
     '''DAT files internal to FRIT MUST NOT be converted, whether their format is given or detected.'''
     cache = write_cache(LogiqxDAT(dat_file), tmp_path / 'cache')
-    result = _invoke('--format', 'frit-dat-cache-v0', str(cache), 'logiqx', str(tmp_path / 'out.xml'))
+    result = _invoke('--format', 'frit-dat-cache-v1', str(cache), 'logiqx', str(tmp_path / 'out.xml'))
 
     assert result.exit_code == ExitStatus.NOT_SUPPORTED
     assert 'internal to FRIT' in result.stderr

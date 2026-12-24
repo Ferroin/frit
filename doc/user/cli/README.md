@@ -655,7 +655,7 @@ loaded instead of skipping it. `dat cache` also accepts `--format` to check only
 and store DAT files again even when their cache entries are up to date.
 
 DAT files loaded from the filesystem by `dat info`, `dat match`, `dat report`, and `dat cache` are stored in a disk
-cache in the `dat-v1` subdirectory of `cache.path`, in the `frit-dat-cache-v0` format. Later commands load them from the
+cache in the `dat-v1` subdirectory of `cache.path`, in the `frit-dat-cache-v1` format. Later commands load them from the
 cache, which is much faster than parsing the original files. DATs inside archives are cached by their path within the
 archive. A cached DAT is only used while the file it was loaded from (or the archive holding it) still has the
 modification time the filesystem reported when the entry was written; an outdated entry, or one missing its header or
