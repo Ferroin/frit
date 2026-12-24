@@ -326,6 +326,23 @@ def test_rom_cache_tools(workflows: dict[str, Callable[..., dict[str, Any]]], tm
     }
 
 
+@pytest.mark.parametrize(('tool', 'target', 'message'), (
+    ('cache_stat', 'frit.core.dat.diskcache.DiskCache.stat', 'Failed to read the DAT cache: unavailable'),
+    ('cache_prune', 'frit.core.dat.diskcache.DiskCache.prune', 'Failed to prune the DAT cache: unavailable'),
+    ('cache_prune', 'frit.frontend.mcp.tools.dat.delete_old_cache', 'Failed to prune the DAT cache: unavailable'),
+))
+def test_dat_cache_tool_errors(
+    tool: str, target: str, message: str, workflows: dict[str, Callable[..., dict[str, Any]]], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Errors of the DAT cache, including the one of older versions, MUST be reported as errors of the tool.'''
+    def broken(*args: object) -> None:
+        raise OSError('unavailable')
+
+    monkeypatch.setattr(target, broken)
+    with pytest.raises(ToolError, match=message):
+        workflows[tool]()
+
+
 @pytest.mark.parametrize(('tool', 'method'), (('cache_stat', 'stat'), ('cache_prune', 'prune')))
 def test_rom_cache_tool_errors(
     tool: str, method: str, workflows: dict[str, Callable[..., dict[str, Any]]], monkeypatch: pytest.MonkeyPatch,
