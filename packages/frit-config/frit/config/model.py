@@ -12,6 +12,7 @@ describes the option as it is written in configuration files, such as `null` and
 import logging
 import re
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast
 lazy import os
 
@@ -56,6 +57,13 @@ DAT_DISK_ENTRIES: Final = 1000
 
 #: Default for `DatCacheConfig.mem_entries`.
 DAT_MEM_ENTRIES: Final = 16
+
+#: Smallest and largest default size of the ROM cache, see `CacheConfig.rom_settings()`.
+ROM_CACHE_SIZE_RANGE: Final = (256 << 20, 1 << 30)
+#: Default size of the ROM cache as a fraction of the size of its filesystem, as `(numerator, denominator)`.
+ROM_CACHE_SIZE_FRACTION: Final = (1, 100)
+#: Default for `ROMCacheConfig.min_hash_size`.
+ROM_CACHE_MIN_HASH_SIZE: Final = 64 << 10
 
 #: Top-level sections that have been removed, and where their options went.
 _REMOVED_SECTIONS: Final = frozendict({
@@ -462,20 +470,60 @@ class DatCacheConfig(_Model):
     ))
 
 
+type ROMCompression = Literal['auto', 'always', 'never']
+
+
+class ROMCacheConfig(_Model):
+    '''Configuration of the disk cache for the formats, hashes, and metadata of ROMs.'''
+
+    # `None` selects the default, which is written as `-1` or `null` in configuration files.
+    max_size: int | None = Field(default=None, alias='max-size', description=(
+        f'Size at which old entries are removed from the cache. {_SIZE_DESCRIPTION}, `0` to turn the cache off, or `-1` or '
+        '`null` for 1% of the size of the filesystem holding the cache, but at least 256MiB and at most 1GiB.'
+    ))
+    min_hash_size: int = Field(default=ROM_CACHE_MIN_HASH_SIZE, alias='min-hash-size', description=(
+        f'Hashes of data smaller than this are not stored, as they are quick to compute. {_SIZE_DESCRIPTION}, or `0` to '
+        'store all hashes.'
+    ))
+    compression: ROMCompression = Field(default='auto', description=(
+        'Whether to compress the metadata of ROMs with Zstd level 1. `auto` compresses metadata larger than 512 bytes if '
+        'compression saves at least 1%; `always` and `never` force the encoding on write.'
+    ))
+
+    @field_validator('max_size', mode='before')
+    @classmethod
+    def _check_max_size(cls: type[ROMCacheConfig], value: object) -> int | None:
+        return _parse_size_limit(value)
+
+    @field_validator('min_hash_size', mode='before')
+    @classmethod
+    def _check_min_hash_size(cls: type[ROMCacheConfig], value: object) -> int:
+        if value is None or value == -1:
+            raise ValueError('min-hash-size must be a nonnegative integer or size string')
+        return cast('int', _parse_size_limit(value))
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class ROMCacheSettings:
+    '''The effective settings of the ROM cache, see `CacheConfig.rom_settings()`.'''
+    max_size: int
+    '''The size limit in bytes, or 0 if the cache is turned off.'''
+    min_hash_size: int
+    compression: ROMCompression
+    ignored: tuple[str, ...]
+    '''The names of settings of `cache.rom-info` that are set, but have no effect.'''
+
+
 class ROMInfoCacheConfig(_Model):
-    '''Configuration of persistent ROM reports.'''
+    '''The settings of the cache that `cache.rom` has replaced, which are only used as far as they still apply.'''
 
-    disk_entries: StrictInt = Field(
-        default=10_000, ge=0, alias='disk-entries',
-        description='Largest number of ROM reports kept on disk, or 0 to disable this cache.',
-    )
-
-    compression: Literal['auto', 'always', 'never'] = Field(
-        default='auto', description=(
-            'Whether to compress ROM reports with Zstd level 1. `auto` compresses reports larger than 512 bytes '
-            'if compression saves at least 1%; `always` and `never` force the encoding on write.'
-        ),
-    )
+    disk_entries: StrictInt | None = Field(default=None, ge=0, alias='disk-entries', description=(
+        'Replaced by `cache.rom.max-size`. `0` turns the ROM cache off unless `cache.rom.max-size` is set, and other values '
+        'are ignored.'
+    ))
+    compression: ROMCompression | None = Field(default=None, description=(
+        'Replaced by `cache.rom.compression`, and only used if that is not set.'
+    ))
 
 
 class CacheConfig(_Model):
@@ -486,7 +534,8 @@ class CacheConfig(_Model):
         'the directory of the configuration file.'
     ))
     dat: DatCacheConfig = Field(default=DatCacheConfig(), description='Caching of parsed DAT files.')
-    rom_info: ROMInfoCacheConfig = Field(default_factory=ROMInfoCacheConfig, alias='rom-info', description='Caching of ROM reports.')
+    rom: ROMCacheConfig = Field(default=ROMCacheConfig(), description='Caching of the formats, hashes, and metadata of ROMs.')
+    rom_info: ROMInfoCacheConfig = Field(default=ROMInfoCacheConfig(), alias='rom-info', description='Old settings replaced by `rom`.')
     file_check_interval: StrictFloat = Field(
         default=DEFAULT_CHANGE_CHECK_INTERVAL * 1000, ge=0, alias='file-check-interval', description=(
             'Smallest interval, in milliseconds, between checks of whether a file that is kept open in memory has changed '
@@ -506,9 +555,50 @@ class CacheConfig(_Model):
         return self.path / 'dats'
 
     @property
+    def rom_path(self: Self) -> Path:
+        '''The SQLite database of the ROM cache.
+
+           The name includes the version of its tables, so that versions of
+           FRIT that need others can use the same directory.'''
+        return self.path / 'rom' / 'cache-v1.sqlite3'
+
+    @property
     def rom_info_path(self: Self) -> Path:
-        '''The SQLite database holding cached ROM reports.'''
+        '''The SQLite database that older versions of FRIT kept ROM reports in.'''
         return self.path / 'rom-info' / 'cache.sqlite3'
+
+    def rom_settings(self: Self, filesystem_size: int) -> ROMCacheSettings:
+        '''Return the effective settings of the ROM cache, given the size of the filesystem holding it.
+
+           The old settings in `rom_info` are applied here. An explicit
+           `null` or `-1` for `cache.rom.max-size` counts as set, and `null`
+           for an old setting does not.'''
+        ignored = []
+        size_set = 'max_size' in self.rom.model_fields_set
+        max_size = self.rom.max_size
+
+        if max_size is None:
+            numerator, denominator = ROM_CACHE_SIZE_FRACTION
+            low, high = ROM_CACHE_SIZE_RANGE
+            max_size = max(low, min(filesystem_size * numerator // denominator, high))
+
+        if self.rom_info.disk_entries is not None:
+            if self.rom_info.disk_entries == 0 and not size_set:
+                max_size = 0
+            else:
+                ignored.append('cache.rom-info.disk-entries')
+
+        compression = self.rom.compression
+
+        if self.rom_info.compression is not None:
+            if 'compression' in self.rom.model_fields_set:
+                ignored.append('cache.rom-info.compression')
+            else:
+                compression = self.rom_info.compression
+
+        return ROMCacheSettings(
+            max_size=max_size, min_hash_size=self.rom.min_hash_size, compression=compression, ignored=tuple(ignored),
+        )
 
     @property
     def file_check_seconds(self: Self) -> float:

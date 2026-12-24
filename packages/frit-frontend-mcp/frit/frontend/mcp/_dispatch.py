@@ -25,6 +25,7 @@ from frit.core.rom.hash import available_file_hashes
 lazy from frit.config import load_plugin_modules
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.frontend._common.rom_cache import close_rom_caches
 lazy from frit.frontend._common.workers import ForwardHandler, apply_core_settings, send_logs_to_queue
 lazy from frit.frontend._common.write import StopReason
 lazy from mcp.server.mcpserver.exceptions import ToolError
@@ -330,9 +331,10 @@ class ToolState:
            finish. DAT files whose caching has not started yet are skipped,
            and this waits for those whose caching has started. Worker
            processes are started again when next needed, but no more jobs
-           can be started.'''
+           can be started. Results for the ROM cache are written.'''
         self.jobs.close()
         self.__stop_workers()
+        close_rom_caches()
 
     def __stop_workers(self: Self) -> None:
         '''Stop caching the configured DATs, and stop the worker processes once the calls running in them finish.'''

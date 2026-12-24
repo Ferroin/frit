@@ -64,6 +64,7 @@ lazy from pathlib import Path
 
 lazy from frit.core.filelock import FileLock
 lazy from frit.core.util import replace_file
+lazy from frit.frontend._common.rom_cache import nearest_existing
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 if TYPE_CHECKING:
@@ -200,16 +201,6 @@ def _dir_size(directory: Path) -> int:
     return total
 
 
-def _nearest_existing(path: Path) -> Path:
-    '''Return `path` if it exists, or else its nearest existing ancestor.'''
-    current = path.absolute()
-
-    while not current.exists() and current.parent != current:
-        current = current.parent
-
-    return current
-
-
 class SubmissionStore:
     '''The disk cache of submitted files in `directory`, as described for this module.
 
@@ -248,7 +239,7 @@ class SubmissionStore:
         disk_usage = settings.disk_usage
 
         if disk_usage is None:
-            disk_usage = settings.max_disk_usage(shutil.disk_usage(_nearest_existing(directory)).total)
+            disk_usage = settings.max_disk_usage(shutil.disk_usage(nearest_existing(directory)).total)
 
         return cls(
             directory,

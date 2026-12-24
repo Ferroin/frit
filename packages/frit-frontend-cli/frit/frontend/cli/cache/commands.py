@@ -10,7 +10,7 @@ lazy import sqlite3
 
 import rich_click as click
 
-lazy from frit.core.rom.infocache import ROMInfoCache
+lazy from frit.frontend._common.rom_cache import prune_rom_cache, rom_cache_stats
 
 from ..dat.util import dat_disk_cache
 from ..util import ExitStatus, emit_output, get_config, log_message
@@ -26,7 +26,11 @@ _LOGGER: Final = logging.getLogger(__name__)
 def stat(ctx: click.Context) -> None:
     '''Report the number of entries in each cache and the total apparent size of its files.
 
-       The DAT and ROM info caches are reported as `dat` and `rom-info`.'''
+       The DAT and ROM caches are reported as `dat` and `rom`. For the ROM
+       cache, the numbers of entries that hold a detected format
+       (`selection`), hashes (`content`), and metadata (`metadata`) are
+       reported as well, with the size of its files (`file-size`) and its
+       limit (`max-size`), which applies to `size`.'''
     cache = dat_disk_cache()
 
     try:
@@ -37,32 +41,38 @@ def stat(ctx: click.Context) -> None:
 
     config = get_config().cache
     try:
-        count, size = ROMInfoCache(config.rom_info_path, max_entries=config.rom_info.disk_entries).stat()
+        roms = rom_cache_stats(config)
     except (OSError, sqlite3.Error) as exc:
-        log_message(_LOGGER, logging.ERROR, f'Failed to read the ROM info cache in {config.rom_info_path}: {exc}')
+        log_message(_LOGGER, logging.ERROR, f'Failed to read the ROM cache in {config.rom_path}: {exc}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
-    output = {
-        'dat': {'path': str(cache.directory), 'entries': stats.entries, 'size': stats.size},
-        'rom-info': {'path': str(config.rom_info_path.parent), 'entries': count, 'size': size},
-    }
+    output = {'dat': {'path': str(cache.directory), 'entries': stats.entries, 'size': stats.size}, 'rom': roms}
     emit_output(output)
 
 
 @click.command()
+@click.option('--check', is_flag=True, help='Also look for damage by reading every entry of the ROM cache, which can take a while.')
 @click.pass_context
-def prune(ctx: click.Context) -> None:
+def prune(ctx: click.Context, check: bool = False) -> None:
     '''Remove outdated and excess entries from the caches.
 
-       Entries for DAT files that no longer exist are removed first, then
-       entries that are missing any of their files, and then the least
-       recently used entries until no more than `cache.dat.disk-entries`
-       remain. ROM info entries for missing sources are removed first,
-       then invalid entries. If the cache was over its limit, enough
-       least recently used entries are removed to meet the limit and
-       remove at least 1% of its configured capacity, rounded down with
-       a minimum of one entry. The ROM info database is compacted. The total number of entries removed and bytes freed
-       across the caches are reported.'''
+       From the DAT cache, entries for DAT files that no longer exist are
+       removed first, then entries that are missing any of their files,
+       and then the least recently used entries until no more than
+       `cache.dat.disk-entries` remain.
+
+       From the ROM cache, entries for files that have changed or were
+       deleted are removed, and then other entries until its size is below
+       `cache.rom.max-size`. Entries for missing files are kept if their
+       folder is missing or empty, as they may be on a drive that is not
+       connected. The ROM cache is then compacted, unless something else is
+       using it. The ROM info cache of older versions of FRIT is deleted.
+
+       The number of entries removed and bytes freed are reported in total
+       and for each cache. For the ROM cache, `compacted` tells whether it
+       was compacted, and `old-database` whether the cache of older versions
+       was deleted, which is not done while it is in use. It is null if
+       there is none.'''
     cache = dat_disk_cache()
 
     try:
@@ -73,10 +83,12 @@ def prune(ctx: click.Context) -> None:
 
     config = get_config().cache
     try:
-        roms = ROMInfoCache(config.rom_info_path, max_entries=config.rom_info.disk_entries).prune()
+        roms = prune_rom_cache(config, check=check)
     except (OSError, sqlite3.Error) as exc:
-        log_message(_LOGGER, logging.ERROR, f'Failed to prune the ROM info cache in {config.rom_info_path}: {exc}')
+        log_message(_LOGGER, logging.ERROR, f'Failed to prune the ROM cache in {config.rom_path}: {exc}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
-    output = {'removed': result.removed + roms.removed, 'freed': result.freed + roms.freed}
-    emit_output(output)
+    emit_output({
+        'removed': result.removed + roms['removed'], 'freed': result.freed + roms['freed'],
+        'dat': {'removed': result.removed, 'freed': result.freed}, 'rom': roms,
+    })

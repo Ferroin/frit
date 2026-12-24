@@ -14,17 +14,27 @@ import yaml
 lazy from click.testing import CliRunner
 
 lazy from frit.core.dat.diskcache import DiskCache
-lazy from frit.core.rom.infocache import ROMInfoCache
+lazy from frit.core.rom.cache import ROMDiskCache
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 _DAT: str = (
     '<?xml version="1.0"?>\n<datafile>\n  <header><name>{name}</name></header>\n'
     '  <game name="Game"><rom name="game.bin" size="1" crc="00000000"/></game>\n</datafile>\n'
 )
+
+
+def _empty(path: Path, output: str) -> dict[str, object]:
+    '''Return what is reported about an empty ROM cache. Its limit depends on the filesystem.'''
+    limit = yaml.safe_load(output)['rom']['max-size']
+    assert 256 << 20 <= limit <= 1 << 30
+    return {
+        'path': str(path / 'rom'), 'entries': 0, 'selection': 0, 'content': 0, 'metadata': 0, 'size': 0, 'file-size': 0, 'max-size': limit,
+    }
 
 
 def _dats(tmp_path: Path, count: int) -> list[Path]:
@@ -56,9 +66,10 @@ def test_stat_empty(cache_home: Path) -> None:
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert json.loads(result.stdout) == {
         'dat': {'path': str(cache_home / 'dats'), 'entries': 0, 'size': 0},
-        'rom-info': {'path': str(cache_home / 'rom-info'), 'entries': 0, 'size': 0},
+        'rom': _empty(cache_home, result.stdout),
     }
     assert not (cache_home / 'dats').exists()
+    assert not (cache_home / 'rom').exists()
 
 
 def test_stat(cache_home: Path, tmp_path: Path) -> None:
@@ -70,7 +81,7 @@ def test_stat(cache_home: Path, tmp_path: Path) -> None:
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert yaml.safe_load(result.stdout) == {
         'dat': {'path': str(cache_home / 'dats'), 'entries': 3, 'size': expected.size},
-        'rom-info': {'path': str(cache_home / 'rom-info'), 'entries': 0, 'size': 0},
+        'rom': _empty(cache_home, result.stdout),
     }
     assert expected.size > 0
 
@@ -109,7 +120,7 @@ def test_configured_path(tmp_path: Path, config_home: Path) -> None:
         'entries': 3,
         'size': DiskCache(config_home / 'my-cache' / 'dats').stat().size,
     }
-    assert json.loads(result.stdout)['rom-info'] == {'path': str(config_home / 'my-cache' / 'rom-info'), 'entries': 0, 'size': 0}
+    assert json.loads(result.stdout)['rom'] == _empty(config_home / 'my-cache', result.stdout)
 
 
 def test_errors(cache_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -134,14 +145,45 @@ def test_group() -> None:
 
 
 @pytest.mark.parametrize(('command', 'method', 'message'), (
-    ('stat', 'stat', 'Failed to read the ROM info cache'),
-    ('prune', 'prune', 'Failed to prune the ROM info cache'),
+    ('stat', 'stat', 'Failed to read the ROM cache'),
+    ('prune', 'prune', 'Failed to prune the ROM cache'),
 ))
 def test_rom_cache_errors(monkeypatch: pytest.MonkeyPatch, command: str, method: str, message: str) -> None:
-    def broken(self: ROMInfoCache) -> None:
+    def broken(self: ROMDiskCache, **options: object) -> None:
         raise OperationalError('database unavailable')
 
-    monkeypatch.setattr(ROMInfoCache, method, broken)
+    monkeypatch.setattr(ROMDiskCache, method, broken)
     result = CliRunner().invoke(CLI, ('cache', command))
     assert result.exit_code == ExitStatus.FAILED_TO_OPEN_FILE
     assert message in result.output
+
+
+def test_prune_rom_cache(cache_home: Path, get_test_data: Callable[[str], Path], tmp_path: Path, config_home: Path) -> None:
+    '''`cache prune` MUST remove entries of deleted ROMs and the cache of older versions, and report both.'''
+    (config_home / 'config.yaml').write_text('version: 1\ncache: {rom: {min-hash-size: 0}}\n')
+    path = tmp_path / 'game.nes'
+    path.write_bytes(get_test_data('240pee.nes').read_bytes())
+    prefix = ('--output-format', 'json')
+    result = CliRunner().invoke(CLI, (*prefix, 'rom', 'info', '--hashes', 'crc32', str(path)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    stats = json.loads(CliRunner().invoke(CLI, (*prefix, 'cache', 'stat')).stdout)['rom']
+    assert (stats['entries'], stats['selection'], stats['content'], stats['metadata']) == (3, 1, 1, 1)
+
+    # The entries of a ROM in an empty folder are kept.
+    (tmp_path / 'other').touch()
+    old = cache_home / 'rom-info' / 'cache.sqlite3'
+    old.parent.mkdir()
+    old.write_bytes(bytes(100))
+    path.unlink()
+    for removed, deleted in ((1, True), (0, None)):
+        result = CliRunner().invoke(CLI, (*prefix, 'cache', 'prune', '--check'))
+        assert result.exit_code == ExitStatus.SUCCESS, result.output
+        output = json.loads(result.stdout)
+        assert output['removed'] == output['rom']['removed'] == 3 * removed
+        assert output['freed'] == output['rom']['freed']
+        assert output['dat'] == {'removed': 0, 'freed': 0}
+        assert output['rom'] == {
+            'removed': 3 * removed, 'freed': output['freed'], 'selection': removed, 'content': removed, 'metadata': removed,
+            'compacted': True, 'old-database': deleted,
+        }
+    assert not old.exists()

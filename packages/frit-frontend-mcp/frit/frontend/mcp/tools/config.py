@@ -78,8 +78,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
     ) -> dict[str, Any]:
         '''Read a configuration value or section selected by a Python/JSON-style key path. Requires mcp.local-files.
 
-        key accepts dot-separated identifiers (both hyphenated configuration keys such as cache.rom-info.disk-entries
-        and underscored Python field names such as cache.rom_info.disk_entries), quoted mapping keys in brackets such
+        key accepts dot-separated identifiers (both hyphenated configuration keys such as cache.rom.max-size
+        and underscored Python field names such as cache.rom.max_size), quoted mapping keys in brackets such
         as plugins["frit.core.formats"].nintendo_wii, and signed integer list indices such as hashes[0].
 
         source selects effective (the active server configuration, the default), file (the raw value written in the

@@ -70,7 +70,7 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
   - `frit.core.file.container`: built-in container format implementations and plugin module (`REGISTRY` aliases
     `CONTAINER_REGISTRY`).
   - `frit.core.file.patch`: patch base classes (`PatchFormat`, `Patch`, `CreatablePatch`, `PatchLimits`), `load_patch()`,
-    autopatch discovery and application (`autopatch_candidates()`, `apply_autopatches()`), and built-in patch plugins
+    autopatch discovery and application (`autopatch_candidates()`, `autopatch_names()`, `apply_autopatches()`), and built-in patch plugins
     (`REGISTRY` aliases `PATCH_REGISTRY`).
   - `frit.core.file.naming`: filename convention parsers (`NameInfo`, `REGISTRY`) for No-Intro, Redump, and TOSEC names.
   - `frit.core.file.expansion`: process-wide decompressed size limit (`set_max_expanded_size()`,
@@ -109,7 +109,8 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
     of its limit, it is cleaned up before anything else is stored, which the `on_cleanup` callback is told about.
     `stat()` returns a `ROMCacheStats` with the number of entries and the size. `prune()` removes entries of files that
     were changed or deleted, brings the cache below its limit, compacts the database, and returns a
-    `ROMCachePruneResult`. With `check`, it also looks for damage. No frontend uses the cache yet.
+    `ROMCachePruneResult`. With `check`, it also looks for damage. The frontends use it through
+    `frit.frontend._common.rom_cache`, where `LoadSettings` builds the keys and `cached_rom()` loads a ROM if needed.
 - `frit.core.formats`: built-in ROM format implementations organized by manufacturer or category, and the built-in ROM
   format plugin module (`REGISTRY` aliases `FORMAT_REGISTRY`).
   - `frit.core.formats.platform`: the `Platform` enumeration that identifies the platforms of the built-in ROM formats.

@@ -67,8 +67,9 @@ cache:
   dat:
     disk-entries: 1000
     mem-entries: 16
-  rom-info:
-    disk-entries: 10000
+  rom:
+    max-size: 512MiB
+    min-hash-size: 64KiB
     compression: auto
   file-check-interval: 10
 temp-files:
@@ -230,33 +231,59 @@ Set this option to the boolean `true` or `false`.
   have their entries loaded at once. It is also the default of the `mem_entries` option of every database plugin (see
   [Database options](#database-options)). A positive integer; defaults to `16`.
 
-`cache.rom-info.disk-entries` limits persistent ROM reports under the `rom-info` subdirectory of `cache.path`.
-It defaults to `10000`. Set it to `0` to disable persistent reports. The CLI and MCP server use this cache for local ROM
-reports. When it exceeds its limit, FRIT removes entries with missing sources, then invalid entries, then live entries
-in least recently used order. When over the limit, pruning removes at least 1% of the configured entry limit, rounded
-down with a minimum of one entry, and removes enough entries to get back to or below the limit. Automatic pruning compacts
-the SQLite database when at least 10% of its pages are free. `frit cache prune` always compacts it. The cache resolves
-relative paths, including parent-relative dependencies, for filesystem checks. Reports retain the path spelling used
-to load the ROM. Changes to a ROM plugin's configuration, including its decryption keys, invalidate cached reports.
-The cache uses a digest of the configuration in its lookup key.
+`cache.rom` configures the [ROM cache](#rom-cache):
 
-`cache.rom-info.compression` controls how FRIT stores new or updated ROM reports. The default, `auto`, uses Zstd level 1
-for JSON payloads larger than 512 bytes when compression saves at least 1% of the original byte size. Set it to `always`
-to compress every report or `never` to store every report as plain JSON. FRIT can read existing entries in either encoding
-under any setting.
+- `cache.rom.max-size`: the size at which FRIT starts to remove old entries, given like the sizes under
+  [`limits`](#limits). `0` turns the cache off. By default, or with `-1` or `null`, it is 1% of the size of the
+  filesystem holding the cache, but at least 256 MiB and at most 1 GiB.
+- `cache.rom.min-hash-size`: hashes of data smaller than this are not stored, as computing them again takes about as long
+  as looking them up. `0` stores all hashes. Defaults to `64KiB`.
+- `cache.rom.compression`: whether the metadata of ROMs is compressed. The default, `auto`, uses Zstd level 1 for
+  metadata larger than 512 bytes if this saves at least 1% of its size. `always` compresses all metadata, and `never`
+  none. Entries that are already stored can be read with any setting.
+
+`cache.rom-info` has the settings of the ROM info cache, which the ROM cache has replaced. `cache.rom-info.disk-entries: 0`
+still turns the ROM cache off, unless `cache.rom.max-size` is set. Other values of `disk-entries` have no effect, and FRIT
+logs a warning about them. `cache.rom-info.compression` is only used if `cache.rom.compression` is not set.
 
 `cache.file-check-interval` sets the smallest interval, in milliseconds, between checks of whether a file that FRIT
 keeps open in memory for reuse, or a patch file applied to it, has changed on disk. Within this time of the last check,
 the data already in memory is reused without looking at the file again, so a change made in that time may not be
 noticed until it passes. A nonnegative number; `0` checks the file every time it is used. Defaults to `10`.
 
+#### ROM cache
+
+`rom info` and the `rom_info` tool of the MCP server keep what they find out about local ROMs in the `rom` subdirectory of
+`cache.path`: the format, the archive member and the patches that belong to a path, the hashes, and the metadata. The next
+time, FRIT only loads the ROM if something is missing. Hashes are shared by all commands that load the same data, for
+example with and without `--format`.
+
+- **Size.** Without metadata, 256 MiB holds about 240,000 ROMs with four hashes each. Metadata takes about as much space
+  again for each ROM, and is limited to half of the cache. If the cache is full, FRIT mostly removes entries that were
+  not used for a long time. If a collection is larger than the cache, only a part of it is found there each time, so
+  raise the limit if you use such a collection often. If the cache is far above its limit, for example after the limit
+  was lowered, FRIT logs a warning and cleans it up, which can take a few seconds. The file only gets smaller when
+  `frit cache prune` is run.
+- **Changed files.** An entry is used as long as the ROM, the other files that it needs, and the patches found next to
+  it have the same size, modification time, and inode. A change that keeps all three is not noticed, and FRIT then
+  reports the old results. Set a new modification time in this case. `rom verify` never uses the cache.
+- **Moved files.** Entries belong to the path of a file, so files that were moved or renamed are hashed again.
+- **Changed settings.** Changes to the configuration of a plugin, including its decryption keys, make the entries of all
+  ROMs outdated. If only priorities are changed, the hashes are kept. The cache holds a digest of the configuration, and
+  not the configuration.
+- **Network filesystems.** By default, the database of the cache uses the `WAL` journal mode, which does not work if
+  several systems use the same database, and SQLite does not always notice this. If the cache directory is on a network
+  filesystem, set [`sqlite.journal_mode`](#sqlite) to another mode, such as `DELETE`, or set `cache.path` to a local
+  directory.
+- **Problems.** If the cache cannot be read or written, FRIT logs a warning, and works without it.
+
 ### `sqlite`
 
 A mapping of journaling settings for SQLite databases created by FRIT.
 
 - `journal_mode` accepts `null`, `DELETE`, `TRUNCATE`, `PERSIST`, `MEMORY`, and `WAL`. It defaults to `null`, which lets
-  each database use its own default mode. At present, that is `TRUNCATE` on Windows and `DELETE` on other platforms for
-  every database. Any other value applies to all databases. `MEMORY` keeps the rollback journal in memory, so it cannot
+  each database use its own default mode. That is `WAL` for the [ROM cache](#rom-cache), and `TRUNCATE` on Windows and
+  `DELETE` on other platforms for all others. Any other value applies to all databases. `MEMORY` keeps the rollback journal in memory, so it cannot
   be used for recovery after a crash. `WAL` may improve performance, but it does not work on some filesystems, including
   network filesystems. If SQLite reports that `WAL` is not available, FRIT logs a warning and uses the platform's mode
   listed above instead. SQLite does not always notice this on network filesystems, so choose another mode for them.

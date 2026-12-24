@@ -337,7 +337,7 @@ invalid.
 
 `frit config get KEY` prints the configuration value or section at `KEY` in the selected `--output-format`. `KEY` uses
 Python/JSON-style paths: dot-separated identifiers (accepting both hyphenated configuration keys such as
-`cache.rom-info.disk-entries` and underscored Python field names such as `cache.rom_info.disk_entries`), quoted mapping
+`cache.rom.max-size` and underscored Python field names such as `cache.rom.max_size`), quoted mapping
 keys in brackets for keys containing dots (such as `plugins["frit.core.formats"].nintendo_wii.rvz_compression`), and
 signed integer list indices (such as `hashes[0]` or `hashes[-1]`). By default, or with `--effective`, it reads from the
 effective configuration with global command-line overrides applied. `--raw` reads only the value explicitly written in
@@ -461,8 +461,8 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `config get [--effective\|--raw\|--default] KEY` | Print a configuration value or section selected by a Python/JSON-style key path. |
 | `config set [--unset] KEY [VALUE]` | Set, append (`KEY[]`), extend (`KEY[+]`), or unset a configuration value in the configuration file. |
 | `config setup [PATH]` | Edit a configuration file interactively with menus. |
-| `cache stat` | Report the number of entries and total apparent size of each cache. |
-| `cache prune` | Remove outdated and excess cache entries, compact the ROM info cache, and report entries removed and space freed. |
+| `cache stat` | Report the number of entries and the size of the DAT cache (`dat`) and the ROM cache (`rom`). |
+| `cache prune [--check]` | Remove outdated and excess cache entries, compact the ROM cache, and report entries removed and space freed. |
 | `hash ALGORITHM FILE` | Print a lowercase hexadecimal digest of the file bytes. |
 | `ra hash ROMFILE` | Print the RetroAchievements hash. |
 | `ra lookup ROMFILE` | Look up a ROM in RetroAchievements data. |
@@ -698,6 +698,27 @@ frit --output-format json cache stat
 frit cache prune
 frit dat cache /path/to/dats
 ```
+
+## ROM cache
+
+`rom info` keeps the formats, hashes, and metadata of ROMs in the [ROM cache](../CONFIG.md#rom-cache). `cache stat`
+reports it as `rom`, with these keys beside `path`, `entries`, and `size`:
+
+- `selection`, `content`, and `metadata`: the number of entries that hold the format, the hashes, and the metadata of a
+  ROM. `entries` is their sum.
+- `file-size`: the size of the files of the cache. It can be larger than `size`, which leaves out unused space.
+- `max-size`: the limit for `size`, see [`cache.rom.max-size`](../CONFIG.md#cache).
+
+`cache prune` removes entries of ROMs that have changed or were deleted, and then others until the size is below the
+limit. Entries of a missing file are kept if its directory is missing or empty, as it may be on a drive that is not
+connected. With `--check`, all of each entry is read to find damaged ones, which takes longer. Beside the totals `removed`
+and `freed`, the output has both numbers for each cache under `dat` and `rom`, and under `rom` also:
+
+- `selection`, `content`, and `metadata`: the number of entries of each kind that were removed.
+- `compacted`: whether unused space was returned to the filesystem. It is `false` if something else that uses the cache
+  prevented this.
+- `old-database`: whether the ROM info cache of older versions of FRIT was deleted, which the ROM cache has replaced. It
+  is `false` if that cache is in use, and `null` if there is none.
 
 Arcade ROM sets can be passed as directories or archives to `rom format detect`, `rom info`, `dat match`, and
 `ra lookup`. The information dump includes the four standard digests and the size for each chip file.

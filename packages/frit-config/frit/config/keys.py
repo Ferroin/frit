@@ -5,7 +5,7 @@
 
 Key paths select values within a frit configuration document using Python and JSON access syntax:
 
-- Dot-separated identifiers (`cache.rom-info.disk-entries` or `cache.rom_info.disk_entries`).
+- Dot-separated identifiers (`cache.rom.max-size` or `cache.rom.max_size`).
 - Single- or double-quoted string keys in brackets (`plugins["frit.core.formats"].nintendo_wii.rvz_compression`),
   which are required when a mapping key contains dots, brackets, whitespace, or other non-identifier characters.
 - Signed integer indices in brackets (`hashes[0]`, `hashes[-1]`) selecting an item of a list or tuple.

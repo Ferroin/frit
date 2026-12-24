@@ -234,6 +234,23 @@ def autopatch_candidates(
     return tuple(ret)
 
 
+def autopatch_names(path: Path | Node, *, skip_container_formats: Collection[str] = ()) -> frozenset[Path]:
+    '''Return every path that a softpatch file for `path` could have, whether or not it exists.
+
+       This is for telling the files that are only looked at to find
+       softpatches from others that the data of a file depends on.
+       `skip_container_formats` is used as for autopatch_candidates().'''
+    node = get_node(path, skip_container_formats=skip_container_formats) if isinstance(path, Path) else path
+    base = _autopatch_base(node)
+
+    if base is None:
+        return frozenset()
+
+    return frozenset(
+        base.with_name(f'{base.name}{extension}{slot or ""}') for extension, _ in _AUTOPATCH_FORMATS for slot in range(_AUTOPATCH_SLOTS)
+    )
+
+
 def get_autopatches(
     path: Path | Node,
     skip_formats: Collection[str] = (),
@@ -359,6 +376,7 @@ __all__: Final = (
     'apply_autopatches',
     'aps',
     'autopatch_candidates',
+    'autopatch_names',
     'bps',
     'bsdiff',
     'CreatablePatch',

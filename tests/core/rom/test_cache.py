@@ -9,6 +9,7 @@ import sqlite3
 import subprocess
 import sys
 
+from compression import zstd
 from contextlib import closing
 from dataclasses import replace
 from hashlib import blake2b
@@ -292,6 +293,47 @@ def test_compression(caches: Caches, compression: ROMInfoCompression, encoding: 
     caches.store(caches.open(compression=compression), caches.result('game', report={'name': 'Game'}))
     assert caches.sql('SELECT encoding FROM metadata') == [(encoding,)]
     assert caches.open(compression='never').lookup(caches.request('game', report=True)).report == {'name': 'Game'}
+
+
+@pytest.mark.parametrize(('size', 'compressed_size', 'expected', 'attempted'), (
+    (512, 10, 'json', False),
+    (513, 10, 'json-zstd', True),
+    (1000, 991, 'json', True),
+    (1000, 990, 'json-zstd', True),
+    (1000, 989, 'json-zstd', True),
+))
+def test_auto_compression(size: int, compressed_size: int, expected: str, attempted: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Automatic mode MUST enforce the size and savings thresholds and use Zstd level 1.'''
+    calls = []
+
+    def compress(data: bytes, *, level: int) -> bytes:
+        calls.append((len(data), level))
+        return bytes(compressed_size)
+
+    monkeypatch.setattr(zstd, 'compress', compress)
+    # Each non-ASCII letter takes six bytes in the serialized JSON.
+    count, remainder = divmod(size - 11, 6)
+    encoding, _ = cache_module._encode_report({'data': 'é' * count + 'a' * remainder}, 'auto')
+    assert encoding == expected
+    assert calls == ([(size, 1)] if attempted else [])
+
+
+def test_mixed_report_encodings(caches: Caches) -> None:
+    '''Reports in both encodings MUST remain readable with every setting, with their integer keys.'''
+    small: SafeInfoProp = {'name': 'Game', 1: 'number', '1': 'string', '~1': 'escaped'}
+    large: SafeInfoProp = {'name': 'Game' * 1000}
+    cases: tuple[tuple[str, ROMInfoCompression, SafeInfoProp], ...] = (
+        ('plain', 'never', large), ('compressed', 'always', small), ('automatic', 'auto', large),
+    )
+    for name, compression, report in cases:
+        caches.store(caches.open(compression=compression), caches.result(name, report=report))
+    assert sorted(caches.sql('SELECT encoding FROM metadata')) == [('json',), ('json-zstd',), ('json-zstd',)]
+
+    settings: tuple[ROMInfoCompression, ...] = ('auto', 'always', 'never')
+    for compression in settings:
+        cache = caches.open(compression=compression)
+        for name, _, report in cases:
+            assert cache.lookup(caches.request(name, report=True)).report == report
 
 
 def test_dependency_compression(caches: Caches) -> None:

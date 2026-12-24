@@ -21,6 +21,7 @@ lazy from frit.core.file.expansion import get_max_expanded_size
 lazy from frit.core.file.naming import REGISTRY as NAME_REGISTRY
 lazy from frit.core.plugin import FormatPlugin, PluginState, ROMInfoCacheAction, active_plugin_manager
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
+lazy from frit.core.rom.cache import RecordEnvironment, is_playlist
 lazy from frit.core.version import VERSION
 
 if TYPE_CHECKING:
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
     from typing import Any, Final
 
     from frit.core.plugin import FritPlugin, PluginManager
-    from frit.core.rom.infocache import ROMInfoEntry
+    from frit.core.rom.cache import RecordKind
 
 # Increment when changes to core-owned report, detection, or hash semantics invalidate old reports.
 # Revision 4 also invalidates reports whose signatures omitted hidden plugin configuration fields.
@@ -53,6 +54,8 @@ class Environment:
     '''The version of the module of each plugin, by `module:plugin_id`.'''
     plugins: frozendict[str, tuple[FritPlugin[Any], tuple[str, ...]]]
     '''Each plugin and the IDs of the formats it registered, by `module:plugin_id`.'''
+    name_parsers: tuple[str, ...]
+    '''The IDs of the active filename parsers in the order they are used, which is the order of their results in reports.'''
 
 
 type _Counters = tuple[int | None, ...]
@@ -190,6 +193,7 @@ def _snapshot(manager: PluginManager) -> tuple[Environment, _Configs | None]:
     environment = Environment(
         selection_signature=_digest(('selection', formats, *common)), content_signature=_digest(('content', *common)),
         versions=frozendict(versions), plugins=frozendict(plugins),
+        name_parsers=tuple(name for name, priority, *_ in sorted(formats[-1], key=lambda item: (item[1], item[0]))),
     )
     return environment, tuple(configs) if fixed else None
 
@@ -227,12 +231,16 @@ def current_environment() -> Environment:
 
 
 def _clear() -> None:
-    '''Forget the environments kept by current_environment(), for tests that replace parts of this module.'''
+    '''Forget the environments kept by current_environment() and the answers of check_environment(), for tests that replace
+       parts of this module.'''
+    global _ACTIONS
+
+    _ACTIONS = None
     with _KEPT_LOCK:
         _KEPT.clear()
 
 
-def _action(entry: ROMInfoEntry, environment: Environment) -> ROMInfoCacheAction:
+def _version_action(entry: RecordEnvironment, environment: Environment, format_id: str) -> ROMInfoCacheAction:
     '''Decide what remains valid of an entry whose signature is current, from the plugin versions it was made with.'''
     versions = environment.versions
     if entry.plugins.keys() != versions.keys():
@@ -249,9 +257,9 @@ def _action(entry: ROMInfoEntry, environment: Environment) -> ROMInfoCacheAction
         if version == previous:
             continue
         plugin, formats = environment.plugins[ident]
-        relevant = (entry.format_id,) if entry.format_id in formats else formats
-        for format_id in relevant or (entry.format_id,):
-            action = plugin.rom_info_cache_action(format_id, previous, version)
+        relevant = (format_id,) if format_id in formats else formats
+        for name in relevant or (format_id,):
+            action = plugin.rom_info_cache_action(name, previous, version)
             if action is ROMInfoCacheAction.REFRESH_ALL:
                 return action
             if action is ROMInfoCacheAction.REFRESH_METADATA:
@@ -259,4 +267,48 @@ def _action(entry: ROMInfoEntry, environment: Environment) -> ROMInfoCacheAction
     return result
 
 
-__all__: Final = ('Environment', 'current_environment')
+type _Actions = dict[tuple[RecordEnvironment, bool, str], ROMInfoCacheAction]
+
+# The answers of check_environment() for the environment they apply to, which is replaced as a whole when that changes.
+_ACTIONS: tuple[Environment, _Actions] | None = None
+# How many answers are kept. There are only a few environments in practice.
+_MAX_ACTIONS: Final = 0x4000
+
+
+def record_environment(environment: Environment) -> RecordEnvironment:
+    '''Return what is stored in the ROM cache about an environment.'''
+    return RecordEnvironment(
+        selection_signature=environment.selection_signature, content_signature=environment.content_signature,
+        plugins=environment.versions, version=VERSION,
+    )
+
+
+def check_environment(entry: RecordEnvironment, kind: RecordKind, format_id: str) -> ROMInfoCacheAction:
+    '''Decide what remains valid of an entry of the ROM cache in the current environment, as frit.core.rom.cache.EnvironmentCheck does.
+
+       Priorities of formats only matter for selections, and for playlists,
+       as the format of their first entry is detected when it is needed.'''
+    global _ACTIONS
+
+    environment = current_environment()
+    selecting = kind == 'selection' or is_playlist(format_id)
+    if selecting:
+        current = entry.selection_signature == environment.selection_signature
+    else:
+        current = entry.content_signature == environment.content_signature
+    if not current:
+        return ROMInfoCacheAction.REFRESH_ALL
+    if entry.version == VERSION and entry.plugins == environment.versions:
+        return ROMInfoCacheAction.KEEP
+
+    kept = _ACTIONS
+    if kept is None or kept[0] is not environment or len(kept[1]) >= _MAX_ACTIONS:
+        kept = _ACTIONS = (environment, {})
+    key = (entry, selecting, format_id)
+    action = kept[1].get(key)
+    if action is None:
+        action = kept[1][key] = _version_action(entry, environment, format_id)
+    return action
+
+
+__all__: Final = ('Environment', 'check_environment', 'current_environment', 'record_environment')

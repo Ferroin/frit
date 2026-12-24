@@ -5,7 +5,7 @@
 
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final, Self
+from typing import TYPE_CHECKING, Any, Final, Self, cast
 lazy import gc
 lazy import sys
 
@@ -23,7 +23,7 @@ lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.nintendo.nes import iNES
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginInfo, PluginManager, PluginRef, PluginState
 lazy from frit.core.registry import ROMAutodetectionRegistry
-lazy from frit.core.rom.infocache import ROMInfoEntry
+lazy from frit.core.rom.cache import RecordEnvironment
 lazy from frit.core.types.format import AutodetectionRegistry, LiteAutodetectionRegistry
 lazy from frit.core.version import VERSION
 lazy from frit.frontend._common import rom_environment as module
@@ -31,6 +31,8 @@ lazy from frit.frontend._common.rom_environment import Environment, current_envi
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+
+    from frit.core.rom.cache import RecordKind
 
 _MODNAME: Final = '_frit_test_environment'
 
@@ -412,39 +414,72 @@ def test_config_value_distinguishes_dataclass_types() -> None:
     assert first_signature != second_signature
 
 
-def test_action_handles_mismatched_plugins_and_versions() -> None:
-    '''_action MUST return REFRESH_ALL when plugin sets differ, cached version is >= current, or version is invalid.'''
-    entry = ROMInfoEntry(
-        revision='1', version=VERSION, format_id='raw', plugins={'m:p': '1.0.0'},
-        dependencies=(), required=(), report={}, selected=None, hashes={}, bindings=(),
+def _environment(versions: dict[str, str], *, signatures: tuple[str, str] = ('selection', 'content'), **plugin: Any) -> Environment:
+    '''Return an environment with a plugin for the `raw` format for each of the versions.'''
+    return Environment(
+        selection_signature=signatures[0], content_signature=signatures[1], versions=frozendict(versions),
+        plugins=frozendict({name: (cast('Any', _FakePlugin(**plugin)), ('raw',)) for name in versions}), name_parsers=(),
     )
-    plugin: Any = _FakePlugin()
-    environment = Environment(
-        selection_signature='', content_signature='', versions=frozendict({'m:p': '1.0.0'}),
-        plugins=frozendict({'m:p': (plugin, ('raw',))}),
+
+
+@pytest.fixture
+def kept_environment(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[Environment], None]]:
+    '''Return a function that sets the current environment.'''
+    module._clear()
+    yield lambda environment: monkeypatch.setattr(module, 'current_environment', lambda: environment)
+    module._clear()
+
+
+def test_check_environment_compares_plugins_and_versions(kept_environment: Callable[[Environment], None]) -> None:
+    '''Nothing MUST be kept if the plugins differ, or if the entry was made by a newer or unknown version of FRIT.'''
+    environment = _environment({'m:p': '1.0.0'})
+    entry = module.record_environment(environment)
+    assert entry == RecordEnvironment(
+        selection_signature='selection', content_signature='content', plugins=frozendict({'m:p': '1.0.0'}), version=VERSION,
     )
-    assert module._action(entry, environment) is ROMInfoCacheAction.KEEP
+    kept_environment(environment)
+    assert module.check_environment(entry, 'content', 'raw') is ROMInfoCacheAction.KEEP
+    assert module.check_environment(replace(entry, version='0.0.0'), 'content', 'raw') is ROMInfoCacheAction.KEEP
+    for version in ('999.0.0', 'not-a-version'):
+        assert module.check_environment(replace(entry, version=version), 'content', 'raw') is ROMInfoCacheAction.REFRESH_ALL
 
-    # Mismatched plugin keys
-    other = replace(environment, versions=frozendict({'m:other': '1.0.0'}), plugins=frozendict({'m:other': (plugin, ('raw',))}))
-    assert module._action(entry, other) is ROMInfoCacheAction.REFRESH_ALL
-
-    # Cached version newer than current VERSION
-    assert module._action(replace(entry, version='999.0.0'), environment) is ROMInfoCacheAction.REFRESH_ALL
-
-    # Non-numeric version string
-    assert module._action(replace(entry, version='not-a-version'), environment) is ROMInfoCacheAction.REFRESH_ALL
+    kept_environment(_environment({'m:other': '1.0.0'}))
+    assert module.check_environment(entry, 'content', 'raw') is ROMInfoCacheAction.REFRESH_ALL
 
 
 @pytest.mark.parametrize('action', tuple(ROMInfoCacheAction))
-def test_action_uses_the_plugin_decision(action: ROMInfoCacheAction) -> None:
-    '''_action MUST return what a plugin with another version decides.'''
-    entry = ROMInfoEntry(
-        revision='1', version=VERSION, format_id='raw', plugins={'m:p': '1.0.0'},
-        dependencies=(), required=(), report={}, selected=None, hashes={}, bindings=(),
-    )
-    plugin: Any = _FakePlugin(action=action)
-    environment = Environment(
-        selection_signature='', content_signature='', versions=frozendict({'m:p': '2.0.0'}), plugins=frozendict({'m:p': (plugin, ())}),
-    )
-    assert module._action(entry, environment) is action
+@pytest.mark.parametrize('format_id', ('raw', 'other'))
+def test_check_environment_uses_the_plugin_decision(
+    action: ROMInfoCacheAction, format_id: str, kept_environment: Callable[[Environment], None], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''check_environment() MUST return what a plugin with another version decides, and ask it only once.'''
+    calls = []
+
+    def decide(_plugin: _FakePlugin, format_id: str, old_version: str, new_version: str) -> ROMInfoCacheAction:
+        calls.append((format_id, old_version, new_version))
+        return action
+
+    monkeypatch.setattr(_FakePlugin, 'rom_info_cache_action', decide)
+    entry = module.record_environment(_environment({'m:p': '1.0.0'}))
+    kept_environment(_environment({'m:p': '2.0.0'}))
+    for kind in ('content', 'metadata'):
+        assert module.check_environment(entry, cast('Any', kind), format_id) is action
+    assert calls == [('raw', '1.0.0', '2.0.0')]
+
+
+@pytest.mark.parametrize(('signatures', 'kind', 'format_id', 'kept'), (
+    (('selection', 'other'), 'selection', 'raw', True),
+    (('selection', 'other'), 'content', 'raw', False),
+    (('other', 'content'), 'selection', 'raw', False),
+    (('other', 'content'), 'content', 'raw', True),
+    (('other', 'content'), 'metadata', 'raw', True),
+    (('other', 'content'), 'content', 'm3u', False),
+    (('selection', 'content'), 'content', 'm3u', True),
+))
+def test_check_environment_signatures(
+    signatures: tuple[str, str], kind: RecordKind, format_id: str, kept: bool, kept_environment: Callable[[Environment], None],
+) -> None:
+    '''Selections and entries of playlists MUST be compared by the signature that covers priorities, and others by the other one.'''
+    entry = module.record_environment(_environment({'m:p': '1.0.0'}))
+    kept_environment(_environment({'m:p': '1.0.0'}, signatures=signatures))
+    assert module.check_environment(entry, kind, format_id) is (ROMInfoCacheAction.KEEP if kept else ROMInfoCacheAction.REFRESH_ALL)
