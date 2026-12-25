@@ -26,7 +26,16 @@ lazy from frit.core.dat.assembly import SHEET_EXTENSIONS, GameAssembler, UnusedR
 lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.match import MatchKind, MatchSubject
 lazy from frit.core.dat.types import DatabaseEntry, ItemKind
-lazy from frit.core.file.node import Archive, ArchiveMemberBase, ArchiveMemberFile, CompressedFile, DirectoryBase, get_node, join_sibling
+lazy from frit.core.file.node import (
+    Archive,
+    ArchiveMemberBase,
+    ArchiveMemberFile,
+    CompressedFile,
+    DirectoryBase,
+    get_node,
+    join_archive_member,
+    join_sibling,
+)
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMViewRole
 lazy from frit.core.rom.helpers.playlist import PlaylistROM
@@ -327,7 +336,7 @@ def _set_root(rom: ROM) -> Path:
 def _set_members(rom: ROM) -> tuple[tuple[Path, ROMView], ...]:
     '''Return the files of a whole set, with a path for each even if it cannot be opened by one.'''
     root = _set_root(rom)
-    return tuple((join_sibling(root, view.name, rom.skip_container_formats) if view.path is None else view.path, view) for view in rom.match_views)
+    return tuple((join_archive_member(root, view.name) if view.path is None else view.path, view) for view in rom.match_views)
 
 
 def _load(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, chosen: str | None) -> _LoadedROM:

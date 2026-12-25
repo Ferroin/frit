@@ -838,12 +838,12 @@ class Archive(
     def member_name(self: Self, path: Path) -> str:
         '''Return the name of the member that a path within the archive refers to.
 
-           Slashes at the start of a name are not part of the path of the
-           member, as described for join_archive_member(). A member without
-           them is preferred if there are several for the same path, and
-           then the one that is listed first. If no file has the path, the
-           name that a member with this path would normally have is
-           returned.
+           Slashes at the start of a name and `..` components are not part
+           of the path of the member, as described for
+           join_archive_member(). A member without them is preferred if
+           there are several for the same path, and then the one that is
+           listed first. If no file has the path, the name that a member
+           with this path would normally have is returned.
 
            Raises ValueError if the path is not within the archive.'''
         # The components are joined here, as a Path that starts with something that looks like a drive letter gets a
@@ -857,8 +857,8 @@ class Archive(
                 return name
 
         slashes = ('/', os.path.sep)
-        rooted = (member for member in members if member.startswith(slashes) and not member.endswith(slashes))
-        return next((member for member in rooted if _relative_member(member).parts == parts), portable)
+        unsafe = (member for member in members if (member.startswith(slashes) or '..' in member) and not member.endswith(slashes))
+        return next((member for member in unsafe if _relative_member(member).parts == parts), portable)
 
     @abstractmethod
     def open_member(self: Self, member: str) -> ROBinaryFile:
@@ -1412,10 +1412,11 @@ __WINDOWS_CLEANUP_TABLE: Final = frozendict(str.maketrans(
 
 
 def _relative_member(member: str) -> Path:
-    '''Return the name of an archive member as a path relative to the archive.'''
+    '''Return the name of an archive member as a path relative to the archive, which never leads out of it.'''
     # The leading `.` component is dropped, but keeps names from being parsed as absolute paths, or as starting with a
     # drive letter on Windows.
-    return Path(f'./{member}')
+    path = Path(f'./{member}')
+    return Path('/'.join(('.', *(part for part in path.parts if part != os.path.pardir)))) if os.path.pardir in path.parts else path
 
 
 def join_archive_member(directory: Path, member: str) -> Path:
@@ -1424,10 +1425,11 @@ def join_archive_member(directory: Path, member: str) -> Path:
        This MUST be used instead of the `/` operator of Path, which drops
        `directory` if the name of the member starts with a slash, or, on
        Windows, looks like it starts with a drive letter, such as
-       `x:y.bin`. Slashes at the start of the name are ignored, so that
-       the path is always below `directory` unless the name has `..`
-       components, and Archive.member_name() returns the name for it.'''
-    return directory / f'./{member}'
+       `x:y.bin`. Slashes at the start of the name and `..` components
+       are left out, as they are when members are extracted, so that the
+       path never leads out of `directory`. Archive.member_name() returns
+       the name of the member for it.'''
+    return directory.joinpath('/'.join(('.', *_relative_member(member).parts)))
 
 
 def join_sibling(directory: Path, name: str, skip_container_formats: Collection[str] = frozenset()) -> Path:
@@ -1436,15 +1438,15 @@ def join_sibling(directory: Path, name: str, skip_container_formats: Collection[
        This is the same as using the `/` operator of Path, except that a
        name that looks like it starts with a drive letter, but is not an
        absolute path, is always that of an archive member if `directory`
-       is within an archive, as for join_archive_member(). Containers are
-       identified as described for get_node().'''
+       is within an archive. Containers are identified as described for
+       get_node().'''
     path = Path(name)
 
     if path.drive and not path.root:
         node = get_node(directory, skip_container_formats=skip_container_formats)
 
         if isinstance(node, (Archive, ArchiveMemberDirectory)):
-            return join_archive_member(directory, name)
+            return directory / f'./{name}'
 
     return directory / path
 

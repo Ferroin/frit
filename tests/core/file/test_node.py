@@ -185,6 +185,29 @@ def test_archive_member_rooted(tmp_path: Path) -> None:
         get_node(path / 'missing')
 
 
+def test_archive_member_parent_components(tmp_path: Path) -> None:
+    '''Members with names that have `..` components MUST be read from the archive, and their paths MUST NOT lead out of it.'''
+    (tmp_path / 'host.bin').write_bytes(b'host')
+    path = tmp_path / 'parents.zip'
+    paths = {'../host.bin': 'host.bin', '/../../a': 'a', 'dir/../b': 'dir/b', '../x:/c': 'x:/c', 'both': 'both'}
+
+    with ZipFile(path, 'w') as archive:
+        for name in (*paths, '../both', '../empty/', '..'):
+            archive.writestr(name, name.encode())
+
+    for name, expected in paths.items():
+        member = get_node(join_archive_member(path, name))
+        assert isinstance(member, ArchiveMemberFile)
+        assert member.path == Path(f'{path}/{expected}')
+        assert member.member_path == name
+        assert open_file(member.path).file.read() == name.encode()
+
+    assert join_archive_member(path, '../both') == path / 'both'
+    assert join_archive_member(path, '..') == path
+    node = get_node(path, Zip)
+    assert [child.name for child in node.children] == ['host.bin', 'a', 'dir', 'x:', 'both', 'empty']
+
+
 def test_join_sibling(tmp_path: Path) -> None:
     '''Names that look like they start with a drive letter MUST only be kept as they are within archives.'''
     path = tmp_path / 'set.zip'

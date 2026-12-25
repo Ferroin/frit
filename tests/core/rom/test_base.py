@@ -283,6 +283,20 @@ def test_archive_sheet_drive_letters(folder: str, tmp_path: Path) -> None:
     assert (rom.primary_path, *rom.secondary_paths) == tuple(Path(f'{path}/{folder}x:y.{ending}') for ending in ('cue', 'bin'))
 
 
+def test_archive_sheet_parent_components(tmp_path: Path) -> None:
+    '''The paths of the files of a sheet MUST be within its archive, even if the names of the members have `..` components.'''
+    (tmp_path / 'track.bin').write_bytes(b'\x02' * 2352)
+    path = tmp_path / 'disc.zip'
+
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('../disc.cue', 'FILE "track.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n')
+        archive.writestr('../track.bin', b'\x01' * 2352)
+
+    rom = cast('type[ROM]', FORMAT_REGISTRY['unknown-cue'])(path)
+    assert (rom.primary_path, *rom.secondary_paths) == (path / 'disc.cue', path / 'track.bin')
+    assert rom['track01'].read(4) == b'\x01' * 4
+
+
 @pytest.mark.parametrize('fmt', ('nintendo-entertainment-system-ines', 'sony-playstation-1-cue'))
 def test_instantiate_archive_without_member(fmt: str, tmp_path: Path) -> None:
     '''Instantiating a format with an archive that holds no usable member MUST raise InvalidFormat.'''

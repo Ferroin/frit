@@ -33,7 +33,8 @@ if TYPE_CHECKING:
 
 # Increment when changes to core-owned report, detection, or hash semantics invalidate old reports.
 # Revision 4 also invalidates reports whose signatures omitted hidden plugin configuration fields.
-# Revision 5 finds archive members with names that start with a slash, or on Windows look like they start with a drive letter.
+# Revision 5 finds archive members with names that start with a slash, have `..` components, or on Windows look like they
+# start with a drive letter.
 _REPORT_COMPATIBILITY: Final = 5
 
 
