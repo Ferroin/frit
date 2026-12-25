@@ -111,6 +111,30 @@ def test_scan_archive_drive_letters(names: tuple[str, ...], test_format: type[Fi
     assert {cast('Any', database).path for database in found} == {Path(f'{archive}/{name}') for name in names}
 
 
+@pytest.mark.parametrize(('members', 'expected'), (
+    ((('first.testdb', True), ('/first.testdb', False)), ('first.testdb',)),
+    ((('./first.testdb', False), ('../first.testdb', True), ('first.testdb', True)), ('first.testdb',)),
+    ((('first.testdb', False), ('/first.testdb', True)), ()),
+    ((('/first.testdb', True), ('../first.testdb', False)), ('/first.testdb',)),
+))
+def test_scan_archive_same_path(
+    members: tuple[tuple[str, bool], ...], expected: tuple[str, ...], test_format: type[FileDatabase], tmp_path: Path,
+) -> None:
+    '''Only the member that the path of several members refers to MUST be reported and loaded.'''
+    archive = tmp_path / 'dbs.zip'
+
+    with ZipFile(archive, 'w') as output:
+        for name, valid in members:
+            output.writestr(name, 'FRITTESTDB\n' if valid else 'not a database\n')
+
+    node = get_node(archive)
+    assert isinstance(node, Archive)
+    assert collection.DATABASE_REGISTRY.scan_archive(node) == tuple((name, test_format) for name in expected)
+    found = collection.DatabaseCollection.scan(archive)
+    assert not found.errors
+    assert [cast('Any', database).path for database in found] == [archive / 'first.testdb'] * len(expected)
+
+
 def test_dat_probes_share_prefix(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Base DAT probes MUST share one read and receive only their declared prefix size.'''
     from unittest.mock import Mock
