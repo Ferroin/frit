@@ -231,7 +231,8 @@ or flags that leave no trace in the archive, such as a compression level.
 Plugins that open archive members by path MUST create the path with `frit.core.file.node.join_archive_member()`, and
 plugins that open files named by another file MUST use `join_sibling()` from the same module. The `/` operator of `Path`
 MUST NOT be used for this, as names that start with a slash or have `..` components can give the path of a file
-outside of the archive, and Windows takes the start of a name such as `x:y.bin` for a drive letter.
+outside of the archive, and Windows takes the start of a name such as `x:y.bin` for a drive letter. Within an archive,
+`join_sibling()` raises `InvalidPath` for absolute paths, and does not let `..` components lead out of the archive.
 
 ## DAT formats
 

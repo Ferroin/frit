@@ -1073,7 +1073,8 @@ def load_cue(file: FileObjectInfo, *, decode: Callable[[FileObjectInfo], ROBinar
 
        The files named by the CUE sheet are found relative to the directory containing it, including within the
        same archive when the CUE sheet is an archive member, with the container formats excluded when the CUE
-       sheet was opened also excluded. The CUE sheet is read as UTF-8, or as Latin-1 if it is
+       sheet was opened also excluded. A CUE sheet in an archive cannot refer to files outside of the archive, as
+       described for frit.core.file.node.join_sibling(). The CUE sheet is read as UTF-8, or as Latin-1 if it is
        not valid UTF-8. CUE sheets larger than `MAX_CUE_SIZE` or containing a null byte are rejected without being
        parsed.
 

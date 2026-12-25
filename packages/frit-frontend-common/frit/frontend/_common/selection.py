@@ -21,7 +21,7 @@ lazy from stat import S_ISREG
 
 from frit.core.dat.types import FILE_HASHES
 from frit.core.rom.base import ViewDerivation
-from frit.core.types.exceptions import FRITException
+from frit.core.types.exceptions import FRITException, InvalidPath
 lazy from frit.core.dat.assembly import SHEET_EXTENSIONS, GameAssembler, UnusedReason, match_records, record_refusal
 lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.match import MatchKind, MatchSubject
@@ -519,7 +519,12 @@ def _describe(
 
     for view in rom.match_views:
         if view.part is not None and view.path is None and view.role is ROMViewRole.STORED:
-            sibling = join_sibling(rom.path.parent, view.name, rom.skip_container_formats)
+            try:
+                sibling = join_sibling(rom.path.parent, view.name, rom.skip_container_formats)
+            except InvalidPath:
+                # Names of members of archives can start with a slash, which no other file can refer to them by.
+                continue
+
             path = rom.path if view.name == rom.path.name else Path(os.path.normpath(sibling))
 
             if path in loaded.paths:

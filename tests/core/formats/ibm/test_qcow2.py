@@ -10,6 +10,7 @@ from compression.zstd import compress as zstd_compress
 from typing import TYPE_CHECKING
 lazy from gzip import compress as gzip_compress
 lazy from io import BytesIO
+lazy from zipfile import ZipFile
 
 import pytest
 
@@ -94,6 +95,26 @@ def test_qcow2_zero_cluster_and_raw_backing(tmp_path: Path) -> None:
     (tmp_path / 'base.raw').write_bytes(b'B' * 1100)
     rom = QCOW2(path)
     assert rom['disk'].read() == data + bytes(512) + b'B' * 76 + bytes(436)
+
+
+def test_qcow2_archive_references(tmp_path: Path) -> None:
+    '''An image in an archive MUST only find the backing files in it, unlike a data file given by the caller.'''
+    host = tmp_path / 'base.raw'
+    host.write_bytes(b'H' * 1100)
+
+    for number, (backing, usable) in enumerate(((str(host), False), ('../base.raw', True))):
+        path = tmp_path / f'{number}.zip'
+        with ZipFile(path, 'w') as archive:
+            archive.writestr('overlay.qcow2', _qcow2(backing=backing.encode())[0])
+            archive.writestr('base.raw', b'B' * 1100)
+
+        if usable:
+            assert QCOW2(path)['disk'].read()[1024:1100] == b'B' * 76
+        else:
+            with pytest.raises(BadHeader):
+                QCOW2(path)
+
+    assert pc._referenced_path(tmp_path / '0.zip' / 'overlay.qcow2', host) == host
 
 
 def test_qcow2_bad_table_geometry(tmp_path: Path) -> None:
