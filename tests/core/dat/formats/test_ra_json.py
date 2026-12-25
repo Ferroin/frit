@@ -9,6 +9,7 @@
 
 from typing import TYPE_CHECKING, cast
 lazy import hashlib
+lazy import json
 
 lazy from io import BytesIO
 lazy from shutil import copyfile
@@ -317,3 +318,23 @@ def test_archive(tmp_path: Path) -> None:
     assert len(collection) == 1
     assert len(collection[0]) == 153
     assert collection[0][-1].name == 'Game'
+
+
+def test_archive_drive_name(tmp_path: Path) -> None:
+    '''Chunks with names that look like they start with a drive letter MUST be read from the archive of the index.'''
+    directory = write_snapshot(_snapshot(filler=1), tmp_path)
+    index = json.loads((directory / INDEX).read_bytes())
+    archive = tmp_path / 'ra.zip'
+
+    with ZipFile(archive, 'w') as output:
+        for number, file in enumerate(index['files']):
+            data = (directory / file['name']).read_bytes()
+            file['name'] = f'x:{number}'
+            output.writestr(file['name'], data)
+
+        output.writestr(INDEX, json.dumps(index))
+
+    snapshot = RetroAchievementsSnapshot(archive / INDEX)
+
+    assert len(tuple(snapshot)) == 4
+    assert [path for path, _ in snapshot.dependencies] == [archive / f'./x:{number}' for number in range(len(index['files']))]
