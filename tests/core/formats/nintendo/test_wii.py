@@ -21,6 +21,7 @@ from tests.dolphin_images import DUMMY_COMMON_KEY, DUMMY_COMMON_KEY_HEX, DUMMY_T
 lazy import frit.core.formats.nintendo.wii as wii_module
 
 lazy from frit.core.file import open_file
+lazy from frit.core.file.container.zip import Zip
 lazy from frit.core.formats._plugin.wii import WiiPlugin, WiiPluginConfig, wii_keys
 lazy from frit.core.formats.nintendo import NINTENDO_WII, WiiCISO, WiiGCZ, WiiISO, WiiISZ, WiiNFS, WiiRVZ, WiiWBFS, WiiWIA
 lazy from frit.core.formats.nintendo.wii import WII_MAGIC, WII_SL_SIZE, LibRetroWiiSerial, RAWiiHash, WiiDisc, WiiPartitionType, WiiRegion
@@ -970,6 +971,35 @@ def test_wii_nfs_in_archive(tmp_path: Path) -> None:
         zf.write(path, 'b/content/hif_000000.nfs')
 
     assert WiiNFS.file_match(ambiguous) is FormatMatch.UNDETECTABLE
+
+
+def test_wii_nfs_archive_named_content(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An NFS image in the root of an archive named `content` MUST NOT be read with a key from outside of the archive.'''
+    monkeypatch.setattr(Zip, '_match_format', classmethod(
+        lambda cls, file, **kwargs: FormatMatch.FULL_MATCH if file.name == 'content' else FormatMatch.NO_MATCH,
+    ))
+    iso_bytes, _, _ = _plain_wii_iso()
+    title = tmp_path / 'title'
+    path = write_nfs(title, iso_bytes)
+    key = title / 'code' / 'htk.bin'
+
+    for name, with_key in (('without', False), ('with', True)):
+        archive = tmp_path / name / 'content'
+        (archive.parent / 'code').mkdir(parents=True)
+        (archive.parent / 'code' / 'htk.bin').write_bytes(key.read_bytes())
+
+        with ZipFile(archive, 'w') as zf:
+            zf.write(path, 'hif_000000.nfs')
+            if with_key:
+                zf.write(key, 'code/htk.bin')
+
+        if with_key:
+            rom = WiiNFS(archive / 'hif_000000.nfs')
+            _check_boot_file(rom)
+            assert rom.secondary_paths == (archive / 'code' / 'htk.bin',)
+        else:
+            with pytest.raises(InvalidFormat, match='Missing NFS image file'):
+                WiiNFS(archive / 'hif_000000.nfs')
 
 
 @pytest.mark.parametrize(('options', 'message'), [
