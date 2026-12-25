@@ -4,7 +4,8 @@
 '''Tests for the ROM conversion command.'''
 
 from typing import TYPE_CHECKING
-lazy from zipfile import is_zipfile
+lazy from pathlib import Path
+lazy from zipfile import ZipFile, is_zipfile
 
 import pytest
 
@@ -17,7 +18,6 @@ lazy from tests.helpers import synthetic_n64_rom
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
     from typing import Final
 
 INES: Final = 'nintendo-entertainment-system-ines'
@@ -33,7 +33,7 @@ def test_convert(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     assert output.read_bytes() == source.read_bytes()[0x10:]
 
 
-@pytest.mark.parametrize('extension', ('.sfc', '.smc'))
+@pytest.mark.parametrize('extension', ('.z64', '.n64'))
 def test_convert_to_directory(extension: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''The result MUST be named after the input with the extension in use for the format, and MUST NOT replace a file.'''
     fmt = convert_module.FORMAT_REGISTRY['nintendo-64-native']
@@ -53,6 +53,26 @@ def test_convert_to_directory(extension: str, tmp_path: Path, monkeypatch: pytes
     result = CliRunner().invoke(convert_module.convert, arguments)
     assert result.exit_code == ExitStatus.FAILED_TO_OPEN_FILE, result.output
     assert output.read_bytes() == b'old'
+
+
+@pytest.mark.parametrize('selected', (False, True))
+@pytest.mark.parametrize(('member', 'expected'), (('a\\..\\b.v64', 'a_.._b.z64'), ('x?y.v64', 'x_y.z64'), ('CON.v64', 'CON_.z64')))
+def test_convert_unsafe_member(selected: bool, member: str, expected: str, tmp_path: Path) -> None:
+    '''Names from archives MUST be made safe before they are used in the directory, whether or not the member is given.'''
+    source = tmp_path / 'game.zip'
+    with ZipFile(source, 'w') as archive:
+        archive.writestr(member, synthetic_n64_rom(swapped=True))
+    # Paths of members are parsed as those of the platform, so backslashes in them already separate folders on Windows.
+    if Path(member).name != member:
+        if selected:
+            pytest.skip('This name cannot be given on this platform')
+        expected = 'b.z64'
+    target = tmp_path / 'a' / 'b'
+    target.mkdir(parents=True)
+    path = f'{source}/{member}' if selected else str(source)
+    result = CliRunner().invoke(convert_module.convert, ('--no-autopatch', path, 'nintendo-64-native', str(target)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert tuple(tmp_path.rglob('*.z64')) == (target / expected,)
 
 
 def test_convert_without_extension(tmp_path: Path) -> None:

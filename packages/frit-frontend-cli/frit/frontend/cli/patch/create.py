@@ -19,7 +19,7 @@ lazy from frit.core.file.patch.exceptions import InvalidTarget
 lazy from frit.core.util import file_size, write_all
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, CountingOutput, get_creatable_patch, get_patch, parse_generate_flags, write_progress
-from .._paths import ArchivePath, open_raw_input
+from .._paths import ArchivePath, open_raw_input, output_stem
 from ..util import progress_option
 lazy from ..util import ExitStatus, log_message, make_progress, new_output, processing_status, show_progress
 
@@ -138,7 +138,7 @@ def create(
     options = parse_generate_flags(cls, fmt, flags)
 
     if patchfile.is_dir():
-        patchfile /= inputfile.stem + REGISTRY.output_extension(cls)
+        patchfile /= output_stem(inputfile.stem, inputfile) + REGISTRY.output_extension(cls)
 
     with _patch_errors(ctx):
         with open_raw_input(inputfile) as f1, open_raw_input(outputfile) as f2:
@@ -182,7 +182,7 @@ def create(
 @click.argument('OUTPUTFILE', type=click.Path(
     exists=False,
     file_okay=True,
-    dir_okay=False,
+    dir_okay=True,
     readable=True,
     allow_dash=False,
     path_type=Path,
@@ -203,7 +203,8 @@ def convert(
        On success, this command prints nothing to standard output.
 
        Convert PATCHFILE for INPUTFILE to the specified FORMAT, and write the new patch to OUTPUTFILE.
-       OUTPUTFILE must not already exist.
+       OUTPUTFILE must not already exist. If it is an existing directory, the patch is written inside it, named after
+       PATCHFILE with the preferred extension of the target format.
 
        Generation flags for the target format may be set with --flag, as for `frit patch create`.
 
@@ -218,6 +219,9 @@ def convert(
     cls = get_creatable_patch(ctx, fmt)
     options = parse_generate_flags(cls, fmt, flags)
     patch = get_patch(ctx, patchfile, sfmt, exclude_patch_formats)
+
+    if outputfile.is_dir():
+        outputfile /= output_stem(patchfile.stem, patchfile) + REGISTRY.output_extension(cls)
 
     with _patch_errors(ctx):
         with open_raw_input(inputfile) as f, ExitStack() as stack:
