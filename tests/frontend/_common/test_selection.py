@@ -990,6 +990,17 @@ def test_convert_items(library: Library) -> None:
     assert [file.convert for game in library.select().games for file in game.files] == [None] * 5
 
 
+def test_convert_extension(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The result of a conversion MUST get the extension that is preferred for its format.'''
+    fmt = FORMAT_REGISTRY[NATIVE]
+    rom = synthetic_n64_rom(swapped=True)
+    library.write('rom.v64', rom)
+    library.dat('dat', {'Game': {'item.v64': rom}})
+    monkeypatch.setattr(FORMAT_REGISTRY._find(fmt), 'preferred_extension', '.z64')
+    game, = library.select(convert={SWAPPED: NATIVE}).games
+    assert _described(game) == (GameKind.IMAGE, [('item.z64', NATIVE, ['item.v64'])])
+
+
 def test_convert_set(library: Library, sheet: dict[str, bytes]) -> None:
     '''A ROM with several files MUST be converted once, at the position of its first file, and named after its primary file.'''
     library.write('more', b'more')

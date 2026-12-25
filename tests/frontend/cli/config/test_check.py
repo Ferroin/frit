@@ -120,6 +120,17 @@ def test_check_ds_format_priorities(tmp_path: Path) -> None:
     assert result.stderr == ''
 
 
+def test_check_preferred_extensions(tmp_path: Path) -> None:
+    '''Config check MUST accept extensions that files can be written with, and report others.'''
+    config, result = _check(tmp_path, {'frit.core.formats': {'nintendo_n64': {'preferred_extensions': {'nintendo-64-native': '.n64'}}}})
+    assert result.exit_code == 0, result.output
+    assert result.stdout == f'{config} is valid\n'
+
+    _, result = _check(tmp_path, {'frit.core.formats': {'arcade_arcade': {'preferred_extensions': {'arcade': '.7z'}}}})
+    assert result.exit_code != 0
+    assert "format arcade must be one of .zip, not '.7z'" in result.output
+
+
 @pytest.mark.parametrize(('plugins', 'messages'), (
     ({MODULE: {'conf': {'size': -1}}}, (f'plugins.{MODULE}.conf: size must not be negative',)),
     ({MODULE: {'plain': {'x': 1}}}, (f'plugins.{MODULE}.plain: the plugin does not accept any options',)),

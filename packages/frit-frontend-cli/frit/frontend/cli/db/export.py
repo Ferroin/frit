@@ -31,8 +31,7 @@ def _archive_path(fmt: str, db_id: str, dest: Path) -> Path:
     if not dest.is_dir():
         return dest
 
-    suffix = min(REGISTRY[fmt].META.file_extensions, key=lambda extension: (len(extension), extension), default='')
-    return dest / f'{db_id}{suffix}'
+    return dest / f'{db_id}{REGISTRY.output_extension(REGISTRY[fmt])}'
 
 
 @click.command('export')

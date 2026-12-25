@@ -24,7 +24,7 @@ lazy from frit.core.file.naming.nointro import NoIntroInfo
 lazy from frit.core.file.naming.tosec import TOSECInfo
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.nintendo.nes import iNES
-lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginInfo, PluginManager, PluginRef, PluginState
+lazy from frit.core.plugin import PLUGIN_API_VERSION, FormatPluginConfig, PluginInfo, PluginManager, PluginRef, PluginState
 lazy from frit.core.registry import ROMAutodetectionRegistry
 lazy from frit.core.rom.cache import RecordEnvironment
 lazy from frit.core.types.format import AutodetectionRegistry, LiteAutodetectionRegistry
@@ -272,6 +272,22 @@ def test_priorities_only_affect_the_selection(monkeypatch: pytest.MonkeyPatch) -
     first, second = environments
     assert first.selection_signature != second.selection_signature
     assert first.content_signature == second.content_signature
+
+
+@pytest.mark.usefixtures('isolated')
+def test_preferred_extensions_are_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Preferred extensions only name files that are written, so they MUST NOT change either signature, whether they are set or not.'''
+    environments = []
+    for extensions in ({}, {iNES.META.id: '.nes'}):
+        manager = _manager(monkeypatch, _NESPlugin, preferred_extensions=extensions)
+        with manager.activate():
+            environments.append(current_environment())
+        module.FORMAT_REGISTRY.unregister_owner(manager.loaded_plugin(_MODNAME, 'test'))
+    first, second = environments
+    assert first.selection_signature == second.selection_signature
+    assert first.content_signature == second.content_signature
+    # Otherwise, an upgrade from a version without the option would make all entries of the cache outdated.
+    assert 'preferred_extensions' not in str(module._config_value(FormatPluginConfig(), set(), ('priorities', 'preferred_extensions')))
 
 
 @pytest.mark.usefixtures('isolated')

@@ -6,6 +6,7 @@
 import contextlib
 
 from typing import TYPE_CHECKING, Any, cast
+lazy from dataclasses import replace
 
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
 lazy from frit.core.file.tempfile import SpooledCompressedTempFile
@@ -47,8 +48,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         format_id = _worker.format_id(PATCH_REGISTRY, format_id)
         if format_id not in PATCH_REGISTRY:
             raise ToolError(f'{format_id} is not a recognized patch format ID')
-        meta = PATCH_REGISTRY[format_id].META
-        return {'result': meta.serializable_info}
+        fmt = PATCH_REGISTRY[format_id]
+        return {'result': replace(fmt.META, preferred_extension=PATCH_REGISTRY.preferred_extension(fmt)).serializable_info}
 
     def patch_format_detect(
         data: str | None = None,

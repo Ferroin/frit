@@ -208,8 +208,8 @@ against DATs later.
   some of them, such as a few tracks of a disc, these are copied without conversion, and the summary counts the ROM
   under `not_converted`.
 - The result is named after the game if the game has no other files, and otherwise after the primary file in the DAT,
-  such as the sheet of a disc. It gets the shortest extension of the new format, or the first one by name if there are
-  several, such as `.n64` for `nintendo-64-native`.
+  such as the sheet of a disc. It gets the [preferred extension](../CONFIG.md#preferred-extensions) of the new
+  format.
 - Some formats have more than one file, such as a CUE sheet with its tracks. The additional files are written beside the
   primary one. Such a ROM gets no folder of its own if the game has no other files; `--dir-game-subdir always` adds one.
 - The names of the additional files are only known after the conversion. If one of them has the path of another file,

@@ -331,7 +331,7 @@ def manage(
        With `--convert`, a ROM in the given format is converted for each
        game that uses all of its files, and written instead of them. If a
        game uses only some of them, they are copied, and the summary counts
-       the ROM. The result has the shortest extension of the new format. It
+       the ROM. The result has the preferred extension of the new format. It
        is named after the game if the game has no other files, and
        otherwise after the file in the DAT.
 

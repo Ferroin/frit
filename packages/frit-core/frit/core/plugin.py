@@ -25,7 +25,7 @@ from .types.exceptions import FRITException
 
 _LOGGER: Final = logging.getLogger(__name__)
 
-PLUGIN_API_VERSION: Final = (1, 1)
+PLUGIN_API_VERSION: Final = (1, 2)
 '''Major and minor version of the plugin API provided by this module.
 
    Breaking changes increment the major and reset the minor to zero, and require a frit.core major release.
@@ -305,6 +305,8 @@ class FormatRegistry(TrackedRegistry, Protocol):
     '''The part of a format registry used by FormatPlugin.'''
 
     # The types of format accepted differ between registries.
+    # Registries that support the `preferred_extensions` option also accept a `preferred_extension` keyword argument. It is not part of
+    # the protocol, so that registries written for plugin API 1.1 still match it, and is only passed if the user configured the option.
     def register(self: Self, fmt: Any, /, *, owner: object = None, priority: int | None = None) -> None: ...
 
 
@@ -326,6 +328,11 @@ class FormatPluginConfig:
         'Autodetection priorities of formats provided by the plugin, keyed by canonical format ID, replacing the priorities '
         'they normally have. Formats with a lower priority are checked first.'
     ))
+    # Formats that are not listed are registered with the extension they define in `META.preferred_extension`.
+    preferred_extensions: Mapping[str, str] = field(default=frozendict(), doc=(
+        'File extensions, including the leading dot, to use when choosing the names of files written in formats provided by the '
+        'plugin, keyed by canonical format ID, replacing the extensions they normally get. Filename parsers do not accept this.'
+    ))
 
     def __post_init__(self: Self) -> None:
         from .types.format import PRIORITY_LAST_RESORT
@@ -343,6 +350,18 @@ class FormatPluginConfig:
                 raise ValueError(f'the priority of format {fmt_id} must be at most {PRIORITY_LAST_RESORT}, not {priority}')
 
         object.__setattr__(self, 'priorities', frozendict(self.priorities))
+
+        if not isinstance(self.preferred_extensions, Mapping):
+            raise TypeError(f'preferred_extensions must be a mapping of format IDs to file extensions, not {self.preferred_extensions!r}')
+
+        for fmt_id, extension in self.preferred_extensions.items():
+            if not isinstance(fmt_id, str):
+                raise TypeError(f'preferred_extensions must be keyed by format ID, not {fmt_id!r}')
+
+            if not isinstance(extension, str):
+                raise TypeError(f'the preferred extension of format {fmt_id} must be a string, not {extension!r}')
+
+        object.__setattr__(self, 'preferred_extensions', frozendict(self.preferred_extensions))
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -387,6 +406,24 @@ def _check_priority_ids(kind: PluginKind, configured: set[str], formats: tuple[A
         raise PluginException(f'Priorities given for formats not provided by the plugin: {", ".join(sorted(unknown))}')
 
 
+def _check_preferred_extensions(kind: PluginKind, configured: Mapping[str, str], formats: tuple[Any, ...]) -> None:
+    if not configured:
+        return
+
+    if kind is PluginKind.NAMING:
+        raise PluginException('Preferred extensions cannot be given for filename parsers.')
+
+    provided = {_format_id(kind, fmt): fmt for fmt in formats}
+
+    if unknown := configured.keys() - provided.keys():
+        raise PluginException(f'Preferred extensions given for formats not provided by the plugin: {", ".join(sorted(unknown))}')
+
+    for fmt_id, extension in configured.items():
+        if extension not in (allowed := provided[fmt_id].META.output_extensions):
+            choices = f'must be one of {", ".join(sorted(allowed))}' if allowed else 'cannot be set'
+            raise PluginException(f'The preferred extension of format {fmt_id} {choices}, not {extension!r}')
+
+
 def validate_format_priorities(plugin: type[FormatPlugin[Any]], config: object, /) -> None:
     '''Check configured priority IDs against the plugin's formats without registering them.'''
     configured = set(getattr(config, 'priorities', frozendict()))
@@ -397,6 +434,19 @@ def validate_format_priorities(plugin: type[FormatPlugin[Any]], config: object, 
     if formats is None:
         raise PluginException('Format declarations are still being imported.')
     _check_priority_ids(plugin.KIND, configured, formats)
+
+
+def validate_format_options(plugin: type[FormatPlugin[Any]], config: object, /) -> None:
+    '''Check the configured priorities and preferred extensions against the plugin's formats without registering them.'''
+    validate_format_priorities(plugin, config)
+    extensions: Mapping[str, str] = getattr(config, 'preferred_extensions', frozendict())
+    if not extensions:
+        return
+
+    formats = _read_format_classes(plugin)
+    if formats is None:
+        raise PluginException('Format declarations are still being imported.')
+    _check_preferred_extensions(plugin.KIND, extensions, formats)
 
 
 class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
@@ -433,6 +483,14 @@ class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
        Subclasses that declare their own configuration MAY support the
        option by giving their configuration dataclass a `priorities` field
        holding a mapping of format IDs to ints.
+
+       The `preferred_extensions` configuration option works in the same
+       way. It maps format IDs to the extension to prefer for files
+       written in each format, instead of the one the format defines in
+       `META.preferred_extension`. Loading the plugin also fails if an
+       extension is not one of the output extensions of its format, or if
+       the option is used for a filename parsing plugin. Configuration
+       dataclasses that do not have the field keep working.
 
        Format classes are not registered when they are defined, so only
        formats provided by loaded plugins are registered. `format_plugin()`
@@ -511,13 +569,18 @@ class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
 
         registry = declaration.registry
         priorities: Mapping[str, int] = getattr(self.config, 'priorities', frozendict())
+        extensions: Mapping[str, str] = getattr(self.config, 'preferred_extensions', frozendict())
         try:
             _check_priority_ids(cls.KIND, set(priorities), declaration.formats)
+            _check_preferred_extensions(cls.KIND, extensions, declaration.formats)
             for fmt in declaration.formats:
+                # Registries written for older versions of the plugin API do not accept every option.
+                options: dict[str, Any] = {}
                 if priorities:
-                    registry.register(fmt, owner=self, priority=priorities.get(_format_id(cls.KIND, fmt)))
-                else:
-                    registry.register(fmt, owner=self)
+                    options['priority'] = priorities.get(_format_id(cls.KIND, fmt))
+                if extensions:
+                    options['preferred_extension'] = extensions.get(_format_id(cls.KIND, fmt))
+                registry.register(fmt, owner=self, **options)
         except BaseException:
             registry.unregister_owner(self)
             raise
@@ -2019,6 +2082,7 @@ __all__: Final = (
     'reload_plugins',
     'unload_plugin',
     'unload_plugin_module',
+    'validate_format_options',
     'validate_format_priorities',
     'validate_plugin_module',
     'active_plugin_manager',

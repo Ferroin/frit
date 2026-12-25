@@ -64,8 +64,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         format_id = _worker.format_id(DATABASE_REGISTRY, format_id)
         if format_id not in DATABASE_REGISTRY:
             raise ToolError(f'{format_id} is not a recognized DAT format ID')
-        meta = DATABASE_REGISTRY[format_id].META
-        return {'result': meta.serializable_info}
+        fmt = DATABASE_REGISTRY[format_id]
+        return {'result': replace(fmt.META, preferred_extension=DATABASE_REGISTRY.preferred_extension(fmt)).serializable_info}
 
     def dat_format_detect(
         data: str | None = None,
@@ -428,8 +428,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         if not issubclass(cls, Archive):
             raise ToolError(f'{archive_format} is not an archive format')
         if path is not None and path.is_dir():
-            suffix = min(cls.META.file_extensions, key=lambda ext: (len(ext), ext), default='')
-            destination = str(path / (db_id + suffix))
+            destination = str(path / (db_id + CONTAINER_REGISTRY.output_extension(cls)))
         with plugin.export_sources() as sources, TemporaryDirectory(prefix='.frit-') as directory, output_file(destination) as output:
             source = Path(directory) / db_id
             count = copy_sources(sources, source, link=True)

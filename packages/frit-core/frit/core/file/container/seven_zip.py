@@ -310,6 +310,7 @@ if _BACKEND is None:
             '.7z',
             '.7z.001',
         }),
+        output_extensions=frozenset({'.7z'}),
         priority=PRIORITY_DIRECTORY,
     ):
         '''py7zr-based container class for 7-Zip archives.'''
@@ -387,6 +388,7 @@ else:
         id='7z',
         aliases=frozenset({'7-zip', '7zip'}),
         file_extensions=frozenset({'.7z', '.7z.001'}),
+        output_extensions=frozenset({'.7z'}),
         priority=PRIORITY_DIRECTORY,
         create_flags=frozendict({
             'method': CreateFlag(type=str, default='LZMA2', doc='7-Zip compression method.'),

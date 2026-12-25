@@ -463,7 +463,7 @@ def _extensions(format_id: str, /) -> frozenset[str]:
 
 def _converted_file(name: str, rom: _FoundROM, originals: tuple[SelectedFile, ...], target: str) -> SelectedFile:
     '''Return the file that stands for a ROM that is converted to the format `target`, given its name without the extension.'''
-    ending = min(_extensions(target), key=lambda extension: (len(extension), extension), default='')
+    ending = FORMAT_REGISTRY.output_extension(cast('type[ROM]', FORMAT_REGISTRY[target]))
     return SelectedFile(
         name=f'{name}{ending}',
         size=0,

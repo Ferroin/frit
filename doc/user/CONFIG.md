@@ -273,8 +273,8 @@ lists the commands and tools that use the cache.
   `rom verify` never uses the cache.
 - **Moved files.** Entries belong to the path of a file, so files that were moved or renamed are hashed again.
 - **Changed settings.** Changes to the configuration of a plugin, including its decryption keys, make the entries of all
-  ROMs outdated. If only priorities are changed, the hashes are kept. The cache holds a digest of the configuration, and
-  not the configuration.
+  ROMs outdated. If only priorities are changed, the hashes are kept, and preferred extensions make no difference. The
+  cache holds a digest of the configuration, and not the configuration.
 - **Network filesystems.** By default, the database of the cache uses the `WAL` journal mode, which does not work if
   several systems use the same database, and SQLite does not always notice this. If the cache directory is on a network
   filesystem, set [`sqlite.journal_mode`](#sqlite) to another mode, such as `DELETE`, or set `cache.path` to a local
@@ -345,7 +345,8 @@ modules, so it lists modules that cannot be loaded instead of failing.
 
 `frit config check` reports listed modules that cannot be loaded and plugin options that are not accepted as errors, and
 plugins that their module does not provide as warnings. It imports the modules that are not disabled to check them, and
-checks that the [format priorities](#format-priorities) of each plugin only list formats that the plugin provides, but
+checks that the [format priorities](#format-priorities) and [preferred extensions](#preferred-extensions) of each plugin
+only list formats that the plugin provides, and that these formats can use the extensions, but
 does not load the plugins, so problems that plugins only find when they are loaded, such as formats of different plugins
 that share an ID or alias and are given the same priority, are not reported.
 
@@ -696,6 +697,30 @@ plugins:
 Disabling an individual naming plugin removes that naming convention from detection. Disabling the whole
 `frit.core.file.naming` module removes all built-in naming conventions; third-party naming plugins can still provide
 filename information. If no enabled parser matches, the ROM's `filename` information is an empty list.
+
+#### Preferred extensions
+
+Some formats have several file extensions. When FRIT chooses the name of a file that it writes, such as for a ROM that
+`frit manage` converts, it uses the preferred extension of the format. Plugins that provide ROM, patch, container, or DAT
+formats, including all of the built-in ones, accept a `preferred_extensions` option that maps the IDs of formats provided by
+the plugin to the extensions to use instead. For example, this gives big-endian Nintendo 64 ROMs the extension `.n64`:
+
+```yaml
+plugins:
+  frit.core.formats:
+    nintendo_n64:
+      preferred_extensions:
+        nintendo-64-native: .n64
+```
+
+Formats must be given by their canonical ID, not an alias, and extensions with their leading dot. `frit rom format info`, and
+the same command for the other kinds of formats, lists the extensions that can be used as `output_extensions`, and shows the
+one in use as `preferred_extension`. The plugin fails to load if an ID it does not provide or another extension is given. The
+option has no effect for formats that FRIT cannot write, and it does not change which files are recognized. Names that you
+give yourself are always used as they are.
+
+If a format of a third-party plugin has several extensions but no preferred one, FRIT uses the shortest, or the first one by
+name if several are equally short, and logs a warning. Setting the option for the format avoids the warning.
 
 ## CLI options
 

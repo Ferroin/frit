@@ -145,6 +145,8 @@ class _FormatMeta(_BaseMetaInfo):
     file_extensions: frozenset[str] = frozenset()
     priority: int = PRIORITY_DEFAULT
     fallback: bool = False
+    output_extensions: frozenset[str] = frozenset()
+    preferred_extension: str | None = None
 
     @property
     def info(self: Self) -> InfoDict:
@@ -154,6 +156,8 @@ class _FormatMeta(_BaseMetaInfo):
             'file_extensions': self.file_extensions,
             'priority': self.priority,
             'fallback': self.fallback,
+            'output_extensions': self.output_extensions,
+            'preferred_extension': self.preferred_extension,
         }
 
 
@@ -166,8 +170,9 @@ class FormatBase(
        Subclasses that are base classes must specify the class parameter
        `base` as True.
 
-       The following class parameters must be defined on a subclass that
-       does not indicate that it is a base class:
+       The following class parameters apply to a subclass that does not
+       indicate that it is a base class. `name`, `id`, and
+       `file_extensions` must be defined:
 
        - `name`: Defines the name of the format. Any valid string is
          acceptable.
@@ -177,6 +182,16 @@ class FormatBase(
        - `file_extensions`: Specifies a frozen set of file extensions
          for the format. Set `any_extension` to True and leave this set
          empty for a format that can use any extension.
+       - `output_extensions`: Specifies the frozen set of those file
+         extensions that files FRIT writes in the format may be named
+         with. Defaults to all of `file_extensions`, which it MUST be a
+         nonempty subset of.
+       - `preferred_extension`: Specifies which of the output extensions
+         is used when FRIT chooses the name of a file written in the
+         format. Formats that can be written and have more than one
+         output extension SHOULD specify it, as a warning is logged when
+         one has to be chosen for them, as described for the
+         output_extension() method of registries.
        - `priority`: Specifies the priority of the format for
          autodetection. When several formats match a file equally well,
          autodetection reports all of those with the lowest priority
@@ -211,8 +226,18 @@ class FormatBase(
         file_extensions: frozenset[str] = frozenset(),
         priority: int = PRIORITY_DEFAULT,
         any_extension: bool = False,
+        output_extensions: frozenset[str] | None = None,
+        preferred_extension: str | None = None,
         **kwargs: Any,
     ) -> None:
+        if output_extensions is None:
+            output_extensions = file_extensions
+        elif not base and (not output_extensions or not output_extensions <= file_extensions):
+            raise ValueError(f'output_extensions must be a nonempty subset of file_extensions for class {cls.__name__}')
+
+        if not base and preferred_extension is not None and preferred_extension not in output_extensions:
+            raise ValueError(f'preferred_extension must be one of the output extensions of class {cls.__name__}, not {preferred_extension!r}')
+
         super().__init_subclass__(
             base=base,
             meta=meta,
@@ -221,6 +246,8 @@ class FormatBase(
             aliases=aliases,
             file_extensions=file_extensions,
             priority=priority,
+            output_extensions=output_extensions,
+            preferred_extension=preferred_extension,
             **kwargs,
         )
 
@@ -511,6 +538,10 @@ class _Registration:
     required: bool
     priority: int
     '''The priority the format is registered under, which is `META.priority` unless another priority was given when registering it.'''
+    preferred_extension: str | None
+    '''The extension preferred for files written in the format, which is `META.preferred_extension` unless another was given.'''
+    guessed_extension: bool = False
+    '''Whether a warning was already logged because output_extension() had to choose an extension for the format.'''
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -560,6 +591,11 @@ class _RegistryBase(Generic[T, M]):
        for example from the configuration of the plugin providing it. The
        registered priority is used in place of `META.priority` for
        everything the registry does with priorities.
+
+       In the same way, each format is registered with the extension
+       preferred for files written in it, which defaults to its
+       `META.preferred_extension` value. output_extension() returns the
+       extension to use when choosing the name of such a file.
 
        More than one format may claim the same ID or alias, as long as
        they have different priorities. The one with the highest priority,
@@ -824,6 +860,55 @@ class _RegistryBase(Generic[T, M]):
             reg = self._find(fmt)
             return reg.priority if reg is not None else fmt.META.priority
 
+    def preferred_extension(self: Self, fmt: type[T] | CompoundFormat[T, M], /) -> str | None:
+        '''Return the extension preferred for files written in a format, or None if none was chosen.
+
+           This is the one the format was registered with. Formats that are
+           not registered fall back to their `META.preferred_extension`
+           value.'''
+        with self._lock:
+            reg = self._find(fmt)
+            return reg.preferred_extension if reg is not None else fmt.META.preferred_extension
+
+    def output_extension(self: Self, fmt: type[T], /) -> str:
+        '''Return the extension to use when choosing the name of a file written in a format.
+
+           This is the first of the following that applies:
+
+           - The extension returned by preferred_extension().
+           - The only output extension of the format.
+           - An empty string, if the format has no file extensions.
+           - The shortest output extension of the format, or the first
+             one by name if several are equally short. A warning is logged
+             the first time this happens for each registration of a
+             format, and every time for formats that are not registered.'''
+        extensions = fmt.META.output_extensions
+
+        with self._lock:
+            reg = self._find(fmt)
+            preferred = reg.preferred_extension if reg is not None else fmt.META.preferred_extension
+
+            if preferred is not None:
+                return preferred
+
+            extension = min(extensions, key=lambda x: (len(x), x), default='')
+
+            if len(extensions) < 2:
+                return extension
+
+            warn = reg is None or not reg.guessed_extension
+
+            if reg is not None:
+                reg.guessed_extension = True
+
+        if warn:
+            _LOGGER.warning(
+                f'Format {fmt.META.id} ({_format_name(fmt)}) has several extensions but no preferred one, so {extension} is used. '
+                'Set `preferred_extensions` in the configuration of its plugin to choose one.',
+            )
+
+        return extension
+
     def _check_conflicts(self: Self, fmt: type[T] | CompoundFormat[T, M], required: bool, priority: int) -> None:
         '''Raise FormatConflict if registering a format would break the guarantees given for register().'''
         meta = fmt.META
@@ -886,13 +971,24 @@ class _RegistryBase(Generic[T, M]):
                 # The aliases of a format whose ID is shadowed are not available, so they are not reported separately.
                 break
 
-    def _register(self: Self, fmt: type[T] | CompoundFormat[T, M], required: bool, owner: object, priority: int | None) -> None:
+    def _register(
+        self: Self,
+        fmt: type[T] | CompoundFormat[T, M],
+        required: bool,
+        owner: object,
+        priority: int | None,
+        preferred_extension: str | None,
+    ) -> None:
         '''Register a format, as described for register().'''
         if priority is not None and (isinstance(priority, bool) or not isinstance(priority, int)):
             raise TypeError(f'Format priorities must be integers, not {priority!r}.')
         priority = fmt.META.priority if priority is None else priority
         if priority > PRIORITY_LAST_RESORT:
             raise ValueError(f'Format priorities must be at most {PRIORITY_LAST_RESORT}, not {priority}.')
+        if preferred_extension is None:
+            preferred_extension = fmt.META.preferred_extension
+        elif preferred_extension not in fmt.META.output_extensions:
+            raise ValueError(f'{preferred_extension!r} is not an output extension of format {fmt.META.id}.')
 
         with self._lock:
             reg = self._find(fmt)
@@ -904,6 +1000,12 @@ class _RegistryBase(Generic[T, M]):
                         f'and cannot also be registered with priority {priority}.',
                     )
 
+                if reg.preferred_extension != preferred_extension:
+                    raise FormatConflict(
+                        f'Format {fmt.META.id} ({_format_name(fmt)}) is already registered with the preferred extension '
+                        f'{reg.preferred_extension}, and cannot also be registered with {preferred_extension}.',
+                    )
+
                 if required and not reg.required:
                     self._check_conflicts(fmt, required, priority)
                     reg.required = True
@@ -913,7 +1015,9 @@ class _RegistryBase(Generic[T, M]):
             else:
                 self._check_conflicts(fmt, required, priority)
                 _LOGGER.debug(f'Registering format {fmt.META.id} for autodetection with priority {priority}')
-                reg = _Registration(fmt=fmt, owners=[owner], required=required, priority=priority)
+                reg = _Registration(
+                    fmt=fmt, owners=[owner], required=required, priority=priority, preferred_extension=preferred_extension,
+                )
                 self._registrations.append(reg)
                 self._pending.append(reg)
                 self._dirty = True
@@ -1332,6 +1436,7 @@ class AutodetectionRegistry(_RegistryBase[T, M], Mapping[str, type[T] | Compound
         required: bool = False,
         owner: object = None,
         priority: int | None = None,
+        preferred_extension: str | None = None,
     ) -> None:
         '''Register a format for autodetection on behalf of `owner`.
 
@@ -1345,13 +1450,20 @@ class AutodetectionRegistry(_RegistryBase[T, M], Mapping[str, type[T] | Compound
            PRIORITY_LAST_RESORT, and FormatConflict if the format is
            already registered under a different priority.
 
+           `preferred_extension` overrides the extension preferred for
+           files written in the format, which defaults to its
+           `META.preferred_extension` value. ValueError is raised if it is
+           not one of the output extensions of the format, and
+           FormatConflict if the format is already registered with a
+           different one.
+
            A format may claim the same ID or alias as another registered
            format. The one with the higher priority (the lower registered
            priority value) is active for that name, and shadows the
            other, as described for the class. FormatConflict is raised if
            both have the same priority, or if either is required and the
            shared name is its ID.'''
-        self._register(fmt, required, owner, priority)
+        self._register(fmt, required, owner, priority, preferred_extension)
 
 
 class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type[T]]):
@@ -1382,6 +1494,7 @@ class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type
         required: bool = False,
         owner: object = None,
         priority: int | None = None,
+        preferred_extension: str | None = None,
     ) -> None:
         '''Register a format for autodetection on behalf of `owner`.
 
@@ -1395,10 +1508,17 @@ class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type
            PRIORITY_LAST_RESORT, and FormatConflict if the format is
            already registered under a different priority.
 
+           `preferred_extension` overrides the extension preferred for
+           files written in the format, which defaults to its
+           `META.preferred_extension` value. ValueError is raised if it is
+           not one of the output extensions of the format, and
+           FormatConflict if the format is already registered with a
+           different one.
+
            A format may claim the same ID or alias as another registered
            format. The one with the higher priority (the lower registered
            priority value) is active for that name, and shadows the
            other, as described for the class. FormatConflict is raised if
            both have the same priority, or if either is required and the
            shared name is its ID.'''
-        self._register(fmt, required, owner, priority)
+        self._register(fmt, required, owner, priority, preferred_extension)

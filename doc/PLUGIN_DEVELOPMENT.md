@@ -40,6 +40,12 @@ component identities stayed the same. Return `REFRESH_ALL` if detection or the i
 action also applies to container and patch changes that can affect downstream ROM bytes. Built-in plugins default
 to `KEEP` and declare the transitions that require a refresh. Third-party plugins default to `REFRESH_ALL`.
 
+Starting with plugin API 1.2, format classes accept the `preferred_extension` and `output_extensions` class parameters,
+format plugins accept the `preferred_extensions` option, and format registries have an `output_extension()` method. See
+[Extensions of written files](#extensions-of-written-files). Earlier versions refuse unknown class parameters, so a plugin
+module that uses these parameters must set `FRIT_PLUGIN_API_MIN_VERSION = (1, 2)`, or only define the classes that use
+them if the factory receives version 1.2 or later.
+
 Packages advertise plugin modules with entry points in the `frit.plugins` group, whose values are module names:
 
 ```toml
@@ -88,6 +94,29 @@ in [Format priorities](user/CONFIG.md#format-priorities).
 `PRIORITY_LAST_RESORT` (9999) is reserved for the built-in raw fallback. This is also the largest priority accepted by
 the registry or plugin configuration. For a format with no declared extensions, use the `any_extension=True` class
 parameter and leave `file_extensions` empty. All other formats must declare at least one extension.
+
+## Extensions of written files
+
+`file_extensions` lists every extension that a format is recognized by. When FRIT chooses the name of a file that it writes,
+such as for a ROM that `frit manage` converts, it needs one of them. If a format can be written and has several extensions,
+say which one to use with `preferred_extension`:
+
+```python
+file_extensions=frozenset({'.abc', '.bin'}),
+preferred_extension='.abc',
+```
+
+If some of the extensions are wrong for files that FRIT writes, such as `.zip.001` for the first part of a split archive,
+list the others in `output_extensions`. It defaults to all of `file_extensions`. A format with a single output extension
+does not need `preferred_extension`.
+
+Without `preferred_extension`, FRIT uses the shortest output extension, or the first one by name if several are equally
+short, and logs a warning the first time it does so. Users can choose another output extension with the
+[`preferred_extensions` option](user/CONFIG.md#preferred-extensions). Plugins that declare their own configuration support it
+if their dataclass inherits from `FormatPluginConfig`, or has a `preferred_extensions` field of its own.
+
+Code that names files should call `output_extension()` of the registry of the format, which takes all of this into account,
+instead of reading the metadata of the format.
 
 ## ROM structure probes
 
