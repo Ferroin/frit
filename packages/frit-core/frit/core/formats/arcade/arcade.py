@@ -75,10 +75,17 @@ def _classify(names: Iterable[str]) -> tuple[FormatMatch, str]:
     return FormatMatch.NO_MATCH, Platform.ARCADE
 
 
+def _members_below(node: ArchiveMemberDirectory) -> tuple[tuple[str, str], ...]:
+    '''List the members of the archive below `node`, as pairs of their names relative to it and their full names.'''
+    prefix = Path(node.member_path).as_posix() + '/'
+    # Slashes at the start of a name are not part of the path of the member.
+    members = ((member.lstrip('/'), member) for member in node.archive.members)
+    return tuple((path.removeprefix(prefix), member) for path, member in members if path.startswith(prefix) and path != prefix)
+
+
 def _member_entries(node: ArchiveMemberDirectory) -> tuple[str, ...]:
     '''List the members of the archive below `node`, relative to it.'''
-    prefix = Path(node.member_path).as_posix() + '/'
-    return tuple(member.removeprefix(prefix) for member in node.archive.members if member.startswith(prefix) and member != prefix)
+    return tuple(name for name, _ in _members_below(node))
 
 
 def _entries(node: Archive | ArchiveMemberDirectory | Directory) -> tuple[str, ...]:
@@ -197,10 +204,10 @@ class _SetFile(ROMPart):
         if self.__archive is None:
             return self.__path
 
-        # Absolute names and names with `..` components would refer to files outside the archive, and `.` to the archive itself.
+        # Names with `..` components would refer to files outside the archive, and `.` to the archive itself.
         path = join_archive_member(self.__archive.path, self.__member)
-        parts = path.relative_to(self.__archive.path).parts if path.is_relative_to(self.__archive.path) else ()
-        if not parts or '..' in parts or self.__member not in (os.path.sep.join(parts), '/'.join(parts)):
+        parts = path.relative_to(self.__archive.path).parts
+        if not parts or '..' in parts or self.__archive.member_name(path) != self.__member:
             return None
         return path
 
@@ -313,11 +320,12 @@ class ArcadeROM(
             raise InvalidFormat('Arcade ROM set contains duplicate member paths')
         _, self.__platform = _classify(names)
         self.__archive = _SetFile(path.name, path) if isinstance(node, Archive) else None
+        members = dict(_members_below(node)) if isinstance(node, ArchiveMemberDirectory) else {}
         for name in names:
             if isinstance(node, Archive):
                 self._parts[name] = _SetFile(name, node)
             elif isinstance(node, ArchiveMemberDirectory):
-                self._parts[name] = _SetFile(name, node.archive, f'{Path(node.member_path).as_posix()}/{name}')
+                self._parts[name] = _SetFile(name, node.archive, members[name])
             else:
                 self._parts[name] = _SetFile(name, path / name)
 

@@ -835,6 +835,31 @@ class Archive(
         '''The archive member names excluding directory entries.'''
         return tuple(member for member in self.members if not member.endswith(('/', os.path.sep)))
 
+    def member_name(self: Self, path: Path) -> str:
+        '''Return the name of the member that a path within the archive refers to.
+
+           Slashes at the start of a name are not part of the path of the
+           member, as described for join_archive_member(). A member without
+           them is preferred if there are several for the same path, and
+           then the one that is listed first. If no file has the path, the
+           name that a member with this path would normally have is
+           returned.
+
+           Raises ValueError if the path is not within the archive.'''
+        # The components are joined here, as a Path that starts with something that looks like a drive letter gets a
+        # leading `.` component when it is converted to a string on Windows.
+        parts = path.relative_to(self.path).parts
+        portable = '/'.join(parts)
+        members = self.members
+
+        for name in (os.path.sep.join(parts), portable):
+            if name in members:
+                return name
+
+        slashes = ('/', os.path.sep)
+        rooted = (member for member in members if member.startswith(slashes) and not member.endswith(slashes))
+        return next((member for member in rooted if _relative_member(member).parts == parts), portable)
+
     @abstractmethod
     def open_member(self: Self, member: str) -> ROBinaryFile:
         '''Open an archive member as a read-only file.'''
@@ -1211,12 +1236,7 @@ class ArchiveMemberBase(Node, ABC):
     @staticmethod
     def _member_path(path: Path, archive: Archive) -> str:
         '''The path to a specific member within the archive.'''
-        # The components are joined here, as a Path that starts with something that looks like a drive letter gets a
-        # leading `.` component when it is converted to a string on Windows.
-        parts = path.relative_to(archive.path).parts
-        native = os.path.sep.join(parts)
-        portable = '/'.join(parts)
-        return native if native == portable or native in archive.members else portable
+        return archive.member_name(path)
 
     @classmethod
     def _get_archive(cls: type[ArchiveMemberBase], path: Path, skip_container_formats: Collection[str] = frozenset()) -> Archive | None:
@@ -1393,21 +1413,21 @@ __WINDOWS_CLEANUP_TABLE: Final = frozendict(str.maketrans(
 
 def _relative_member(member: str) -> Path:
     '''Return the name of an archive member as a path relative to the archive.'''
-    # The leading `.` component is dropped, but keeps names from being parsed as starting with a drive letter on Windows.
-    return Path(member) if _is_rooted(member) else Path(f'./{member}')
-
-
-def _is_rooted(member: str) -> bool:
-    return member.startswith(('/', os.path.sep))
+    # The leading `.` component is dropped, but keeps names from being parsed as absolute paths, or as starting with a
+    # drive letter on Windows.
+    return Path(f'./{member}')
 
 
 def join_archive_member(directory: Path, member: str) -> Path:
     '''Return the path of an archive member with a name relative to `directory`, which is an archive or a directory within one.
 
-       This MUST be used instead of the `/` operator of Path, which on
-       Windows drops `directory` if the name of the member looks like it
-       starts with a drive letter, such as `x:y.bin`.'''
-    return directory / (member if _is_rooted(member) else f'./{member}')
+       This MUST be used instead of the `/` operator of Path, which drops
+       `directory` if the name of the member starts with a slash, or, on
+       Windows, looks like it starts with a drive letter, such as
+       `x:y.bin`. Slashes at the start of the name are ignored, so that
+       the path is always below `directory` unless the name has `..`
+       components, and Archive.member_name() returns the name for it.'''
+    return directory / f'./{member}'
 
 
 def join_sibling(directory: Path, name: str, skip_container_formats: Collection[str] = frozenset()) -> Path:
