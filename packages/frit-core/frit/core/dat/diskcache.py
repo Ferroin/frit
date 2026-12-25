@@ -1350,8 +1350,8 @@ class DiskCache:
         fingerprint = database.source_fingerprint
 
         # The modification time recorded before the metadata was read is stored, so that a change made after that is
-        # never taken to be cached.
-        if fingerprint is None or fingerprint[0] != source:
+        # never taken to be cached. The fingerprint has the path as it was given, which may be relative.
+        if fingerprint is None or fingerprint[0].absolute() != source:
             raise SourceChanged(f'{source} did not exist when the {database.META.name} was loaded from {path}')
 
         source_mtime = fingerprint[5]
