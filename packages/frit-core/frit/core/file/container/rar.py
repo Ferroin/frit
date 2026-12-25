@@ -18,6 +18,7 @@ from ...types.file import ROFileBase
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_STEP
 lazy from ..expansion import LimitedExpansionReader, check_expanded_size, get_max_expanded_size
 lazy from ..sequential import SpooledSequentialFile
+lazy from ...types.exceptions import InvalidPath
 lazy from ...types.format import FormatMatch
 lazy from ...util import note_read_errors, open_shared
 
@@ -30,6 +31,8 @@ if TYPE_CHECKING:
 
 #: The signatures of RAR 1.5 to 4.x and RAR 5.0 archives.
 _SIGNATURES: Final = (b'Rar!\x1a\x07\x00', b'Rar!\x1a\x07\x01\x00')
+#: The types of the RAR 5.0 entries that have the data of another entry, which are hard links and copies.
+_COPIES: Final = (4, 5)
 _TOOLS_LOCK: Final = Lock()
 _tools_available: bool | None = None
 
@@ -101,7 +104,12 @@ class _RarfileReader(Archive, base=True):
 
        Like rarfile, archives are read from the first RAR signature found
        within the first 2 MiB of the file, skipping the stub of a
-       self-extracting archive.'''
+       self-extracting archive.
+
+       Members with names that start with `@` are listed, but opening them
+       raises InvalidPath, as unrar reads the names of the members to
+       extract from the file on the host that follows the `@`. This
+       includes opening copies of such members and hard links to them.'''
     __slots__ = (
         '__members',
     )
@@ -129,6 +137,12 @@ class _RarfileReader(Archive, base=True):
         with self._handle() as handle:
             archive = cast(rarfile.RarFile, handle)
             entry = archive.getinfo(member)
+            stored = entry
+            if entry.file_redir is not None and entry.file_redir[0] in _COPIES:
+                # rarfile reads the member that this is a copy of or a hard link to instead.
+                stored = archive.getinfo(entry.file_redir[2])
+            if stored.filename.startswith('@'):
+                raise InvalidPath(f'Members with names that start with @ cannot be read safely through rarfile: {stored.filename!r}')
             size = cast(int, entry.file_size)
             if archive.is_solid():
                 for predecessor in archive.infolist():
