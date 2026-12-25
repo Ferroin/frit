@@ -152,6 +152,7 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         skip_container_formats: Collection[str] = (),
         ignore_extensions: bool = False,
         strict: bool = False,
+        read_entries: bool = False,
         mem_entries: int | None = None,
         disk_cache: DiskCache | None = None,
         executor: Executor | None = None,
@@ -170,7 +171,14 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
 
            Files that are detected as a database but cannot be loaded are
            recorded in `errors`, or cause the exception to be raised if
-           `strict` is True.
+           `strict` is True. Entries are normally only read when they are
+           needed, so a file that is damaged after its metadata counts as
+           loaded, and using the database raises the error. If
+           `read_entries` is True, the entries of every database are read
+           here instead, and errors in them are handled in the same way as
+           other errors. This SHOULD be set to match ROMs, which needs all
+           of the entries anyway. Databases loaded from the disk cache are
+           not read, as their entries were read to store them.
 
            If `mem_entries` is not None, at most that many of the databases
            have their entries loaded in memory at once, as described for
@@ -280,6 +288,10 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
                     database = disk_cache.load(
                         target, fmt, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries,
                     )
+
+                if read_entries and not isinstance(database, DATCache):
+                    # This also builds the index used for matching, so that the entries are not read again for it.
+                    _ = database.recorded_hashes
 
                 databases.append(database)
 

@@ -322,6 +322,7 @@ def _load_dats(
                         source,
                         skip_formats=options.exclude_dat_formats,
                         skip_container_formats=options.exclude_container_formats,
+                        read_entries=True,
                         mem_entries=config.cache.dat.mem_entries,
                         disk_cache=cache,
                         executor=executor if source.is_dir() else None,

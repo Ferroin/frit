@@ -237,6 +237,18 @@ def test_bad_dat(library: Library, target: Path) -> None:
     assert not target.exists()
 
 
+def test_damaged_dat(library: Library, target: Path) -> None:
+    '''A DAT of which only the header can be read MUST be an error with the DATs, and not with the files in the source.'''
+    library.write('a', b'a')
+    dat = library.dat('DAT', {'A': {'a': b'a'}})
+    dat.write_text(dat.read_text().replace('</datafile>', '<game name="cut">'))
+    result = _invoke(library, target, status=ExitStatus.BAD_DAT)
+
+    assert f'{dat.name}: Invalid XML' in result.stderr.replace('\n', '')
+    assert 'Failed to process' not in result.stderr
+    assert not target.exists()
+
+
 def test_options(library: Library, target: Path) -> None:
     '''Each option MUST reach the run.'''
     library.dat('DAT', {'A: 1': {'ab: 1': b'a'}, 'B': {'b': b'b'}})

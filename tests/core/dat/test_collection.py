@@ -24,6 +24,7 @@ lazy from frit.core.dat.formats.frit_cache import HEADER, DATCache, write_cache
 lazy from frit.core.dat.formats.logiqx import LogiqxDAT
 lazy from frit.core.dat.match import MatchKind, MatchSubject
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.core.types.format import InvalidFormat
 lazy from tests.helpers import query_dat_index, read_dat_index, require_symlinks
 
 if TYPE_CHECKING:
@@ -288,6 +289,32 @@ def test_populate_cache(test_format: type[FileDatabase], tmp_path: Path, executo
     assert cleanup.missing == 1
     assert cleanup.broken == 1
     assert cleanup.evicted == 0
+
+
+@pytest.mark.parametrize('cached', [False, True])
+@pytest.mark.parametrize('parallel', [False, True])
+def test_scan_read_entries(tmp_path: Path, cached: bool, parallel: bool) -> None:
+    '''Errors in the entries of a database MUST be found by the scan if asked for, with the disk cache and executors alike.'''
+    dats = tmp_path / 'dats'
+    dats.mkdir()
+    good, damaged = dats / 'a.dat', dats / 'b.dat'
+    start = '<datafile><header><name>Test</name></header><game name="game"><rom name="rom" size="1" crc="00000000"/></game>'
+    good.write_text(f'{start}</datafile>')
+    # The header can still be read.
+    damaged.write_text(f'{start}<game name="cut">')
+    cache = DiskCache(tmp_path / 'cache') if cached else None
+
+    with ThreadPoolExecutor(1) as threads:
+        executor = threads if parallel else None
+        assert [database.name for database in DatabaseCollection.scan(dats, disk_cache=cache, executor=executor)] == ['Test', 'Test']
+        # The second scan loads the first database from the cache.
+        for _ in range(2):
+            found = DatabaseCollection.scan(dats, read_entries=True, disk_cache=cache, executor=executor)
+            assert [cast('FileDatabase', database).META.id for database in found] == ['frit-dat-cache-v1' if cached else 'logiqx-xml']
+            assert [(error.path, type(error.error)) for error in found.errors] == [(damaged, InvalidFormat)]
+
+        with pytest.raises(InvalidFormat):
+            DatabaseCollection.scan(dats, read_entries=True, strict=True, disk_cache=cache, executor=executor)
 
 
 def test_populate_cache_errors_and_zero_limit(test_format: type[FileDatabase], tmp_path: Path, executor: Executor | None) -> None:
