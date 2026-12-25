@@ -661,6 +661,7 @@ class Atari7800Headerless(
         'atari-prosystem-raw',
     }),
     file_extensions=Atari7800Headered.META.file_extensions,
+    preferred_extension='.a78',
     platform=Atari7800Headered.META.platform,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(

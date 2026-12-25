@@ -392,6 +392,7 @@ class LogiqxDAT(
     id='logiqx-xml',
     aliases=frozenset({'logiqx'}),
     file_extensions=frozenset({'.dat', '.xml'}),
+    preferred_extension='.dat',
     write_flags=frozendict({
         'doctype': CreateFlag(type=bool, default=True, doc='Write the DOCTYPE declaration of the Logiqx DTD.'),
     }),

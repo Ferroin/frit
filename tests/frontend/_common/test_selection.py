@@ -977,9 +977,9 @@ def test_convert_items(library: Library) -> None:
     result = library.select(convert={SWAPPED: NATIVE})
 
     assert [_described(game) for game in result.games] == [
-        (GameKind.IMAGE, [('item.n64', NATIVE, ['sub/item.v64'])]),
+        (GameKind.IMAGE, [('item.z64', NATIVE, ['sub/item.v64'])]),
         (GameKind.ITEMS, [
-            ('more', None, []), ('sub/item (v1.0).n64', NATIVE, ['sub/item (v1.0).v64']), ('copy.n64', NATIVE, ['copy.bin']),
+            ('more', None, []), ('sub/item (v1.0).z64', NATIVE, ['sub/item (v1.0).v64']), ('copy.z64', NATIVE, ['copy.bin']),
         ]),
         (GameKind.ITEMS, [('more', None, [])]),
     ]
@@ -996,9 +996,9 @@ def test_convert_extension(library: Library, monkeypatch: pytest.MonkeyPatch) ->
     rom = synthetic_n64_rom(swapped=True)
     library.write('rom.v64', rom)
     library.dat('dat', {'Game': {'item.v64': rom}})
-    monkeypatch.setattr(FORMAT_REGISTRY._find(fmt), 'preferred_extension', '.z64')
+    monkeypatch.setattr(FORMAT_REGISTRY._find(fmt), 'preferred_extension', '.n64')
     game, = library.select(convert={SWAPPED: NATIVE}).games
-    assert _described(game) == (GameKind.IMAGE, [('item.z64', NATIVE, ['item.v64'])])
+    assert _described(game) == (GameKind.IMAGE, [('item.n64', NATIVE, ['item.v64'])])
 
 
 def test_convert_set(library: Library, sheet: dict[str, bytes]) -> None:
@@ -1025,7 +1025,7 @@ def test_convert_whole_set(archived: bool, library: Library) -> None:
     game, = library.select(convert={'arcade': NATIVE}).games
 
     names = [f'x/{name}' for name in files]
-    assert _described(game) == (GameKind.ITEMS, [('more', None, []), (f'{names[0].rpartition(".")[0]}.n64', NATIVE, names)])
+    assert _described(game) == (GameKind.ITEMS, [('more', None, []), (f'{names[0].rpartition(".")[0]}.z64', NATIVE, names)])
 
 
 def test_convert_set_with_copies(library: Library, sheet: dict[str, bytes]) -> None:
@@ -1074,7 +1074,7 @@ def test_convert_with_sheet(library: Library) -> None:
     library.dat('dat', {'Game': {'disc.cue': b'list', 'track.bin': b'data', 'rom.v64': rom}})
 
     game, = library.select(convert={SWAPPED: NATIVE}).games
-    assert [(file.name, file.fixed) for file in game.files] == [('disc.cue', False), ('track.bin', True), ('rom.n64', False)]
+    assert [(file.name, file.fixed) for file in game.files] == [('disc.cue', False), ('track.bin', True), ('rom.z64', False)]
 
 
 def test_convert_disk(library: Library, get_test_data: Callable[[str], Path]) -> None:

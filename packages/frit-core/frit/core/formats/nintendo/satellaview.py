@@ -125,6 +125,7 @@ class SatellaviewRaw(
     ra_hash=SNESRAHash,
     lr_crc=LibRetroCRC,
     file_extensions=frozenset({'.bs', '.smc', '.swc', '.sfc'}),
+    preferred_extension='.bs',
     headers=(SatellaviewHeader,),
     file_size=FileSizeConstraint(minimum=0x8000, maximum=0x400000, alignment=0x2000),
     converter=ROMConverter({'nintendo-satellaview-swc': convert_strip_header}),

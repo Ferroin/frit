@@ -482,7 +482,7 @@ def test_convert(server: Server) -> None:
     summary = server.manage(convert={'nintendo-64-byte-swapped': 'nintendo-64-native'})['summary']
 
     assert (summary['files_written'], summary['not_converted']) == (4, 0)
-    assert (server.target / 'n64' / 'Zelda.n64').read_bytes() == synthetic_n64_rom()
+    assert (server.target / 'n64' / 'Zelda.z64').read_bytes() == synthetic_n64_rom()
     assert 'is not supported' in server.error(convert={'nintendo-64-native': 'sega-dreamcast-cue'})
     assert 'Unknown ROM format' in server.error(convert={'nintendo-64-native': 'no-such'})
 

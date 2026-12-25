@@ -2254,6 +2254,7 @@ class TNES(
         '.nes',
         '.tnes',
     }),
+    preferred_extension='.tnes',
     platform=Platform.NINTENDO_ENTERTAINMENT_SYSTEM,
     media_types=(ROMMedia.CARTRIDGE,),
     copier_header=TNESHeader,

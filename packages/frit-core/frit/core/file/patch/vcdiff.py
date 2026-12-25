@@ -341,6 +341,7 @@ class _Window:
 class VCDIFFPatch(
     CreatablePatch, name='VCDIFF Patch', id='vcdiff', aliases=frozenset({'xdelta3'}),
     file_extensions=frozenset({'.vcdiff', '.vcd', '.xdelta', '.xdelta3'}),
+    preferred_extension='.vcdiff',
     generate_flags=frozendict({
         'xdelta3': GenerateFlag(type=bool, default=False, doc='Write per-window Adler-32 checksums, as xdelta3 does.'),
     }),

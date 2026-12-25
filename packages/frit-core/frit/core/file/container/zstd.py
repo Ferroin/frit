@@ -32,6 +32,7 @@ class Zstd(
         '.zst',
         '.zstd',
     }),
+    preferred_extension='.zst',
     priority=PRIORITY_DIRECTORY,
 ):
     '''Container class for handling of Zstd compressed files.'''

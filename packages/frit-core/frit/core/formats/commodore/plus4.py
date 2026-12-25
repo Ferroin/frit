@@ -158,6 +158,7 @@ class Plus4Raw(
         '.bin',
         '.rom',
     }),
+    preferred_extension='.bin',
     platform=PLATFORM,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(Plus4RawHeader,),

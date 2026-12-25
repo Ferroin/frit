@@ -1198,6 +1198,7 @@ class N64Native(
         '.z64',
         '.n64',
     }),
+    preferred_extension='.z64',
     platform=Platform.NINTENDO_64,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
@@ -1278,6 +1279,7 @@ class N64ByteSwapped(
         '.v64',
         '.n64',
     }),
+    preferred_extension='.v64',
     platform=Platform.NINTENDO_64,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(

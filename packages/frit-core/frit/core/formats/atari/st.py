@@ -848,6 +848,7 @@ class AtariSTCartRaw(
         '.img',
         '.rom',
     }),
+    preferred_extension='.img',
     platform=PLATFORM,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(AtariSTCartHeader,),

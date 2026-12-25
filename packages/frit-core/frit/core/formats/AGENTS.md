@@ -28,6 +28,12 @@ of the packages other than `frit.core.formats` are symbolic links to `packages/f
 - ROM formats should be sorted into modules by manufacturer and platform, such as `frit.core.formats.nintendo.nes` or
   `frit.core.formats.sony.psx`. A new format manufacturer MUST get a new label in the labeling configuration.
 
+## Extensions
+
+- Every format that can be written and has more than one output extension MUST declare `preferred_extension`, which SHOULD
+  be the extension that is most specific to the format and in common use. Extensions that are wrong for the files FRIT
+  writes MUST be left out of `output_extensions`.
+
 ## Priorities
 
 - Every format, including compound formats and filename parsers, MUST have the default priority of the first of the
