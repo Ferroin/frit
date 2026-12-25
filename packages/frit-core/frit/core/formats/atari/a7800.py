@@ -523,7 +523,8 @@ def _parse_cdf_descriptor(
     seen: set[str] = {cdf_path.name}
 
     for rel in (rom_rel, *extra_rels):
-        if Path(rel).is_absolute():
+        # Windows also has paths that start with a slash, but are not absolute as they lack a drive.
+        if Path(rel).root:
             raise InvalidFormat(f'CDF path {rel!r} must be relative')
         target = join_sibling(base_dir, rel, skip_container_formats)
         node = get_node(target, skip_container_formats=skip_container_formats)

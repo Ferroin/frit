@@ -8,6 +8,7 @@ import struct
 from typing import TYPE_CHECKING
 lazy from gzip import compress as gzip_compress
 lazy from io import BytesIO
+lazy from zipfile import ZipFile
 
 import pytest
 
@@ -90,6 +91,25 @@ def test_vhd_differencing_parent_locator(tmp_path: Path) -> None:
     rom = VHD(path)
     assert rom.info['disk_type'] == 'differencing'
     assert rom['disk'].read() == b'C' * 512 + b'P' * 1536
+
+
+def test_vhd_archive_parent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An image in an archive MUST ignore absolute paths of its parent, and use the other paths.'''
+    host = tmp_path / 'host.vhd'
+    host.write_bytes(b'H' * 2048 + _footer(2048, 2))
+    path = tmp_path / 'disks.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('child.vhd', _sparse(parent='parent.vhd'))
+        archive.writestr('parent.vhd', b'P' * 2048 + _footer(2048, 2))
+
+    monkeypatch.setattr(pc, '_parent_paths', lambda *_: (str(host), 'parent.vhd', '../parent.vhd'))
+    rom = VHD(path / 'child.vhd')
+    assert rom.secondary_paths == (path / 'parent.vhd',)
+    assert rom['disk'].read() == b'C' * 512 + b'P' * 1536
+
+    monkeypatch.setattr(pc, '_parent_paths', lambda *_: (str(host),))
+    with pytest.raises(BadHeader, match='Cannot find a VHD parent'):
+        VHD(path / 'child.vhd')
 
 
 @pytest.mark.parametrize('layout', ('fixed', 'dynamic', 'differencing'))

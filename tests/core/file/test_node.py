@@ -217,12 +217,37 @@ def test_join_sibling(tmp_path: Path) -> None:
 
     for directory in (path, path / 'dir'):
         assert join_sibling(directory, 'x:y') == Path(f'{directory}/x:y')
-        assert join_sibling(directory, '../b') == directory / '..' / 'b'
 
     for name in ('x:y', os.path.abspath(tmp_path / 'c')):
         assert join_sibling(tmp_path, name) == tmp_path / name
 
     assert join_sibling(path, 'x:y', ('zip',)) == path / 'x:y'
+
+
+def test_join_sibling_archive_confined(tmp_path: Path) -> None:
+    '''References within an archive MUST only lead to members, unlike those of files that are not in one.'''
+    path = tmp_path / 'set.zip'
+
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('a/x:/c', b'')
+
+    nested = join_archive_member(path, 'a/x:')
+
+    for directory, name, expected in (
+        (path, '../b', 'b'), (path / 'a', '../b/c', 'b/c'), (path / 'a', '../../../b', 'b'), (path / 'a', 'b/../c', 'a/c'),
+        (path / 'a', '../x:/../c', 'c'), (nested, '../b', 'a/b'), (nested, 'y:b', 'a/x:/y:b'), (path / 'a', '..', ''),
+    ):
+        assert join_sibling(directory, name) == Path(f'{path}/{expected}')
+
+    for name in ('/b', '//b/c/d', os.path.abspath(tmp_path / 'b')):
+        for directory in (path, path / 'a', nested):
+            with pytest.raises(InvalidPath, match='absolute path'):
+                join_sibling(directory, name)
+
+        assert join_sibling(tmp_path, name) == tmp_path / name
+
+    assert join_sibling(tmp_path, '../b') == tmp_path / '..' / 'b'
+    assert join_sibling(path, '../b', ('zip',)) == path / '..' / 'b'
 
 
 @pytest.mark.parametrize('portable', (False, True))

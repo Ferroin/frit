@@ -30,6 +30,9 @@ To inspect or convert an individual child CHD, place its parent chain in the sam
 If the files share a directory inside an archive, specify the path to the child within that archive.
 See [CHD format support](../../formats/README.md#optical-media-formats).
 
+A file inside an archive, such as a CUE sheet or a disk image with a parent, can only refer to other files in the same
+archive. Absolute paths are refused, and `..` stops at the root of the archive.
+
 ROM information, conversion, and filesystem commands support softpatching. Automatic patch discovery is enabled by
 default. Use `--no-autopatch` to inspect the original image, and repeat `--patch FILE` (`-p FILE`) to apply patches explicitly.
 `--patch-format FORMAT_ID` selects a supplied patch's format. Explicit patches still apply with `--no-autopatch`.

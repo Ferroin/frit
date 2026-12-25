@@ -29,6 +29,7 @@ from ..types.format import FormatBase, FormatMatch, _FormatMeta
 from ..types.info import InfoDict, ObjectInfo
 lazy from .expansion import get_max_expanded_size
 lazy from ..registry import CONTAINER_REGISTRY
+lazy from ..types.exceptions import InvalidPath
 lazy from ..util import (
     PathDependency,
     PathFingerprint,
@@ -1435,20 +1436,39 @@ def join_archive_member(directory: Path, member: str) -> Path:
 def join_sibling(directory: Path, name: str, skip_container_formats: Collection[str] = frozenset()) -> Path:
     '''Return the path of a file that another file in `directory` refers to by a path relative to it.
 
-       This is the same as using the `/` operator of Path, except that a
-       name that looks like it starts with a drive letter, but is not an
-       absolute path, is always that of an archive member if `directory`
-       is within an archive. Containers are identified as described for
-       get_node().'''
+       This is the same as using the `/` operator of Path, unless
+       `directory` is within an archive. The path returned is then always
+       that of a member of the archive: `..` components are resolved
+       lexically, and have no effect at the root of the archive, and names
+       that look like they start with a drive letter, but are not absolute
+       paths, are kept as they are. Raises InvalidPath for an absolute
+       path within an archive, which includes any path that starts with a
+       slash. Containers are identified as described for get_node().'''
     path = Path(name)
 
-    if path.drive and not path.root:
-        node = get_node(directory, skip_container_formats=skip_container_formats)
+    # Directories on disk are not looked up, as that would record them as dependencies, so that unrelated changes to
+    # them would invalidate cached data about the file.
+    if (not path.anchor and os.path.pardir not in path.parts) or directory.is_dir():
+        return directory / path
 
-        if isinstance(node, (Archive, ArchiveMemberDirectory)):
-            return directory / f'./{name}'
+    match get_node(directory, skip_container_formats=skip_container_formats):
+        case Archive(path=root) | ArchiveMemberDirectory(archive=Archive(path=root)):
+            pass
+        case _:
+            return directory / path
 
-    return directory / path
+    if path.root:
+        raise InvalidPath(f'A file in an archive refers to another file by an absolute path: {name!r}')
+
+    parts = list(directory.relative_to(root).parts)
+
+    for part in Path(f'./{name}').parts:
+        if part == os.path.pardir:
+            del parts[-1:]
+        else:
+            parts.append(part)
+
+    return root.joinpath('/'.join(('.', *parts)))
 
 
 def clean_member_path(member: str) -> str:

@@ -297,6 +297,34 @@ def test_archive_sheet_parent_components(tmp_path: Path) -> None:
     assert rom['track01'].read(4) == b'\x01' * 4
 
 
+@pytest.mark.parametrize(('reference', 'member'), (
+    ('../tracks/t.bin', 'tracks/t.bin'), ('../../../host.bin', 'host.bin'), ('../../../host.bin', None), ('{}/host.bin', None),
+    ('{}/host.bin', 'host.bin'),
+))
+def test_archive_sheet_confined(reference: str, member: str | None, tmp_path: Path) -> None:
+    '''A sheet in an archive MUST find files above its folder, but MUST NOT refer to files outside of the archive.'''
+    (tmp_path / 'host.bin').write_bytes(b'\x02' * 2352)
+    path = tmp_path / 'disc.zip'
+    absolute = '{}' in reference
+
+    with ZipFile(path, 'w') as archive:
+        name = reference.format(tmp_path)
+        archive.writestr('sheet/disc.cue', f'FILE "{name}" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n')
+        if member is not None:
+            archive.writestr(member, b'\x01' * 2352)
+
+    fmt = cast('type[ROM]', FORMAT_REGISTRY['unknown-cue'])
+
+    if member is None or absolute:
+        with pytest.raises(InvalidFormat):
+            fmt(path)
+        return
+
+    rom = fmt(path)
+    assert rom.secondary_paths == (path / member,)
+    assert rom['track01'].read(4) == b'\x01' * 4
+
+
 @pytest.mark.parametrize('fmt', ('nintendo-entertainment-system-ines', 'sony-playstation-1-cue'))
 def test_instantiate_archive_without_member(fmt: str, tmp_path: Path) -> None:
     '''Instantiating a format with an archive that holds no usable member MUST raise InvalidFormat.'''

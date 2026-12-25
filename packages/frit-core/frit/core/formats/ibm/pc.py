@@ -14,6 +14,7 @@ lazy import zlib
 lazy from binascii import crc_hqx
 lazy from bisect import bisect_right
 lazy from compression.zstd import ZstdDecompressor, ZstdError
+lazy from contextlib import suppress
 lazy from io import BytesIO
 lazy from itertools import islice
 lazy from pathlib import Path
@@ -968,10 +969,14 @@ type _Reference = tuple[Path, Path, tuple[str, ...]]
 def _referenced_path(path: Path, name: str | Path) -> Path:
     '''The path of the file that the image at `path` refers to as `name`.
 
+       A name given as a Path was not read from the image, and may refer to
+       any file. Names in images within archives only refer to members of
+       the archive, as described for frit.core.file.node.join_sibling().
+
        `.` and `..` components are resolved lexically, so that the path is
        the one the file is found at when the directory holding it is listed,
        unless this gives another file because of a symbolic link.'''
-    found = join_sibling(path.parent, str(name))
+    found = path.parent / name if isinstance(name, Path) else join_sibling(path.parent, name)
     normal = Path(os.path.normpath(found))
 
     if normal != found:
@@ -1395,16 +1400,22 @@ def open_vhd(
         return ROMFile(file=source, name='Logical disk', size=layout.guest_size)
     parent = None
     if layout.disk_type == _DIFFERENCING:
+        candidates: dict[str, Path] = {}
+
         for name in sparse.parent_paths:
+            # Names that cannot be used, such as absolute paths in archives, are left out.
+            with suppress(InvalidPath, OSError, ValueError):
+                candidates[name] = _referenced_path(path, name)
+
+        for parent_path in candidates.values():
             try:
-                parent_path = _referenced_path(path, name)
                 part = _open_part(parent_path, skip_container_formats=skip_container_formats)
                 parent_layout = read_vhd(part)
             except (InvalidPath, OSError, ValueError):
                 continue
             if parent_layout.identifier == sparse.parent_id and parent_layout.guest_size == layout.guest_size:
                 # The names that are tried later may also find the same file.
-                names = tuple(other for other in sparse.parent_paths if _referenced_path(path, other) == parent_path)
+                names = tuple(name for name, candidate in candidates.items() if candidate == parent_path)
                 references.append((parent_path, path, names))
                 parent = open_vhd(
                     part, parent_layout, parent_path, ancestors=ancestors | {resolved},
