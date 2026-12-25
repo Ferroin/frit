@@ -9,6 +9,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 lazy import errno
 lazy import logging
+lazy import re
 
 lazy from concurrent.futures import BrokenExecutor, Future, ThreadPoolExecutor
 lazy from pathlib import Path
@@ -153,6 +154,21 @@ def test_unloadable_dats(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(DatabaseCollection, 'scan', lambda *_, **__: SimpleNamespace(errors=(failure,)))
     with pytest.raises(ManageDatError, match=r'broken\.dat: Damaged'):
         run(run.library.dats)
+    assert not run.target.exists()
+
+
+@pytest.mark.parametrize('directory', [False, True])
+@pytest.mark.parametrize('disk_entries', [0, 1000])
+def test_damaged_dat(directory: bool, disk_entries: int, run: Run) -> None:
+    '''A DAT that is damaged after its header MUST stop the run before the scan, with and without the disk cache.'''
+    run.library.write('game', b'game')
+    path = run.library.dat('dat', {'Game': {'game': b'game'}})
+    path.write_text(path.read_text().replace('</datafile>', '<game name="cut">'))
+    cache = run.config.cache
+    run.configure(cache=cache.model_copy(update={'dat': cache.dat.model_copy(update={'disk_entries': disk_entries})}))
+
+    with pytest.raises(ManageDatError, match=rf'{re.escape(path.name)}: Invalid XML'):
+        run(run.library.dats if directory else path)
     assert not run.target.exists()
 
 
