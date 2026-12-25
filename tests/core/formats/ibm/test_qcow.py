@@ -17,6 +17,7 @@ from frit.core.formats.ibm import pc
 from frit.core.formats.ibm.pc import QCOW, QCOW2, RawHardDisk
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
+lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -94,6 +95,7 @@ def test_qcow_backing_paths(folder: str, unmovable: bool, tmp_path: Path) -> Non
 @pytest.mark.parametrize('other', (True, False))
 def test_qcow_backing_path_through_link(other: bool, tmp_path: Path) -> None:
     '''The path of a backing file MUST NOT be normalized if this gives another file, or none, because of a symbolic link.'''
+    require_symlinks(tmp_path)
     (tmp_path / 'real' / 'sub').mkdir(parents=True)
     (tmp_path / 'link').symlink_to(tmp_path / 'real' / 'sub')
     if other:

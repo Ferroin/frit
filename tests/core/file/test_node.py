@@ -139,7 +139,7 @@ def test_extract_rejects_links(portable: bool, link_kind: str, tmp_path: Path, m
     victim = outside / 'file'
     victim.write_bytes(b'preserve')
     target = tmp_path / 'target'
-    require_symlinks()
+    require_symlinks(tmp_path)
     if link_kind == 'root':
         target.symlink_to(outside, target_is_directory=True)
     else:
@@ -1113,7 +1113,7 @@ def test_extract_directory_rejects_missing_or_conflicting_prefix(tmp_path: Path,
 
 
 def test_node_misc_edge_cases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Cover File.copy_to, direct Container subclassing, Archive base defaults, symlink extraction, and clean_member_path.'''
+    '''Cover File.copy_to, direct Container subclassing, Archive base defaults, and clean_member_path.'''
     from io import BytesIO
 
     from frit.core.file.node import ArchiveMemberBase, Container, File, clean_member_path
@@ -1148,7 +1148,23 @@ def test_node_misc_edge_cases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     assert Archive.member_digests(z, 'missing') == {}
     assert list(Archive._verification_entries(z)) == []
 
-    # extract_directory rejects symlinked parent inside target
+    tree_zip = tmp_path / 'tree.zip'
+    with ZipFile(tree_zip, 'w') as archive:
+        archive.writestr('prefix/sub/file.txt', b'data')
+
+    # ArchiveMemberBase._get_archive returns None when _member_path raises ValueError
+    monkeypatch.setattr(ArchiveMemberBase, '_member_path', classmethod(lambda cls, p, parent: (_ for _ in ()).throw(ValueError('bad'))))
+    assert ArchiveMemberBase._get_archive(tree_zip / 'prefix/sub/file.txt', frozenset()) is None
+
+    # clean_member_path with Windows-style sep/altsep
+    monkeypatch.setattr(os.path, 'sep', '\\')
+    monkeypatch.setattr(os.path, 'altsep', '/')
+    assert clean_member_path('a/b\\c?.txt ') == 'a\\b\\c_.txt'
+
+
+def test_extract_directory_rejects_links(tmp_path: Path) -> None:
+    '''extract_directory() MUST reject a link in the target that is the parent of a member.'''
+    require_symlinks(tmp_path, follow=False)
     tree_zip = tmp_path / 'tree.zip'
     with ZipFile(tree_zip, 'w') as archive:
         archive.writestr('prefix/sub/file.txt', b'data')
@@ -1159,15 +1175,6 @@ def test_node_misc_edge_cases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     (target / 'sub').symlink_to(real_dir)
     with pytest.raises(ValueError, match='must not contain links'):
         Zip(tree_zip).extract_directory(Path('prefix'), target)
-
-    # ArchiveMemberBase._get_archive returns None when _member_path raises ValueError
-    monkeypatch.setattr(ArchiveMemberBase, '_member_path', classmethod(lambda cls, p, parent: (_ for _ in ()).throw(ValueError('bad'))))
-    assert ArchiveMemberBase._get_archive(tree_zip / 'prefix/sub/file.txt', frozenset()) is None
-
-    # clean_member_path with Windows-style sep/altsep
-    monkeypatch.setattr(os.path, 'sep', '\\')
-    monkeypatch.setattr(os.path, 'altsep', '/')
-    assert clean_member_path('a/b\\c?.txt ') == 'a\\b\\c_.txt'
 
 
 

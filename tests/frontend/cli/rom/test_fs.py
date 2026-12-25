@@ -153,7 +153,7 @@ def test_cp_collision(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path, m
     if mode == 'directory':
         existing.mkdir()
     elif mode in ('symlink', 'dangling'):
-        require_symlinks()
+        require_symlinks(tmp_path)
         existing.symlink_to(tmp_path / ('image.rom' if mode == 'symlink' else 'absent'))
     else:
         existing.write_bytes(b'preserved')
@@ -233,7 +233,7 @@ def test_cp_parent_symlink(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Pa
     directory = tmp_path / 'real'
     directory.mkdir()
     alias = tmp_path / 'alias'
-    require_symlinks()
+    require_symlinks(tmp_path)
     alias.symlink_to(directory, target_is_directory=True)
     result = CliRunner().invoke(fs_module.FS, ('cp', str(rom[0]), 'fs0/FILE', str(alias / 'output')))
     assert result.exit_code == 0, result.output
@@ -280,7 +280,7 @@ def test_cat_invalid_symlinks(linked: Path, path: str, message: str) -> None:
 @pytest.mark.parametrize('mode', ('auto', 'link'))
 def test_cp_symlinks_as_links(linked: Path, tmp_path: Path, mode: str) -> None:
     '''Symbolic links MUST be recreated with their recorded targets, even dangling or looping ones.'''
-    require_symlinks()
+    require_symlinks(tmp_path)
     target = tmp_path / 'output'
     result = CliRunner().invoke(fs_module.FS, ('cp', '--symlinks', mode, str(linked), 'fs0', str(target)))
     assert result.exit_code == 0, result.output
@@ -387,6 +387,7 @@ def test_windows_symlinks_probe(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_cp_windows_directory_links(linked: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''On Windows, links that refer to a directory MUST be created as directory links, and the others as file links.'''
+    require_symlinks(tmp_path, follow=False)
     created: dict[str, bool] = {}
     symlink_to = Path.symlink_to
 

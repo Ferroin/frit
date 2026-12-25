@@ -390,7 +390,8 @@ def test_leftovers(tmp_path: Path) -> None:
         assert path.exists()
 
 
-def test_damaged_entry(tmp_path: Path) -> None:
+@pytest.mark.parametrize('damage', ('file', 'link'))
+def test_damaged_entry(damage: str, tmp_path: Path) -> None:
     '''A stored directory missing its file MUST be replaced, and one that is not a directory MUST NOT be used.'''
     store = _store(tmp_path)
 
@@ -403,23 +404,23 @@ def test_damaged_entry(tmp_path: Path) -> None:
         assert again == path
         assert again.read_bytes() == b'one'
 
-    for damage in ('file', 'link'):
-        shutil.rmtree(path.parent)
+    shutil.rmtree(path.parent)
+    target = tmp_path.parent / f'{tmp_path.name}-target'
 
-        if damage == 'file':
-            path.parent.write_bytes(b'not a directory')
-        else:
-            target = tmp_path.parent / f'{tmp_path.name}-target'
-            target.mkdir(exist_ok=True)
-            (target / 'a.bin').write_bytes(b'outside')
-            require_symlinks()
-            path.parent.symlink_to(target, target_is_directory=True)
+    if damage == 'file':
+        path.parent.write_bytes(b'not a directory')
+    else:
+        require_symlinks(tmp_path)
+        target.mkdir()
+        (target / 'a.bin').write_bytes(b'outside')
+        path.parent.symlink_to(target, target_is_directory=True)
 
-        with store.file(_b64(b'one'), 'a.bin') as again:
-            assert again == path
-            assert again.read_bytes() == b'one'
+    with store.file(_b64(b'one'), 'a.bin') as again:
+        assert again == path
+        assert again.read_bytes() == b'one'
 
-    assert (target / 'a.bin').read_bytes() == b'outside'
+    if damage == 'link':
+        assert (target / 'a.bin').read_bytes() == b'outside'
 
 
 def test_windows_locking(fake_windows: FakeMsvcrt, tmp_path: Path) -> None:

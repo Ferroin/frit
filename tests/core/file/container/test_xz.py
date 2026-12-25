@@ -63,7 +63,7 @@ def test_write_existing_destination(kind: str, method: str, tmp_path: Path) -> N
     if kind == 'file':
         target.write_bytes(b'existing')
     else:
-        require_symlinks()
+        require_symlinks(tmp_path)
         target.symlink_to(linked)
 
     with pytest.raises(FileExistsError):

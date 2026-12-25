@@ -28,6 +28,7 @@ lazy from frit.config import ConfigError, load_config_file
 lazy from frit.config.model import PluginSettings
 lazy from frit.core.filelock import FileLock
 lazy from frit.frontend.cli.core import CLI
+lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from typing import Final
@@ -230,6 +231,7 @@ def test_save_document_keeps_mode(tmp_path: Path) -> None:
 @pytest.mark.skipif(os.name == 'nt', reason='POSIX permissions')
 def test_save_document_symlink(tmp_path: Path) -> None:
     '''A symbolic link MUST be kept, with the file it points to locked and updated in the format the link names.'''
+    require_symlinks(tmp_path)
     (target := tmp_path / 'real' / 'settings.txt').parent.mkdir()
     target.write_bytes(b'version: 1\n')
     target.chmod(0o640)

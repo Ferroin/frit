@@ -719,7 +719,7 @@ def test_publish_outputs_existing(kind: str, name: str, tmp_path: Path) -> None:
         case 'folder':
             (tmp_path / name).mkdir()
         case 'link':
-            require_symlinks()
+            require_symlinks(tmp_path)
             (tmp_path / name).symlink_to('old')
 
     before = _published(tmp_path)
@@ -929,7 +929,7 @@ def test_new_output_replace_rejects_nonfiles(kind: str, error: type[OSError], tm
         if kind == 'directory':
             target.mkdir()
         else:
-            require_symlinks()
+            require_symlinks(tmp_path)
             if kind == 'symlink':
                 referent.write_bytes(b'original')
             target.symlink_to(referent)
@@ -1276,7 +1276,7 @@ def test_refuse_existing_path(kind: str, tmp_path: Path) -> None:
     elif kind == 'directory':
         path.mkdir()
     elif kind == 'dangling':
-        require_symlinks()
+        require_symlinks(tmp_path)
         path.symlink_to(tmp_path / 'missing')
 
     if kind == 'missing':
@@ -1515,7 +1515,7 @@ def test_reflink_file_missing(tmp_path: Path) -> None:
 @pytest.mark.parametrize('dangling', (True, False))
 def test_reflink_file_existing_link(dangling: bool, original: Path, tmp_path: Path) -> None:
     '''A symbolic link at the target MUST be left alone.'''
-    require_symlinks()
+    require_symlinks(tmp_path)
     destination = tmp_path / 'destination'
     if not dangling:
         destination.write_bytes(b'old')

@@ -132,7 +132,7 @@ def test_new_output_existing(kind: str, tmp_path: Path) -> None:
     elif kind == 'hardlink':
         path.hardlink_to(original)
     else:
-        require_symlinks()
+        require_symlinks(tmp_path)
         path.symlink_to(original if kind == 'symlink' else tmp_path / 'missing')
     before = set(tmp_path.iterdir())
     with pytest.raises(click.ClickException, match='already exists'):

@@ -32,6 +32,7 @@ lazy from frit.frontend.mcp.server import (
     create_server_controller,
 )
 lazy from frit.frontend.mcp.tools import ToolState
+lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -349,8 +350,8 @@ def test_plugin_reload_failure_closes_staged_log(tmp_path: Path, monkeypatch: py
         manager.close()
 
 
-def test_watch_targets_missing_dir_and_symlink(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''_watch_targets MUST resolve missing config directories to an existing ancestor and include symlink targets.'''
+def test_watch_targets_missing_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''_watch_targets MUST resolve missing config directories to an existing ancestor.'''
     missing_dir = tmp_path / 'does' / 'not' / 'exist'
     monkeypatch.setattr(server_module, 'config_dir', lambda: missing_dir)
 
@@ -361,21 +362,25 @@ def test_watch_targets_missing_dir_and_symlink(tmp_path: Path, monkeypatch: pyte
     assert _is_relevant_change(tmp_path / 'does', desired_dirs, target_paths)
     assert not _is_relevant_change(tmp_path / 'unrelated.txt', desired_dirs, target_paths)
 
-    if sys.platform != 'win32':
-        real_dir = tmp_path / 'real'
-        link_dir = tmp_path / 'link'
-        real_dir.mkdir()
-        link_dir.mkdir()
-        real_cfg = real_dir / 'target.yaml'
-        real_cfg.write_text('version: 1\n')
-        link_cfg = link_dir / 'config.yaml'
-        link_cfg.symlink_to(real_cfg)
 
-        w_dirs, _, t_paths = _watch_targets(link_cfg)
-        assert link_dir in w_dirs
-        assert real_dir in w_dirs
-        assert link_cfg in t_paths
-        assert real_cfg in t_paths
+@pytest.mark.skipif(sys.platform == 'win32', reason='Windows may not follow the link')
+def test_watch_targets_symlink(tmp_path: Path) -> None:
+    '''_watch_targets MUST include the target of a configuration file that is a symbolic link.'''
+    require_symlinks(tmp_path)
+    real_dir = tmp_path / 'real'
+    link_dir = tmp_path / 'link'
+    real_dir.mkdir()
+    link_dir.mkdir()
+    real_cfg = real_dir / 'target.yaml'
+    real_cfg.write_text('version: 1\n')
+    link_cfg = link_dir / 'config.yaml'
+    link_cfg.symlink_to(real_cfg)
+
+    w_dirs, _, t_paths = _watch_targets(link_cfg)
+    assert link_dir in w_dirs
+    assert real_dir in w_dirs
+    assert link_cfg in t_paths
+    assert real_cfg in t_paths
 
 
 def test_watch_config_triggers_reload_on_change(tmp_path: Path) -> None:

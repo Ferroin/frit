@@ -276,7 +276,7 @@ def test_ra_report(tools: Tools, roms: Path, monkeypatch: pytest.MonkeyPatch, ap
 
 def test_directory_cycle(tools: Tools, roms: Path) -> None:
     '''A directory reached again through a symbolic link MUST be scanned only once.'''
-    require_symlinks()
+    require_symlinks(roms)
     (roms / 'loop').symlink_to(roms, target_is_directory=True)
     result = tools['rom_report'](str(roms), hashes=[])['result']
     assert (result['reported'], result['errors']) == (1, [])

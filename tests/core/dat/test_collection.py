@@ -629,7 +629,7 @@ def test_detection_kept_only_for_cached_files(tmp_path: Path, probed: list[Path]
     (root / 'a.dat').write_text(_xml('A'))
     (root / 'b.dat').write_text(_xml('B'))
     write_cache(DatabaseCollection.scan(root / 'a.dat')[0], tmp_path / 'parsed')
-    require_symlinks()
+    require_symlinks(tmp_path)
     (root / HEADER).symlink_to(tmp_path / 'parsed' / HEADER)
     cache = DiskCache(tmp_path / 'cache', max_entries=1)
 

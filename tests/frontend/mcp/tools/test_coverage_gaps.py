@@ -23,6 +23,7 @@ lazy from frit.frontend.mcp._dispatch import ToolState
 lazy from frit.frontend.mcp.submissions import ToolError
 lazy from frit.frontend.mcp.tools import create_tools
 lazy from frit.frontend.mcp.tools._context import ToolContext
+lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -58,7 +59,7 @@ def test_patch_writer_rejects_non_creatable_and_auto_apply_empty(tmp_path: Path,
 
 
 def test_tool_context_safety_checks(tmp_path: Path) -> None:
-    '''ToolContext MUST reject non-writable containers, unsafe entry names, and symlink outputs.'''
+    '''ToolContext MUST reject non-writable containers and unsafe entry names.'''
     state = ToolState(_config(tmp_path, **{'local-files': True}))
     ctx = ToolContext(state)
 
@@ -69,6 +70,11 @@ def test_tool_context_safety_checks(tmp_path: Path) -> None:
     with pytest.raises(ToolError, match='Unsafe entry name'):
         ctx.copy_name('..')
 
+
+def test_tool_context_rejects_links(tmp_path: Path) -> None:
+    '''ToolContext MUST reject outputs that are symbolic links.'''
+    require_symlinks(tmp_path, follow=False)
+    ctx = ToolContext(ToolState(_config(tmp_path, **{'local-files': True})))
     link = tmp_path / 'link'
     link.symlink_to(tmp_path / 'target')
     with pytest.raises(ToolError, match='Output is a link'):

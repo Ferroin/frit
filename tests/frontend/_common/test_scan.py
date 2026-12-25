@@ -475,7 +475,7 @@ def test_scan_path_weak_tie(tmp_path: Path) -> None:
 
 def test_scan_path_excluded(tmp_path: Path) -> None:
     '''Links to the excluded directory and to folders in it MUST NOT be followed, and other directories MUST be scanned.'''
-    require_symlinks()
+    require_symlinks(tmp_path)
     root, target, other = tmp_path / 'root', tmp_path / 'target', tmp_path / 'other'
     for directory in (root / 'sub', target / 'folder', other):
         directory.mkdir(parents=True)

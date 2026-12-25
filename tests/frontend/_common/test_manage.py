@@ -334,7 +334,7 @@ def test_same_plan(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_target_in_source_through_link(run: Run) -> None:
     '''A link in the source to the target MUST NOT be followed.'''
-    require_symlinks()
+    require_symlinks(run.library.roms)
     run(DatSelection.NONE)
     (run.library.roms / 'link').symlink_to(run.target, target_is_directory=True)
     summary = run(DatSelection.NONE)
@@ -398,6 +398,7 @@ def test_relative_source(source: str, folder: str, run: Run, tmp_path: Path, mon
     work.mkdir()
     roms.mkdir(parents=True)
     if source.startswith('link'):
+        require_symlinks(tmp_path)
         (roms.parent / 'sub').mkdir()
         (work / 'link').symlink_to(roms.parent / 'sub')
     (roms / 'track.bin').write_bytes(b'?' * 2352)
