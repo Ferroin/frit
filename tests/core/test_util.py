@@ -22,6 +22,7 @@ import pytest
 lazy import frit.core.util as export_module
 
 lazy from frit.core.util import (
+    ReflinkUnsupported,
     bytes_to_iec,
     copy_file_data,
     file_size,
@@ -42,6 +43,7 @@ lazy from frit.core.util import (
     read_bounded,
     read_exact,
     record_path_dependency,
+    reflink_file,
     skip_bounded,
     stream_lock,
     track_path_dependencies,
@@ -1470,6 +1472,365 @@ def test_windows_rename_helpers(monkeypatch: pytest.MonkeyPatch, renamed: bool, 
     monkeypatch.setattr(export_module, '_posix_rename', posix_rename)
     getattr(export_module, name)('source', 'target')
     assert calls == [('posix', 'source', 'target', replace)] + ([] if renamed else [(function, 'source', 'target')])
+
+
+@pytest.fixture
+def original(tmp_path: Path) -> Path:
+    '''A file to make reflinks of.'''
+    path = tmp_path / 'original'
+    path.write_bytes(b'data' * 2500)
+    return path
+
+
+@pytest.mark.parametrize('size', (0, 1, 4095, 4096, 4097, 65536, 200_001))
+def test_reflink_file(size: int, tmp_path: Path) -> None:
+    '''A reflink MUST have the data of the source, whatever its size, and MUST NOT change with it.'''
+    source, target = tmp_path / 'source', tmp_path / 'target'
+    data = bytes(range(251)) * (size // 251 + 1)
+    source.write_bytes(data[:size])
+
+    try:
+        reflink_file(source, target)
+    except ReflinkUnsupported:
+        assert not target.exists()
+        pytest.skip('The filesystem of the temporary directory does not support reflinks')
+
+    assert target.read_bytes() == data[:size]
+    with open(source, 'r+b') as stream:
+        stream.write(b'\xff')
+    assert target.read_bytes() == data[:size]
+
+    with pytest.raises(FileExistsError):
+        reflink_file(source, target)
+    assert target.read_bytes() == data[:size]
+
+
+def test_reflink_file_missing(tmp_path: Path) -> None:
+    '''A source that does not exist MUST be an error of its own, and MUST NOT leave a file.'''
+    with pytest.raises(FileNotFoundError):
+        reflink_file(tmp_path / 'missing', tmp_path / 'target')
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize('dangling', (True, False))
+def test_reflink_file_existing_link(dangling: bool, original: Path, tmp_path: Path) -> None:
+    '''A symbolic link at the target MUST be left alone.'''
+    require_symlinks()
+    destination = tmp_path / 'destination'
+    if not dangling:
+        destination.write_bytes(b'old')
+    target = tmp_path / 'target'
+    target.symlink_to(destination)
+
+    with pytest.raises(FileExistsError):
+        reflink_file(original, target)
+    assert target.is_symlink()
+    assert destination.read_bytes() == b'old' if not dangling else not destination.exists()
+
+
+def test_reflink_file_race(original: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A file that another program creates after the check MUST be kept.'''
+    monkeypatch.setattr(sys, 'platform', 'linux')
+    monkeypatch.setattr(export_module, 'refuse_existing_path', lambda path: path.write_bytes(b'other'))
+    monkeypatch.setattr(export_module, 'import_module', _with_modules(fcntl=SimpleNamespace()))
+
+    with pytest.raises(FileExistsError):
+        reflink_file(original, tmp_path / 'target')
+    assert (tmp_path / 'target').read_bytes() == b'other'
+
+
+def test_reflink_file_other_system(original: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Systems without support for reflinks MUST report this.'''
+    monkeypatch.setattr(sys, 'platform', 'freebsd15')
+    with pytest.raises(ReflinkUnsupported):
+        reflink_file(original, tmp_path / 'target')
+    assert not (tmp_path / 'target').exists()
+
+
+def _with_modules(**modules: object) -> Callable[[str], object]:
+    '''Return a replacement for import_module() that gives the stand-ins for some modules.'''
+    real = export_module.import_module
+    return lambda name: modules[name] if name in modules else real(name)
+
+
+# The error codes of a reflink that fails, and whether they mean that it is not supported.
+_REFLINK_CODES: Final = (
+    (errno.EOPNOTSUPP, True), (errno.EXDEV, True), (errno.EINVAL, True), (errno.ENOTTY, True), (errno.ENOSPC, False), (errno.EIO, False),
+)
+
+
+def _check_reflink_error(source: Path, target: Path, code: int, unsupported: bool) -> None:
+    '''Check that a reflink fails with the given code, and leaves no file.'''
+    with pytest.raises(OSError) as error:
+        reflink_file(source, target)
+    assert (error.value.errno, error.value.filename, error.value.filename2) == (code, str(source), str(target))
+    assert isinstance(error.value, ReflinkUnsupported) == unsupported
+    assert not target.exists()
+
+
+@pytest.mark.parametrize(('code', 'unsupported'), ((0, False), *_REFLINK_CODES))
+def test_reflink_linux(code: int, unsupported: bool, original: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Linux MUST use the FICLONE operation of the new file.'''
+    def ioctl(clone: int, operation: int, source: int) -> None:
+        assert operation == 0x40049409
+        os.write(clone, os.read(source, 1_000_000))
+        if code:
+            raise OSError(code, 'Failed')
+
+    monkeypatch.setattr(sys, 'platform', 'linux')
+    monkeypatch.setattr(export_module, 'import_module', _with_modules(fcntl=SimpleNamespace(FICLONE=0x40049409, ioctl=ioctl)))
+    target = tmp_path / 'target'
+
+    if code:
+        _check_reflink_error(original, target, code, unsupported)
+    else:
+        reflink_file(original, target)
+        assert target.read_bytes() == original.read_bytes()
+
+
+@pytest.mark.parametrize(('code', 'unsupported'), ((0, False), *_REFLINK_CODES, (None, True)))
+def test_reflink_darwin(
+    code: int | None, unsupported: bool, original: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''macOS MUST use clonefile(), and the file MUST get the attributes of a new file instead of those of the source.
+
+       `code` is None if the system does not have the function.'''
+    import ctypes
+
+    target = tmp_path / 'target'
+    flags: list[tuple[Path, int]] = []
+
+    def clonefile(source: bytes, clone: bytes, options: int) -> int:
+        assert (source, clone, options) == (os.fsencode(original), os.fsencode(target), 0)
+        assert not target.exists()
+        if code:
+            ctypes.set_errno(code)
+            return -1
+        target.write_bytes(original.read_bytes())
+        os.utime(target, (1_000_000_000, 1_000_000_000))
+        target.chmod(0o444)
+        return 0
+
+    library = SimpleNamespace() if code is None else SimpleNamespace(clonefile=clonefile)
+    monkeypatch.setattr(sys, 'platform', 'darwin')
+    monkeypatch.setattr(ctypes, 'CDLL', lambda name, *, use_errno: library if name is None and use_errno else None)
+    monkeypatch.setattr(os, 'chflags', lambda path, value: flags.append((path, value)), raising=False)
+
+    if code != 0:
+        _check_reflink_error(original, target, errno.ENOSYS if code is None else code, unsupported)
+        return
+
+    reflink_file(original, target)
+    assert target.read_bytes() == original.read_bytes()
+    assert target.stat().st_mode == original.stat().st_mode
+    assert target.stat().st_mtime > 1_000_000_000
+    assert flags == [(target, 0)]
+
+
+class _FakeReFS:
+    '''Stand-ins for the parts of Windows used by reflink_file(), where the handle of a file is its descriptor.
+
+       `fail` is the code of the operation that fails with `error`, or 0 for
+       setting the length of the file. `checksums` holds the types of
+       checksums of the source and the new file.'''
+    CLUSTER: Final = 4096
+
+    def __init__(self: Self, *, flags: int = 0x08000000, fail: int | None = None, error: int = 0, checksums: tuple[int, int] = (0, 0)) -> None:
+        self.flags, self.fail, self.error = flags, fail, error
+        self.checksums = list(checksums)
+        self.calls: list[tuple[int, ...]] = []
+
+    def record(self: Self, *call: int) -> int:
+        '''Record an operation, and return whether it works.'''
+        self.calls.append(call)
+        return int(call[0] != self.fail)
+
+    def WinDLL(self: Self, name: str, use_last_error: bool) -> object:  # noqa: N802
+        import ctypes
+
+        assert (name, use_last_error) == ('kernel32', True)
+
+        def volume_information(_handle: int, _name: None, _size: int, _serial: None, _length: None, flags: Any, _fs: None, _fs_size: int) -> int:
+            flags._obj.value = self.flags
+            return 1
+
+        def set_information(handle: int, information_class: int, information: Any, size: int) -> int:
+            assert (information_class, size) == (6, 8)
+            os.truncate(handle, information._obj.value)
+            return self.record(0, information._obj.value)
+
+        def control(
+            handle: int, code: int, data: Any, size: int, result: Any, result_size: int, returned: Any, overlapped: None,
+        ) -> int:
+            assert returned is not None and overlapped is None
+
+            match code:
+                case 0x9027C:
+                    assert result_size == 16
+                    result._obj.ChecksumAlgorithm = self.checksums[sum(call[0] == code for call in self.calls)]
+                    result._obj.ClusterSizeInBytes = self.CLUSTER
+                    return self.record(code)
+                case 0x9C280:
+                    assert size == 8
+                    return self.record(code, data._obj.ChecksumAlgorithm)
+                case 0x98344:
+                    extents = data._obj
+                    assert size == ctypes.sizeof(extents) and extents.SourceFileOffset == extents.TargetFileOffset
+                    with open(handle, 'r+b', closefd=False) as clone, open(extents.FileHandle, 'rb', closefd=False) as source:
+                        source.seek(extents.SourceFileOffset)
+                        clone.seek(extents.TargetFileOffset)
+                        clone.write(source.read(extents.ByteCount))
+                    return self.record(code, extents.SourceFileOffset, extents.ByteCount)
+                case _:
+                    assert code == 0x900C4 and size == (0 if data is None else 1)
+                    return self.record(code, 1 if data is None else data._obj.value)
+
+        return SimpleNamespace(
+            DeviceIoControl=_Function(control), GetVolumeInformationByHandleW=_Function(volume_information),
+            SetFileInformationByHandle=_Function(set_information),
+        )
+
+
+class _Function:
+    '''A function whose attributes can be set, as for those of ctypes.'''
+    def __init__(self: Self, function: Callable[..., int]) -> None:
+        self.__function = function
+
+    def __call__(self: Self, *args: Any) -> int:
+        return self.__function(*args)
+
+
+@pytest.fixture
+def fake_refs(monkeypatch: pytest.MonkeyPatch) -> Callable[..., _FakeReFS]:
+    '''Make reflink_file() use _FakeReFS, as configured by the arguments of the returned function.'''
+    import ctypes
+
+    def install(**kwargs: Any) -> _FakeReFS:
+        fake = _FakeReFS(**kwargs)
+        msvcrt = SimpleNamespace(get_osfhandle=lambda fd: fd)
+        if os.name == 'nt':
+            # The source is still opened with the real function.
+            msvcrt.open_osfhandle = getattr(export_module.import_module('msvcrt'), 'open_osfhandle')
+        monkeypatch.setattr(export_module, 'import_module', _with_modules(msvcrt=msvcrt))
+        monkeypatch.setattr(sys, 'platform', 'win32')
+        monkeypatch.setattr(ctypes, 'WinDLL', fake.WinDLL, raising=False)
+        monkeypatch.setattr(ctypes, 'get_last_error', lambda: fake.error, raising=False)
+        monkeypatch.setattr(ctypes, 'FormatError', lambda code: f'error {code}', raising=False)
+        return fake
+
+    return install
+
+
+@pytest.mark.parametrize(('size', 'pieces'), (
+    (0, ()),
+    (1, ((0, 4096),)),
+    (4096, ((0, 4096),)),
+    (8193, ((0, 8192), (8192, 4096))),
+    (16384, ((0, 8192), (8192, 8192))),
+))
+def test_reflink_windows(
+    size: int, pieces: tuple[tuple[int, int], ...], tmp_path: Path, fake_refs: Callable[..., _FakeReFS], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Windows MUST set the length of the new file first, while it is sparse, so that this takes up no space.
+
+       It MUST then share whole clusters in pieces of a limited size.'''
+    source, target = tmp_path / 'source', tmp_path / 'target'
+    source.write_bytes(bytes(range(256)) * (size // 256) + bytes(size % 256))
+    monkeypatch.setattr(export_module, '_REFLINK_PIECE', 8192)
+    fake = fake_refs()
+    reflink_file(source, target)
+
+    assert fake.calls == [
+        (0x900C4, 1), (0x9027C,), (0x9027C,), (0, size), *((0x98344, *piece) for piece in pieces), (0x900C4, 0),
+    ]
+    assert target.read_bytes() == source.read_bytes()
+
+
+def test_reflink_windows_piece() -> None:
+    '''The pieces MUST be smaller than 4 GiB, and MUST consist of whole clusters of any size.'''
+    assert export_module._REFLINK_PIECE < 2 ** 32
+    assert export_module._REFLINK_PIECE % (2 ** 21) == 0
+
+
+def test_reflink_windows_attributes(
+    original: Path, tmp_path: Path, fake_refs: Callable[..., _FakeReFS], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''The new file MUST have checksums before it has any data, and MUST stay sparse, if this is the case for the source.'''
+    fake = fake_refs(checksums=(2, 0))
+    real = os.fstat
+
+    def fstat(fd: int) -> object:
+        status = real(fd)
+        return SimpleNamespace(st_dev=status.st_dev, st_size=status.st_size, st_file_attributes=0x200)
+
+    with monkeypatch.context() as context:
+        context.setattr(export_module, 'os', _Delegate(os, fstat=fstat))
+        reflink_file(original, tmp_path / 'target')
+
+    assert fake.calls == [(0x900C4, 1), (0x9027C,), (0x9027C,), (0x9C280, 2), (0, 10_000), (0x98344, 0, 12_288)]
+    assert (tmp_path / 'target').read_bytes() == original.read_bytes()
+
+
+class _Delegate:
+    '''Has the attributes of a module, except for those that are given.'''
+    def __init__(self: Self, module: object, **attributes: object) -> None:
+        self.__module = module
+        self.__dict__.update(attributes)
+
+    def __getattr__(self: Self, name: str) -> object:
+        return getattr(self.__module, name)
+
+
+@pytest.mark.parametrize('fail', (0, 0x900C4, 0x9027C, 0x98344))
+@pytest.mark.parametrize(('error', 'unsupported'), ((1, True), (17, True), (50, True), (87, True), (347, True), (5, False), (112, False)))
+def test_reflink_windows_errors(
+    fail: int, error: int, unsupported: bool, original: Path, tmp_path: Path, fake_refs: Callable[..., _FakeReFS],
+) -> None:
+    '''Each operation that fails MUST be an error that says whether reflinks are supported, and MUST NOT leave a file.'''
+    fake_refs(fail=fail, error=error)
+    with pytest.raises(OSError) as raised:
+        reflink_file(original, tmp_path / 'target')
+    assert raised.value.strerror == f'error {error}'
+    assert isinstance(raised.value, ReflinkUnsupported) == unsupported
+    assert not (tmp_path / 'target').exists()
+
+
+def test_reflink_windows_stays_sparse(
+    original: Path, tmp_path: Path, fake_refs: Callable[..., _FakeReFS], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''A finished reflink MUST be kept if it cannot be made an ordinary file again.'''
+    fake = fake_refs(error=50)
+    sparse = iter((None, 0x900C4))
+    result = fake.record
+
+    def record(*call: int) -> int:
+        if call[0] == 0x900C4:
+            fake.fail = next(sparse)
+        return result(*call)
+
+    monkeypatch.setattr(fake, 'record', record)
+    reflink_file(original, tmp_path / 'target')
+    assert fake.calls[-1] == (0x900C4, 0)
+    assert (tmp_path / 'target').read_bytes() == original.read_bytes()
+
+
+@pytest.mark.parametrize('same', (True, False))
+def test_reflink_windows_volume(
+    same: bool, tmp_path: Path, fake_refs: Callable[..., _FakeReFS], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''An empty file MUST NOT seem to work on a volume without reflinks, or between two volumes.'''
+    (tmp_path / 'empty').touch()
+    fake = fake_refs(flags=0 if same else 0x08000000)
+    real = os.fstat
+    devices = iter((1, 1 if same else 2))
+
+    with monkeypatch.context() as context:
+        context.setattr(export_module, 'os', _Delegate(os, fstat=lambda fd: SimpleNamespace(st_dev=next(devices), st_size=real(fd).st_size)))
+        with pytest.raises(ReflinkUnsupported):
+            reflink_file(tmp_path / 'empty', tmp_path / 'target')
+
+    assert fake.calls == []
+    assert not (tmp_path / 'target').exists()
 
 
 def test_path_fingerprint_directory_contents(tmp_path: Path) -> None:
