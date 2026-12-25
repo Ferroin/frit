@@ -20,7 +20,7 @@ lazy from itertools import batched
 lazy from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from frit.core.types.info import ObjectInfo
-lazy from frit.core.file.node import Archive, ArchiveMemberDirectory, get_node
+lazy from frit.core.file.node import Archive, ArchiveMemberDirectory, get_node, join_archive_member
 lazy from frit.core.registry import CONTAINER_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint, record_path_dependency, track_path_dependencies
@@ -731,7 +731,7 @@ def _iter_detected(
             continue
 
         for member, fmt in found:
-            yield (file / member if member else file, fmt)
+            yield (join_archive_member(file, member) if member else file, fmt)
 
 
 def _covered_by_source(
@@ -825,7 +825,7 @@ def _cache_file(
     ret = []
 
     for member, fmt in found:
-        target = file / member if member else file
+        target = join_archive_member(file, member) if member else file
 
         if issubclass(fmt, DATCache) or source_file(target) is None or (not force and cache.is_cached(target, fmt.META.id)):
             ret.append(_Cached(target=target, fmt=fmt))

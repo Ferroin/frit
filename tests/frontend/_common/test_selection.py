@@ -535,6 +535,29 @@ def test_detected_folders(library: Library) -> None:
     assert library.files(game) == {'sheet/disc.cue': 'Game/sheet/disc.cue', 'tracks/1.bin': 'Game/tracks/1.bin'}
 
 
+@pytest.mark.parametrize('folder', ('', 'x:/', 'dir/'))
+def test_detected_drive_letters(folder: str, library: Library) -> None:
+    '''Members of archives with names that look like they start with a drive letter MUST be selected with their names.'''
+    names = [f'{folder}x:y.cue', f'{folder}x:y.bin']
+    library.zip('Game.zip', {
+        names[0]: b'FILE "x:y.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n', names[1]: b'\x01' * 2352,
+    })
+    game, = library.detect().games
+
+    assert [file.name for file in game.files] == ['x:y.cue', 'x:y.bin']
+    assert [file.sources[0].path for file in game.files] == [Path(f'{library.roms}/Game.zip/{name}') for name in names]
+
+
+def test_detected_set_drive_letters(library: Library) -> None:
+    '''Files of whole sets with names that look like they start with a drive letter MUST be selected with their names.'''
+    library.zip('set.zip', dict.fromkeys((*(f'x:/{name}' for name in ARCADE), 'x:/x:extra'), b'data'))
+    game, = library.detect().games
+
+    assert {file.name: file.sources[0].path for file in game.files} == {
+        name: Path(f'{library.roms}/set.zip/{name}') for name in (*(f'x:/{name}' for name in ARCADE), 'x:/x:extra')
+    }
+
+
 @pytest.mark.parametrize('patched', (False, True))
 def test_detected_compressed(patched: bool, library: Library, get_test_data: Callable[[str], Path]) -> None:
     '''Compressed data MUST be written decompressed and patched data patched, both under the source name.'''

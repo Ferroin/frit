@@ -11,7 +11,7 @@ import rich_click as click
 
 lazy from frit.core.dat.write import portable_component
 lazy from frit.core.file import open_file
-lazy from frit.core.file.node import Archive, ArchiveMemberDirectory, ArchiveMemberFile, get_node
+lazy from frit.core.file.node import Archive, ArchiveMemberDirectory, ArchiveMemberFile, get_node, join_archive_member
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import open_shared
 
@@ -33,7 +33,7 @@ def split_container_path(value: str) -> tuple[Path, str]:
     trailing = '/' if value.endswith(('/', os.sep)) else ''
     for parent in path.parents:
         if parent.is_file():
-            return parent, path.relative_to(parent).as_posix() + trailing
+            return parent, '/'.join(path.relative_to(parent).parts) + trailing
         if parent.is_dir():
             break
     offset = value.rfind('#')
@@ -64,12 +64,11 @@ class ArchivePath(click.Path):
         if not os.access(container, os.R_OK):
             self.fail(f'Container {str(container)!r} is not readable.', param, ctx)
 
-        relative = Path(member.lstrip('/'))
-        if relative.anchor or '..' in relative.parts:
+        candidate = join_archive_member(container, member.lstrip('/'))
+        if not candidate.is_relative_to(container) or '..' in candidate.relative_to(container).parts:
             self.fail(f'Invalid archive member path {member!r}.', param, ctx)
 
         try:
-            candidate = container / relative
             node = get_node(candidate)
         except (FRITException, OSError, ValueError) as error:
             self.fail(f'Cannot access {str(path)!r}: {error}', param, ctx)

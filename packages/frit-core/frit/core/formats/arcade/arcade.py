@@ -21,7 +21,7 @@ from ...rom.hash import DeferredHash
 from ...types.format import PRIORITY_HEURISTIC
 lazy from .._plugin.neosd import catalog_layouts
 lazy from ...file.container import _torrentzip
-lazy from ...file.node import Archive, ArchiveMemberDirectory, Directory, get_node
+lazy from ...file.node import Archive, ArchiveMemberDirectory, Directory, get_node, join_archive_member
 lazy from ...rom.base import ROMView, ROMViewRole
 lazy from ...rom.hash import CRC32, update_hashes
 lazy from ...rom.systems.neogeo import unpack
@@ -198,10 +198,11 @@ class _SetFile(ROMPart):
             return self.__path
 
         # Absolute names and names with `..` components would refer to files outside the archive, and `.` to the archive itself.
-        member = Path(self.__member)
-        if not member.parts or member.anchor or '..' in member.parts or self.__member not in (str(member), member.as_posix()):
+        path = join_archive_member(self.__archive.path, self.__member)
+        parts = path.relative_to(self.__archive.path).parts if path.is_relative_to(self.__archive.path) else ()
+        if not parts or '..' in parts or self.__member not in (os.path.sep.join(parts), '/'.join(parts)):
             return None
-        return self.__archive.path / member
+        return path
 
     @property
     def name(self: Self) -> str:

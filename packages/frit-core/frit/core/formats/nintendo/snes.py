@@ -36,7 +36,7 @@ from ...rom.systems.snes import SNESRAHash
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ...dat.formats._bml import parse_blocks
 lazy from ...file import open_file
-lazy from ...file.node import Archive, DirectoryBase, FileBase, get_node
+lazy from ...file.node import Archive, DirectoryBase, FileBase, get_node, join_archive_member
 lazy from ...rom.base import ROMFile
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...rom.helpers.sound import sound_text
@@ -1214,7 +1214,7 @@ class SNESBML(
             member = cls._primary_member(node)
             if member is None:
                 raise InvalidFormat('Expected one manifest.bml in the archive')
-            return path / member
+            return join_archive_member(path, member)
         if isinstance(node, DirectoryBase):
             return path / _MANIFEST
         return path

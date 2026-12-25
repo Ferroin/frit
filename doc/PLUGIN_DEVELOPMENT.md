@@ -226,6 +226,12 @@ def is_valid_output(cls, path: Path, flags: Mapping[str, CreateFlagValue] = froz
 The method should be fast, as it is called for each archive that might be copied. It does not have to check the members,
 or flags that leave no trace in the archive, such as a compression level.
 
+## Paths of archive members
+
+Plugins that open archive members by path MUST create the path with `frit.core.file.node.join_archive_member()`, and
+plugins that open files named by another file MUST use `join_sibling()` from the same module. The `/` operator of `Path`
+MUST NOT be used for this, as Windows takes the start of a name such as `x:y.bin` for a drive letter.
+
 ## DAT formats
 
 DAT format classes subclass `frit.core.dat.base.FileDatabase`, whose docstrings describe the methods to implement. A format

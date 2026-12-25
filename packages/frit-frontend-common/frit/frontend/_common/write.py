@@ -29,7 +29,7 @@ lazy from tempfile import TemporaryDirectory, mkdtemp
 lazy from uuid import uuid4
 
 from frit.core.types.exceptions import FRITException
-lazy from frit.core.file.node import FileBase, get_node
+lazy from frit.core.file.node import FileBase, get_node, join_archive_member
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.hash import hash_data
 lazy from frit.core.util import (
@@ -716,8 +716,9 @@ def verify_archive(output: PlannedArchive, options: WriteOptions, /) -> bool | B
         if not {str(member.path) for member in conversions}.issubset(archive.members):
             raise WriteError('The archive does not have all converted ROMs')
 
-        files = (file for member in conversions for file in (path / member.path, *_converted_files(member, path / member.path)))
-        return frozenset(file.relative_to(path).as_posix() for file in files)
+        primary = ((member, join_archive_member(path, str(member.path))) for member in conversions)
+        files = (file for member, first in primary for file in (first, *_converted_files(member, first)))
+        return frozenset('/'.join(file.relative_to(path).parts) for file in files)
 
     def matches(archive: Archive, converted: frozenset[str]) -> bool:
         '''Compare what the archive records without reading any data.'''

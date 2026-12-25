@@ -9,6 +9,7 @@ lazy from pathlib import Path
 
 from frit.core.plugin import PluginKind
 from frit.core.types.format import FormatMatch, LiteAutodetectionRegistry
+lazy from frit.core.file.node import join_archive_member
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint
 
@@ -66,12 +67,13 @@ class DatabaseRegistry(_RegistryBase):
         members = tuple(member for member in archive.members if not member.endswith('/'))
         if len(members) != len(set(members)):
             # A name can resolve to different entries on a forward-only reader.
-            return tuple((member, fmt) for member in members if (fmt := self.best_format(archive.path / member, **kwargs)) is not None)
+            matches = ((member, self.best_format(join_archive_member(archive.path, member), **kwargs)) for member in members)
+            return tuple((member, fmt) for member, fmt in matches if fmt is not None)
 
         for group in batched(members, _ARCHIVE_BATCH_SIZE):
             with _use_archive_probe(_archive_probe(archive, group)):
                 for member in group:
-                    fmt = self.best_format(archive.path / member, **kwargs)
+                    fmt = self.best_format(join_archive_member(archive.path, member), **kwargs)
                     if fmt is not None:
                         ret.append((member, fmt))
         return tuple(ret)
