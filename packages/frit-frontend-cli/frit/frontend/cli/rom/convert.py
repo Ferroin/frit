@@ -13,6 +13,7 @@ import rich_click as click
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.types.format import CompoundFormat
+lazy from frit.frontend._common.selection import rom_name
 
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from .._paths import ArchivePath
@@ -67,7 +68,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 @click.argument('OUTPUTFILE', type=click.Path(
     exists=False,
     file_okay=True,
-    dir_okay=False,
+    dir_okay=True,
     readable=True,
     allow_dash=False,
     path_type=Path,
@@ -91,7 +92,9 @@ def convert(
        On success, this command prints nothing to standard output.
 
        Converts INPUTFILE to the format specified by OUTPUTFORMAT, and writes
-       the result to OUTPUTFILE.
+       the result to OUTPUTFILE. If OUTPUTFILE is an existing directory, the
+       result is written inside it, named after INPUTFILE with the preferred
+       extension of the output format.
 
        This command supports softpatching of ROM images. The output will
        reflect the values after the ROM is modified by any patches for the
@@ -116,6 +119,9 @@ def convert(
     if isinstance(R, CompoundFormat) or R.META.converter is None or rom.META.id not in R.META.converter.formats:
         log_message(_LOGGER, logging.ERROR, f'Conversion from {rom.META.id} to {outputformat} is not supported')
         ctx.exit(ExitStatus.INVALID_FORMAT)
+
+    if outputfile.is_dir():
+        outputfile /= rom_name(rom) + FORMAT_REGISTRY.output_extension(R)
 
     try:
         with processing_status('Generating ROM'):

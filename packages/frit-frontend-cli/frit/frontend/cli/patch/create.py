@@ -14,7 +14,7 @@ import rich_click as click
 
 lazy from rich.progress import DownloadColumn
 
-lazy from frit.core.file.patch import ApplyFailed, InvalidSource, observe_generation
+lazy from frit.core.file.patch import REGISTRY, ApplyFailed, InvalidSource, observe_generation
 lazy from frit.core.file.patch.exceptions import InvalidTarget
 lazy from frit.core.util import file_size, write_all
 
@@ -104,7 +104,7 @@ def _generate_progress(total: int) -> Iterator[None]:
 @click.argument('PATCHFILE', type=click.Path(
     exists=False,
     file_okay=True,
-    dir_okay=False,
+    dir_okay=True,
     readable=True,
     allow_dash=False,
     path_type=Path,
@@ -123,7 +123,8 @@ def create(
        On success, this command prints nothing to standard output.
 
        Create a patch with the given format from INPUTFILE and OUTPUTFILE, and write it to PATCHFILE.
-       PATCHFILE must not already exist.
+       PATCHFILE must not already exist. If it is an existing directory, the patch is written inside it, named after
+       INPUTFILE with the preferred extension of the format, as automatic softpatching expects.
 
        Generation flags for the format may be set with --flag. Choosing the xdelta3 alias of
        the VCDIFF format sets its xdelta3 flag unless that flag is given explicitly.
@@ -135,6 +136,9 @@ def create(
        For a list of supported patch formats, run `frit patch format list`.'''
     cls = get_creatable_patch(ctx, fmt)
     options = parse_generate_flags(cls, fmt, flags)
+
+    if patchfile.is_dir():
+        patchfile /= inputfile.stem + REGISTRY.output_extension(cls)
 
     with _patch_errors(ctx):
         with open_raw_input(inputfile) as f1, open_raw_input(outputfile) as f2:

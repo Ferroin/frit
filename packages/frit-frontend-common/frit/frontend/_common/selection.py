@@ -344,7 +344,7 @@ def _load(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, chos
     return _LoadedROM(rom=rom, paths=paths, fingerprints=tuple(sorted(states)))
 
 
-def _strip_extension(name: str, extensions: Iterable[str]) -> str:
+def strip_extension(name: str, extensions: Iterable[str]) -> str:
     '''Remove the longest of the given extensions that a file name has, or its last one if it has none of them.'''
     found = max((extension for extension in extensions if name.lower().endswith(extension.lower())), key=len, default='')
     return name[:-len(found)] if 0 < len(found) < len(name) else PurePath(name).stem
@@ -418,7 +418,7 @@ def _rom_files(rom: ROM, paths: tuple[Path, ...], reference: SourceRef, archived
                 part = 'patched'
 
         if len(paths) == 1:
-            ending = name.removeprefix(_strip_extension(name, rom.META.file_extensions))
+            ending = name.removeprefix(strip_extension(name, rom.META.file_extensions))
 
         source = SourceRef(
             path=path, part=part, format=reference.format, patches=() if part is None else reference.patches,
@@ -441,7 +441,7 @@ def _set_name(rom: ROM) -> str:
     root = _set_root(rom)
     node = get_node(root, skip_container_formats=rom.skip_container_formats)
     name = os.path.basename(os.path.abspath(root))
-    return _strip_extension(name, node.META.file_extensions) if isinstance(node, Archive) else name
+    return strip_extension(name, node.META.file_extensions) if isinstance(node, Archive) else name
 
 
 def _rom_name(rom: ROM) -> str:
@@ -453,7 +453,12 @@ def _rom_name(rom: ROM) -> str:
     if len(renamable) > 1 and primary in renamable and not isinstance(node, CompressedFile):
         return primary.name.removesuffix(renamable[primary])
 
-    return _strip_extension(node.file_name, rom.META.file_extensions)
+    return strip_extension(node.file_name, rom.META.file_extensions)
+
+
+def rom_name(rom: ROM, /) -> str:
+    '''Return the name of a ROM without its extension, as used to name files made from it.'''
+    return _set_name(rom) if rom.whole_set else _rom_name(rom)
 
 
 def _extensions(format_id: str, /) -> frozenset[str]:
@@ -522,7 +527,7 @@ def _describe(
         paths=loaded.paths,
         reference=reference,
         group=rom.META.platform,
-        name=_set_name(rom) if rom.whole_set else _rom_name(rom),
+        name=rom_name(rom),
         kind=GameKind.SET if rom.whole_set else GameKind.ROM,
         archived=archived,
         files=files,
@@ -894,7 +899,7 @@ class _Selector:
 
         # The names of MAME disks have no extension.
         if item.kind is not ItemKind.DISK:
-            name = _strip_extension(name, _extensions(rom.reference.format))
+            name = strip_extension(name, _extensions(rom.reference.format))
 
         originals = tuple(self.__item(items[position], game.items[position], preferred=rom).file for position in positions)
         file = _converted_file(f'{folder}{separator}{name}', rom, originals, self.__convert[rom.reference.format])
@@ -1106,6 +1111,8 @@ __all__: Final = (
     'UnselectedGame',
     'disk_folders',
     'group_skipped',
+    'rom_name',
     'select_by_detection',
     'select_with_dats',
+    'strip_extension',
 )
