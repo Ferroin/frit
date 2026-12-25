@@ -342,6 +342,7 @@ def report(
                     formats=dat_fmt,
                     skip_formats=exclude_dat_formats,
                     skip_container_formats=exclude_container_formats,
+                    read_entries=True,
                     mem_entries=config.cache.dat.mem_entries,
                     disk_cache=disk_cache,
                     executor=executor if datpath.is_dir() else None,
