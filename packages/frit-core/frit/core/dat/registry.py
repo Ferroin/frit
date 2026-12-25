@@ -62,9 +62,14 @@ class DatabaseRegistry(_RegistryBase):
            Every member that is not a directory is checked with
            best_format(), passing on `kwargs`, and the members that match a
            format are returned with that format, in the order they are
-           listed in the archive.'''
+           listed in the archive. Members with a path that refers to a
+           different member, as described for Archive.member_name(), are
+           left out, as checking them would check that member again.'''
         ret = []
-        members = tuple(member for member in archive.members if not member.endswith('/'))
+        members = tuple(
+            member for member in archive.members
+            if not member.endswith('/') and archive.member_name(join_archive_member(archive.path, member)) == member
+        )
         if len(members) != len(set(members)):
             # A name can resolve to different entries on a forward-only reader.
             matches = ((member, self.best_format(join_archive_member(archive.path, member), **kwargs)) for member in members)
