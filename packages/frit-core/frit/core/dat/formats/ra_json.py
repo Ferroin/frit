@@ -22,6 +22,7 @@ from frit.core.dat.retroachievements.snapshot import FORMAT, InvalidSnapshot, Sn
 lazy from frit.core.dat.lru import LRUCache
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata
 lazy from frit.core.file import open_file
+lazy from frit.core.file.node import join_sibling
 lazy from frit.core.util import path_fingerprint
 
 if TYPE_CHECKING:
@@ -79,7 +80,7 @@ class RetroAchievementsSnapshot(
 
     def _load_metadata(self: Self, file: ROBinary) -> DatabaseMetadata:
         self.__index = SnapshotIndex.from_json(file.read())
-        paths = (self.path.parent / chunk.name for chunk in self.__index.files)
+        paths = (self.__chunk_path(chunk.name) for chunk in self.__index.files)
         self.__dependencies = tuple((path, path_fingerprint(path)) for path in paths)
         self.__offsets = (0, *accumulate(f.count for f in self.__index.files))
 
@@ -96,11 +97,15 @@ class RetroAchievementsSnapshot(
         '''The chunk files and their fingerprints at the time the index was read.'''
         return self.__dependencies
 
+    def __chunk_path(self: Self, name: str) -> Path:
+        '''Return the path of a chunk file, which is in the same archive as the index if that is in one.'''
+        return join_sibling(self.path.parent, name, self.skip_container_formats)
+
     def __load_chunk(self: Self, number: int) -> tuple[SnapshotEntry, ...]:
         '''Read the entries of a chunk from its chunk file.'''
         file = self.__index.files[number]
 
-        with open_file(self.path.parent / file.name, skip_container_formats=self.skip_container_formats) as info:
+        with open_file(self.__chunk_path(file.name), skip_container_formats=self.skip_container_formats) as info:
             entries = decode_chunk(info.file.read(), self.__index.console.id)
 
         if len(entries) != file.count or any(not file.covers(entry.hash.md5) for entry in entries):
