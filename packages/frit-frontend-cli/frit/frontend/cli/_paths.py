@@ -64,8 +64,8 @@ class ArchivePath(click.Path):
         if not os.access(container, os.R_OK):
             self.fail(f'Container {str(container)!r} is not readable.', param, ctx)
 
-        candidate = join_archive_member(container, member.lstrip('/'))
-        if not candidate.is_relative_to(container) or '..' in candidate.relative_to(container).parts:
+        candidate = join_archive_member(container, member)
+        if '..' in Path(f'./{member}').parts:
             self.fail(f'Invalid archive member path {member!r}.', param, ctx)
 
         try:

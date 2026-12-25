@@ -473,11 +473,11 @@ def test_detected_root_set(library: Library, monkeypatch: pytest.MonkeyPatch) ->
 
 def test_detected_member_without_path(library: Library) -> None:
     '''A member of a set whose name is not a path in the archive MUST be read as a part of the set.'''
-    path = library.zip('set.zip', {name: name.encode() for name in (*ARCADE, '../evil.p1')})
+    path = library.zip('set.zip', {name: name.encode() for name in (*ARCADE, './evil.p1')})
     game, = library.detect().games
-    source = next(file.sources[0] for file in game.files if file.name == '../evil.p1')
+    source = next(file.sources[0] for file in game.files if file.name == './evil.p1')
 
-    assert (source.path, source.part, _read(source)) == (path, '../evil.p1', b'../evil.p1')
+    assert (source.path, source.part, _read(source)) == (path, './evil.p1', b'./evil.p1')
 
 
 def test_set_member_names(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:

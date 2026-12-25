@@ -215,19 +215,21 @@ def test_view_paths(tmp_path: Path) -> None:
     (directory / 'sub' / 'a.u1').write_bytes(b'abc')
     path = tmp_path / 'board.zip'
     with zipfile.ZipFile(path, 'w') as archive:
-        for name in ('sub/a.u1', '../b.u2', '/c.u3', './d.u4', 'sub//e.u5', '.', 'x:f.u6', '/sub/g.u7', '/h.u8', 'h.u8'):
+        for name in ('sub/a.u1', '../b.u2', '/c.u3', './d.u4', 'sub//e.u5', '.', 'x:f.u6', '/sub/g.u7', '/h.u8', 'h.u8', '../sub/i.u9'):
             archive.writestr(name, name.encode())
 
     assert {view.name: view.path for view in ArcadeROM(directory).match_views} == {'sub/a.u1': directory / 'sub' / 'a.u1'}
     assert {view.name: view.path for view in ArcadeROM(path).match_views} == {
-        'sub/a.u1': path / 'sub' / 'a.u1', '../b.u2': None, '/c.u3': path / 'c.u3', './d.u4': None, 'sub//e.u5': None, '.': None,
+        'sub/a.u1': path / 'sub' / 'a.u1', '../b.u2': path / 'b.u2', '/c.u3': path / 'c.u3', './d.u4': None, 'sub//e.u5': None, '.': None,
         'x:f.u6': Path(f'{path}/x:f.u6'), '/sub/g.u7': path / 'sub' / 'g.u7', '/h.u8': None, 'h.u8': path / 'h.u8',
+        '../sub/i.u9': path / 'sub' / 'i.u9',
     }
     directory_set = ArcadeROM(path / 'sub')
     assert {view.name: view.path for view in directory_set.match_views} == {
-        'a.u1': path / 'sub' / 'a.u1', '/e.u5': None, 'g.u7': path / 'sub' / 'g.u7',
+        'a.u1': path / 'sub' / 'a.u1', '/e.u5': None, 'g.u7': path / 'sub' / 'g.u7', 'i.u9': path / 'sub' / 'i.u9',
     }
     assert directory_set['g.u7'].read() == b'/sub/g.u7'
+    assert directory_set['i.u9'].read() == b'../sub/i.u9'
 
 
 def test_optional_compressor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

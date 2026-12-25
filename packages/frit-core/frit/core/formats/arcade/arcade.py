@@ -78,8 +78,8 @@ def _classify(names: Iterable[str]) -> tuple[FormatMatch, str]:
 def _members_below(node: ArchiveMemberDirectory) -> tuple[tuple[str, str], ...]:
     '''List the members of the archive below `node`, as pairs of their names relative to it and their full names.'''
     prefix = Path(node.member_path).as_posix() + '/'
-    # Slashes at the start of a name are not part of the path of the member.
-    members = ((member.lstrip('/'), member) for member in node.archive.members)
+    # Slashes at the start of a name and `..` components are not part of the path of the member.
+    members = (('/'.join(part for part in member.split('/') if part != '..').lstrip('/'), member) for member in node.archive.members)
     return tuple((path.removeprefix(prefix), member) for path, member in members if path.startswith(prefix) and path != prefix)
 
 
@@ -204,12 +204,9 @@ class _SetFile(ROMPart):
         if self.__archive is None:
             return self.__path
 
-        # Names with `..` components would refer to files outside the archive, and `.` to the archive itself.
+        # Names such as `.` refer to the archive itself, and other members may be preferred for the same path.
         path = join_archive_member(self.__archive.path, self.__member)
-        parts = path.relative_to(self.__archive.path).parts
-        if not parts or '..' in parts or self.__archive.member_name(path) != self.__member:
-            return None
-        return path
+        return None if path == self.__archive.path or self.__archive.member_name(path) != self.__member else path
 
     @property
     def name(self: Self) -> str:
