@@ -232,6 +232,35 @@ def test_view_paths(tmp_path: Path) -> None:
     assert directory_set['i.u9'].read() == b'../sub/i.u9'
 
 
+@pytest.mark.parametrize(('names', 'preferred'), (
+    (('board/game.u1', '/board/game.u1'), 'board/game.u1'),
+    (('/board/game.u1', '../board/game.u1', 'board/game.u1'), 'board/game.u1'),
+    (('../board/game.u1', '/board/game.u1'), '../board/game.u1'),
+))
+def test_subdirectory_same_path(tmp_path: Path, names: tuple[str, ...], preferred: str) -> None:
+    '''A set in a directory of an archive MUST only use the preferred one of several members with the same path.'''
+    path = tmp_path / 'sets.zip'
+    with zipfile.ZipFile(path, 'w') as archive:
+        for name in names:
+            archive.writestr(name, name.encode())
+
+    rom = ArcadeROM(path / 'board')
+    assert [(view.name, view.path) for view in rom.match_views] == [('game.u1', path / 'board' / 'game.u1')]
+    assert rom['game.u1'].read() == preferred.encode()
+
+
+@pytest.mark.filterwarnings('ignore:Duplicate name:UserWarning')
+def test_subdirectory_duplicate_names(tmp_path: Path) -> None:
+    '''A set in a directory of an archive MUST be rejected if several of its members have the same name.'''
+    path = tmp_path / 'sets.zip'
+    with zipfile.ZipFile(path, 'w') as archive:
+        for data in (b'a', b'b'):
+            archive.writestr('board/game.u1', data)
+
+    with pytest.raises(InvalidFormat, match='duplicate'):
+        ArcadeROM(path / 'board')
+
+
 def test_optional_compressor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from frit.core.file.container import _torrentzip
     monkeypatch.setattr(_torrentzip, 'available', lambda: False)

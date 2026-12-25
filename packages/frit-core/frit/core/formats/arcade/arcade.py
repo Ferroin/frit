@@ -76,11 +76,22 @@ def _classify(names: Iterable[str]) -> tuple[FormatMatch, str]:
 
 
 def _members_below(node: ArchiveMemberDirectory) -> tuple[tuple[str, str], ...]:
-    '''List the members of the archive below `node`, as pairs of their names relative to it and their full names.'''
+    '''List the members of the archive below `node`, as pairs of their names relative to it and their full names.
+
+       If several members have the same path, only the one that
+       Archive.member_name() prefers for it is listed.'''
     prefix = Path(node.member_path).as_posix() + '/'
     # Slashes at the start of a name and `..` components are not part of the path of the member.
-    members = (('/'.join(part for part in member.split('/') if part != '..').lstrip('/'), member) for member in node.archive.members)
-    return tuple((path.removeprefix(prefix), member) for path, member in members if path.startswith(prefix) and path != prefix)
+    paths = (('/'.join(part for part in member.split('/') if part != '..').lstrip('/'), member) for member in node.archive.members)
+    members = tuple((path, member) for path, member in paths if path.startswith(prefix) and path != prefix)
+    preferred: dict[str, str] = {}
+
+    for path, member in members:
+        if path == member or path not in preferred:
+            preferred[path] = member
+
+    # Members with exactly the same name are all kept, so that sets with duplicates are still rejected.
+    return tuple((path.removeprefix(prefix), member) for path, member in members if preferred[path] == member)
 
 
 def _member_entries(node: ArchiveMemberDirectory) -> tuple[str, ...]:
