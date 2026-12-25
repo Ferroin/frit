@@ -274,6 +274,7 @@ def test_preferred_extensions(kind: str) -> None:
 
 
 @pytest.mark.parametrize(('format_id', 'extension'), (
+    ('atari-7800-raw', '.bin'),
     ('nintendo-64-native', '.z64'),
     ('nintendo-64-byte-swapped', '.v64'),
     ('super-nintendo-entertainment-system-raw', '.sfc'),
