@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from enum import IntEnum, StrEnum, unique
 from typing import TYPE_CHECKING, cast
 lazy import hashlib
+lazy import os
 lazy import warnings
 
 lazy from pathlib import Path
@@ -964,7 +965,9 @@ def _open_nfs(file: FileObjectInfo) -> tuple[NFSFile, tuple[tuple[str, ROBinary]
 
     try:
         files = [(name, siblings[name]) for name in (f'hif_{index:06}.nfs' for index in range(1, count))]
-        key_file = SiblingFiles(file.path.parent.parent, skip)[NFS_KEY_PATH]
+        # An archive may itself be named `content`, so the directory above it is only used if it is not outside of the archive.
+        key_path = Path(os.path.normpath(siblings.path(f'../{NFS_KEY_PATH}')))
+        key_file = SiblingFiles(key_path.parent.parent, skip)[NFS_KEY_PATH]
     except KeyError as exc:
         raise DiscImageError(f'Missing NFS image file: {exc.args[0]}') from exc
 
