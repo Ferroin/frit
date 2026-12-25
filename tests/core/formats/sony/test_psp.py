@@ -26,6 +26,7 @@ lazy from frit.core.rom.fs.iso9660 import ISO9660File
 lazy from frit.core.rom.optical.base import OPTICAL_MEDIA_TYPES, OpticalMedia
 lazy from frit.core.rom.optical.chd._native import NativeHunks
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.helpers import require_sparse_files
 
 from .ciso_builder import ciso
 from .psp_builder import EXECUTABLE, chd, image, sfo
@@ -192,6 +193,7 @@ def test_hash_type() -> None:
 
 
 def test_media_sizes(tmp_path: Path) -> None:
+    require_sparse_files(tmp_path)
     # Sparse cooked ISOs exercise capacity checks without allocating full UMDs.
     path = write(tmp_path, 'iso')
     with path.open('r+b') as stream:

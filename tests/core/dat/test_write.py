@@ -9,6 +9,7 @@ import re
 
 from enum import Enum
 from typing import TYPE_CHECKING
+lazy import shutil
 
 import pytest
 
@@ -466,7 +467,7 @@ def test_convert_collection_publish_failure(
             raise OSError('publish failed')
 
         published.append(target)
-        os.link(temporary, target)
+        shutil.copyfile(temporary, target)
 
     monkeypatch.setattr(util, 'publish_new_output', publish)
 

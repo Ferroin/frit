@@ -26,6 +26,7 @@ lazy from frit.frontend._common.output_path import UnsafePath, archive_paths, me
 lazy from tests.disc_descriptors import write_ccd, write_companion_cue, write_mds, write_toc
 lazy from tests.dolphin_images import build_gamecube_image, build_minimal_wii_disc, write_nfs, write_split_wbfs
 lazy from tests.frontend.rom_library import Library
+lazy from tests.helpers import require_file_name
 lazy from tests.isz_images import build_isz
 
 if TYPE_CHECKING:
@@ -369,7 +370,7 @@ def test_sheets(sheet: str, renamed: tuple[str, ...], fixed: tuple[str, ...], li
 @pytest.mark.parametrize(('reference', 'expected'), (
     ('sub/1.bin', ['disc/disc.cue', 'disc/sub/1.bin']),
     ('../1.bin', ['disc/1.bin', 'disc/sheet/disc.cue']),
-    pytest.param('1?.bin', None, marks=pytest.mark.skipif(os.name == 'nt', reason='The name cannot be stored on Windows')),
+    ('1?.bin', None),
     # Stands for the absolute path of the file.
     ('', None),
     ('../sheet/1.bin', None),
@@ -378,6 +379,7 @@ def test_sheet_references(reference: str, expected: list[str] | None, library: L
     '''Files in other folders MUST keep them, and names that cannot be kept or are absolute MUST be refused.'''
     folder = library.roms / 'sheet'
     folder.mkdir()
+    require_file_name(folder, reference.rpartition('/')[2] or '1.bin')
     path = (folder / (reference or '1.bin')).resolve()
     path.parent.mkdir(exist_ok=True)
     path.write_bytes(b'\1' * 2352)

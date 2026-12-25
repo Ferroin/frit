@@ -34,7 +34,7 @@ lazy from frit.frontend._common.rom_cache import close_rom_caches
 lazy from frit.frontend._common.selection import DatChanged, SkipReason
 lazy from frit.frontend._common.write import Overwrite, Reflink, StopReason
 lazy from tests.frontend.rom_library import Library
-lazy from tests.helpers import require_symlinks, synthetic_gb_rom, synthetic_n64_rom, wait_for_new_timestamp
+lazy from tests.helpers import require_file_name, require_symlinks, synthetic_gb_rom, synthetic_n64_rom, wait_for_new_timestamp
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -450,10 +450,8 @@ def test_default_frontend(run: Run, monkeypatch: pytest.MonkeyPatch, caplog: pyt
 def test_undecodable_names(run: Run) -> None:
     '''Names that are not valid Unicode MUST be copied as they are.'''
     data = (run.library.roms / 'source.gb').read_bytes()
-    try:
-        run.library.write('bad\udcff.gb', data)
-    except OSError:
-        pytest.skip('The filesystem only stores valid Unicode')
+    require_file_name(run.library.roms, 'bad\udcff.gb')
+    run.library.write('bad\udcff.gb', data)
     run(DatSelection.NONE)
     assert run.files() == ['Nintendo Game Boy/bad\udcff.gb', 'Nintendo Game Boy/source.gb']
 

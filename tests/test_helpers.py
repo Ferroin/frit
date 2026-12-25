@@ -6,6 +6,7 @@
 from typing import TYPE_CHECKING
 lazy import errno
 lazy import os
+lazy import stat
 lazy import time
 
 lazy from types import SimpleNamespace
@@ -13,6 +14,8 @@ lazy from types import SimpleNamespace
 import pytest
 
 lazy import tests.helpers as helpers_module
+
+lazy from frit.core.util import ReflinkUnsupported
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -51,7 +54,8 @@ def test_wait_for_new_timestamp_other_file_system(tmp_path: Path, monkeypatch: p
     os.utime(path, ns=(now, now))
     _other_device(monkeypatch, path)
     helpers_module.wait_for_new_timestamp(path)
-    assert time.time_ns() > now + helpers_module.TIMESTAMP_RESOLUTION_NS
+    # The filesystem may round the time that was set.
+    assert time.time_ns() > path.stat().st_mtime_ns + helpers_module.TIMESTAMP_RESOLUTION_NS
 
 
 def test_wait_for_new_timestamp_other_file_system_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -67,48 +71,102 @@ def test_wait_for_new_timestamp_other_file_system_timeout(tmp_path: Path, monkey
 
 @pytest.fixture
 def filesystem(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Forget which filesystems support symbolic links.'''
-    monkeypatch.setattr(helpers_module, '_SYMLINK_PROBLEMS', {})
+    '''Forget which features filesystems support.'''
+    monkeypatch.setattr(helpers_module, '_FILESYSTEM_PROBLEMS', {})
 
 
 def _unsupported(*_: object, **__: object) -> None:
     raise PermissionError(errno.EPERM, 'Operation not permitted')
 
 
-@pytest.mark.usefixtures('filesystem')
-def test_require_symlinks_unsupported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Tests MUST be skipped if the filesystem does not support symbolic links, which is only checked once, without leaving files.'''
-    monkeypatch.setattr(os, 'symlink', _unsupported)
-    with pytest.raises(pytest.skip.Exception, match='cannot be created and followed here: .*not permitted'):
-        helpers_module.require_symlinks(tmp_path)
-    with pytest.raises(pytest.skip.Exception, match='cannot be created here'):
-        helpers_module.require_symlinks(tmp_path, follow=False)
-    assert not list(tmp_path.iterdir())
+def _ignored(*_: object, **__: object) -> None:
+    '''Do nothing, as filesystems do for some features that they do not support.'''
 
-    monkeypatch.setattr(helpers_module, '_symlink_problem', lambda *_, **__: pytest.fail('The filesystem was checked again'))
-    with pytest.raises(pytest.skip.Exception):
-        helpers_module.require_symlinks(tmp_path)
+
+def _link_copy(source: str, target: str) -> None:
+    with open(source, 'rb') as stream, open(target, 'wb') as output:
+        output.write(stream.read())
+
+
+def _allocated_stat(fd: int) -> object:
+    '''Report that a file takes up 128 MiB, and leave directories as they are.'''
+    result = os.stat(fd)
+    return result if stat.S_ISDIR(result.st_mode) else SimpleNamespace(st_blocks=1 << 18)
+
+
+@pytest.mark.usefixtures('filesystem')
+@pytest.mark.parametrize(('function', 'name', 'replacement', 'message'), (
+    ('require_symlinks', 'symlink', _unsupported, 'following symbolic links is not supported here: .*not permitted'),
+    ('require_symlinks', 'symlink', _ignored, 'following symbolic links is not supported here: '),
+    ('require_hard_links', 'link', _unsupported, 'hard links are not supported here: .*not permitted'),
+    ('require_hard_links', 'link', _link_copy, 'links are separate files'),
+    ('require_named_pipes', 'mkfifo', _unsupported, 'named pipes are not supported here: .*not permitted'),
+    ('require_named_pipes', 'mkfifo', None, 'the system has none'),
+    ('require_permissions', 'chmod', _unsupported, 'POSIX permissions are not supported here: .*not permitted'),
+    ('require_permissions', 'chmod', _ignored, 'a file has mode'),
+    ('require_executables', 'access', lambda *_: False, 'files cannot be made executable'),
+    ('require_sparse_files', 'fstat', _allocated_stat, 'bytes are used for 4 bytes of data'),
+))
+def test_require_unsupported(
+    function: str, name: str, replacement: object, message: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Tests MUST be skipped if the filesystem does not support a feature, which is only checked once, without leaving files.'''
+    require = getattr(helpers_module, function)
+    with monkeypatch.context() as patch:
+        patch.setattr(os, name, replacement, raising=False)
+        with pytest.raises(pytest.skip.Exception, match=message):
+            require(tmp_path)
+
+    assert not list(tmp_path.iterdir())
+    with pytest.raises(pytest.skip.Exception, match=message):
+        require(tmp_path)
+
+
+@pytest.mark.usefixtures('filesystem')
+@pytest.mark.parametrize('windows', (False, True))
+def test_require_executables_all(windows: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Filesystems on which every file is executable MUST only be accepted on Windows.'''
+    fake = SimpleNamespace(
+        name='nt' if windows else 'posix', stat=os.stat, path=os.path, chmod=_ignored, access=lambda *_: True, X_OK=os.X_OK)
+    monkeypatch.setattr(helpers_module, 'os', fake)
+    if windows:
+        helpers_module.require_executables(tmp_path)
+    else:
+        with pytest.raises(pytest.skip.Exception, match='every file is executable'):
+            helpers_module.require_executables(tmp_path)
 
 
 @pytest.mark.usefixtures('filesystem')
 def test_require_symlinks_not_followed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Links that can be created, but not followed, MUST only be enough for tests that do not follow them.'''
-    monkeypatch.setattr(os, 'symlink', lambda *_, **__: None)
+    monkeypatch.setattr(os, 'symlink', _ignored)
     helpers_module.require_symlinks(tmp_path, follow=False)
     with pytest.raises(pytest.skip.Exception):
         helpers_module.require_symlinks(tmp_path)
 
 
-def test_require_named_pipes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Tests MUST only be skipped if the system or the filesystem does not support named pipes.'''
-    monkeypatch.setattr(os, 'mkfifo', lambda path: None, raising=False)
-    helpers_module.require_named_pipes(tmp_path)
+@pytest.mark.usefixtures('filesystem')
+def test_require_file_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Tests MUST only be skipped for names that the filesystem does not support or changes.'''
+    helpers_module.require_file_name(tmp_path, 'name')
+    with pytest.raises(pytest.skip.Exception, match='the file name .* is not supported here: '):
+        helpers_module.require_file_name(tmp_path, 'missing/name')
+    monkeypatch.setattr(os, 'listdir', lambda _: ['OTHER'])
+    with pytest.raises(pytest.skip.Exception, match='the file is named'):
+        helpers_module.require_file_name(tmp_path, 'other')
 
-    monkeypatch.setattr(os, 'mkfifo', _unsupported)
-    with pytest.raises(pytest.skip.Exception, match='cannot be created here: .*not permitted'):
-        helpers_module.require_named_pipes(tmp_path)
 
-    monkeypatch.delattr(os, 'mkfifo')
-    with pytest.raises(pytest.skip.Exception, match='the system has no named pipes'):
-        helpers_module.require_named_pipes(tmp_path)
-    assert not list(tmp_path.iterdir())
+@pytest.mark.usefixtures('filesystem')
+@pytest.mark.parametrize('unsupported', (True, False))
+def test_require_reflinks(unsupported: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Tests MUST be skipped if reflinks are not supported, but not if making one fails for another reason.'''
+    def fail(source: Path, target: Path) -> None:
+        raise ReflinkUnsupported('unsupported') if unsupported else OSError(errno.EIO, 'broken')
+
+    monkeypatch.setattr(helpers_module, 'reflink_file', fail)
+    if unsupported:
+        with pytest.raises(pytest.skip.Exception, match='reflinks are not supported here: unsupported'):
+            helpers_module.require_reflinks(tmp_path)
+    else:
+        with pytest.raises(RuntimeError, match='Could not check for reflinks'):
+            helpers_module.require_reflinks(tmp_path)

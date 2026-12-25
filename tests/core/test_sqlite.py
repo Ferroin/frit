@@ -4,7 +4,6 @@
 '''Tests for FRIT's SQLite connection lifecycle.'''
 
 import logging
-import os
 import sqlite3
 
 from typing import TYPE_CHECKING
@@ -13,6 +12,7 @@ lazy from contextlib import closing
 import pytest
 
 from frit.core import sqlite
+lazy from tests.helpers import require_file_name
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -205,9 +205,10 @@ def test_clock_scan_max_remove() -> None:
         assert result == sqlite.ClockScan(remove=(6,), position=6, end=6, looked_at=2)
 
 
-@pytest.mark.parametrize('name', ('cache.sqlite', 'a ?#%&=é.sqlite' if os.name != 'nt' else 'a #%&=é.sqlite'))
+@pytest.mark.parametrize('name', ('cache.sqlite', 'a #%&=é.sqlite', 'a ?#%&=é.sqlite'))
 def test_connect_without_creating(tmp_path: Path, name: str) -> None:
     '''Without `create`, a missing database MUST be an error and MUST NOT be created, and an existing one MUST be opened.'''
+    require_file_name(tmp_path, name)
     path = tmp_path / name
 
     with pytest.raises(sqlite3.OperationalError) as error:

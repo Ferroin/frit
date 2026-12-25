@@ -50,7 +50,7 @@ lazy from frit.core.util import (
     track_read_errors,
     write_all,
 )
-lazy from tests.helpers import require_symlinks
+lazy from tests.helpers import require_reflinks, require_symlinks
 
 lazy from ..helpers import ShortStream, wait_for_new_timestamp
 
@@ -1485,15 +1485,11 @@ def original(tmp_path: Path) -> Path:
 @pytest.mark.parametrize('size', (0, 1, 4095, 4096, 4097, 65536, 200_001))
 def test_reflink_file(size: int, tmp_path: Path) -> None:
     '''A reflink MUST have the data of the source, whatever its size, and MUST NOT change with it.'''
+    require_reflinks(tmp_path)
     source, target = tmp_path / 'source', tmp_path / 'target'
     data = bytes(range(251)) * (size // 251 + 1)
     source.write_bytes(data[:size])
-
-    try:
-        reflink_file(source, target)
-    except ReflinkUnsupported:
-        assert not target.exists()
-        pytest.skip('The filesystem of the temporary directory does not support reflinks')
+    reflink_file(source, target)
 
     assert target.read_bytes() == data[:size]
     with open(source, 'r+b') as stream:

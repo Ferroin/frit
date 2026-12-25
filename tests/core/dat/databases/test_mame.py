@@ -23,7 +23,7 @@ from frit.core.dat.databases.mame import (
     mame_search_paths,
 )
 from frit.core.dat.plugin import DatabaseConfigError, DatabaseError
-lazy from tests.helpers import require_symlinks
+lazy from tests.helpers import require_executables, require_symlinks
 
 if TYPE_CHECKING:
     from typing import Any, Final, Self
@@ -116,6 +116,7 @@ def test_config_validation() -> None:
 
 def test_discover(tmp_path: Path) -> None:
     '''The first discover path that is, or is a directory holding, an executable MAME MUST be used.'''
+    require_executables(tmp_path)
     executable = _install(tmp_path / 'bin')
     plain = tmp_path / 'plain' / EXECUTABLE_NAMES[0]
     plain.parent.mkdir()
@@ -134,6 +135,7 @@ def test_discover(tmp_path: Path) -> None:
 
 def test_populate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Parsing MUST run `mame -listxml` in the state directory, parse its output, and remove the output afterwards.'''
+    require_executables(tmp_path)
     executable = _install(tmp_path / 'bin')
     runner = _Runner()
     monkeypatch.setattr(dbmame.subprocess, 'run', runner)
@@ -164,6 +166,7 @@ def test_populate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_populate_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''A failing MAME, or one that cannot be run, MUST raise DatabaseError and leave no output behind.'''
+    require_executables(tmp_path)
     executable = _install(tmp_path / 'bin')
     plugin = _plugin(tmp_path, discover_paths=(executable,))
 
@@ -188,6 +191,7 @@ def test_populate_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
 
 def test_export(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Exporting MUST write the output of `mame -listxml` as EXPORT_NAME, and remove the generated file afterwards.'''
+    require_executables(tmp_path)
     executable = _install(tmp_path / 'bin')
     monkeypatch.setattr(dbmame.subprocess, 'run', _Runner())
     plugin = _plugin(tmp_path, discover_paths=(executable,))

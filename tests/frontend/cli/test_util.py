@@ -49,7 +49,7 @@ lazy import frit.frontend.cli.util
 
 lazy from frit.config import Config
 lazy from frit.core.file.node import CreateFlag
-lazy from tests.helpers import require_symlinks
+lazy from tests.helpers import require_hard_links, require_symlinks
 
 if TYPE_CHECKING:
     from typing import Any, Final, Self
@@ -130,6 +130,7 @@ def test_new_output_existing(kind: str, tmp_path: Path) -> None:
     elif kind == 'regular':
         path.write_bytes(b'preserve')
     elif kind == 'hardlink':
+        require_hard_links(tmp_path)
         path.hardlink_to(original)
     else:
         require_symlinks(tmp_path)

@@ -11,6 +11,7 @@ lazy import os
 lazy import sqlite3
 
 lazy from importlib import import_module
+lazy from pathlib import Path
 lazy from struct import pack
 lazy from tempfile import TemporaryDirectory
 lazy from zipfile import ZipFile
@@ -21,11 +22,10 @@ lazy from frit.core.formats import FRIT_PLUGINS
 lazy from frit.core.plugin import PluginKind, PluginManager
 lazy from frit.core.registry import FORMAT_REGISTRY, ROMAutodetectionRegistry
 lazy from frit.core.rom.hash import hash_data
-lazy from frit.core.util import path_fingerprint, stream_lock
+lazy from frit.core.util import ReflinkUnsupported, path_fingerprint, reflink_file, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Buffer, Callable, Iterator, Mapping
-    from pathlib import Path
     from types import ModuleType
     from typing import Any, BinaryIO, Self
 
@@ -184,31 +184,33 @@ def read_dat_index(cache: Path, /) -> list[dict[str, Any]]:
     return rows
 
 
-def _symlink_problem(directory: Path, *, follow: bool) -> str | None:
-    '''Return why symbolic links cannot be created, or followed if `follow` is set, in a directory, or None if they can.'''
-    with TemporaryDirectory(dir=directory, ignore_cleanup_errors=True) as temp:
-        target = os.path.join(temp, 'directory')
-        file = os.path.join(target, 'file')
-        os.mkdir(target)
-
-        with open(file, 'wb') as stream:
-            stream.write(b'data')
-
-        try:
-            os.symlink(file, os.path.join(temp, 'file-link'))
-            os.symlink(target, os.path.join(temp, 'directory-link'), target_is_directory=True)
-
-            for path in (os.path.join(temp, 'file-link'), os.path.join(temp, 'directory-link', 'file')) if follow else ():
-                with open(path, 'rb') as stream:
-                    stream.read()
-        except OSError as exc:
-            return str(exc)
-
-    return None
+# What prevents tests from using a feature, or None, by the device of the directory that they use and the name of the feature.
+_FILESYSTEM_PROBLEMS: Final[dict[tuple[int, str], str | None]] = {}
 
 
-# The results of _symlink_problem() by the device of the directory and whether links have to be followed.
-_SYMLINK_PROBLEMS: Final[dict[tuple[int, bool], str | None]] = {}
+def _require(directory: Path, feature: str, probe: Callable[[str], str | None]) -> None:
+    '''Skip the calling test if `probe` finds that the filesystem of the existing directory `directory` lacks a feature.
+
+       `probe` gets an empty directory on that filesystem. It returns what
+       is wrong or raises OSError if the feature is missing. Each filesystem
+       is only checked once for each feature.'''
+    key = (os.stat(directory).st_dev, feature)
+    if key not in _FILESYSTEM_PROBLEMS:
+        with TemporaryDirectory(dir=directory, ignore_cleanup_errors=True) as temp:
+            try:
+                _FILESYSTEM_PROBLEMS[key] = probe(temp)
+            except OSError as exc:
+                _FILESYSTEM_PROBLEMS[key] = str(exc)
+    if (problem := _FILESYSTEM_PROBLEMS[key]) is not None:
+        pytest.skip(f'{feature} not supported here: {problem}')
+
+
+def _write_probe(directory: str, name: str = 'probe') -> str:
+    '''Create a file with some data in `directory` and return its path.'''
+    path = os.path.join(directory, name)
+    with open(path, 'wb') as stream:
+        stream.write(b'data')
+    return path
 
 
 def require_symlinks(directory: Path, *, follow: bool = True) -> None:
@@ -220,26 +222,118 @@ def require_symlinks(directory: Path, *, follow: bool = True) -> None:
        by the OpenSSH server, do not follow those that unprivileged users
        created. Set `follow` to False if the test only needs links to exist.
 
-       Call this with the existing directory that the test uses, such as
-       `tmp_path`, before creating the first link.'''
-    key = (os.stat(directory).st_dev, follow)
-    if key not in _SYMLINK_PROBLEMS:
-        _SYMLINK_PROBLEMS[key] = _symlink_problem(directory, follow=follow)
-    if (problem := _SYMLINK_PROBLEMS[key]) is not None:
-        pytest.skip(f'symbolic links cannot be created{" and followed" if follow else ""} here: {problem}')
+       Like the other functions for features of filesystems, call this with
+       an existing directory that the test uses, such as `tmp_path`, before
+       using the feature.'''
+    def probe(temp: str) -> None:
+        target = os.path.join(temp, 'directory')
+        os.mkdir(target)
+        file = _write_probe(target)
+        os.symlink(file, os.path.join(temp, 'file-link'))
+        os.symlink(target, os.path.join(temp, 'directory-link'), target_is_directory=True)
+
+        for path in (os.path.join(temp, 'file-link'), os.path.join(temp, 'directory-link', 'probe')) if follow else ():
+            with open(path, 'rb') as stream:
+                stream.read()
+
+    _require(directory, 'following symbolic links is' if follow else 'creating symbolic links is', probe)
+
+
+def require_hard_links(directory: Path) -> None:
+    '''Skip the calling test if the filesystem of `directory` does not support hard links.'''
+    def probe(temp: str) -> str | None:
+        file, link = _write_probe(temp), os.path.join(temp, 'link')
+        os.link(file, link)
+        return None if os.path.samefile(file, link) else 'links are separate files'
+
+    _require(directory, 'hard links are', probe)
 
 
 def require_named_pipes(directory: Path) -> None:
-    '''Skip the calling test if the system, or the filesystem of the existing directory `directory`, does not support named pipes.'''
-    make_pipe = getattr(os, 'mkfifo', None)
-    if make_pipe is None:
-        pytest.skip('the system has no named pipes')
+    '''Skip the calling test if the system, or the filesystem of `directory`, does not support named pipes.'''
+    def probe(temp: str) -> str | None:
+        make_pipe = getattr(os, 'mkfifo', None)
+        if make_pipe is None:
+            return 'the system has none'
+        make_pipe(os.path.join(temp, 'pipe'))
+        return None
 
-    with TemporaryDirectory(dir=directory) as temp:
+    _require(directory, 'named pipes are', probe)
+
+
+def require_permissions(directory: Path) -> None:
+    '''Skip the calling test if the filesystem of `directory` does not keep the POSIX permissions of files, as on Windows.'''
+    def probe(temp: str) -> str | None:
+        path = _write_probe(temp)
+        for mode in (0o600, 0o644, 0o755, 0o444):
+            os.chmod(path, mode)
+            if (found := os.stat(path).st_mode & 0o777) != mode:
+                return f'a file has mode {found:o} instead of {mode:o}'
+        return None
+
+    _require(directory, 'POSIX permissions are', probe)
+
+
+def require_executables(directory: Path) -> None:
+    '''Skip the calling test if permissions do not decide which files on the filesystem of `directory` are executable.
+
+       This does not skip tests on Windows, where every file counts as
+       executable.'''
+    def probe(temp: str) -> str | None:
+        path = _write_probe(temp)
+        os.chmod(path, 0o755)
+        if not os.access(path, os.X_OK):
+            return 'files cannot be made executable'
+        os.chmod(path, 0o644)
+        return 'every file is executable' if os.name != 'nt' and os.access(path, os.X_OK) else None
+
+    _require(directory, 'executable files are', probe)
+
+
+def require_sparse_files(directory: Path) -> None:
+    '''Skip the calling test if skipped space in files takes up space on the filesystem of `directory`.
+
+       Tests MUST still call make_sparse() for the files that they create.'''
+    def probe(temp: str) -> str | None:
+        size = 64 << 20
+        with open(os.path.join(temp, 'probe'), 'wb') as stream:
+            make_sparse(stream)
+            stream.seek(size)
+            stream.write(b'data')
+            stream.flush()
+            os.fsync(stream.fileno())
+            # Windows does not report this, but make_sparse() fails there if sparse files are not supported.
+            blocks = getattr(os.fstat(stream.fileno()), 'st_blocks', 0)
+        return f'{blocks * 512} bytes are used for 4 bytes of data' if blocks * 512 >= size else None
+
+    _require(directory, 'sparse files are', probe)
+
+
+def require_reflinks(directory: Path) -> None:
+    '''Skip the calling test if the filesystem of `directory` does not support reflinks.
+
+       Other errors of reflink_file() are not a reason to skip tests of it.'''
+    def probe(temp: str) -> str | None:
+        source, target = Path(_write_probe(temp)), Path(temp, 'reflink')
         try:
-            make_pipe(os.path.join(temp, 'pipe'))
+            reflink_file(source, target)
+        except ReflinkUnsupported as exc:
+            return str(exc)
         except OSError as exc:
-            pytest.skip(f'named pipes cannot be created here: {exc}')
+            raise RuntimeError('Could not check for reflinks') from exc
+        return None
+
+    _require(directory, 'reflinks are', probe)
+
+
+def require_file_name(directory: Path, name: str) -> None:
+    '''Skip the calling test if files on the filesystem of `directory` cannot have the name `name`.'''
+    def probe(temp: str) -> str | None:
+        _write_probe(temp, name)
+        found = os.listdir(temp)
+        return None if found == [name] else f'the file is named {found}'
+
+    _require(directory, f'the file name {name!r} is', probe)
 
 
 def native_available(name: str) -> bool:

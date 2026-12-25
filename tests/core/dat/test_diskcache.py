@@ -30,7 +30,7 @@ lazy from frit.core.dat.formats.frit_cache import HEADER, INDEX, DATCache
 lazy from frit.core.dat.formats.logiqx import LogiqxDAT
 lazy from frit.core.sqlite import clock_scan
 lazy from frit.core.util import replace_file
-lazy from tests.helpers import query_dat_index, read_dat_index
+lazy from tests.helpers import query_dat_index, read_dat_index, require_file_name, require_permissions
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -740,9 +740,9 @@ def test_stat_changes_nothing(
     assert ('Ignoring damaged DAT cache index' in caplog.text) is damaged
 
 
-@pytest.mark.skipif(os.name == 'nt', reason='Windows does not support read-only directories')
 def test_stat_read_only_directory(test_format: type[FileDatabase], tmp_path: Path) -> None:
     '''Measuring the cache MUST work if nothing in it can be written.'''
+    require_permissions(tmp_path)
     cache_dir = tmp_path / 'cache'
     cache = DiskCache(cache_dir)
     cache.store(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game')))
@@ -904,11 +904,9 @@ def test_lookup_writes_nothing(test_format: type[FileDatabase], tmp_path: Path, 
 @pytest.mark.skipif(os.name == 'nt', reason='Windows has no paths that are not valid Unicode')
 def test_undecodable_path(test_format: type[FileDatabase], tmp_path: Path) -> None:
     '''Looking up a database whose path is not valid UTF-8 MUST NOT fail.'''
-    try:
-        dat = _write(tmp_path / os.fsdecode(b'\xff.testdb'), 'A', 'Game')
-    except OSError:
-        pytest.skip('The filesystem only supports valid UTF-8')
-
+    name = os.fsdecode(b'\xff.testdb')
+    require_file_name(tmp_path, name)
+    dat = _write(tmp_path / name, 'A', 'Game')
     cache = DiskCache(tmp_path / 'cache')
     cache.store(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game')))
     assert not cache.is_cached(dat, 'frit-test-db')
