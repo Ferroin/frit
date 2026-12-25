@@ -661,7 +661,8 @@ class Atari7800Headerless(
         'atari-prosystem-raw',
     }),
     file_extensions=Atari7800Headered.META.file_extensions,
-    preferred_extension='.a78',
+    # Dumps without a header are usually named `.bin`, as in the DATs of No-Intro, which use `.a78` for those with one.
+    preferred_extension='.bin',
     platform=Atari7800Headered.META.platform,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(
