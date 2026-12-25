@@ -29,7 +29,7 @@ lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection, pars
 lazy from frit.frontend._common.manage import ManageOptions, check_options, first_format, run_manage
 lazy from frit.frontend._common.match_hashes import select_match_hashes
 lazy from frit.frontend._common.output_path import GameSubdir
-lazy from frit.frontend._common.write import Overwrite
+lazy from frit.frontend._common.write import Overwrite, Reflink
 lazy from mcp.server.mcpserver import Context
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
@@ -178,7 +178,8 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         container_flags: dict[str, str | int | bool] | None = None, copy_containers: Literal['none', 'always', 'valid'] | None = None,
         container_exclude: list[str] | None = None, container_exclude_regex: list[str] | None = None,
         convert: dict[str, str] | None = None,
-        portable_names: bool = False, space_check: bool = True, autopatch: bool = True, raw_fallback: bool | None = None,
+        portable_names: bool = False, reflink: Literal['auto', 'always', 'never'] = 'auto', space_check: bool = True,
+        autopatch: bool = True, raw_fallback: bool | None = None,
         filters: DatFilters | None = None, exclude_rom_formats: list[str] | None = None,
         exclude_patch_formats: list[str] | None = None, exclude_container_formats: list[str] | None = None,
         exclude_dat_formats: list[str] | None = None,
@@ -229,6 +230,11 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         the summary. The result has the shortest extension of the new format, and is named after the game if the game has
         no other files. It usually does not match the DAT any more.
 
+        reflink selects whether files that are copied without any change, including archives, share their storage with
+        those in source until one of them is changed. auto does this if both are on the same filesystem and it supports
+        reflinks, and copies the data otherwise. always reports an error for each file for which it is not possible, and
+        never always copies the data.
+
         Patches found beside a ROM are applied to it, unless autopatch is false. raw_fallback also copies unrecognized
         files. If omitted, the raw-fallback configuration key is used with DATs, and it is off without DATs. If several
         formats match a file equally well and the choice matters, the format ID that sorts first is used.
@@ -270,6 +276,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
                 raw_fallback=raw_fallback,
                 autopatch=autopatch,
                 portable_names=portable_names,
+                reflink=Reflink(reflink),
                 space_check=space_check,
                 entry_filter=selected,
                 dat_only_filters=dat_only_filters(

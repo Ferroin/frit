@@ -31,7 +31,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import CompoundFormat
 
 from .output_path import GameSubdir
-from .write import Overwrite
+from .write import Overwrite, Reflink
 lazy from .archive_output import CopyContainers, Packer, archive_format, glob_pattern
 lazy from .dat_load import DatSources, database_collection
 lazy from .dat_source import DatSelection, resolve_dat_sources
@@ -97,7 +97,8 @@ class ManageOptions:
        are written as loose files.
 
        `convert` maps IDs or aliases of ROM formats to those of the formats
-       that ROMs in them are converted to.
+       that ROMs in them are converted to. `reflink` applies to files that
+       are copied without any change, including archives.
 
        `entry_filter` selects the games, and
        `dat_only_filters` names those of its options that need data from a
@@ -125,6 +126,7 @@ class ManageOptions:
     raw_fallback: bool | None = None
     autopatch: bool = True
     portable_names: bool = False
+    reflink: Reflink = Reflink.AUTO
     space_check: bool = True
     entry_filter: EntryFilter | None = None
     dat_only_filters: tuple[str, ...] = ()
@@ -513,6 +515,7 @@ def _run(
         source=options.source,
         target=options.target,
         overwrite=options.overwrite,
+        reflink=options.reflink,
         space_check=options.space_check,
         skip_patch_formats=options.exclude_patch_formats,
         skip_container_formats=options.exclude_container_formats,

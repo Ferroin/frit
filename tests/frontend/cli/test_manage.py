@@ -25,6 +25,7 @@ lazy from frit.core.file.container.zip import Zip
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM
+lazy from frit.core.util import ReflinkUnsupported
 lazy from frit.frontend._common import write
 lazy from frit.frontend.cli import manage as manage_module
 lazy from frit.frontend.cli.core import CLI
@@ -175,7 +176,7 @@ def test_partial_failure(library: Library, target: Path, monkeypatch: pytest.Mon
 
     shutil.rmtree(target)
     monkeypatch.setattr(write, 'copy_file_data', full)
-    summary = _manage(library, target, status=ExitStatus.PARTIAL_FAILURE)
+    summary = _manage(library, target, '--reflink', 'never', status=ExitStatus.PARTIAL_FAILURE)
     assert (summary['stopped'], summary['files_not_attempted']) == ('disk-full', 1)
 
 
@@ -249,6 +250,28 @@ def test_options(library: Library, target: Path) -> None:
     for number, formats in enumerate(('none', 'unknown-raw')):
         summary = _manage(library, target / str(number), '--dat', 'none', '--raw-fallback', '--exclude-rom-formats', formats)
         assert summary.get('skipped') == ({'unrecognized': 2} if formats == 'unknown-raw' else None)
+
+
+@pytest.mark.parametrize(('args', 'tried'), (((), True), (('--reflink', 'never'), False), (('--reflink', 'ALWAYS'), True)))
+def test_reflink(args: tuple[str, ...], tried: bool, library: Library, target: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The option for reflinks MUST reach the run.'''
+    calls: list[str] = []
+
+    def unsupported(source: Path, _target: Path) -> None:
+        calls.append(source.name)
+        raise ReflinkUnsupported(errno.EOPNOTSUPP, 'Not supported')
+
+    monkeypatch.setattr(write, 'reflink_file', unsupported)
+    library.dat('DAT', {'A': {'a': b'1'}})
+    library.write('1', b'1')
+
+    if 'ALWAYS' in args:
+        summary = _manage(library, target, *args, status=ExitStatus.PARTIAL_FAILURE)
+        assert summary['errors'] == [{'path': str(target / 'DAT' / 'a'), 'error': 'A reflink is not possible: Not supported'}]
+    else:
+        assert _manage(library, target, *args) == {'games_written': 1, 'files_written': 1}
+
+    assert calls == (['1'] if tried else [])
 
 
 @pytest.mark.parametrize(('args', 'expected'), (

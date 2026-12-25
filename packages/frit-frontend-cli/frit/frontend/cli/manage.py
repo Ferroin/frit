@@ -17,7 +17,7 @@ lazy from rich.progress import MofNCompleteColumn
 from frit.frontend._common.archive_output import CopyContainers, archive_aliases
 from frit.frontend._common.manage import MAX_LETTER_COUNT, ManageFrontend
 from frit.frontend._common.output_path import GameSubdir
-from frit.frontend._common.write import Overwrite, WriteObserver
+from frit.frontend._common.write import Overwrite, Reflink, WriteObserver
 lazy from frit.core.file.container import REGISTRY
 lazy from frit.core.file.node import WritableArchive
 lazy from frit.core.registry import FORMAT_REGISTRY
@@ -242,6 +242,13 @@ class _Frontend(ManageFrontend):
     help='Replace the characters that any supported platform cannot store in names, instead of only those that TARGET cannot store.',
 )
 @click.option(
+    '--reflink', type=click.Choice(tuple(mode.value for mode in Reflink), case_sensitive=False), default=Reflink.AUTO.value,
+    show_default=True,
+    help='Whether to copy unchanged files as reflinks, which share their storage with the file in SOURCE until one of them is changed: '
+         '`auto` copies the data where the filesystem does not support this, `always` reports an error instead, and `never` always copies '
+         'the data.',
+)
+@click.option(
     '--space-check/--no-space-check', 'space_check', default=True, show_default=True,
     help='Stop before writing a file that is larger than the free space. Turn this off for filesystems that report it wrongly.',
 )
@@ -277,6 +284,7 @@ def manage(
     container_exclude_regex: tuple[str, ...],
     convert: Mapping[str, str],
     portable_names: bool,
+    reflink: str,
     space_check: bool,
     autopatch: bool,
     raw_fallback: bool | None,
@@ -327,6 +335,12 @@ def manage(
        is named after the game if the game has no other files, and
        otherwise after the file in the DAT.
 
+       Files that are copied without any change, including archives, share
+       their storage with those in SOURCE if both are on the same
+       filesystem and it supports reflinks, such as Btrfs, XFS, APFS, and
+       ReFS. Changing or deleting one of the two never affects the other.
+       `--reflink` controls this.
+
        The whole source is scanned before anything is written. If two
        games need the same path for different data, the first is written,
        and the other is skipped with a warning on stderr. Existing files
@@ -369,6 +383,7 @@ def manage(
         raw_fallback=raw_fallback,
         autopatch=autopatch,
         portable_names=portable_names,
+        reflink=Reflink(reflink.lower()),
         space_check=space_check,
         entry_filter=entry_filter,
         dat_only_filters=dat_only_filters,

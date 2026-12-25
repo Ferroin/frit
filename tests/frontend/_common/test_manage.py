@@ -32,7 +32,7 @@ lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, Man
 lazy from frit.frontend._common.output_path import GameSubdir, TargetRules
 lazy from frit.frontend._common.rom_cache import close_rom_caches
 lazy from frit.frontend._common.selection import DatChanged, SkipReason
-lazy from frit.frontend._common.write import Overwrite, StopReason
+lazy from frit.frontend._common.write import Overwrite, Reflink, StopReason
 lazy from tests.frontend.rom_library import Library
 lazy from tests.helpers import require_symlinks, synthetic_gb_rom, synthetic_n64_rom, wait_for_new_timestamp
 
@@ -64,7 +64,9 @@ class Frontend(ManageFrontend):
 
 
 class Run:
-    '''Runs manage with a library as the source, and `target` as the target.'''
+    '''Runs manage with a library as the source, and `target` as the target.
+
+       The data is copied unless `reflink` is given, so that the tests do not depend on the filesystem.'''
     __slots__ = ('config', 'frontend', 'library', 'target')
 
     def __init__(self: Self, directory: Path) -> None:
@@ -77,7 +79,7 @@ class Run:
         self: Self, *dats: DatSource, executor: Executor | None = None, cancelled: Callable[[], bool] | None = None, shared: bool = False,
         **options: Any,
     ) -> ManageSummary:
-        base = ManageOptions(source=self.library.roms, target=self.target, dats=dats)
+        base = ManageOptions(source=self.library.roms, target=self.target, dats=dats, reflink=Reflink.NEVER)
         return run_manage(
             replace(base, **options), config=self.config, frontend=self.frontend, executor=executor, cancelled=cancelled, shared=shared,
         )

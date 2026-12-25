@@ -21,7 +21,7 @@ lazy from zipfile import ZipFile
 import pytest
 
 from frit.frontend._common.archive_output import CopyContainers
-from frit.frontend._common.write import Overwrite, WriteObserver
+from frit.frontend._common.write import Overwrite, Reflink, WriteObserver
 from tests.helpers import requires_native
 lazy import frit.core.file.node as node_module
 
@@ -71,8 +71,9 @@ class Target:
     '''The library of a test with a target directory, `target`, that games are written to.
 
        They are written as loose files unless `archive` is set, and `copy` then selects the archives to copy.
-       `convert` has the formats to convert.'''
-    __slots__ = ('archive', 'convert', 'copy', 'library', 'observer', 'target')
+       `convert` has the formats to convert. The data is always copied unless `reflink` is changed, so that the tests
+       do not depend on the filesystem.'''
+    __slots__ = ('archive', 'convert', 'copy', 'library', 'observer', 'reflink', 'target')
 
     def __init__(self: Self, directory: Path) -> None:
         self.library = Library(directory)
@@ -81,11 +82,12 @@ class Target:
         self.archive: ArchiveFormat | None = None
         self.convert: dict[str, str] = {}
         self.copy = CopyContainers.VALID
+        self.reflink = Reflink.NEVER
 
     def options(self: Self, overwrite: Overwrite = Overwrite.NEVER, *, space_check: bool = True) -> WriteOptions:
         return WriteOptions(
-            source=self.library.roms, target=self.target, overwrite=overwrite, space_check=space_check, skip_patch_formats=(),
-            skip_container_formats=(), patch_limits=DEFAULT_LIMITS, archive_format=self.archive,
+            source=self.library.roms, target=self.target, overwrite=overwrite, reflink=self.reflink, space_check=space_check,
+            skip_patch_formats=(), skip_container_formats=(), patch_limits=DEFAULT_LIMITS, archive_format=self.archive,
         )
 
     def plan(self: Self, selection: SelectionResult | None = None) -> Plan:
@@ -385,6 +387,203 @@ def test_unknown_space(fails: bool, target: Target, monkeypatch: pytest.MonkeyPa
     target.games(GAMES)
     monkeypatch.setattr(shutil, 'disk_usage', disk_usage)
     target.run()
+    assert target.files() == WRITTEN
+
+
+class Reflinks:
+    '''A stand-in for reflink_file(), which copies the data, or raises `error` after that if it is set.'''
+    __slots__ = ('after', 'error', 'names')
+
+    def __init__(self: Self) -> None:
+        self.names: list[str] = []
+        self.error: BaseException | None = None
+        self.after: Callable[[Path], object] = lambda source: None
+
+    def __call__(self: Self, source: Path, target: Path) -> None:
+        self.names.append(source.name)
+        if self.error is not None:
+            raise self.error
+        assert target.name.startswith('.frit-')
+        target.write_bytes(source.read_bytes())
+        self.after(source)
+
+
+UNSUPPORTED = (errno.EOPNOTSUPP, 'Not supported')
+
+
+@pytest.fixture
+def reflinks(target: Target, monkeypatch: pytest.MonkeyPatch) -> Reflinks:
+    '''Make `target` try reflinks, which are not real.'''
+    fake = Reflinks()
+    target.reflink = Reflink.AUTO
+    monkeypatch.setattr(write, 'reflink_file', fake)
+    return fake
+
+
+@pytest.mark.parametrize('overwrite', (Overwrite.NEVER, Overwrite.ALWAYS))
+@pytest.mark.parametrize('mode', (Reflink.AUTO, Reflink.ALWAYS))
+@pytest.mark.parametrize('workers', (True, False))
+def test_reflink(
+    workers: bool, mode: Reflink, overwrite: Overwrite, target: Target, reflinks: Reflinks, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Unchanged files MUST be reflinks if this is possible, without checking the free space or reading them.'''
+    target.games(GAMES)
+    if overwrite is Overwrite.ALWAYS:
+        target.existing(dict.fromkeys(WRITTEN, b'old'))
+    target.reflink = mode
+    monkeypatch.setattr(shutil, 'disk_usage', lambda path: pytest.fail('The free space was checked'))
+    monkeypatch.setattr(write, 'copy_file_data', lambda *_: pytest.fail('The data was copied'))
+
+    with ThreadPoolExecutor(1) as executor:
+        summary = target.run(overwrite, executor=executor if workers else None)
+
+    assert _counts(summary) == ((2, 3, 0, 0, 0) if overwrite is Overwrite.NEVER else (2, 0, 3, 0, 0))
+    assert target.files() == WRITTEN
+    assert reflinks.names == ['1a', '2b', '2c']
+
+
+def test_reflink_never(target: Target, reflinks: Reflinks) -> None:
+    '''No reflink MUST be tried if the option says so.'''
+    target.games(GAMES)
+    target.reflink = Reflink.NEVER
+    target.run()
+    assert (target.files(), reflinks.names) == (WRITTEN, [])
+
+
+def test_reflink_unsupported(target: Target, reflinks: Reflinks) -> None:
+    '''The data MUST be copied if reflinks are not possible, which MUST NOT be tried again for the same filesystems.'''
+    target.games(GAMES)
+    reflinks.error = util.ReflinkUnsupported(*UNSUPPORTED)
+    assert _counts(target.run()) == (2, 3, 0, 0, 0)
+    assert (target.files(), reflinks.names) == (WRITTEN, ['1a'])
+
+
+def test_reflink_filesystems(target: Target, reflinks: Reflinks, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Reflinks MUST still be tried for other filesystems than those between which they are not possible.'''
+    target.games(GAMES)
+    reflinks.error = util.ReflinkUnsupported(*UNSUPPORTED)
+    monkeypatch.setattr(write, '_reflink_devices', lambda output, options: (1, 2 if output.path.name == 'a' else 3))
+    target.run()
+    assert (target.files(), reflinks.names) == (WRITTEN, ['1a', '2b'])
+
+
+def test_reflink_unsupported_always(target: Target, reflinks: Reflinks) -> None:
+    '''A reflink that is not possible MUST be an error if the option requires reflinks, and the run MUST continue.'''
+    target.games(GAMES)
+    target.reflink = Reflink.ALWAYS
+    reflinks.error = util.ReflinkUnsupported(*UNSUPPORTED)
+    summary = target.run()
+
+    assert [failure.error for failure in summary.errors] == ['A reflink is not possible: Not supported'] * 2
+    assert (target.files(), reflinks.names, summary.stopped) == ({}, ['1a', '2b'], None)
+
+
+def test_reflink_space(target: Target, reflinks: Reflinks, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The free space MUST be checked before the data is copied after a reflink failed.'''
+    target.games(GAMES)
+    reflinks.error = util.ReflinkUnsupported(*UNSUPPORTED)
+    monkeypatch.setattr(shutil, 'disk_usage', lambda path: SimpleNamespace(total=100, free=1))
+    summary = target.run()
+
+    assert (summary.stopped, target.files()) == (StopReason.DISK_FULL, {})
+    assert 'Not enough free space' in summary.errors[0].error
+
+
+@pytest.mark.parametrize('mode', (Reflink.AUTO, Reflink.ALWAYS))
+@pytest.mark.parametrize(('code', 'stopped'), ((errno.ENOSPC, 'disk-full'), (errno.EIO, None)))
+def test_reflink_failure(code: int, stopped: str | None, mode: Reflink, target: Target, reflinks: Reflinks) -> None:
+    '''Any other error MUST be reported instead of copying the data, and a full disk MUST stop the run.'''
+    target.games(GAMES)
+    target.reflink = mode
+    reflinks.error = OSError(code, 'Failed')
+    summary = target.run()
+
+    assert {failure.error for failure in summary.errors} == {'Failed'}
+    assert (summary.stopped, target.files()) == (stopped, {})
+
+
+def test_reflink_interrupted(target: Target, reflinks: Reflinks, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An error that ends the program MUST be raised, and MUST NOT leave a file.'''
+    def interrupt(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    target.games(GAMES)
+    # The size is checked when the file is finished.
+    monkeypatch.setattr(write, '_check_size', interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        target.run()
+    assert (target.files(), reflinks.names) == ({}, ['1a'])
+
+
+@pytest.mark.parametrize('stage', ('before', 'during', 'size'))
+def test_reflink_changed_source(stage: str, target: Target, reflinks: Reflinks) -> None:
+    '''A source that changes before or while the reflink is created MUST be an error, as MUST another size than the one of the scan.'''
+    target.games({'One': {'a': b'1a'}})
+    plan = target.plan()
+    path = target.library.roms / '1a'
+
+    if stage == 'before':
+        path.write_bytes(b'longer')
+    elif stage == 'during':
+        reflinks.after = lambda source: source.write_bytes(b'longer')
+    else:
+        plan = replace(plan, outputs=(replace(cast('PlannedOutput', plan.outputs[0]), size=5),))
+
+    error = target.run(plan=plan).errors[0].error
+    assert ('instead of the 5 found by the scan' if stage == 'size' else 'changed since it was scanned') in error
+    assert target.files() == {}
+    assert reflinks.names == ([] if stage == 'before' else ['1a'])
+
+
+def test_reflink_missing_source(target: Target, reflinks: Reflinks) -> None:
+    '''A source that was deleted after the scan MUST be an error.'''
+    target.games({'One': {'a': b'1a'}})
+    plan = target.plan()
+    (target.library.roms / '1a').unlink()
+    assert 'changed since it was scanned' in target.run(plan=plan).errors[0].error
+    assert reflinks.names == []
+
+
+@pytest.mark.parametrize('mode', (Reflink.AUTO, Reflink.ALWAYS))
+def test_reflink_changed_data(mode: Reflink, target: Target, reflinks: Reflinks) -> None:
+    '''Data that is read from an archive or a compressed file MUST be written as a new file, whatever the option says.'''
+    target.library.dat('dat', {'Zip': {'zip': b'zipped'}, 'Gzip': {'gzip': b'compressed'}})
+    target.library.zip('a.zip', {'member': b'zipped'})
+    (target.library.roms / 'b.gz').write_bytes(gzip.compress(b'compressed'))
+    target.reflink = mode
+    target.run()
+
+    assert (target.files(), reflinks.names) == ({'zip': b'zipped', 'gzip': b'compressed'}, [])
+
+
+@requires_native('zip')
+def test_reflink_archive(target: Target, reflinks: Reflinks) -> None:
+    '''Archives that are copied MUST be reflinks, and those that are created MUST NOT be.'''
+    target.library.dat('dat', {'One': {'a': b'1a'}, 'Two': GAMES['Two']})
+    target.library.write('1a', b'1a')
+    plain = target.library.zip('plain.zip', GAMES['Two'])
+    Zip.create(Zip(plain), target.library.roms / 'source.zip', {'type': 'torrentzip'})
+    plain.unlink()
+    target.archive = archive_format('torrentzip', {})
+    target.reflink = Reflink.ALWAYS
+
+    assert _counts(target.run()) == (2, 2, 0, 0, 0)
+    assert _archives(target) == {'One.zip': {'a': b'1a'}, 'Two.zip': GAMES['Two']}
+    assert reflinks.names == ['source.zip']
+
+
+def test_reflink_real(target: Target, tmp_path: Path) -> None:
+    '''Real reflinks MUST hold the data of the source, and MUST stay the same if the source is changed.'''
+    (tmp_path / 'probe').write_bytes(b'data')
+    try:
+        util.reflink_file(tmp_path / 'probe', tmp_path / 'clone')
+    except util.ReflinkUnsupported:
+        pytest.skip('The filesystem of the temporary directory does not support reflinks')
+
+    target.games(GAMES)
+    target.reflink = Reflink.ALWAYS
+    assert _counts(target.run()) == (2, 3, 0, 0, 0)
+    (target.library.roms / '1a').write_bytes(b'xx')
     assert target.files() == WRITTEN
 
 
