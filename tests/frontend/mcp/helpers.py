@@ -49,6 +49,11 @@ def _hold(cancelled: Callable[[], bool], block: bytes, entered: Event | ProcessE
     return block
 
 
+def _copy_data(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Make jobs copy the data of files also if the filesystem of the temporary directory supports reflinks.'''
+    monkeypatch.setattr(write_module, '_reflink_devices', lambda output, options: None)
+
+
 class CopyGate:
     '''Holds the copies of files in the test process until `release` is set. `entered` is set when the first is held.'''
     __slots__ = ('entered', 'release')
@@ -56,6 +61,7 @@ class CopyGate:
     def __init__(self: Self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.entered = Event()
         self.release = Event()
+        _copy_data(monkeypatch)
         monkeypatch.setattr(write_module, '_pass_block', lambda cancelled, block: _hold(cancelled, block, self.entered, self.release))
 
 
@@ -63,6 +69,7 @@ def gate_workers(monkeypatch: pytest.MonkeyPatch, *, crash: bool = False) -> tup
     '''Make worker processes that are started later hold copies as CopyGate does, or die, returning its `entered` and `release`.'''
     context = multiprocessing.get_context()
     entered, release = context.Event(), context.Event()
+    _copy_data(monkeypatch)
     # The worker processes import this module.
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3]))
     monkeypatch.setattr(

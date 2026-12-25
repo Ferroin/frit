@@ -33,6 +33,7 @@ lazy from frit.core.file.node import FileBase, get_node
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.hash import hash_data
 lazy from frit.core.util import (
+    ReflinkUnsupported,
     bytes_to_iec,
     copy_file_data,
     file_size,
@@ -40,6 +41,7 @@ lazy from frit.core.util import (
     path_dependencies_unchanged,
     publish_new_output,
     publish_outputs,
+    reflink_file,
     rename_path,
     set_aside_outputs,
     staged_outputs,
@@ -93,6 +95,18 @@ class Overwrite(StrEnum):
 
 
 @unique
+class Reflink(StrEnum):
+    '''Whether files are copied as reflinks, which share their storage with the source until one of them is changed.
+
+       This applies to outputs with the unchanged data of one file on disk.
+       `AUTO` copies the data if a reflink is not possible, and with
+       `ALWAYS`, this is an error.'''
+    AUTO = 'auto'
+    ALWAYS = 'always'
+    NEVER = 'never'
+
+
+@unique
 class Published(StrEnum):
     '''How a file got its final name.'''
     WRITTEN = 'written'
@@ -123,6 +137,7 @@ class WriteOptions:
     source: Path
     target: Path
     overwrite: Overwrite
+    reflink: Reflink
     space_check: bool
     skip_patch_formats: tuple[str, ...]
     skip_container_formats: tuple[str, ...]
@@ -133,7 +148,7 @@ class WriteOptions:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class BuiltOutput:
-    '''The result of build_output().
+    '''The result of build_output() or reflink_output().
 
        `temporary` is the finished file, which the caller has to publish or
        delete, or None if there was an error, which `error` then describes.
@@ -348,6 +363,24 @@ def output_folder(output: PlannedFile | PlannedArchive, options: WriteOptions, /
     return folder
 
 
+def _existing_folder(folder: Path, /) -> Path:
+    '''Return the closest folder that exists, on whose filesystem the missing folders are created.'''
+    while not folder.exists() and folder != folder.parent:
+        folder = folder.parent
+
+    return folder
+
+
+def _reflink_devices(output: PlannedOutput, options: WriteOptions, /) -> tuple[int, int] | None:
+    '''Return the devices of the source and the folder of an output, or None if its data is not that of one unchanged file on disk.'''
+    source = output.source
+
+    if source.part is not None or not source.path.is_file():
+        return None
+
+    return source.path.stat().st_dev, _existing_folder(output_folder(output, options)).stat().st_dev
+
+
 def check_space(output: PlannedOutput, options: WriteOptions, /) -> None:
     '''Raise OSError with ENOSPC if the filesystem of the folder of an output has too little free space for it.
 
@@ -357,11 +390,7 @@ def check_space(output: PlannedOutput, options: WriteOptions, /) -> None:
     if not options.space_check:
         return
 
-    folder = output_folder(output, options)
-
-    # The missing folders are created on the filesystem of the closest one that exists.
-    while not folder.exists() and folder != folder.parent:
-        folder = folder.parent
+    folder = _existing_folder(output_folder(output, options))
 
     try:
         usage = shutil.disk_usage(folder)
@@ -485,6 +514,50 @@ def _remove_built(temporary: Path, /) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def _failed_output(path: Path, temporary: Path | None, error: BaseException, /) -> BuiltOutput:
+    '''Delete what was built of an output, and return the result for the error, or raise it again if it ends the program.'''
+    if temporary is not None:
+        _remove_built(temporary)
+    if not isinstance(error, Exception):
+        raise error
+    if isinstance(error, CancelledError):
+        return BuiltOutput(path=path, cancelled=True)
+
+    # Formats, including those from plugins, may raise any error for damaged data, which must not affect other games.
+    return BuiltOutput(path=path, error=_describe(error), full=_is_full(error))
+
+
+def reflink_output(output: PlannedOutput, options: WriteOptions, /) -> BuiltOutput | None:
+    '''Create a reflink of the source of an output as a new temporary file in its folder, which is created if it does not exist.
+
+       The source has to be a file on disk whose data is not changed. If a
+       reflink is not possible, the result is None, or describes this as an
+       error if `options.reflink` is `ALWAYS`. Otherwise, the same rules
+       apply as for build_output(), except that the free space does not
+       matter and that this cannot be cancelled.'''
+    path = options.target / output.path
+    temporary: Path | None = None
+
+    try:
+        folder = output_folder(output, options)
+        folder.mkdir(parents=True, exist_ok=True)
+        candidate = folder / f'{TEMPORARY_PREFIX}{uuid4().hex}'
+        _check_unchanged(output.source)
+        reflink_file(output.source.path, candidate)
+        temporary = candidate
+        _check_unchanged(output.source)
+        _check_size(candidate.stat().st_size, output)
+    except BaseException as error:
+        if isinstance(error, ReflinkUnsupported):
+            if options.reflink is not Reflink.ALWAYS:
+                return None
+            error = WriteError(f'A reflink is not possible: {_describe(error)}')
+
+        return _failed_output(path, temporary, error)
+
+    return BuiltOutput(path=path, temporary=temporary)
+
+
 def build_output(
     output: PlannedFile | PlannedArchive, options: WriteOptions, /, cancelled: Callable[[], bool] | None = None,
 ) -> BuiltOutput:
@@ -530,15 +603,7 @@ def build_output(
 
         _check_size(size, single)
     except BaseException as error:
-        if temporary is not None:
-            _remove_built(temporary)
-        if not isinstance(error, Exception):
-            raise
-        if isinstance(error, CancelledError):
-            return BuiltOutput(path=path, cancelled=True)
-
-        # Formats, including those from plugins, may raise any error for damaged data, which must not affect other games.
-        return BuiltOutput(path=path, error=_describe(error), full=_is_full(error))
+        return _failed_output(path, temporary, error)
 
     return BuiltOutput(path=path, temporary=temporary)
 
@@ -740,6 +805,7 @@ class _Writer:
         '__options',
         '__plan',
         '__planned',
+        '__reflink_failed',
         '__taken',
         'errors',
         'states',
@@ -763,6 +829,8 @@ class _Writer:
         self.__taken: dict[str, int] = {}
         converts = any(isinstance(output, PlannedConversion) for output in plan.outputs)
         self.__planned = _paths_and_folders(output.path for output in plan.outputs) if converts else set()
+        #: The devices of the source and the target for which reflinks are not possible.
+        self.__reflink_failed: set[tuple[int, int]] = set()
         self.errors: list[ScanFailure] = []
         self.states = [_State.PENDING] * len(plan.outputs)
         self.stopped: StopReason | None = None
@@ -899,6 +967,24 @@ class _Writer:
         except Exception as error:
             return _State.FAILED, _describe(error), _is_full(error)
 
+    def __reflink(self: Self, output: PlannedOutput) -> BuiltOutput | None:
+        '''Create an output as a reflink, or return None if its data has to be copied.
+
+           With `Reflink.AUTO`, this is not tried again for two filesystems
+           between which it was not possible before.'''
+        if self.__options.reflink is Reflink.NEVER or (devices := _reflink_devices(output, self.__options)) is None:
+            return None
+        if devices in self.__reflink_failed:
+            return None
+
+        built = self.__run(reflink_output, output, self.__options)
+
+        if built is None:
+            _LOGGER.info(f'Files are copied to {self.__options.target / output.path.parent} without reflinks, which are not possible')
+            self.__reflink_failed.add(devices)
+
+        return built
+
     def __write(self: Self, output: PlannedOutput | PlannedArchive, set_aside: Callable[[Path], bool] | None) -> tuple[_State, str | None, bool]:
         '''Write an output, returning its new state, and the description of the error and whether the disk is full if it failed.
 
@@ -920,11 +1006,14 @@ class _Writer:
 
             single = _single_output(output)
 
-            if single is not None:
-                # The size of an archive is not known before it is created.
-                check_space(single, self.__options)
+            built = None if single is None else self.__reflink(single)
 
-            built = self.__run(build_output, output, self.__options, self.__cancelled)
+            if built is None:
+                if single is not None:
+                    # The size of an archive is not known before it is created, and a reflink needs no space for the data.
+                    check_space(single, self.__options)
+
+                built = self.__run(build_output, output, self.__options, self.__cancelled)
 
             if built.cancelled:
                 raise CancelledError
@@ -1063,6 +1152,10 @@ def run_plan(
        If the file itself fails, none of the games are completed. If the disk is
        full, the run stops.
 
+       As given by `options.reflink`, files that are copied without any
+       change are created as reflinks where the filesystem supports it. The
+       free space is only checked for files that are not.
+
        If a game has several files, the old files that it replaces are set
        aside with frit.core.util.set_aside_outputs() until all of its files
        are written, and restored if one of them fails. This is also done for
@@ -1133,6 +1226,7 @@ __all__: Final = (
     'ManageSummary',
     'Overwrite',
     'Published',
+    'Reflink',
     'StopReason',
     'WriteError',
     'WriteObserver',
@@ -1144,6 +1238,7 @@ __all__: Final = (
     'hash_source',
     'output_folder',
     'publish_output',
+    'reflink_output',
     'run_plan',
     'verify_archive',
     'verify_conversion',

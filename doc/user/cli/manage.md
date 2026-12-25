@@ -246,6 +246,35 @@ If two games need the same path for different data, the first one is written, an
 warning. Case is ignored for this, as many filesystems do, and so are different Unicode forms of the same name. Two
 files with the same path and the same data are written once.
 
+## Reflinks
+
+A reflink is a copy that shares its storage with the original until one of them is changed. It is created at once, and
+needs almost no space. Unlike with a hard link, changing or deleting one of the two files never affects the other.
+
+`--reflink` selects whether `manage` creates them:
+
+| Value | Effect |
+| --- | --- |
+| `auto` (default) | create a reflink if possible, and copy the data otherwise |
+| `always` | create a reflink, and report an error for the file if that is not possible |
+| `never` | always copy the data |
+
+SOURCE and TARGET have to be on the same filesystem, and it has to support reflinks:
+
+| System | Filesystems |
+| --- | --- |
+| Linux | Btrfs, XFS, and others that support the `FICLONE` operation |
+| macOS | APFS |
+| Windows | ReFS, which includes Dev Drives |
+
+The option only applies to files on disk that are copied without any change, including archives that are copied from
+SOURCE. Files that are extracted, patched, or converted, and archives that `manage` creates, are always written as new
+data, also with `always`. On macOS, a reflink also gets the extended attributes and the access control list of the
+original.
+
+After a reflink fails with `auto`, `manage` copies the data of all other files between the same two filesystems. Use
+`--log-level info` before `manage` to see when this happens.
+
 ## Existing files
 
 | `--overwrite` | Effect |
@@ -287,6 +316,7 @@ the same command again. Files that are already present are kept.
 - If the disk is full, the run stops. The free space is checked before each file. `--no-space-check` turns the check
   off, for filesystems that report their free space wrongly. The size of an archive or a converted ROM is not known
   before it is created, so there is no check for it, but the run also stops if the disk becomes full in the meantime.
+  [Reflinks](#reflinks) are not checked either, as they need no space for the data.
 - If a file in SOURCE changes after it was scanned, it is an error. FRIT notices this by the size, modification time,
   and inode of the file. **A change that keeps all three is not noticed**, so make sure that any tool that modifies your
   ROMs sets a new modification time. The copied data is not hashed again.

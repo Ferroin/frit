@@ -4,6 +4,7 @@
 '''Tests for the MCP tools that start and control jobs.'''
 
 from typing import TYPE_CHECKING, Any
+lazy import errno
 lazy import inspect
 
 import pytest
@@ -16,6 +17,8 @@ lazy import frit.frontend.mcp.tools.manage as manage_module
 
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.core.util import ReflinkUnsupported
+lazy from frit.frontend._common import write
 lazy from frit.frontend.mcp.server import create_server_controller
 lazy from tests.frontend.mcp.helpers import TIMEOUT, CopyGate, gate_workers
 lazy from tests.frontend.rom_library import Library
@@ -295,7 +298,7 @@ def test_reload_waits(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr('frit.frontend._common.write._pass_block', block)
 
     async def scenario(client: Client) -> None:
-        job_id = (await call(client, 'manage', server.arguments()))['job_id']
+        job_id = (await call(client, 'manage', server.arguments(reflink='never')))['job_id']
         assert await anyio.to_thread.run_sync(entered.wait, TIMEOUT)
 
         async with anyio.create_task_group() as group:
@@ -432,7 +435,7 @@ def test_write_errors(server: Server, caplog: pytest.LogCaptureFixture, monkeypa
         raise FRITException('Damaged')
 
     monkeypatch.setattr('frit.frontend._common.write._pass_block', fail)
-    status = server.manage()
+    status = server.manage(reflink='never')
     assert status['state'] == 'done'
     assert {error['error'] for error in status['summary']['errors']} == {'Damaged'}
     assert 'Damaged' in caplog.text
@@ -482,3 +485,15 @@ def test_convert(server: Server) -> None:
     assert (server.target / 'n64' / 'Zelda.n64').read_bytes() == synthetic_n64_rom()
     assert 'is not supported' in server.error(convert={'nintendo-64-native': 'sega-dreamcast-cue'})
     assert 'Unknown ROM format' in server.error(convert={'nintendo-64-native': 'no-such'})
+
+
+def test_reflink(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Reflinks MUST be tried as given by the argument.'''
+    def unsupported(source: Path, target: Path) -> None:
+        raise ReflinkUnsupported(errno.EOPNOTSUPP, 'Not supported')
+
+    monkeypatch.setattr(write, 'reflink_file', unsupported)
+    assert len(server.manage(reflink='always')['summary']['errors']) == 2
+    monkeypatch.setattr(write, 'reflink_file', lambda source, target: pytest.fail('A reflink was tried'))
+    assert server.manage(reflink='never')['summary']['files_written'] == 3
+    assert 'reflink' in server.error(reflink='some')

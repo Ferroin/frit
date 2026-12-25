@@ -320,6 +320,8 @@ stops. `manage` accepts these arguments:
 - `match_hashes`, `filters`, and `autopatch` work as for [`dat_report`](#reports).
 - `overwrite` is `never` (the default), `always`, `mismatch`, or `invalid`, as for the
   [CLI option](../cli/manage.md#existing-files).
+- `reflink` is `auto` (the default), `always`, or `never`, as for the [CLI option](../cli/manage.md#reflinks). It selects
+  whether unchanged files share their storage with those in `source`.
 - `portable_names` (default `false`) and `space_check` (default `true`) work as the CLI options do.
 - The arguments that start with `dir` choose the folders between `target` and the files of a game. They are listed
   [below](#folders).
