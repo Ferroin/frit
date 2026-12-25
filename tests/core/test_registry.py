@@ -33,6 +33,7 @@ class _Meta:
     priority: int = 100
     multi_file: bool = False
     fallback: bool = False
+    preferred_extension: str | None = None
 
 
 class _Fake:

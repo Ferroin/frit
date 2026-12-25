@@ -570,7 +570,7 @@ One function builds every output path, relative to the target:
 | MAME disk | item name + `.chd` | always, also with `--dir-game-subdir never` |
 | file without a DAT | source name (C2) | if the ROM has more than one file |
 | whole set without a DAT | path in the set | always, also with `--dir-game-subdir never`, unless it is converted (E3) |
-| container (E2) | game name + the shortest extension of the archive format | only with `--dir-game-subdir always` |
+| container (E2) | game name + the preferred extension of the archive format | only with `--dir-game-subdir always` |
 
 The files of a disc image in several files can depend on each other's names. Each format says which of its files can be
 renamed together:
@@ -2206,8 +2206,8 @@ This PR builds on PR 6 of [disk-cache.md](disk-cache.md), which adds the cache i
 
 #### 1. `packages/frit-frontend-common/frit/frontend/_common/plan.py` and `packages/frit-frontend-common/frit/frontend/_common/write.py` (Modify)
 
-- **Proposed Changes**: The plan marks outputs to convert, and gives their name from the game or item and the shortest
-  extension of the target format (alphabetical order decides between equal lengths). `build_output()` loads the ROM with
+- **Proposed Changes**: The plan marks outputs to convert, and gives their name from the game or item and the preferred
+  extension of the target format. `build_output()` loads the ROM with
   its patches, and converts it in a temporary directory in the folder of the output. `publish_output()` publishes every
   file it finds there. Before that, it compares the new files with any that an interrupted conversion left behind, and
   does not publish those that are the same (C6). The additional files are checked for clashes when they are known. The

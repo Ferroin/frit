@@ -259,6 +259,8 @@ class ArcadeROM(
     priority=PRIORITY_HEURISTIC,
     aliases=frozenset(('mame', 'fbneo')),
     file_extensions=frozenset(('.zip', '.7z')),
+    # The converter always writes a ZIP archive.
+    output_extensions=frozenset({'.zip'}),
     platform=Platform.ARCADE,
     media_types=(ROMMedia.DIGITAL_DIR, ROMMedia.DIGITAL_ARCHIVE),
     supports_softpatching=False,

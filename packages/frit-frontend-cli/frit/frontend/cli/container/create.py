@@ -124,8 +124,7 @@ def create(fmt: str, input: Path, output: Path, flags: tuple[str, ...] = ()) -> 
         raise click.ClickException('A directory input requires an archive output format')
 
     if output.is_dir():
-        extensions = REGISTRY[fmt].META.file_extensions
-        suffix = min(extensions, key=lambda extension: (len(extension), extension), default='')
+        suffix = REGISTRY.output_extension(REGISTRY[fmt])
         name = input.name or input.resolve().name
         output = output / f'{name}{suffix}'
 

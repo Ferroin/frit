@@ -51,17 +51,13 @@ class ArchiveFormat:
     '''The format of the archives to write, with the creation flags including defaults. It can be sent to worker processes.'''
     id: str
     flags: frozendict[str, CreateFlagValue]
+    extension: str
+    '''The extension that archives get, which is the one that CONTAINER_REGISTRY.output_extension() returns for the format.'''
 
     @property
     def cls(self: Self) -> type[WritableArchive[Any]]:
         '''The class of the format.'''
         return cast('type[WritableArchive[Any]]', CONTAINER_REGISTRY[self.id])
-
-    @property
-    def extension(self: Self) -> str:
-        '''The extension that archives get, which is the shortest one of the format.'''
-        return min(self.cls.META.file_extensions, key=lambda extension: (len(extension), extension))
-
 
 def archive_aliases() -> tuple[str, ...]:
     '''Return the names in ARCHIVE_ALIASES whose format is available, as the plugin that provides it can be disabled.'''
@@ -108,7 +104,9 @@ def archive_format(name: str, flags: Mapping[str, CreateFlagValue], /) -> Archiv
         if flags.get(flag, value) != value:
             raise ValueError(f'The container format {name} cannot be combined with the flag {flag}={flags[flag]}')
 
-    return ArchiveFormat(id=cls.META.id, flags=cls.check_flags({**implied, **flags}))
+    return ArchiveFormat(
+        id=cls.META.id, flags=cls.check_flags({**implied, **flags}), extension=CONTAINER_REGISTRY.output_extension(cls),
+    )
 
 
 def glob_pattern(glob: str, /) -> re.Pattern[str]:

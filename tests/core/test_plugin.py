@@ -35,6 +35,7 @@ lazy from frit.core.plugin import (
     ROMInfoCacheAction,
     _PluginMeta,
     format_plugin,
+    validate_format_options,
 )
 
 if TYPE_CHECKING:
@@ -1013,6 +1014,87 @@ def test_format_plugin_priorities_invalid(
 
     assert _pids(manager, PluginState.LOADED) == set()
     assert any('Invalid configuration for plugin test' in r.getMessage() for r in caplog.records)
+
+
+class _ExtensionRegistry(_ListRegistry):
+    '''Registry that also records the preferred extensions that formats are registered with.'''
+    __slots__ = ('extensions',)
+
+    def __init__(self: Self) -> None:
+        super().__init__()
+        self.extensions: list[str | None] = []
+
+    def register(
+        self: Self, fmt: object, /, *, owner: object = None, priority: int | None = None, preferred_extension: str | None = None,
+    ) -> None:
+        super().register(fmt, owner=owner, priority=priority)
+        self.extensions.append(preferred_extension)
+
+
+def _extension_plugin(
+    monkeypatch: pytest.MonkeyPatch, registry: _ListRegistry, kind: PluginKind = PluginKind.PATCH,
+) -> type[FormatPlugin]:
+    '''Return a plugin that provides the formats `a1`, which can be written as `.x` and `.y`, and `a2`, which has no extensions.'''
+    first, second = _id_formats(monkeypatch, '_frit_test_formats_a', 'a1', 'a2')
+    first.META.output_extensions = frozenset({'.x', '.y'})
+    second.META.output_extensions = frozenset()
+    return format_plugin(
+        'test', module=_MODNAME, name='Test Formats', kind=kind, registry=lambda: registry, modules=('_frit_test_formats_a',),
+    )
+
+
+def test_format_plugin_preferred_extensions(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Formats MUST be registered with the configured extensions, and registries that do not know the option MUST work without it.'''
+    registry = _ExtensionRegistry()
+    config = FormatPluginConfig(preferred_extensions={'a1': '.y'})
+    plugin = _extension_plugin(monkeypatch, registry)
+    validate_format_options(plugin, config)
+    plugin(config).plugin_load()
+
+    assert isinstance(config.preferred_extensions, frozendict)
+    assert registry.extensions == ['.y', None]
+    assert registry.priorities == [None, None]
+
+    old = _ListRegistry()
+    _extension_plugin(monkeypatch, old)(FormatPluginConfig()).plugin_load()
+    assert len(old.formats) == 2
+
+
+@pytest.mark.parametrize(('extensions', 'message'), (
+    ({'zz': '.x', 'b9': '.x'}, 'not provided by the plugin: b9, zz'),
+    ({'a1': '.z'}, "format a1 must be one of .x, .y, not '.z'"),
+    ({'a2': '.x'}, "format a2 cannot be set, not '.x'"),
+))
+def test_format_plugin_preferred_extensions_refused(monkeypatch: pytest.MonkeyPatch, extensions: dict[str, str], message: str) -> None:
+    '''Unknown formats and extensions MUST be refused, both when the configuration is checked and when the plugin is loaded.'''
+    registry = _ExtensionRegistry()
+    config = FormatPluginConfig(preferred_extensions=extensions)
+    plugin = _extension_plugin(monkeypatch, registry)
+
+    with pytest.raises(PluginException, match=message):
+        validate_format_options(plugin, config)
+
+    with pytest.raises(PluginException, match=message):
+        plugin(config).plugin_load()
+
+    assert registry.formats == []
+
+
+def test_naming_plugin_preferred_extensions() -> None:
+    '''Filename parsers have no extensions, so their plugins MUST refuse the option.'''
+    from frit.core.file.naming import FRIT_PLUGINS
+
+    plugin = cast('type[FormatPlugin[Any]]', FRIT_PLUGINS['nointro'])
+
+    with pytest.raises(PluginException, match='cannot be given for filename parsers'):
+        validate_format_options(plugin, FormatPluginConfig(preferred_extensions={'no-intro': '.x'}))
+
+
+@pytest.mark.parametrize('extensions', (5, {1: '.x'}, {'a1': 5}))
+def test_format_plugin_preferred_extensions_invalid(extensions: Any) -> None:
+    '''The option MUST be a mapping of strings to strings.'''
+    with pytest.raises(TypeError, match='preferred'):
+        FormatPluginConfig(preferred_extensions=extensions)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -2352,7 +2434,7 @@ def test_non_mapping_non_callable_frit_plugins_rejected(
 def test_format_declarations_still_being_imported_errors(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    '''validate_format_priorities and FormatPlugin._register MUST raise if format declarations are still being imported.'''
+    '''The checks of format options and FormatPlugin._register MUST raise if format declarations are still being imported.'''
     from frit.core.plugin import validate_format_priorities
 
     class _DummyFormatPlugin(
@@ -2367,6 +2449,8 @@ def test_format_declarations_still_being_imported_errors(
     monkeypatch.setattr(export_module, '_read_format_classes', lambda _plugin: None)
     with pytest.raises(PluginException, match='still being imported'):
         validate_format_priorities(_DummyFormatPlugin, FormatPluginConfig(priorities={'a': 1}))
+    with pytest.raises(PluginException, match='still being imported'):
+        validate_format_options(_DummyFormatPlugin, FormatPluginConfig(preferred_extensions={'a': '.x'}))
 
     monkeypatch.setattr(export_module, '_read_formats', lambda _cls: None)
     instance = _DummyFormatPlugin(FormatPluginConfig())

@@ -4,6 +4,7 @@
 '''Tools inspecting, creating, converting and browsing containers.'''
 
 from typing import TYPE_CHECKING, Any
+lazy from dataclasses import replace
 
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.frontend._common.container import resolve_entry
@@ -46,8 +47,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         format_id = _worker.format_id(CONTAINER_REGISTRY, format_id)
         if format_id not in CONTAINER_REGISTRY:
             raise ToolError(f'{format_id} is not a recognized container format ID')
-        meta = CONTAINER_REGISTRY[format_id].META
-        return {'result': meta.serializable_info}
+        fmt = CONTAINER_REGISTRY[format_id]
+        return {'result': replace(fmt.META, preferred_extension=CONTAINER_REGISTRY.preferred_extension(fmt)).serializable_info}
 
     def container_format_detect(
         data: str | None = None,

@@ -17,6 +17,7 @@ from frit.frontend._common.archive_output import CopyContainers
 from tests.helpers import requires_native
 lazy from frit.core.file.container import _torrentzip as torrentzip
 lazy from frit.core.file.container.zip import Zip
+lazy from frit.core.registry import CONTAINER_REGISTRY
 lazy from frit.core.util import path_fingerprint
 lazy from frit.frontend._common import archive_output
 lazy from frit.frontend._common.archive_output import Packer, archive_aliases, archive_class, archive_format, glob_pattern, holds_files
@@ -88,6 +89,15 @@ def test_seven_zip() -> None:
     '''A format MUST be found by its aliases, and get its shortest extension and default flags.'''
     fmt = archive_format('7zip', {'level': 1})
     assert (fmt.id, fmt.extension, fmt.flags['level'], fmt.flags['solid']) == ('7z', '.7z', 1, True)
+
+
+def test_extension_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The extension MUST be looked up once, so that worker processes use the same one, and do not repeat warnings.'''
+    registration = CONTAINER_REGISTRY._find(CONTAINER_REGISTRY['zip'])
+    monkeypatch.setattr(registration, 'preferred_extension', '.other')
+    fmt = archive_format('zip', {'type': 'zip'})
+    monkeypatch.setattr(registration, 'preferred_extension', None)
+    assert fmt.extension == '.other'
 
 
 @pytest.mark.parametrize(('name', 'flags', 'message'), (

@@ -510,8 +510,8 @@ def output_name(name: str, extension: str, used: set[str], /) -> str:
 
 
 def output_extension(fmt: type[WritableDatabase], /) -> str:
-    '''Return the extension that files written in a DAT format are named with: the shortest one of the format.'''
-    return min(fmt._meta().file_extensions, key=lambda extension: (len(extension), extension), default='')
+    '''Return the extension that files written in a DAT format are named with, as DATABASE_REGISTRY.output_extension() does.'''
+    return DATABASE_REGISTRY.output_extension(cast('type[FileDatabase]', fmt))
 
 
 def output_file(path: Path, name: str, fmt: type[WritableDatabase], /) -> Path:

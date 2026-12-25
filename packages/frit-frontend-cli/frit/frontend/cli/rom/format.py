@@ -7,6 +7,7 @@ import logging
 
 from pathlib import Path
 from typing import TYPE_CHECKING
+lazy from dataclasses import replace
 
 import rich_click as click
 
@@ -60,8 +61,8 @@ def format_info(
         log_message(_LOGGER, logging.ERROR, f'{format_id} is not a recognized ROM format ID')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
-    meta = FORMAT_REGISTRY[format_id].META
-    emit_output(meta.serializable_info)
+    fmt = FORMAT_REGISTRY[format_id]
+    emit_output(replace(fmt.META, preferred_extension=FORMAT_REGISTRY.preferred_extension(fmt)).serializable_info)
 
 
 @click.command()

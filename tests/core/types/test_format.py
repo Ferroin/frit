@@ -10,6 +10,7 @@ lazy import errno
 lazy import os
 lazy import sys
 
+lazy from concurrent.futures import ThreadPoolExecutor
 lazy from types import ModuleType
 lazy from zipfile import ZipFile
 
@@ -431,6 +432,108 @@ def test_register_priority_override(lite: bool) -> None:
     assert registry.priority(_DuplicateFormat) == _DuplicateFormat.META.priority
     assert registry.priority(_SecondFormat) == 500
     assert _FirstFormat.META.priority == 500
+
+
+class _ExtensionFormat(
+    _FirstFormat, meta=_FormatMeta, name='Extensions', id='extension-test', file_extensions=frozenset({'.b', '.a', '.long', '.a.001'}),
+    output_extensions=frozenset({'.b', '.a', '.long'}),
+):
+    __slots__ = ()
+
+
+class _PreferredExtensionFormat(
+    _FirstFormat, meta=_FormatMeta, name='Preferred extension', id='preferred-extension-test',
+    file_extensions=frozenset({'.a', '.long'}), preferred_extension='.long',
+):
+    __slots__ = ()
+
+
+class _AnyExtensionFormat(_FirstFormat, meta=_FormatMeta, name='Any extension', id='any-extension-test', any_extension=True):
+    __slots__ = ()
+
+
+@pytest.mark.parametrize(('parameters', 'message'), (
+    ({'output_extensions': frozenset({'.c'})}, 'output_extensions must be a nonempty subset'),
+    ({'output_extensions': frozenset()}, 'output_extensions must be a nonempty subset'),
+    ({'preferred_extension': '.c'}, "preferred_extension must be one of .*, not '.c'"),
+    ({'output_extensions': frozenset({'.a'}), 'preferred_extension': '.b'}, "preferred_extension must be one of .*, not '.b'"),
+    ({'file_extensions': frozenset(), 'any_extension': True, 'preferred_extension': '.a'}, 'preferred_extension must be one of'),
+))
+def test_invalid_extension_parameters(parameters: dict[str, Any], message: str) -> None:
+    '''Extensions for written files that contradict the other parameters MUST be refused when the class is created.'''
+    options = {'meta': _FormatMeta, 'name': 'Bad', 'id': 'bad-test', 'file_extensions': frozenset({'.a', '.b'}), **parameters}
+
+    with pytest.raises(ValueError, match=message):
+        type('_Bad', (_FirstFormat,), {'__slots__': ()}, **options)
+
+
+def test_extension_metadata() -> None:
+    '''Output extensions MUST default to all extensions, and both parameters MUST be part of the format information.'''
+    assert _FirstFormat.META.output_extensions == _FirstFormat.META.file_extensions
+    assert _FirstFormat.META.preferred_extension is None
+    info = _PreferredExtensionFormat.META.info
+    assert (info['output_extensions'], info['preferred_extension']) == ({'.a', '.long'}, '.long')
+
+
+@pytest.mark.parametrize(('fmt', 'override', 'expected'), (
+    (_FirstFormat, None, '.test'),
+    (_AnyExtensionFormat, None, ''),
+    (_PreferredExtensionFormat, None, '.long'),
+    (_PreferredExtensionFormat, '.a', '.a'),
+    (_ExtensionFormat, '.b', '.b'),
+))
+@pytest.mark.parametrize('lite', (False, True))
+def test_output_extension(
+    fmt: type[_FirstFormat], override: str | None, expected: str, lite: bool, caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''The registered extension MUST be used, then that of the class, then the only one, none of which logs a warning.'''
+    registry = LiteAutodetectionRegistry[_FirstFormat]() if lite else AutodetectionRegistry[_FirstFormat, _FormatMeta]()
+    registry.register(fmt, preferred_extension=override)
+
+    assert registry.output_extension(fmt) == expected
+    assert registry.preferred_extension(fmt) == (override or fmt.META.preferred_extension)
+    assert caplog.records == []
+
+
+def test_output_extension_guess(caplog: pytest.LogCaptureFixture) -> None:
+    '''Without a preference, the shortest output extension, then the first by name, MUST be used, with one warning per registration.'''
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
+
+    for count in (1, 2):
+        registry.register(_ExtensionFormat)
+        assert registry.preferred_extension(_ExtensionFormat) is None
+        assert caplog.messages == [m for m in caplog.messages if 'Format extension-test' in m and 'so .a is used' in m]
+        assert len(caplog.messages) == count - 1
+
+        with ThreadPoolExecutor(4) as executor:
+            assert set(executor.map(lambda _: registry.output_extension(_ExtensionFormat), range(32))) == {'.a'}
+
+        assert len(caplog.messages) == count
+        registry.unregister(_ExtensionFormat)
+
+
+def test_output_extension_unregistered(caplog: pytest.LogCaptureFixture) -> None:
+    '''Formats that are not registered MUST use their own metadata.'''
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
+
+    assert registry.output_extension(_PreferredExtensionFormat) == registry.preferred_extension(_PreferredExtensionFormat) == '.long'
+    assert caplog.records == []
+    assert registry.output_extension(_ExtensionFormat) == '.a'
+    assert len(caplog.records) == 1
+
+
+def test_register_preferred_extension_errors() -> None:
+    '''Extensions that files cannot be written with, and a second registration with another extension, MUST be refused.'''
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
+
+    with pytest.raises(ValueError, match="'.a.001' is not an output extension of format extension-test"):
+        registry.register(_ExtensionFormat, preferred_extension='.a.001')
+
+    registry.register(_ExtensionFormat, preferred_extension='.b')
+    registry.register(_ExtensionFormat, owner=object(), preferred_extension='.b')
+
+    with pytest.raises(FormatConflict, match='already registered with the preferred extension .b'):
+        registry.register(_ExtensionFormat, owner=object())
 
 
 def test_register_priority_override_conflicts() -> None:

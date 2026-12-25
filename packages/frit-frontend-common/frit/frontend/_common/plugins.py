@@ -19,7 +19,7 @@ lazy from frit.core.plugin import (
     FormatPlugin,
     PluginException,
     discover_plugin_modules,
-    validate_format_priorities,
+    validate_format_options,
     validate_plugin_module,
 )
 
@@ -143,7 +143,7 @@ def plugin_errors(doc: Mapping[str, object], modules: Mapping[str, ModuleDescrip
             try:
                 config = plugin.config(**values)
                 if issubclass(plugin.plugin, FormatPlugin):
-                    validate_format_priorities(plugin.plugin, config)
+                    validate_format_options(plugin.plugin, config)
             except Exception as e:  # noqa: BLE001
                 # Plugin configuration and format imports can fail in several ways.
                 errors.append(f'plugins.{module}.{plugin_id}: {e}')
@@ -154,7 +154,7 @@ def plugin_problems(config: Config) -> tuple[list[str], list[str]]:
     '''Return the errors and warnings in the `plugins` section of `config`.
 
        The modules enabled in the section are imported to check it, but
-       format declarations are imported as needed to check priorities. The
+       format declarations are imported as needed to check format options. The
        plugins are not initialized or loaded. Modules that cannot be
        imported or are not plugin modules, and plugin options that the
        plugins do not accept, are errors, as frit fails to start or to load

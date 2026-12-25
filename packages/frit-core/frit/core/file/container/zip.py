@@ -320,6 +320,7 @@ class Zip(
         '.zip',
         '.zip.001',
     }),
+    output_extensions=frozenset({'.zip'}),
     priority=PRIORITY_DIRECTORY,
     create_flags=frozendict({
         'type': CreateFlag(

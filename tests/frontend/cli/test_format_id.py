@@ -3,7 +3,8 @@
 
 '''Tests for frit.frontend.cli.format_id.'''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+lazy import json
 
 import click
 import pytest
@@ -12,6 +13,8 @@ lazy from click.testing import CliRunner
 
 from frit.core.types.format import FormatBase, FormatMatch, LiteAutodetectionRegistry, _FormatMeta
 from frit.frontend.cli.format_id import FormatIDType
+lazy from frit.core.dat.registry import DATABASE_REGISTRY
+lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
 lazy from frit.frontend.cli.core import CLI
 
 if TYPE_CHECKING:
@@ -112,3 +115,16 @@ def test_format_info_ignores_case(kind: str, format_id: str) -> None:
     result = runner.invoke(CLI, ('--output-format', 'json', kind, 'format', 'info', format_id.upper()))
     assert result.exit_code == 0, result.output
     assert result.stdout == expected.stdout
+
+
+@pytest.mark.parametrize(('kind', 'format_id'), (
+    ('rom', 'nintendo-64-native'), ('patch', 'vcdiff'), ('container', 'zstd'), ('dat', 'logiqx-xml'),
+))
+def test_format_info_preferred_extension(kind: str, format_id: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''format info MUST show the configured extension instead of the one that the format prefers itself.'''
+    registries: dict[str, Any] = {'rom': FORMAT_REGISTRY, 'patch': PATCH_REGISTRY, 'container': CONTAINER_REGISTRY, 'dat': DATABASE_REGISTRY}
+    registry = registries[kind]
+    monkeypatch.setattr(registry._find(registry[format_id]), 'preferred_extension', '.other')
+    result = CliRunner().invoke(CLI, ('--output-format', 'json', kind, 'format', 'info', format_id))
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)['preferred_extension'] == '.other'

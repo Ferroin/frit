@@ -6,6 +6,7 @@
 import contextlib
 
 from typing import TYPE_CHECKING, Any
+lazy from dataclasses import replace
 
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
 lazy from frit.core.registry import FORMAT_REGISTRY
@@ -51,8 +52,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         format_id = _worker.format_id(FORMAT_REGISTRY, format_id)
         if format_id not in FORMAT_REGISTRY:
             raise ToolError(f'{format_id} is not a recognized ROM format ID')
-        meta = FORMAT_REGISTRY[format_id].META
-        return {'result': meta.serializable_info}
+        fmt = FORMAT_REGISTRY[format_id]
+        return {'result': replace(fmt.META, preferred_extension=FORMAT_REGISTRY.preferred_extension(fmt)).serializable_info}
 
     def rom_format_detect(
         data: str | None = None,
@@ -206,7 +207,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                 rom = stack.enter_context(_worker._rom(state.roms, source, name, options))
             if isinstance(cls, CompoundFormat) or cls.META.converter is None or rom.META.id not in cls.META.converter.formats:
                 raise ToolError(f'Conversion from {rom.META.id} to {output_format} is not supported')
-            output_name = 'output' + min(cls.META.file_extensions, default='')
+            output_name = 'output' + FORMAT_REGISTRY.output_extension(cls)
             with output_files(output_path, output_name) as output:
                 if cls.convert(rom, output) is NotImplemented:
                     raise ToolError(f'Conversion from {rom.META.id} to {output_format} is not supported')

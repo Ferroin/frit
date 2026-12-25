@@ -96,6 +96,17 @@ def test_rom_format_list() -> None:
     assert len(res_aliases) >= len(res_no_aliases)
 
 
+def test_format_info_preferred_extension(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The format information MUST show the configured extension instead of the one that the format prefers itself.'''
+    from frit.core.registry import FORMAT_REGISTRY
+
+    fmt = FORMAT_REGISTRY['nintendo-64-native']
+    monkeypatch.setattr(FORMAT_REGISTRY._find(fmt), 'preferred_extension', '.other')
+    info = create_tools(Config(version=1, concurrency=IN_PROCESS))['rom_format_info'](format_id='nintendo-64-native')['result']
+    assert info['preferred_extension'] == '.other'
+    assert sorted(info['output_extensions']) == ['.n64', '.z64']
+
+
 def test_rom_format_info() -> None:
     '''rom_format_info MUST return metadata for valid format IDs and raise ToolError for invalid ones.'''
     tools = create_tools(Config(version=1, concurrency=IN_PROCESS))

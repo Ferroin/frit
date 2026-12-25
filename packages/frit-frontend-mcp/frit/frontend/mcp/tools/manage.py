@@ -227,7 +227,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
 
         convert maps IDs of ROM formats to those of the formats to convert ROMs in them to, as listed by rom_format_info.
         A ROM is converted for each game that uses all of its files, and otherwise copied, which not_converted counts in
-        the summary. The result has the shortest extension of the new format, and is named after the game if the game has
+        the summary. The result has the preferred extension of the new format, and is named after the game if the game has
         no other files. It usually does not match the DAT any more.
 
         reflink selects whether files that are copied without any change, including archives, share their storage with
