@@ -653,6 +653,7 @@ class GameBoyCGBUnsupported(
         '.gb',
         '.sgb',
     }),
+    preferred_extension='.gb',
     platform=Platform.NINTENDO_GAME_BOY,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
@@ -694,6 +695,7 @@ class GameBoyCGBSupported(
         '.gbc',
         '.sgb',
     }),
+    preferred_extension='.gb',
     platform=Platform.NINTENDO_GAME_BOY,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(

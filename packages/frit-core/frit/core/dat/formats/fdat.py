@@ -536,6 +536,7 @@ class FDATFile(
     name='FRIT FDAT',
     id='fdat',
     file_extensions=frozenset({'.fdat', '.json'}),
+    preferred_extension='.fdat',
     priority=PRIORITY_DEFAULT,
     write_flags=frozendict({
         'indent': CreateFlag(

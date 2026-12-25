@@ -736,7 +736,7 @@ def test_convert(name: Callable[[str], str], dat: bool, run: Run) -> None:
     convert = {name('nintendo-64-byte-swapped'): name('nintendo-64-native')}
 
     summary = run(run.library.dats if dat else DatSelection.NONE, convert=convert)
-    file = run.target / ('n64/Zelda.n64' if dat else 'Nintendo 64/rom.n64')
+    file = run.target / ('n64/Zelda.z64' if dat else 'Nintendo 64/rom.z64')
     assert summary.files_written == 2
     assert file.read_bytes() == synthetic_n64_rom()
 

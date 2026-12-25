@@ -1318,7 +1318,7 @@ TRACKS = tuple(f'Game (Track {number:02}).bin' for number in range(1, 6))
 
 @pytest.fixture
 def cartridge(target: Target) -> Target:
-    '''A target for a game with a byte-swapped N64 ROM that is converted to one file, `Game.n64`.'''
+    '''A target for a game with a byte-swapped N64 ROM that is converted to one file, `Game.z64`.'''
     data = synthetic_n64_rom(swapped=True)
     target.library.write('rom.v64', data)
     target.library.dat('dat', {'Game': {'item.v64': data}})
@@ -1351,7 +1351,7 @@ def test_convert(cartridge: Target) -> None:
     swapped, native = synthetic_n64_rom(swapped=True), synthetic_n64_rom()
     cartridge.library.write('more', b'more')
     cartridge.library.dat('dat', {'Game': {'item.v64': swapped}, 'Two': {'other.v64': swapped, 'more': b'more'}})
-    expected = {'Game.n64': native, 'Two/other.n64': native, 'Two/more': b'more'}
+    expected = {'Game.z64': native, 'Two/other.z64': native, 'Two/more': b'more'}
 
     assert _counts(cartridge.run()) == (2, 3, 0, 0, 0)
     assert cartridge.files() == expected
@@ -1368,7 +1368,7 @@ def test_convert_patched(cartridge: Target) -> None:
 
     assert _counts(cartridge.run()) == (1, 1, 0, 0, 0)
     native = synthetic_n64_rom()
-    assert cartridge.files() == {'Game.n64': native[:0x2000] + b'\x34\x12' + native[0x2002:]}
+    assert cartridge.files() == {'Game.z64': native[:0x2000] + b'\x34\x12' + native[0x2002:]}
 
 
 def test_convert_part(target: Target, get_test_data: Callable[[str], Path]) -> None:
@@ -1397,13 +1397,13 @@ def test_convert_overwrite(overwrite: Overwrite, state: str, cartridge: Target) 
     '''An existing converted file MUST be kept or replaced as documented for each mode.'''
     native, other = synthetic_n64_rom(), synthetic_n64_rom(b'XY')
     if state != 'missing':
-        cartridge.existing({'Game.n64': other if state == 'readable' else b'damaged'})
-    old = cartridge.files().get('Game.n64')
+        cartridge.existing({'Game.z64': other if state == 'readable' else b'damaged'})
+    old = cartridge.files().get('Game.z64')
 
     kept = state != 'missing' and (overwrite is Overwrite.NEVER or (overwrite is Overwrite.INVALID and state == 'readable'))
     counts = (0, 0, 0, 1, 0) if kept else (1, 1, 0, 0, 0) if state == 'missing' else (1, 0, 1, 0, 0)
     assert _counts(cartridge.run(overwrite)) == counts
-    assert cartridge.files() == {'Game.n64': old if kept else native}
+    assert cartridge.files() == {'Game.z64': old if kept else native}
 
     # Files with the right data are only written again with `always`.
     if not kept:
@@ -1460,7 +1460,7 @@ def test_convert_incomplete_set(same: bool, overwrite: Overwrite, disc: Target, 
 
 def test_convert_failure(cartridge: Target, monkeypatch: pytest.MonkeyPatch) -> None:
     '''A failed conversion MUST be an error that keeps the old file, whether the converter raises one or writes nothing.'''
-    cartridge.existing({'Game.n64': b'old'})
+    cartridge.existing({'Game.z64': b'old'})
     fmt = cast('type[ROM]', FORMAT_REGISTRY[NATIVE])
 
     def fail(source: ROM, output: Path) -> None:
@@ -1473,8 +1473,8 @@ def test_convert_failure(cartridge: Target, monkeypatch: pytest.MonkeyPatch) -> 
     ):
         monkeypatch.setattr(fmt, 'convert', convert)
         summary = cartridge.run(Overwrite.ALWAYS)
-        assert [(failure.path.name, failure.error) for failure in summary.errors] == [('Game.n64', error)]
-        assert cartridge.files() == {'Game.n64': b'old'}
+        assert [(failure.path.name, failure.error) for failure in summary.errors] == [('Game.z64', error)]
+        assert cartridge.files() == {'Game.z64': b'old'}
 
 
 def test_convert_changed_source(cartridge: Target) -> None:

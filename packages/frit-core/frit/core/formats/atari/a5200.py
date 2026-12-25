@@ -223,6 +223,7 @@ class Atari5200Headerless(
         '.a52',
         '.bin',
     }),
+    preferred_extension='.a52',
     platform=PLATFORM,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(

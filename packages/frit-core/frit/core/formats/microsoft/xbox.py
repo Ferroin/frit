@@ -649,6 +649,7 @@ class XboxXISO(
         '.iso',
         '.xiso',
     }),
+    preferred_extension='.iso',
     platform=PLATFORM,
     media_types=(
         OpticalMedia.XGD,

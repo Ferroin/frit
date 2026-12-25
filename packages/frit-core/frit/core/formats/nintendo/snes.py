@@ -1159,6 +1159,7 @@ class SNESRaw(
         '.smc',
         '.swc',
     }),
+    preferred_extension='.sfc',
     platform=Platform.SUPER_NINTENDO_ENTERTAINMENT_SYSTEM,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(

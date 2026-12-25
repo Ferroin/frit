@@ -32,6 +32,7 @@ class XZ(
         '.xz',
         '.lzma',
     }),
+    preferred_extension='.xz',
     priority=PRIORITY_DIRECTORY,
 ):
     '''Container class for handling of XZ/LZMA compressed files.

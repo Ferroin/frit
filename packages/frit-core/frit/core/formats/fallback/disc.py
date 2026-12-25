@@ -781,6 +781,7 @@ class GenericUDF(
         '.img',
         '.iso',
     }),
+    preferred_extension='.iso',
     fallback=True,
     priority=PRIORITY_FALLBACK - PRIORITY_STEP,
     platform=PLATFORM,

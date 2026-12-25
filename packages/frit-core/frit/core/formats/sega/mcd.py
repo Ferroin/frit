@@ -669,6 +669,7 @@ class MegaCDISO(
         '.bin',
         '.iso',
     }),
+    preferred_extension='.iso',
     platform=PLATFORM,
     media_types=(
         OpticalMedia.CD,

@@ -241,6 +241,7 @@ class C64Raw(
         '.bin',
         '.rom',
     }),
+    preferred_extension='.bin',
     platform=PLATFORM,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(C64RawHeader,),

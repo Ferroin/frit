@@ -138,6 +138,7 @@ class SufamiTurboRaw(
     platform=_PLATFORM,
     media_types=(ROMMedia.CARTRIDGE,),
     file_extensions=SufamiTurboHeadered.META.file_extensions,
+    preferred_extension='.st',
     headers=(SufamiTurboHeader,),
     file_size=FileSizeConstraint(minimum=_SIZE_UNIT, maximum=1024 * 1024, alignment=_SIZE_UNIT),
     ra_hash=SNESRAHash,

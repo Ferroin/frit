@@ -263,6 +263,7 @@ class ClrMameProDAT(
     id='clrmamepro-txt',
     aliases=frozenset({'clrmamepro'}),
     file_extensions=frozenset({'.dat', '.txt'}),
+    preferred_extension='.dat',
 ):
     '''A ClrMamePro text DAT file, as described for the module.
 

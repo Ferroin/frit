@@ -8,7 +8,7 @@ aliases, and extensions independently of format registration order.
 '''
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 lazy import importlib
 lazy import importlib.util
 lazy import json
@@ -261,6 +261,29 @@ def test_restricted_output_extensions(format_id: str, extension: str) -> None:
     fmt = registry[format_id]
     assert fmt.META.output_extensions == {extension} < fmt.META.file_extensions
     assert registry.output_extension(fmt) == extension
+
+
+@pytest.mark.parametrize('kind', ('rom', 'patch', 'container', 'dat'))
+def test_preferred_extensions(kind: str) -> None:
+    '''Built-in formats that FRIT can write with several extensions MUST prefer one, as a warning is logged for those that do not.'''
+    formats = [x.META for x in _registry(kind).formats.values() if len(x.META.output_extensions) > 1]
+    writable = {'rom': 'converter', 'patch': 'create', 'container': 'writable', 'dat': 'writable'}[kind]
+    checked = [meta for meta in formats if getattr(meta, writable)]
+    assert checked
+    assert [meta.id for meta in checked if meta.preferred_extension is None] == []
+
+
+@pytest.mark.parametrize(('format_id', 'extension'), (
+    ('nintendo-64-native', '.z64'),
+    ('nintendo-64-byte-swapped', '.v64'),
+    ('super-nintendo-entertainment-system-raw', '.sfc'),
+    ('nintendo-3ds-cxi', '.cxi'),
+    ('sega-mega-cd-iso', '.iso'),
+    ('unknown-udf', '.iso'),
+))
+def test_usual_extensions(format_id: str, extension: str) -> None:
+    '''Files MUST get the extension that is usual for the format, and not one that is only accepted for it.'''
+    assert FORMAT_REGISTRY.output_extension(cast('type[ROM]', FORMAT_REGISTRY[format_id])) == extension
 
 
 @pytest.mark.parametrize('modname', tuple(_BUILTIN_PLUGINS))

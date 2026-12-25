@@ -1160,6 +1160,7 @@ class NintendoDS(
     id='nintendo-ds-decrypted',
     aliases=_DS_ALIASES,
     file_extensions=_DS_EXTENSIONS,
+    preferred_extension='.nds',
     platform=Platform.NINTENDO_DS,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
@@ -1198,6 +1199,7 @@ class NintendoDSi(
     id='nintendo-dsi-decrypted',
     aliases=_DSI_ALIASES,
     file_extensions=_DSI_EXTENSIONS,
+    preferred_extension='.dsi',
     platform=Platform.NINTENDO_DSI,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
@@ -1234,6 +1236,7 @@ class NintendoDSiDigital(
     id='nintendo-dsi-digital-decrypted',
     aliases=_DSI_DIGITAL_ALIASES,
     file_extensions=_DSI_DIGITAL_EXTENSIONS,
+    preferred_extension='.dsi',
     platform=Platform.NINTENDO_DSI,
     media_types=(ROMMedia.DIGITAL_FILE,),
     headers=(
