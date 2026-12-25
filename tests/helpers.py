@@ -5,6 +5,7 @@
 
 from contextlib import closing, contextmanager
 from io import BytesIO
+from threading import Lock
 from typing import TYPE_CHECKING, Final, cast
 lazy import json
 lazy import os
@@ -186,6 +187,7 @@ def read_dat_index(cache: Path, /) -> list[dict[str, Any]]:
 
 # What prevents tests from using a feature, or None, by the device of the directory that they use and the name of the feature.
 _FILESYSTEM_PROBLEMS: Final[dict[tuple[int, str], str | None]] = {}
+_FILESYSTEM_LOCK: Final = Lock()
 
 
 def _require(directory: Path, feature: str, probe: Callable[[str], str | None]) -> None:
@@ -195,13 +197,16 @@ def _require(directory: Path, feature: str, probe: Callable[[str], str | None]) 
        is wrong or raises OSError if the feature is missing. Each filesystem
        is only checked once for each feature.'''
     key = (os.stat(directory).st_dev, feature)
-    if key not in _FILESYSTEM_PROBLEMS:
-        with TemporaryDirectory(dir=directory, ignore_cleanup_errors=True) as temp:
-            try:
-                _FILESYSTEM_PROBLEMS[key] = probe(temp)
-            except OSError as exc:
-                _FILESYSTEM_PROBLEMS[key] = str(exc)
-    if (problem := _FILESYSTEM_PROBLEMS[key]) is not None:
+    with _FILESYSTEM_LOCK:
+        if key not in _FILESYSTEM_PROBLEMS:
+            with TemporaryDirectory(dir=directory, ignore_cleanup_errors=True) as temp:
+                try:
+                    _FILESYSTEM_PROBLEMS[key] = probe(temp)
+                except OSError as exc:
+                    _FILESYSTEM_PROBLEMS[key] = str(exc)
+        problem = _FILESYSTEM_PROBLEMS[key]
+
+    if problem is not None:
         pytest.skip(f'{feature} not supported here: {problem}')
 
 

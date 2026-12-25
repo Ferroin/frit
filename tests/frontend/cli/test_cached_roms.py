@@ -21,7 +21,7 @@ lazy from frit.core.rom.hash import Hashes
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.lr import lookup as lr_lookup
 lazy from tests.frontend.report_library import make_report_library
-lazy from tests.helpers import wait_for_new_timestamp
+lazy from tests.helpers import require_permissions, wait_for_new_timestamp
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -174,7 +174,7 @@ def test_small_files(commands: Commands) -> None:
 
 
 @pytest.mark.parametrize('damage', ('damaged', pytest.param('read-only', marks=pytest.mark.skipif(
-    not hasattr(os, 'geteuid') or os.geteuid() == 0, reason='Requires permissions that apply to the user',
+    hasattr(os, 'geteuid') and os.geteuid() == 0, reason='Requires permissions that apply to the user',
 ))))
 def test_unusable_cache(damage: str, commands: Commands, tmp_path: Path) -> None:
     '''A cache that cannot be read or written MUST NOT change the output.'''
@@ -183,6 +183,7 @@ def test_unusable_cache(damage: str, commands: Commands, tmp_path: Path) -> None
     if damage == 'damaged':
         (directory / 'cache-v1.sqlite3').write_bytes(b'not a database' * 1000)
     else:
+        require_permissions(directory)
         directory.chmod(0o500)
     try:
         cached = commands.run('dat-report')

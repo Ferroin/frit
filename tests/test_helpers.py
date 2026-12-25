@@ -9,6 +9,7 @@ lazy import os
 lazy import stat
 lazy import time
 
+lazy from concurrent.futures import ThreadPoolExecutor
 lazy from types import SimpleNamespace
 
 import pytest
@@ -120,6 +121,20 @@ def test_require_unsupported(
     assert not list(tmp_path.iterdir())
     with pytest.raises(pytest.skip.Exception, match=message):
         require(tmp_path)
+
+
+@pytest.mark.usefixtures('filesystem')
+def test_require_threads(tmp_path: Path) -> None:
+    '''Several threads that need the same feature MUST only check for it once.'''
+    calls: list[str] = []
+
+    def probe(directory: str) -> None:
+        calls.append(directory)
+        time.sleep(0.05)
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda _: helpers_module._require(tmp_path, 'test', probe), range(4)))
+    assert len(calls) == 1
 
 
 @pytest.mark.usefixtures('filesystem')
