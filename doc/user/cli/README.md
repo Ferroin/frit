@@ -433,7 +433,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `patch check INPUTFILE PATCHFILE` | Verify the input using information embedded in the patch. |
 | `patch apply INPUTFILE PATCHFILE OUTPUTFILE` | Apply a patch to a new output file. |
 | `patch create FORMAT INPUTFILE OUTPUTFILE PATCHFILE` | Compare original and modified files and create a new patch. `PATCHFILE` can be a folder. |
-| `patch convert FORMAT INPUTFILE PATCHFILE OUTPUTFILE` | Convert a patch for the given input into a new patch file. |
+| `patch convert FORMAT INPUTFILE PATCHFILE OUTPUTFILE` | Convert a patch for the given input into a new patch file. `OUTPUTFILE` can be a folder. |
 | `patch auto list INPUTFILE` | List discovered patches in application order. |
 | `patch auto apply INPUTFILE OUTPUTFILE` | Apply discovered patches to a new output; fail if none can be applied. |
 | `container create FORMAT INPUT OUTPUT` | Create a container from a file or directory. |
@@ -578,7 +578,8 @@ If the output of `rom convert` is an existing directory, the result is written i
 the [preferred extension](../CONFIG.md#preferred-extensions) of the output format instead of its own. For example,
 `frit rom convert game.v64 nintendo-64-native converted` writes `converted/game.z64`. Any other output path is used exactly as
 given, even if it has no extension. `patch create` works in the same way, and names the patch after the original file,
-`INPUTFILE`, as automatic softpatching expects.
+`INPUTFILE`, as automatic softpatching expects. `patch convert` names the new patch after the source patch. If the input is
+in an archive, characters in its name that are not safe on every platform are replaced.
 
 For example, `frit rom convert game.chd sega-saturn-cue game.cue` writes a CUE sheet and one sibling BIN per track.
 For single-track discs the BIN uses the sheet’s basename. Multi-track discs use names such as `game (Track 01).bin`.

@@ -16,7 +16,7 @@ lazy from frit.core.types.format import CompoundFormat
 lazy from frit.frontend._common.selection import rom_name
 
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
-from .._paths import ArchivePath
+from .._paths import ArchivePath, output_stem
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..util import ExitStatus, autopatch_option, log_message, processing_status
@@ -121,7 +121,7 @@ def convert(
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
     if outputfile.is_dir():
-        outputfile /= rom_name(rom) + FORMAT_REGISTRY.output_extension(R)
+        outputfile /= output_stem(rom_name(rom), rom.primary_path) + FORMAT_REGISTRY.output_extension(R)
 
     try:
         with processing_status('Generating ROM'):

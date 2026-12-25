@@ -12,7 +12,6 @@ lazy from tempfile import TemporaryDirectory
 
 import rich_click as click
 
-lazy from frit.core.dat.write import portable_component
 lazy from frit.core.file.container import REGISTRY
 lazy from frit.core.file.node import Archive, Container, WritableContainer, observe_creation
 lazy from frit.frontend._common.selection import strip_extension
@@ -20,6 +19,7 @@ lazy from frit.frontend._common.selection import strip_extension
 from .util import CONTAINER_ID_TYPE, EXCLUDE_CONTAINER_FORMATS, get_container
 from ..util import progress_option
 lazy from .fs import File
+lazy from .._paths import output_stem
 lazy from ..util import copy_progress, parse_flags, publish_new_output
 
 if TYPE_CHECKING:
@@ -113,9 +113,8 @@ def _converted_name(source: Container, cls: type[WritableContainer]) -> str:
     if not isinstance(source, Archive):
         return source.file_name
     if not issubclass(cls, Archive):
-        # The name of a compressed file without its extension is that of the file in it. Names in archives can hold anything, such as
-        # backslashes, which separate folders on Windows.
-        return portable_component(PurePosixPath(source.file_members[0]).name) or 'output'
+        # The name of a compressed file without its extension is that of the file in it.
+        return output_stem(PurePosixPath(source.file_members[0]).name)
 
     return strip_extension(source.name, source.META.file_extensions)
 
@@ -139,7 +138,7 @@ def create(fmt: str, input: Path, output: Path, flags: tuple[str, ...] = ()) -> 
         raise click.ClickException('A directory input requires an archive output format')
 
     if output.is_dir():
-        suffix = REGISTRY.output_extension(REGISTRY[fmt])
+        suffix = REGISTRY.output_extension(cast('type[Container]', cls))
         name = input.name or input.resolve().name
         output = output / f'{name}{suffix}'
 
@@ -182,6 +181,6 @@ def convert(
         raise click.ClickException('A source archive must contain exactly one file for conversion to a non-archive format')
 
     if outputfile.is_dir():
-        outputfile /= _converted_name(source, cls) + REGISTRY.output_extension(REGISTRY[outputformat])
+        outputfile /= _converted_name(source, cls) + REGISTRY.output_extension(cast('type[Container]', cls))
 
     _write_container(source, cls, outputfile, options)

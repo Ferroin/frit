@@ -6,6 +6,7 @@
 from typing import TYPE_CHECKING, cast
 lazy from io import BytesIO
 lazy from types import SimpleNamespace
+lazy from zipfile import ZipFile
 
 import pytest
 
@@ -73,6 +74,37 @@ def test_create_in_directory(fmt: str, extension: str, source_file: Path, tmp_pa
     result = CliRunner().invoke(create_module.create, (fmt, str(source_file), str(target), str(source_file.parent)))
     assert result.exit_code != 0
     assert 'already exists' in result.output
+
+
+@pytest.mark.parametrize(('fmt', 'extension'), (('bps', '.bps'), ('vcdiff', '.vcdiff')))
+def test_convert_in_directory(fmt: str, extension: str, source_file: Path, ips_file: Path, tmp_path: Path) -> None:
+    '''In a directory, a converted patch MUST be named after the source patch, and MUST NOT replace a file.'''
+    target = tmp_path / 'out'
+    target.mkdir()
+    arguments = (fmt, str(source_file), str(ips_file), str(target))
+    result = CliRunner().invoke(create_module.convert, arguments)
+    assert result.exit_code == 0, result.output
+    assert [path.name for path in target.iterdir()] == [f'{ips_file.stem}{extension}']
+    result = CliRunner().invoke(create_module.convert, arguments)
+    assert result.exit_code != 0
+    assert 'already exists' in result.output
+
+
+@pytest.mark.parametrize('mode', ('create', 'convert'))
+def test_unsafe_member(mode: str, source_file: Path, ips_file: Path, tmp_path: Path) -> None:
+    '''The name of an input in an archive MUST be made safe before it is used in the directory.'''
+    archive = tmp_path / 'input.zip'
+    with ZipFile(archive, 'w') as file:
+        file.writestr('CON.x', (source_file if mode == 'create' else ips_file).read_bytes())
+    target = tmp_path / 'out'
+    target.mkdir()
+    member = f'{archive}/CON.x'
+    if mode == 'create':
+        result = CliRunner().invoke(create_module.create, ('ips', member, str(source_file), str(target)))
+    else:
+        result = CliRunner().invoke(create_module.convert, ('ips', str(source_file), member, str(target)))
+    assert result.exit_code == 0, result.output
+    assert [path.name for path in target.iterdir()] == ['CON_.ips']
 
 
 @pytest.mark.parametrize('flags, magic', (((), b'PATCH'), (('ips32',), b'IPS32'), (('ips32=yes',), b'IPS32'), (('ips32=0',), b'PATCH')))

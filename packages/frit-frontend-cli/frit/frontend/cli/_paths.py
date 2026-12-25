@@ -9,6 +9,7 @@ lazy import os
 
 import rich_click as click
 
+lazy from frit.core.dat.write import portable_component
 lazy from frit.core.file import open_file
 lazy from frit.core.file.node import Archive, ArchiveMemberDirectory, ArchiveMemberFile, get_node
 lazy from frit.core.types.exceptions import FRITException
@@ -85,6 +86,17 @@ class ArchivePath(click.Path):
 def patch_input(path: Path, ctx: click.Context) -> Path | FileObjectInfo:
     '''Supply an open stream for a patch stored in an archive.'''
     return path if path.is_file() else ctx.with_resource(open_file(path, autopatch=False))
+
+
+def output_stem(name: str, source: Path | None = None) -> str:
+    '''Return the name, without an extension, of an output that is named after an input.
+
+       The names of files on disk are kept, so that the output still matches
+       them. Names in archives can hold anything, such as backslashes, which
+       separate folders on Windows, so they are made safe for every platform.
+       `name` counts as one of these if `source`, the path of the input, does
+       not exist on disk, or is None.'''
+    return name if source is not None and source.exists() else portable_component(name) or 'output'
 
 
 def open_raw_input(path: Path) -> ROBinaryFile:
