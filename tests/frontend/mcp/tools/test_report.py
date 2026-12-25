@@ -207,6 +207,40 @@ def test_dat_report_configured_dats(tmp_path: Path, roms: Path) -> None:
             with pytest.raises(ToolError, match='does not exist'):
                 tools['dat_report'](str(roms))
 
+
+@pytest.mark.parametrize('strict', (False, True))
+def test_damaged_dat(strict: bool, tools: Tools, tmp_path: Path) -> None:
+    '''A DAT of which only the header can be read MUST be handled like one that cannot be loaded by dat_match and dat_report.'''
+    roms = tmp_path / 'library'
+    roms.mkdir()
+    (roms / 'game.nes').write_bytes(NES)
+    dats = tmp_path / 'dats'
+    dats.mkdir()
+    game = f'<game name="Game"><rom name="game.nes" size="{len(NES)}" crc="{zlib.crc32(NES):08x}"/></game>'
+    text = f'<?xml version="1.0"?><datafile><header><name>T</name></header>{game}'
+    (dats / 'good.dat').write_text(f'{text}</datafile>')
+    (dats / 'cut.dat').write_text(f'{text}<game name="cut">')
+
+    def match() -> dict[str, Any]:
+        return tools['dat_match'](file_path=str(roms / 'game.nes'), dat_path=str(dats), strict=strict)
+
+    def report() -> dict[str, Any]:
+        return tools['dat_report'](str(roms), dat_path=str(dats), strict=strict)
+
+    if strict:
+        for call in (match, report):
+            with pytest.raises(ToolError, match='Invalid XML'):
+                call()
+        return
+
+    result = match()['result']
+    assert [entry['entry'] for entry in result['matches']] == ['Game']
+    assert [Path(error['path']).name for error in result['errors']] == ['cut.dat']
+    result = report()['result']
+    assert (result['reported'], result['errors']) == (1, [])
+    assert [Path(error['path']).name for error in result['dat_errors']] == ['cut.dat']
+
+
 def test_dat_report_db_ids(tools: Tools, roms: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Managed databases MUST be combined into one collection.'''
     requested: list[list[str]] = []

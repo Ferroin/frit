@@ -216,6 +216,7 @@ def match(
                         skip_formats=exclude_dat_formats,
                         skip_container_formats=exclude_container_formats,
                         strict=strict,
+                        read_entries=True,
                         mem_entries=config.cache.dat.mem_entries,
                         disk_cache=dat_disk_cache(),
                         executor_factory=get_executor if source.is_dir() else None,

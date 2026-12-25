@@ -148,6 +148,27 @@ def test_match_strict_and_errors(sample_rom: Path, tmp_path: Path) -> None:
     assert strict.exit_code == ExitStatus.BAD_DAT
 
 
+@pytest.mark.parametrize('strict', (False, True))
+def test_match_damaged_dat(strict: bool, dat_file: Path, sample_rom: Path, tmp_path: Path, config_home: Path) -> None:
+    '''A DAT of which only the header can be read MUST be handled like one that cannot be loaded, and other DATs MUST still match.'''
+    dats = tmp_path / 'dats'
+    dats.mkdir()
+    shutil.copy(dat_file, dats / 'good.dat')
+    (dats / 'cut.dat').write_text(dat_file.read_text(encoding='utf-8').replace('</datafile>', '<game name="cut">'), encoding='utf-8')
+    (config_home / 'config.yaml').write_text('version: 1\nconcurrency:\n  workers: 0\n', encoding='utf-8')
+    args = ('--output-format', 'json', 'dat', 'match', '--format', 'a2600', *(('--strict',) if strict else ()), str(dats), str(sample_rom))
+    result = CliRunner().invoke(CLI, args)
+
+    assert result.exit_code == (ExitStatus.BAD_DAT if strict else ExitStatus.SUCCESS), result.output
+
+    if strict:
+        assert 'InvalidXML' in ''.join(result.stderr.split())
+    else:
+        data = json.loads(result.stdout)
+        assert [match['entry'] for match in data['matches']] == ['Sample Game']
+        assert [Path(error['path']).name for error in data['errors']] == ['cut.dat']
+
+
 def test_match_rom_options_patch_and_container(dat_file: Path, sample_rom: Path, tmp_path: Path) -> None:
     '''ROM parsing options (softpatching, --format, --exclude-container-formats) MUST be applied before matching.'''
     base_rom = tmp_path / 'base.bin'

@@ -775,7 +775,7 @@ def dat_match(
     cache = DiskCache(disk_cache[0], max_entries=disk_cache[1]) if disk_cache is not None else None
 
     try:
-        collection = DatabaseCollection.scan(dat_path, disk_cache=cache, **scan).with_filter(entry_filter)
+        collection = DatabaseCollection.scan(dat_path, disk_cache=cache, read_entries=True, **scan).with_filter(entry_filter)
     except (FRITException, OSError, ValueError) as e:
         message = f'Failed to load DATs from {dat_label}: {e}'
         raise ToolError(relative_paths({'error': message}, dat_path)['error'] if hide_root else message) from e

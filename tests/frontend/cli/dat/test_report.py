@@ -305,6 +305,18 @@ def test_bad_dats(workers: int, library: tuple[Path, Path], tmp_path: Path, monk
     assert not (tmp_path / 'report.csv').exists()
 
 
+def test_damaged_dat(workers: int, library: tuple[Path, Path], tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''A DAT of which only the header can be read MUST be left out with a warning, and MUST NOT cause errors for the ROMs.'''
+    dats, roms = library
+    other = dats / 'sub' / 'other.dat'
+    other.write_text(other.read_text(encoding='utf-8').replace('</datafile>', '<game name="cut">'), encoding='utf-8')
+    output = tmp_path / 'report.csv'
+
+    assert _summary(_invoke(str(dats), str(roms), str(output))) == (2, 1, 0, 0)
+    assert {row['dat'] for row in _read_csv(output)} == {'Homebrew'}
+    assert [message for message in caplog.messages if message.startswith(f'Could not load {other} as a ')]
+
+
 def test_errors(workers: int, library: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''ROMs that cannot be processed MUST be counted as errors, reported, and left out of the report.'''
     dats, roms = library
