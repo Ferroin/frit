@@ -689,6 +689,9 @@ have the same version as the new directory (B1). FRIT does not accept the old ID
   of a file is deleted together with its last entry.
 - The `id` of `entry` uses `AUTOINCREMENT`, as that of `record` does, so new entries always wait for the next round.
 - The rules for when an entry can be used do not change. A lookup reads only the rows it needs.
+- All paths in the index are absolute, as described in A3, also if the DAT was given by a relative path. A DAT thus has
+  the same entry for both. The current directory can change between loading a DAT and storing it, and a relative path may
+  then lead to another file. In this case, the DAT is not stored.
 - The index uses a rollback journal, unless the user sets another mode (A7). Each write takes the lock file of the
   index, as today.
 - The index is a new file in a new directory, `dat-v1`, in the cache directory. Names of directories that are read from
@@ -1690,7 +1693,9 @@ Rules that apply to every PR:
   threads that need the first lease at the same time get the same one. A directory that is already in `pending` when
   the process starts, and one that a reader adds to its lease between the commit and the deletion, are not deleted
   while in use. A detection result is deleted with the last entry of its file. A DAT stored by `load()` has a mark, so
-  a second run without worker processes writes nothing. The old directory is deleted, is in use, or does not exist.
+  a second run without worker processes writes nothing. The old directory is deleted, is in use, or does not exist. A
+  DAT given by a relative path, also in an archive, is stored, and has the same entry as with its absolute path. It is
+  not stored if the current directory has changed so that the path leads to another file.
 - `tests/core/dat/test_collection.py`, `tests/frontend/cli/dat/test_cache.py`,
   `tests/frontend/cli/cache/test_commands.py`, `tests/frontend/mcp/test_tools.py` and
   `tests/frontend/mcp/test_workflows.py`: the new directory and pruning of the old one.

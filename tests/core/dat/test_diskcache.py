@@ -105,6 +105,51 @@ def test_load_and_reuse(test_format: type[FileDatabase], tmp_path: Path) -> None
     assert cache.max_entries == 1000
 
 
+@pytest.mark.parametrize('archived', [False, True])
+def test_relative_path(
+    test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, archived: bool,
+) -> None:
+    '''A database loaded by a relative path MUST be cached, and share its entry with the absolute path.'''
+    dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
+
+    if archived:
+        with ZipFile(tmp_path / 'a.zip', 'w') as archive:
+            archive.write(dat, 'a.testdb')
+
+        dat = tmp_path / 'a.zip' / 'a.testdb'
+
+    monkeypatch.chdir(tmp_path)
+    relative = dat.relative_to(tmp_path)
+    cache = DiskCache(tmp_path / 'cache')
+
+    assert isinstance(cache.load(relative, test_format), test_format)
+    assert caplog.messages == []
+    assert query_dat_index(tmp_path / 'cache', 'SELECT path, source FROM entry') == [
+        (os.fsencode(dat), os.fsencode(tmp_path / 'a.zip' if archived else dat)),
+    ]
+    assert isinstance(cache.load(relative, test_format), DATCache)
+    assert isinstance(cache.load(dat, test_format), DATCache)
+    assert len(read_dat_index(tmp_path / 'cache')) == 1
+
+
+def test_relative_path_of_other_directory(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A database MUST NOT be cached for the file that its relative path leads to after the current directory has changed.'''
+    for name in ('Old', 'New'):
+        (tmp_path / name).mkdir()
+        _write(tmp_path / name / 'a.testdb', name, 'Game')
+
+    cache = DiskCache(tmp_path / 'cache')
+    monkeypatch.chdir(tmp_path / 'Old')
+    database = test_format((tmp_path / 'Old' / 'a.testdb').relative_to(tmp_path / 'Old'))
+    assert [e.name for e in database] == ['Game']
+    monkeypatch.chdir(tmp_path / 'New')
+
+    with pytest.raises(SourceChanged):
+        cache.put(database)
+
+    assert not cache.is_cached(tmp_path / 'New' / 'a.testdb', 'frit-test-db')
+
+
 def test_outdated_entry(test_format: type[FileDatabase], tmp_path: Path) -> None:
     '''An entry older than its file MUST be removed and treated as a miss.'''
     dat = _write(tmp_path / 'a.testdb', 'A', 'Game')
