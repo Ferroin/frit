@@ -1007,14 +1007,16 @@ def _reflink_darwin(source: Path, target: Path, /) -> None:
     clonefile.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32)
     clonefile.restype = ctypes.c_int
 
-    # The permissions of a new file depend on the umask, which cannot be read without changing it for all threads.
-    with open(target, 'xb') as stream:
-        mode = stat.S_IMODE(os.fstat(stream.fileno()).st_mode)
+    # clonefile() also copies whole directories, which cannot be opened as files.
+    with open_shared(source):
+        # The permissions of a new file depend on the umask, which cannot be read without changing it for all threads.
+        with open(target, 'xb') as stream:
+            mode = stat.S_IMODE(os.fstat(stream.fileno()).st_mode)
 
-    os.unlink(target)
+        os.unlink(target)
 
-    if clonefile(os.fsencode(source), os.fsencode(target), 0) != 0:
-        raise _reflink_error(ctypes.get_errno(), source, target)
+        if clonefile(os.fsencode(source), os.fsencode(target), 0) != 0:
+            raise _reflink_error(ctypes.get_errno(), source, target)
 
     getattr(os, 'chflags')(target, 0)
     os.chmod(target, mode)
