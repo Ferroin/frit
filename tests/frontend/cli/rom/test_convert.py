@@ -4,6 +4,7 @@
 '''Tests for the ROM conversion command.'''
 
 from typing import TYPE_CHECKING
+lazy from zipfile import is_zipfile
 
 import pytest
 
@@ -11,6 +12,8 @@ lazy from click.testing import CliRunner
 
 from frit.frontend.cli.util import ExitStatus
 lazy import frit.frontend.cli.rom.convert as convert_module
+
+lazy from tests.helpers import synthetic_n64_rom
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -28,6 +31,37 @@ def test_convert(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     result = CliRunner().invoke(convert_module.convert, ('--input-format', INES, '--no-autopatch', str(source), RAW, str(output)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert output.read_bytes() == source.read_bytes()[0x10:]
+
+
+@pytest.mark.parametrize('extension', ('.sfc', '.smc'))
+def test_convert_to_directory(extension: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The result MUST be named after the input with the extension in use for the format, and MUST NOT replace a file.'''
+    fmt = convert_module.FORMAT_REGISTRY['nintendo-64-native']
+    monkeypatch.setattr(convert_module.FORMAT_REGISTRY._find(fmt), 'preferred_extension', extension)
+    source = tmp_path / 'Game (v1.0).v64'
+    source.write_bytes(synthetic_n64_rom(swapped=True))
+    target = tmp_path / 'out'
+    target.mkdir()
+    arguments = ('--no-autopatch', str(source), 'nintendo-64-native', str(target))
+    result = CliRunner().invoke(convert_module.convert, arguments)
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    output = target / f'Game (v1.0){extension}'
+    assert list(target.iterdir()) == [output]
+    assert output.read_bytes() == synthetic_n64_rom()
+
+    output.write_bytes(b'old')
+    result = CliRunner().invoke(convert_module.convert, arguments)
+    assert result.exit_code == ExitStatus.FAILED_TO_OPEN_FILE, result.output
+    assert output.read_bytes() == b'old'
+
+
+def test_convert_without_extension(tmp_path: Path) -> None:
+    '''A path without an extension that is not a directory MUST be used as it is.'''
+    source = tmp_path / 'game.v64'
+    source.write_bytes(synthetic_n64_rom(swapped=True))
+    result = CliRunner().invoke(convert_module.convert, ('--no-autopatch', str(source), 'nintendo-64-native', str(tmp_path / 'out')))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['game.v64', 'out']
 
 
 @pytest.mark.parametrize('ifmt, ofmt', ((RAW, INES), (INES, 'nintendo-entertainment-system')))
@@ -56,6 +90,15 @@ def test_convert_arcade_directory(tmp_path: Path) -> None:
     result = runner.invoke(convert_module.convert, (str(source), 'neosd', str(output)))
     assert result.exit_code == ExitStatus.SUCCESS, result.exception
     assert output.read_bytes()[4096:] == b'PM1234'
+
+    target = tmp_path / 'out'
+    target.mkdir()
+    for path, fmt in ((source, 'neosd'), (output, 'arcade')):
+        result = runner.invoke(convert_module.convert, (str(path), fmt, str(target)))
+        assert result.exit_code == ExitStatus.SUCCESS, result.exception
+    assert sorted(path.name for path in target.iterdir()) == ['set.neo', 'set.zip']
+    assert is_zipfile(target / 'set.zip')
+
     (source / '100-c2.c2').unlink()
     result = runner.invoke(convert_module.convert, (str(source), 'neosd', str(tmp_path / 'bad.neo')))
     assert result.exit_code == ExitStatus.BAD_ROM

@@ -13,6 +13,7 @@ lazy from click.testing import CliRunner
 
 lazy import frit.frontend.cli.patch.create as create_module
 
+lazy from frit.core.file.patch import get_autopatches
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.file.patch.ups import UPSPatch
 
@@ -56,6 +57,22 @@ def _create(tmp_path: Path, fmt: str, *flags: str) -> tuple[int, str, bytes | No
     arguments = tuple(item for flag in flags for item in ('--flag', flag))
     result = CliRunner().invoke(create_module.create, (*arguments, fmt, str(source), str(target), str(output)))
     return result.exit_code, result.output, output.read_bytes() if output.exists() else None
+
+
+@pytest.mark.parametrize(('fmt', 'extension'), (('ips', '.ips'), ('vcdiff', '.vcdiff')))
+def test_create_in_directory(fmt: str, extension: str, source_file: Path, tmp_path: Path) -> None:
+    '''In a directory, the patch MUST be named after the original file, so that it is found as a softpatch for it.'''
+    target = tmp_path / 'target.other'
+    target.write_bytes(b'abXYef')
+    result = CliRunner().invoke(create_module.create, (fmt, str(source_file), str(target), str(source_file.parent)))
+    assert result.exit_code == 0, result.output
+    output = source_file.with_suffix(extension)
+    assert output.is_file()
+    if fmt == 'ips':
+        assert get_autopatches(source_file) == (output,)
+    result = CliRunner().invoke(create_module.create, (fmt, str(source_file), str(target), str(source_file.parent)))
+    assert result.exit_code != 0
+    assert 'already exists' in result.output
 
 
 @pytest.mark.parametrize('flags, magic', (((), b'PATCH'), (('ips32',), b'IPS32'), (('ips32=yes',), b'IPS32'), (('ips32=0',), b'PATCH')))

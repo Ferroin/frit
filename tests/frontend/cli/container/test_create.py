@@ -5,7 +5,9 @@
 
 from typing import TYPE_CHECKING
 lazy import gzip
+lazy import tarfile
 
+lazy from io import BytesIO
 lazy from zipfile import ZipFile
 
 import pytest
@@ -133,6 +135,46 @@ def test_convert_archive(tmp_path: Path, count: int) -> None:
         assert result.exit_code != 0
         assert 'exactly one file' in result.output
         assert not output.exists()
+
+
+@pytest.mark.parametrize(('name', 'fmt', 'expected'), (
+    ('input.ZIP', 'gzip', 'file.bin.gz'),
+    ('input.zip', 'zip', 'input.zip'),
+    ('input.data', 'tar', None),
+    ('game.bin.gz', 'zip', 'game.bin.zip'),
+    ('game.bin.gz', 'xz', 'game.bin.xz'),
+))
+def test_convert_to_directory(name: str, fmt: str, expected: str | None, tmp_path: Path) -> None:
+    '''In a directory, the container MUST be named after the source, or after the only file if it becomes a compressed file.'''
+    source = tmp_path / name
+    if name.endswith('.gz'):
+        source.write_bytes(gzip.compress(b'data'))
+    else:
+        with ZipFile(source, 'w') as archive:
+            archive.writestr('dir/file.bin', b'data')
+    target = tmp_path / 'out'
+    target.mkdir()
+    result = CliRunner().invoke(CLI, ('container', 'convert', str(source), fmt, str(target)))
+    if expected is None:
+        assert result.exit_code != 0
+    else:
+        assert result.exit_code == 0, result.output
+    assert [path.name for path in target.iterdir()] == ([] if expected is None else [expected])
+
+
+@pytest.mark.parametrize(('member', 'expected'), (('..\\..\\evil', '.._.._evil.gz'), ('dir/..', 'output.gz')))
+def test_convert_unsafe_member(member: str, expected: str, tmp_path: Path) -> None:
+    '''The name of a file in an archive MUST NOT make the container be written outside of the directory.'''
+    source = tmp_path / 'input.tar'
+    with tarfile.open(source, 'w') as archive:
+        info = tarfile.TarInfo(member)
+        info.size = 4
+        archive.addfile(info, BytesIO(b'data'))
+    target = tmp_path / 'a' / 'b'
+    target.mkdir(parents=True)
+    result = CliRunner().invoke(CLI, ('container', 'convert', str(source), 'gzip', str(target)))
+    assert result.exit_code == 0, result.output
+    assert tuple(tmp_path.rglob('*.gz')) == (target / expected,)
 
 
 def test_convert_to_archive(gzip_file: Path) -> None:

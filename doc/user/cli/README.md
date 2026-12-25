@@ -420,7 +420,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `rom info ROMFILE` | Dump ROM metadata. |
 | `rom verify ROMFILE` | Verify ROM storage and internal structures. |
 | `rom report DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory. |
-| `rom convert INPUTFILE OUTPUTFORMAT OUTPUTFILE` | Convert a supported input to a supported output format. |
+| `rom convert INPUTFILE OUTPUTFORMAT OUTPUTFILE` | Convert a supported input to a supported output format. `OUTPUTFILE` can be a folder. |
 | `rom fs ls ROMFILE PATH` | List a directory or the specified file. |
 | `rom fs stat ROMFILE PATH` | Report entry metadata. |
 | `rom fs cat ROMFILE PATH` | Write raw file bytes to stdout. |
@@ -432,7 +432,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `patch info PATCHFILE` | Dump patch metadata. |
 | `patch check INPUTFILE PATCHFILE` | Verify the input using information embedded in the patch. |
 | `patch apply INPUTFILE PATCHFILE OUTPUTFILE` | Apply a patch to a new output file. |
-| `patch create FORMAT INPUTFILE OUTPUTFILE PATCHFILE` | Compare original and modified files and create a new patch. |
+| `patch create FORMAT INPUTFILE OUTPUTFILE PATCHFILE` | Compare original and modified files and create a new patch. `PATCHFILE` can be a folder. |
 | `patch convert FORMAT INPUTFILE PATCHFILE OUTPUTFILE` | Convert a patch for the given input into a new patch file. |
 | `patch auto list INPUTFILE` | List discovered patches in application order. |
 | `patch auto apply INPUTFILE OUTPUTFILE` | Apply discovered patches to a new output; fail if none can be applied. |
@@ -442,7 +442,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `container cat CONTAINER[/MEMBER]` | Write raw file bytes to stdout. |
 | `container cp CONTAINER[/MEMBER] DESTINATION` | Copy files or trees without overwriting existing files. |
 | `container mount CONTAINERFILE MOUNTPOINT` | Mount a container read-only until unmounted. |
-| `container convert INPUTFILE OUTPUTFORMAT OUTPUTFILE` | Convert a container to another format. |
+| `container convert INPUTFILE OUTPUTFORMAT OUTPUTFILE` | Convert a container to another format. `OUTPUTFILE` can be a folder. |
 | `container format list` | List container format IDs; `--aliases` includes aliases. |
 | `container format info FORMAT_ID` | Describe a container format. |
 | `container format detect CONTAINERFILE` | Detect container formats. |
@@ -574,6 +574,12 @@ match pruning and preserves the generated patch bytes. Use `frit patch format in
 ROM conversion availability depends on the input and output format pair. Use `frit rom format info OUTPUTFORMAT`
 to list its supported inputs.
 
+If the output of `rom convert` is an existing directory, the result is written inside it. It is named after the input, with
+the [preferred extension](../CONFIG.md#preferred-extensions) of the output format instead of its own. For example,
+`frit rom convert game.v64 nintendo-64-native converted` writes `converted/game.z64`. Any other output path is used exactly as
+given, even if it has no extension. `patch create` works in the same way, and names the patch after the original file,
+`INPUTFILE`, as automatic softpatching expects.
+
 For example, `frit rom convert game.chd sega-saturn-cue game.cue` writes a CUE sheet and one sibling BIN per track.
 For single-track discs the BIN uses the sheet’s basename. Multi-track discs use names such as `game (Track 01).bin`.
 Each output path must be available. ISO conversion requires a single data track whose user data the target can hold.
@@ -606,7 +612,7 @@ creation flags.
 
 `frit container create zip assets assets.zip --flags type=zip` archives the files under `assets` using paths relative
 to that directory. Directory inputs require an archive format. If the output is an existing directory, the container
-is named after the input with the format's extension appended.
+is named after the input with the [preferred extension](../CONFIG.md#preferred-extensions) of the format appended.
 For human output on a terminal, `container create` and `container convert` show a progress bar on stderr with the
 uncompressed bytes added to the container out of the total uncompressed size of the input files. When converting a
 container whose uncompressed sizes can only be found by decompressing its files, the total is shown as `?` until they
@@ -615,6 +621,11 @@ have been measured.
 `frit container convert game.zip gzip game.bin.gz` writes the contents of a single-file archive as a compressed file.
 Conversion to a compressed-file format requires exactly one file in the source archive. Use `--input-format`
 (or `--source-format`) to specify the source container format.
+
+If the output of `container convert` is an existing directory, the container is written inside it, with the
+[preferred extension](../CONFIG.md#preferred-extensions) of the output format. It is named after the source without its
+extension, such as `game.7z` for `game.zip`. If an archive is converted to a compressed file, it is named after the file in the
+archive instead, such as `game.bin.gz`.
 
 `frit container create 7z assets assets.7z` creates a 7-Zip archive when `frit-core[7z]` is installed.
 
@@ -751,7 +762,7 @@ frit dat convert --flags doctype=false gb.dat logiqx gb.xml
 ```
 
 The output must not exist. If it is an existing directory, the DAT is written inside it, named after the DAT with the
-extension of the output format. The source format is detected as for `dat info`, and `--format`,
+preferred extension of the output format. The source format is detected as for `dat info`, and `--format`,
 `--exclude-dat-formats`, and `--exclude-container-formats` work the same way. `--flags NAME[=VALUE]`, which may also be
 spelled `--flag`, sets the write flags of the output format; run `frit dat format info FORMAT` to list them. Logiqx XML
 DAT files have a `doctype` flag, which is set by default, to write the DOCTYPE declaration of the Logiqx DTD. FDAT
