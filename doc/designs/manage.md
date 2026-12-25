@@ -32,7 +32,9 @@ The work also changes existing commands:
 - the report tools of the MCP server scan in the same way as the CLI;
 - every command that writes files works on filesystems without hard links.
 
-The work is split into 16 pull requests, so that most of these changes can be released before `manage` itself.
+The work is split into 16 pull requests, so that most of these changes can be released before `manage` itself. All of
+them have been merged. In this document, "today" and descriptions of problems in existing code refer to FRIT as it was
+before the first of them.
 
 **Relation to other tools:** igir, clrmame, RomVault and oxyromon are other tools for organizing ROM collections. All
 four were used as references when deciding how the command should behave. For igir, this was version 5.8.1 (source read
@@ -254,6 +256,27 @@ No output file is written until the plan is complete. This is what makes games f
 **Where the code lives:** assembly is public API in `frit.core.dat`, beside the matching it extends. Scanning, planning
 and writing are in `frit.frontend._common`, which has no stable public interface. `frit.core` cannot import from it, so
 assembly takes match results as plain data and knows nothing about files or output paths.
+
+These modules implement most of the rules in each part. `core`, `common`, `cli` and `mcp` stand for
+`packages/frit-core/frit/core`, `packages/frit-frontend-common/frit/frontend/_common`,
+`packages/frit-frontend-cli/frit/frontend/cli` and `packages/frit-frontend-mcp/frit/frontend/mcp`.
+
+| Section | Modules |
+|---|---|
+| A1 to A4 | `core/dat/match.py`, `core/dat/base.py`, `core/rom/base.py`, `core/rom/hash.py`, `common/match_hashes.py` |
+| A5 | `core/formats/fallback/raw.py`, `core/types/format.py` |
+| Part B | `core/dat/assembly.py` |
+| C1 | `common/scan.py`, `common/dat_load.py` |
+| C2, C3 | `common/selection.py` |
+| C4, E1 | `common/output_path.py`; `common/manage.py` for when the target is tested |
+| C5 | `common/plan.py` |
+| C6, E3, E4 | `common/write.py`, `core/util.py` |
+| C7 | `core/util.py` |
+| C8 | `common/rom_cache.py`, `core/rom/cache.py` |
+| D1 | `common/dat_source.py`, `common/dat_load.py` |
+| D2 | `common/manage.py`, `cli/manage.py` |
+| D3 | `mcp/_jobs.py`, `mcp/_dispatch.py`, `mcp/tools/manage.py` |
+| E2 | `common/archive_output.py`, `common/plan.py`, `core/file/node.py` |
 
 ### Part A: Matching
 
@@ -487,7 +510,9 @@ more sources, and with DATs the hashes that matched.
 If several formats fit a file equally well, the scan loads the file in each of them and compares the match records that
 `manage` accepts. The format whose ID sorts first is used, without asking, if all of these are true: the records are the
 same, the formats claim the same files, and `--convert` names none of the formats. Otherwise the function for tied
-formats chooses. Without a DAT, that function is always used, because the format decides the platform.
+formats chooses. Formats in which the file cannot be loaded or matched are left out first. If only one is left, it is
+used without asking, also if `--convert` names it. Without a DAT, that function is always used, because the format
+decides the platform.
 
 **Without a DAT**, each recognized ROM is one game. The scan does not hash the files, because nothing is compared with
 them:
@@ -502,8 +527,11 @@ them:
   SNES game folder, the game is named after that directory or archive. Its files are all files of the set, with their
   paths in it.
 - Data that was decompressed or patched gets the source name without the extension of the compression, so the data in
-  `game.nes.gz` is written as `game.nes`. Compressed files of this kind are always written decompressed, because they
-  are containers. ROM formats that are compressed themselves, such as CSO, are copied as they are.
+  `game.nes.gz` is written as `game.nes`. A primary file that is compressed in this way is always written decompressed,
+  because the compression is a container. ROM formats that are compressed themselves, such as CSO, are copied as they
+  are.
+- Secondary files are copied unchanged, also if they are compressed. If a sheet names a track `track.bin.gz`, the copy
+  would not work with a file of another name.
 - Filters that work on names are applied to an entry built from that name. `--filter-category-regex`, `--no-device` and
   `--only-device` need data from a DAT, so giving one with no DAT is a usage error.
 
@@ -522,6 +550,10 @@ decide:
 3. Files on disk are preferred to members of a container.
 4. The lowest path is preferred, compared by components.
 
+With `--convert`, a ROM to convert (E3) comes before these rules. If all of its files supply items of a game that is put
+together from files, it is used for these items, also if other sources have the same data. If there are several such
+ROMs, rules 3 and 4 choose one. A game that is a disc image is chosen by the rules above, and then converted.
+
 #### C4. Output paths
 
 One function builds every output path, relative to the target:
@@ -537,7 +569,7 @@ One function builds every output path, relative to the target:
 | disc image in several files, copied whole | see the rules below this table | if the game has more than one output file |
 | MAME disk | item name + `.chd` | always, also with `--dir-game-subdir never` |
 | file without a DAT | source name (C2) | if the ROM has more than one file |
-| whole set without a DAT | path in the set | always, also with `--dir-game-subdir never` |
+| whole set without a DAT | path in the set | always, also with `--dir-game-subdir never`, unless it is converted (E3) |
 | container (E2) | game name + the shortest extension of the archive format | only with `--dir-game-subdir always` |
 
 The files of a disc image in several files can depend on each other's names. Each format says which of its files can be
@@ -560,8 +592,9 @@ The function then makes the path safe:
 2. A path that is absolute, or has a `..` part or a drive letter, is refused. The game is skipped with a warning.
 3. Characters the target cannot store become `_`. To find them, `manage` creates files in a temporary directory in the
    target at the start of a run, and then removes the directory. It creates the target first if it does not exist. This
-   also handles cases such as an exFAT card on Linux. On Windows, reserved device names get a `_`, and trailing dots and
-   spaces are removed.
+   also handles cases such as an exFAT card on Linux. Some filesystems only store the characters of one language, so the
+   target is tested again after the scan if the names have characters outside of ASCII. On Windows, reserved device
+   names get a `_`, and trailing dots and spaces are removed.
 4. A path that is longer than the target allows, as a whole or in one part, is refused as in step 2. The temporary names
    that files get in the same folder while the game is written or replaced (C6) have to fit as well.
 
@@ -722,7 +755,9 @@ the format, the archive member and the patches of a file, so an unchanged file i
 - Without `--dat` or `--db`, `manage` acts as `--dat default` if a `dats` path is configured, and as `--dat none` if
   not. The help and the documentation state this, and recommend giving `--dat` to get one particular behavior.
 - A DAT that fails to load, a value that stands for no DATs, and a configured path that is missing all stop the run
-  before the scan.
+  before the scan. This includes a DAT of which only the header can be read, so all entries are read before the scan
+  unless they come from the DAT cache. `dat match` and `dat report` find such DATs in the same way. As for other DATs
+  that fail to load, they report the error and use the other DATs.
 
 #### D2. CLI
 
@@ -768,9 +803,10 @@ several reasons apply, the first in this table counts:
 |---|---|
 | everything planned was written or already present, even if files were skipped | `SUCCESS` |
 | some files could not be read or written | `PARTIAL_FAILURE` (15), which is new |
-| the run stopped because the disk is full | `PARTIAL_FAILURE` |
+| the run stopped because the disk is full, or because a worker process stopped unexpectedly | `PARTIAL_FAILURE` |
 | a DAT failed to load or changed during the scan, or a value of `--dat` stands for no DATs | `BAD_DAT` |
-| wrong options, or directories that overlap | `BAD_ARGUMENTS` |
+| options that cannot be combined, a value that the archive format does not accept for a creation flag, a regular expression for `--container-exclude-regex` that is not valid, a conversion that is not supported, directories that overlap, or a target that cannot be written to | `BAD_ARGUMENTS` |
+| any other option or argument that is not valid by itself, such as a path that does not exist or an unknown creation flag | 2, which Click uses in all commands |
 
 #### D3. MCP
 
@@ -818,17 +854,19 @@ The path options use igir's names, and are combined in the same order as in igir
 
 | Option | Adds |
 |---|---|
-| `--dir-mirror` | the folders of the source of the first item in the DAT, or of the primary file without a DAT, relative to SOURCE |
+| `--dir-mirror` | the folders of the source of the first item in the DAT, or of the primary file without a DAT, relative to SOURCE; for a whole set without a DAT, the folders that its directory or archive is in |
 | `--dir-dat-mirror` | the folders of the DAT, relative to the directory given with `--dat`; nothing for a database |
 | `--dir-dat-name`, on by default | the DAT or platform name |
-| `--dir-dat-description` | the description of the DAT |
+| `--dir-dat-description` | the description of the DAT, with `/` replaced by `-`; nothing if it has none |
 | `--dir-letter`, with `--dir-letter-count` | the first letters of the name |
 | `--dir-game-subdir never\|multiple\|always`, default `multiple` | the game folder |
 
 The letter folder is made as in igir 5.8.1. It is the first letter of the game folder, or of the file name without its
-extension if there is no game folder. `--dir-letter-count` sets another number of letters, and is a usage error without
-`--dir-letter`. Letters are in upper case, short names are filled up with `A`, and any character other than `A` to `Z`
-becomes `#`.
+extension if there is no game folder. `--dir-letter-count` sets another number of letters, from 1 to 255, and is a usage
+error without `--dir-letter`. Letters are in upper case, short names are filled up with `A`, and any character other
+than `A` to `Z` becomes `#`. Files that belong together always get the same letters if they have no game folder: those
+of a disc image or of a ROM without a DAT use the name of the game, and files that a sheet names use the name of the
+sheet.
 
 `--dir-mirror` and `--dir-dat-mirror` fill the same place in the path, so giving both is a usage error, as in igir.
 
@@ -878,15 +916,17 @@ write and that can hold several files. Formats such as gzip are not accepted.
     archive is valid. In a format with no such variants, any archive is valid.
   - The check is the one FRIT uses to identify these archives today, and `WritableArchive` gets a public method for it.
     It covers the end record and the checksum of the central directory, but not how the members were compressed.
+  - A container that is split into several files is never copied directly.
   - A container that can be copied directly is preferred as a source (C3).
 
 - **`--container-exclude GLOB`** and **`--container-exclude-regex REGEX`** are compared with the name of each file. If
-  any file of a game matches, the whole game is written as loose files.
+  any file of a game matches, the whole game is written as loose files. Globs ignore case, and their `*` also matches
+  `/`. Regular expressions only ignore case with the `i` flag, as in `/pattern/i`.
 
 - **MAME disks** are always written beside the archive, so that a game gives `<game>.zip` and `<game>/<disk>.chd`,
   because MAME looks for them as loose files. Excluding `*.chd` is not enough, because it would write all files of the
   game loose. Other disc images go into the container like any file, unless they are excluded, for example with
-  `--container-exclude '*.chd'`.
+  `--container-exclude '*.chd'`. So do MAME disks that are converted (E3), because MAME cannot use them any more.
 
 #### E3. Conversion
 
@@ -898,6 +938,8 @@ TO for each FROM. A conversion FRIT does not support is a usage error, found bef
   counts the ROM.
 - The result is named after the game if it is the only output, and otherwise after the item. It gets the shortest
   extension of the format TO.
+- If the result is the only output, it is treated as one file, also if the converter writes several. It therefore only
+  gets a game folder with `--dir-game-subdir always`. This also applies to a whole set without a DAT.
 - The converter writes to a temporary directory in the folder of the output, so that finished files can be renamed even
   if that folder is on another disk. Every file it writes there is published, the primary file last, because some
   formats have several files. The names of the additional files are known only then, so they are checked for clashes at
@@ -1675,12 +1717,21 @@ This PR builds on PR 6 of [disk-cache.md](disk-cache.md), which adds the cache i
 
   GameAssembler(collection, accepted derivations)
       add(records)
-      games()     -> AssembledGame values, in the order of B4
-      unused()    -> for each source: the reasons why it was not used, and the entries it matched
+      games()      -> AssembledGame values, in the order of B4
+      incomplete() -> IncompleteGame values, in the same order
+      unused()     -> for each source, an UnusedSource value
 
   AssembledGame:  database, entry, required items
                   items:  for each item, the records that supply it
                   images: the sources that supply every required item by themselves
+                  direct: whether files that match directly are enough, without an image
+  IncompleteGame: database, entry
+                  missing: the required items that nothing supplies
+  UnusedSource:   reasons: UnusedReason values, which say why the source was not used
+                  entries: the entries it matched
+
+  record_refusal(record, accepted derivations) -> the UnusedReason for which a record is ignored, or None
+  SHEET_EXTENSIONS                                the extensions of the files that count as sheets
   ```
 
 - **Details**:
@@ -1708,7 +1759,11 @@ This PR builds on PR 6 of [disk-cache.md](disk-cache.md), which adds the cache i
   `tests/core/formats/microsoft/test_xbox.py`.
 - **Proposed Changes**: A new property of `ROM`, `renamable_files`, gives the files that can be renamed together. It
   maps the path of each to what follows the shared part of its name, such as `.wbf1` or `.part02.isz`. It is empty by
-  default, which means that every file must keep its name. It covers the files that get the game name in C4.
+  default, which means that every file must keep its name. It covers the files that get the game name in C4. A second
+  property, `unmovable_paths`, gives the secondary files that a copy of the ROM would not find, because a file refers to
+  them by an absolute path, or through a folder that the copy does not have. `manage` skips such a ROM as `fixed-name`.
+  By default, it checks the names of the views used for matching. `packages/frit-core/frit/core/formats/ibm/pc.py`
+  overrides it for the backing files of disk images. Format plugins can override both properties.
 - **Why**: C4. Only the code that finds the files knows whether a name is written in another file.
 
 #### 4. `packages/frit-frontend-common/frit/frontend/_common/selection.py` (Create)
@@ -1732,8 +1787,9 @@ This PR builds on PR 6 of [disk-cache.md](disk-cache.md), which adds the cache i
   - For tied formats with DATs, the worker loads the file in each format. If the conditions in C2 are met, it uses the
     format whose ID sorts first. Otherwise it returns the records and the claimed files of each format, and the main
     process calls `choose_format`. Only the files claimed by the chosen format count as part of a ROM. `ScanResult` in
-    `packages/frit-frontend-common/frit/frontend/_common/scan.py` (Modify) gets a field for this, because it holds only
-    format IDs for a tied file today.
+    `packages/frit-frontend-common/frit/frontend/_common/scan.py` (Modify) gets the field `alternatives` for this,
+    because it holds only format IDs for a tied file today. `cached_scan()` in the same module lets the worker match the
+    ROMs of a batch together, and stores their hashes in the ROM cache at the end.
   - Worker processes load the DATs with `dat_load.py`, as in `dat report`, and return records only. The main process
     sends them the fingerprints of the DAT files. A worker that finds another fingerprint stops the run with `BAD_DAT`,
     because positions in the DAT would no longer agree.
@@ -1790,10 +1846,11 @@ This PR builds on PR 6 of [disk-cache.md](disk-cache.md), which adds the cache i
   - `new_output(replace=False)` and `publish_new_output(replace=False)`: if true, skip the check for an existing file,
     and publish with `replace_file()`. An existing directory or symbolic link is still an error. `replace` cannot be
     combined with `dir_fd`, because only archive extraction uses `dir_fd`, and it never replaces files.
-  - Add a context manager that sets files aside. Inside the block, the caller sets files aside one at a time, each just
-    before its replacement is published. A file that is set aside gets a temporary name in the same folder. If the block
-    succeeds, it deletes them. If not, it deletes the files that took their place, and gives the old files their names
-    back. The temporary names differ from those of unfinished files, and contain the original name if its length allows.
+  - Add a context manager that sets files aside, `set_aside_outputs()`. Inside the block, the caller sets files aside
+    one at a time, each just before its replacement is published. A file that is set aside gets a temporary name in the
+    same folder. If the block succeeds, it deletes them. If not, it deletes the files that took their place, and gives
+    the old files their names back. The temporary names differ from those of unfinished files, and contain the original
+    name if its length allows.
   - Update the docstrings with the remaining risk described in C7.
 - **Why**: C7. Commands and tools publish the output of containers and of most converters with these functions, so those
   are not changed.
@@ -1878,7 +1935,10 @@ This PR builds on PR 6 of [disk-cache.md](disk-cache.md), which adds the cache i
 #### 5. `packages/frit-frontend-common/frit/frontend/_common/manage.py` (Create)
 
 - **Proposed Changes**: `ManageOptions`, which holds every option of the command, and `run_manage()`, which checks the
-  options, resolves the DATs, and runs the scan, the plan and the writer. `ManageSummary` can be turned into plain data
+  options, resolves the DATs, and runs the scan, the plan and the writer. `check_options()` only does the checks, so that
+  the MCP server can report wrong options before it starts a job. Frontends pass in a `ManageFrontend`, whose methods load
+  managed databases, choose between tied formats, and show progress and warnings. By default, it shows nothing, and
+  chooses with `first_format()`, which takes the ID that sorts first. `ManageSummary` can be turned into plain data
   for YAML, JSON and MCP, with these fields:
 
   | Field | Value |
@@ -1970,10 +2030,12 @@ This PR builds on PR 6 of [disk-cache.md](disk-cache.md), which adds the cache i
     a long job in memory.
   - A job uses `_CancellableExecutor` with the shared worker processes, and starts them if they do not exist yet. It
     runs in the server process only if `concurrency.workers` is 0.
-  - The event that cancels a job is created together with the worker processes, and passed to them when they start,
-    because it cannot be sent with a task. It is cleared before each job. New worker processes get a new event.
-  - `ToolState` gets a method that cancels a running job, records the reason, waits until the job has stopped, and
-    refuses new jobs until the reload is finished.
+  - The flag that cancels a job is created together with the worker processes, and passed to them when they start,
+    because it cannot be sent with a task. It is cleared before each job. New worker processes get a new flag. It is a
+    byte in shared memory without a lock. An event of `multiprocessing` has a lock, and a worker process that is killed
+    while it holds the lock would block the server forever.
+  - `JobManager.paused()` cancels a running job, records the reason, waits until the job has stopped, and refuses new jobs
+    until the reload is finished.
   - If the worker processes are lost, the job ends as `failed` and keeps its summary so far. `ToolState` gets a method
     that drops the broken worker processes, so that the next call starts new ones.
   - The job tools read the state of a job without the configuration lock. `manage` does not hold this lock while it
@@ -1997,7 +2059,7 @@ This PR builds on PR 6 of [disk-cache.md](disk-cache.md), which adds the cache i
   | `reason` | why the job was cancelled or failed, such as `reload`, otherwise `null` |
   | `phase` | `scan` or `write` |
   | `completed`, `total` | progress in the current phase, in files; `total` is `null` if it is not known |
-  | `summary` | the fields of `ManageSummary` once the job has ended, otherwise `null` |
+  | `summary` | the fields of `ManageSummary` once the job has ended; `null` before that, and if an error such as a damaged DAT left none |
 
   `job_cancel` returns at once, with the state `cancelling` if the job is still running. An unknown job ID is an error
   in `job_status` and `job_cancel`.
@@ -2025,7 +2087,7 @@ This PR builds on PR 6 of [disk-cache.md](disk-cache.md), which adds the cache i
   `packages/frit-frontend-common/frit/frontend/_common/manage.py`.
 - **Proposed Changes**: `run_scan()`, `run_plan()` and `run_manage()` get an optional `cancelled` function, which is
   checked before each new task. A plain copy also checks for it between blocks. In a worker process, the function reads
-  the event described in item 2.
+  the flag described in item 2. `run_scan()` raises `RunCancelled`, which holds the errors found so far.
 - **Why**: Only jobs can be cancelled from outside.
 
 #### 6. Tests (Create and Modify)
@@ -2110,7 +2172,7 @@ This PR builds on PR 6 of [disk-cache.md](disk-cache.md), which adds the cache i
 - **Proposed Changes**:
   - Write archives to a temporary directory beside the output, then publish them.
   - For `mismatch`, build the archive first and compare the two files.
-  - For `invalid`, read the existing archive, and compare its names, sizes and hashes with the plan.
+  - For `invalid`, `verify_archive()` reads the existing archive, and compares its names, sizes and hashes with the plan.
 - **Why**: C6. `invalid` avoids building an archive if the existing one holds the same files.
 
 #### 6. Frontends (Modify)
@@ -2119,8 +2181,10 @@ This PR builds on PR 6 of [disk-cache.md](disk-cache.md), which adds the cache i
   `packages/frit-frontend-cli/frit/frontend/cli/manage.py` and
   `packages/frit-frontend-mcp/frit/frontend/mcp/tools/manage.py`: the options of E2 and `--overwrite invalid`. The
   options of E2 other than `--container` are usage errors without it. The CLI reads flags with the existing
-  `parse_flags()`. The aliases `torrentzip` and `rvzstd` are resolved in the shared module, so that the CLI and MCP
-  accept the same values. `is_valid_output()` gets the flags after `check_flags()` has filled in the defaults.
+  `parse_flags()`. The aliases `torrentzip` and `rvzstd` are resolved in a new shared module,
+  `packages/frit-frontend-common/frit/frontend/_common/archive_output.py`, so that the CLI and MCP accept the same
+  values. Its class `Packer` decides which games get an archive, and which existing archives are copied for them.
+  `is_valid_output()` gets the flags after `check_flags()` has filled in the defaults.
 
 #### 7. Tests (Modify)
 
@@ -2148,15 +2212,16 @@ This PR builds on PR 6 of [disk-cache.md](disk-cache.md), which adds the cache i
   file it finds there. Before that, it compares the new files with any that an interrupted conversion left behind, and
   does not publish those that are the same (C6). The additional files are checked for clashes when they are known. The
   rules of `--overwrite` for converted files (C6) are added: `never` looks for the primary file before anything is
-  converted, and `invalid` loads the existing file in the target format.
+  converted, and `invalid` loads the existing file in the target format with `verify_conversion()`.
 - **Why**: E3. Only the converter knows how many files it writes.
 
 #### 2. Publishing several files together (Modify)
 
 - **Files**: `packages/frit-core/frit/core/util.py`, `packages/frit-core/frit/core/dat/write.py`,
   `packages/frit-frontend-mcp/frit/frontend/mcp/_io.py` and `tests/core/test_util.py`.
-- **Proposed Changes**: Add a function to `util.py`, beside `publish_new_output()`. It checks all targets, publishes the
-  files of a temporary directory with the primary file last, and deletes those already published if a later one fails.
+- **Proposed Changes**: Add `publish_outputs()` to `util.py`, beside `publish_new_output()`. It checks all targets,
+  publishes the files of a temporary directory with the primary file last, and deletes those already published if a later
+  one fails. `staged_outputs()` lists these files in the same order.
   It has an argument that allows files to be replaced. Old files are then set aside with the context manager from PR 10,
   the primary file first. `convert_collection()`, `ToolOutputs.files()` and `publish_output()` in
   `frit.frontend._common.write` use it. The primary file is optional, because `convert_collection()` has none. That
@@ -2201,10 +2266,10 @@ This PR builds on PR 6 of [disk-cache.md](disk-cache.md), which adds the cache i
 
 #### 2. `packages/frit-frontend-common/frit/frontend/_common/write.py` (Modify)
 
-- **Proposed Changes**: For an output that is one unchanged file on disk, create the temporary file with
-  `reflink_file()`, check the fingerprint of the source, and publish it. If reflinks are not supported, `auto` copies
-  normally, and `always` gives an error. `check_space()` runs only after a reflink has failed (C6). After the first
-  failure for a pair of filesystems, `auto` does not try again.
+- **Proposed Changes**: For an output that is one unchanged file on disk, `reflink_output()` creates the temporary file
+  with `reflink_file()`. Then check the fingerprint of the source, and publish it. If reflinks are not supported, `auto`
+  copies normally, and `always` gives an error. `check_space()` runs only after a reflink has failed (C6). After the
+  first failure for a pair of filesystems, `auto` does not try again.
 - **Why**: E4. The temporary file keeps the rule that a file under its final name is complete.
 
 #### 3. Frontends, tests and documentation (Modify)

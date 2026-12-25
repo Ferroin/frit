@@ -224,9 +224,12 @@ against DATs later.
 The names of disc images and similar ROMs in several files need care, because the files can refer to each other by name.
 `manage` only renames files that no other file refers to, such as the sheet itself, or the parts of a split image, which
 are renamed together. The tracks of a CUE, GDI, or TOC sheet always keep their names, as do the backing files of a disk
-image, such as the parent of a VHD. A game is skipped as `fixed-name` if the target cannot store such a name, or if a
-copy would not be found because of how the sheet or disk image refers to it. This is the case for an absolute path, and
-for a path that leaves the folder of the game and enters it again, such as `../Game/track.bin` in the folder `Game`.
+image, such as the parent of a VHD. A compressed track, such as `track.bin.gz`, is therefore copied without
+decompressing it.
+
+A game is skipped as `fixed-name` if the target cannot store such a name, or if a copy would not be found because of how
+the sheet or disk image refers to it. This is the case for an absolute path, and for a path that leaves the folder of the
+game and enters it again, such as `../Game/track.bin` in the folder `Game`.
 
 Characters that TARGET cannot store are replaced with `_`. To find them, `manage` creates some files in a temporary
 directory in TARGET and removes it again. Names can therefore differ between filesystems. With `--portable-names`, every
@@ -375,7 +378,7 @@ Patches found beside a ROM are applied before it is compared and copied. Use `--
 | Exit status | Meaning |
 | --- | --- |
 | 0 | everything planned was written or already present, even if files were skipped |
-| 1 | options that cannot be combined, a flag of `--container` that is not valid, a conversion that is not supported, directories that overlap, or a target that cannot be written to |
-| 2 | an option or argument that is not valid by itself |
+| 1 | options that cannot be combined, a value that the format does not accept for a flag of `--container`, a regular expression for `--container-exclude-regex` that is not valid, a conversion that is not supported, directories that overlap, or a target that cannot be written to |
+| 2 | any other option or argument that is not valid by itself, such as a path that does not exist or an unknown flag of `--container` |
 | 12 | a DAT could not be loaded, changed during the scan, or was not found |
 | 15 | some files could not be read or written, or the run ended early |
