@@ -38,7 +38,7 @@ lazy from frit.frontend._common.selection import SkipReason, SourceRef
 lazy from frit.frontend._common.write import BuiltOutput, ManageSummary, StopReason, WriteOptions, run_plan
 lazy from tests.disc_descriptors import write_companion_cue
 lazy from tests.frontend.rom_library import Library
-lazy from tests.helpers import require_symlinks, synthetic_n64_rom, wait_for_new_timestamp, write_dreamcast_sheet
+lazy from tests.helpers import require_named_pipes, require_symlinks, synthetic_n64_rom, wait_for_new_timestamp, write_dreamcast_sheet
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -232,7 +232,7 @@ def test_existing_directory(overwrite: Overwrite, target: Target) -> None:
 @pytest.mark.parametrize('dangling', (True, False))
 def test_existing_link(dangling: bool, overwrite: Overwrite, target: Target, tmp_path: Path) -> None:
     '''A symbolic link at the path of a file MUST be an error in every mode, and what it leads to MUST be left alone.'''
-    require_symlinks()
+    require_symlinks(tmp_path)
     target.games(GAMES)
     other = tmp_path / 'other'
     if not dangling:
@@ -246,11 +246,11 @@ def test_existing_link(dangling: bool, overwrite: Overwrite, target: Target, tmp
     assert other.exists() is not dangling
 
 
-@pytest.mark.skipif(not hasattr(os, 'mkfifo'), reason='The system has no named pipes')
 def test_existing_pipe(target: Target) -> None:
     '''A special file at the path of a file MUST be an error, without being opened.'''
     target.games(GAMES)
     target.target.mkdir()
+    require_named_pipes(target.library.roms)
     getattr(os, 'mkfifo')(target.target / 'a')
 
     assert [failure.error for failure in target.run(Overwrite.MISMATCH).errors] == ['There is a special file with the name of the file']
@@ -787,7 +787,7 @@ def test_overlap(tmp_path: Path) -> None:
     write.check_directories(source, other)
     write.check_directories(source, tmp_path / 'missing')
 
-    require_symlinks()
+    require_symlinks(tmp_path)
     (tmp_path / 'link').symlink_to(source / 'sub', target_is_directory=True)
     with pytest.raises(ValueError, match='inside'):
         write.check_directories(source, tmp_path / 'link' / 'missing')
@@ -796,7 +796,7 @@ def test_overlap(tmp_path: Path) -> None:
 @pytest.mark.parametrize('overwrite', Overwrite)
 def test_link_into_source(overwrite: Overwrite, target: Target) -> None:
     '''Nothing MUST be written through a link into the source, whatever the mode is.'''
-    require_symlinks()
+    require_symlinks(target.library.roms)
     target.games(GAMES)
     (target.library.roms / 'folder').mkdir()
     target.target.mkdir()
@@ -810,7 +810,7 @@ def test_link_into_source(overwrite: Overwrite, target: Target) -> None:
 
 def test_link_elsewhere(target: Target, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Links to other places MUST be followed, and a name that cannot be stored there MUST be an error.'''
-    require_symlinks()
+    require_symlinks(tmp_path)
     target.games(GAMES)
     other = tmp_path / 'other'
     other.mkdir()

@@ -4,6 +4,7 @@
 '''Tests for the helpers shared between test modules in tests/helpers.py.'''
 
 from typing import TYPE_CHECKING
+lazy import errno
 lazy import os
 lazy import time
 
@@ -62,3 +63,52 @@ def test_wait_for_new_timestamp_other_file_system_timeout(tmp_path: Path, monkey
     _other_device(monkeypatch, path)
     with pytest.raises(TimeoutError, match='clock did not advance'):
         helpers_module.wait_for_new_timestamp(path, timeout=0.05)
+
+
+@pytest.fixture
+def filesystem(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Forget which filesystems support symbolic links.'''
+    monkeypatch.setattr(helpers_module, '_SYMLINK_PROBLEMS', {})
+
+
+def _unsupported(*_: object, **__: object) -> None:
+    raise PermissionError(errno.EPERM, 'Operation not permitted')
+
+
+@pytest.mark.usefixtures('filesystem')
+def test_require_symlinks_unsupported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Tests MUST be skipped if the filesystem does not support symbolic links, which is only checked once, without leaving files.'''
+    monkeypatch.setattr(os, 'symlink', _unsupported)
+    with pytest.raises(pytest.skip.Exception, match='cannot be created and followed here: .*not permitted'):
+        helpers_module.require_symlinks(tmp_path)
+    with pytest.raises(pytest.skip.Exception, match='cannot be created here'):
+        helpers_module.require_symlinks(tmp_path, follow=False)
+    assert not list(tmp_path.iterdir())
+
+    monkeypatch.setattr(helpers_module, '_symlink_problem', lambda *_, **__: pytest.fail('The filesystem was checked again'))
+    with pytest.raises(pytest.skip.Exception):
+        helpers_module.require_symlinks(tmp_path)
+
+
+@pytest.mark.usefixtures('filesystem')
+def test_require_symlinks_not_followed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Links that can be created, but not followed, MUST only be enough for tests that do not follow them.'''
+    monkeypatch.setattr(os, 'symlink', lambda *_, **__: None)
+    helpers_module.require_symlinks(tmp_path, follow=False)
+    with pytest.raises(pytest.skip.Exception):
+        helpers_module.require_symlinks(tmp_path)
+
+
+def test_require_named_pipes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Tests MUST only be skipped if the system or the filesystem does not support named pipes.'''
+    monkeypatch.setattr(os, 'mkfifo', lambda path: None, raising=False)
+    helpers_module.require_named_pipes(tmp_path)
+
+    monkeypatch.setattr(os, 'mkfifo', _unsupported)
+    with pytest.raises(pytest.skip.Exception, match='cannot be created here: .*not permitted'):
+        helpers_module.require_named_pipes(tmp_path)
+
+    monkeypatch.delattr(os, 'mkfifo')
+    with pytest.raises(pytest.skip.Exception, match='the system has no named pipes'):
+        helpers_module.require_named_pipes(tmp_path)
+    assert not list(tmp_path.iterdir())

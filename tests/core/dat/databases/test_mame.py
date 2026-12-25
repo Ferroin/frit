@@ -23,6 +23,7 @@ from frit.core.dat.databases.mame import (
     mame_search_paths,
 )
 from frit.core.dat.plugin import DatabaseConfigError, DatabaseError
+lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from typing import Any, Final, Self
@@ -214,6 +215,7 @@ def _flatpak(root: Path) -> Path:
     '''Create a Flatpak installation of MAME at `root`, returning its exported command.'''
     deploy = root / 'app' / FLATPAK_APP_ID / 'x86_64' / 'stable' / ('ab' * 32)
     deploy.mkdir(parents=True)
+    require_symlinks(deploy)
     (root / 'app' / FLATPAK_APP_ID / 'current').symlink_to('x86_64/stable')
     (root / 'app' / FLATPAK_APP_ID / 'x86_64' / 'stable' / 'active').symlink_to('ab' * 32)
     return _install(root / 'exports' / 'bin', FLATPAK_APP_ID)

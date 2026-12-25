@@ -25,7 +25,7 @@ lazy from frit.core.formats.nintendo.nes import iNES
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
 lazy from tests.frontend.report_library import make_report_library
-lazy from tests.helpers import require_symlinks
+lazy from tests.helpers import require_named_pipes, require_symlinks
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -510,13 +510,13 @@ def test_errors(workers: int, nes_data: bytes, tmp_path: Path, monkeypatch: pyte
     assert messages == [f'Failed to process {roms / "bad.nes"}: broken']
 
 
-@pytest.mark.skipif(not hasattr(os, 'mkfifo'), reason='Named pipes are not supported on this platform.')
 def test_special_files_skipped(workers: int, nes_data: bytes, tmp_path: Path) -> None:
     '''Special files MUST NOT be opened or counted.'''
     roms = tmp_path / 'roms'
     roms.mkdir()
     (roms / 'game.nes').write_bytes(nes_data)
-    os.mkfifo(roms / 'pipe.nes')
+    require_named_pipes(tmp_path)
+    getattr(os, 'mkfifo')(roms / 'pipe.nes')
 
     assert _summary(_invoke(str(roms), str(tmp_path / 'report.csv'))) == (1, 0, 0)
 
@@ -527,7 +527,7 @@ def test_symlink_loop(workers: int, nes_data: bytes, tmp_path: Path) -> None:
     (roms / 'sub').mkdir(parents=True)
     (roms / 'sub' / 'game.nes').write_bytes(nes_data)
 
-    require_symlinks()
+    require_symlinks(tmp_path)
     (roms / 'sub' / 'loop').symlink_to(roms, target_is_directory=True)
 
     output = tmp_path / 'report.csv'

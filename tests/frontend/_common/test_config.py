@@ -565,7 +565,7 @@ def test_set_config_key_and_edit_errors(tmp_path: Path, monkeypatch: pytest.Monk
 
 def test_set_config_key_symlink(tmp_path: Path) -> None:
     '''set_config_key MUST keep a symbolic link and update the file it points to, even when the link names the format.'''
-    require_symlinks()
+    require_symlinks(tmp_path)
     real = tmp_path / 'real' / 'settings.txt'
     real.parent.mkdir()
     real.write_text('version: 1\n')

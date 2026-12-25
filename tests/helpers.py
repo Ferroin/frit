@@ -4,7 +4,6 @@
 '''Helpers shared between test modules.'''
 
 from contextlib import closing, contextmanager
-from functools import cache
 from io import BytesIO
 from typing import TYPE_CHECKING, Final, cast
 lazy import json
@@ -185,25 +184,21 @@ def read_dat_index(cache: Path, /) -> list[dict[str, Any]]:
     return rows
 
 
-@cache
-def _symlink_problem() -> str | None:
-    '''Return why this process cannot create and follow symbolic links on Windows, or None if it can.'''
-    if os.name != 'nt':
-        return None
-
-    with TemporaryDirectory(ignore_cleanup_errors=True) as temp:
-        directory = os.path.join(temp, 'directory')
-        file = os.path.join(directory, 'file')
-        os.mkdir(directory)
+def _symlink_problem(directory: Path, *, follow: bool) -> str | None:
+    '''Return why symbolic links cannot be created, or followed if `follow` is set, in a directory, or None if they can.'''
+    with TemporaryDirectory(dir=directory, ignore_cleanup_errors=True) as temp:
+        target = os.path.join(temp, 'directory')
+        file = os.path.join(target, 'file')
+        os.mkdir(target)
 
         with open(file, 'wb') as stream:
             stream.write(b'data')
 
         try:
             os.symlink(file, os.path.join(temp, 'file-link'))
-            os.symlink(directory, os.path.join(temp, 'directory-link'), target_is_directory=True)
+            os.symlink(target, os.path.join(temp, 'directory-link'), target_is_directory=True)
 
-            for path in (os.path.join(temp, 'file-link'), os.path.join(temp, 'directory-link', 'file')):
+            for path in (os.path.join(temp, 'file-link'), os.path.join(temp, 'directory-link', 'file')) if follow else ():
                 with open(path, 'rb') as stream:
                     stream.read()
         except OSError as exc:
@@ -212,15 +207,39 @@ def _symlink_problem() -> str | None:
     return None
 
 
-def require_symlinks() -> None:
-    '''Skip the calling test if this process cannot create and follow symbolic links on Windows.
+# The results of _symlink_problem() by the device of the directory and whether links have to be followed.
+_SYMLINK_PROBLEMS: Final[dict[tuple[int, bool], str | None]] = {}
 
-       Unprivileged users can only create them in Developer Mode, and
-       processes with Redirection Guard enforced, such as those started
+
+def require_symlinks(directory: Path, *, follow: bool = True) -> None:
+    '''Skip the calling test if this process cannot create and follow symbolic links on the filesystem of `directory`.
+
+       Some filesystems, such as FAT and exFAT, do not support them. On
+       Windows, unprivileged users can only create them in Developer Mode,
+       and processes with Redirection Guard enforced, such as those started
        by the OpenSSH server, do not follow those that unprivileged users
-       created. Call this before creating the first link.'''
-    if (problem := _symlink_problem()) is not None:
-        pytest.skip(f'symbolic links cannot be created and followed here: {problem}')
+       created. Set `follow` to False if the test only needs links to exist.
+
+       Call this with the existing directory that the test uses, such as
+       `tmp_path`, before creating the first link.'''
+    key = (os.stat(directory).st_dev, follow)
+    if key not in _SYMLINK_PROBLEMS:
+        _SYMLINK_PROBLEMS[key] = _symlink_problem(directory, follow=follow)
+    if (problem := _SYMLINK_PROBLEMS[key]) is not None:
+        pytest.skip(f'symbolic links cannot be created{" and followed" if follow else ""} here: {problem}')
+
+
+def require_named_pipes(directory: Path) -> None:
+    '''Skip the calling test if the system, or the filesystem of the existing directory `directory`, does not support named pipes.'''
+    make_pipe = getattr(os, 'mkfifo', None)
+    if make_pipe is None:
+        pytest.skip('the system has no named pipes')
+
+    with TemporaryDirectory(dir=directory) as temp:
+        try:
+            make_pipe(os.path.join(temp, 'pipe'))
+        except OSError as exc:
+            pytest.skip(f'named pipes cannot be created here: {exc}')
 
 
 def native_available(name: str) -> bool:

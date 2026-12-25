@@ -1239,7 +1239,7 @@ def test_prune_other_drives(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
 def test_prune_link(caches: Caches) -> None:
     '''The entry of a link MUST be kept while the drive that it leads to is not connected.'''
-    require_symlinks()
+    require_symlinks(caches.directory)
     drive = caches.directory / 'drive'
     drive.mkdir()
     (drive / 'game').touch()

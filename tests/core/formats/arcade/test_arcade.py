@@ -381,7 +381,7 @@ def test_nested_archive_rejected(tmp_path: Path) -> None:
 
 def test_links_are_left_out(tmp_path: Path) -> None:
     '''Links to files and directories, and those without a target, MUST NOT be part of a set.'''
-    require_symlinks()
+    require_symlinks(tmp_path)
     other = tmp_path / 'other'
     path = tmp_path / 'set'
     for directory in (other, path, path / 'sub'):

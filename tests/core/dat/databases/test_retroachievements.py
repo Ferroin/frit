@@ -11,6 +11,7 @@ from frit.core.dat.databases import FRIT_PLUGINS, retroachievements as dbra
 from frit.core.dat.databases.retroachievements import RetroAchievementsDatabaseConfig, RetroAchievementsDatabasePlugin, RetroAchievementsFetchOptions
 from frit.core.dat.plugin import DatabaseConfigError
 from frit.core.dat.retroachievements.api import HTTPReply, RetroAchievementsClient
+lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -222,9 +223,12 @@ def test_progress_clean_and_unpopulated_collection(tmp_path: Path, monkeypatch: 
     plugin.clean()
     assert not plugin.fetch_path.exists()
 
-    # clean() on symlinked state_path raises DatabaseError
+
+def test_clean_symlinked_state(tmp_path: Path) -> None:
+    '''clean() MUST refuse a state directory that is a symbolic link.'''
     from frit.core.dat.plugin import DatabaseError
 
+    require_symlinks(tmp_path, follow=False)
     link_dir = tmp_path / 'link_state'
     link_dir.mkdir()
     linked_plugin = _plugin(link_dir, api_key=_KEY)

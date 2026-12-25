@@ -251,7 +251,7 @@ def test_relative_path_shares_hashes(loader: Loader, game: Path, monkeypatch: py
 
 def test_link_does_not_share(loader: Loader, game: Path, tmp_path: Path) -> None:
     '''A link in another directory MUST NOT use the records of its target, as other patches can be beside it.'''
-    require_symlinks()
+    require_symlinks(tmp_path)
     directory = tmp_path / 'links'
     directory.mkdir()
     link = directory / game.name

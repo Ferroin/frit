@@ -188,7 +188,7 @@ def test_extract_dangling_symlink(gzip_file: GZip, tmp_path: Path) -> None:
     '''Extraction MUST reject a dangling symbolic link without creating its target.'''
     target = tmp_path / 'link'
     linked = tmp_path / 'linked'
-    require_symlinks()
+    require_symlinks(tmp_path)
     target.symlink_to(linked)
 
     with pytest.raises(FileExistsError) as error:
@@ -207,7 +207,7 @@ def test_write_existing_destination(kind: str, method: str, tmp_path: Path) -> N
     if kind == 'file':
         target.write_bytes(b'existing')
     else:
-        require_symlinks()
+        require_symlinks(tmp_path)
         target.symlink_to(linked)
 
     with pytest.raises(FileExistsError):

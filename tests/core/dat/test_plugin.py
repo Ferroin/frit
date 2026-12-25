@@ -1364,7 +1364,7 @@ def test_staged_fetch_legacy_removal_retried(staged: _StagedDatabase, monkeypatc
     '''Directories of layout version 0 that cannot be removed MUST be ignored once converted, and removed later.'''
     legacy = _legacy(staged)
     link = staged.state_path / 'dats.new'
-    require_symlinks()
+    require_symlinks(staged.state_path)
     link.symlink_to(legacy, target_is_directory=True)
     real = shutil.rmtree
     monkeypatch.setattr(shutil, 'rmtree', lambda *args, **kwargs: None)
@@ -1411,11 +1411,11 @@ def test_unstaged_fetch_keeps_partial_files(plugin: _TestDatabase, monkeypatch: 
 def test_dat_plugin_misc_edge_cases(
     tmp_path: Path, plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
 ) -> None:
-    '''Cover _link_or_copy fallback, _hold_fetch_files, symlink clean guards, invalid manifest fingerprint, and cleanup OSError.'''
+    '''Cover _link_or_copy fallback, _hold_fetch_files, invalid manifest fingerprint, and cleanup OSError.'''
     import logging
     import os
 
-    from frit.core.dat.plugin import DatabaseError, _link_or_copy
+    from frit.core.dat.plugin import _link_or_copy
 
     # _link_or_copy falls back to shutil.copy2 when os.link raises OSError
     src = tmp_path / 'src.txt'
@@ -1447,7 +1447,10 @@ def test_dat_plugin_misc_edge_cases(
         plugin.populate(force=True)
     assert 'Could not delete old parsed data' in caplog.text
 
-    # clean() on symlinked parsed_path and symlinked state_path
+
+def test_clean_symlinks(tmp_path: Path) -> None:
+    '''clean() MUST refuse a directory of parsed data or a state directory that is a symbolic link.'''
+    require_symlinks(tmp_path, follow=False)
     bad_parsed = tmp_path / 'bad_parsed_state'
     bad_parsed.mkdir()
     p1 = _TestDatabase(DatabasePluginConfig(state_dir=bad_parsed))

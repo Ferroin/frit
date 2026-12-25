@@ -137,7 +137,7 @@ def test_fetch_database_member_in_linked_directory(tmp_path: Path) -> None:
     dest = tmp_path / 'lr_db'
     dest.mkdir()
     (tmp_path / 'outside').mkdir()
-    require_symlinks()
+    require_symlinks(tmp_path)
     (dest / 'sub').symlink_to(tmp_path / 'outside', target_is_directory=True)
 
     with pytest.raises(LibretroFetchError, match='Unsafe archive member path'):
