@@ -15,7 +15,7 @@ from contextvars import ContextVar
 from typing import TYPE_CHECKING
 lazy import os
 
-lazy from pathlib import Path, PurePath
+lazy from pathlib import Path
 
 from .base import (
     DEFAULT_LIMITS,
@@ -133,13 +133,14 @@ def _autopatch_base(node: Node) -> Path | None:
         case Archive() | DirectoryBase():
             return None
         case ArchiveMemberBase():
-            directory, name = node.archive.path.parent, PurePath(node.member_path).name
+            directory, name = node.archive.path.parent, node.path.name
         case CompressedFile():
             directory, name = node.path.parent, node.path.stem
         case _:
             directory, name = node.path.parent, node.path.name
 
-    return directory / _strip_extension(name)
+    # The leading `.` component keeps Windows from taking the start of a member name for a drive letter.
+    return directory / f'./{_strip_extension(name)}'
 
 
 type _RegisteredPatchFormat = type[PatchFormat] | CompoundFormat[PatchFormat, _PatchMeta]

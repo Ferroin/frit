@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 lazy import json
 lazy import os
 
+lazy from pathlib import Path
 lazy from zipfile import ZipFile
 
 import pytest
@@ -14,12 +15,12 @@ lazy import rich_click as click
 
 lazy from click.testing import CliRunner
 
+lazy from frit.core.file import open_file
 lazy from frit.frontend.cli._paths import ArchivePath
 lazy from frit.frontend.cli.core import CLI
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
 
 @pytest.mark.sandbox_unsafe
@@ -126,6 +127,20 @@ def test_archive_path_unreadable_container(tmp_path: Path, monkeypatch: pytest.M
     monkeypatch.setattr(os, 'access', lambda _path, _mode: False)
     with pytest.raises(click.BadParameter, match='is not readable'):
         ArchivePath(exists=True).convert(f'{archive}#dir/rom.bin', None, None)
+
+
+@pytest.mark.parametrize('separator', ('/', '#'))
+def test_archive_path_drive_letters(tmp_path: Path, separator: str) -> None:
+    '''ArchivePath MUST accept members with names that look like they start with a drive letter.'''
+    archive = tmp_path / 'inputs.zip'
+    names = ('x:y.bin', 'x:/z.bin', 'dir/x:y.bin')
+    with ZipFile(archive, 'w') as output:
+        for name in names:
+            output.writestr(name, name)
+    for name in names:
+        path = ArchivePath(exists=True).convert(f'{archive}{separator}{name}', None, None)
+        assert path == Path(f'{archive}/{name}')
+        assert open_file(path).file.read() == name.encode()
 
 
 def test_archive_path_rejects_parent_traversal(tmp_path: Path) -> None:

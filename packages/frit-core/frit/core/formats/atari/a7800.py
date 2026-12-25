@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from ..platform import Platform
 from ...file import open_file
-from ...file.node import FileBase, get_node
+from ...file.node import FileBase, get_node, join_sibling
 from ...rom.base import ROM, CompoundROMFormat, FileSizeConstraint, ROMFile, ROMMedia, ROMView, ROMViewRole
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
@@ -525,7 +525,7 @@ def _parse_cdf_descriptor(
     for rel in (rom_rel, *extra_rels):
         if Path(rel).is_absolute():
             raise InvalidFormat(f'CDF path {rel!r} must be relative')
-        target = base_dir / rel
+        target = join_sibling(base_dir, rel, skip_container_formats)
         node = get_node(target, skip_container_formats=skip_container_formats)
         if not isinstance(node, FileBase):
             raise InvalidFormat(f'CDF referenced file {rel!r} does not exist')

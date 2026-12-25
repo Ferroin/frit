@@ -33,7 +33,8 @@ if TYPE_CHECKING:
 
 # Increment when changes to core-owned report, detection, or hash semantics invalidate old reports.
 # Revision 4 also invalidates reports whose signatures omitted hidden plugin configuration fields.
-_REPORT_COMPATIBILITY: Final = 4
+# Revision 5 finds archive members with names that look like they start with a drive letter on Windows.
+_REPORT_COMPATIBILITY: Final = 5
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)

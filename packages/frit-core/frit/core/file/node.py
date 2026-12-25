@@ -1000,12 +1000,12 @@ class Archive(
         paths: dict[Path, None] = dict()
 
         for member in self.members:
-            path = Path(member)
+            path = _relative_member(member)
             if not path.is_relative_to(relative):
                 continue
             parts = path.relative_to(relative).parts
             if parts:
-                paths[directory / parts[0]] = None
+                paths[join_archive_member(directory, parts[0])] = None
 
         return tuple(get_node(x, skip_container_formats=self.skip_container_formats) for x in paths)
 
@@ -1211,9 +1211,11 @@ class ArchiveMemberBase(Node, ABC):
     @staticmethod
     def _member_path(path: Path, archive: Archive) -> str:
         '''The path to a specific member within the archive.'''
-        relative = path.relative_to(archive.path)
-        native = str(relative)
-        portable = relative.as_posix()
+        # The components are joined here, as a Path that starts with something that looks like a drive letter gets a
+        # leading `.` component when it is converted to a string on Windows.
+        parts = path.relative_to(archive.path).parts
+        native = os.path.sep.join(parts)
+        portable = '/'.join(parts)
         return native if native == portable or native in archive.members else portable
 
     @classmethod
@@ -1366,10 +1368,11 @@ def get_node(path: Path, node_type: type[N] | None = None, *, skip_container_for
                 if archive is not None:
                     members = archive.members
                     member_path = ArchiveMemberBase._member_path(path, archive)
+                    relative = path.relative_to(archive.path)
 
                     if member_path in members:
                         ret = ArchiveMemberFile(path, skip_container_formats=skip)
-                    elif any(Path(member_path) == Path(x) or Path(member_path) in Path(x).parents for x in members):
+                    elif any(_relative_member(x).is_relative_to(relative) for x in members):
                         ret = ArchiveMemberDirectory(path, skip_container_formats=skip)
                     else:
                         raise ValueError('Path does not exist within archive.')
@@ -1386,6 +1389,44 @@ __WINDOWS_CLEANUP_TABLE: Final = frozendict(str.maketrans(
     ':<>|"?*',
     '_______',
 ))
+
+
+def _relative_member(member: str) -> Path:
+    '''Return the name of an archive member as a path relative to the archive.'''
+    # The leading `.` component is dropped, but keeps names from being parsed as starting with a drive letter on Windows.
+    return Path(member) if _is_rooted(member) else Path(f'./{member}')
+
+
+def _is_rooted(member: str) -> bool:
+    return member.startswith(('/', os.path.sep))
+
+
+def join_archive_member(directory: Path, member: str) -> Path:
+    '''Return the path of an archive member with a name relative to `directory`, which is an archive or a directory within one.
+
+       This MUST be used instead of the `/` operator of Path, which on
+       Windows drops `directory` if the name of the member looks like it
+       starts with a drive letter, such as `x:y.bin`.'''
+    return directory / (member if _is_rooted(member) else f'./{member}')
+
+
+def join_sibling(directory: Path, name: str, skip_container_formats: Collection[str] = frozenset()) -> Path:
+    '''Return the path of a file that another file in `directory` refers to by a path relative to it.
+
+       This is the same as using the `/` operator of Path, except that a
+       name that looks like it starts with a drive letter, but is not an
+       absolute path, is always that of an archive member if `directory`
+       is within an archive, as for join_archive_member(). Containers are
+       identified as described for get_node().'''
+    path = Path(name)
+
+    if path.drive and not path.root:
+        node = get_node(directory, skip_container_formats=skip_container_formats)
+
+        if isinstance(node, (Archive, ArchiveMemberDirectory)):
+            return join_archive_member(directory, name)
+
+    return directory / path
 
 
 def clean_member_path(member: str) -> str:

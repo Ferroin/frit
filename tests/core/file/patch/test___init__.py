@@ -15,6 +15,7 @@ import pytest
 lazy import frit.core.file.patch as export_module
 
 lazy from frit.core.file import open_file
+lazy from frit.core.file.node import join_archive_member
 lazy from frit.core.file.patch import UnreadablePatch, autopatch_candidates, autopatch_names, get_autopatches, load_patch
 lazy from frit.core.file.patch.bps import BPSPatch
 lazy from frit.core.file.patch.bsdiff import BSDiffPatch
@@ -128,6 +129,20 @@ def test_names(tmp_path: Path) -> None:
         output.writestr('sub/test.sfc', b'')
     assert autopatch_names(archive / 'sub/test.sfc') == names
     assert tmp_path / 'set.ips' in autopatch_names(archive, skip_container_formats=('zip',))
+
+
+def test_names_drive_letter(tmp_path: Path) -> None:
+    '''Softpatches of members with names that look like they start with a drive letter MUST be looked for next to the archive.'''
+    archive = tmp_path / 'set.zip'
+
+    with ZipFile(archive, 'w') as output:
+        for name in ('x:test.sfc', 'sub/x:test.sfc'):
+            output.writestr(name, b'')
+
+    for directory in (archive, archive / 'sub'):
+        names = autopatch_names(join_archive_member(directory, 'x:test.sfc'))
+        assert {path.parent for path in names} == {tmp_path}
+        assert Path(f'{tmp_path}/x:test.ips') in names
 
 
 def write_patch(path: Path, patch_type: type[CreatablePatch], source: bytes, target: bytes) -> None:

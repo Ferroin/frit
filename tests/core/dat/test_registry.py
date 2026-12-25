@@ -3,7 +3,10 @@
 
 '''Tests for frit.core.dat.registry, using the test database format from conftest.py.'''
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
+lazy import warnings
+
+lazy from pathlib import Path
 lazy from zipfile import ZipFile
 
 import pytest
@@ -18,8 +21,6 @@ lazy from frit.core.plugin import PLUGIN_MANAGER, PluginKind
 lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from frit.core.dat.base import FileDatabase
 
 
@@ -90,6 +91,24 @@ def test_scan_archive(test_format: type[FileDatabase], tmp_path: Path) -> None:
     node = get_node(archive)
     assert isinstance(node, Archive)
     assert collection.DATABASE_REGISTRY.scan_archive(node) == (('b/second.testdb', test_format), ('first.dat', test_format))
+
+
+@pytest.mark.parametrize('names', (('x:a.testdb', 'dir/x:b.testdb'), ('x:a.testdb', 'x:a.testdb')))
+def test_scan_archive_drive_letters(names: tuple[str, ...], test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Databases with names that look like they start with a drive letter MUST be found in archives.'''
+    archive = tmp_path / 'dbs.zip'
+
+    with ZipFile(archive, 'w') as output, warnings.catch_warnings():
+        warnings.simplefilter('ignore', UserWarning)
+        for name in names:
+            output.writestr(name, 'FRITTESTDB\n')
+
+    node = get_node(archive)
+    assert isinstance(node, Archive)
+    assert collection.DATABASE_REGISTRY.scan_archive(node) == tuple((name, test_format) for name in names)
+    found = collection.DatabaseCollection.scan(archive)
+    assert not found.errors
+    assert {cast('Any', database).path for database in found} == {Path(f'{archive}/{name}') for name in names}
 
 
 def test_dat_probes_share_prefix(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

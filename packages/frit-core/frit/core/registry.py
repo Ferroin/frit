@@ -274,6 +274,8 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
            favor of the one checked first. Otherwise, every member is
            checked, and ties are resolved in favor of the member listed
            first in the archive.'''
+        from .file.node import join_archive_member
+
         best: tuple[str | None, FormatMatch] = (None, FormatMatch.NO_MATCH)
         best_index = len(archive.members)
         stop_match = FormatMatch.STRUCTURE_MATCH if ignore_extensions else FormatMatch.FULL_MATCH
@@ -282,7 +284,7 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
             match_kwargs['ignore_extensions'] = True
 
         for index, member in self._candidates(fmt, archive, ignore_extensions):
-            match = fmt.file_match(archive.path / member, *args, **match_kwargs)
+            match = fmt.file_match(join_archive_member(archive.path, member), *args, **match_kwargs)
 
             if best[0] is None or match > best[1] or (first_listed and match == best[1] and index < best_index):
                 best = (member, match)

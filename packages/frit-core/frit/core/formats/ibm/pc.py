@@ -34,6 +34,7 @@ from ...rom.magnetic.disk.td0 import TD0_MIN_SIZE, TD0Header
 from ...struct import FieldType
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, FormatMatch
 lazy from ...file import FileObjectInfo, open_file
+lazy from ...file.node import join_sibling
 lazy from ...rom.base import ROMMedia
 lazy from ...rom.fs.fat import FATImage
 lazy from ...rom.header.exceptions import BadHeader
@@ -970,7 +971,7 @@ def _referenced_path(path: Path, name: str | Path) -> Path:
        `.` and `..` components are resolved lexically, so that the path is
        the one the file is found at when the directory holding it is listed,
        unless this gives another file because of a symbolic link.'''
-    found = path.parent / name
+    found = join_sibling(path.parent, str(name))
     normal = Path(os.path.normpath(found))
 
     if normal != found:

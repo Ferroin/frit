@@ -27,6 +27,7 @@ lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.dat.filter import parse_regex
 lazy from frit.core.dat.formats.frit_cache import DATCache
 lazy from frit.core.dat.plugin import database_plugin
+lazy from frit.core.file.node import join_archive_member
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import CompoundFormat
 
@@ -462,7 +463,11 @@ def _archive_finder(games: Sequence[SelectedGame], /, *, packer: Packer, names: 
             return None
 
         source = packer.find_copy(game.files, members)
-        return None if source is None else tuple(None if member is None else source.path / member for member in members)
+
+        if source is None:
+            return None
+
+        return tuple(None if member is None else join_archive_member(source.path, str(member)) for member in members)
 
     return find
 

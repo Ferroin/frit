@@ -40,6 +40,8 @@ lazy from frit.core.file.node import (
     WritableArchive,
     _node_lock,
     get_node,
+    join_archive_member,
+    join_sibling,
     observe_creation,
 )
 lazy from frit.core.registry import CONTAINER_REGISTRY
@@ -126,6 +128,49 @@ def test_empty_archive_children(tmp_path: Path) -> None:
     with ZipFile(path, 'w'):
         pass
     assert not Zip(path).children
+
+
+def test_archive_member_drive_letters(tmp_path: Path) -> None:
+    '''Members with names that look like they start with a drive letter MUST be found within the archive.'''
+    path = tmp_path / 'drives.zip'
+    names = ('x:y.v64', 'x:/deep/z:a', 'dir/x:b')
+
+    with ZipFile(path, 'w') as archive:
+        for name in names:
+            archive.writestr(name, name.encode())
+
+    for name in names:
+        member = get_node(join_archive_member(path, name))
+        assert isinstance(member, ArchiveMemberFile)
+        assert member.member_path == name
+        assert member.path == Path(f'{path}/{name}')
+        assert open_file(member.path).file.read() == name.encode()
+
+    node = get_node(path, Zip)
+    assert tuple(child.path for child in node.children) == tuple(Path(f'{path}/{name}') for name in ('x:y.v64', 'x:', 'dir'))
+    directory = get_node(join_archive_member(path, 'x:'), ArchiveMemberDirectory)
+    assert tuple(child.name for child in directory.children) == ('deep',)
+    assert isinstance(get_node(join_archive_member(path, 'x:/deep')), ArchiveMemberDirectory)
+
+    with pytest.raises(ValueError, match='does not exist within archive'):
+        get_node(join_archive_member(path, 'x:missing'))
+
+
+def test_join_sibling(tmp_path: Path) -> None:
+    '''Names that look like they start with a drive letter MUST only be kept as they are within archives.'''
+    path = tmp_path / 'set.zip'
+
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('dir/a', b'')
+
+    for directory in (path, path / 'dir'):
+        assert join_sibling(directory, 'x:y') == Path(f'{directory}/x:y')
+        assert join_sibling(directory, '../b') == directory / '..' / 'b'
+
+    for name in ('x:y', os.path.abspath(tmp_path / 'c')):
+        assert join_sibling(tmp_path, name) == tmp_path / name
+
+    assert join_sibling(path, 'x:y', ('zip',)) == path / 'x:y'
 
 
 @pytest.mark.parametrize('portable', (False, True))

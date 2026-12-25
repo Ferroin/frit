@@ -26,7 +26,7 @@ lazy from frit.core.dat.assembly import SHEET_EXTENSIONS, GameAssembler, UnusedR
 lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.match import MatchKind, MatchSubject
 lazy from frit.core.dat.types import DatabaseEntry, ItemKind
-lazy from frit.core.file.node import Archive, ArchiveMemberBase, ArchiveMemberFile, CompressedFile, DirectoryBase, get_node
+lazy from frit.core.file.node import Archive, ArchiveMemberBase, ArchiveMemberFile, CompressedFile, DirectoryBase, get_node, join_sibling
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMViewRole
 lazy from frit.core.rom.helpers.playlist import PlaylistROM
@@ -327,7 +327,7 @@ def _set_root(rom: ROM) -> Path:
 def _set_members(rom: ROM) -> tuple[tuple[Path, ROMView], ...]:
     '''Return the files of a whole set, with a path for each even if it cannot be opened by one.'''
     root = _set_root(rom)
-    return tuple((root / view.name if view.path is None else view.path, view) for view in rom.match_views)
+    return tuple((join_sibling(root, view.name, rom.skip_container_formats) if view.path is None else view.path, view) for view in rom.match_views)
 
 
 def _load(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, chosen: str | None) -> _LoadedROM:
@@ -377,7 +377,7 @@ def _set_files(rom: ROM, reference: SourceRef, archived: bool) -> tuple[Selected
     prefix = ''
 
     if root != rom.primary_path and root.is_relative_to(rom.primary_path):
-        prefix = f'{root.relative_to(rom.primary_path).as_posix()}/'
+        prefix = ''.join(f'{part}/' for part in root.relative_to(rom.primary_path).parts)
 
     return tuple(
         SelectedFile(name=view.name.removeprefix(prefix), size=view.data.size, fixed=True, sources=(SourceRef(
@@ -425,7 +425,7 @@ def _rom_files(rom: ROM, paths: tuple[Path, ...], reference: SourceRef, archived
             contained=archived if part is None else reference.contained, fingerprints=reference.fingerprints, rom_path=rom.path,
         )
         files.append(SelectedFile(
-            name=name if path in unmovable else (parent.relative_to(root) / name).as_posix(),
+            name=name if path in unmovable else '/'.join((*parent.relative_to(root).parts, name)),
             size=_stored_size(path, rom.skip_container_formats) if part is None else rom[part].size,
             sources=(source,),
             ending=ending,
@@ -510,7 +510,8 @@ def _describe(
 
     for view in rom.match_views:
         if view.part is not None and view.path is None and view.role is ROMViewRole.STORED:
-            path = rom.path if view.name == rom.path.name else Path(os.path.normpath(rom.path.parent / view.name))
+            sibling = join_sibling(rom.path.parent, view.name, rom.skip_container_formats)
+            path = rom.path if view.name == rom.path.name else Path(os.path.normpath(sibling))
 
             if path in loaded.paths:
                 parts[view.part] = path

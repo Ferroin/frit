@@ -10,6 +10,7 @@ import lzma
 from typing import TYPE_CHECKING, cast
 lazy from dataclasses import replace
 lazy from io import BytesIO
+lazy from pathlib import Path
 lazy from zipfile import ZipFile
 
 import pytest
@@ -31,7 +32,6 @@ lazy from ...helpers import LockCheckedStream, ambiguous_archive, undetectable_a
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
     from typing import Final, Self
 
 
@@ -234,6 +234,37 @@ def test_instantiate_archive_prefers_first_listed(get_test_data: Callable[[str],
 
     assert FORMAT_REGISTRY.archive_candidates(fmt, cast(Archive, get_node(path))) == ('second.nes', 'deep/first.nes')
     assert fmt(path).path == path / 'deep' / 'first.nes'
+
+
+def test_archive_drive_letters(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''ROMs MUST be detected and loaded from members with names that look like they start with a drive letter.'''
+    path = tmp_path / 'rom.zip'
+
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('x:y.nes', get_test_data('240pee.nes').read_bytes())
+
+    detected = FORMAT_REGISTRY.detect_format(path)
+    assert detected == FORMAT_REGISTRY.detect_format(get_test_data('240pee.nes'))
+    (fmt, match), = detected
+    assert match == FormatMatch.FULL_MATCH
+    rom = fmt(path)
+    assert rom.path == Path(f'{path}/x:y.nes')
+    assert rom.hashes['sha1'] == fmt(get_test_data('240pee.nes')).hashes['sha1']
+
+
+@pytest.mark.parametrize('folder', ('', 'x:/', 'dir/'))
+def test_archive_sheet_drive_letters(folder: str, tmp_path: Path) -> None:
+    '''A sheet in an archive MUST find files in the archive with names that look like they start with a drive letter.'''
+    path = tmp_path / 'disc.zip'
+
+    with ZipFile(path, 'w') as archive:
+        archive.writestr(f'{folder}x:y.cue', 'FILE "x:y.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n')
+        archive.writestr(f'{folder}x:y.bin', bytes(2352))
+
+    fmt = cast('type[ROM]', FORMAT_REGISTRY['sony-playstation-1-cue'])
+    assert fmt.file_match(path) != FormatMatch.UNDETECTABLE
+    rom = cast('type[ROM]', FORMAT_REGISTRY['unknown-cue'])(path)
+    assert (rom.primary_path, *rom.secondary_paths) == tuple(Path(f'{path}/{folder}x:y.{ending}') for ending in ('cue', 'bin'))
 
 
 @pytest.mark.parametrize('fmt', ('nintendo-entertainment-system-ines', 'sony-playstation-1-cue'))

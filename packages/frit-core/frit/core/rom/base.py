@@ -25,7 +25,7 @@ lazy from .exceptions import ROMTooSmall
 lazy from .hash import DeferredHash, FullHash, Hashes, select_hashes
 lazy from ..file import FileObjectInfo, FileSource, file_source
 lazy from ..file.naming import REGISTRY as NAME_REGISTRY
-lazy from ..file.node import Archive, ArchiveMemberFile, CompressedFile, Node, get_node
+lazy from ..file.node import Archive, ArchiveMemberFile, CompressedFile, Node, get_node, join_archive_member, join_sibling
 lazy from ..registry import FORMAT_REGISTRY
 lazy from ..types.exceptions import FRITException
 lazy from ..util import _read_ahead, file_size, has_extension, stream_lock
@@ -773,7 +773,7 @@ class ROM(
            `.` and `..` components are resolved lexically, as for
            os.path.normpath(), so that the path is the one the file is found
            at when the directory holding it is listed.'''
-        return Path(os.path.normpath(self.path.parent / name))
+        return Path(os.path.normpath(join_sibling(self.path.parent, name, self.skip_container_formats)))
 
     def _stored_path(self: Self, stream: object) -> Path | None:
         '''The path of the file whose whole contents `stream` presents unchanged, or None if there is none or it is not known.
@@ -1126,7 +1126,7 @@ class ROM(
         if member is None:
             raise InvalidFormat(f'{path} does not contain a file that may be a {cls.META.name} ROM')
 
-        return path / member
+        return join_archive_member(path, member)
 
     @classmethod
     def file_match(cls: type[ROM], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
@@ -1149,7 +1149,7 @@ class ROM(
                 if member is None:
                     return FormatMatch.UNDETECTABLE
 
-                file = file / member
+                file = join_archive_member(file, member)
 
         return super().file_match(file, *args, **kwargs)
 

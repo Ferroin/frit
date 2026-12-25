@@ -287,6 +287,9 @@ if len(matches) == 1:
 - Specific formats or compound formats can also be looked up by ID or alias with `FORMAT_REGISTRY['nes']` and
   instantiated directly with a `Path`. Passing an archive path as a whole to a single-file or multi-file `ROM` class
   resolves the matching member inside the archive automatically.
+- The path of an archive member is the path of the archive followed by the name of the member. Use
+  `frit.core.file.node.join_archive_member()` to create it from a member name, as the `/` operator of `Path` can return
+  a path outside of the archive.
 - `ROM` inherits from `ObjectInfo` (`rom.info`, `rom.serializable_info`, `rom.json`, `rom.to_json()`, `rom.yaml`) and
   implements `Mapping[str, ROMPart]` for reading raw, patched, headerless, track, or chip streams (`rom['patched']`,
   `rom['data']`, and format-specific parts). Use `rom.serializable_info_without_hashes()` or

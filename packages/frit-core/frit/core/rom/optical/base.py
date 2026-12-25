@@ -31,6 +31,7 @@ lazy from .nrg import read_nrg
 lazy from .subchannel import SUBCHANNEL_SIZE, channel_subchannel, parse_sbi, synthesize_subchannel, track_sectors
 lazy from .toc import TOCSheet
 lazy from ...file import file_source, open_file, retain_loaded_resources
+lazy from ...file.node import join_sibling
 lazy from ...types.exceptions import FRITException
 lazy from ...util import file_size, preserve_stream_position, stream_lock
 
@@ -1040,7 +1041,7 @@ class SiblingFiles(Mapping[str, 'ROBinary']):
     def __getitem__(self: Self, key: str) -> ROBinary:
         if key not in self.__files:
             try:
-                opened = open_file(self.__directory / key, skip_container_formats=self.__skip_container_formats)
+                opened = open_file(self.path(key), skip_container_formats=self.__skip_container_formats)
                 stream = opened.file if self.__decode is None else self.__decode(opened)
             except (FRITException, OSError, ValueError) as exc:
                 raise KeyError(key) from exc
@@ -1064,7 +1065,7 @@ class SiblingFiles(Mapping[str, 'ROBinary']):
 
     def path(self: Self, name: str) -> Path:
         '''The path of the file with the given name.'''
-        return self.__directory / name
+        return join_sibling(self.__directory, name, self.__skip_container_formats)
 
 
 def load_cue(file: FileObjectInfo, *, decode: Callable[[FileObjectInfo], ROBinary] | None = None) -> DiscSource:
