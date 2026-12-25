@@ -936,7 +936,7 @@ TO for each FROM. A conversion FRIT does not support is a usage error, found bef
 - A ROM is converted for each game that uses all of its files. The converted files are written to the target instead of
   copies of the originals. If a game uses only some of the files, they are copied without conversion, and the summary
   counts the ROM.
-- The result is named after the game if it is the only output, and otherwise after the item. It gets the shortest
+- The result is named after the game if it is the only output, and otherwise after the item. It gets the preferred
   extension of the format TO.
 - If the result is the only output, it is treated as one file, also if the converter writes several. It therefore only
   gets a game folder with `--dir-game-subdir always`. This also applies to a whole set without a DAT.
