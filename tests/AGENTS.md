@@ -48,8 +48,29 @@ These rules supplement the root `AGENTS.md`, whose requirement language and rule
   - Tests MAY instead avoid the dependency, such as by writing to a new path rather than rewriting an existing one, or
     MAY set timestamps explicitly, such as with `os.utime()`. Explicitly set timestamps that a test expects to differ
     MUST differ by at least 2 seconds, and explicitly set timestamps that a test reads back MUST be whole multiples of
-    2 seconds.
+    2 seconds. Timestamps that a test reads back, or expects to differ from
+    each other, MUST be in 1980 or later, such as 1,000,000,000 seconds after the epoch, as FAT and exFAT cannot store
+    earlier ones.
   - Tests MUST NOT use `time.sleep()` to wait for timestamps to change.
+- Tests that depend on a file system feature that some file systems lack MUST call the function from `tests/helpers.py` for
+  that feature, which skips the test if the file system does not support it. It MUST be called with an existing directory
+  on the file system that the test uses, such as `tmp_path`, before the feature is used.
+  - The functions are:
+    - Symbolic links: `require_symlinks()`, with `follow=False` if they are only created and not followed
+    - Hard links, including checks that files share an inode: `require_hard_links()`
+    - Named pipes: `require_named_pipes()`
+    - POSIX permissions: `require_permissions()`
+    - Files that are or are not executable: `require_executables()`
+    - Sparse files, including any file larger than 1 GiB: `require_sparse_files()`
+    - Reflinks: `require_reflinks()`
+    - File names with characters that some file systems reject, such as `?`, or that are not valid Unicode: `require_file_name()`
+  - Such tests MUST NOT check the operating system, or catch the error, to find out whether one of these features is
+    supported. A check of the operating system is only acceptable for a difference in behavior other than missing support.
+  - Checks that need the feature MUST be in a separate test, or a separate parameter set that is the only one to call the
+    function, if the rest of the test does not need it, so that only these checks are skipped.
+  - If a test depends on another feature that not all file systems have, a function for it MUST be added to
+    `tests/helpers.py` and to this list.
+  - Skips by these functions do not need to be approved by the user.
 - Tests of file autodetection across plugin load orders MUST compare sets of matches. Equal-priority matches MAY be
   returned in any relative order.
 - Test modules SHOULD NOT import other test modules. Shared helpers should be defined either using conftest.py, or in a

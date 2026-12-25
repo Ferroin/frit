@@ -9,7 +9,6 @@ from enum import Enum
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Annotated
 lazy import json
-lazy import os
 lazy import stat
 lazy import tomllib
 lazy import typing
@@ -40,7 +39,7 @@ from frit.frontend._common.config import (
     set_config_key,
     target_config_path,
 )
-lazy from tests.helpers import require_symlinks
+lazy from tests.helpers import require_permissions, require_symlinks
 
 if TYPE_CHECKING:
     from typing import Any, Self
@@ -495,13 +494,12 @@ def test_toml_helpers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_set_config_key_and_edit_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''set_config_key and edit_config_file MUST validate, preserve permissions, enforce forbid_secrets, and report warnings.'''
+    '''set_config_key and edit_config_file MUST validate, enforce forbid_secrets, and report warnings.'''
     path = tmp_path / 'sub' / 'config.yaml'
     assert set_config_key(path, 'logging.level', cli_text='info', explicit_yaml_start=True) == []
     assert path.read_text().startswith('---\n')
     assert load_config_file(path).logging.level == 'INFO'
 
-    os.chmod(path, 0o600)
     warnings = set_config_key(
         path,
         'cli.units',
@@ -509,10 +507,6 @@ def test_set_config_key_and_edit_errors(tmp_path: Path, monkeypatch: pytest.Monk
         extra_warnings=lambda _cfg: ['custom warning'],
     )
     assert warnings == ['custom warning']
-
-    # Windows only keeps the read-only attribute of a mode.
-    if os.name != 'nt':
-        assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
     assert load_config_file(path).cli.units == 'MiB'
 
@@ -569,17 +563,28 @@ def test_set_config_key_symlink(tmp_path: Path) -> None:
     real = tmp_path / 'real' / 'settings.txt'
     real.parent.mkdir()
     real.write_text('version: 1\n')
-    os.chmod(real, 0o640)
     link = tmp_path / 'linked.yaml'
     link.symlink_to(real)
     assert set_config_key(link, 'cli.units', cli_text='GiB') == []
     assert link.is_symlink()
     assert load_raw_config_file(link)['cli'] == {'units': 'GiB'}
 
-    if os.name != 'nt':
-        assert stat.S_IMODE(real.stat().st_mode) == 0o640
-
     assert sorted(p.name for p in real.parent.iterdir()) == ['.settings.txt.lock', 'settings.txt']
+
+
+@pytest.mark.parametrize('linked', (False, True))
+def test_set_config_key_keeps_mode(linked: bool, tmp_path: Path) -> None:
+    '''set_config_key MUST keep the permissions of the file, also if it is reached through a symbolic link.'''
+    require_permissions(tmp_path)
+    path = real = tmp_path / 'config.yaml'
+    real.write_text('version: 1\n')
+    real.chmod(0o640)
+    if linked:
+        require_symlinks(tmp_path)
+        path = tmp_path / 'linked.yaml'
+        path.symlink_to(real)
+    assert set_config_key(path, 'cli.units', value='MiB') == []
+    assert stat.S_IMODE(real.stat().st_mode) == 0o640
 
 
 def test_concurrent_set_config_key(tmp_path: Path) -> None:

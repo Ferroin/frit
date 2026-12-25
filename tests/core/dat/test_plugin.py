@@ -38,7 +38,7 @@ from frit.core.util import path_fingerprint
 lazy import frit.core.dat.plugin as plugin_module
 
 lazy from frit.core.util import open_shared
-lazy from tests.helpers import require_symlinks, wait_for_new_timestamp
+lazy from tests.helpers import require_hard_links, require_symlinks, wait_for_new_timestamp
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -1095,7 +1095,7 @@ def test_copy_sources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     single.write_text('b')
 
     assert copy_sources((first, single), tmp_path / 'linked', link=True) == 2
-    assert (tmp_path / 'linked' / 'a.dat').samefile(first / 'a.dat')
+    assert (tmp_path / 'linked' / 'a.dat').read_text() == 'a'
     assert (tmp_path / 'linked' / 'b.dat').read_text() == 'b'
 
     def no_link(source: Path, destination: Path) -> None:
@@ -1111,6 +1111,15 @@ def test_copy_sources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(DatabaseError, match='would be exported as b.dat'):
         copy_sources((single, clash), tmp_path / 'clashing')
+
+
+def test_copy_sources_linked(tmp_path: Path) -> None:
+    '''Sources MUST be hard linked if this is requested and supported.'''
+    require_hard_links(tmp_path)
+    source = tmp_path / 'a.dat'
+    source.write_text('a')
+    assert copy_sources((source,), tmp_path / 'linked', link=True) == 1
+    assert (tmp_path / 'linked' / 'a.dat').samefile(source)
 
 
 def test_export_sources_blocks_fetch(plugin: _TestDatabase) -> None:
@@ -1197,14 +1206,12 @@ def _fetch_generations(plugin: _StagedDatabase) -> list[str]:
 
 
 def test_staged_fetch(staged: _StagedDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''A staged fetch MUST only publish the fetched files if it succeeds, MUST share unchanged files with the previous ones,
-       and MUST remove the previous generation.'''
+    '''A staged fetch MUST only publish the fetched files if it succeeds, and MUST remove the previous generation.'''
     staged.fetch()
     first = _published(staged)
     assert first.parent == staged.fetch_path == staged.state_path / 'fetched'
     assert json.loads((staged.fetch_path / dbplugin.MANIFEST).read_text()) == {'version': 1, 'generation': first.name}
     before = _contents(first)
-    unchanged = (first / 'b.testdb').stat().st_ino
     (first / '.hidden').write_text('kept')
     assert sorted(p.name for p in staged.state_path.iterdir()) == ['fetch.lock', 'fetched']
     assert _fetch_generations(staged) == [first.name]
@@ -1225,7 +1232,6 @@ def test_staged_fetch(staged: _StagedDatabase, monkeypatch: pytest.MonkeyPatch) 
     second = _published(staged)
     assert second != first
     assert _contents(second) == {'a.testdb': _db('A2', 'cccccccc'), 'b.testdb': _db('B', 'bbbbbbbb'), '.hidden': 'kept'}
-    assert (second / 'b.testdb').stat().st_ino == unchanged
     assert _fetch_generations(staged) == [second.name]
     assert staged.sources() == (second,)
     assert staged.status(paths=True)['fetch_path'] == str(second)
@@ -1317,6 +1323,16 @@ def test_staged_fetch_later_layout(staged: _StagedDatabase) -> None:
     assert (staged.fetch_path / dbplugin.MANIFEST).read_text() == manifest
 
 
+def test_staged_fetch_shares_unchanged(staged: _StagedDatabase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A staged fetch MUST share unchanged files with the previous ones.'''
+    require_hard_links(tmp_path)
+    staged.fetch()
+    unchanged = (_published(staged) / 'b.testdb').stat().st_ino
+    monkeypatch.setattr(_StagedDatabase, 'fetch_files', {'a.testdb': _db('A2', 'cccccccc'), 'b.testdb': _db('B', 'bbbbbbbb')})
+    staged.fetch()
+    assert (_published(staged) / 'b.testdb').stat().st_ino == unchanged
+
+
 def _legacy(staged: _StagedDatabase, name: str = 'dats') -> Path:
     '''Write files as a fetch with layout version 0 left them, in the directory `name` of the state directory.'''
     legacy = staged.state_path / name
@@ -1337,7 +1353,6 @@ def test_staged_fetch_converts_legacy_layout(
     legacy = _legacy(staged, name)
     (staged.state_path / 'dats.new').mkdir()
     assert staged.sources() == (legacy,)
-    unchanged = (legacy / 'a.testdb').stat().st_ino
     monkeypatch.setattr(_StagedDatabase, 'fetch_files', {'a.testdb': _db('A', 'aaaaaaaa'), 'c.testdb': _db('C', 'cccccccc')})
 
     match action:
@@ -1354,10 +1369,30 @@ def test_staged_fetch_converts_legacy_layout(
 
     published = _published(staged)
     assert published.parent == staged.fetch_path
-    assert (published / 'a.testdb').stat().st_ino == unchanged
     assert not any((staged.state_path / legacy_name).exists() for legacy_name in ('dats', 'dats.old', 'dats.new'))
     assert _contents(published) == {'a.testdb': _db('A', 'aaaaaaaa'), '.hidden': 'kept'} | (
         {'c.testdb': _db('C', 'cccccccc')} if action == 'fetch' else {'b.testdb': _db('B', 'bbbbbbbb')})
+
+
+@pytest.mark.parametrize('name', ('dats', 'dats.old'))
+@pytest.mark.parametrize('action', ('fetch', 'populate', 'export'))
+def test_staged_fetch_shares_legacy(
+    staged: _StagedDatabase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, action: str,
+) -> None:
+    '''Unchanged files fetched with layout version 0 MUST be shared, not copied, when they are converted to the current layout.'''
+    require_hard_links(tmp_path)
+    unchanged = (_legacy(staged, name) / 'a.testdb').stat().st_ino
+    monkeypatch.setattr(_StagedDatabase, 'fetch_files', {'a.testdb': _db('A', 'aaaaaaaa')})
+
+    match action:
+        case 'fetch':
+            staged.fetch()
+        case 'populate':
+            staged.populate()
+        case _:
+            staged.export(tmp_path / 'export')
+
+    assert (_published(staged) / 'a.testdb').stat().st_ino == unchanged
 
 
 def test_staged_fetch_legacy_removal_retried(staged: _StagedDatabase, monkeypatch: pytest.MonkeyPatch) -> None:

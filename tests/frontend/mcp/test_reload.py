@@ -363,7 +363,6 @@ def test_watch_targets_missing_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     assert not _is_relevant_change(tmp_path / 'unrelated.txt', desired_dirs, target_paths)
 
 
-@pytest.mark.skipif(sys.platform == 'win32', reason='Windows may not follow the link')
 def test_watch_targets_symlink(tmp_path: Path) -> None:
     '''_watch_targets MUST include the target of a configuration file that is a symbolic link.'''
     require_symlinks(tmp_path)

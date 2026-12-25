@@ -38,7 +38,14 @@ lazy from frit.frontend._common.selection import SkipReason, SourceRef
 lazy from frit.frontend._common.write import BuiltOutput, ManageSummary, StopReason, WriteOptions, run_plan
 lazy from tests.disc_descriptors import write_companion_cue
 lazy from tests.frontend.rom_library import Library
-lazy from tests.helpers import require_named_pipes, require_symlinks, synthetic_n64_rom, wait_for_new_timestamp, write_dreamcast_sheet
+lazy from tests.helpers import (
+    require_named_pipes,
+    require_reflinks,
+    require_symlinks,
+    synthetic_n64_rom,
+    wait_for_new_timestamp,
+    write_dreamcast_sheet,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -574,12 +581,7 @@ def test_reflink_archive(target: Target, reflinks: Reflinks) -> None:
 
 def test_reflink_real(target: Target, tmp_path: Path) -> None:
     '''Real reflinks MUST hold the data of the source, and MUST stay the same if the source is changed.'''
-    (tmp_path / 'probe').write_bytes(b'data')
-    try:
-        util.reflink_file(tmp_path / 'probe', tmp_path / 'clone')
-    except util.ReflinkUnsupported:
-        pytest.skip('The filesystem of the temporary directory does not support reflinks')
-
+    require_reflinks(tmp_path)
     target.games(GAMES)
     target.reflink = Reflink.ALWAYS
     assert _counts(target.run()) == (2, 3, 0, 0, 0)

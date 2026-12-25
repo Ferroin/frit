@@ -3,7 +3,6 @@
 
 '''Tests for the configuration editing commands.'''
 
-import os
 
 from typing import TYPE_CHECKING, Annotated, get_args
 lazy import dataclasses
@@ -28,7 +27,7 @@ lazy from frit.config import ConfigError, load_config_file
 lazy from frit.config.model import PluginSettings
 lazy from frit.core.filelock import FileLock
 lazy from frit.frontend.cli.core import CLI
-lazy from tests.helpers import require_symlinks
+lazy from tests.helpers import require_permissions, require_symlinks
 
 if TYPE_CHECKING:
     from typing import Final
@@ -209,18 +208,24 @@ def test_load_document_directory(tmp_path: Path) -> None:
 
 
 def test_save_document_new(tmp_path: Path) -> None:
-    '''New files MUST be created with their parent directories, and only be accessible by their owner.'''
+    '''New files MUST be created with their parent directories.'''
     path = tmp_path / 'a' / 'config.json'
     document.save_document(path, {'version': 1}, None)
     assert json.loads(path.read_text()) == {'version': 1}
-    if os.name != 'nt':
-        assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert [x.name for x in path.parent.iterdir() if x != path] == [document.lock_path(path).name]
 
 
-@pytest.mark.skipif(os.name == 'nt', reason='POSIX permissions')
+def test_save_document_new_mode(tmp_path: Path) -> None:
+    '''New files MUST only be accessible by their owner.'''
+    require_permissions(tmp_path)
+    path = tmp_path / 'config.json'
+    document.save_document(path, {'version': 1}, None)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
 def test_save_document_keeps_mode(tmp_path: Path) -> None:
     '''Existing files MUST keep their permissions.'''
+    require_permissions(tmp_path)
     (path := tmp_path / 'config.yaml').write_bytes(b'version: 1\n')
     path.chmod(0o644)
     document.save_document(path, {'version': 1, 'dats': 'x'}, b'version: 1\n')
@@ -228,9 +233,9 @@ def test_save_document_keeps_mode(tmp_path: Path) -> None:
     assert yaml.safe_load(path.read_text()) == {'version': 1, 'dats': 'x'}
 
 
-@pytest.mark.skipif(os.name == 'nt', reason='POSIX permissions')
 def test_save_document_symlink(tmp_path: Path) -> None:
     '''A symbolic link MUST be kept, with the file it points to locked and updated in the format the link names.'''
+    require_permissions(tmp_path)
     require_symlinks(tmp_path)
     (target := tmp_path / 'real' / 'settings.txt').parent.mkdir()
     target.write_bytes(b'version: 1\n')

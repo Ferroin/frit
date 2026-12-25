@@ -32,7 +32,7 @@ lazy from frit.core.rom.optical.cue import CUETrackType
 lazy from frit.core.rom.optical.nrg import read_nrg
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.formats.media._builder import build_iso9660
-lazy from tests.helpers import make_sparse
+lazy from tests.helpers import make_sparse, require_sparse_files
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -264,6 +264,7 @@ def test_nrg_registered_conversion_targets() -> None:
 
 def test_nrg_64_bit_offsets(tmp_path: Path) -> None:
     '''A NER5 footer can locate a track directory beyond the 32-bit address space.'''
+    require_sparse_files(tmp_path)
     size = 0x1_0000_0800
     path = tmp_path / 'large.nrg'
     with path.open('wb') as output:

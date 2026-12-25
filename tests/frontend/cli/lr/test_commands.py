@@ -299,7 +299,7 @@ def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         out.unlink(missing_ok=True)
         out.write_bytes(_make_rdb(({'name': 'Game', 'crc': bytes(4)},)))
         # Two seconds apart, as file systems such as FAT store times in units of 2 seconds.
-        os.utime(out, ns=(len(calls) * 2_000_000_000, len(calls) * 2_000_000_000))
+        os.utime(out, (1_000_000_000 + 2 * len(calls), 1_000_000_000 + 2 * len(calls)))
         return (out,)
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fake_fetch)

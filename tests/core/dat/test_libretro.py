@@ -51,7 +51,7 @@ class _Packer(Protocol):
 _MSGPACK: Final = cast('_Packer', import_module('msgpack'))
 #: A recognizable modification time, in nanoseconds, that every supported file system can store exactly. NTFS stores
 #: times in units of 100 ns.
-_MARKER_NS: Final = 2_000_000_000
+_MARKER_NS: Final = 1_000_000_000_000_000_000
 
 
 def _make_rdb(records: tuple[dict[str, object], ...]) -> bytes:

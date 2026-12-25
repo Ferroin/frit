@@ -23,7 +23,7 @@ lazy from frit.frontend.cli import _databases
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.db import status as status_module
 lazy from frit.frontend.cli.util import ExitStatus
-lazy from tests.helpers import fetched_files_path
+lazy from tests.helpers import fetched_files_path, require_executables
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -371,6 +371,7 @@ def test_mame_glob(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         path.write_text('<mame build="1"><machine name="pacman"><rom name="a" size="1" crc="00000000"/></machine></mame>')
         yield (path,)
 
+    require_executables(config.parent)
     executable = config.parent / 'bin' / mame.EXECUTABLE_NAMES[0]
     executable.parent.mkdir()
     executable.write_bytes(b'')
