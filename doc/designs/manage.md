@@ -2193,9 +2193,10 @@ This PR builds on PR 6 of [disk-cache.md](disk-cache.md), which adds the cache i
 
 - **Proposed Changes**: Add `reflink_file(source, target)`, which creates `target` as a reflink or raises an error that
   says it is not supported. Linux uses `fcntl.FICLONE`, and macOS uses `clonefile` through `ctypes`. Windows uses
-  `FSCTL_DUPLICATE_EXTENTS_TO_FILE` through `ctypes`: the target first gets its full length, and the data is then shared
-  in pieces of less than 4 GiB that are whole clusters. The end of the last piece is rounded up to a whole cluster,
-  because the call refuses any other length. Other systems always raise the error. A failed call leaves no file.
+  `FSCTL_DUPLICATE_EXTENTS_TO_FILE` through `ctypes`: the target first gets its full length, while it is marked as
+  sparse, as this would otherwise allocate space for all of the data. The data is then shared in pieces of less than 4 GiB
+  that are whole clusters. The end of the last piece is rounded up to a whole cluster, because the call refuses any other
+  length. Other systems always raise the error. A failed call leaves no file.
 - **Why**: E4. Python has no public function that fails if a reflink is not possible.
 
 #### 2. `packages/frit-frontend-common/frit/frontend/_common/write.py` (Modify)

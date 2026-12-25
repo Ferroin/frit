@@ -3,16 +3,16 @@
 
 '''Utility classes and functions for frit.'''
 
+import errno
 import io
 import logging
 
 from annotationlib import Format
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
 from contextvars import ContextVar
 from threading import Lock, RLock
-from typing import TYPE_CHECKING, Any, Final, Protocol, Self, TypeGuard, cast
+from typing import TYPE_CHECKING, Any, Final, NoReturn, Protocol, Self, TypeGuard, cast
 from weakref import WeakKeyDictionary
-lazy import errno
 lazy import functools
 lazy import inspect
 lazy import os
@@ -797,8 +797,10 @@ class _WinApi(Protocol):
 
 
 class _OsfHandles(Protocol):
-    '''The parts of the msvcrt module used by open_shared(), which type checkers only know of on Windows.'''
+    '''The parts of the msvcrt module used by open_shared() and reflink_file(), which type checkers only know of on Windows.'''
     def open_osfhandle(self: Self, handle: int, flags: int, /) -> int: ...
+
+    def get_osfhandle(self: Self, fd: int, /) -> int: ...
 
 
 def open_shared(path: Path | str) -> BufferedReader:
@@ -952,6 +954,206 @@ def refuse_existing_path(path: Path) -> None:
        wherever a new file is opened by path.'''
     if os.path.lexists(path):
         raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(path))
+
+
+class ReflinkUnsupported(OSError):
+    '''Raised by reflink_file() if the system or the filesystem cannot make a reflink of the file.'''
+
+
+# The errors of the system calls of Linux and macOS for files that cannot be reflinked, such as those on different filesystems.
+_REFLINK_ERRNOS: Final = frozenset((
+    errno.EPERM, errno.EXDEV, errno.EINVAL, errno.ENOTTY, errno.ENOSYS, errno.EOPNOTSUPP, getattr(errno, 'ENOTSUP', errno.EOPNOTSUPP),
+))
+
+# The same for Windows.
+_REFLINK_WINERRORS: Final = frozenset((
+    1,  # ERROR_INVALID_FUNCTION
+    17,  # ERROR_NOT_SAME_DEVICE
+    50,  # ERROR_NOT_SUPPORTED
+    87,  # ERROR_INVALID_PARAMETER
+    347,  # ERROR_BLOCK_TOO_MANY_REFERENCES
+))
+
+# The number of bytes that are shared at once on Windows, which has to be less than 4 GiB and a multiple of any cluster size.
+_REFLINK_PIECE: Final = 0x80000000
+
+
+def _reflink_error(code: int, source: Path, target: Path, /) -> OSError:
+    '''Return the exception for an error code of Linux or macOS.'''
+    return (ReflinkUnsupported if code in _REFLINK_ERRNOS else OSError)(code, os.strerror(code), str(source), None, str(target))
+
+
+def _reflink_linux(source: Path, target: Path, /) -> None:
+    '''Create target as a reflink with the FICLONE operation, which may leave an empty file if it fails.'''
+    fcntl = import_module('fcntl')
+
+    with open_shared(source) as original, open(target, 'xb') as clone:
+        try:
+            fcntl.ioctl(clone.fileno(), fcntl.FICLONE, original.fileno())
+        except OSError as error:
+            raise _reflink_error(error.errno or errno.EIO, source, target) from None
+
+
+def _reflink_darwin(source: Path, target: Path, /) -> None:
+    '''Create target as a reflink with clonefile(), giving it the permissions and modification time of a new file.
+
+       clonefile() also copies these from the source, together with flags
+       that could prevent the file from being renamed or deleted.'''
+    import ctypes
+
+    clonefile = getattr(ctypes.CDLL(None, use_errno=True), 'clonefile', None)
+    if clonefile is None:
+        raise _reflink_error(errno.ENOSYS, source, target)
+    clonefile.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32)
+    clonefile.restype = ctypes.c_int
+
+    # The permissions of a new file depend on the umask, which cannot be read without changing it for all threads.
+    with open(target, 'xb') as stream:
+        mode = stat.S_IMODE(os.fstat(stream.fileno()).st_mode)
+
+    os.unlink(target)
+
+    if clonefile(os.fsencode(source), os.fsencode(target), 0) != 0:
+        raise _reflink_error(ctypes.get_errno(), source, target)
+
+    getattr(os, 'chflags')(target, 0)
+    os.chmod(target, mode)
+    os.utime(target)
+
+
+def _reflink_windows(source: Path, target: Path, /) -> None:
+    '''Create target as a reflink with FSCTL_DUPLICATE_EXTENTS_TO_FILE, which may leave an incomplete file if it fails.'''
+    import ctypes
+
+    msvcrt = cast('_OsfHandles', import_module('msvcrt'))
+    library = getattr(ctypes, 'WinDLL')('kernel32', use_last_error=True)
+    library.DeviceIoControl.argtypes = (
+        ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p,
+    )
+    library.DeviceIoControl.restype = ctypes.c_int
+    library.GetVolumeInformationByHandleW.argtypes = (
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32,
+    )
+    library.GetVolumeInformationByHandleW.restype = ctypes.c_int
+    library.SetFileInformationByHandle.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32)
+    library.SetFileInformationByHandle.restype = ctypes.c_int
+
+    class _Integrity(ctypes.Structure):
+        '''FSCTL_GET_INTEGRITY_INFORMATION_BUFFER, whose first three members are FSCTL_SET_INTEGRITY_INFORMATION_BUFFER.'''
+        __slots__ = ()
+        _fields_ = (
+            ('ChecksumAlgorithm', ctypes.c_uint16),
+            ('Reserved', ctypes.c_uint16),
+            ('Flags', ctypes.c_uint32),
+            ('ChecksumChunkSizeInBytes', ctypes.c_uint32),
+            ('ClusterSizeInBytes', ctypes.c_uint32),
+        )
+
+    class _Extents(ctypes.Structure):
+        '''DUPLICATE_EXTENTS_DATA.'''
+        __slots__ = ()
+        _fields_ = (
+            ('FileHandle', ctypes.c_void_p),
+            ('SourceFileOffset', ctypes.c_int64),
+            ('TargetFileOffset', ctypes.c_int64),
+            ('ByteCount', ctypes.c_int64),
+        )
+
+    def fail(code: int) -> NoReturn:
+        message = cast('str', getattr(ctypes, 'FormatError')(code))
+        kind = ReflinkUnsupported if code in _REFLINK_WINERRORS else OSError
+        raise kind(None, message, str(source), code, str(target))
+
+    def check(result: int) -> None:
+        if not result:
+            fail(cast('int', getattr(ctypes, 'get_last_error')()))
+
+    def control(
+        handle: int, code: int, data: ctypes.Structure | ctypes.c_uint8 | None, size: int = 0, result: ctypes.Structure | None = None,
+    ) -> None:
+        returned = ctypes.c_uint32()
+        check(library.DeviceIoControl(
+            handle, code, None if data is None else ctypes.byref(data), size, None if result is None else ctypes.byref(result),
+            0 if result is None else ctypes.sizeof(result), ctypes.byref(returned), None,
+        ))
+
+    with open_shared(source) as original, open(target, 'x+b') as clone:
+        original_stat = os.fstat(original.fileno())
+
+        if original_stat.st_dev != os.fstat(clone.fileno()).st_dev:
+            fail(17)
+
+        original_handle, clone_handle = msvcrt.get_osfhandle(original.fileno()), msvcrt.get_osfhandle(clone.fileno())
+        volume_flags = ctypes.c_uint32()
+        check(library.GetVolumeInformationByHandleW(clone_handle, None, 0, None, None, ctypes.byref(volume_flags), None, 0))
+
+        # Without FILE_SUPPORTS_BLOCK_REFCOUNTING, an empty file would seem to work, as there is nothing to share.
+        if not volume_flags.value & 0x08000000:
+            fail(50)
+
+        # Setting the length of a file that is not sparse takes up as much space as its data, which sharing does not free at once.
+        # Sparse files can also only share data with other sparse files.
+        control(clone_handle, 0x900C4, None)  # FSCTL_SET_SPARSE
+
+        # Files can only share data if both or neither have checksums.
+        integrity, clone_integrity = _Integrity(), _Integrity()
+        control(original_handle, 0x9027C, None, 0, integrity)  # FSCTL_GET_INTEGRITY_INFORMATION
+        control(clone_handle, 0x9027C, None, 0, clone_integrity)
+
+        if integrity.ChecksumAlgorithm != clone_integrity.ChecksumAlgorithm:
+            control(clone_handle, 0x9C280, integrity, 8)  # FSCTL_SET_INTEGRITY_INFORMATION
+
+        size, cluster = original_stat.st_size, integrity.ClusterSizeInBytes
+        end = ctypes.c_int64(size)
+        check(library.SetFileInformationByHandle(clone_handle, 6, ctypes.byref(end), ctypes.sizeof(end)))  # FileEndOfFileInfo
+
+        for offset in range(0, size, _REFLINK_PIECE):
+            # The last piece has to end with a whole cluster, although this is after the end of the file.
+            count = -(-min(_REFLINK_PIECE, size - offset) // cluster) * cluster
+            extents = _Extents(original_handle, offset, offset, count)
+            control(clone_handle, 0x98344, extents, ctypes.sizeof(extents))  # FSCTL_DUPLICATE_EXTENTS_TO_FILE
+
+        if not getattr(original_stat, 'st_file_attributes', 0) & 0x200:  # FILE_ATTRIBUTE_SPARSE_FILE
+            # The file is complete, and being marked as sparse does no harm if this cannot be undone.
+            with suppress(OSError):
+                control(clone_handle, 0x900C4, ctypes.c_uint8(0), 1)
+
+
+def reflink_file(source: Path, target: Path) -> None:
+    '''Create target, which MUST NOT exist, as a reflink of the file source.
+
+       The two files share their storage until one of them is changed. The
+       new file has the permissions and the modification time of any other
+       new file, rather than those of source. On macOS, it also gets the
+       extended attributes and the access control list of source.
+
+       Raises ReflinkUnsupported if this is not possible, such as if the
+       files are on different filesystems, if the filesystem has no
+       reflinks, or on systems other than Linux, macOS, and Windows. This
+       is also the case for an empty file, although there is nothing to
+       share. Other errors are raised as OSError. target does not exist
+       after an error, unless it existed before, which raises
+       FileExistsError.'''
+    refuse_existing_path(target)
+
+    if sys.platform == 'linux':
+        create = _reflink_linux
+    elif sys.platform == 'darwin':
+        create = _reflink_darwin
+    elif sys.platform == 'win32':
+        create = _reflink_windows
+    else:
+        raise _reflink_error(errno.ENOSYS, source, target)
+
+    try:
+        create(source, target)
+    except FileExistsError:
+        # Another program created the file after the check.
+        raise
+    except BaseException:
+        with suppress(FileNotFoundError):
+            os.unlink(target)
+        raise
 
 
 @contextmanager
@@ -1146,6 +1348,8 @@ __all__: Final = (
     'read_shared_bytes',
     'read_shared_text',
     'record_path_dependency',
+    'ReflinkUnsupported',
+    'reflink_file',
     'set_aside_outputs',
     'skip_bounded',
     'staged_outputs',
