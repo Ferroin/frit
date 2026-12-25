@@ -252,6 +252,22 @@ def test_archive_drive_letters(get_test_data: Callable[[str], Path], tmp_path: P
     assert rom.hashes['sha1'] == fmt(get_test_data('240pee.nes')).hashes['sha1']
 
 
+def test_archive_rooted_member(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''ROMs MUST be loaded from members named by an absolute path, and not from the file on the host at that path.'''
+    host = tmp_path / 'host.nes'
+    host.write_bytes(b'host')
+    path = tmp_path / 'rom.zip'
+
+    with ZipFile(path, 'w') as archive:
+        archive.writestr(f'/{host.as_posix().lstrip("/")}', get_test_data('240pee.nes').read_bytes())
+
+    detected = FORMAT_REGISTRY.detect_format(path)
+    assert detected == FORMAT_REGISTRY.detect_format(get_test_data('240pee.nes'))
+    rom = detected[0][0](path)
+    assert rom.path.is_relative_to(path)
+    assert rom.hashes['sha1'] == detected[0][0](get_test_data('240pee.nes')).hashes['sha1']
+
+
 @pytest.mark.parametrize('folder', ('', 'x:/', 'dir/'))
 def test_archive_sheet_drive_letters(folder: str, tmp_path: Path) -> None:
     '''A sheet in an archive MUST find files in the archive with names that look like they start with a drive letter.'''

@@ -156,6 +156,35 @@ def test_archive_member_drive_letters(tmp_path: Path) -> None:
         get_node(join_archive_member(path, 'x:missing'))
 
 
+def test_archive_member_rooted(tmp_path: Path) -> None:
+    '''Members with names that start with a slash MUST be read from the archive, and never from the host.'''
+    host = tmp_path / 'host.bin'
+    host.write_bytes(b'host')
+    path = tmp_path / 'rooted.zip'
+    absolute = f'/{host.as_posix().lstrip("/")}'
+    names = (absolute, '//server/share/a', '/dir/b', '/both', 'both', '/empty/')
+
+    with ZipFile(path, 'w') as archive:
+        for name in names:
+            archive.writestr(name, name.encode())
+
+    for name in (absolute, '//server/share/a', '/dir/b', 'both'):
+        member = get_node(join_archive_member(path, name))
+        assert isinstance(member, ArchiveMemberFile)
+        assert member.path.is_relative_to(path)
+        assert member.member_path == name
+        assert open_file(member.path).file.read() == name.encode()
+
+    assert join_archive_member(path, '/both') == path / 'both'
+    node = get_node(path, Zip)
+    assert [child.name for child in node.children][1:] == ['server', 'dir', 'both', 'empty']
+    assert [child.path for child in get_node(path / 'dir', ArchiveMemberDirectory).children] == [path / 'dir' / 'b']
+    assert not get_node(path / 'empty', ArchiveMemberDirectory).children
+
+    with pytest.raises(ValueError, match='does not exist within archive'):
+        get_node(path / 'missing')
+
+
 def test_join_sibling(tmp_path: Path) -> None:
     '''Names that look like they start with a drive letter MUST only be kept as they are within archives.'''
     path = tmp_path / 'set.zip'
