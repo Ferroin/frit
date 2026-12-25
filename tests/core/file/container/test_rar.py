@@ -149,7 +149,7 @@ def test_rar_delegation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     stream = BytesIO(b'contents')
     stream.name = 'member'
     backend.open.return_value = stream
-    backend.getinfo.return_value = Mock(file_size=8)
+    backend.getinfo.return_value = Mock(file_size=8, filename='member', file_redir=None)
     constructor = Mock(return_value=backend)
     monkeypatch.setattr(rarfile, 'RarFile', constructor)
     archive = module.RAR(path)
@@ -345,6 +345,42 @@ def test_rarfile_solid_expansion_limit(solid_rar: Path, monkeypatch: pytest.Monk
         assert member.read() == bytes(0x100)
     with archive.open_member('second.bin') as member:
         assert member.read() == b'second'
+
+
+def test_rarfile_list_file_member(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Members with names that unrar reads as those of list files MUST NOT be opened through rarfile, unlike others.'''
+    rars = pytest.importorskip('rars')
+
+    from frit.core.file.container.rar import RarsRAR
+    from frit.core.types.exceptions import InvalidPath
+
+    builder = rars.RarBuilder(level=0, solid=True)
+    names = ('@list.txt', '@/list.txt', 'nested/@member.txt')
+    for name in names:
+        builder.add_bytes(name.encode(), name)
+    path = tmp_path / 'list.rar'
+    builder.write(path)
+
+    archive = load_backend(monkeypatch).RAR(path)
+    assert set(archive.members) == set(names)
+    with archive.open_member('nested/@member.txt') as member:
+        assert member.read() == b'nested/@member.txt'
+
+    monkeypatch.setattr(rarfile.RarFile, 'open', Mock(side_effect=AssertionError('The member was opened')))
+    for name in names[:2]:
+        with pytest.raises(InvalidPath, match='start with @'):
+            archive.open_member(name)
+
+    # Members that are copies of another one or hard links to it are read by the name of that.
+    getinfo = rarfile.RarFile.getinfo
+    for kind in (rarfile.RAR5_XREDIR_FILE_COPY, rarfile.RAR5_XREDIR_HARD_LINK):
+        entry = Mock(file_redir=(kind, 0, '@list.txt'), filename='nested/@member.txt', file_size=1)
+        monkeypatch.setattr(rarfile.RarFile, 'getinfo', lambda self, name, entry=entry: entry if name.startswith('nested') else getinfo(self, name))
+        with pytest.raises(InvalidPath, match='start with @'):
+            archive.open_member('nested/@member.txt')
+
+    with RarsRAR(path).open_member('@list.txt') as member:
+        assert member.read() == b'@list.txt'
 
 
 def test_rars_solid_within_limit(solid_rar: Path) -> None:

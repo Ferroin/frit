@@ -34,6 +34,9 @@ RAR archives are read through `rars` when the `frit-core[rars]` extra is install
 
 The file must start with a RAR 1.5–4.x or RAR 5.0 signature.
 
+Members with names that start with `@`, and copies of or hard links to them, are listed, but cannot be read, as `unrar`
+would read another file on the host instead. Install `frit-core[rars]` to read them.
+
 ## Self-extracting RAR (rars)
 
 - **Detect Support**: Conditional
@@ -58,3 +61,5 @@ The file must start with a RAR 1.5–4.x or RAR 5.0 signature.
   Mach-O executable, whatever program the stub is, and the RAR signature must be within the first 2 MiB.
 - **File Extensions**: `.exe`
 - **Format ID**: `rar-sfx`
+
+As for [RAR (rarfile)](#rar-rarfile), members with names that start with `@` cannot be read.
