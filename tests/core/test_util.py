@@ -1623,6 +1623,30 @@ def test_reflink_darwin(
     assert flags == [(target, 0)]
 
 
+@pytest.mark.parametrize('kind', ('directory', 'missing'))
+def test_reflink_darwin_not_a_file(kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''On macOS, a source that is not a file MUST be an error before anything is created, as clonefile() also copies directories.'''
+    import ctypes
+
+    source, directory = tmp_path / 'source', tmp_path / 'directory'
+    directory.mkdir()
+    if kind == 'directory':
+        source.mkdir()
+
+    library = SimpleNamespace(clonefile=lambda *args: pytest.fail('clonefile() was called'))
+    monkeypatch.setattr(sys, 'platform', 'darwin')
+    monkeypatch.setattr(ctypes, 'CDLL', lambda name, *, use_errno: library)
+    before = directory.stat().st_mtime_ns
+    wait_for_new_timestamp(directory)
+
+    # Python reports opening a directory as PermissionError on Windows.
+    with pytest.raises(FileNotFoundError if kind == 'missing' else (IsADirectoryError, PermissionError)):
+        reflink_file(source, directory / 'target')
+
+    assert list(directory.iterdir()) == []
+    assert directory.stat().st_mtime_ns == before
+
+
 class _FakeReFS:
     '''Stand-ins for the parts of Windows used by reflink_file(), where the handle of a file is its descriptor.
 
