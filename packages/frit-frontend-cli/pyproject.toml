@@ -21,7 +21,7 @@ dependencies = [
     "frit-config==0.2.0",
     "frit-core==0.2.0",
     "frit-frontend-common==0.2.0",
-    "osc7501 ~=1.0.2",
+    "osc7501 ~=1.1.0",
     "pyyaml~=6.0.5",
     "rich ~=15.0",
     "rich-click ~=1.9.9",
@@ -70,5 +70,5 @@ module-name = "frit.frontend.cli"
 module-root = ""
 
 [build-system]
-requires = ["uv_build>=0.13.13,<0.14.0"]
+requires = ["uv_build>=0.14.0,<0.15.0"]
 build-backend = "uv_build"

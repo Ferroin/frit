@@ -56,6 +56,24 @@ def _terminal(monkeypatch: pytest.MonkeyPatch) -> _Terminal:
     return stream
 
 
+@pytest.fixture(autouse=True)
+def no_multiplexer(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Keep reports from being wrapped for a terminal multiplexer that the tests are run in.'''
+    monkeypatch.delenv('TMUX', raising=False)
+    monkeypatch.delenv('STY', raising=False)
+
+
+def test_multiplexer_passthrough(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Reports inside tmux MUST be wrapped so that tmux passes them to the terminal it runs in.'''
+    monkeypatch.setenv('TMUX', '/tmp/tmux-0/default,1,0')
+    terminal = _terminal(monkeypatch)
+    StatusReport('frit rom info').finish(None)
+
+    wrapped = re.findall(r'\x1bPtmux;((?:\x1b\x1b|[^\x1b])*)\x1b\\', terminal.getvalue())
+    reports = _reports(''.join(wrapped).replace('\x1b\x1b', '\x1b'))
+    assert [report['state'] for report in reports] == ['working', 'done']
+
+
 def test_report_lifecycle(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Reports MUST name the application and title, and follow progress, prompts, and completion.'''
     terminal = _terminal(monkeypatch)

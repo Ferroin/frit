@@ -19,7 +19,7 @@ classifiers = [
 ]
 dependencies = [
     "frit-core==0.2.0",
-    "platformdirs ~=4.14.5",
+    "platformdirs ~=4.16.0",
     "pydantic ~=2.14.3",
     "pyyaml~=6.0.5",
 ]
@@ -36,5 +36,5 @@ module-name = "frit.config"
 module-root = ""
 
 [build-system]
-requires = ["uv_build>=0.13.13,<0.14.0"]
+requires = ["uv_build>=0.14.0,<0.15.0"]
 build-backend = "uv_build"

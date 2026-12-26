@@ -304,6 +304,10 @@ finished, failed, or interrupted, for example in a tab title or a notification. 
 ignore them. Help, `version`, `rom fs cat`, `container cat`, commands given `--quiet`, and `frit mcp` send no
 reports.
 
+Inside tmux or GNU screen, the reports are wrapped so that they reach the terminal that the multiplexer runs in. tmux
+only passes them on when its `allow-passthrough` option is enabled, for example with `set -g allow-passthrough on` in
+`~/.tmux.conf`, and drops them otherwise.
+
 Human output may change across versions, so scripts should select another format.
 YAML includes document markers, JSON is indented, and JSON-terse is compact. Mapping key order is not guaranteed.
 These three output modes use syntax highlighting when stdout is connected to a color terminal.

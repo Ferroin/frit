@@ -255,11 +255,15 @@ try:
 
         def _open_handle(self: Self) -> rars.RarFile:
             with note_read_errors():
-                archive = rars.RarFile(self.path)
-            if archive.is_volume and archive.is_first_volume is False:
+                # Given a later volume, rars opens the first one instead unless it is told to read only the given file.
+                archive = rars.RarFile(self.path, first_volume_only=True)
+                if not archive.is_volume:
+                    return archive
+                is_first_volume = archive.is_first_volume
                 archive.close()
-                raise rars.VolumeOrderError('Open the first RAR volume to read the archive')
-            return archive
+                if is_first_volume is False:
+                    raise rars.VolumeOrderError('Open the first RAR volume to read the archive')
+                return rars.RarFile(self.path)
 
         @staticmethod
         def _close_handle(handle: object) -> None:
