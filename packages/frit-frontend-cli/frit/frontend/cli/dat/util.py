@@ -166,7 +166,8 @@ def _other_options(category: bool, kinds: Sequence[str]) -> tuple[Callable[[_F],
         click.option(
             '-R', '--filter-region', 'filter_region', multiple=True, metavar='REGIONS', panel=DAT_FILTER_PANEL,
             help='Only use DAT entries for any of these comma-separated regions, compared without regard to case. Regions are '
-                 'found as igir finds them, from the region names or codes in the entry name, or else from its releases. '
+                 'found from the region names or codes in the entry name, or else from its releases, as igir finds them, except that '
+                 'unknown names beside known ones are ignored, as in `(USA, Poland)`, and that `SCA` stands for Scandinavia. '
                  f'Supported: {", ".join(REGION_CODES)}. May be given more than once.',
         ),
         click.option(

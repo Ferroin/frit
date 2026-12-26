@@ -51,7 +51,8 @@ class LibretroFilters(NameFilters, total=False):
     )]
     filter_region: Annotated[list[str], Field(description=
         'Only use entries for at least one of these regions, given as codes such as USA or EUR, compared without '
-        'regard to case. Each item may hold several codes separated by commas.',
+        'regard to case. Each item may hold several codes separated by commas. The codes are those of igir, and SCA for '
+        'Scandinavia. Names of unknown regions in an entry are ignored.',
     )]
     only_retail: Annotated[bool, Field(description=
         'Only use retail releases, which are those that are not of any of the other kinds, bootlegs, or hacks.',

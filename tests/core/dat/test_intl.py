@@ -9,7 +9,7 @@
 
 import pytest
 
-from frit.core.dat.intl import LANGUAGE_CODES, REGION_CODES, language_pattern, region_pattern
+from frit.core.dat.intl import LANGUAGE_CODES, REGION_CODES, entry_languages, entry_regions, language_pattern, region_pattern
 from frit.core.dat.types import DatabaseEntry
 lazy from frit.core.dat.filter import entry_matches
 lazy from frit.core.dat.intl import LANGUAGES, REGIONS
@@ -25,13 +25,13 @@ def _entry(name: str, *releases: dict[str, str]) -> DatabaseEntry:
 
 
 def test_codes() -> None:
-    '''The codes that can be filtered on MUST be those igir lists, and every region language MUST be a known language.'''
+    '''The codes MUST be those igir lists and `SCA`, and the language of every region except Scandinavia MUST be a known language.'''
     assert REGION_CODES == (
         'ARG', 'ASI', 'AUS', 'BEL', 'BRA', 'CAN', 'CHN', 'DAN', 'EUR', 'FRA', 'FYN', 'GER', 'GRE', 'HK', 'HOL', 'ITA', 'JPN', 'KOR',
-        'MEX', 'NOR', 'NZ', 'POR', 'RUS', 'SPA', 'SWE', 'TAI', 'UK', 'UNK', 'USA', 'WORLD',
+        'MEX', 'NOR', 'NZ', 'POR', 'RUS', 'SCA', 'SPA', 'SWE', 'TAI', 'UK', 'UNK', 'USA', 'WORLD',
     )
     assert LANGUAGE_CODES == ('DA', 'DE', 'EL', 'EN', 'ES', 'FI', 'FR', 'IT', 'JA', 'KO', 'NL', 'NO', 'PT', 'RU', 'SV', 'ZH')
-    assert {region.language for region in REGIONS if region.code} <= {language.code for language in LANGUAGES}
+    assert {region.language for region in REGIONS if region.code != 'SCA'} <= {language.code for language in LANGUAGES}
 
 
 @pytest.mark.parametrize('name, regions', (
@@ -58,10 +58,31 @@ def test_codes() -> None:
     ('Game (u)', {'USA'}),
     ('Game (J) (U)', {'JPN'}),
     ('Game (U) (J)', {'JPN'}),
-    # A group of region names takes precedence over tags, even when none of its names has a code.
+    # A group of region names takes precedence over tags.
     ('Game (U) (Japan)', {'JPN'}),
-    ('Game (Scandinavia)', set()),
-    ('Game (Scandinavia) (U)', set()),
+    ('Game (Scandinavia)', {'SCA'}),
+    ('Game (Scandinavia) (U)', {'SCA'}),
+    ('Game (USA, Scandinavia)', {'USA', 'SCA'}),
+    ('Game (Unknown)', {'UNK'}),
+    # `UK` is a name like any other, although igir only knows it as a tag.
+    ('Game (UK, Australia)', {'UK', 'AUS'}),
+    ('Game (UK) (Japan)', {'UK'}),
+    ('Game (UK) (J)', {'UK'}),
+    ('Game (UK, United Kingdom)', {'UK'}),
+    # Names that are not in the table are left out, unlike in igir.
+    ('Game (USA, Poland)', {'USA'}),
+    ('Game (Poland, usa, Latin America, Japan) (Rev 1)', {'USA', 'JPN'}),
+    ('Game (USA, Poland) (J)', {'USA'}),
+    ('Game (Poland)', set()),
+    ('Game (Poland, Latin America)', set()),
+    ('Game (Poland) (U)', {'USA'}),
+    # A group with only known names is used first, wherever it is.
+    ('Game (USA, Poland) (Japan)', {'JPN'}),
+    ('Game (World) (Europe, Latin America)', {'WORLD'}),
+    ('Game (USA, Poland) (Europe, Poland)', {'USA'}),
+    # A name has to be complete.
+    ('Game (USA Version, Poland)', set()),
+    ('Game (USA,Poland)', set()),
     ('Game (Europe) (Japan)', {'EUR'}),
     ('Game', set()),
     ('Game (Rev 1)', set()),
@@ -70,6 +91,7 @@ def test_codes() -> None:
 def test_region_from_name(name: str, regions: set[str], code: str) -> None:
     '''Regions MUST be found from the first group of region names in the name, or else the first tag found.'''
     assert entry_matches(region_pattern([code]), _entry(name)) == (code in regions)
+    assert set(entry_regions(_entry(name))) == regions
 
 
 @pytest.mark.parametrize('entry, regions', (
@@ -83,6 +105,7 @@ def test_region_from_name(name: str, regions: set[str], code: str) -> None:
 def test_region_from_releases(entry: DatabaseEntry, regions: set[str], code: str) -> None:
     '''The regions of `release` elements MUST only be used when the name has no region.'''
     assert entry_matches(region_pattern([code]), entry) == (code in regions)
+    assert set(entry_regions(entry)) == regions
 
 
 def test_region_several() -> None:
@@ -100,7 +123,10 @@ def test_region_case_sensitive() -> None:
     assert not entry_matches(region_pattern(['USA'], case_sensitive=True), _entry('Game (u)'))
     assert not entry_matches(region_pattern(['USA'], case_sensitive=True), _entry('Game', {'region': 'usa'}))
     assert entry_matches(region_pattern(['usa'], case_sensitive=True), _entry('Game', {'region': 'usa'}))
+    assert not entry_matches(region_pattern(['USA'], case_sensitive=True), _entry('Game (usa, Poland)'))
+    assert entry_matches(region_pattern(['USA'], case_sensitive=True), _entry('Game (USA, Poland)'))
     # How the region is found does not depend on case.
+    assert not entry_matches(region_pattern(['USA'], case_sensitive=True), _entry('Game (japan, Poland) (U)'))
     assert not entry_matches(region_pattern(['USA'], case_sensitive=True), _entry('Game (japan) (U)'))
 
 
@@ -130,11 +156,16 @@ def test_region_case_sensitive() -> None:
     ('Game (USA, Japan)', {'EN', 'JA'}),
     ('Game', set()),
     ('Game (Scandinavia)', set()),
+    ('Game (USA, Scandinavia)', {'EN'}),
+    ('Game (USA, Poland)', {'EN'}),
+    ('Game (UK, Japan)', {'EN', 'JA'}),
+    ('Game (Poland)', set()),
 ))
 @pytest.mark.parametrize('code', LANGUAGE_CODES)
 def test_language_from_name(name: str, languages: set[str], code: str) -> None:
     '''Languages MUST be found from the language codes in the name, or else the regions of the entry.'''
     assert entry_matches(language_pattern([code]), _entry(name)) == (code in languages)
+    assert set(entry_languages(_entry(name))) == languages
 
 
 @pytest.mark.parametrize('entry, languages', (
@@ -149,6 +180,7 @@ def test_language_from_name(name: str, languages: set[str], code: str) -> None:
 def test_language_from_releases(entry: DatabaseEntry, languages: set[str], code: str) -> None:
     '''The languages of `release` elements MUST be used before the languages of the regions when the name has none.'''
     assert entry_matches(language_pattern([code]), entry) == (code in languages)
+    assert set(entry_languages(entry)) == languages
 
 
 def test_language_empty_release() -> None:
@@ -156,7 +188,21 @@ def test_language_empty_release() -> None:
     entry = _entry('Game', {'region': 'EUR', 'language': ''})
     assert entry_matches(region_pattern(['EUR']), entry)
     assert not entry_matches(language_pattern(['EN']), entry)
+    assert entry_languages(entry) == ()
     assert entry_matches(language_pattern(['EN']), _entry('Game', {'region': 'EUR'}))
+
+
+@pytest.mark.parametrize('entry, regions, languages', (
+    (_entry('Game (USA, Europe, Japan)'), ('USA', 'EUR', 'JPN'), ('EN', 'JA')),
+    (_entry('Game (Japan, usa, USA) (Fr,En,fr)'), ('JPN', 'USA'), ('FR', 'EN')),
+    (_entry('Game (Europe) (Ger-Eng-Pol-Ger)'), ('EUR',), ('DE', 'EN')),
+    (_entry('Game', {'region': 'usa', 'language': 'fr'}, {'region': 'XYZ', 'language': 'xx'}, {'region': 'JPN'}), ('USA', 'JPN'), ('FR',)),
+    (_entry('Game', {'region': 'XYZ'}, {'region': ''}), (), ()),
+))
+def test_entry_order(entry: DatabaseEntry, regions: tuple[str, ...], languages: tuple[str, ...]) -> None:
+    '''Regions and languages MUST be returned once each, in the order in which they are found, without those that are not known.'''
+    assert entry_regions(entry) == regions
+    assert entry_languages(entry) == languages
 
 
 def test_language_several() -> None:

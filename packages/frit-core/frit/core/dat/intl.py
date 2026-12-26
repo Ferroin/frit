@@ -3,18 +3,25 @@
 
 '''Filtering of the entries of ROM databases by the regions and languages of the releases they describe.
 
-   Regions and languages are determined as igir (https://igir.io/) does,
-   using the tables of regions and languages it supports, which REGIONS
-   and LANGUAGES list in the same order. region_pattern() and
+   Regions and languages are determined much as igir (https://igir.io/)
+   does, using the tables of regions and languages it supports, which
+   REGIONS and LANGUAGES list in the same order. region_pattern() and
    language_pattern() return the patterns, as described for
    frit.core.dat.filter, matching the entries of the given regions and
-   languages.
+   languages, and entry_regions() and entry_languages() return the codes
+   of the regions and languages of an entry.
 
    Regions are determined from the first group of region names in
-   parentheses in the name of an entry, such as `(USA, Europe)`, or if it
-   has none, from the first region in REGIONS whose tag, such as `(U)`, is
-   found in the name. If neither is found, the regions of the `release`
-   elements recorded for the entry are used.
+   parentheses in the name of an entry, such as `(USA, Europe)`. If it has
+   none, the first group that holds other names as well is used, such as
+   `(USA, Poland)`, but only for the names that are in the table. If there
+   is no such group either, the region is the first one in REGIONS whose
+   tag, such as `(U)`, is found in the name. If none is found, the regions
+   of the `release` elements recorded for the entry are used.
+
+   This differs from igir in three ways: igir ignores groups that hold any
+   other name, has no code for Scandinavia, and does not know `UK` as a
+   name in a group.
 
    Languages are determined from the first group of two-letter language
    codes in parentheses in the name of an entry, such as `(En,Fr)`, or if
@@ -23,8 +30,11 @@
    languages of the `release` elements recorded for the entry are used,
    and if there are none, the primary languages of its regions.
 
-   An entry for which no region or language is found has none, and so it
-   never matches. How regions and languages are found does not depend on
+   The languages of `release` elements are used in this way even if none of
+   them is in the table, or if they are empty, as in igir.
+
+   An entry for which no region or language in the table is found has none,
+   and so it never matches. How regions and languages are found does not depend on
    case, as in igir. The regions and languages found are compared with
    those given without regard to case unless `case_sensitive` is True.'''
 
@@ -33,27 +43,35 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .filter import EXTRA_PREFIX
-lazy from .filter import AllOf, AnyOf, FieldPattern, Not
+from .filter import EXTRA_PREFIX, FieldPattern
+lazy from .filter import AllOf, AnyOf, Not
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from typing import Final
+    from typing import Final, Self
+
+    from .types import DatabaseEntry
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
 class Region:
     '''A region that igir supports.
 
-       `code` is the code used to filter on it, which is empty for regions
-       that cannot be filtered on, `name` is its name in the names of
-       entries, such as `(USA, Europe)`, and `language` the code of its
-       primary language. `tag` is the regular expression matching its tag
-       in the names of entries, such as `(U)`, if it has one.'''
+       `code` is the code used to filter on it, `name` is its name in the
+       names of entries, such as `(USA, Europe)`, and `aliases` holds other
+       names for it. `language` is the code of its primary language, which
+       is empty if it has none. `tag` is the regular expression matching
+       its tag in the names of entries, such as `(U)`, if it has one.'''
     code: str
     name: str
     language: str
     tag: str | None = None
+    aliases: tuple[str, ...] = ()
+
+    @property
+    def names(self: Self) -> tuple[str, ...]:
+        '''Every name of the region in the names of entries.'''
+        return self.name, *self.aliases
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -89,13 +107,14 @@ REGIONS: Final = (
     Region(code='SPA', name='Spain', language='ES', tag=r'\((ES|S)\)'),
     Region(code='SWE', name='Sweden', language='SV', tag=r'\((SE|SW)\)'),
     Region(code='TAI', name='Taiwan', language='ZH', tag=r'\(TW\)'),
-    Region(code='UK', name='United Kingdom', language='EN', tag=r'\((GB|UK)\)'),
+    Region(code='UK', name='United Kingdom', language='EN', tag=r'\((GB|UK)\)', aliases=('UK',)),
     Region(code='UNK', name='Unknown', language='EN', tag=r'\(Unk\)'),
     Region(code='USA', name='USA', language='EN', tag=r'\((4|5|U|US)\)'),
     # Regions
     Region(code='ASI', name='Asia', language='ZH', tag=r'\(As\)'),
     Region(code='EUR', name='Europe', language='EN', tag=r'\((8|E|EU|PAL)\)'),
-    Region(code='', name='Scandinavia', language=''),
+    # This code is not from igir, which has none.
+    Region(code='SCA', name='Scandinavia', language=''),
     Region(code='WORLD', name='World', language='EN', tag=r'\((F|W|WO)\)'),
 )
 '''The regions that igir supports, in the order it checks their tags.'''
@@ -120,7 +139,7 @@ LANGUAGES: Final = (
 )
 '''The languages that igir supports.'''
 
-REGION_CODES: Final = tuple(sorted({region.code for region in REGIONS if region.code}))
+REGION_CODES: Final = tuple(sorted(region.code for region in REGIONS))
 '''The codes of the regions that can be filtered on, sorted.'''
 
 LANGUAGE_CODES: Final = tuple(sorted(language.code for language in LANGUAGES))
@@ -129,10 +148,17 @@ LANGUAGE_CODES: Final = tuple(sorted(language.code for language in LANGUAGES))
 _RELEASE_REGION: Final = f'{EXTRA_PREFIX}release.region'
 _RELEASE_LANGUAGE: Final = f'{EXTRA_PREFIX}release.language'
 
+#: The patterns that give the regions and languages of the `release` elements of an entry.
+_RELEASE_REGIONS: Final = FieldPattern(pattern=re.compile(''), field=_RELEASE_REGION)
+_RELEASE_LANGUAGES: Final = FieldPattern(pattern=re.compile(''), field=_RELEASE_LANGUAGE)
+
 # The groups of region names, two-letter language codes, and three-letter language codes in the names of entries, which are
 # found without regard to case.
-_NAME: Final = '(?i:' + '|'.join(re.escape(region.name) for region in REGIONS) + ')'
+_NAME: Final = '(?i:' + '|'.join(re.escape(name) for region in REGIONS for name in region.names) + ')'
 _NAMES: Final = rf'\({_NAME}(?:, {_NAME})*\)'
+# A group in which at least one name is that of a region. Every match of _NAMES is one as well.
+_OTHER: Final = r'(?:(?!, )[^()])+'
+_MIXED: Final = rf'\((?:{_OTHER}, )*{_NAME}(?:, {_OTHER})*\)'
 _TWO: Final = '[a-zA-Z]{2}'
 _TWOS: Final = rf'\({_TWO}(?:[,+-]{_TWO})*\)'
 _THREE: Final = '[a-zA-Z]{3}'
@@ -171,19 +197,23 @@ def _codes(codes: Iterable[str], valid: tuple[str, ...], kind: str, /) -> tuple[
 def region_pattern(codes: Iterable[str], /, *, case_sensitive: bool = False) -> AnyOf:
     '''Return a pattern matching the entries of any of the given regions, as determined as described for the module.
 
-       This is the pattern of the `--filter-region` option of igir. `codes`
-       are codes from REGION_CODES. When `case_sensitive` is True, they are
+       This is the pattern of the `--filter-region` option of igir, with the
+       differences described for the module. `codes` are codes from REGION_CODES. When `case_sensitive` is True, they are
        compared with the regions of `release` elements in the case given,
        and the names and tags of the regions given only match in the case
        written in REGIONS. Raises ValueError if no codes or unknown codes are given.'''
     codes = _codes(codes, REGION_CODES, 'region')
     wanted = {code.upper() for code in codes}
     flags = re.DOTALL if case_sensitive else re.DOTALL | re.IGNORECASE
-    names = [region.name for region in REGIONS if region.code in wanted]
-    group = rf'\((?:{_NAME}, )*(?:{_alternatives(names)})(?:, {_NAME})*\)'
-    items: list[FieldPattern | AllOf] = [FieldPattern(pattern=re.compile(rf'\A{_first(_NAMES, group)}', flags))]
+    names = _alternatives(name for region in REGIONS if region.code in wanted for name in region.names)
+    group = rf'\((?:{_NAME}, )*(?:{names})(?:, {_NAME})*\)'
+    mixed = rf'\((?:{_OTHER}, )*(?:{names})(?:, {_OTHER})*\)'
+    items: list[FieldPattern | AllOf] = [
+        FieldPattern(pattern=re.compile(rf'\A{_first(_NAMES, group)}', flags)),
+        FieldPattern(pattern=re.compile(rf'\A(?!.*{_NAMES}){_first(_MIXED, mixed)}', flags)),
+    ]
 
-    # Without a group of region names, the region is that of the first region in REGIONS whose tag is in the name.
+    # Without a group with region names, the region is that of the first region in REGIONS whose tag is in the name.
     tagged = []
     earlier: list[str] = []
 
@@ -197,9 +227,9 @@ def region_pattern(codes: Iterable[str], /, *, case_sensitive: bool = False) -> 
         earlier.append(region.tag)
 
     if tagged:
-        items.append(FieldPattern(pattern=re.compile(rf'\A(?!.*{_NAMES})(?:{"|".join(tagged)})', flags)))
+        items.append(FieldPattern(pattern=re.compile(rf'\A(?!.*{_MIXED})(?:{"|".join(tagged)})', flags)))
 
-    untagged = FieldPattern(pattern=re.compile(rf'\A(?!.*{_NAMES})(?!.*(?i:{"|".join(earlier)}))', flags))
+    untagged = FieldPattern(pattern=re.compile(rf'\A(?!.*{_MIXED})(?!.*(?i:{"|".join(earlier)}))', flags))
     released = FieldPattern(pattern=re.compile(rf'\A(?:{_alternatives(codes)})\Z', flags), field=_RELEASE_REGION)
     items.append(AllOf(items=(untagged, released)))
     return AnyOf(items=tuple(items))
@@ -244,12 +274,57 @@ def language_pattern(codes: Iterable[str], /, *, case_sensitive: bool = False) -
     released = FieldPattern(pattern=re.compile(rf'\A(?:{given})\Z', flags), field=_RELEASE_LANGUAGE)
     items.append(AllOf(items=(unnamed, released)))
     # Every language is the primary language of a region, so there are always regions to check.
-    regions = [region.code for region in REGIONS if region.code and region.language in wanted]
+    regions = [region.code for region in REGIONS if region.language in wanted]
     # As in igir, an empty `language` attribute is a language, so it keeps the languages of the regions from being used.
-    unreleased = Not(item=FieldPattern(pattern=re.compile(''), field=_RELEASE_LANGUAGE))
+    unreleased = Not(item=_RELEASE_LANGUAGES)
     items.append(AllOf(items=(unnamed, unreleased, region_pattern(regions, case_sensitive=case_sensitive))))
 
     return AnyOf(items=tuple(items))
+
+
+def entry_regions(entry: DatabaseEntry, /) -> tuple[str, ...]:
+    '''Return the codes of the regions of an entry, determined as described for the module, in the order in which they are found.
+
+       These are the codes for which region_pattern() matches the entry.'''
+    if (group := re.search(_NAMES, entry.name) or re.search(_MIXED, entry.name)) is not None:
+        codes = {name.casefold(): region.code for region in REGIONS for name in region.names}
+        return tuple(dict.fromkeys(codes[name] for name in group[0][1:-1].casefold().split(', ') if name in codes))
+
+    for region in REGIONS:
+        if region.tag is not None and re.search(region.tag, entry.name, re.IGNORECASE) is not None:
+            return (region.code,)
+
+    released = map(str.upper, _RELEASE_REGIONS.values(entry))
+    return tuple(dict.fromkeys(code for code in released if code in REGION_CODES))
+
+
+def _named_languages(name: str, /) -> tuple[str, ...]:
+    '''Return the codes of the languages in the name of an entry.'''
+    if (group := re.search(_TWOS, name)) is not None:
+        # The country at the end of the group is not a language.
+        found = re.split('[,+]', re.sub(r'-[A-Z]{2}\Z', '', group[0][1:-1].upper()))
+
+        if codes := tuple(dict.fromkeys(code for code in found if code in LANGUAGE_CODES)):
+            return codes
+
+    if (group := re.search(_THREES, name)) is None:
+        return ()
+
+    longs = {language.long.upper(): language.code for language in LANGUAGES if language.long is not None}
+    return tuple(dict.fromkeys(longs[long] for long in group[0][1:-1].upper().split('-') if long in longs))
+
+
+def entry_languages(entry: DatabaseEntry, /) -> tuple[str, ...]:
+    '''Return the codes of the languages of an entry, determined as described for the module, in the order in which they are found.
+
+       These are the codes for which language_pattern() matches the entry.'''
+    if codes := _named_languages(entry.name):
+        return codes
+    if released := tuple(map(str.upper, _RELEASE_LANGUAGES.values(entry))):
+        return tuple(dict.fromkeys(code for code in released if code in LANGUAGE_CODES))
+
+    languages = {region.code: region.language for region in REGIONS}
+    return tuple(dict.fromkeys(languages[code] for code in entry_regions(entry) if languages[code]))
 
 
 __all__: Final = (
@@ -259,6 +334,8 @@ __all__: Final = (
     'REGION_CODES',
     'Language',
     'Region',
+    'entry_languages',
+    'entry_regions',
     'language_pattern',
     'region_pattern',
 )
