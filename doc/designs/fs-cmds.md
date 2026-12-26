@@ -1,7 +1,7 @@
 # FRIT ROM and Container Filesystem Commands and Tools
 
 - **Author:** Austin S. Hemmelgarn
-- **Status:** Draft
+- **Status:** Accepted
 - **Date:** 2026-12-26
 
 --------------------------------------------------------------------------------
