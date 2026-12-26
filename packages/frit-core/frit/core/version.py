@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from typing import Final
 
-VERSION: Final = '0.2.0'
-COMPAT: Final = (0, 2, 0)
+VERSION: Final = '0.3.0'
+COMPAT: Final = (0, 3, 0)
 
 __all__: Final = (
     'COMPAT',
