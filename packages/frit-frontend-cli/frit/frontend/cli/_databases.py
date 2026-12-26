@@ -310,7 +310,7 @@ def update_database(
 def database_collection(
     plugin: DatabasePlugin[Any], /, *, label: str, display: Progress | None = None, quiet: bool = False,
 ) -> DatabaseCollection:
-    '''Return the parsed collection of a database, parsing its files first if they changed.
+    '''Return the parsed collection of a database, parsing its files first if needed.
 
        `label` describes the parsing for its progress display, and
        `display` and `quiet` are passed on to populate_progress(). If none

@@ -53,7 +53,7 @@ def _database(db_id: str) -> DatabasePlugin[Any]:
 
 
 def _database_collection(db_id: str) -> DatabaseCollection:
-    '''Return the parsed collection of a database, parsing its files first if they changed, or raise ToolError.
+    '''Return the parsed collection of a database, parsing its files first if needed, or raise ToolError.
 
     If none of the changed files can be parsed, the previously parsed data is used, and a warning is logged, as it is when
     some files could not be parsed and the parsed data is incomplete.

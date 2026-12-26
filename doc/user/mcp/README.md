@@ -459,7 +459,7 @@ under `rom`, and match rows hold the match results under `matches`, rather than 
 same identifier as `frit lr crc`.
 
 `lr_lookup` matches against the `libretro` [database](../cli/README.md#databases), as fetched by `db_update`, or kept
-by RetroArch on the server if it has not been fetched, parsing its files first if they changed. If there is no copy of
+by RetroArch on the server if it has not been fetched, parsing its files first if needed. If there is no copy of
 the database, the tool returns an error. If the database loads and the ROM has no match, the tool returns
 `matched: false`.
 

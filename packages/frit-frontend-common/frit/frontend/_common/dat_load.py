@@ -156,7 +156,7 @@ def database_collection(
     incomplete: Callable[[int], None],
     progress: Callable[[], AbstractContextManager[PopulateProgress | None]] = nullcontext,
 ) -> DatabaseCollection:
-    '''Return the parsed collection of a managed database, parsing its files first if they changed.
+    '''Return the parsed collection of a managed database, parsing its files first if needed.
 
        `progress` returns a context manager that is entered while the files
        are parsed, and yields the callback to report the progress to, or
