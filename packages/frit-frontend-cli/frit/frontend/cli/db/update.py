@@ -109,7 +109,8 @@ def update(
        comma-separated list, and several databases are updated in
        parallel. Files that are up to date are not fetched again where the
        database supports it, and the files are only parsed again if they
-       changed. `frit db list` lists the databases. The command prints
+       changed, or if an older version of FRIT that recorded less about
+       them parsed them. `frit db list` lists the databases. The command prints
        whether the parsed data was updated, how many databases it holds,
        and the files that could not be parsed, keyed by database ID for
        several databases.

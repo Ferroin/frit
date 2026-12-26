@@ -124,7 +124,7 @@ single ROM, and its component files are skipped during the scan.
 - `db:all` selects every loaded database with fetched or locally discovered files or retained parsed data, in database
   ID order. FRIT logs skipped databases and stops if none are available.
 
-A managed database is parsed first if its files changed. If `db clean ID` removed its fetched files, both `db:ID` and
+A managed database is parsed first if needed. If `db clean ID` removed its fetched files, both `db:ID` and
 `db:all` can still use its parsed data. Databases can overlap, especially with `db:all`, so a ROM can produce matches
 for entries in several databases. Use `./default`, `./none`, or `./db:NAME` for a path with a reserved name.
 
@@ -810,8 +810,8 @@ FRIT can keep its own copies of some ROM databases, so that you do not need to f
 is provided by a [database plugin](../PLUGINS.md#databases) (see the [database catalog](../../databases/README.md) for
 the supported databases) and has an ID; `db list` lists them along with whether their files can be exported, whether
 they can be fetched (`fetchable`) or are only found on your system, whether a local copy has been fetched or found,
-whether it has been parsed, whether some of its files could not be parsed (`incomplete`), and whether it changed since
-it was parsed:
+whether it has been parsed, whether some of its files could not be parsed (`incomplete`), and whether it
+needs to be parsed again (`needs_update`):
 
 ```sh
 frit db list
@@ -879,13 +879,14 @@ redump.info. Each system code is the end of the system's DAT link on <https://re
 as `--match PSX --match '*(Europe)*'`, to also select the downloaded DATs by filename.
 
 `db update DB_IDS` fetches the files of a database into its directory in the [state directory](../CONFIG.md#state-dir)
-and parses them for matching, in one step. Files that are already up to date are not downloaded again when the
-database supports it, and the files are only parsed again when they changed. `--force` fetches every file again and
-parses the files even if they did not change. The command retries downloads up to three times after a connection
-failure, and prints whether the parsed data was updated, how many databases it holds, and the files that could not be
-parsed. With `--output-format human` and stderr attached to an interactive terminal, it shows progress bars for each
-step of the fetch and for parsing. HTTP downloads need the `remote` extra (`frit-frontend-cli[remote]`). Databases
-that cannot be fetched, such as `mame`, are only parsed from the local copy found on your system.
+and parses them for matching, in one step. Files that are already up to date are not downloaded again when the database
+supports it, and the files are only parsed again when they changed, or when an older version of FRIT that recorded less
+about them parsed them. `--force` fetches every file again and parses the files in any case. The command retries
+downloads up to three times after a connection failure, and prints whether the parsed data was updated, how many
+databases it holds, and the files that could not be parsed. With `--output-format human` and stderr attached to an
+interactive terminal, it shows progress bars for each step of the fetch and for parsing. HTTP downloads need the
+`remote` extra (`frit-frontend-cli[remote]`). Databases that cannot be fetched, such as `mame`, are only parsed from the
+local copy found on your system.
 
 `db status DB_IDS` reports what `db list` does for one database, along with the directory its files are fetched to,
 the directory it is parsed into, and the files or directories it is parsed from. It also reports the total sizes
@@ -985,11 +986,11 @@ frit lr lookup game.nes
 frit lr report --database-path /path/to/lr_db /path/to/roms
 ```
 
-`lr lookup` accepts format selection, softpatching, and format exclusion options. It matches against the
-`libretro` database, as fetched by `db update libretro`, or kept by RetroArch if it has not been fetched, parsing its
-files first if they changed since they were last parsed, and returns the `dat match` structure: `matched`, `matches`,
-`filtered`, and `errors`. It fails if there is no copy of the database. Both `lr lookup` and `lr report` accept the
-[ROM filtering options](#filter-dat-entries), except those for categories and devices.
+`lr lookup` accepts format selection, softpatching, and format exclusion options. It matches against the `libretro`
+database, as fetched by `db update libretro`, or kept by RetroArch if it has not been fetched, parsing its files first
+if needed, and returns the `dat match` structure: `matched`, `matches`, `filtered`, and `errors`. It fails if there is
+no copy of the database. Both `lr lookup` and `lr report` accept the [ROM filtering options](#filter-dat-entries),
+except those for categories and devices.
 
 For human output on a terminal, `lr lookup` and `lr report` show a progress bar on stderr while parsing the database
 files. In `lr report`, this bar appears before the ROM scan progress bar.

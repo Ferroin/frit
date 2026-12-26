@@ -140,7 +140,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         recursively unless recursive is false), or both dat_data (Base64 of a DAT file or an archive of DATs) and
         dat_filename.
         To match against databases that FRIT manages, list their IDs from db_list in db_ids instead; they are parsed
-        first if their files changed, and dat_formats, exclude_dat_formats, recursive, and strict do not apply.
+        first if needed, and dat_formats, exclude_dat_formats, recursive, and strict do not apply.
         If all are omitted, the configured `dats` path is used instead, and the DAT files under it are cached on disk.
         raw_fallback enables the raw format for unrecognized files. If omitted, use the raw-fallback configuration key.
         When several DAT entries match the ROM, the order of the entries in matches is not guaranteed.
@@ -284,8 +284,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         results are then keyed by database ID, with an error message for each database that failed.
 
         Files that are up to date are not downloaded again where the database supports it, and the files are only
-        parsed again if they changed, unless force is True. Databases that are not fetchable are only parsed from the
-        local copy found on the server.
+        parsed again if they changed, or if an older version of FRIT that recorded less about them parsed them, unless
+        force is True. Databases that are not fetchable are only parsed from the local copy found on the server.
 
         match replaces the configured selection of the database for this update, as the --match option of
         `frit db update` does, and what its values match depends on the database. For fbneo, lost_level_archive,

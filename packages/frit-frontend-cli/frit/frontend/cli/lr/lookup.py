@@ -86,7 +86,7 @@ def lookup(
 
        Supports the same softpatching and format options as rom info.
        Lookups use the libretro database, as fetched by `frit db update
-       libretro` or kept by RetroArch, which is parsed first if it changed.
+       libretro` or kept by RetroArch, which is parsed first if needed.
 
        The ROM filtering options select the database entries to look the
        ROM up in, as the options of the same names of igir do; see
