@@ -109,7 +109,8 @@ class _RarfileReader(Archive, base=True):
        Members with names that start with `@` are listed, but opening them
        raises InvalidPath, as unrar reads the names of the members to
        extract from the file on the host that follows the `@`. This
-       includes opening copies of such members and hard links to them.'''
+       includes opening copies of such members and hard links to them.
+       Copies of and hard links to missing members raise it as well.'''
     __slots__ = (
         '__members',
     )
@@ -140,7 +141,11 @@ class _RarfileReader(Archive, base=True):
             stored = entry
             if entry.file_redir is not None and entry.file_redir[0] in _COPIES:
                 # rarfile reads the member that this is a copy of or a hard link to instead.
-                stored = archive.getinfo(entry.file_redir[2])
+                target = cast(str, entry.file_redir[2])
+                try:
+                    stored = archive.getinfo(target)
+                except rarfile.NoRarEntry as exc:
+                    raise InvalidPath(f'Member {member!r} has the data of a member that is not in the archive: {target!r}') from exc
             if stored.filename.startswith('@'):
                 raise InvalidPath(f'Members with names that start with @ cannot be read safely through rarfile: {stored.filename!r}')
             size = cast(int, entry.file_size)

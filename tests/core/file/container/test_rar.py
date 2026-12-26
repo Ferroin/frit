@@ -379,6 +379,11 @@ def test_rarfile_list_file_member(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         with pytest.raises(InvalidPath, match='start with @'):
             archive.open_member('nested/@member.txt')
 
+        # Damaged archives may not have that member.
+        entry.file_redir = (kind, 0, 'missing.txt')
+        with pytest.raises(InvalidPath, match='not in the archive'):
+            archive.open_member('nested/@member.txt')
+
     with RarsRAR(path).open_member('@list.txt') as member:
         assert member.read() == b'@list.txt'
 
