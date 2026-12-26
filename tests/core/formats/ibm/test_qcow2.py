@@ -10,6 +10,7 @@ from compression.zstd import compress as zstd_compress
 from typing import TYPE_CHECKING
 lazy from gzip import compress as gzip_compress
 lazy from io import BytesIO
+lazy from unittest.mock import Mock
 lazy from zipfile import ZipFile
 
 import pytest
@@ -114,7 +115,18 @@ def test_qcow2_archive_references(tmp_path: Path) -> None:
             with pytest.raises(BadHeader):
                 QCOW2(path)
 
-    assert pc._referenced_path(tmp_path / '0.zip' / 'overlay.qcow2', host) == host
+    assert pc._referenced_path(tmp_path / '0.zip' / 'overlay.qcow2', host, skip_container_formats=frozenset()) == host
+
+
+def test_qcow2_references_skipped_formats(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The files that an image refers to MUST be looked up without the container formats that are skipped.'''
+    join = Mock(wraps=pc.join_sibling)
+    monkeypatch.setattr(pc, 'join_sibling', join)
+    path = tmp_path / 'overlay.qcow2'
+    path.write_bytes(_qcow2(backing=b'base.raw')[0])
+    (tmp_path / 'base.raw').write_bytes(b'B' * 1100)
+    QCOW2(path, skip_container_formats=('7z',))
+    join.assert_called_once_with(tmp_path, 'base.raw', frozenset({'7z'}))
 
 
 def test_qcow2_bad_table_geometry(tmp_path: Path) -> None:
