@@ -210,6 +210,26 @@ def test_archive_member_parent_components(tmp_path: Path) -> None:
     assert [child.name for child in node.children] == ['host.bin', 'a', 'dir', 'x:', 'both', 'empty']
 
 
+def test_archive_member_redundant_components(tmp_path: Path) -> None:
+    '''Members with names that have empty or `.` components MUST be files that are read by their path.'''
+    path = tmp_path / 'redundant.zip'
+    paths = {'./a': 'a', 'dir//b': 'dir/b', 'dir/./c': 'dir/c', './/d': 'd', 'e/.': 'e', '.f': '.f', 'both': 'both'}
+
+    with ZipFile(path, 'w') as archive:
+        for name in ('./both', *paths, './empty/'):
+            archive.writestr(name, name.encode())
+
+    for name, expected in paths.items():
+        member = get_node(join_archive_member(path, name))
+        assert isinstance(member, ArchiveMemberFile)
+        assert member.path == path / expected
+        assert member.member_path == name
+        assert open_file(member.path).file.read() == name.encode()
+
+    assert isinstance(get_node(path / 'dir'), ArchiveMemberDirectory)
+    assert isinstance(get_node(path / 'empty'), ArchiveMemberDirectory)
+
+
 @pytest.mark.parametrize(('name', 'expected'), (
     ('', False), ('.', False), ('..', False), ('/.', False), ('../..', False), ('./../', False),
     ('a', True), ('a.', True), ('...', True), ('dir/..', True), ('../a/', True), ('/..a', True),
