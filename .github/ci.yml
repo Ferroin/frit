@@ -10,14 +10,14 @@
 # the jobs that run ci-config.py read them with sed to install the tools that run it.
 tools:
   python: '3.15'
-  uv: '0.13.10'
-  sccache: 'v0.20.1'
+  uv: '0.14.0'
+  sccache: 'v0.23.0'
   # The minimum supported Rust version, which the Rust lints run with. It MUST match the rust-version of every Rust
   # distribution.
   rust-msrv: '1.89.0'
-  pex: '2.107.6'
-  clang-format: '23.1.5'
-  clang-tidy: '23.1.6'
+  pex: '2.109.6'
+  clang-format: '23.1.8'
+  clang-tidy: '23.1.8'
 
 # Every platform that wheels of the native distributions are built and tested for. Each entry gives the runner and the
 # cibuildwheel architecture, whether a standalone executable is built for it, the Python versions the test suite is run
