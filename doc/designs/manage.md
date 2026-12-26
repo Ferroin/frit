@@ -1971,7 +1971,7 @@ This PR builds on PR 6 of [disk-cache.md](disk-cache.md), which adds the cache i
 
   | Field | Value |
   |---|---|
-  | `games_written` | number of games of which at least one file was written or replaced, and none failed |
+  | `games_written` | number of games of which at least one file was written or replaced, and all files of every planned copy are finished |
   | `files_written`, `files_replaced`, `files_present`, `files_not_attempted` | numbers of files |
   | `skipped` | for each reason in D2 that occurred, the number of files |
   | `incomplete` | a list of games, each with `group`, `name` and `missing`, the names of the missing items |

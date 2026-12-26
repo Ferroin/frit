@@ -5,6 +5,7 @@
 
 import errno
 import os
+import sys
 
 from concurrent.futures import BrokenExecutor, Future, ThreadPoolExecutor
 from dataclasses import replace
@@ -682,6 +683,35 @@ def test_copies_fail(supported: bool, names: list[str], mode: Reflink, target: T
     assert copies.names == names
 
 
+def test_copies_refused_by_system(target: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A reflink between copies that the system refuses with EAGAIN, as ZFS may for new files, MUST be tried again for the next copy.'''
+    names: list[str] = []
+    reflink_file = write.reflink_file
+
+    def reflink(source: Path, path: Path) -> None:
+        names.append(source.relative_to(target.target).as_posix() if source.is_relative_to(target.target) else source.name)
+        reflink_file(source, path)
+
+    def ioctl(clone: int, operation: int, source: int) -> None:
+        if '/' in names[-1]:
+            raise BlockingIOError(errno.EAGAIN, 'Try again')
+        os.write(clone, os.read(source, 100))
+
+    import_module = util.import_module
+    fcntl = SimpleNamespace(FICLONE=0, ioctl=ioctl)
+    monkeypatch.setattr(sys, 'platform', 'linux')
+    monkeypatch.setattr(util, 'import_module', lambda name: fcntl if name == 'fcntl' else import_module(name))
+    monkeypatch.setattr(write, 'reflink_file', reflink)
+    target.games({COPIED: {'a': b'1a'}, 'B (USA, Europe)': {'b': b'2b'}})
+    target.template = '{region}'
+    target.reflink = Reflink.ALWAYS
+    summary = target.run()
+
+    assert (_counts(summary), summary.errors) == ((2, 4, 0, 0, 0), ())
+    assert target.files() == {'EUR/a': b'1a', 'EUR/b': b'2b', 'USA/a': b'1a', 'USA/b': b'2b'}
+    assert names == ['1a', 'USA/a', '1a', '2b', 'USA/b', '2b']
+
+
 def test_copies_after_unsupported_source(target: Target, reflinks: Reflinks) -> None:
     '''Reflinks between copies MUST still be tried if those from the source are not possible.'''
     target.games({COPIED: {'a': b'1a'}, 'B (USA, Europe)': {'b': b'2b'}})
@@ -750,6 +780,33 @@ def test_copy_gone_after_publishing(target: Target, copies: CopyReflinks, monkey
     monkeypatch.setattr(write, 'publish_output', publish)
     target.run()
     assert (target.files(), copies.names) == ({'EUR/a': b'1a'}, ['1a', '1a'])
+
+
+def test_failed_copy_left_in_place(target: Target, copies: CopyReflinks, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A file that stays in place because the old one could not be put back MUST NOT be used for other copies.'''
+    target.games({COPIED: {'b': b'2b', 'c': b'2c'}})
+    target.existing({f'USA/{COPIED}/b': b'old b'})
+    failures = [OSError(errno.EIO, 'Failed')]
+    replace_file = util.replace_file
+
+    def reflink(source: Path, path: Path) -> None:
+        if source.name == '2c' and failures:
+            raise failures.pop()
+        copies(source, path)
+
+    def replace(source: Path, destination: Path) -> None:
+        if '.frit-backup-' in str(source):
+            raise OSError(errno.EACCES, 'Denied', str(source))
+        replace_file(source, destination)
+
+    monkeypatch.setattr(write, 'reflink_file', reflink)
+    monkeypatch.setattr(util, 'replace_file', replace)
+    summary = run_plan(target.plan(), target.options(Overwrite.ALWAYS))
+
+    assert len(summary.errors) == 2
+    assert (target.target / 'USA' / COPIED / 'b').read_bytes() == b'2b'
+    assert (target.target / 'EUR' / COPIED / 'b').read_bytes() == b'2b'
+    assert copies.names == ['2b', '2b', '2c']
 
 
 def test_restored_copy(target: Target, copies: CopyReflinks, monkeypatch: pytest.MonkeyPatch) -> None:
