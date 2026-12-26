@@ -68,11 +68,14 @@ class PathTemplate:
         if '\\' in text:
             raise ValueError(f'the folders in {text!r} have to be separated by /, not \\')
 
+        if '\0' in text:
+            raise ValueError(f'{text!r} contains a NUL character')
+
         parts = tuple(filter(None, text.split('/')))
 
         if not parts:
             raise ValueError(f'{text!r} does not name a folder')
-        if text.startswith('/') or PureWindowsPath(text).drive:
+        if text.startswith('/') or any(PureWindowsPath(part).drive for part in parts):
             raise ValueError(f'{text!r} has to be relative to the target')
         if not {'.', '..'}.isdisjoint(parts):
             raise ValueError(f'{text!r} contains the folder . or ..')
