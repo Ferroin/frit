@@ -493,7 +493,7 @@ fn make_codec(tag: CodecType, size: u32) -> chd::Result<Box<dyn CompressionCodec
     })
 }
 
-#[pyclass(module = "frit.native.chd._chd", skip_from_py_object)]
+#[pyclass(module = "frit.native.chd._chd")]
 pub(crate) struct Image(Arc<ParsedImage>);
 
 #[pymethods]
@@ -580,10 +580,10 @@ impl Image {
     }
 }
 
-#[pyclass(frozen, module = "frit.native.chd._chd", skip_from_py_object)]
+#[pyclass(frozen, module = "frit.native.chd._chd")]
 pub(crate) struct Prefetch(CachedRead);
 
-#[pyclass(module = "frit.native.chd._chd", skip_from_py_object)]
+#[pyclass(module = "frit.native.chd._chd")]
 pub(crate) struct Decoder(HunkDecoder);
 
 #[pymethods]

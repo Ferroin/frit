@@ -19,7 +19,7 @@ crate-type = ["cdylib"]
 arrayvec = "0.7"
 chd = { version = "=0.4.0", features = ["codec_api", "encode", "huffman_api", "verify_block_crc"] }
 crc = "3"
-pyo3 = { version = "0.29", features = ["abi3t-py315"] }
+pyo3 = { version = "0.30", features = ["abi3t-py315"] }
 rayon = "1.12"
 
 # The lints enabled by default in Clippy for rust-version, which newer Clippy releases MUST NOT relax. needless_if is
