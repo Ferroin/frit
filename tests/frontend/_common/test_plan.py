@@ -78,6 +78,19 @@ def test_copies_with_same_paths() -> None:
     assert len(plan.games) == 2
 
 
+@pytest.mark.parametrize('zipped', (False, True))
+def test_clash_of_copies_with_same_paths(zipped: bool) -> None:
+    '''A clash of copies whose paths are the same on some system MUST be reported once.'''
+    warnings: list[str] = []
+    first = _with(_game('Same', _file('a', 'x')), category=('Games',))
+    second = _with(_game('Same', _file('a', 'y', size=2), group='More'), category=('Games', 'games', 'Other', 'GAMES'))
+    plan = _copied(first, second, template='{category}', warnings=warnings, zipped=zipped)
+
+    name = 'Same.zip' if zipped else 'a'
+    assert [str(output.path) for output in plan.outputs] == [f'Games/{name}', f'Other/{name}']
+    assert (len(plan.clashes), len(warnings)) == (1, 1)
+
+
 def test_copies_shared_with_other_game() -> None:
     '''A file that another game already needs MUST be planned once, also if it is a copy.'''
     plan = _copied(_with(_game('One', _file('a', 'x')), region=('EUR',)), _with(_game('Two', _file('a', 'x')), region=('USA', 'EUR')))
