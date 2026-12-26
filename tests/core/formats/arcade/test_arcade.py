@@ -9,7 +9,9 @@ import zipfile
 from pathlib import Path
 from typing import Any, cast
 lazy import errno
+lazy import io
 lazy import os
+lazy import tarfile
 lazy import zlib
 
 import pytest
@@ -227,7 +229,7 @@ def test_view_paths(tmp_path: Path) -> None:
     }
     directory_set = ArcadeROM(path / 'sub')
     assert {view.name: view.path for view in directory_set.match_views} == {
-        'a.u1': path / 'sub' / 'a.u1', '/e.u5': path / 'sub' / 'e.u5', 'g.u7': path / 'sub' / 'g.u7', 'i.u9': path / 'sub' / 'i.u9',
+        'a.u1': path / 'sub' / 'a.u1', 'e.u5': path / 'sub' / 'e.u5', 'g.u7': path / 'sub' / 'g.u7', 'i.u9': path / 'sub' / 'i.u9',
     }
     assert directory_set['g.u7'].read() == b'/sub/g.u7'
     assert directory_set['i.u9'].read() == b'../sub/i.u9'
@@ -244,6 +246,33 @@ def test_subdirectory_same_path(tmp_path: Path, names: tuple[str, ...], preferre
     with zipfile.ZipFile(path, 'w') as archive:
         for name in names:
             archive.writestr(name, name.encode())
+
+    rom = ArcadeROM(path / 'board')
+    assert [(view.name, view.path) for view in rom.match_views] == [('game.u1', path / 'board' / 'game.u1')]
+    assert rom['game.u1'].read() == preferred.encode()
+
+
+@pytest.mark.parametrize(('names', 'preferred'), (
+    (('board\\game.u1',), 'board\\game.u1'),
+    (('\\board\\game.u1', 'board\\', 'board\\sub\\'), '\\board\\game.u1'),
+    (('board/game.u1', 'board\\game.u1'), 'board\\game.u1'),
+    (('\\board\\game.u1', '/board/game.u1', 'board/game.u1'), 'board/game.u1'),
+))
+def test_subdirectory_backslashes(tmp_path: Path, names: tuple[str, ...], preferred: str) -> None:
+    '''Backslashes in the names of the members of a set MUST only separate folders if they do so in paths.'''
+    path = tmp_path / 'sets.tar'
+    with tarfile.open(path, 'w') as archive:
+        for name in names:
+            member = tarfile.TarInfo(name)
+            member.size = len(name)
+            archive.addfile(member, io.BytesIO(name.encode()))
+
+    if os.path.sep == '/':
+        preferred = 'board/game.u1'
+        if preferred not in names:
+            with pytest.raises(ValueError, match='does not exist within archive'):
+                ArcadeROM(path / 'board')
+            return
 
     rom = ArcadeROM(path / 'board')
     assert [(view.name, view.path) for view in rom.match_views] == [('game.u1', path / 'board' / 'game.u1')]
