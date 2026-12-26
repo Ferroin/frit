@@ -70,5 +70,5 @@ test-sources = ["tests/native/seven_zip"]
 test-command = "pytest -W error tests/native/seven_zip"
 
 [build-system]
-requires = ["cython>=3.3.1,<4.0.0", "scikit-build-core>=1.1.2,<1.2.0"]
+requires = ["cython>=3.3.1,<4.0.0", "scikit-build-core>=1.2.1,<1.3.0"]
 build-backend = "scikit_build_core.build"
