@@ -10,6 +10,7 @@
 import contextlib
 import itertools
 import logging
+import re
 
 from abc import ABC, abstractmethod
 from contextvars import ContextVar
@@ -52,6 +53,10 @@ if TYPE_CHECKING:
     from ..types.file import ROBinary, ROBinaryFile, WRBinary, WRBinaryFile
 
 _LOGGER: Final = logging.getLogger(__name__)
+
+#: Finds the names of archive members that may differ from their path within the archive. These have empty, `.`, or `..`
+#: components, or backslashes, which separate components on Windows.
+_IRREGULAR_MEMBER: Final = re.compile(r'\\|(?:^|/)(?:/|\.\.?(?:/|$))')
 
 _NODE_CACHE: Final[Cache[tuple[Path, frozenset[str], int | None], tuple[Node, PathFingerprint, frozenset[PathDependency]]]] = Cache(maxsize=4096)
 _NODE_CACHE_KEYS: Final[KeyedLock[Path]] = KeyedLock()
@@ -839,11 +844,11 @@ class Archive(
     def member_name(self: Self, path: Path) -> str:
         '''Return the name of the member that a path within the archive refers to.
 
-           Slashes at the start of a name and `..` components are not part
-           of the path of the member, as described for
-           join_archive_member(). A member without them is preferred if
-           there are several for the same path, and then the one that is
-           listed first. If no file has the path, the name that a member
+           Slashes at the start of a name, repeated slashes, and `.` and
+           `..` components are not part of the path of the member, as
+           described for join_archive_member(). A member without them is
+           preferred if there are several for the same path, and then the
+           one that is listed first. If no file has the path, the name that a member
            with this path would normally have is returned, which is an
            empty string for the path of the archive itself.
 
@@ -863,8 +868,8 @@ class Archive(
                 return name
 
         slashes = ('/', os.path.sep)
-        unsafe = (member for member in members if (member.startswith(slashes) or '..' in member) and not member.endswith(slashes))
-        return next((member for member in unsafe if _relative_member(member).parts == parts), portable)
+        others = (member for member in members if _IRREGULAR_MEMBER.search(member) is not None and not member.endswith(slashes))
+        return next((member for member in others if _relative_member(member).parts == parts), portable)
 
     @abstractmethod
     def open_member(self: Self, member: str) -> ROBinaryFile:
@@ -1440,9 +1445,9 @@ def join_archive_member(directory: Path, member: str) -> Path:
        This MUST be used instead of the `/` operator of Path, which drops
        `directory` if the name of the member starts with a slash, or, on
        Windows, looks like it starts with a drive letter, such as
-       `x:y.bin`. Slashes at the start of the name and `..` components
-       are left out, as they are when members are extracted, so that the
-       path never leads out of `directory`. Archive.member_name() returns
+       `x:y.bin`. Slashes at the start of the name, repeated slashes,
+       and `.` and `..` components are left out, as they are when members
+       are extracted, so that the path never leads out of `directory`. Archive.member_name() returns
        the name of the member for it. The path is `directory` itself if
        nothing is left of the name, as described for has_member_path().'''
     return directory.joinpath('/'.join(('.', *_relative_member(member).parts)))

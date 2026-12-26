@@ -220,13 +220,14 @@ def test_view_paths(tmp_path: Path) -> None:
 
     assert {view.name: view.path for view in ArcadeROM(directory).match_views} == {'sub/a.u1': directory / 'sub' / 'a.u1'}
     assert {view.name: view.path for view in ArcadeROM(path).match_views} == {
-        'sub/a.u1': path / 'sub' / 'a.u1', '../b.u2': path / 'b.u2', '/c.u3': path / 'c.u3', './d.u4': None, 'sub//e.u5': None, '.': None,
+        'sub/a.u1': path / 'sub' / 'a.u1', '../b.u2': path / 'b.u2', '/c.u3': path / 'c.u3', './d.u4': path / 'd.u4',
+        'sub//e.u5': path / 'sub' / 'e.u5', '.': None,
         'x:f.u6': Path(f'{path}/x:f.u6'), '/sub/g.u7': path / 'sub' / 'g.u7', '/h.u8': None, 'h.u8': path / 'h.u8',
         '../sub/i.u9': path / 'sub' / 'i.u9',
     }
     directory_set = ArcadeROM(path / 'sub')
     assert {view.name: view.path for view in directory_set.match_views} == {
-        'a.u1': path / 'sub' / 'a.u1', '/e.u5': None, 'g.u7': path / 'sub' / 'g.u7', 'i.u9': path / 'sub' / 'i.u9',
+        'a.u1': path / 'sub' / 'a.u1', '/e.u5': path / 'sub' / 'e.u5', 'g.u7': path / 'sub' / 'g.u7', 'i.u9': path / 'sub' / 'i.u9',
     }
     assert directory_set['g.u7'].read() == b'/sub/g.u7'
     assert directory_set['i.u9'].read() == b'../sub/i.u9'

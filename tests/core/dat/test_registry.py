@@ -116,6 +116,7 @@ def test_scan_archive_drive_letters(names: tuple[str, ...], test_format: type[Fi
     ((('./first.testdb', False), ('../first.testdb', True), ('first.testdb', True)), ('first.testdb',)),
     ((('first.testdb', False), ('/first.testdb', True)), ()),
     ((('/first.testdb', True), ('../first.testdb', False)), ('/first.testdb',)),
+    ((('./first.testdb', True),), ('./first.testdb',)),
 ))
 def test_scan_archive_same_path(
     members: tuple[tuple[str, bool], ...], expected: tuple[str, ...], test_format: type[FileDatabase], tmp_path: Path,

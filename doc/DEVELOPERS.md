@@ -288,7 +288,7 @@ if len(matches) == 1:
   instantiated directly with a `Path`. Passing an archive path as a whole to a single-file or multi-file `ROM` class
   resolves the matching member inside the archive automatically.
 - The path of an archive member is the path of the archive followed by the name of the member, without any slashes that
-  the name starts with or `..` components. Use
+  the name starts with, repeated slashes, or `.` and `..` components. Use
   `frit.core.file.node.join_archive_member()` to create it from a member name, as the `/` operator of `Path` can return
   a path outside of the archive.
 - `ROM` inherits from `ObjectInfo` (`rom.info`, `rom.serializable_info`, `rom.json`, `rom.to_json()`, `rom.yaml`) and
