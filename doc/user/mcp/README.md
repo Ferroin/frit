@@ -526,6 +526,9 @@ their leading dashes, and an entry is used only if every filter given accepts it
 | `filter_language`, `filter_region` | Lists of language or region codes, compared without regard to case, each of which may hold several codes separated by commas. |
 | `only_retail`, `no_KIND`, `only_KIND` | `true` or `false`, where `KIND` is a kind of release accepted by the CLI options. |
 
+The regions and languages of an entry are found as described for the
+[CLI](../cli/README.md#filter-dat-entries), which differs from igir for some regions. `SCA` is the code for Scandinavia.
+
 Regular expressions use [Python syntax](https://docs.python.org/3/library/re.html), not the JavaScript syntax igir uses,
 and may be written as `/PATTERN/FLAGS` as for the CLI options. Unlike the CLI options, values are never read from files.
 `lr_lookup` and `lr_report` do not accept `filter_category_regex`, `no_device`, or `only_device`, and `ra_lookup` and

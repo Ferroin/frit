@@ -240,11 +240,20 @@ file holding one regular expression on each line, with empty lines ignored. Regu
 which have no effect. They are case-sensitive unless the `i` flag is given, and match anywhere in the name or category.
 
 The language and region options may also be given more than once. Their codes are compared without regard to case, and
-are those igir supports; an unknown code is an error that lists them. As in igir, the regions of an entry are found
-from the first group of region names in its name, such as `(USA, Europe)`, or else from the first region tag in its
-name, such as `(U)`, or else from the `release` elements of the entry. Its languages are found from the first group of
+are those igir supports, and `SCA` for Scandinavia; an unknown code is an error that lists them. The regions of an entry
+are found from the first group of region names in its name, such as `(USA, Europe)`, or else from the first region tag
+in its name, such as `(U)`, or else from the `release` elements of the entry. Its languages are found from the first group of
 two-letter language codes in its name, such as `(En,Fr)`, or else from the first group of three-letter codes, such as
 `(Fre)`, or else from the `release` elements of the entry, or else from the main languages of its regions.
+
+This is how igir finds them as well, except for these cases:
+
+- Regions that FRIT does not know are ignored if the group also has some that it knows, so an entry with
+  `(USA, Poland)` is for `USA`. Groups in which every name is known are used first. An entry that only has unknown
+  regions, such as `(Poland)`, has none, and no value of `--filter-region` selects it. igir ignores the whole group in
+  both cases.
+- `(Scandinavia)` is found with `SCA`. igir has no code for it. It has no main language.
+- `UK` in a group stands for the United Kingdom, as in `(UK, Australia)`.
 
 `dat match`, `lr lookup`, and `ra lookup` list only the matches of entries that pass the filters, and report the number
 of the other matches as `filtered`. The report commands leave out the matches of the other entries, and count the ROMs

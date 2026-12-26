@@ -127,7 +127,8 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
   - `frit.core.dat.filter` and `frit.core.dat.intl`: `EntryFilter`, which selects entries of ROM databases with lists of
     patterns to include and to exclude, the `FieldPattern`, `AnyOf`, `AllOf`, and `Not` patterns it is built from, and
     helpers that build the patterns of the ROM filtering options of igir (`parse_regex()`, `parse_regexes()`,
-    `name_pattern()`, `category_pattern()`, `region_pattern()`, and `language_pattern()`).
+    `name_pattern()`, `category_pattern()`, `region_pattern()`, and `language_pattern()`). `entry_regions()` and
+    `entry_languages()` return the regions and languages of an entry.
   - `frit.core.dat.write`: `WritableDatabase`, `WriteReport`, `convert_database()`, `convert_collection()`, and
     `filter_entries()` for writing ROM databases as DAT files, optionally only the entries an `EntryFilter` selects, and
     converting them between DAT formats.
