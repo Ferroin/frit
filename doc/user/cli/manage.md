@@ -173,8 +173,8 @@ frit manage --dat ~/dats --dir-template 'by-language/{language}' --dir-dat-name 
   first file of the game. All files of a game have the same folder, so `{outputExt}` keeps a CUE sheet and its tracks
   together.
 - `{type}` tells more kinds of releases apart than the filters, so `Retail` is not the same as `--only-retail`.
-- `{datFileName}` is `Unknown` for a managed database that was parsed by a version of FRIT that did not record the name.
-  `frit db update` parses it again.
+- `{datFileName}` is `Unknown` for a managed database that was parsed by a version of FRIT that did not record the name,
+  if its files are gone or cannot be parsed again. Otherwise, `manage` parses them again by itself.
 
 A game with several regions, languages, or categories is written once for each of them that the template uses.
 `Game (USA, Europe)` is written to both `USA` and `EUR` with `{region}`. With several of these tokens, there is a copy
@@ -349,8 +349,9 @@ converted, for archives that `manage` creates, and if SOURCE is on another files
 is written in the same way as the first one, which is not an error by itself, also with `always`. A copy that TARGET
 already had is never used for this, as it may hold other data.
 
-After a reflink fails with `auto`, `manage` copies the data of all other files between the same two filesystems. Use
-`--log-level info` before `manage` to see when this happens.
+If the system reports that reflinks are not possible, `manage` does not try them again between the same two filesystems.
+This is separate for reflinks of files in SOURCE, which are then copied with `auto`, and for those between copies of a
+game. Use `--log-level info` before `manage` to see when this happens.
 
 Some versions of ZFS may refuse to create a reflink of a file that was only just written. This has not been tested with
 FRIT. The later copies of a game then take up space of their own.
@@ -389,8 +390,8 @@ Files in TARGET that belong to no game are left alone.
 Each file is written under a temporary name and renamed when it is complete. To complete a run that was interrupted, run
 the same command again. Files that are already present are kept.
 
-- If a file cannot be read or written, the other files of the same game are not attempted. The run continues with the
-  next game.
+- If a file cannot be read or written, the other files of the same copy of the game are not attempted. The run
+  continues with the next copy, or the next game.
 - If a game with several files is replaced, its old files are restored if one of the new files cannot be written. If one
   of the files of a converted ROM cannot be written, the others are deleted again.
 - If the disk is full, the run stops. The free space is checked before each file. `--no-space-check` turns the check
@@ -423,7 +424,7 @@ The command prints a summary in the selected [output format](README.md#output-an
 | --- | --- |
 | `games_written` | games of which at least one file was written or replaced, and all files of every copy that was not skipped are finished |
 | `files_written`, `files_replaced`, `files_present` | files that were new, replaced an existing one, or were kept; an archive or a converted ROM counts as one file |
-| `files_not_attempted` | files left out after an error in the same game, or because the run stopped |
+| `files_not_attempted` | files left out after an error in the same copy of the game, or because the run stopped |
 | `skipped` | the number of files in SOURCE that were not used, by reason |
 | `incomplete` | games with missing files, with the names of the missing ones |
 | `clashes` | the paths that several games needed, with the games; one for each copy that was skipped |

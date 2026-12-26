@@ -781,8 +781,8 @@ The command prints a summary, in the output format the user selected:
 - disks that matched by the SHA-1 in their header only;
 - the clashes, each with the path and the games involved;
 - ROMs in a format that `--convert` names, but that were copied without conversion (E3);
-- the errors, and the number of files that were not attempted because of an error in the same game or because the run
-  stopped.
+- the errors, and the number of files that were not attempted because of an error in the same copy of
+  the game or because the run stopped.
 
 Clashes are also printed to standard error as they are found, whatever the log level is. Other skipped files are listed
 in the log at `INFO`. A file that is used for any game does not count as skipped. Any other file is counted once. If

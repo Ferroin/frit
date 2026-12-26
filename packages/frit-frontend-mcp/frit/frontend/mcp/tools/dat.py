@@ -270,7 +270,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         remotely, whether its files can be exported (exportable), whether it can be downloaded (fetchable; databases
         that cannot are only read from a local copy found on the server), and whether a local copy is fetched
         (downloaded, or found on the server), populated (parsed for matching), and needs_update (fetched files changed
-        since they were parsed). Pass one or more database IDs to db_update to fetch and parse them.
+        since they were parsed, or were parsed by an older version of FRIT that recorded less about them). Pass one or
+        more database IDs to db_update to fetch and parse them.
         '''
         from frit.core.dat.plugin import database_plugins
 

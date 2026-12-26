@@ -1044,9 +1044,9 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
            since the parsed data was written, if any file outside the
            sources that a database was read from, such as a file it
            includes, changed or appeared, or if the parsed data was written
-           before such files were recorded, if the key returned by
-           `_source_key()` changed, or if there is no parsed data but there
-           are source files. Returns False when no sources are available,
+           before such files or the names of the source files were recorded,
+           if the key returned by `_source_key()` changed, or if there is no
+           parsed data but there are source files. Returns False when no sources are available,
            so existing parsed data can still be used.'''
         manifest = self.__manifest()
         sources = self.sources()
