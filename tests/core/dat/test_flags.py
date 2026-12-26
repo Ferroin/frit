@@ -7,15 +7,18 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.dat.flags import EntryFlag, entry_flags
+from frit.core.dat.flags import EntryFlag, EntryType, entry_flags, entry_type
 from frit.core.dat.types import DatabaseEntry
 lazy from frit.core.dat.filter import entry_matches
 lazy from frit.core.dat.flags import DEVICE_PATTERN, VERIFIED_PATTERN, flag_pattern
 
 if TYPE_CHECKING:
+    from typing import Final
+
     from frit.core.types.info import InfoProp
 
 F = EntryFlag
+T = EntryType
 
 
 def test_flag_order() -> None:
@@ -149,3 +152,75 @@ def test_device_and_verified_patterns() -> None:
     assert not entry_matches(DEVICE_PATTERN, DatabaseEntry(name='dev'))
     assert entry_matches(VERIFIED_PATTERN, DatabaseEntry(name='Game (U) [!]'))
     assert not entry_matches(VERIFIED_PATTERN, DatabaseEntry(name='Game (U) [!p]'))
+
+
+def test_type_names() -> None:
+    '''The types MUST have the names that igir documents for its `{type}` token.'''
+    assert sorted(EntryType, key=str.lower) == [
+        'Aftermarket', 'Alpha', 'Bad', 'Beta', 'BIOS', 'Cracked', 'Debug', 'Demo', 'Device', 'Fixed', 'Hacked', 'Homebrew', 'Overdump',
+        'Pending Dump', 'Pirated', 'Program', 'Prototype', 'Retail', 'Sample', 'Trained', 'Translated', 'Unlicensed',
+    ]
+
+
+@pytest.mark.parametrize('entry, expected', (
+    (DatabaseEntry(name='[BIOS] Console (USA)'), T.BIOS),
+    (DatabaseEntry(name='game', extra=frozendict({'isbios': 'yes'})), T.BIOS),
+    (DatabaseEntry(name='Game (World) (Aftermarket)'), T.AFTERMARKET),
+    (DatabaseEntry(name='Game (USA) (alpha 2)'), T.ALPHA),
+    (DatabaseEntry(name='Game (U) [b1]'), T.BAD),
+    (DatabaseEntry(name='Game (U) [x]'), T.BAD),
+    (DatabaseEntry(name='Game (USA) (Beta)'), T.BETA),
+    (DatabaseEntry(name='Game (U) [cr Group]'), T.CRACKED),
+    (DatabaseEntry(name='Game (USA) (Debug)'), T.DEBUG),
+    (DatabaseEntry(name='Game (USA)', category='Demos'), T.DEMO),
+    (DatabaseEntry(name='game', extra=frozendict({'isdevice': 'yes'})), T.DEVICE),
+    (DatabaseEntry(name='Game (U) [f1]'), T.FIXED),
+    (DatabaseEntry(name='Game (USA) (Hack)'), T.HACKED),
+    (DatabaseEntry(name='Game (U) [hI]'), T.HACKED),
+    (DatabaseEntry(name='game', extra=frozendict({'manufacturer': 'Hack'})), T.HACKED),
+    (DatabaseEntry(name='Game (World) (Homebrew)'), T.HOMEBREW),
+    (DatabaseEntry(name='Game (U) [o1]'), T.OVERDUMP),
+    (DatabaseEntry(name='Game (U) [!p]'), T.PENDING_DUMP),
+    (DatabaseEntry(name='Game (Asia) (Pirate)'), T.PIRATED),
+    (DatabaseEntry(name='Game (U) [p1]'), T.PIRATED),
+    (DatabaseEntry(name='Game (USA) (Program)'), T.PROGRAM),
+    (DatabaseEntry(name='Game (USA) (Proto)'), T.PROTOTYPE),
+    (DatabaseEntry(name='Game (Japan) (Sample)'), T.SAMPLE),
+    (DatabaseEntry(name='Game (U) [t1]'), T.TRAINED),
+    (DatabaseEntry(name='Game (J) [T+Eng1.0]'), T.TRANSLATED),
+    (DatabaseEntry(name='Game (USA) (Unl)'), T.UNLICENSED),
+    (DatabaseEntry(name='Game (USA)'), T.RETAIL),
+    # These are not retail releases for `--only-retail`, but igir has no type for them.
+    (DatabaseEntry(name='Game (USA) (Enhancement Chip)'), T.RETAIL),
+    (DatabaseEntry(name='Game (U) [MIA]'), T.RETAIL),
+    (DatabaseEntry(name='Game (U) [bf]'), T.RETAIL),
+    (DatabaseEntry(name='game', extra=frozendict({'manufacturer': 'bootleg'})), T.RETAIL),
+    # Verified dumps are only checked for being a BIOS.
+    (DatabaseEntry(name='Game (U) (Beta) [!]'), T.RETAIL),
+    (DatabaseEntry(name='[BIOS] Console (U) [!]'), T.BIOS),
+))
+def test_entry_type(entry: DatabaseEntry, expected: EntryType) -> None:
+    '''The type MUST be determined as igir does.'''
+    assert entry_type(entry) is expected
+
+
+#: A marker for each type that is checked after verified dumps, in the order in which igir checks them.
+_MARKERS: Final = (
+    (T.AFTERMARKET, '(Aftermarket)'), (T.ALPHA, '(Alpha)'), (T.BAD, '[b]'), (T.BETA, '(Beta)'), (T.CRACKED, '[cr]'), (T.DEBUG, '(Debug)'),
+    (T.DEMO, '(Demo)'), (T.FIXED, '[f]'), (T.HACKED, '[h]'), (T.HOMEBREW, '(Homebrew)'), (T.OVERDUMP, '[o]'), (T.PENDING_DUMP, '[!p]'),
+    (T.PIRATED, '[p]'), (T.PROGRAM, '(Program)'), (T.PROTOTYPE, '(Proto)'), (T.SAMPLE, '(Sample)'), (T.TRAINED, '[t]'),
+    (T.TRANSLATED, '[T+Eng]'), (T.UNLICENSED, '(Unl)'),
+)
+
+
+@pytest.mark.parametrize('position', range(len(_MARKERS)))
+def test_type_precedence(position: int) -> None:
+    '''A release with the markers of several types MUST have the first of them, whatever their order in the name is.'''
+    name = ' '.join(('Game', *(marker for _, marker in reversed(_MARKERS[position:]))))
+    assert entry_type(DatabaseEntry(name=name)) is _MARKERS[position][0]
+
+
+@pytest.mark.parametrize('name, expected', (('Game (Demo)', T.DEMO), ('Game [f]', T.DEVICE)))
+def test_device_precedence(name: str, expected: EntryType) -> None:
+    '''Devices MUST be checked for between demos and fixed dumps.'''
+    assert entry_type(DatabaseEntry(name=name, extra=frozendict({'isdevice': 'yes'}))) is expected

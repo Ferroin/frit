@@ -12,7 +12,11 @@
    described for frit.core.dat.filter: flag_pattern() returns the pattern
    matching the entries with a flag, and DEVICE_PATTERN and
    VERIFIED_PATTERN match MAME devices and dumps verified with `[!]`,
-   which igir filters on but does not report.'''
+   which igir filters on but does not report.
+
+   entry_type() returns the single type that igir gives a release in the
+   paths of its output files instead, which tells more kinds of releases
+   apart.'''
 
 import re
 
@@ -52,6 +56,38 @@ class EntryFlag(StrEnum):
     AFTERMARKET = 'aftermarket'
     HOMEBREW = 'homebrew'
     BAD = 'bad'
+
+
+@unique
+class EntryType(StrEnum):
+    '''The type of the release that an entry of a ROM database describes, in the order in which igir checks them.
+
+       The values are the names that igir uses for the types. `RETAIL` is
+       any release that is of no other type, so it includes some releases
+       that do not have EntryFlag.RETAIL, such as enhancement chips and
+       bootlegs.'''
+    BIOS = 'BIOS'
+    AFTERMARKET = 'Aftermarket'
+    ALPHA = 'Alpha'
+    BAD = 'Bad'
+    BETA = 'Beta'
+    CRACKED = 'Cracked'
+    DEBUG = 'Debug'
+    DEMO = 'Demo'
+    DEVICE = 'Device'
+    FIXED = 'Fixed'
+    HACKED = 'Hacked'
+    HOMEBREW = 'Homebrew'
+    OVERDUMP = 'Overdump'
+    PENDING_DUMP = 'Pending Dump'
+    PIRATED = 'Pirated'
+    PROGRAM = 'Program'
+    PROTOTYPE = 'Prototype'
+    SAMPLE = 'Sample'
+    TRAINED = 'Trained'
+    TRANSLATED = 'Translated'
+    UNLICENSED = 'Unlicensed'
+    RETAIL = 'Retail'
 
 
 def _name(pattern: str, flags: re.RegexFlag = re.IGNORECASE, /) -> FieldPattern:
@@ -94,16 +130,33 @@ _FLAG_PATTERNS: Final[frozendict[EntryFlag, EntryPattern]] = frozendict({
 #: Flags that keep an entry from being a retail release.
 _NOT_RETAIL_FLAGS: Final = frozenset(EntryFlag) - {EntryFlag.BIOS, EntryFlag.RETAIL, EntryFlag.UNLICENSED}
 
+# Regular expressions for the names of releases that have a type, but no flag of their own.
+_ALPHA: Final = r'(?i:\(Alpha[a-z0-9. ]*\))'
+_CRACKED: Final = r'\[cr([0-9]+| [^\]]+)?\]'
+_FIXED: Final = r'\[f[0-9]*\]'
+_HACKED: Final = r'(?i:\(Hack\))|\[h[a-zA-Z90-9+]*\]'
+_OVERDUMP: Final = r'\[o[0-9]*\]'
+_PENDING_DUMP: Final = r'\[!p\]'
+_PIRATED: Final = r'(?i:\(Pirate[a-z0-9. ]*\))|\[p[0-9]*\]'
+_TRAINED: Final = r'\[t[0-9]*\]'
+_TRANSLATED: Final = r'\[T[+-][^\]]+\]'
+
+
+def _manufacturer(pattern: str, /) -> FieldPattern:
+    '''Return a pattern checking the manufacturer recorded in the extra data of an entry, ignoring case.'''
+    return FieldPattern(pattern=re.compile(pattern, re.IGNORECASE), field=f'{EXTRA_PREFIX}manufacturer')
+
+
 #: Patterns of the kinds of releases that are not retail releases but have no flag of their own: alphas, cracked,
 #: enhancement chips, fixed, missing, overdumped, pending, pirated, translated, copier fixes, hacks, trainers, and
 #: releases made by a manufacturer whose name holds `bootleg` or `hack`.
 _NOT_RETAIL: Final = AnyOf(items=(
     _name(
-        r'(?i:\(Alpha[a-z0-9. ]*\)|\(Enhancement Chip\)|\[MIA\]|\(Pirate[a-z0-9. ]*\)|\(Bung\)|\[bf\]|\(Hack\))'
-        r'|\[cr([0-9]+| [^\]]+)?\]|\[f[0-9]*\]|\[o[0-9]*\]|\[p[0-9]*\]|\[T[+-][^\]]+\]|\[h[a-zA-Z90-9+]*\]|\[t[0-9]*\]|\[!p\]',
+        r'(?i:\(Enhancement Chip\)|\[MIA\]|\(Bung\)|\[bf\])'
+        f'|{_ALPHA}|{_CRACKED}|{_FIXED}|{_HACKED}|{_OVERDUMP}|{_PENDING_DUMP}|{_PIRATED}|{_TRAINED}|{_TRANSLATED}',
         re.NOFLAG,
     ),
-    FieldPattern(pattern=re.compile('bootleg|hack', re.IGNORECASE), field=f'{EXTRA_PREFIX}manufacturer'),
+    _manufacturer('bootleg|hack'),
 ))
 
 _RETAIL: Final = Not(item=AnyOf(items=(*(_FLAG_PATTERNS[flag] for flag in EntryFlag if flag in _NOT_RETAIL_FLAGS), _NOT_RETAIL)))
@@ -113,6 +166,31 @@ DEVICE_PATTERN: Final = _yes('isdevice')
 
 VERIFIED_PATTERN: Final = re.compile(r'\[!\]')
 '''The pattern matching dumps marked as verified with `[!]` in their name, as the GoodTools do.'''
+
+
+#: The patterns of the types that are checked after verified dumps, in order.
+_TYPE_PATTERNS: Final[frozendict[EntryType, EntryPattern]] = frozendict({
+    EntryType.AFTERMARKET: _FLAG_PATTERNS[EntryFlag.AFTERMARKET],
+    EntryType.ALPHA: _name(_ALPHA, re.NOFLAG),
+    EntryType.BAD: _FLAG_PATTERNS[EntryFlag.BAD],
+    EntryType.BETA: _FLAG_PATTERNS[EntryFlag.BETA],
+    EntryType.CRACKED: _name(_CRACKED, re.NOFLAG),
+    EntryType.DEBUG: _FLAG_PATTERNS[EntryFlag.DEBUG],
+    EntryType.DEMO: _FLAG_PATTERNS[EntryFlag.DEMO],
+    EntryType.DEVICE: DEVICE_PATTERN,
+    EntryType.FIXED: _name(_FIXED, re.NOFLAG),
+    EntryType.HACKED: AnyOf(items=(_name(_HACKED, re.NOFLAG), _manufacturer('hack'))),
+    EntryType.HOMEBREW: _FLAG_PATTERNS[EntryFlag.HOMEBREW],
+    EntryType.OVERDUMP: _name(_OVERDUMP, re.NOFLAG),
+    EntryType.PENDING_DUMP: _name(_PENDING_DUMP, re.NOFLAG),
+    EntryType.PIRATED: _name(_PIRATED, re.NOFLAG),
+    EntryType.PROGRAM: _FLAG_PATTERNS[EntryFlag.PROGRAM],
+    EntryType.PROTOTYPE: _FLAG_PATTERNS[EntryFlag.PROTOTYPE],
+    EntryType.SAMPLE: _FLAG_PATTERNS[EntryFlag.SAMPLE],
+    EntryType.TRAINED: _name(_TRAINED, re.NOFLAG),
+    EntryType.TRANSLATED: _name(_TRANSLATED, re.NOFLAG),
+    EntryType.UNLICENSED: _FLAG_PATTERNS[EntryFlag.UNLICENSED],
+})
 
 
 def flag_pattern(flag: EntryFlag, /) -> EntryPattern:
@@ -140,10 +218,25 @@ def entry_flags(entry: DatabaseEntry) -> frozenset[EntryFlag]:
     return frozenset(flags)
 
 
+def entry_type(entry: DatabaseEntry, /) -> EntryType:
+    '''Return the type of the release an entry of a ROM database describes, which is the first one that applies in the order of EntryType.
+
+       A dump marked as verified with `[!]` is always a retail release,
+       unless it is a BIOS, as in igir.'''
+    if entry_matches(_FLAG_PATTERNS[EntryFlag.BIOS], entry):
+        return EntryType.BIOS
+    if entry_matches(VERIFIED_PATTERN, entry):
+        return EntryType.RETAIL
+
+    return next((kind for kind, pattern in _TYPE_PATTERNS.items() if entry_matches(pattern, entry)), EntryType.RETAIL)
+
+
 __all__: Final = (
     'DEVICE_PATTERN',
     'VERIFIED_PATTERN',
     'EntryFlag',
+    'EntryType',
     'entry_flags',
+    'entry_type',
     'flag_pattern',
 )
