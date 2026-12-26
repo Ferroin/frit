@@ -83,6 +83,40 @@ def test_copies_shared_with_other_game() -> None:
     plan = _copied(_with(_game('One', _file('a', 'x')), region=('EUR',)), _with(_game('Two', _file('a', 'x')), region=('USA', 'EUR')))
     assert [str(output.path) for output in plan.outputs] == ['EUR/a', 'USA/a']
     assert [(game.source, game.outputs) for game in plan.games] == [(0, (0,)), (1, (1,)), (1, (0,))]
+    assert plan.copies == {0: (1,)}
+
+
+def test_copies_shared_by_games() -> None:
+    '''An output that is a copy for several games MUST refer to the copies of the first of them, which are written before it.'''
+    plan = _copied(_with(_game('One', _file('a', 'x')), region=('USA', 'EUR')), _with(_game('Two', _file('a', 'x')), region=('JPN', 'EUR')))
+    assert [str(output.path) for output in plan.outputs] == ['USA/a', 'EUR/a', 'JPN/a']
+    assert plan.copies == {1: (0,)}
+
+
+@pytest.mark.parametrize('zipped', (False, True))
+@pytest.mark.parametrize('fails', (False, True))
+def test_hashing_for_copies(fails: bool, zipped: bool) -> None:
+    '''Each source MUST be hashed once at most for all copies of the games, and an error MUST be reported once.'''
+    hashed: list[str] = []
+
+    def hash_source(source: SourceRef) -> Mapping[str, str]:
+        hashed.append(source.path.name)
+        if fails:
+            raise OSError('Unreadable')
+        return {'sha256': source.path.name}
+
+    regions = ('USA', 'EUR', 'JPN')
+    games = tuple(_with(_game('Same', _file('a', path), group=path), region=regions) for path in ('x', 'y'))
+    warnings: list[str] = []
+    plan = make_plan(
+        SelectionResult(games=games, skipped=frozendict()), TargetRules(), hash_source=hash_source, warn=warnings.append,
+        layout=PathLayout(template=PathTemplate.parse('{region}'), dat_name=False),
+        packer=Packer(archive_format('zip', {'type': 'zip'})) if zipped else None,
+    )
+
+    assert hashed == (['x'] if fails else ['x', 'y'])
+    assert plan.errors == ((ScanFailure(path=Path('x'), error='Unreadable'),) if fails else ())
+    assert (len(plan.games), len(plan.clashes), len(warnings)) == (3, 3, 3)
 
 
 @pytest.mark.parametrize('zipped', (False, True))
@@ -188,7 +222,7 @@ def test_clash_between_games() -> None:
 
 
 def test_hashing() -> None:
-    '''Data MUST only be read if the paths and sizes are the same and no hash that both have decides it.'''
+    '''Data MUST only be read, and only once, if the paths and sizes are the same and no hash that both have decides it.'''
     data = {'x': '1', 'y': '1', 'z': '2'}
     hashed: list[str] = []
 
@@ -207,7 +241,7 @@ def test_hashing() -> None:
     )
     plan = make_plan(selection, TargetRules(), hash_source=hash_source, warn=lambda _: None)
 
-    assert hashed == ['x', 'y', 'x', 'z', 'x', 'bad']
+    assert hashed == ['x', 'y', 'z', 'bad']
     assert _names(plan) == ['One', 'Same', 'Path']
     assert [names for _, names in _clashes(plan)] == [['One', 'Other'], ['One', 'Size'], ['One', 'Broken']]
     # The error has no message of its own.

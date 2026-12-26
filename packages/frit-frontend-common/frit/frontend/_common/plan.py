@@ -126,8 +126,9 @@ class Plan:
        the primary files of the ROMs that are in a format to convert, but
        that are copied because a game does not use all of their files.
 
-       `copies` maps the positions of outputs to those before them with the
-       same data for earlier copies of the same game.'''
+       `copies` maps the positions of the outputs of later copies of a game
+       to those with the same data of the copies before them. These come
+       later in `outputs` if another game already needed the output.'''
     outputs: tuple[PlannedFile | PlannedArchive, ...]
     games: tuple[PlannedGame, ...]
     clashes: tuple[Clash, ...] = ()
@@ -155,19 +156,18 @@ class _Planner:
         '__folders',
         '__hash_source',
         '__owners',
-        'errors',
         'games',
         'outputs',
     )
 
-    def __init__(self: Self, hash_source: Callable[[SourceRef], Mapping[str, str]]) -> None:
+    def __init__(self: Self, hash_source: Callable[[SourceRef], Mapping[str, str] | None]) -> None:
+        #: Returns the hashes of a source, or None if it cannot be read.
         self.__hash_source = hash_source
         #: The position of the output at each path, and of the first game that needs each folder, by the keys of their paths.
         self.__files: dict[str, int] = {}
         self.__folders: dict[str, int] = {}
         #: The position of the first game that needs each output.
         self.__owners: list[int] = []
-        self.errors: list[ScanFailure] = []
         self.games: list[PlannedGame] = []
         self.outputs: list[PlannedFile | PlannedArchive] = []
 
@@ -197,19 +197,8 @@ class _Planner:
         if common := first.digests.keys() & second.digests.keys():
             return all(first.digests[name] == second.digests[name] for name in common)
 
-        digests = []
-
-        for source in (a, b):
-            try:
-                digests.append(self.__hash_source(source))
-            except (BrokenExecutor, CancelledError):
-                raise
-            except Exception as error:
-                # Any error means that the data cannot be compared, including those of formats from plugins.
-                self.errors.append(ScanFailure(path=source.path, error=describe_error(source.path, error)))
-                return False
-
-        return digests[0] == digests[1]
+        # The second source is not read if the first one cannot be.
+        return (hashes := self.__hash_source(a)) is not None and hashes == self.__hash_source(b)
 
     def members(self: Self, name: GameName, path: PurePosixPath, outputs: Sequence[PlannedFile]) -> tuple[PlannedFile, ...]:
         '''Return the files of a game that the archive at `path` holds, or raise _GameClash if they need the same name for different data.'''
@@ -219,8 +208,6 @@ class _Planner:
             planner.add(name, outputs)
         except _GameClash as clash:
             raise _GameClash(path / clash.path, None) from None
-        finally:
-            self.errors.extend(planner.errors)
 
         return cast('tuple[PlannedFile, ...]', tuple(planner.outputs))
 
@@ -329,14 +316,30 @@ def make_plan(
 
        `hash_source` returns the hashes of the data of a source by name. It
        is only called for files with the same path and size whose known
-       hashes have no name in common. If it fails, the files are handled as
-       different, except that BrokenExecutor and CancelledError are not
+       hashes have no name in common, and once at most for each source. If
+       it fails, this is a single error, and the source is handled as
+       different from all others, except that BrokenExecutor and CancelledError are not
        caught. `warn` is called with a message for each game or copy that is
        left out, as soon as it is.'''
     if layout is None:
         layout = PathLayout()
 
-    planner = _Planner(hash_source)
+    errors: list[ScanFailure] = []
+    hashed: dict[SourceRef, Mapping[str, str] | None] = {}
+
+    def hashes(source: SourceRef) -> Mapping[str, str] | None:
+        if source not in hashed:
+            try:
+                hashed[source] = hash_source(source)
+            except (BrokenExecutor, CancelledError):
+                raise
+            except Exception as error:
+                # Any error means that the data cannot be compared, including those of formats from plugins.
+                errors.append(ScanFailure(path=source.path, error=describe_error(source.path, error)))
+                hashed[source] = None
+        return hashed[source]
+
+    planner = _Planner(hashes)
     clashes = []
     used: set[Path] = set()
     not_converted: set[Path] = set()
@@ -385,8 +388,8 @@ def make_plan(
 
         for same in zip(*planned.values(), strict=True):
             for index, position in enumerate(same[1:], 1):
-                # Another game may have planned the output already, or the same game if several of its files have the same path.
-                copies.setdefault(position, tuple(earlier for earlier in dict.fromkeys(same[:index]) if earlier != position))
+                # The output may already be that of a copy of another game, whose own copies are planned before those of this one.
+                copies.setdefault(position, same[:index])
 
     order = tuple(SkipReason).index
     reasons = {path: reason for reason, paths in selection.skipped.items() for path in paths}
@@ -404,7 +407,7 @@ def make_plan(
         clashes=tuple(clashes),
         skipped=group_skipped(reasons),
         incomplete=selection.incomplete,
-        errors=(*selection.errors, *planner.errors),
+        errors=(*selection.errors, *errors),
         not_converted=tuple(sorted(not_converted)),
         copies=frozendict(copies),
     )
