@@ -481,12 +481,12 @@ def test_detected_member_without_path(library: Library) -> None:
 
 
 def test_described_set_folder(library: Library) -> None:
-    '''A set in a folder of an archive MUST be described even if the names of its files look like absolute paths.'''
+    '''A set in a folder of an archive MUST be described by the paths of its files, without repeated slashes.'''
     path = library.zip('set.zip', dict.fromkeys((*(f'sub/{name}' for name in ARCADE), 'sub//extra'), b'data'))
     loaded = selection._load(path / 'sub', (cast('type[ROM]', FORMAT_REGISTRY['arcade']),), library.options(last_resort=False), None)
     found = selection._describe(loaded, whole=True)
 
-    assert {file.name for file in found.files} == {*ARCADE, '/extra'}
+    assert {file.name for file in found.files} == {*ARCADE, 'extra'}
 
 
 def test_set_member_names(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:

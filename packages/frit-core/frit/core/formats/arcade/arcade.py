@@ -76,26 +76,37 @@ def _classify(names: Iterable[str]) -> tuple[FormatMatch, str]:
 
 
 def _members_below(node: ArchiveMemberDirectory) -> tuple[tuple[str, str], ...]:
-    '''List the members of the archive below `node`, as pairs of their names relative to it and their full names.
+    '''List the members of the archive below `node`, as pairs of their paths relative to it and their full names.
 
-       If several members have the same path, only the one that
+       The paths use slashes, and those of directories end with one. If
+       several members have the same path, only the one that
        Archive.member_name() prefers for it is listed.'''
-    prefix = Path(node.member_path).as_posix() + '/'
-    # Slashes at the start of a name and `..` components are not part of the path of the member.
-    paths = (('/'.join(part for part in member.split('/') if part != '..').lstrip('/'), member) for member in node.archive.members)
-    members = tuple((path, member) for path, member in paths if path.startswith(prefix) and path != prefix)
+    archive = node.archive
+    base = len(archive.path.parts)
+    prefix = node.path.parts[base:]
+    members: list[tuple[str, str]] = []
     preferred: dict[str, str] = {}
 
-    for path, member in members:
-        if path == member or path not in preferred:
-            preferred[path] = member
+    for member in archive.members:
+        path = join_archive_member(archive.path, member)
+        parts = path.parts[base:]
+
+        if len(parts) <= len(prefix) or parts[:len(prefix)] != prefix:
+            continue
+
+        directory = member.endswith(('/', os.path.sep))
+        name = '/'.join(parts[len(prefix):]) + ('/' if directory else '')
+        members.append((name, member))
+
+        if preferred.setdefault(name, member) != member and not directory:
+            preferred[name] = archive.member_name(path)
 
     # Members with exactly the same name are all kept, so that sets with duplicates are still rejected.
-    return tuple((path.removeprefix(prefix), member) for path, member in members if preferred[path] == member)
+    return tuple((name, member) for name, member in members if preferred[name] == member)
 
 
 def _member_entries(node: ArchiveMemberDirectory) -> tuple[str, ...]:
-    '''List the members of the archive below `node`, relative to it.'''
+    '''List the paths of the members of the archive below `node`, relative to it.'''
     return tuple(name for name, _ in _members_below(node))
 
 
