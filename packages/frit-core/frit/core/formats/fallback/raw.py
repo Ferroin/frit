@@ -11,7 +11,7 @@ from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import RANotSupported
 from ...types.format import PRIORITY_LAST_RESORT
-lazy from ...file.node import Archive, FileBase, get_node
+lazy from ...file.node import Archive, FileBase, get_node, has_member_path
 lazy from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -40,7 +40,7 @@ class UnknownRaw(
     @classmethod
     def _primary_member(cls: type[UnknownRaw], archive: Archive) -> str | None:
         members = tuple(member for member in archive.members if not member.endswith('/'))
-        return members[0] if len(members) == 1 else None
+        return members[0] if len(members) == 1 and has_member_path(members[0]) else None
 
     @classmethod
     def _match_format(

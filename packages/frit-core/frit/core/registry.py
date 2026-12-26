@@ -103,7 +103,7 @@ class _IndexedMember:
 class _MemberIndex:
     '''The members of an archive, worked out once for every format checked against it.'''
     by_depth: tuple[tuple[int, str], ...]
-    '''The position and name of every non-directory member, breadth-first, as checked when ignoring extensions.'''
+    '''The position and name of every non-directory member with a path, breadth-first, as checked when ignoring extensions.'''
     scored: tuple[_IndexedMember, ...]
     '''The members with an extension a ROM format declares support for, in the order they are listed.'''
 
@@ -115,11 +115,13 @@ def _index_members(members: tuple[str, ...], tables: _ExtensionTables) -> _Membe
        Results are cached, as every single-file format checked against an
        archive needs the same index, and working it out parses every
        member name.'''
+    from .file.node import has_member_path
+
     by_depth = []
     scored = []
 
     for index, member in enumerate(members):
-        if member.endswith('/'):
+        if member.endswith('/') or not has_member_path(member):
             continue
 
         path = PurePosixPath(member)
@@ -209,7 +211,8 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
            for their extension, fewest first, and then breadth-first, so
            that members closer to the root of the archive come first.
 
-           When `ignore_extensions` is True, all non-directory members are
+           When `ignore_extensions` is True, all non-directory members with
+           a path, as described for has_member_path(), are
            included and ordered breadth-first.
 
            Members that are otherwise equal keep the order they are listed

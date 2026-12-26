@@ -40,6 +40,7 @@ lazy from frit.core.file.node import (
     WritableArchive,
     _node_lock,
     get_node,
+    has_member_path,
     join_archive_member,
     join_sibling,
     observe_creation,
@@ -205,7 +206,17 @@ def test_archive_member_parent_components(tmp_path: Path) -> None:
     assert join_archive_member(path, '../both') == path / 'both'
     assert join_archive_member(path, '..') == path
     node = get_node(path, Zip)
+    assert node.member_name(path) == ''
     assert [child.name for child in node.children] == ['host.bin', 'a', 'dir', 'x:', 'both', 'empty']
+
+
+@pytest.mark.parametrize(('name', 'expected'), (
+    ('', False), ('.', False), ('..', False), ('/.', False), ('../..', False), ('./../', False),
+    ('a', True), ('a.', True), ('...', True), ('dir/..', True), ('../a/', True), ('/..a', True),
+))
+def test_has_member_path(name: str, expected: bool, tmp_path: Path) -> None:
+    assert has_member_path(name) is expected
+    assert (join_archive_member(tmp_path, name) != tmp_path) is expected
 
 
 def test_join_sibling(tmp_path: Path) -> None:
