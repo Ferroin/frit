@@ -205,6 +205,23 @@ def test_entry_order(entry: DatabaseEntry, regions: tuple[str, ...], languages: 
     assert entry_languages(entry) == languages
 
 
+@pytest.mark.parametrize('entry, regions, languages', (
+    # Dotless and long letters and the Kelvin sign, which are the same as `i`, `s`, and `k` for some comparisons.
+    (_entry('Game (Ch\u0131na)'), (), ()),
+    (_entry('Game (USA, Ru\u017f\u017fia, \u212aorea, Ru\u00dfia)'), ('USA',), ('EN',)),
+    (_entry('Game (\u212a)'), (), ()),
+    (_entry('Game (Germany) (\u017fv)'), ('GER',), ('DE',)),
+    (_entry('Game (Germany) (\u017fpa)'), ('GER',), ('DE',)),
+    (_entry('Game', {'region': 'u\u017fa', 'language': 'e\u017f'}), (), ()),
+))
+def test_other_letters(entry: DatabaseEntry, regions: tuple[str, ...], languages: tuple[str, ...]) -> None:
+    '''Letters other than A to Z MUST NOT match these, in the same way for the codes of an entry and the patterns.'''
+    assert entry_regions(entry) == regions
+    assert entry_languages(entry) == languages
+    assert [code for code in REGION_CODES if entry_matches(region_pattern([code]), entry)] == sorted(regions)
+    assert [code for code in LANGUAGE_CODES if entry_matches(language_pattern([code]), entry)] == sorted(languages)
+
+
 def test_language_several() -> None:
     '''Entries of any of the languages given MUST match, as in the example `--filter-language En,Ja` of igir.'''
     pattern = language_pattern(['En', 'JA'])
@@ -229,6 +246,7 @@ def test_language_case_sensitive() -> None:
     (region_pattern, ['USA', 'XYZ'], 'Unknown region code XYZ;'),
     (region_pattern, ['', 'QQ'], 'Unknown region codes , QQ;'),
     (language_pattern, ['EN', 'XX'], 'Unknown language code XX;'),
+    (language_pattern, ['e\u017f'], 'Unknown language code e\u017f;'),
     (region_pattern, [], 'No region codes given'),
     (language_pattern, [], 'No language codes given'),
 ))

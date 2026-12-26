@@ -160,7 +160,8 @@ def _other_options(category: bool, kinds: Sequence[str]) -> tuple[Callable[[_F],
         click.option(
             '-L', '--filter-language', 'filter_language', multiple=True, metavar='LANGUAGES', panel=DAT_FILTER_PANEL,
             help='Only use DAT entries in any of these comma-separated languages, compared without regard to case. Languages '
-                 'are found as igir finds them, from the language codes in the entry name, or else from its regions. '
+                 'are found from the language codes in the entry name, or else from its releases, as igir finds them, or else from its '
+                 'regions, which are found as for `--filter-region`. '
                  f'Supported: {", ".join(LANGUAGE_CODES)}. May be given more than once.',
         ),
         click.option(
