@@ -275,7 +275,7 @@ class PPFPatch(
 
     @property
     def info(self: Self) -> InfoDict:
-        ret = super().info | {
+        ret: InfoDict = super().info | {
             'format': f'PPF {self._version.value}.0 Patch',
             'version': int(self._version),
             'description': self._description,

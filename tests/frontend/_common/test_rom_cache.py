@@ -178,7 +178,8 @@ def test_settings_that_share_hashes(changes: dict[str, Any], loader: Loader, gam
 def test_settings_that_do_not_share_hashes(changes: dict[str, Any], loader: Loader, game: Path) -> None:
     '''Settings that can change the data or its hashes MUST lead to other records.'''
     loader.hash(LoadSettings(path=game, verify_recorded=False))
-    assert not loader.hash(LoadSettings(path=game, **({'verify_recorded': False} | changes)))[1]
+    settings: dict[str, Any] = {'verify_recorded': False} | changes
+    assert not loader.hash(LoadSettings(path=game, **settings))[1]
     assert loader.counts()[1] == 2
 
 

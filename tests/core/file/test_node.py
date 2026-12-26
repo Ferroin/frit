@@ -12,6 +12,7 @@ lazy import subprocess
 lazy import sys
 
 lazy from concurrent.futures import ThreadPoolExecutor
+lazy from dataclasses import replace
 lazy from functools import partial
 lazy from io import BytesIO
 lazy from pathlib import Path
@@ -874,9 +875,7 @@ def test_container_info_flags() -> None:
 def test_container_info_flags_without_choices(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Flags without choices MUST NOT list any.'''
     flag = CreateFlag(type=bool, default=False, doc='A flag.')
-    monkeypatch.setattr(Zstd, 'META', Zstd.META.__class__(**{
-        name: getattr(Zstd.META, name) for name in Zstd.META.__dataclass_fields__
-    } | {'create_flags': frozendict({'flag': flag})}))
+    monkeypatch.setattr(Zstd, 'META', replace(Zstd.META, create_flags=frozendict({'flag': flag})))
 
     assert Zstd.META.info['create_flags'] == {'flag': {'type': 'bool', 'default': False, 'description': 'A flag.'}}
 
@@ -919,14 +918,10 @@ def test_compressed_file_file_name(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     path.write_bytes(b'')
     file = Zstd(path)
 
-    monkeypatch.setattr(Zstd, 'META', Zstd.META.__class__(**{
-        name: getattr(Zstd.META, name) for name in Zstd.META.__dataclass_fields__
-    } | {'file_extensions': frozenset({'.zst', '.tar.zst'})}))
+    monkeypatch.setattr(Zstd, 'META', replace(Zstd.META, file_extensions=frozenset({'.zst', '.tar.zst'})))
     assert file.file_name == 'Game.TAR'
 
-    monkeypatch.setattr(Zstd, 'META', Zstd.META.__class__(**{
-        name: getattr(Zstd.META, name) for name in Zstd.META.__dataclass_fields__
-    } | {'file_extensions': frozenset({'.gz'})}))
+    monkeypatch.setattr(Zstd, 'META', replace(Zstd.META, file_extensions=frozenset({'.gz'})))
     assert file.file_name == 'Game.TAR.ZST'
 
 

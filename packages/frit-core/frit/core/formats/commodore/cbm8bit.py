@@ -1088,7 +1088,7 @@ class T64Image(_Stream, ROMFSImage):
             while filename in children:
                 filename = f'{stem}~{suffix}'
                 suffix += 1
-            extents = (_Extent(start=entry.offset, size=entry.size),) if entry.size else ()
+            extents: tuple[_Extent, ...] = (_Extent(start=entry.offset, size=entry.size),) if entry.size else ()
             if type_name == 'PRG':
                 extents = (_Extent(start=None, size=2, data=entry.start.to_bytes(2, 'little')), *extents)
             metadata = {
