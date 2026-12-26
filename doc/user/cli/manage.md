@@ -91,9 +91,10 @@ These options choose the folders between TARGET and the files of a game. They ar
 
 | Option | Adds | Example |
 | --- | --- | --- |
+| `--dir-template '{region}'` | the folders that a [template](#templates) gives | `USA/Zelda.gb` |
 | `--dir-mirror` | the folder in SOURCE that holds the first file of the game | `rpg/new/No-Intro/Zelda.gb` |
 | `--dir-dat-mirror` | the folder of the DAT in the directory given with `--dat` | `Nintendo/No-Intro/Zelda.gb` |
-| `--dir-dat-name` (default) | the name of the DAT, or the platform without DATs | `No-Intro/Zelda.gb` |
+| `--dir-dat-name` (default without `--dir-template`) | the name of the DAT, or the platform without DATs | `No-Intro/Zelda.gb` |
 | `--dir-dat-description` | the description of the DAT, if it has one | `No-Intro/Game Boy games/Zelda.gb` |
 | `--dir-letter` | the first letter of the name | `No-Intro/Z/Zelda.gb` |
 | `--dir-letter --dir-letter-count 3` | the first three letters of the name | `No-Intro/ZEL/Zelda.gb` |
@@ -132,6 +133,57 @@ a sheet and its tracks, always get the same letters.
 | `always` | every game |
 
 MAME disks, and whole sets found without DATs, are always written to the folder of their game, also with `never`.
+
+### Templates
+
+`--dir-template TEMPLATE` gives folders in TARGET, separated by `/` on every system. Tokens in it stand for data of the
+game:
+
+```sh
+# Writes, for example, ~/roms/Retail/USA/Zelda (USA).gb.
+frit manage --dat ~/dats --dir-template '{type}/{region}' ~/unsorted ~/roms
+
+# Writes, for example, ~/roms/by-language/EN/No-Intro/Z/Zelda (USA).gb.
+frit manage --dat ~/dats --dir-template 'by-language/{language}' --dir-dat-name --dir-letter ~/unsorted ~/roms
+```
+
+| Token | Value | Example |
+| --- | --- | --- |
+| `{datName}` | the name of the DAT, or the platform without DATs | `No-Intro` |
+| `{datFileName}` | the name of the DAT file without its extension; needs a DAT | `No-Intro (20260101)` |
+| `{datDescription}` | the description of the DAT; needs a DAT | `Game Boy games` |
+| `{datVersion}` | the version of the DAT; needs a DAT | `20260101-000000` |
+| `{datDate}` | the date of the DAT; needs a DAT | `2026-01-01` |
+| `{category}` | each category of the game; needs a DAT | `Games` |
+| `{region}` | each region of the game, as a code, found as for [`--filter-region`](README.md#filter-dat-entries) | `USA` |
+| `{language}` | each language of the game, as a code, found as for `--filter-language` | `EN` |
+| `{type}` | the type of the release, such as `Retail`, `Beta`, `Prototype`, `Demo`, `Bad`, or `BIOS` | `Retail` |
+| `{inputDirname}` | the folder that `--dir-mirror` adds, which can be several folders, or none | `rpg/new` |
+| `{outputBasename}` | the name of the main file of the game | `Zelda (USA).gb` |
+| `{outputName}` | the name of the main file without its extension | `Zelda (USA)` |
+| `{outputExt}` | the extension of the main file, without the dot, or `-` if it has none | `gb` |
+
+- The folders of the other options come after those of the template. The name of the DAT is only one of them if
+  `--dir-dat-name` is given.
+- The names of tokens are case-sensitive, and a name that is not in the table is an error. Other braces are part of the
+  name of the folder. The template cannot be absolute, or contain a `\`, or a folder named `.` or `..`.
+- `Unknown` stands for a token without a value, such as `{region}` for a game whose name does not have one.
+- A `/` in a value is replaced with `-`, except in `{inputDirname}`.
+- The main file is the archive with `--container`, and otherwise the sheet or the primary file of a disc image, or the
+  first file of the game. All files of a game have the same folder, so `{outputExt}` keeps a CUE sheet and its tracks
+  together.
+- `{type}` tells more kinds of releases apart than the filters, so `Retail` is not the same as `--only-retail`.
+- `{datFileName}` is `Unknown` for a managed database that was parsed by a version of FRIT that did not record the name.
+  `frit db update` parses it again.
+
+A game with several regions, languages, or categories is written once for each of them that the template uses.
+`Game (USA, Europe)` is written to both `USA` and `EUR` with `{region}`. With several of these tokens, there is a copy
+for each combination, so a game with 3 regions and 4 languages is written 12 times with `{region}/{language}`.
+
+- The copies share their storage where the filesystem supports [reflinks](#reflinks). Otherwise, each of them needs the
+  full space.
+- Each copy is planned on its own, so a [clash](#clashes) only leaves out the copies that it affects.
+- The summary counts the game once, and the files of every copy.
 
 ## Archives
 
@@ -243,11 +295,24 @@ Nothing is ever written through a link that leads into SOURCE.
 The options for [folders](#folders) have the names that [igir](https://igir.io/) uses. The layout and the names were
 compared with those of igir 5.8.1. It is a reference, not a specification, so the results can differ.
 
+The tokens for [templates](#templates) have the names and the meaning of those of igir 5.8.1, with these differences:
+
+- igir takes them in the output directory. FRIT takes them in an option of its own, and does not replace them in TARGET.
+- `{genre}`, and the tokens for the folders of particular frontends and consoles, are not supported.
+- `{inputDirname}` is relative to SOURCE, rather than to the current directory.
+- `{outputBasename}`, `{outputName}`, and `{outputExt}` are those of the main file for all files of a game.
+- A token without a value stands for `Unknown`, and an unknown token is an error.
+- `{region}` has the code `SCA` for Scandinavia, and uses the regions that FRIT knows if others are listed with them. It
+  leaves out unknown regions in the `release` elements of the DAT.
+
 ## Clashes
 
 If two games need the same path for different data, the first one is written, and the other is skipped as a whole with a
 warning. Case is ignored for this, as many filesystems do, and so are different Unicode forms of the same name. Two
 files with the same path and the same data are written once.
+
+With a [template](#templates) that gives a game several copies, only the copies that clash are skipped. The warning then
+names the folder of the copy, and each copy that is skipped is a clash of its own in the summary.
 
 ## Reflinks
 
@@ -262,6 +327,8 @@ needs almost no space. Unlike with a hard link, changing or deleting one of the 
 | `always` | create a reflink, and report an error for the file if that is not possible |
 | `never` | always copy the data |
 
+Empty files have no data to share, so they are simply created, also with `always`.
+
 SOURCE and TARGET have to be on the same filesystem, and it has to support reflinks:
 
 | System | Filesystems |
@@ -275,8 +342,17 @@ SOURCE. Files that are extracted, patched, or converted, and archives that `mana
 data, also with `always`. On macOS, a reflink also gets the extended attributes and the access control list of the
 original.
 
+If a [template](#templates) gives a game several copies, the later ones are first tried as reflinks of the first one that
+was written in the same run, unless `never` is given. This also works for files that are extracted, patched, or
+converted, for archives that `manage` creates, and if SOURCE is on another filesystem. If it is not possible, the copy
+is written in the same way as the first one, which is not an error by itself, also with `always`. A copy that TARGET
+already had is never used for this, as it may hold other data.
+
 After a reflink fails with `auto`, `manage` copies the data of all other files between the same two filesystems. Use
 `--log-level info` before `manage` to see when this happens.
+
+Some versions of ZFS may refuse to create a reflink of a file that was only just written. This has not been tested with
+FRIT. The later copies of a game then take up space of their own.
 
 ## Existing files
 
@@ -344,12 +420,12 @@ The command prints a summary in the selected [output format](README.md#output-an
 
 | Field | Meaning |
 | --- | --- |
-| `games_written` | games of which at least one file was written or replaced, and none failed |
+| `games_written` | games of which at least one file was written or replaced, and all files of every copy are finished |
 | `files_written`, `files_replaced`, `files_present` | files that were new, replaced an existing one, or were kept; an archive or a converted ROM counts as one file |
 | `files_not_attempted` | files left out after an error in the same game, or because the run stopped |
 | `skipped` | the number of files in SOURCE that were not used, by reason |
 | `incomplete` | games with missing files, with the names of the missing ones |
-| `clashes` | the paths that several games needed, with the games |
+| `clashes` | the paths that several games needed, with the games; one for each copy that was skipped |
 | `header_only_disks` | MAME disks that matched only by the SHA-1 in their header |
 | `not_converted` | ROMs that `--convert` applies to, but that were copied, as a game needs only some of their files |
 | `errors` | the files that could not be read or written |

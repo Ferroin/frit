@@ -150,7 +150,7 @@ Building the command on the current code is not enough, because it has these gap
 - Copying files that are not part of a game, such as patch files.
 - Copying patched ROMs whose patched data is not in the DAT.
 - Detecting trimmed ROMs.
-- Output paths built from templates or tokens.
+- Names of files built from templates or tokens. Those of folders can be (E1).
 - Sorting for particular frontends, FPGA systems or flashcarts.
 - Generating a DAT from a directory, or a DAT of missing games.
 - Removing files from the target that are not in the DATs.
@@ -652,6 +652,9 @@ files. Building and publishing are separate steps, and the MCP server builds fil
   several files (E3).
 - **Files that several games need:** such a file is written with the first of these games. If that game fails for
   another reason, the file is written with the next one. If the file itself fails, all of these games are incomplete.
+- **Copies of a game:** if a template gives a game several folders (E1), each copy is planned and written like a game of
+  its own, so a clash, an unusable path or an error only affects that copy. The game is counted once, if all planned
+  copies are finished and at least one file is new. The plan records which outputs are copies of each other, for E4.
 - **Replacing a game:** if a game has several files, each old file gets a temporary name in the same folder just before
   the new one is published. When all files of the game are written, the old ones are deleted. If the game fails, or the
   run stops, the new files that replaced old ones are deleted, and the old files get their names back. Old and new files
@@ -846,17 +849,18 @@ The rule in `packages/frit-frontend-mcp/AGENTS.md` that tools accept files as Ba
 
 #### E1. Path options
 
-The path options use igir's names, and are combined in the same order as in igir 5.8.1:
+The path options other than `--dir-template` use igir's names, and are combined in the same order as in igir 5.8.1:
 
 ```text
-[--dir-mirror or --dir-dat-mirror]/[--dir-dat-name]/[--dir-dat-description]/[--dir-letter]/[game folder]/<file>
+[--dir-template]/[--dir-mirror or --dir-dat-mirror]/[--dir-dat-name]/[--dir-dat-description]/[--dir-letter]/[game folder]/<file>
 ```
 
 | Option | Adds |
 |---|---|
+| `--dir-template` | the folders of the template, with its tokens replaced |
 | `--dir-mirror` | the folders of the source of the first item in the DAT, or of the primary file without a DAT, relative to SOURCE; for a whole set without a DAT, the folders that its directory or archive is in |
 | `--dir-dat-mirror` | the folders of the DAT, relative to the directory given with `--dat`; nothing for a database |
-| `--dir-dat-name`, on by default | the DAT or platform name |
+| `--dir-dat-name`, on by default without `--dir-template` | the DAT or platform name |
 | `--dir-dat-description` | the description of the DAT, with `/` replaced by `-`; nothing if it has none |
 | `--dir-letter`, with `--dir-letter-count` | the first letters of the name |
 | `--dir-game-subdir never\|multiple\|always`, default `multiple` | the game folder |
@@ -869,6 +873,19 @@ of a disc image or of a ROM without a DAT use the name of the game, and files th
 sheet.
 
 `--dir-mirror` and `--dir-dat-mirror` fill the same place in the path, so giving both is a usage error, as in igir.
+
+`--dir-template` takes the tokens of igir for data of the DAT and names of files, except for `{genre}`. igir takes them
+in the output directory itself. An option of its own keeps TARGET a plain path, so that a folder with braces in its name
+can be used, and so that the checks of TARGET (C6) do not depend on the games.
+
+- The template is checked before the scan. An unknown token, an absolute path, a `.` or `..` folder, and a token that
+  needs a DAT without one are usage errors. A known token without a value becomes `Unknown`.
+- `{region}`, `{language}` and `{category}` can have several values. There is a copy for each combination, as in igir.
+  Regions and languages are found by the code that the filters use, so that both always agree.
+- `{outputBasename}`, `{outputName}` and `{outputExt}` are those of the main file for the whole game. In igir, they
+  differ for each file, which would separate a sheet from its tracks.
+- `{inputDirname}` is relative to SOURCE, as for `--dir-mirror`, so it cannot lead out of the target.
+- The parsed data of managed databases records the names of the original files for `{datFileName}`.
 
 igir's options that limit or group letter folders are left out. They make the folder of a game depend on all the other
 games, so adding one ROM could move others, and the old copies would stay.
@@ -957,6 +974,17 @@ to outputs that are one unchanged file on disk, including containers copied dire
 - Linux uses the `FICLONE` call, macOS uses `clonefile`, and Windows uses `FSCTL_DUPLICATE_EXTENTS_TO_FILE`, which works
   on ReFS. All three report an error if a reflink is not possible, so the option works in the same way on every system.
 - The source check is the same as for a normal copy (C6). The copied data is not hashed in either case.
+- Empty files are created without trying a reflink, as there is no data to share, and the attempt always fails.
+
+Unless `never` is given, the later copies of a game (E1) are first tried as reflinks of the first copy written in the
+same run, whatever its source is. This saves space, and extracting, packing or converting the data again.
+
+- Files that were already present, were restored, or changed since they were written are not used, and neither is a
+  converted ROM with files from an earlier run.
+- If this fails, the output is written as if it was the first copy, and only that can be an error. An unsupported reflink
+  is not tried again between the same filesystems, but this is recorded separately from reflinks of the source.
+- Some versions of ZFS may refuse a reflink of a file that was only just written. This was not tested, and costs only
+  space.
 
 ## Alternatives Considered
 

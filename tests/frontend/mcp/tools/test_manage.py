@@ -398,6 +398,20 @@ def test_folders(server: Server) -> None:
         assert server.files() == [expected]
 
 
+def test_template(server: Server) -> None:
+    '''The template MUST select the folders, and one that is not valid MUST be an error of the call.'''
+    server.library.dat('more', {'C (USA, Europe)': {'c': b'4'}})
+    server.library.write('4', b'4')
+    selected: dict[str, Any] = {'filters': {'filter_regex': ['^C']}}
+    assert server.manage(**selected, dir_template='{region}')['summary']['games_written'] == 1
+    assert server.files() == ['EUR/c', 'USA/c']
+    server.target = server.directory / 'named'
+    server.manage(**selected, dir_template='x', dir_dat_name=True)
+    assert server.files() == ['x/more/c']
+    assert 'unknown token {genre}' in server.error(dir_template='{genre}')
+    assert 'without a DAT' in server.error(dats=['none'], dir_template='{datVersion}')
+
+
 def test_configured_dats(server: Server) -> None:
     '''Without dats and db_ids, the configured DATs MUST be used if there are any, and otherwise none.'''
     assert server.manage(dats=None)['summary']['files_written'] == 0

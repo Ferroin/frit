@@ -11,6 +11,7 @@ import pytest
 
 lazy from frit.frontend._common.archive_output import Packer, archive_format, glob_pattern
 lazy from frit.frontend._common.output_path import PathLayout, TargetRules
+lazy from frit.frontend._common.path_template import PathTemplate, PathToken
 lazy from frit.frontend._common.plan import Plan, PlannedArchive, PlannedConversion, PlannedOutput, make_plan
 lazy from frit.frontend._common.scan import ScanFailure
 lazy from frit.frontend._common.selection import GameKind, SelectedFile, SelectedGame, SelectionResult, SkipReason, SourceRef, UnselectedGame
@@ -40,6 +41,91 @@ def _plan(*games: SelectedGame, warnings: list[str] | None = None, skipped: Mapp
     unused: list[str] = []
     selection = SelectionResult(games=games, skipped=frozendict(skipped or {}), incomplete=(), errors=())
     return make_plan(selection, TargetRules(), hash_source=_no_hash, warn=(warnings if warnings is not None else unused).append)
+
+
+def _copied(*games: SelectedGame, template: str = '{region}', warnings: list[str] | None = None, zipped: bool = False) -> Plan:
+    '''Plan the copies of games for a template.'''
+    packer = Packer(archive_format('zip', {'type': 'zip'})) if zipped else None
+    layout = PathLayout(template=PathTemplate.parse(template), dat_name=False)
+    skipped = frozendict({SkipReason.DUPLICATE: (Path('other'),)})
+    return make_plan(
+        SelectionResult(games=games, skipped=skipped), TargetRules(name_limit=60), hash_source=_no_hash,
+        warn=pytest.fail if warnings is None else warnings.append, layout=layout, packer=packer,
+    )
+
+
+def _with(game: SelectedGame, **tokens: tuple[str, ...]) -> SelectedGame:
+    return replace(game, token_values=frozendict({PathToken(name): values for name, values in tokens.items()}))
+
+
+def test_copies() -> None:
+    '''Each copy of a game MUST be planned, and MUST refer to the game and to the files of the copies before it.'''
+    files = _file('a', 'x'), _file('b', 'y')
+    plan = _copied(_with(_game('One', *files), region=('USA', 'EUR', 'JPN')), _with(_game('Two', _file('c', 'z')), region=('USA',)))
+
+    assert [str(output.path) for output in plan.outputs] == [
+        'USA/One/a', 'USA/One/b', 'EUR/One/a', 'EUR/One/b', 'JPN/One/a', 'JPN/One/b', 'USA/c',
+    ]
+    assert [(game.source, game.outputs) for game in plan.games] == [(0, (0, 1)), (0, (2, 3)), (0, (4, 5)), (1, (6,))]
+    assert plan.copies == {2: (0,), 3: (1,), 4: (0, 2), 5: (1, 3)}
+    assert dict(plan.skipped) == {SkipReason.DUPLICATE: (Path('other'),)}
+
+
+def test_copies_with_same_paths() -> None:
+    '''Copies whose paths are the same on some system MUST be planned once.'''
+    plan = _copied(_with(_game('One', _file('a', 'x')), category=('Games', 'games', 'Other')), template='{category}')
+    assert [str(output.path) for output in plan.outputs] == ['Games/a', 'Other/a']
+    assert len(plan.games) == 2
+
+
+def test_copies_shared_with_other_game() -> None:
+    '''A file that another game already needs MUST be planned once, also if it is a copy.'''
+    plan = _copied(_with(_game('One', _file('a', 'x')), region=('EUR',)), _with(_game('Two', _file('a', 'x')), region=('USA', 'EUR')))
+    assert [str(output.path) for output in plan.outputs] == ['EUR/a', 'USA/a']
+    assert [(game.source, game.outputs) for game in plan.games] == [(0, (0,)), (1, (1,)), (1, (0,))]
+
+
+@pytest.mark.parametrize('zipped', (False, True))
+def test_clash_of_one_copy(zipped: bool) -> None:
+    '''A clash MUST only leave out the copy that it affects, which MUST be named, and its files MUST NOT be skipped.'''
+    warnings: list[str] = []
+    first = _with(_game('Same', _file('a', 'x')), region=('USA',))
+    second = _with(_game('Same', _file('a', 'y', size=2, others=('other',)), group='More'), region=('USA', 'EUR'))
+    plan = _copied(first, second, warnings=warnings, zipped=zipped)
+
+    name = 'Same.zip' if zipped else 'a'
+    assert [str(output.path) for output in plan.outputs] == [f'USA/{name}', f'EUR/{name}']
+    assert warnings == [f"Skipping the copy of 'Same' of 'More' in 'USA': 'Same' of 'DAT' already needs the path 'USA/{name}' for other data"]
+    assert len(plan.clashes) == 1
+    assert dict(plan.skipped) == {SkipReason.DUPLICATE: (Path('other'),)}
+
+
+def test_unusable_path_of_one_copy() -> None:
+    '''A path that cannot be used MUST only leave out its copy, and the game if there is no other.'''
+    warnings: list[str] = []
+    game = _with(_game('One', _file('a', 'x', others=('other',))), category=('..', 'Games', 'y' * 61))
+    plan = _copied(game, template='{category}', warnings=warnings)
+    assert [str(output.path) for output in plan.outputs] == ['Games/a']
+    assert [warning.partition(':')[0] for warning in warnings] == [
+        "Skipping the copy of 'One' of 'DAT' in '..'", f"Skipping the copy of 'One' of 'DAT' in {'y' * 61!r}",
+    ]
+    assert dict(plan.skipped) == {SkipReason.DUPLICATE: (Path('other'),)}
+
+    warnings.clear()
+    plan = _copied(_with(game, category=('..',)), template='{category}', warnings=warnings)
+    assert (plan.outputs, dict(plan.skipped)) == ((), {SkipReason.CLASH: (Path('other'), Path('x'))})
+    assert warnings[0].startswith("Skipping 'One' of 'DAT':")
+
+
+@pytest.mark.parametrize('zipped', (False, True))
+def test_clash_within_every_copy(zipped: bool) -> None:
+    '''Files of a game that need the same path MUST be reported once for the game, not for each copy.'''
+    warnings: list[str] = []
+    game = _with(_game('One', _file('a', 'x'), _file('A', 'y', size=2)), region=('USA', 'EUR'))
+    plan = _copied(game, warnings=warnings, zipped=zipped)
+    assert (len(plan.clashes), plan.outputs) == (1, ())
+    assert len(warnings) == 1
+    assert warnings[0].startswith("Skipping 'One' of 'DAT': several of its files need the path 'USA/One")
 
 
 def _clashes(plan: Plan) -> list[tuple[str, list[str]]]:

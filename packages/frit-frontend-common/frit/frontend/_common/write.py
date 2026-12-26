@@ -39,6 +39,7 @@ lazy from frit.core.util import (
     file_size,
     open_shared,
     path_dependencies_unchanged,
+    path_fingerprint,
     publish_new_output,
     publish_outputs,
     reflink_file,
@@ -64,6 +65,7 @@ if TYPE_CHECKING:
     from frit.core.file.patch import PatchLimits
     from frit.core.rom.base import ROM
     from frit.core.types.file import ROBinary
+    from frit.core.util import PathDependency
 
     from .archive_output import ArchiveFormat
     from .plan import Clash, GameName, Plan, PlannedFile, PlannedGame
@@ -100,7 +102,9 @@ class Reflink(StrEnum):
 
        This applies to outputs with the unchanged data of one file on disk.
        `AUTO` copies the data if a reflink is not possible, and with
-       `ALWAYS`, this is an error.'''
+       `ALWAYS`, this is an error, except for empty files, which have no data
+       to share. With both, the further copies of a game are created as
+       reflinks of the first one where possible, whatever its source is.'''
     AUTO = 'auto'
     ALWAYS = 'always'
     NEVER = 'never'
@@ -170,11 +174,12 @@ class ManageSummary:
     '''What a run did.
 
        `games_written` counts the games of which at least one file was
-       written or replaced and none failed, and the other numbers count
-       files: those written to a new path, those that replaced an existing
-       file, those that were already present, and those not attempted after
-       an error in the same game or because the run stopped, for the reason
-       in `stopped`. `header_only_disks` counts the MAME disks in the plan
+       written or replaced and all are finished, including those of all
+       planned copies of the game. The other numbers count files, with
+       those of every copy: those written to a new path, those that replaced
+       an existing file, those that were already present, and those not
+       attempted after an error in the same copy or because the run stopped,
+       for the reason in `stopped`. `header_only_disks` counts the MAME disks in the plan
        that matched only by the SHA-1 in their header, and `not_converted`
        the ROMs that are in a format to convert, but that were to be copied.
        An archive counts as one file, whatever it holds, and so does a
@@ -558,6 +563,48 @@ def reflink_output(output: PlannedOutput, options: WriteOptions, /) -> BuiltOutp
     return BuiltOutput(path=path, temporary=temporary)
 
 
+def _reflink_copy(
+    output: PlannedFile | PlannedArchive, first: tuple[PathDependency, ...], options: WriteOptions, /,
+) -> BuiltOutput | None:
+    '''Create an output as reflinks of the files in the target that were written for another copy of the game, as for build_output().
+
+       `first` holds these files with their states after they were written.
+       There are several for a converted ROM, with the primary file last.
+       The result is None if a reflink is not possible, and describes any
+       other error, such as if one of the files changed.'''
+    path = options.target / output.path
+    built: Path | None = None
+
+    try:
+        folder = output_folder(output, options)
+        folder.mkdir(parents=True, exist_ok=True)
+
+        if isinstance(output, PlannedConversion):
+            built = folder / mkdtemp(dir=folder, prefix=TEMPORARY_PREFIX)
+            files = tuple(built / source.name for source, _ in first)
+        else:
+            files = (folder / f'{TEMPORARY_PREFIX}{uuid4().hex}',)
+
+        for (source, state), file in zip(first, files, strict=True):
+            if not path_dependencies_unchanged(((source, state),)):
+                raise WriteError(f'{source} changed since it was written')
+            if state is not None and state[4]:
+                reflink_file(source, file)
+            else:
+                # An empty file has no data to share, which reflink_file() refuses.
+                file.touch(exist_ok=False)
+
+            built = built or file
+
+            if not path_dependencies_unchanged(((source, state),)):
+                raise WriteError(f'{source} changed since it was written')
+    except BaseException as error:
+        failed = _failed_output(path, built, error)
+        return None if isinstance(error, ReflinkUnsupported) else failed
+
+    return BuiltOutput(path=path, temporary=built, names=tuple(file.name for file in files) if isinstance(output, PlannedConversion) else ())
+
+
 def build_output(
     output: PlannedFile | PlannedArchive, options: WriteOptions, /, cancelled: Callable[[], bool] | None = None,
 ) -> BuiltOutput:
@@ -800,14 +847,17 @@ class _Writer:
     __slots__ = (
         '__cancelled',
         '__converted',
+        '__copy_failed',
         '__counted',
         '__executor',
+        '__needed',
         '__observer',
         '__options',
         '__plan',
         '__planned',
         '__reflink_failed',
         '__taken',
+        '__written',
         'errors',
         'states',
         'stopped',
@@ -822,6 +872,8 @@ class _Writer:
         self.__observer = observer
         self.__cancelled = cancelled
         self.__executor = executor
+        #: The positions of the outputs that later copies of the same game can be made from.
+        self.__needed = {position for earlier in plan.copies.values() for position in earlier}
         #: The positions of the outputs that the observer was told about.
         self.__counted: set[int] = set()
         #: The paths of the files of each converted ROM in the target by the position of the output, with that of the primary file last.
@@ -832,6 +884,10 @@ class _Writer:
         self.__planned = _paths_and_folders(output.path for output in plan.outputs) if converts else set()
         #: The devices of the source and the target for which reflinks are not possible.
         self.__reflink_failed: set[tuple[int, int]] = set()
+        #: The same for reflinks between two files in the target.
+        self.__copy_failed: set[tuple[int, int]] = set()
+        #: The files of the outputs written in this run, with their states, by position, for those that other copies of the game need.
+        self.__written: dict[int, tuple[PathDependency, ...]] = {}
         self.errors: list[ScanFailure] = []
         self.states = [_State.PENDING] * len(plan.outputs)
         self.stopped: StopReason | None = None
@@ -888,6 +944,49 @@ class _Writer:
             if key in self.__planned or self.__taken.get(key, position) != position:
                 raise WriteError(f'The additional file {name!r} has the path of another file')
 
+    def __record_written(self: Self, position: int, paths: Iterable[Path]) -> None:
+        '''Record the state of the files that were just written for an output, so that later copies can be made from them.'''
+        if self.__options.reflink is not Reflink.NEVER and position in self.__needed:
+            files = tuple((path, path_fingerprint(path)) for path in paths)
+
+            # The state is that of a folder if a file is already gone.
+            if all(state is not None and state[0] == path for path, state in files):
+                self.__written[position] = files
+
+    def __reflink_first(self: Self, position: int, output: PlannedFile | PlannedArchive) -> BuiltOutput | None:
+        '''Create an output from the same one of the first copy of the game that was written in this run and is unchanged.
+
+           Returns None if there is none, or if this fails for any reason,
+           as the output can then still be made from the source.'''
+        for earlier in self.__plan.copies.get(position, ()):
+            files = self.__written.get(earlier, ())
+
+            if not files or self.states[earlier] not in {_State.WRITTEN, _State.REPLACED} or not path_dependencies_unchanged(files):
+                continue
+            if isinstance(output, PlannedConversion) and files[-1][0].name != output.path.name:
+                # The names of the other files depend on that of the primary file.
+                continue
+
+            state = files[-1][1]
+            assert state is not None
+            devices = state[1], _existing_folder(output_folder(output, self.__options)).stat().st_dev
+
+            if devices in self.__copy_failed:
+                return None
+
+            built = self.__run(_reflink_copy, output, files, self.__options)
+
+            if built is None:
+                _LOGGER.info(f'Copies of games in {self.__options.target / output.path.parent} are made without reflinks, which are not possible')
+                self.__copy_failed.add(devices)
+            elif built.error is not None:
+                _LOGGER.info(f'{built.path} is not created from another copy: {built.error}')
+                return None
+
+            return built
+
+        return None
+
     def __record_converted(self: Self, position: int, paths: tuple[PurePosixPath, ...]) -> None:
         '''Record the files of a converted ROM that are in the target now.'''
         self.__converted[position] = paths
@@ -910,6 +1009,8 @@ class _Writer:
         self.__check_additional(position, output, built.names[:-1])
         present = tuple(name for name in built.names if self.__exists(folder / name))
         complete = output.path.name in present
+        # Whether all files are from this run, rather than left by one that was interrupted.
+        complete_run = True
 
         if overwrite is Overwrite.NEVER or (overwrite is Overwrite.MISMATCH and complete):
             same = self.__run(_same_files, temporary, folder, present)
@@ -925,9 +1026,14 @@ class _Writer:
                     (temporary / name).unlink()
 
                 present = ()
+                complete_run = not same
 
         # A single file is replaced directly, unless it has to be restored if another file of the game fails.
         publish_output(built, replace=bool(present), set_aside=None if alone and len(built.names) == 1 else set_aside)
+
+        if complete_run:
+            self.__record_written(position, (folder / name for name in built.names))
+
         return _State.REPLACED if present else _State.WRITTEN
 
     def __write_conversion(
@@ -951,7 +1057,7 @@ class _Writer:
                         self.__record_converted(position, files)
                         return _State.PRESENT, None, False
 
-            built = self.__run(build_output, output, self.__options)
+            built = self.__reflink_first(position, output) or self.__run(build_output, output, self.__options)
 
             if built.error is not None:
                 return _State.FAILED, built.error, built.full
@@ -972,8 +1078,9 @@ class _Writer:
         '''Create an output as a reflink, or return None if its data has to be copied.
 
            With `Reflink.AUTO`, this is not tried again for two filesystems
-           between which it was not possible before.'''
-        if self.__options.reflink is Reflink.NEVER or (devices := _reflink_devices(output, self.__options)) is None:
+           between which it was not possible before. It is never tried for an
+           empty file, as that always fails.'''
+        if self.__options.reflink is Reflink.NEVER or not output.size or (devices := _reflink_devices(output, self.__options)) is None:
             return None
         if devices in self.__reflink_failed:
             return None
@@ -986,7 +1093,9 @@ class _Writer:
 
         return built
 
-    def __write(self: Self, output: PlannedOutput | PlannedArchive, set_aside: Callable[[Path], bool] | None) -> tuple[_State, str | None, bool]:
+    def __write(
+        self: Self, position: int, output: PlannedOutput | PlannedArchive, set_aside: Callable[[Path], bool] | None,
+    ) -> tuple[_State, str | None, bool]:
         '''Write an output, returning its new state, and the description of the error and whether the disk is full if it failed.
 
            If `set_aside` is given, an existing file is moved with it
@@ -1007,8 +1116,10 @@ class _Writer:
 
             single = _single_output(output)
 
-            built = None if single is None else self.__reflink(single)
+            built = self.__reflink_first(position, output)
 
+            if built is None and single is not None:
+                built = self.__reflink(single)
             if built is None:
                 if single is not None:
                     # The size of an archive is not known before it is created, and a reflink needs no space for the data.
@@ -1035,6 +1146,7 @@ class _Writer:
                     raise
 
             publish_output(built, replace=exists and set_aside is None)
+            self.__record_written(position, (path,))
         except (BrokenExecutor, CancelledError):
             raise
         except Exception as error:
@@ -1058,7 +1170,7 @@ class _Writer:
                     assert set_aside is not None
                     result = self.__write_conversion(position, output, set_aside, len(game.outputs) == 1)
                 else:
-                    result = self.__write(output, set_aside)
+                    result = self.__write(position, output, set_aside)
 
                 self.states[position], error, full = result
             except (BrokenExecutor, CancelledError) as stop:
@@ -1154,8 +1266,11 @@ def run_plan(
        full, the run stops.
 
        As given by `options.reflink`, files that are copied without any
-       change are created as reflinks where the filesystem supports it. The
-       free space is only checked for files that are not.
+       change are created as reflinks where the filesystem supports it. If a
+       game has several copies, the files of the later ones are first tried
+       as reflinks of those that were written for an earlier one in this
+       run, even if they are extracted, packed, or converted. The free space
+       is only checked for files that are not reflinks.
 
        If a game has several files, the old files that it replaces are set
        aside with frit.core.util.set_aside_outputs() until all of its files
@@ -1199,11 +1314,16 @@ def run_plan(
     states = writer.states
     new = {_State.WRITTEN, _State.REPLACED}
     finished = {_State.PRESENT, *new}
+    # The outputs of all copies of each game.
+    outputs: dict[int, set[int]] = {}
+
+    for game in plan.games:
+        outputs.setdefault(game.source, set()).update(game.outputs)
 
     return ManageSummary(
         games_written=sum(
-            all(states[position] in finished for position in game.outputs) and any(states[position] in new for position in game.outputs)
-            for game in plan.games
+            all(states[position] in finished for position in positions) and any(states[position] in new for position in positions)
+            for positions in outputs.values()
         ),
         files_written=states.count(_State.WRITTEN),
         files_replaced=states.count(_State.REPLACED),

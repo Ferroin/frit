@@ -172,7 +172,8 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
     async def manage(
         ctx: Context[Any, Any], source: str, target: str, dats: list[str] | None = None, db_ids: list[str] | None = None, *,
         wait: bool = False, match_hashes: list[str] | None = None, overwrite: Literal['never', 'always', 'mismatch', 'invalid'] = 'never',
-        dir_mirror: bool = False, dir_dat_mirror: bool = False, dir_dat_name: bool = True, dir_dat_description: bool = False,
+        dir_template: str | None = None, dir_mirror: bool = False, dir_dat_mirror: bool = False, dir_dat_name: bool | None = None,
+        dir_dat_description: bool = False,
         dir_letter: bool = False, dir_letter_count: int | None = None,
         dir_game_subdir: Literal['never', 'multiple', 'always'] = 'multiple', container: str | None = None,
         container_flags: dict[str, str | int | bool] | None = None, copy_containers: Literal['none', 'always', 'valid'] | None = None,
@@ -209,12 +210,17 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         space.
 
         The arguments that start with dir select the folders between target and the files of a game, and are combined in
-        this order. dir_mirror adds the folder that the first file of the game has in source, or dir_dat_mirror the one
-        that its DAT has in the directory given in dats; they cannot be used together. dir_dat_name adds the name of the
-        DAT or platform, and dir_dat_description the description of the DAT. dir_letter adds the first letter of the
-        name, or the number of letters given as dir_letter_count, with # for other characters. dir_game_subdir adds the
-        name of the game never, for games with multiple files, or always; MAME disks and whole sets found without a DAT
-        always get this folder. dir_dat_mirror and dir_dat_description need a DAT.
+        this order. dir_template gives folders separated by /, in which tokens stand for data of the game: {datName} (the
+        platform without a DAT), {region}, {language}, {type}, {inputDirname} (the folder in source), {outputBasename},
+        {outputName}, {outputExt}, and with a DAT also {datFileName}, {datDescription}, {datVersion}, {datDate}, and
+        {category}. Unknown is used for a token without a value. A game with several regions, languages, or categories
+        gets a copy for each combination of those in the template. dir_mirror adds the folder that the first file of the
+        game has in source, or dir_dat_mirror the one that its DAT has in the directory given in dats; they cannot be used
+        together. dir_dat_name adds the name of the DAT or platform, which is the default unless dir_template is given,
+        and dir_dat_description the description of the DAT. dir_letter adds the first letter of the name, or the number of
+        letters given as dir_letter_count, with # for other characters. dir_game_subdir adds the name of the game never,
+        for games with multiple files, or always; MAME disks and whole sets found without a DAT always get this folder.
+        dir_dat_mirror and dir_dat_description need a DAT.
 
         container writes each game to one archive named after the game instead of loose files. It is zip, 7z, or the ID of
         another archive format that FRIT can write several files to. torrentzip and rvzstd stand for ZIP archives of these
@@ -233,7 +239,8 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         reflink selects whether files that are copied without any change, including archives, share their storage with
         those in source until one of them is changed. auto does this if both are on the same filesystem and it supports
         reflinks, and copies the data otherwise. always reports an error for each file for which it is not possible, and
-        never always copies the data.
+        never always copies the data. Unless it is never, further copies of a game for dir_template share their storage
+        with the first one where possible, even if its files are extracted, packed, or converted.
 
         Patches found beside a ROM are applied to it, unless autopatch is false. raw_fallback also copies unrecognized
         files. If omitted, the raw-fallback configuration key is used with DATs, and it is off without DATs. If several
@@ -262,6 +269,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
                 overwrite=Overwrite(overwrite),
                 dir_mirror=dir_mirror,
                 dir_dat_mirror=dir_dat_mirror,
+                dir_template=dir_template,
                 dir_dat_name=dir_dat_name,
                 dir_dat_description=dir_dat_description,
                 dir_letter=dir_letter,

@@ -8,6 +8,7 @@ import os
 from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 lazy import errno
+lazy import gzip
 lazy import logging
 lazy import re
 
@@ -24,6 +25,7 @@ from frit.frontend._common.manage import ManageFrontend
 lazy from frit.config.model import CONFIG_VERSION, CacheConfig, Config
 lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.collection import DatabaseCollection, ScanError
+lazy from frit.core.dat.formats.frit_cache import DATCache, write_cache
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom import hash as hash_module
 lazy from frit.core.types.exceptions import FRITException
@@ -254,6 +256,77 @@ def test_folders(run: Run, tmp_path: Path) -> None:
         assert run(run.library.dats, **options).files_present == 2
 
 
+def test_template(run: Run, tmp_path: Path) -> None:
+    '''The folders of the template MUST come before the others, and MUST replace the name of the DAT unless it is requested.'''
+    data = (run.library.roms / 'source.gb').read_bytes()
+    (run.library.roms / 'source.gb').unlink()
+    (run.library.dats / 'dat.dat').unlink()
+    run.library.write('in/put.gb', data)
+    run.library.dat('sub/file', {'G (USA, Europe) (Beta)': {'g.gb': data}}, description='About')
+
+    cases: tuple[tuple[dict[str, Any], list[str]], ...] = (
+        ({'dir_template': '{region}'}, ['EUR/g.gb', 'USA/g.gb']),
+        ({'dir_template': '{region}', 'dir_dat_name': True}, ['EUR/file/g.gb', 'USA/file/g.gb']),
+        ({'dir_template': 'x', 'dir_dat_name': False, 'dir_letter': True}, ['x/G/g.gb']),
+        ({'dir_template': '{datFileName}/{datDescription}/{datDate}'}, ['file/About/Unknown/g.gb']),
+        ({'dir_template': '{datName}-{type}/{outputExt}/{outputName}'}, ['file-Beta/gb/g/g.gb']),
+        ({'dir_template': '{language}/{outputExt}', 'container': 'zip'}, ['EN/zip/G (USA, Europe) (Beta).zip']),
+        ({'dir_template': '{inputDirname}/{category}', 'dir_dat_mirror': True}, ['in/Unknown/sub/g.gb']),
+    )
+    for number, (options, expected) in enumerate(cases):
+        run.target = tmp_path / f'target{number}'
+        # The second run loads the DATs from the cache.
+        assert run(run.library.dats, **options).games_written == 1
+        assert run.files() == expected
+        assert run(run.library.dats, **options).files_present == len(expected)
+    assert run.frontend.warnings == []
+
+
+def test_template_without_dats(run: Run) -> None:
+    '''The tokens that need no DAT MUST have values without one.'''
+    run.library.write('a/b/G (USA).gb', synthetic_gb_rom(1))
+    (run.library.roms / 'source.gb').unlink()
+    run(DatSelection.NONE, dir_template='{datName}/{inputDirname}/{region}/{language}')
+    assert run.files() == ['Nintendo Game Boy/a/b/USA/EN/G (USA).gb']
+
+
+def test_template_of_packed_dats(run: Run, tmp_path: Path) -> None:
+    '''The name of the file of a DAT MUST be found if it is in an archive or compressed.'''
+    path = run.library.dats / 'dat.dat'
+    data = path.read_bytes()
+    path.unlink()
+    with ZipFile(run.library.dats / 'archive.zip', 'w') as archive:
+        archive.writestr('inner/packed.v1.dat', data)
+    (run.library.dats / 'compressed.dat.gz').write_bytes(gzip.compress(data))
+
+    # The second run loads the DATs from the cache.
+    for number in range(2):
+        run.target = tmp_path / f'target{number}'
+        run(run.library.dats, dir_template='{datFileName}')
+        assert run.files() == ['compressed/game.gb', 'packed.v1/game.gb']
+
+
+@pytest.mark.parametrize('recorded', (True, False))
+def test_template_of_managed_database(recorded: bool, run: Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The name of the file MUST be the one recorded in the parsed data of a managed database, if there is one.'''
+    source = {'name': 'dat'} | ({'file_name': 'original.v1.dat'} if recorded else {})
+    header = write_cache(DatabaseCollection.scan(run.library.dats)[0], tmp_path / 'parsed', source=source)
+    parsed = DatabaseCollection((DATCache(header),))
+    monkeypatch.setattr(Frontend, 'load_database', lambda self, db_id, /: parsed)
+    run(DatabaseID(id='test'), dir_template='{datFileName}')
+    assert run.files() == ['original.v1/game.gb' if recorded else 'Unknown/game.gb']
+
+
+def test_template_dat_disappears(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A DAT whose name cannot be found any more MUST be an error of the DAT.'''
+    def fail(*_: object, **__: object) -> None:
+        raise FileNotFoundError(errno.ENOENT, 'Gone')
+
+    monkeypatch.setattr(manage, 'get_node', fail)
+    with pytest.raises(ManageDatError, match=r'Failed to load .*Gone'):
+        run(run.library.dats, dir_template='{datFileName}')
+
+
 def test_dat_folders(run: Run, tmp_path: Path) -> None:
     '''Folders of DATs MUST be relative to the directory given for them, and MUST NOT be used for files, archives, and databases.'''
     data = (run.library.roms / 'source.gb').read_bytes()
@@ -304,11 +377,15 @@ def test_clash_without_game_folder(run: Run) -> None:
     ({'dir_letter': True, 'dir_letter_count': 256}, 'between 1 and 255'),
     ({'dir_dat_mirror': True}, 'dir_dat_mirror cannot be used without a DAT'),
     ({'dir_dat_description': True, 'dat_only_filters': ('no_device',)}, 'dir_dat_description, no_device cannot be used without a DAT'),
+    ({'dir_template': '{region}/{datVersion}/{category}'}, '{datVersion} in dir_template, {category} in dir_template cannot be used without'),
+    ({'dir_template': 'a/../b'}, "dir_template: 'a/../b' contains the folder"),
+    ({'dir_template': ''}, "dir_template: '' does not name a folder"),
+    ({'dir_template': '{genre}', 'option_name': str.upper}, 'DIR_TEMPLATE: unknown token {genre}'),
     ({'dir_dat_mirror': True, 'option_name': str.upper}, 'DIR_DAT_MIRROR cannot be used without a DAT'),
 ))
 def test_folder_usage_errors(options: dict[str, Any], message: str, run: Run) -> None:
     '''Options for folders that cannot be used together, or without a DAT, MUST be refused before anything is done.'''
-    with pytest.raises(ManageUsageError, match=message):
+    with pytest.raises(ManageUsageError, match=re.escape(message)):
         run(DatSelection.NONE, **options)
     assert not run.target.exists()
 
