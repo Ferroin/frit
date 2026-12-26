@@ -343,9 +343,10 @@ combined in this order:
 
 | Argument | Default | Adds | Example |
 | --- | --- | --- | --- |
+| `dir_template` | null | the folders that a template gives, such as `{region}` | `USA/Zelda.gb` |
 | `dir_mirror` | `false` | the folder in `source` that holds the first file of the game | `rpg/new/No-Intro/Zelda.gb` |
 | `dir_dat_mirror` | `false` | the folder of the DAT in the directory given in `dats` | `Nintendo/No-Intro/Zelda.gb` |
-| `dir_dat_name` | `true` | the name of the DAT, or the platform without DATs | `No-Intro/Zelda.gb` |
+| `dir_dat_name` | null, for `true` without `dir_template` | the name of the DAT, or the platform without DATs | `No-Intro/Zelda.gb` |
 | `dir_dat_description` | `false` | the description of the DAT, if it has one | `No-Intro/Game Boy games/Zelda.gb` |
 | `dir_letter` | `false` | the first letter of the name, or `#` if it is not `A` to `Z` | `No-Intro/Z/Zelda.gb` |
 | `dir_letter_count` | null | with `dir_letter`, the number of letters to use instead of one, such as 3 | `No-Intro/ZEL/Zelda.gb` |
@@ -353,6 +354,9 @@ combined in this order:
 
 `dir_mirror` and `dir_dat_mirror` cannot be given together, `dir_letter_count` needs `dir_letter`, and `dir_dat_mirror`
 and `dir_dat_description` need a DAT.
+
+[Templates](../cli/manage.md#templates) describes the tokens for `dir_template`, some of which need a DAT. A game with
+several regions, languages, or categories gets a copy for each combination of those that the template uses.
 
 ### Archives
 

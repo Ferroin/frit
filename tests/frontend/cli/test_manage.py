@@ -317,6 +317,19 @@ def test_bad_folders(args: tuple[str, ...], library: Library, target: Path) -> N
     assert f"Invalid value for '{args[-2]}'" in result.stderr
 
 
+def test_template(library: Library, target: Path) -> None:
+    '''The template MUST select the folders, and one that is not valid MUST be a usage error.'''
+    library.write('1', b'1')
+    library.dat('dat', {'G (USA, Europe)': {'g': b'1'}})
+    assert _manage(library, target, '--dir-template', '{region}')['games_written'] == 1
+    assert _files(target) == {'EUR/g': b'1', 'USA/g': b'1'}
+    _manage(library, target, '--dir-template', 'x', '--dir-dat-name')
+    assert 'x/dat/g' in _files(target)
+
+    result = _invoke(library, target, '--dir-template', '{genre}', status=ExitStatus.BAD_ARGUMENTS)
+    assert '--dir-template: unknown token {genre}' in ' '.join(result.output.split())
+
+
 def test_raw_fallback(library: Library, target: Path) -> None:
     '''Unrecognized files MUST only be written without a DAT if the option is given.'''
     library.write('file', b'?')

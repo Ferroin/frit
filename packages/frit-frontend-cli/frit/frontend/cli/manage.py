@@ -182,6 +182,11 @@ class _Frontend(ManageFrontend):
          'archives that cannot be read or do not hold the files of the game, and converted ROMs that cannot be read in their format.',
 )
 @click.option(
+    '--dir-template', metavar='TEMPLATE',
+    help='Write games to these folders in TARGET, separated by `/`, in which tokens such as `{region}` stand for data of the game. A game '
+         'with several values for a token is written once for each of them.',
+)
+@click.option(
     '--dir-mirror', is_flag=True,
     help='Write games to the folder in TARGET that their first file has in SOURCE. Cannot be used with `--dir-dat-mirror`.',
 )
@@ -190,8 +195,9 @@ class _Frontend(ManageFrontend):
     help='Write games to the folder that their DAT has in the directory given with `--dat`. Games of databases get no such folder.',
 )
 @click.option(
-    '--dir-dat-name/--no-dir-dat-name', 'dir_dat_name', default=True, show_default=True,
-    help='Write games to a folder named after their DAT, or their platform if no DAT is used.',
+    '--dir-dat-name/--no-dir-dat-name', 'dir_dat_name', default=None,
+    help='Write games to a folder named after their DAT, or their platform if no DAT is used. This is the default unless '
+         '`--dir-template` is given.',
 )
 @click.option(
     '--dir-dat-description', is_flag=True, help='Write games to a folder named after the description of their DAT, if it has one.',
@@ -270,9 +276,10 @@ def manage(
     db_ids: tuple[DatabaseID, ...],
     match_hashes: tuple[str, ...],
     overwrite: str,
+    dir_template: str | None,
     dir_mirror: bool,
     dir_dat_mirror: bool,
-    dir_dat_name: bool,
+    dir_dat_name: bool | None,
     dir_dat_description: bool,
     dir_letter: bool,
     dir_letter_count: int | None,
@@ -315,11 +322,21 @@ def manage(
        is most likely with `db:all`, can make several copies of it.
 
        The options that start with `--dir` select the folders between
-       TARGET and the files of a game. They have the names of the options
-       of igir, and are combined in this order: the mirrored folder, the
-       name of the DAT or platform, the description of the DAT, the
-       letters, and the name of the game. `--dir-dat-mirror` and
-       `--dir-dat-description` need a DAT.
+       TARGET and the files of a game. Except for `--dir-template`, they
+       have the names of the options of igir. They are combined in this
+       order: the template, the mirrored folder, the name of the DAT or
+       platform, the description of the DAT, the letters, and the name of
+       the game. `--dir-dat-mirror` and `--dir-dat-description` need a DAT.
+
+       The tokens for `--dir-template` are those of igir: `{datName}`,
+       `{region}`, `{language}`, `{type}`, `{inputDirname}`,
+       `{outputBasename}`, `{outputName}`, and `{outputExt}`, and with a
+       DAT also `{datFileName}`, `{datDescription}`, `{datVersion}`,
+       `{datDate}`, and `{category}`. `Unknown` is used for a token without a
+       value. A game with several regions, languages, or categories gets a
+       copy for each combination of those in the template. Unless
+       `--reflink never` is given, the copies share their storage where the
+       filesystem supports it.
 
        With `--container`, each game is written to a single archive
        instead, and the files in it have the names that they would
@@ -369,6 +386,7 @@ def manage(
         overwrite=Overwrite(overwrite.lower()),
         dir_mirror=dir_mirror,
         dir_dat_mirror=dir_dat_mirror,
+        dir_template=dir_template,
         dir_dat_name=dir_dat_name,
         dir_dat_description=dir_dat_description,
         dir_letter=dir_letter,

@@ -18,11 +18,22 @@ lazy from types import SimpleNamespace
 import pytest
 
 from frit.frontend._common.output_path import GameSubdir, PathLayout, TargetRules
+from frit.frontend._common.path_template import PathToken
 from frit.frontend._common.selection import GameKind, SelectedFile, SelectedGame, SkipReason, SourceRef
 from tests.disc_descriptors import DescriptorTrack
 lazy from frit.core.util import set_aside_outputs
 lazy from frit.frontend._common import output_path
-lazy from frit.frontend._common.output_path import UnsafePath, archive_paths, member_paths, output_paths, path_key, portable_rules, probe_target
+lazy from frit.frontend._common.output_path import (
+    UnsafePath,
+    archive_paths,
+    member_paths,
+    output_paths,
+    path_key,
+    portable_rules,
+    probe_target,
+    template_folders,
+)
+lazy from frit.frontend._common.path_template import PathTemplate
 lazy from tests.disc_descriptors import write_ccd, write_companion_cue, write_mds, write_toc
 lazy from tests.dolphin_images import build_gamecube_image, build_minimal_wii_disc, write_nfs, write_split_wbfs
 lazy from tests.frontend.rom_library import Library
@@ -614,3 +625,54 @@ def test_converted_path_limit(archive: bool) -> None:
     )
     # The directory has 14 characters, and in an archive, there is another one for the ROM.
     assert converted > plain
+
+
+def _main(game: SelectedGame, extension: str | None = None) -> str:
+    '''Return the values of the tokens for the main file of a game, separated by `|`.'''
+    layout = PathLayout(template=PathTemplate.parse('{outputBasename}|{outputName}|{outputExt}'))
+    ((folder,),) = template_folders(game, layout, extension)
+    return folder
+
+
+@pytest.mark.parametrize(('game', 'extension', 'expected'), (
+    (_game(_file('sub/a.b.nes')), None, 'a.b.nes|a.b|nes'),
+    (_game(_file('a')), None, 'a|a|-'),
+    (_game(_file('t.bin', fixed=True), _file('g.cue'), _file('u.bin', fixed=True)), None, 'g.cue|g|cue'),
+    (_game(_file('t.img'), _file('g.CCD')), None, 'g.CCD|g|CCD'),
+    # The primary file of a ROM is always the first one.
+    (_game(_file('x.iso', ending='.iso'), _file('x.cue'), kind=GameKind.IMAGE), None, 'Game.iso|Game|iso'),
+    (_game(_file('d', disk=True)), None, 'd.chd|d|chd'),
+    (_game(_file('x.new', ending='.new', convert='new'), kind=GameKind.IMAGE), None, 'Game.new|Game|new'),
+    (_game(_file('a.nes'), name='in/G 1.0'), '.zip', 'G 1.0.zip|G 1.0|zip'),
+))
+def test_main_file(game: SelectedGame, extension: str | None, expected: str) -> None:
+    '''The tokens for the output MUST have the same values for all files of a game, which are those of its main file.'''
+    assert _main(game, extension) == expected
+
+
+def test_template_folders() -> None:
+    '''The folders of the template MUST come before all others, for loose files, archives, and MAME disks.'''
+    layout = PathLayout(template=PathTemplate.parse('{datName}/{region}/{inputDirname}'), dat_name=True, letter_count=1)
+    game = _game(
+        _file('a'), _file('d', disk=True), group='A/B', source_folder='in/put',
+        token_values=frozendict({PathToken.REGION: ('USA', 'EUR')}),
+    )
+    folders = template_folders(game, layout)
+    assert folders == (('A-B', 'USA', 'in', 'put'), ('A-B', 'EUR', 'in', 'put'))
+    assert list(map(str, output_paths(game, EXT4, layout, folders[1]))) == ['A-B/EUR/in/put/A-B/G/Game/a', 'A-B/EUR/in/put/A-B/G/Game/d.chd']
+    archive, disks = archive_paths(game, EXT4, '.zip', layout, folders[0])
+    assert (str(archive), str(disks[1])) == ('A-B/USA/in/put/A-B/G/Game.zip', 'A-B/USA/in/put/A-B/G/Game/d.chd')
+    assert template_folders(game, PathLayout()) == ((),)
+
+
+def test_template_names() -> None:
+    '''The folders of the template MUST be made safe for the target, and their characters MUST be tested on it.'''
+    game = _game(_file('a'), group='xy:é', token_values=frozendict({PathToken.CATEGORY: ('ü',)}))
+    layout = PathLayout(template=PathTemplate.parse('ö/{datName}/{category}'), dat_name=False)
+    (folders,) = template_folders(game, layout)
+    assert str(output_paths(game, WINDOWS, layout, folders)[0]) == 'ö/xy_é/ü/a'
+    assert output_path.name_characters([game], layout) == {'ö', 'é', 'ü'}
+
+    for name in ('..', 'x' * 256):
+        with pytest.raises(UnsafePath):
+            output_paths(game, EXT4, layout, (name,))

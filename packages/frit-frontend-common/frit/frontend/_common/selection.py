@@ -13,6 +13,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING, cast
 lazy import os
+lazy import re
 
 lazy from collections import defaultdict
 lazy from functools import cache, partial
@@ -24,6 +25,9 @@ from frit.core.rom.base import ViewDerivation
 from frit.core.types.exceptions import FRITException, InvalidPath
 lazy from frit.core.dat.assembly import SHEET_EXTENSIONS, GameAssembler, UnusedReason, match_records, record_refusal
 lazy from frit.core.dat.base import SourceChanged
+lazy from frit.core.dat.filter import FieldPattern
+lazy from frit.core.dat.flags import entry_type
+lazy from frit.core.dat.intl import entry_languages, entry_regions
 lazy from frit.core.dat.match import MatchKind, MatchSubject
 lazy from frit.core.dat.types import DatabaseEntry, ItemKind
 lazy from frit.core.file.node import (
@@ -43,6 +47,7 @@ lazy from frit.core.types.format import FormatMatch
 lazy from frit.core.util import file_size, path_fingerprint, record_path_dependency, track_path_dependencies
 
 lazy from .dat_load import worker_collection
+lazy from .path_template import PathToken
 lazy from .scan import SCAN_BATCH_SIZE, ScanResult, cached_scan, describe_error, load_rom, run_scan, scan_path
 
 if TYPE_CHECKING:
@@ -54,7 +59,7 @@ if TYPE_CHECKING:
     from frit.core.dat.base import FileDatabase
     from frit.core.dat.collection import DatabaseCollection, FilteredMatches
     from frit.core.dat.filter import EntryFilter
-    from frit.core.dat.types import EntryItem
+    from frit.core.dat.types import DatabaseMetadata, EntryItem
     from frit.core.rom.base import ROM, ROMView
     from frit.core.util import PathDependency
 
@@ -200,6 +205,10 @@ class SelectedGame:
        directory that was scanned. Both are separated by `/`, do not
        include archives, and are empty for the directory itself.
 
+       `token_values` holds the values of the tokens of a PathTemplate that
+       come from the DAT or the name of the game, if they were asked for.
+       Those without a value are left out.
+
        `not_converted` lists the primary files of the ROMs that are in a
        format to convert, but that are copied because the game does not use
        all of their files. A game that consists of a single converted ROM
@@ -212,6 +221,7 @@ class SelectedGame:
     description: str | None = None
     dat_folder: str = ''
     source_folder: str = ''
+    token_values: frozendict[PathToken, tuple[str, ...]] = frozendict()
     not_converted: tuple[Path, ...] = ()
 
 
@@ -351,6 +361,35 @@ def _load(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, chos
     # Directories are left out, as files that have nothing to do with the ROM may be added to them.
     states = {(state[0], state) for _, state in dependencies if state is not None and S_ISREG(state[3])}
     return _LoadedROM(rom=rom, paths=paths, fingerprints=tuple(sorted(states)))
+
+
+def _token_values(
+    tokens: Collection[PathToken], entry: DatabaseEntry, metadata: DatabaseMetadata | None = None, file_name: str | None = None,
+) -> frozendict[PathToken, tuple[str, ...]]:
+    '''Return the values that an entry, and the metadata and file name of its DAT, give for `tokens`, which are only determined for these.'''
+    found: dict[PathToken, Iterable[str | None]] = {}
+
+    for token in tokens:
+        match token:
+            case PathToken.REGION:
+                found[token] = entry_regions(entry)
+            case PathToken.LANGUAGE:
+                found[token] = entry_languages(entry)
+            case PathToken.TYPE:
+                found[token] = (entry_type(entry).value,)
+            case PathToken.CATEGORY:
+                found[token] = FieldPattern(field='category', pattern=re.compile('')).values(entry)
+            case PathToken.DAT_FILE_NAME:
+                found[token] = (file_name,)
+            case PathToken.DAT_DESCRIPTION if metadata is not None:
+                found[token] = (metadata.description,)
+            case PathToken.DAT_VERSION if metadata is not None:
+                found[token] = (metadata.version,)
+            case PathToken.DAT_DATE if metadata is not None:
+                found[token] = (metadata.date,)
+
+    present = {token: tuple(value for value in values if value and value.strip()) for token, values in found.items()}
+    return frozendict({token: values for token, values in present.items() if values})
 
 
 def strip_extension(name: str, extensions: Iterable[str]) -> str:
@@ -627,6 +666,7 @@ def select_by_detection(
     max_pending: int = 16,
     cancelled: Callable[[], bool] | None = None,
     convert: Mapping[str, str] = frozendict(),
+    tokens: Collection[PathToken] = (),
 ) -> SelectionResult:
     '''Select every ROM found under `options.root` that FRIT recognizes, ordered by the paths of their primary files.
 
@@ -642,7 +682,9 @@ def select_by_detection(
        applied to an entry that only has the name of the game, so it should
        not use the filters named by dat_only_filters(). `convert` maps the
        IDs of the formats whose ROMs are converted to those of the formats
-       to convert them to, which MUST be supported.
+       to convert them to, which MUST be supported. `tokens` selects the
+       tokens to determine SelectedGame.token_values for, from the name of
+       the game.
 
        The other arguments are those of run_scan().'''
     report = run_scan(
@@ -655,10 +697,15 @@ def select_by_detection(
     used: set[Path] = set()
 
     for rom in _unique_roms(report.items):
-        if entry_filter is None or entry_filter(DatabaseEntry(name=rom.name)):
+        entry = DatabaseEntry(name=rom.name)
+
+        if entry_filter is None or entry_filter(entry):
             files = tuple(replace(file, ending=None) for file in rom.files)
             paths = (*rom.paths, *rom.reference.patches)
-            game = SelectedGame(group=rom.group, name=rom.name, kind=rom.kind, files=files, paths=paths, source_folder=folder(rom.location))
+            game = SelectedGame(
+                group=rom.group, name=rom.name, kind=rom.kind, files=files, paths=paths, source_folder=folder(rom.location),
+                token_values=_token_values(tokens, entry),
+            )
             games.append(_convert_game(game, rom, convert))
             used.update(paths)
         else:
@@ -830,20 +877,24 @@ class _Selector:
     __slots__ = (
         '__collection',
         '__convert',
+        '__dat_file_names',
         '__dat_folders',
         '__folder',
         '__roms',
+        '__tokens',
     )
 
     def __init__(
         self: Self, collection: DatabaseCollection, dat_folders: Sequence[str], roms: Mapping[Path, _FoundROM], root: Path,
-        convert: Mapping[str, str],
+        convert: Mapping[str, str], tokens: Collection[PathToken], dat_file_names: Sequence[str | None],
     ) -> None:
         self.__collection = collection
         self.__convert = convert
+        self.__dat_file_names = dat_file_names
         self.__dat_folders = dat_folders
         self.__folder = disk_folders(root)
         self.__roms = roms
+        self.__tokens = tokens
 
     def __rom(self: Self, source: object) -> _FoundROM:
         return self.__roms[cast('Path', source)]
@@ -962,9 +1013,12 @@ class _Selector:
 
     def __game(self: Self, game: AssembledGame, kind: GameKind, files: tuple[SelectedFile, ...], paths: tuple[Path, ...]) -> SelectedGame:
         database = self.__collection[game.database]
+        entry = database[game.entry]
+        file_name = self.__dat_file_names[game.database] if self.__dat_file_names else None
         return SelectedGame(
-            group=database.name, name=database[game.entry].name, kind=kind, files=files, paths=paths, description=database.metadata.description,
+            group=database.name, name=entry.name, kind=kind, files=files, paths=paths, description=database.metadata.description,
             dat_folder=self.__dat_folders[game.database] if self.__dat_folders else '', source_folder=self.__folder(files[0].sources[0].path),
+            token_values=_token_values(self.__tokens, entry, database.metadata, file_name),
         )
 
     def __item(
@@ -1031,6 +1085,8 @@ def select_with_dats(
     cancelled: Callable[[], bool] | None = None,
     archive_finder: Callable[[Sequence[SelectedGame]], FindArchive] | None = None,
     convert: Mapping[str, str] = frozendict(),
+    tokens: Collection[PathToken] = (),
+    dat_file_names: Sequence[str | None] = (),
 ) -> SelectionResult:
     '''Select the entries of DATs that the ROMs found under `options.root` complete, in the order of the DATs and their entries.
 
@@ -1053,6 +1109,11 @@ def select_with_dats(
        those of the formats to convert them to, which MUST be supported. A
        ROM is only converted for the games that use all of its files, for
        which it is then preferred to other sources of the same data.
+
+       `tokens` selects the tokens to determine SelectedGame.token_values
+       for. `dat_file_names` holds the name of the file of each DAT without
+       its extension, or None if it is not known, and is only needed for
+       PathToken.DAT_FILE_NAME.
 
        `archive_finder` is called once after the scan with each form that
        the games can have, with all sources of their files. It returns a
@@ -1082,7 +1143,7 @@ def select_with_dats(
     for rom in roms.values():
         assembler.add(rom.records)
 
-    selector = _Selector(collection, dat_folders, roms, options.root, convert)
+    selector = _Selector(collection, dat_folders, roms, options.root, convert, tokens, dat_file_names)
 
     try:
         complete = {(game.database, game.entry): game for game in assembler.games()}

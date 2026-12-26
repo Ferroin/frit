@@ -17,7 +17,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 lazy from functools import partial
-lazy from pathlib import Path
+lazy from pathlib import Path, PurePath
 
 from frit.core.dat.types import FILE_HASHES
 from frit.core.types.exceptions import FRITException
@@ -27,7 +27,7 @@ lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.dat.filter import parse_regex
 lazy from frit.core.dat.formats.frit_cache import DATCache
 lazy from frit.core.dat.plugin import database_plugin
-lazy from frit.core.file.node import join_archive_member
+lazy from frit.core.file.node import get_node, join_archive_member
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import CompoundFormat
 
@@ -38,6 +38,7 @@ lazy from .dat_load import DatSources, database_collection
 lazy from .dat_source import DatSelection, resolve_dat_sources
 lazy from .match_hashes import match_hash_warnings
 lazy from .output_path import PathLayout, UnsafePath, member_paths, name_characters, portable_rules, probe_target
+lazy from .path_template import DAT_TOKENS, PathTemplate, PathToken
 lazy from .plan import make_plan
 lazy from .scan import RunCancelled, ScanOptions, describe_error
 lazy from .selection import DatChanged, disk_folders, select_by_detection, select_with_dats
@@ -84,6 +85,9 @@ class ManageOptions:
        that the configuration applies if there are DATs, and unrecognized
        files are left out if there are none. The options that start with
        `dir` select the folders of the games, as described for PathLayout.
+       `dir_template` is the text of a PathTemplate. `dir_dat_name` is None
+       if it was not given, which stands for True unless there is a
+       template.
        `dir_letter_count` is None if it was not given, which stands for 1
        if `dir_letter` is True.
 
@@ -99,7 +103,8 @@ class ManageOptions:
 
        `convert` maps IDs or aliases of ROM formats to those of the formats
        that ROMs in them are converted to. `reflink` applies to files that
-       are copied without any change, including archives.
+       are copied without any change, including archives, and to all further
+       copies of a game that the template gives several folders.
 
        `entry_filter` selects the games, and
        `dat_only_filters` names those of its options that need data from a
@@ -111,9 +116,10 @@ class ManageOptions:
     dats: tuple[DatSource, ...] = ()
     match_hashes: tuple[str, ...] = FILE_HASHES
     overwrite: Overwrite = Overwrite.NEVER
+    dir_template: str | None = None
     dir_mirror: bool = False
     dir_dat_mirror: bool = False
-    dir_dat_name: bool = True
+    dir_dat_name: bool | None = None
     dir_dat_description: bool = False
     dir_letter: bool = False
     dir_letter_count: int | None = None
@@ -150,10 +156,16 @@ def _path_layout(options: ManageOptions, /) -> PathLayout:
     if count is not None and not 1 <= count <= MAX_LETTER_COUNT:
         raise ManageUsageError(f'{count_name} has to be between 1 and {MAX_LETTER_COUNT}')
 
+    try:
+        template = None if options.dir_template is None else PathTemplate.parse(options.dir_template)
+    except ValueError as error:
+        raise ManageUsageError(f'{options.option_name("dir_template")}: {error}') from error
+
     return PathLayout(
+        template=template,
         mirror=options.dir_mirror,
         dat_mirror=options.dir_dat_mirror,
-        dat_name=options.dir_dat_name,
+        dat_name=template is None if options.dir_dat_name is None else options.dir_dat_name,
         dat_description=options.dir_dat_description,
         letter_count=(1 if count is None else count) if options.dir_letter else 0,
         game_subdir=options.dir_game_subdir,
@@ -267,7 +279,7 @@ def check_options(options: ManageOptions, /, *, config: Config) -> tuple[Resolve
     except ValueError as error:
         raise ManageUsageError(str(error)) from error
 
-    _path_layout(options)
+    template = _path_layout(options).template
     _packer(options)
     _conversions(options)
     resolved = _resolve_dats(options, config.dats)
@@ -275,7 +287,11 @@ def check_options(options: ManageOptions, /, *, config: Config) -> tuple[Resolve
     if not resolved:
         folders = {'dir_dat_mirror': options.dir_dat_mirror, 'dir_dat_description': options.dir_dat_description}
 
-        if needs_dat := (*(options.option_name(name) for name, given in folders.items() if given), *options.dat_only_filters):
+        tokens = () if template is None else tuple(
+            f'{token.placeholder} in {options.option_name("dir_template")}' for token in template.tokens if token in DAT_TOKENS
+        )
+
+        if needs_dat := (*(options.option_name(name) for name, given in folders.items() if given), *tokens, *options.dat_only_filters):
             raise ManageUsageError(f'{", ".join(needs_dat)} cannot be used without a DAT')
 
     return resolved
@@ -289,10 +305,15 @@ def _check_cancelled(cancelled: Callable[[], bool] | None, errors: tuple[ScanFai
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _LoadedDats:
-    '''The DATs of a run, with their description for worker processes, and the folder of each below the directory given for it.'''
+    '''The DATs of a run, with their description for worker processes, and the folder of each below the directory given for it.
+
+       `file_names` holds the name of the file of each without its
+       extension, or None if it is not known. It is empty unless the
+       template needs these names.'''
     collection: DatabaseCollection
     sources: DatSources
     folders: tuple[str, ...]
+    file_names: tuple[str | None, ...] = ()
 
 
 def _original_path(database: FileDatabase, /) -> Path:
@@ -302,15 +323,28 @@ def _original_path(database: FileDatabase, /) -> Path:
     return database.path.absolute() if recorded is None else Path(recorded)
 
 
+def _file_name(database: FileDatabase, managed: bool, options: ManageOptions, /) -> str | None:
+    '''Return the name of the file that a DAT was read from, without its extension, or None if parsed data does not have it.'''
+    if managed:
+        source = database.source if isinstance(database, DATCache) else None
+        name = None if source is None else source.get('file_name')
+    else:
+        # This leaves out the extension of the compression.
+        name = get_node(_original_path(database), skip_container_formats=options.exclude_container_formats).file_name
+
+    return None if name is None else PurePath(name).stem
+
+
 def _load_dats(
     dats: Sequence[ResolvedDatSource], options: ManageOptions, config: Config, frontend: ManageFrontend, executor: Executor | None,
-    cancelled: Callable[[], bool] | None,
+    cancelled: Callable[[], bool] | None, *, named: bool,
 ) -> _LoadedDats:
-    '''Load the DATs. Raises ManageDatError if any of them cannot be loaded.'''
+    '''Load the DATs, with the names of their files if they are to be `named`. Raises ManageDatError if any of them cannot be loaded.'''
     cache = DiskCache(config.cache.dat_path, max_entries=config.cache.dat.disk_entries)
     databases: list[FileDatabase] = []
     direct: set[Path] = set()
     folders: list[str] = []
+    file_names: list[str | None] = []
 
     for source in dats:
         _check_cancelled(cancelled)
@@ -354,8 +388,14 @@ def _load_dats(
         else:
             folders.extend('' for _ in loaded)
 
+        if named:
+            try:
+                file_names.extend(_file_name(database, not isinstance(source, Path), options) for database in loaded)
+            except (FRITException, OSError, ValueError) as error:
+                raise ManageDatError(f'Failed to load {name}: {error}') from error
+
     collection = DatabaseCollection(databases, entry_filter=options.entry_filter)
-    return _LoadedDats(collection=collection, folders=tuple(folders), sources=DatSources(
+    return _LoadedDats(collection=collection, folders=tuple(folders), file_names=tuple(file_names), sources=DatSources(
         databases=tuple((database.path, database.META.id) for database in databases),
         skip_container_formats=options.exclude_container_formats,
         mem_entries=config.cache.dat.mem_entries,
@@ -379,9 +419,9 @@ def _scan_root(source: Path) -> Path:
 def _select(
     dats: _LoadedDats | None, options: ManageOptions, config: Config, frontend: ManageFrontend,
     executor: Executor | None, max_pending: int, cancelled: Callable[[], bool] | None,
-    archive_finder: Callable[[Sequence[SelectedGame]], FindArchive] | None,
+    archive_finder: Callable[[Sequence[SelectedGame]], FindArchive] | None, tokens: Collection[PathToken],
 ) -> SelectionResult:
-    '''Scan the source for the games to copy.'''
+    '''Scan the source for the games to copy, with the values for `tokens`.'''
     convert = _conversions(options)
     # Without DATs, unrecognized files are only copied on request, whatever priority their format is configured to have.
     last_resort = bool(options.raw_fallback) if dats is None or options.raw_fallback is not None else config.raw_fallback
@@ -401,14 +441,14 @@ def _select(
         if dats is None:
             return select_by_detection(
                 options=scan_options, choose_format=choose_format, entry_filter=options.entry_filter, executor=executor, observer=observer,
-                max_pending=max_pending, cancelled=cancelled, convert=convert,
+                max_pending=max_pending, cancelled=cancelled, convert=convert, tokens=tokens,
             )
 
         try:
             return select_with_dats(
                 dats.collection, options=scan_options, sources=dats.sources, choose_format=choose_format, dat_folders=dats.folders,
                 hashes=options.match_hashes, executor=executor, observer=observer, max_pending=max_pending, cancelled=cancelled,
-                archive_finder=archive_finder, convert=convert,
+                archive_finder=archive_finder, convert=convert, tokens=tokens, dat_file_names=dats.file_names,
             )
         except (DatChanged, SourceChanged) as error:
             raise ManageDatError(str(error)) from error
@@ -501,9 +541,10 @@ def _run(
     dats = None
     layout = _path_layout(options)
     packer = _packer(options, cancelled)
+    tokens = () if layout.template is None else layout.template.tokens
 
     if resolved:
-        dats = _load_dats(resolved, options, config, frontend, executor, cancelled)
+        dats = _load_dats(resolved, options, config, frontend, executor, cancelled, named=PathToken.DAT_FILE_NAME in tokens)
 
         for message in match_hash_warnings(dats.collection, options.match_hashes):
             frontend.warn(message)
@@ -512,7 +553,7 @@ def _run(
     names = _TargetNames(options, layout)
     selection = _select(
         dats, options, config, frontend, executor, max(1, (1 if shared else 4) * config.concurrency.worker_processes), cancelled,
-        None if packer is None else partial(_archive_finder, packer=packer, names=names),
+        None if packer is None else partial(_archive_finder, packer=packer, names=names), tokens,
     )
     _check_cancelled(cancelled, selection.errors)
 

@@ -7,33 +7,38 @@
    to write before anything is written, so that all clashes between games
    are known in advance.'''
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, cast
 lazy from concurrent.futures import BrokenExecutor, CancelledError
 lazy from pathlib import PurePosixPath
 
-lazy from .output_path import UnsafePath, archive_paths, member_paths, output_paths, path_key
+lazy from .output_path import PathLayout, UnsafePath, archive_paths, member_paths, output_paths, path_key, template_folders
 lazy from .scan import ScanFailure, describe_error
 lazy from .selection import SkipReason, group_skipped
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
     from typing import Final, Self
 
     from .archive_output import Packer
-    from .output_path import PathLayout, TargetRules
+    from .output_path import TargetRules
     from .selection import SelectedFile, SelectedGame, SelectionResult, SourceRef, UnselectedGame
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class GameName:
-    '''The name of a game, and that of its DAT or platform.'''
+    '''The name of a game, and that of its DAT or platform.
+
+       `folder` is the folder from the template for a copy of a game that has
+       several, and None for the game as a whole.'''
     group: str
     name: str
+    folder: str | None = None
 
     def __str__(self: Self) -> str:
-        return f'{self.name!r} of {self.group!r}'
+        name = f'{self.name!r} of {self.group!r}'
+        return name if self.folder is None else f'the copy of {name} in {self.folder!r}'
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -84,9 +89,14 @@ class PlannedArchive:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PlannedGame:
-    '''A game to write. `outputs` holds the positions of its files in the outputs of the plan, which several games may share.'''
+    '''A game to write, or one of several copies of it.
+
+       `outputs` holds the positions of its files in the outputs of the plan,
+       which several games may share. `source` is the position of the game in
+       the selection, which is the same for all of its copies.'''
     game: GameName
     outputs: tuple[int, ...]
+    source: int = 0
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -94,7 +104,8 @@ class Clash:
     '''Different data for the same path below the target.
 
        `games` holds the game that was planned first and the one that is
-       skipped, or a single game if the files are both of that game.'''
+       skipped, or a single game if the files are both of that game. If a
+       game has several copies, these are single copies.'''
     path: str
     games: tuple[GameName, ...]
 
@@ -113,7 +124,10 @@ class Plan:
        reason, `incomplete` lists the entries of DATs that lack files, and
        `errors` the paths that could not be processed. `not_converted` lists
        the primary files of the ROMs that are in a format to convert, but
-       that are copied because a game does not use all of their files.'''
+       that are copied because a game does not use all of their files.
+
+       `copies` maps the positions of outputs to those before them with the
+       same data for earlier copies of the same game.'''
     outputs: tuple[PlannedFile | PlannedArchive, ...]
     games: tuple[PlannedGame, ...]
     clashes: tuple[Clash, ...] = ()
@@ -121,6 +135,7 @@ class Plan:
     incomplete: tuple[UnselectedGame, ...] = ()
     errors: tuple[ScanFailure, ...] = ()
     not_converted: tuple[Path, ...] = ()
+    copies: frozendict[int, tuple[int, ...]] = frozendict()
 
 
 class _GameClash(Exception):
@@ -196,7 +211,7 @@ class _Planner:
 
         return digests[0] == digests[1]
 
-    def members(self: Self, name: GameName, path: PurePosixPath, outputs: Iterable[PlannedFile]) -> tuple[PlannedFile, ...]:
+    def members(self: Self, name: GameName, path: PurePosixPath, outputs: Sequence[PlannedFile]) -> tuple[PlannedFile, ...]:
         '''Return the files of a game that the archive at `path` holds, or raise _GameClash if they need the same name for different data.'''
         planner = _Planner(self.__hash_source)
 
@@ -209,8 +224,8 @@ class _Planner:
 
         return cast('tuple[PlannedFile, ...]', tuple(planner.outputs))
 
-    def add(self: Self, name: GameName, outputs: Iterable[PlannedFile | PlannedArchive]) -> None:
-        '''Add a game with all of its files, or raise _GameClash without adding any of them.'''
+    def add(self: Self, name: GameName, outputs: Sequence[PlannedFile | PlannedArchive], source: int = 0) -> tuple[int, ...]:
+        '''Add a game with all of its files, or raise _GameClash without adding any of them. Returns the position of each of `outputs`.'''
         files: dict[str, PlannedFile | PlannedArchive] = {}
         folders: dict[str, PurePosixPath] = {}
 
@@ -246,7 +261,8 @@ class _Planner:
         for key in folders:
             self.__folders.setdefault(key, position)
 
-        self.games.append(PlannedGame(game=name, outputs=tuple(self.__files[key] for key in files)))
+        self.games.append(PlannedGame(game=name, outputs=tuple(self.__files[key] for key in files), source=source))
+        return tuple(self.__files[path_key(output.path)] for output in outputs)
 
 
 def _copied_output(path: PurePosixPath, file: SelectedFile) -> PlannedOutput:
@@ -269,12 +285,12 @@ def _recorded_size(source: SourceRef) -> int:
 
 
 def _packed_outputs(
-    game: SelectedGame, name: GameName, planner: _Planner, rules: TargetRules, layout: PathLayout | None, packer: Packer,
+    game: SelectedGame, name: GameName, planner: _Planner, rules: TargetRules, layout: PathLayout, folders: Sequence[str], packer: Packer,
 ) -> tuple[PlannedFile | PlannedArchive, ...]:
     '''Return the archive of a game, followed by its MAME disks. Raises UnsafePath and _GameClash.'''
     names = member_paths(game, rules)
-    path, disks = archive_paths(game, rules, packer.format.extension, layout)
-    members = (_output(member, file) for member, file in zip(names, game.files, strict=True) if member is not None)
+    path, disks = archive_paths(game, rules, packer.format.extension, layout, folders)
+    members = tuple(_output(member, file) for member, file in zip(names, game.files, strict=True) if member is not None)
     # The selection already put the files of an archive that can be copied first.
     source = packer.find_copy(game.files, names, preferred=True)
     # The size is the one that the scan found, as the archive may be gone by now, which is only an error of this file.
@@ -303,6 +319,10 @@ def make_plan(
        data are written once. Files that a conversion adds are not known
        yet, so they can only be checked once they are written.
 
+       A game gets a copy for each item of template_folders(), except for
+       those that have the same paths as another. Each copy is planned like
+       a game of its own, so the others are still planned if it is left out.
+
        If `packer` is given, the games that it packs get an archive with
        the paths of archive_paths() and member_paths(). An archive counts
        as a single file, and the files in it are compared like others.
@@ -311,42 +331,70 @@ def make_plan(
        is only called for files with the same path and size whose known
        hashes have no name in common. If it fails, the files are handled as
        different, except that BrokenExecutor and CancelledError are not
-       caught. `warn` is called with a message for each game that is
+       caught. `warn` is called with a message for each game or copy that is
        left out, as soon as it is.'''
+    if layout is None:
+        layout = PathLayout()
+
     planner = _Planner(hash_source)
     clashes = []
     used: set[Path] = set()
     not_converted: set[Path] = set()
     refused: list[tuple[SelectedGame, SkipReason]] = []
+    copies: dict[int, tuple[int, ...]] = {}
 
-    for game in selection.games:
-        name = GameName(group=game.group, name=game.name)
+    for source, game in enumerate(selection.games):
+        packs = packer is not None and packer.packs(game)
+        targets = template_folders(game, layout, packer.format.extension if packer is not None and packs else None)
+        reasons_left_out: list[SkipReason] = []
+        # The positions of the outputs of each copy that was planned, by their paths.
+        planned: dict[tuple[str, ...], tuple[int, ...]] = {}
 
-        try:
-            if packer is not None and packer.packs(game):
-                planner.add(name, _packed_outputs(game, name, planner, rules, layout, packer))
-            else:
-                planner.add(name, map(_output, output_paths(game, rules, layout), game.files))
-        except UnsafePath as error:
-            refused.append((game, error.reason))
-            warn(f'Skipping {name}: {error}')
-        except _GameClash as error:
-            others = () if error.other is None else (planner.games[error.other].game,)
-            clash = Clash(path=str(error.path), games=(*others, name))
-            clashes.append(clash)
-            refused.append((game, SkipReason.CLASH))
-            warn(str(clash))
-        else:
+        for folders in targets:
+            whole = GameName(group=game.group, name=game.name)
+            name = replace(whole, folder='/'.join(folders)) if len(targets) > 1 else whole
+
+            try:
+                outputs = (
+                    _packed_outputs(game, name, planner, rules, layout, folders, packer) if packer is not None and packs
+                    else tuple(map(_output, output_paths(game, rules, layout, folders), game.files))
+                )
+                paths = tuple(path_key(output.path) for output in outputs)
+
+                if paths not in planned:
+                    planned[paths] = planner.add(name, outputs, source)
+            except UnsafePath as error:
+                reasons_left_out.append(error.reason)
+                warn(f'Skipping {name}: {error}')
+            except _GameClash as error:
+                # Files of a single copy that need the same path do so in every copy.
+                games = (whole,) if error.other is None else (planner.games[error.other].game, name)
+                clash = Clash(path=str(error.path), games=games)
+                clashes.append(clash)
+                reasons_left_out.append(SkipReason.CLASH)
+                warn(str(clash))
+
+                if error.other is None:
+                    break
+
+        if planned:
             used.update(game.paths)
             not_converted.update(game.not_converted)
+        else:
+            refused.extend((game, reason) for reason in reasons_left_out)
+
+        for same in zip(*planned.values(), strict=True):
+            for index, position in enumerate(same[1:], 1):
+                # Another game may have planned the output already, or the same game if several of its files have the same path.
+                copies.setdefault(position, tuple(earlier for earlier in dict.fromkeys(same[:index]) if earlier != position))
 
     order = tuple(SkipReason).index
     reasons = {path: reason for reason, paths in selection.skipped.items() for path in paths}
 
     for game, reason in refused:
-        copies = (source.path for file in game.files for each in file.originals or (file,) for source in each.sources[1:])
+        others = (other.path for file in game.files for each in file.originals or (file,) for other in each.sources[1:])
 
-        for path in (*game.paths, *copies):
+        for path in (*game.paths, *others):
             if path not in used:
                 reasons[path] = min(reason, reasons.get(path, reason), key=order)
 
@@ -358,6 +406,7 @@ def make_plan(
         incomplete=selection.incomplete,
         errors=(*selection.errors, *planner.errors),
         not_converted=tuple(sorted(not_converted)),
+        copies=frozendict(copies),
     )
 
 

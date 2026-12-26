@@ -18,12 +18,13 @@ lazy from frit.frontend._common.dat_load import DatSources
 lazy from frit.frontend._common.scan import ScanOptions
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Collection, Mapping, Sequence
     from concurrent.futures import Executor
     from pathlib import Path
     from typing import Any, Self
 
     from frit.core.dat.filter import EntryFilter
+    from frit.frontend._common.path_template import PathToken
     from frit.frontend._common.scan import ChooseFormat
     from frit.frontend._common.selection import FindArchive, SelectedGame, SelectionResult
 
@@ -96,22 +97,24 @@ class Library:
     def select(
         self: Self, *, last_resort: bool = True, choose_format: ChooseFormat = never_choose, entry_filter: EntryFilter | None = None,
         executor: Executor | None = None, find_archive: FindArchive | None = None, convert: Mapping[str, str] = frozendict(),
+        tokens: Collection[PathToken] = (), dat_file_names: Sequence[str | None] = (),
     ) -> SelectionResult:
         '''Select games with the DATs, recognizing every file unless `last_resort` is False.'''
         collection, sources = self.collection(entry_filter)
         return selection.select_with_dats(
             collection, options=self.options(last_resort=last_resort), sources=sources, choose_format=choose_format,
             executor=executor, archive_finder=None if find_archive is None else lambda _: find_archive, convert=convert,
+            tokens=tokens, dat_file_names=dat_file_names,
         )
 
     def detect(
         self: Self, *, last_resort: bool = False, choose_format: ChooseFormat = never_choose, entry_filter: EntryFilter | None = None,
-        executor: Executor | None = None, convert: Mapping[str, str] = frozendict(),
+        executor: Executor | None = None, convert: Mapping[str, str] = frozendict(), tokens: Collection[PathToken] = (),
     ) -> SelectionResult:
         '''Select games without DATs.'''
         return selection.select_by_detection(
             options=self.options(last_resort=last_resort), choose_format=choose_format, entry_filter=entry_filter,
-            executor=executor, convert=convert,
+            executor=executor, convert=convert, tokens=tokens,
         )
 
     def skipped(self: Self, result: SelectionResult) -> dict[str, list[str]]:

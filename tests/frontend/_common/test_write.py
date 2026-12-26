@@ -33,6 +33,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.frontend._common import write
 lazy from frit.frontend._common.archive_output import Packer, archive_format
 lazy from frit.frontend._common.output_path import PathLayout, TargetRules, member_paths
+lazy from frit.frontend._common.path_template import PathTemplate
 lazy from frit.frontend._common.plan import Plan, PlannedArchive, PlannedConversion, make_plan
 lazy from frit.frontend._common.selection import SkipReason, SourceRef
 lazy from frit.frontend._common.write import BuiltOutput, ManageSummary, StopReason, WriteOptions, run_plan
@@ -54,6 +55,7 @@ if TYPE_CHECKING:
 
     from frit.core.rom.base import ROM
     from frit.core.types.file import ROBinary
+    from frit.core.util import PathDependency
     from frit.frontend._common.archive_output import ArchiveFormat
     from frit.frontend._common.plan import PlannedOutput
     from frit.frontend._common.selection import SelectedGame, SelectionResult
@@ -78,9 +80,9 @@ class Target:
     '''The library of a test with a target directory, `target`, that games are written to.
 
        They are written as loose files unless `archive` is set, and `copy` then selects the archives to copy.
-       `convert` has the formats to convert. The data is always copied unless `reflink` is changed, so that the tests
-       do not depend on the filesystem.'''
-    __slots__ = ('archive', 'convert', 'copy', 'library', 'observer', 'reflink', 'target')
+       `convert` has the formats to convert, and `template` is the template for the folders. The data is always copied
+       unless `reflink` is changed, so that the tests do not depend on the filesystem.'''
+    __slots__ = ('archive', 'convert', 'copy', 'library', 'observer', 'reflink', 'target', 'template')
 
     def __init__(self: Self, directory: Path) -> None:
         self.library = Library(directory)
@@ -90,6 +92,7 @@ class Target:
         self.convert: dict[str, str] = {}
         self.copy = CopyContainers.VALID
         self.reflink = Reflink.NEVER
+        self.template: str | None = None
 
     def options(self: Self, overwrite: Overwrite = Overwrite.NEVER, *, space_check: bool = True) -> WriteOptions:
         return WriteOptions(
@@ -100,6 +103,7 @@ class Target:
     def plan(self: Self, selection: SelectionResult | None = None) -> Plan:
         '''Plan the selected games, or those that match the DATs, without a folder for the DAT.'''
         packer = None if self.archive is None else Packer(self.archive, copy=self.copy)
+        template = None if self.template is None else PathTemplate.parse(self.template)
 
         def find_archive(game: SelectedGame) -> tuple[Path | None, ...] | None:
             assert packer is not None
@@ -108,11 +112,14 @@ class Target:
             return None if source is None else tuple(None if name is None else source.path / name for name in names)
 
         if selection is None:
-            selection = self.library.select(find_archive=None if packer is None else find_archive, convert=self.convert)
+            selection = self.library.select(
+                find_archive=None if packer is None else find_archive, convert=self.convert,
+                tokens=() if template is None else template.tokens,
+            )
 
         return make_plan(
-            selection, TargetRules(), hash_source=lambda source: pytest.fail(str(source)), warn=pytest.fail, layout=PathLayout(dat_name=False),
-            packer=packer,
+            selection, TargetRules(), hash_source=lambda source: pytest.fail(str(source)), warn=pytest.fail, packer=packer,
+            layout=PathLayout(dat_name=False, template=template),
         )
 
     def run(
@@ -587,6 +594,300 @@ def test_reflink_real(target: Target, tmp_path: Path) -> None:
     assert _counts(target.run()) == (2, 3, 0, 0, 0)
     (target.library.roms / '1a').write_bytes(b'xx')
     assert target.files() == WRITTEN
+
+
+class CopyReflinks:
+    '''A stand-in for reflink_file() that refuses empty files, and raises `error` for files in the target if it is set.'''
+    __slots__ = ('after', 'error', 'names', 'target')
+
+    def __init__(self: Self, target: Path) -> None:
+        self.target = target
+        self.names: list[str] = []
+        self.error: Exception | None = None
+        self.after: Callable[[Path], object] = lambda source: None
+
+    def __call__(self: Self, source: Path, target: Path) -> None:
+        copied = source.is_relative_to(self.target)
+        self.names.append(source.relative_to(self.target).as_posix() if copied else source.name)
+        if not source.stat().st_size:
+            raise util.ReflinkUnsupported(*UNSUPPORTED)
+        if copied and self.error is not None:
+            raise self.error
+        shutil.copyfile(source, target)
+        if copied:
+            self.after(source)
+
+
+COPIED = 'A (USA, Europe)'
+
+
+@pytest.fixture
+def copies(target: Target, monkeypatch: pytest.MonkeyPatch) -> CopyReflinks:
+    '''Make `target` write a copy of each game for each region, with reflinks that are not real.'''
+    fake = CopyReflinks(target.target)
+    target.template = '{region}'
+    target.reflink = Reflink.ALWAYS
+    monkeypatch.setattr(write, 'reflink_file', fake)
+    return fake
+
+
+@pytest.mark.parametrize('overwrite', (Overwrite.NEVER, Overwrite.ALWAYS))
+@pytest.mark.parametrize('workers', (True, False))
+def test_copies(workers: bool, overwrite: Overwrite, target: Target, copies: CopyReflinks) -> None:
+    '''The later copies of a game MUST be reflinks of the first one, and the game MUST be counted once.'''
+    target.games({'A (USA, Europe, Japan)': {'a': b'1a'}})
+    expected = dict.fromkeys(('EUR/a', 'JPN/a', 'USA/a'), b'1a')
+    if overwrite is Overwrite.ALWAYS:
+        target.existing(dict.fromkeys(expected, b'old'))
+
+    with ThreadPoolExecutor(1) as executor:
+        summary = target.run(overwrite, executor=executor if workers else None)
+
+    assert _counts(summary) == ((1, 3, 0, 0, 0) if overwrite is Overwrite.NEVER else (1, 0, 3, 0, 0))
+    assert target.files() == expected
+    assert copies.names == ['1a', 'USA/a', 'USA/a']
+    assert _counts(target.run()) == (0, 0, 0, 3, 0)
+
+
+def test_copies_without_reflinks(target: Target, copies: CopyReflinks) -> None:
+    '''No reflink MUST be tried between copies if the option says so.'''
+    target.games({COPIED: {'a': b'1a'}})
+    target.reflink = Reflink.NEVER
+    target.run()
+    assert (target.files(), copies.names) == ({'EUR/a': b'1a', 'USA/a': b'1a'}, [])
+
+
+def test_copies_of_changed_data(target: Target, copies: CopyReflinks) -> None:
+    '''Data that is not in a file of its own in the source MUST only be extracted for the first copy.'''
+    target.library.dat('dat', {COPIED: {'a': b'zipped'}})
+    target.library.zip('a.zip', {'member': b'zipped'})
+    assert _counts(target.run()) == (1, 2, 0, 0, 0)
+    assert (target.files(), copies.names) == ({'EUR/a': b'zipped', 'USA/a': b'zipped'}, ['USA/a'])
+
+
+@pytest.mark.parametrize('mode', (Reflink.AUTO, Reflink.ALWAYS))
+@pytest.mark.parametrize(('supported', 'names'), (
+    (False, ['1a', 'USA/a', '1a', '2b', '2b']),
+    (True, ['1a', 'USA/a', '1a', '2b', 'USA/b', '2b']),
+))
+def test_copies_fail(supported: bool, names: list[str], mode: Reflink, target: Target, copies: CopyReflinks) -> None:
+    '''A reflink between copies that fails MUST NOT be an error or affect those from the source, and MUST only be remembered if unsupported.'''
+    target.games({COPIED: {'a': b'1a'}, 'B (USA, Europe)': {'b': b'2b'}})
+    target.reflink = mode
+    copies.error = OSError(errno.EIO, 'Failed') if supported else util.ReflinkUnsupported(*UNSUPPORTED)
+    summary = target.run()
+
+    assert (_counts(summary), summary.errors) == ((2, 4, 0, 0, 0), ())
+    assert target.files() == {'EUR/a': b'1a', 'EUR/b': b'2b', 'USA/a': b'1a', 'USA/b': b'2b'}
+    assert copies.names == names
+
+
+def test_copies_after_unsupported_source(target: Target, reflinks: Reflinks) -> None:
+    '''Reflinks between copies MUST still be tried if those from the source are not possible.'''
+    target.games({COPIED: {'a': b'1a'}, 'B (USA, Europe)': {'b': b'2b'}})
+    target.template = '{region}'
+    reflinks.error = util.ReflinkUnsupported(*UNSUPPORTED)
+    assert _counts(target.run()) == (2, 4, 0, 0, 0)
+    assert reflinks.names == ['1a', 'a']
+
+
+def test_present_copy(target: Target, copies: CopyReflinks) -> None:
+    '''A copy that was already there MUST NOT be used for others, but the next one that is written MUST be.'''
+    target.games({'A (USA, Europe, Japan)': {'a': b'1a'}})
+    target.existing({'USA/a': b'other'})
+    assert _counts(target.run()) == (1, 2, 0, 1, 0)
+    assert target.files() == {'EUR/a': b'1a', 'JPN/a': b'1a', 'USA/a': b'other'}
+    assert copies.names == ['1a', 'EUR/a']
+
+
+@pytest.mark.parametrize('change', ('before', 'during', 'deleted'))
+def test_changed_copy(change: str, target: Target, copies: CopyReflinks) -> None:
+    '''A copy that changes after it was written MUST NOT be used for others.'''
+    target.games({COPIED: {'a': b'1a'}})
+    first = target.target / 'USA' / 'a'
+
+    def before_file() -> bool:
+        if first.exists():
+            if change == 'before':
+                first.write_bytes(b'longer')
+            elif change == 'deleted':
+                first.unlink()
+        return False
+
+    if change == 'during':
+        copies.after = lambda source: source.write_bytes(b'longer')
+
+    assert target.run(cancelled=before_file).errors == ()
+    assert target.files()['EUR/a'] == b'1a'
+    assert copies.names == (['1a', 'USA/a', '1a'] if change == 'during' else ['1a', '1a'])
+
+
+def test_copy_changes_before_task(target: Target, copies: CopyReflinks, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A copy that changes after it was chosen, but before it is used, MUST NOT be used.'''
+    target.games({COPIED: {'a': b'1a'}})
+    real = write._reflink_copy
+
+    def reflink_copy(output: PlannedOutput, first: tuple[PathDependency, ...], options: WriteOptions, /) -> BuiltOutput | None:
+        first[0][0].write_bytes(b'longer')
+        return real(output, first, options)
+
+    monkeypatch.setattr(write, '_reflink_copy', reflink_copy)
+    assert _counts(target.run()) == (1, 2, 0, 0, 0)
+    assert (target.files()['EUR/a'], copies.names) == (b'1a', ['1a', '1a'])
+
+
+def test_copy_gone_after_publishing(target: Target, copies: CopyReflinks, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A copy that is gone before its state is recorded MUST NOT be used for others.'''
+    target.games({COPIED: {'a': b'1a'}})
+    real = write.publish_output
+
+    def publish(built: BuiltOutput, /, **options: Any) -> object:
+        result = real(built, **options)
+        if built.path.parent.name == 'USA':
+            built.path.unlink()
+        return result
+
+    monkeypatch.setattr(write, 'publish_output', publish)
+    target.run()
+    assert (target.files(), copies.names) == ({'EUR/a': b'1a'}, ['1a', '1a'])
+
+
+def test_restored_copy(target: Target, copies: CopyReflinks, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A copy whose old files were put back MUST NOT be used for others, which MUST still be written, and the game MUST NOT be counted.'''
+    target.games({COPIED: {'b': b'2b', 'c': b'2c'}})
+    old = {f'USA/{COPIED}/b': b'old b', f'USA/{COPIED}/c': b'old c'}
+    target.existing(old)
+    failures = [OSError(errno.EIO, 'Failed')]
+
+    def reflink(source: Path, path: Path) -> None:
+        if source.name == '2c' and failures:
+            raise failures.pop()
+        copies(source, path)
+
+    monkeypatch.setattr(write, 'reflink_file', reflink)
+    summary = target.run(Overwrite.ALWAYS)
+
+    assert target.files() == {**old, f'EUR/{COPIED}/b': b'2b', f'EUR/{COPIED}/c': b'2c'}
+    assert (_counts(summary)[:2], len(summary.errors)) == ((0, 2), 1)
+    assert copies.names == ['2b', '2b', '2c']
+
+
+def test_empty_copies(target: Target, copies: CopyReflinks) -> None:
+    '''Empty files MUST be created without trying a reflink, which MUST NOT keep others from being reflinks.'''
+    target.library.dat('dat', {'E (USA, Europe)': {'e': b''}, 'F (USA, Europe)': {'f': b'2f'}})
+    target.library.write('empty', b'')
+    target.library.write('2f', b'2f')
+    assert _counts(target.run()) == (2, 4, 0, 0, 0)
+    assert target.files() == {'EUR/e': b'', 'EUR/f': b'2f', 'USA/e': b'', 'USA/f': b'2f'}
+    assert copies.names == ['2f', 'USA/f']
+
+
+def test_cancel_between_copies(target: Target, copies: CopyReflinks) -> None:
+    '''A game MUST NOT be counted if the run stops before all of its copies are written.'''
+    target.games({COPIED: {'a': b'1a'}})
+    summary = target.run(cancelled=lambda: (target.target / 'USA' / 'a').exists())
+    assert (_counts(summary), summary.stopped) == ((0, 1, 0, 0, 1), StopReason.CANCELLED)
+    assert copies.names == ['1a']
+
+
+def test_copies_of_games_with_same_name(target: Target, copies: CopyReflinks) -> None:
+    '''Games with the same name and group MUST be counted separately, and MUST NOT be made from each other.'''
+    target.library.dat('dat', {COPIED: {'a': b'1a'}})
+    target.library.dat('sub/dat', {COPIED: {'b': b'2b'}})
+    target.library.write('1a', b'1a')
+    target.library.write('2b', b'2b')
+    assert _counts(target.run()) == (2, 4, 0, 0, 0)
+    assert copies.names == ['1a', 'USA/a', '2b', 'USA/b']
+
+
+@requires_native('zip')
+def test_copies_of_archive(target: Target, copies: CopyReflinks) -> None:
+    '''An archive MUST only be created for the first copy.'''
+    target.games({COPIED: {'a': b'1a', 'b': b'2b'}})
+    target.archive = archive_format('torrentzip', {})
+    assert _counts(target.run()) == (1, 2, 0, 0, 0)
+    assert _archives(target) == {f'{region}/{COPIED}.zip': {'a': b'1a', 'b': b'2b'} for region in ('EUR', 'USA')}
+    assert copies.names == [f'USA/{COPIED}.zip']
+
+
+def _count_conversions(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    '''Return a list to which the folder of each ROM that is converted is added.'''
+    converted: list[str] = []
+    real = write._convert
+
+    def convert(output: PlannedConversion, directory: Path, options: WriteOptions, /) -> tuple[str, ...]:
+        converted.append(output.path.parent.as_posix())
+        return real(output, directory, options)
+
+    monkeypatch.setattr(write, '_convert', convert)
+    return converted
+
+
+def _with_copy(plan: Plan, path: str) -> Plan:
+    '''Return a plan for a game with one converted ROM and a copy of it at another path.'''
+    first = cast('PlannedConversion', plan.outputs[0])
+    game = plan.games[0]
+    return replace(
+        plan, outputs=(first, replace(first, path=PurePosixPath(path))), games=(game, replace(game, outputs=(1,))),
+        copies=frozendict({1: (0,)}),
+    )
+
+
+@pytest.mark.parametrize('partial', (False, True))
+def test_copies_of_converted_rom(partial: bool, disc: Target, copies: CopyReflinks, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A ROM MUST only be converted once for its copies, unless some files of the first one were there before.'''
+    files = _converted(disc.library.roms / 'image.chd', tmp_path / 'converted')
+    converted = _count_conversions(monkeypatch)
+    disc.template = 'First'
+    if partial:
+        disc.existing({f'First/{TRACKS[0]}': files[TRACKS[0]]})
+
+    assert _counts(disc.run(plan=_with_copy(disc.plan(), 'Second/Game.cue'))) == (1, 2, 0, 0, 0)
+    assert disc.files() == {f'{folder}/{name}': data for folder in ('First', 'Second') for name, data in files.items()}
+    assert converted == (['First', 'Second'] if partial else ['First'])
+    assert sorted(copies.names) == ([] if partial else sorted(f'First/{name}' for name in files))
+
+
+def test_unsupported_copy_of_converted_rom(disc: Target, copies: CopyReflinks, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A ROM MUST be converted again if reflinks are not possible.'''
+    converted = _count_conversions(monkeypatch)
+    disc.template = 'First'
+    copies.error = util.ReflinkUnsupported(*UNSUPPORTED)
+    assert _counts(disc.run(plan=_with_copy(disc.plan(), 'Second/Game.cue'))) == (1, 2, 0, 0, 0)
+    assert (converted, len(copies.names), len(disc.files())) == (['First', 'Second'], 1, 12)
+
+
+def test_copy_of_differently_named_conversion(cartridge: Target, copies: CopyReflinks, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A ROM MUST be converted again if its name differs, as the names of all of its files depend on it.'''
+    converted = _count_conversions(monkeypatch)
+    cartridge.template = 'First'
+    cartridge.run(plan=_with_copy(cartridge.plan(), 'Second/game.z64'))
+    assert (converted, copies.names) == (['First', 'Second'], [])
+
+
+def test_reflink_empty_converted_file(cartridge: Target, copies: CopyReflinks, tmp_path: Path) -> None:
+    '''An empty file of a converted ROM MUST be created with the others, also by a worker process.'''
+    first = tuple(tmp_path / name for name in ('empty', 'Game.z64'))
+    first[0].touch()
+    first[1].write_bytes(b'data')
+    states = tuple((path, util.path_fingerprint(path)) for path in first)
+    built = write._reflink_copy(*pickle.loads(pickle.dumps((cartridge.plan().outputs[0], states, cartridge.options()))))
+
+    assert built is not None
+    assert built.temporary is not None
+    assert {name: (built.temporary / name).read_bytes() for name in built.names} == {'empty': b'', 'Game.z64': b'data'}
+    assert copies.names == ['Game.z64']
+
+
+def test_copies_real(target: Target, tmp_path: Path) -> None:
+    '''Copies that are real reflinks MUST hold the data of the source, and MUST stay the same if another one is changed.'''
+    require_reflinks(tmp_path)
+    target.games({COPIED: {'a': b'1a'}})
+    target.template = '{region}'
+    target.reflink = Reflink.ALWAYS
+    assert _counts(target.run()) == (1, 2, 0, 0, 0)
+    (target.target / 'USA' / 'a').write_bytes(b'xx')
+    assert target.files() == {'EUR/a': b'1a', 'USA/a': b'xx'}
 
 
 @pytest.mark.parametrize('nested', (True, False))

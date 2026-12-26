@@ -27,6 +27,7 @@ lazy from frit.frontend._common import selection
 lazy from frit.frontend._common.archive_output import CopyContainers, Packer, archive_format
 lazy from frit.frontend._common.dat_filter import build_filter
 lazy from frit.frontend._common.dat_load import DatSources
+lazy from frit.frontend._common.path_template import PathToken
 lazy from frit.frontend._common.selection import GameKind, SkipReason
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_companion_cue
 lazy from tests.dolphin_images import build_gamecube_image
@@ -1174,3 +1175,42 @@ def test_convert_no_archive_copy(library: Library) -> None:
     packer = Packer(archive_format('zip', {}), copy=CopyContainers.ALWAYS)
     assert packer.find_copy(library.select().games[0].files, (PurePosixPath('item.v64'),)) is not None
     assert packer.find_copy(library.select(convert={SWAPPED: NATIVE}).games[0].files, (PurePosixPath('item.v64'),)) is None
+
+
+def test_token_values(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The values of the tokens MUST come from the entry and the DAT, and MUST only be determined if they are asked for.'''
+    library.write('a', b'1')
+    digest = hashlib.sha1(b'1', usedforsecurity=False).hexdigest()
+    (library.dats / 'dat.dat').write_text(
+        '<?xml version="1.0"?><datafile><header><name>D</name><description>About</description><version>1.2</version><date> </date></header>'
+        '<game name="G (USA, Europe) (Beta)"><category>Games</category><category>Demos</category>'
+        f'<rom name="g" size="1" sha1="{digest}"/></game></datafile>', encoding='utf-8',
+    )
+    (game,) = library.select(tokens=tuple(PathToken), dat_file_names=('file',)).games
+
+    assert dict(game.token_values) == {
+        PathToken.DAT_FILE_NAME: ('file',),
+        PathToken.DAT_DESCRIPTION: ('About',),
+        PathToken.DAT_VERSION: ('1.2',),
+        PathToken.REGION: ('USA', 'EUR'),
+        PathToken.LANGUAGE: ('EN',),
+        PathToken.TYPE: ('Beta',),
+        PathToken.CATEGORY: ('Games', 'Demos'),
+    }
+
+    (game,) = library.select(tokens=(PathToken.DAT_FILE_NAME, PathToken.REGION)).games
+    assert dict(game.token_values) == {PathToken.REGION: ('USA', 'EUR')}
+
+    for name in ('entry_regions', 'entry_languages', 'entry_type'):
+        monkeypatch.setattr(selection, name, lambda _: pytest.fail('The value is not needed'))
+
+    (game,) = library.select(tokens=(PathToken.CATEGORY,)).games
+    assert dict(game.token_values) == {PathToken.CATEGORY: ('Games', 'Demos')}
+    assert library.select().games[0].token_values == {}
+
+
+def test_token_values_without_dat(library: Library) -> None:
+    '''Without a DAT, the values MUST come from the name of the game, and there MUST be none that need a DAT.'''
+    library.write('G (Japan) (Proto).gb', synthetic_gb_rom(0))
+    (game,) = library.detect(tokens=tuple(PathToken)).games
+    assert dict(game.token_values) == {PathToken.REGION: ('JPN',), PathToken.LANGUAGE: ('JA',), PathToken.TYPE: ('Prototype',)}
