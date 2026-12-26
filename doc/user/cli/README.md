@@ -245,6 +245,7 @@ are found from the first group of region names in its name, such as `(USA, Europ
 in its name, such as `(U)`, or else from the `release` elements of the entry. Its languages are found from the first group of
 two-letter language codes in its name, such as `(En,Fr)`, or else from the first group of three-letter codes, such as
 `(Fre)`, or else from the `release` elements of the entry, or else from the main languages of its regions.
+If the `release` elements name a language, even one that is empty or not supported, those of the regions are not used.
 
 This is how igir finds them as well, except for these cases:
 

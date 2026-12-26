@@ -301,9 +301,10 @@ The tokens for [templates](#templates) have the names and the meaning of those o
 - `{genre}`, and the tokens for the folders of particular frontends and consoles, are not supported.
 - `{inputDirname}` is relative to SOURCE, rather than to the current directory.
 - `{outputBasename}`, `{outputName}`, and `{outputExt}` are those of the main file for all files of a game.
-- A token without a value stands for `Unknown`, and an unknown token is an error.
-- `{region}` has the code `SCA` for Scandinavia, and uses the regions that FRIT knows if others are listed with them. It
-  leaves out unknown regions in the `release` elements of the DAT.
+- A token without a value stands for `Unknown`. In igir, this is an error.
+- A `/` in a value is replaced with `-`, rather than with `_`.
+- `{region}` has the code `SCA` for Scandinavia, knows `UK` in a list of regions, and uses the regions that FRIT knows if
+  others are listed with them. It leaves out unknown regions in the `release` elements of the DAT.
 
 ## Clashes
 
