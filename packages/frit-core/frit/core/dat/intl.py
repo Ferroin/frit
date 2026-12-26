@@ -35,7 +35,7 @@
 
    An entry for which no region or language in the table is found has none,
    and so it never matches. How regions and languages are found does not depend on
-   case, as in igir. The regions and languages found are compared with
+   the case of the letters A to Z, as in igir. The regions and languages found are compared with
    those given without regard to case unless `case_sensitive` is True.'''
 
 import re
@@ -165,6 +165,8 @@ _THREE: Final = '[a-zA-Z]{3}'
 _THREES: Final = rf'\({_THREE}(?:-{_THREE})*\)'
 # A token of a group of two-letter language codes, which igir splits at `,` and `+`.
 _TOKEN: Final = rf'{_TWO}(?:-{_TWO})*'
+# Without re.ASCII, some other letters are the same as those from A to Z if case is ignored, such as the dotless `i`.
+_FLAGS: Final = re.ASCII | re.DOTALL
 
 
 def _alternatives(values: Iterable[str], /) -> str:
@@ -183,7 +185,7 @@ def _first(group: str, pattern: str, /) -> str:
 def _codes(codes: Iterable[str], valid: tuple[str, ...], kind: str, /) -> tuple[str, ...]:
     '''Check that there are codes and every code is one of the valid codes, compared without regard to case, and return them.'''
     codes = tuple(codes)
-    invalid = [code for code in codes if code.upper() not in valid]
+    invalid = [code for code in codes if not code.isascii() or code.upper() not in valid]
 
     if not codes:
         raise ValueError(f'No {kind} codes given')
@@ -204,7 +206,7 @@ def region_pattern(codes: Iterable[str], /, *, case_sensitive: bool = False) -> 
        written in REGIONS. Raises ValueError if no codes or unknown codes are given.'''
     codes = _codes(codes, REGION_CODES, 'region')
     wanted = {code.upper() for code in codes}
-    flags = re.DOTALL if case_sensitive else re.DOTALL | re.IGNORECASE
+    flags = _FLAGS if case_sensitive else _FLAGS | re.IGNORECASE
     names = _alternatives(name for region in REGIONS if region.code in wanted for name in region.names)
     group = rf'\((?:{_NAME}, )*(?:{names})(?:, {_NAME})*\)'
     mixed = rf'\((?:{_OTHER}, )*(?:{names})(?:, {_OTHER})*\)'
@@ -256,7 +258,7 @@ def language_pattern(codes: Iterable[str], /, *, case_sensitive: bool = False) -
        region_pattern(). Raises ValueError if no codes or unknown codes are given.'''
     codes = _codes(codes, LANGUAGE_CODES, 'language')
     wanted = {code.upper() for code in codes}
-    flags = re.DOTALL if case_sensitive else re.DOTALL | re.IGNORECASE
+    flags = _FLAGS if case_sensitive else _FLAGS | re.IGNORECASE
     given = _alternatives(codes)
     longs = [language.long for language in LANGUAGES if language.code in wanted and language.long is not None]
     known = f'(?i:{_alternatives(language.code for language in LANGUAGES)})'
@@ -282,20 +284,26 @@ def language_pattern(codes: Iterable[str], /, *, case_sensitive: bool = False) -
     return AnyOf(items=tuple(items))
 
 
+def _known(codes: Iterable[str], valid: tuple[str, ...], /) -> tuple[str, ...]:
+    '''Return the codes that are one of the valid codes, compared without regard to case, in upper case and once each.'''
+    # Some letters other than A to Z become one of these in upper case, but the patterns do not match them.
+    return tuple(dict.fromkeys(code.upper() for code in codes if code.isascii() and code.upper() in valid))
+
+
 def entry_regions(entry: DatabaseEntry, /) -> tuple[str, ...]:
     '''Return the codes of the regions of an entry, determined as described for the module, in the order in which they are found.
 
        These are the codes for which region_pattern() matches the entry.'''
-    if (group := re.search(_NAMES, entry.name) or re.search(_MIXED, entry.name)) is not None:
+    if (group := re.search(_NAMES, entry.name, _FLAGS) or re.search(_MIXED, entry.name, _FLAGS)) is not None:
         codes = {name.casefold(): region.code for region in REGIONS for name in region.names}
-        return tuple(dict.fromkeys(codes[name] for name in group[0][1:-1].casefold().split(', ') if name in codes))
+        names = (name.casefold() for name in group[0][1:-1].split(', ') if name.isascii())
+        return tuple(dict.fromkeys(codes[name] for name in names if name in codes))
 
     for region in REGIONS:
-        if region.tag is not None and re.search(region.tag, entry.name, re.IGNORECASE) is not None:
+        if region.tag is not None and re.search(region.tag, entry.name, _FLAGS | re.IGNORECASE) is not None:
             return (region.code,)
 
-    released = map(str.upper, _RELEASE_REGIONS.values(entry))
-    return tuple(dict.fromkeys(code for code in released if code in REGION_CODES))
+    return _known(_RELEASE_REGIONS.values(entry), REGION_CODES)
 
 
 def _named_languages(name: str, /) -> tuple[str, ...]:
@@ -304,7 +312,7 @@ def _named_languages(name: str, /) -> tuple[str, ...]:
         # The country at the end of the group is not a language.
         found = re.split('[,+]', re.sub(r'-[A-Z]{2}\Z', '', group[0][1:-1].upper()))
 
-        if codes := tuple(dict.fromkeys(code for code in found if code in LANGUAGE_CODES)):
+        if codes := _known(found, LANGUAGE_CODES):
             return codes
 
     if (group := re.search(_THREES, name)) is None:
@@ -320,8 +328,8 @@ def entry_languages(entry: DatabaseEntry, /) -> tuple[str, ...]:
        These are the codes for which language_pattern() matches the entry.'''
     if codes := _named_languages(entry.name):
         return codes
-    if released := tuple(map(str.upper, _RELEASE_LANGUAGES.values(entry))):
-        return tuple(dict.fromkeys(code for code in released if code in LANGUAGE_CODES))
+    if released := tuple(_RELEASE_LANGUAGES.values(entry)):
+        return _known(released, LANGUAGE_CODES)
 
     languages = {region.code: region.language for region in REGIONS}
     return tuple(dict.fromkeys(languages[code] for code in entry_regions(entry) if languages[code]))
