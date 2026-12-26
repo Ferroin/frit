@@ -335,7 +335,7 @@ class GX4000CPR(
 
     @property
     def info(self: Self) -> InfoDict:
-        ret = super().info | {
+        ret: InfoDict = super().info | {
             'rom_size': self.__layout.rom_size,
             'cartridge_banks': tuple(self.__layout.banks),
         }

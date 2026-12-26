@@ -122,7 +122,7 @@ def test_disc_image(library: Library, target: Path, get_test_data: Callable[[str
     shutil.copyfile(get_test_data('dreamcast-synthetic.chd'), chd)
     views = [view for view in cast('Callable[[Path], ROM]', FORMAT_REGISTRY['sega-dreamcast-chd'])(chd).match_views if view.derivations]
     tracks = {f'Game (Track {index}).bin': view.data.read() for index, view in enumerate(views, 1)}
-    library.dat('Redump', {'Game': tracks | {'Game.cue': b'sheet'}})
+    library.dat('Redump', {'Game': {**tracks, 'Game.cue': b'sheet'}})
 
     assert _manage(library, target) == {'games_written': 1, 'files_written': 1}
     assert _files(target) == {'Redump/Game.chd': chd.read_bytes()}

@@ -234,7 +234,7 @@ def test_disc_image(library: Library, get_test_data: Callable[[str], Path]) -> N
     views = [view for view in cast('Callable[[Path], ROM]', FORMAT_REGISTRY['sega-dreamcast-chd'])(chd).match_views if view.derivations]
     tracks = {f'track{index}.bin': view.data.read() for index, view in enumerate(views, 1)}
     assert len(tracks) > 1
-    library.dat('dat', {'Lacking': tracks | {'more.bin': b'more'}, 'Game': tracks | {'Game.gdi': b'sheet'}})
+    library.dat('dat', {'Lacking': {**tracks, 'more.bin': b'more'}, 'Game': {**tracks, 'Game.gdi': b'sheet'}})
     result = library.select()
 
     assert [(game.name, game.kind, library.files(game)) for game in result.games] == [('Game', GameKind.IMAGE, {'image.chd': 'image.chd'})]
@@ -242,7 +242,7 @@ def test_disc_image(library: Library, get_test_data: Callable[[str], Path]) -> N
     assert result.skipped == {}
     assert result.incomplete == (selection.UnselectedGame(group='dat', name='Lacking', missing=('more.bin',)),)
 
-    library.dat('dat', {'Lacking': tracks | {'more.bin': b'more'}})
+    library.dat('dat', {'Lacking': {**tracks, 'more.bin': b'more'}})
     assert library.skipped(library.select()) == {'incomplete': ['image.chd']}
 
 
@@ -253,7 +253,7 @@ def test_unneeded_files_of_image_game(library: Library, get_test_data: Callable[
     views = [view for view in cast('Callable[[Path], ROM]', FORMAT_REGISTRY['sega-dreamcast-chd'])(chd).match_views if view.derivations]
     tracks = {f'track{index}.bin': view.data.read() for index, view in enumerate(views, 1)}
     library.write('loose.bin', tracks['track1.bin'])
-    library.dat('dat', {'Game': tracks | {'Game.gdi': b'sheet'}})
+    library.dat('dat', {'Game': {**tracks, 'Game.gdi': b'sheet'}})
     result = library.select()
 
     assert [(game.name, game.kind, library.files(game)) for game in result.games] == [('Game', GameKind.IMAGE, {'image.chd': 'image.chd'})]
@@ -1089,7 +1089,7 @@ def test_not_converted(library: Library, sheet: dict[str, bytes]) -> None:
     '''If a game does not use all files of a ROM, they MUST be copied, and the ROM MUST be listed once.'''
     library.write('more', b'more')
     names = list(sheet)
-    library.dat('dat', {'Part': {name: sheet[name] for name in names[:2]} | {'more': b'more'}})
+    library.dat('dat', {'Part': {**{name: sheet[name] for name in names[:2]}, 'more': b'more'}})
     game, = library.select(convert={CUE: CHD}).games
 
     assert _described(game) == (GameKind.ITEMS, [(names[0], None, []), (names[1], None, []), ('more', None, [])])

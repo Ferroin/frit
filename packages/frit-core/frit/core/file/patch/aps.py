@@ -570,7 +570,7 @@ class APSN64Format(
 
     @property
     def info(self: Self) -> InfoDict:
-        ret = super().info | {
+        ret: InfoDict = super().info | {
             'description': self.description,
             'patched_file_size': self._target_size,
             'records': len(self._records),
