@@ -46,6 +46,7 @@ if TYPE_CHECKING:
 
     from frit.core.dat.base import FileDatabase
     from frit.core.dat.collection import DatabaseCollection
+    from frit.core.dat.formats.frit_cache import DATCache
     from frit.core.dat.plugin import FetchProgress
 
 _MODNAME = 'tests_db_plugins'
@@ -620,6 +621,26 @@ def test_manifest_dependencies(plugin: _TestDatabase, monkeypatch: pytest.Monkey
     assert plugin.populated
     assert _stale(plugin)
     assert plugin.populate().updated
+
+
+def test_file_names(plugin: _TestDatabase) -> None:
+    '''The names of the parsed files MUST be recorded, and parsed data without them MUST be out of date, but still usable.'''
+    plugin.fetch()
+    plugin.populate()
+    collection = plugin.collection
+    assert collection is not None
+    sources = [cast('DATCache', database).source for database in collection]
+    assert {source['file_name'] for source in sources if source is not None} == set(_TestDatabase.fetch_files)
+    assert not _stale(plugin)
+
+    manifest = json.loads((plugin.parsed_path / MANIFEST).read_bytes())
+    for value in (None, 'yes'):
+        changed = {key: item for key, item in manifest.items() if key != 'file_names'} | ({} if value is None else {'file_names': value})
+        (plugin.parsed_path / MANIFEST).write_text(json.dumps(changed))
+        assert plugin.populated is (value is None)
+        assert _stale(plugin)
+    assert plugin.populate().updated
+    assert not _stale(plugin)
 
 
 def test_populate_reports_errors(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
