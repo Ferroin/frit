@@ -51,6 +51,7 @@ lazy from threading import Lock
 from frit.core.plugin import PATH_OPTION, FritPlugin, PluginException, _PluginMeta
 from frit.core.types.cache import KeyedLock
 from frit.core.types.exceptions import FRITException
+lazy from frit.core.file.node import get_node
 lazy from frit.core.filelock import FileLock
 lazy from frit.core.plugin import PluginKind, PluginState, active_plugin_manager
 lazy from frit.core.util import path_dependencies_unchanged
@@ -267,11 +268,13 @@ class _Manifest:
     errors: tuple[tuple[str, str], ...] = ()
     dependencies: tuple[PathDependency, ...] | None = None
     '''Files outside the sources that the databases were read from, or None if the manifest predates recording them.'''
+    file_names: bool = False
+    '''Whether the parsed data has the names of the files that the databases were read from, which older data lacks.'''
 
     def current(self: Self, sources: frozendict[str, tuple[int, int]], source_key: str | None, /) -> bool:
         '''Whether the parsed data was made from sources in the state `sources`, with `source_key`, and other files as they are now.'''
         return (
-            self.sources == sources and self.source_key == source_key and self.dependencies is not None
+            self.sources == sources and self.source_key == source_key and self.dependencies is not None and self.file_names
             and path_dependencies_unchanged(self.dependencies)
         )
 
@@ -979,6 +982,11 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
             if not isinstance(incomplete, bool):
                 raise TypeError('invalid incomplete flag')
 
+            file_names = data.get('file_names', False)
+
+            if not isinstance(file_names, bool):
+                raise TypeError('invalid file name flag')
+
             errors = tuple((str(error['path']), str(error['error'])) for error in data.get('errors', ()))
             # Manifests written before dependencies were recorded may be out of date, so None makes them so.
             dependencies = None if (recorded := data.get('dependencies')) is None else tuple(
@@ -997,7 +1005,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
 
         return _Manifest(
             generation=data['generation'], sources=sources, source_key=source_key, incomplete=incomplete, errors=errors,
-            dependencies=cast('tuple[PathDependency, ...] | None', dependencies),
+            dependencies=cast('tuple[PathDependency, ...] | None', dependencies), file_names=file_names,
         )
 
     @property
@@ -1154,7 +1162,10 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                     for number, database in enumerate(databases):
                         # Entries are loaded when the cache is written, so errors in them are only found here.
                         try:
-                            write_cache(database, directory / f'{written:05d}', source={'name': database.name})
+                            path = getattr(database, 'path', None)
+                            write_cache(database, directory / f'{written:05d}', source={
+                                'name': database.name, 'file_name': None if path is None else get_node(path).file_name,
+                            })
                             written += 1
 
                             # Files under the sources are already tracked by their state.
@@ -1165,9 +1176,9 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                                     dependencies[dependency] = None
                         except (FRITException, ValueError) as exc:
                             shutil.rmtree(directory / f'{written:05d}', ignore_errors=True)
-                            path = getattr(database, 'path', Path(database.name))
-                            _LOGGER.warning(f'Could not parse {path} for the {self.DB_INFO.db_id} database: {exc}')
-                            errors.append(ScanError(path=path, error=exc))
+                            failed = getattr(database, 'path', Path(database.name))
+                            _LOGGER.warning(f'Could not parse {failed} for the {self.DB_INFO.db_id} database: {exc}')
+                            errors.append(ScanError(path=failed, error=exc))
 
                         if progress is not None:
                             progress(number + 1, len(databases))
@@ -1187,6 +1198,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                             'sources': {path: list(value) for path, value in state.items()},
                             'source_key': source_key,
                             'incomplete': bool(errors),
+                            'file_names': True,
                             'errors': [{'path': str(error.path), 'error': str(error.error)} for error in errors],
                             'dependencies': sorted(
                                 ([str(path), None if state is None else [str(state[0]), *state[1:]]] for path, state in dependencies),
