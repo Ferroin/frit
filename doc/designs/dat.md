@@ -34,7 +34,7 @@ Per-format DAT documentation lives under `doc/formats/dat/`.
   or archives, exposing unified `ROMMatcher` matching and filtering.
 - **Entry Filter (`EntryFilter`):** Composable predicate tree (`FieldPattern`, `AnyOf`, `AllOf`, `Not`) implementing
   ROM entry filtering compatible with `igir` (a widely used ROM collection manager whose filtering rules match regions,
-  languages, categories, release flags, and Python regular expressions).
+  languages, categories, release flags, and regular expressions), except for how some regions are found.
 - **Game Assembler (`GameAssembler`):** Core multi-file set matcher (`assembly.py`) grouping matched ROM files into
   `AssembledGame`, `IncompleteGame`, and `UnusedSource` records, consumed by [doc/designs/manage.md](manage.md).
 - **Match Kind (`MatchKind`):** Five-level ordered enum measuring ROM-to-DAT match strength: `NAME` (filename only) <
@@ -202,7 +202,16 @@ loss-tracked conversion in `frit.core.dat`, bridged to CLI and MCP frontends by 
   (bridged by `frit.frontend._common.match_hashes`).
 - **Entry filtering (`filter.py`, `flags.py`, `intl.py`):** `EntryFilter` composes `FieldPattern`, `AnyOf`, `AllOf`,
   and `Not` predicates over normalized release flags (`flags.py`) and region/language codes (`intl.py`), matching
-  `igir` filtering semantics with Python regular expressions.
+  `igir` filtering semantics with Python regular expressions, except for some regions:
+  - Names that are not in the region table are ignored in a list that also has known ones, so `(USA, Poland)` counts as
+    `USA`. Lists in which every name is known take precedence. `igir` ignores such mixed lists.
+  - `SCA` is a code for Scandinavia, for which `igir` has none.
+  - `UK` is a name of the United Kingdom, also in lists such as `(UK, Australia)`.
+  - Languages that are derived from the regions of an entry can differ from those of `igir` for the same reasons.
+- **Entry classification (`flags.py`, `intl.py`):** `entry_type()` returns the single `EntryType` of an entry, in the
+  order that `igir` checks them, and `entry_regions()` and `entry_languages()` return its codes in the order in which
+  they are found. The latter two MUST agree with `region_pattern()` and `language_pattern()`, which the filters use, so
+  that the `--dir-template` tokens of [doc/designs/manage.md](manage.md) never contradict a filter.
 - **Collection scanning (`collection.py`):** `DatabaseCollection` scans files, directories, and archives (enforcing
   `safe_member()` path checks), caches format-detection results in `DiskCache`, and isolates unreadable DATs as
   `ScanError` records (unless `strict=True`). The module-level function `populate_cache()` pre-populates `DiskCache`
@@ -409,8 +418,8 @@ to Markdown files under `doc/` (`doc/**.md`) are covered by `REUSE.toml` (`CC-BY
   `MatchSubject`, `SubjectView`, `ROMMatcher`, `ItemMatch`, `DatabaseMatch`, `DatabaseCollection`, `populate_cache()`,
   `ScanError`, `FilteredMatches`, `CachePopulateResult`, `MatchRecord`, `UnusedReason`, and `GameAssembler` (consumed
   by [doc/designs/manage.md](manage.md)).
-- **`packages/frit-core/frit/core/dat/filter.py`, `flags.py`, `intl.py`**: Implement igir-compatible `EntryFilter`,
-  release flag parsing, and region/language normalization.
+- **`packages/frit-core/frit/core/dat/filter.py`, `flags.py`, `intl.py`**: Implement `EntryFilter`
+  (compatible with `igir` except for some regions), release flag and type parsing, and region/language normalization.
 - **`packages/frit-core/frit/core/dat/diskcache.py`**: Implements `DiskCache`, `CacheStats`, `PruneResult`,
   `StoreResult`, cross-process lease tracking (`_Lease`, `_SharedReader`, `_InUse`), `_DamagedIndex` recovery, and
   `delete_old_cache()`.
