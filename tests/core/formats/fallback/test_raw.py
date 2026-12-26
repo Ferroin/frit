@@ -58,6 +58,22 @@ def test_raw_patches(tmp_path: Path) -> None:
     assert rom['data'].read() == b'new'
 
 
+@pytest.mark.parametrize('name', ('..', '../..', '/.', '.'))
+def test_raw_archive_member_without_path(name: str, tmp_path: Path) -> None:
+    '''An archive with only a member that no path refers to MUST NOT match, and MUST be rejected like other unusable ones.'''
+    source = tmp_path / 'archive.zip'
+    with ZipFile(source, 'w') as archive:
+        archive.writestr(name, b'data')
+
+    node = get_node(source)
+    assert isinstance(node, Archive)
+    assert UnknownRaw.file_match(source) is FormatMatch.UNDETECTABLE
+    assert not FORMAT_REGISTRY.archive_candidates(UnknownRaw, node)
+    assert not FORMAT_REGISTRY.archive_candidates(iNES, node, ignore_extensions=True)
+    with pytest.raises(InvalidFormat):
+        UnknownRaw(source)
+
+
 @pytest.mark.parametrize('extra_file', (False, True))
 def test_raw_archive(extra_file: bool, tmp_path: Path) -> None:
     '''Only a lone non-directory member can be detected and loaded as raw.'''

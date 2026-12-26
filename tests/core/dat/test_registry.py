@@ -135,6 +135,23 @@ def test_scan_archive_same_path(
     assert [cast('Any', database).path for database in found] == [archive / 'first.testdb'] * len(expected)
 
 
+def test_scan_archive_member_without_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The archive itself MUST NOT be checked for members that no path refers to.'''
+    from unittest.mock import Mock
+
+    archive = tmp_path / 'dbs.zip'
+    with ZipFile(archive, 'w') as output:
+        for name in ('..', '/.', '.', 'readme.txt'):
+            output.writestr(name, 'not a database\n')
+
+    check = Mock(return_value=None)
+    monkeypatch.setattr(DatabaseRegistry, 'best_format', check)
+    node = get_node(archive)
+    assert isinstance(node, Archive)
+    assert not DatabaseRegistry().scan_archive(node)
+    check.assert_called_once_with(archive / 'readme.txt')
+
+
 def test_dat_probes_share_prefix(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Base DAT probes MUST share one read and receive only their declared prefix size.'''
     from unittest.mock import Mock

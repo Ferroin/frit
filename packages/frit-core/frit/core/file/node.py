@@ -844,12 +844,17 @@ class Archive(
            join_archive_member(). A member without them is preferred if
            there are several for the same path, and then the one that is
            listed first. If no file has the path, the name that a member
-           with this path would normally have is returned.
+           with this path would normally have is returned, which is an
+           empty string for the path of the archive itself.
 
            Raises ValueError if the path is not within the archive.'''
         # The components are joined here, as a Path that starts with something that looks like a drive letter gets a
         # leading `.` component when it is converted to a string on Windows.
         parts = path.relative_to(self.path).parts
+
+        if not parts:
+            return ''
+
         portable = '/'.join(parts)
         members = self.members
 
@@ -1420,6 +1425,15 @@ def _relative_member(member: str) -> Path:
     return Path('/'.join(('.', *(part for part in path.parts if part != os.path.pardir)))) if os.path.pardir in path.parts else path
 
 
+def has_member_path(member: str) -> bool:
+    '''Return whether a path refers to an archive member with this name, which is not the case for names such as `..`.
+
+       join_archive_member() returns the path of the archive itself for
+       the names of other members, so they cannot be opened by path.'''
+    # The last component of a name with any other ending is always a part of the path.
+    return member[-1:] not in ('', '.', '/', os.path.sep) or bool(_relative_member(member).parts)
+
+
 def join_archive_member(directory: Path, member: str) -> Path:
     '''Return the path of an archive member with a name relative to `directory`, which is an archive or a directory within one.
 
@@ -1429,7 +1443,8 @@ def join_archive_member(directory: Path, member: str) -> Path:
        `x:y.bin`. Slashes at the start of the name and `..` components
        are left out, as they are when members are extracted, so that the
        path never leads out of `directory`. Archive.member_name() returns
-       the name of the member for it.'''
+       the name of the member for it. The path is `directory` itself if
+       nothing is left of the name, as described for has_member_path().'''
     return directory.joinpath('/'.join(('.', *_relative_member(member).parts)))
 
 

@@ -9,7 +9,7 @@ lazy from pathlib import Path
 
 from frit.core.plugin import PluginKind
 from frit.core.types.format import FormatMatch, LiteAutodetectionRegistry
-lazy from frit.core.file.node import join_archive_member
+lazy from frit.core.file.node import has_member_path, join_archive_member
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint
 
@@ -62,13 +62,16 @@ class DatabaseRegistry(_RegistryBase):
            Every member that is not a directory is checked with
            best_format(), passing on `kwargs`, and the members that match a
            format are returned with that format, in the order they are
-           listed in the archive. Members with a path that refers to a
+           listed in the archive. Members without a path, as described for
+           has_member_path(), and those with a path that refers to a
            different member, as described for Archive.member_name(), are
-           left out, as checking them would check that member again.'''
+           left out, as checking them would check the archive itself or
+           that member again.'''
         ret = []
         members = tuple(
             member for member in archive.members
-            if not member.endswith('/') and archive.member_name(join_archive_member(archive.path, member)) == member
+            if not member.endswith('/') and has_member_path(member)
+            and archive.member_name(join_archive_member(archive.path, member)) == member
         )
         if len(members) != len(set(members)):
             # A name can resolve to different entries on a forward-only reader.
