@@ -966,7 +966,7 @@ def _open_part(path: Path, *, skip_container_formats: frozenset[str]) -> ROMFile
 type _Reference = tuple[Path, Path, tuple[str, ...]]
 
 
-def _referenced_path(path: Path, name: str | Path) -> Path:
+def _referenced_path(path: Path, name: str | Path, *, skip_container_formats: frozenset[str]) -> Path:
     '''The path of the file that the image at `path` refers to as `name`.
 
        A name given as a Path was not read from the image, and may refer to
@@ -976,7 +976,7 @@ def _referenced_path(path: Path, name: str | Path) -> Path:
        `.` and `..` components are resolved lexically, so that the path is
        the one the file is found at when the directory holding it is listed,
        unless this gives another file because of a symbolic link.'''
-    found = path.parent / name if isinstance(name, Path) else join_sibling(path.parent, name)
+    found = path.parent / name if isinstance(name, Path) else join_sibling(path.parent, name, skip_container_formats)
     normal = Path(os.path.normpath(found))
 
     if normal != found:
@@ -1047,13 +1047,13 @@ def open_qcow2(
             raise ValueError('External QCOW2 data files cannot have internal snapshots')
         if data_file is None and layout.data_name is None:
             raise ValueError('QCOW2 external data file is required')
-        external_path = _referenced_path(path, data_file or layout.data_name or '')
+        external_path = _referenced_path(path, data_file or layout.data_name or '', skip_container_formats=skip_container_formats)
         external = _open_part(external_path, skip_container_formats=skip_container_formats)
         references.append((external_path, path, (layout.data_name,) if data_file is None and layout.data_name is not None else ()))
 
     backing = None
     if layout.backing_name is not None:
-        backing_path = _referenced_path(path, layout.backing_name)
+        backing_path = _referenced_path(path, layout.backing_name, skip_container_formats=skip_container_formats)
         references.append((backing_path, path, (layout.backing_name,)))
         backing = _open_backing(
             backing_path, layout.backing_format, ancestors,
@@ -1240,7 +1240,7 @@ def open_qcow(
         raise ValueError('QCOW backing chain is cyclic or too deep')
     parent = None
     if layout.backing_name is not None:
-        parent_path = _referenced_path(path, layout.backing_name)
+        parent_path = _referenced_path(path, layout.backing_name, skip_container_formats=skip_container_formats)
         references.append((parent_path, path, (layout.backing_name,)))
         parent = _open_backing(
             parent_path, None, ancestors | {resolved},
@@ -1405,7 +1405,7 @@ def open_vhd(
         for name in sparse.parent_paths:
             # Names that cannot be used, such as absolute paths in archives, are left out.
             with suppress(InvalidPath, OSError, ValueError):
-                candidates[name] = _referenced_path(path, name)
+                candidates[name] = _referenced_path(path, name, skip_container_formats=skip_container_formats)
 
         for parent_path in candidates.values():
             try:
