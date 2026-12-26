@@ -774,6 +774,25 @@ def test_changed_copy(change: str, target: Target, copies: CopyReflinks) -> None
     assert copies.names == (['1a', 'USA/a', '1a'] if change == 'during' else ['1a', '1a'])
 
 
+@pytest.mark.parametrize('deleted', (False, True))
+def test_next_copy_after_changed_one(deleted: bool, target: Target, copies: CopyReflinks) -> None:
+    '''If the first copy changes, later ones MUST be made from the next one that was written.'''
+    target.games({'A (USA, Europe, Japan)': {'a': b'1a'}})
+    first = target.target / 'USA' / 'a'
+
+    def before_file() -> bool:
+        if first.exists():
+            if deleted:
+                first.unlink()
+            else:
+                first.write_bytes(b'longer')
+        return False
+
+    assert target.run(cancelled=before_file).errors == ()
+    assert (target.files()['EUR/a'], target.files()['JPN/a']) == (b'1a', b'1a')
+    assert copies.names == ['1a', '1a', 'EUR/a']
+
+
 def test_copy_changes_before_task(target: Target, copies: CopyReflinks, monkeypatch: pytest.MonkeyPatch) -> None:
     '''A copy that changes after it was chosen, but before it is used, MUST NOT be used.'''
     target.games({COPIED: {'a': b'1a'}})
