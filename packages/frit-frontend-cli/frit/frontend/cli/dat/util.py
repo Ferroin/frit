@@ -160,15 +160,15 @@ def _other_options(category: bool, kinds: Sequence[str]) -> tuple[Callable[[_F],
         click.option(
             '-L', '--filter-language', 'filter_language', multiple=True, metavar='LANGUAGES', panel=DAT_FILTER_PANEL,
             help='Only use DAT entries in any of these comma-separated languages, compared without regard to case. Languages '
-                 'are found from the language codes in the entry name, or else from its releases, as igir finds them, or else from its '
-                 'regions, which are found as for `--filter-region`. '
+                 'are found from a group of language codes in the entry name, such as `(En,Fr)` or `(Eng-Fre)`, or else from its '
+                 'releases, or else from the main languages of its regions, which are found as for `--filter-region`. '
                  f'Supported: {", ".join(LANGUAGE_CODES)}. May be given more than once.',
         ),
         click.option(
             '-R', '--filter-region', 'filter_region', multiple=True, metavar='REGIONS', panel=DAT_FILTER_PANEL,
             help='Only use DAT entries for any of these comma-separated regions, compared without regard to case. Regions are '
-                 'found from the region names or codes in the entry name, or else from its releases, as igir finds them, except that '
-                 'unknown names beside known ones are ignored, as in `(USA, Poland)`, and that `SCA` stands for Scandinavia. '
+                 'found from a group of region names in the entry name, such as `(USA, Europe)`, in which unknown names are ignored, '
+                 'or else from a region tag in it, such as `(U)`, or else from its releases. '
                  f'Supported: {", ".join(REGION_CODES)}. May be given more than once.',
         ),
         click.option(
