@@ -636,7 +636,7 @@ requires-dist = [
     { name = "frit-native-zip", marker = "extra == 'zip'", directory = "packages/frit-native-zip" },
     { name = "lz4", specifier = "~=4.4.5" },
     { name = "msgpack", specifier = ">=1.2.4,<2.0.0" },
-    { name = "niquests", marker = "extra == 'all'", specifier = ">=3.21.5,<4.0.0" },
+    { name = "niquests", marker = "extra == 'all'", specifier = ">=3.21.6,<4.0.0" },
     { name = "niquests", marker = "extra == 'remote'", specifier = ">=3.21.3,<4.0.0" },
     { name = "py7zr", specifier = "~=1.1.4" },
     { name = "pycountry", specifier = ">=26.2.16,<27.0.0" },
