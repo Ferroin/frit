@@ -10,7 +10,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, overload
+from typing import TYPE_CHECKING, Final, cast, overload
 lazy import hashlib
 lazy import zlib
 
@@ -130,7 +130,7 @@ class HashlibHash(
         '''Use the hashlib algorithm `name`. `digest_size` sets the digest length in bytes and is accepted only for
            blake2b and blake2s, raising ValueError for any other algorithm.'''
         if digest_size is None:
-            self.__state: hashlib._Hash | hashlib.blake2b | hashlib.blake2s = hashlib.new(name, usedforsecurity=False)
+            self.__state: hashlib._Hash | hashlib.blake2b | hashlib.blake2s = cast('hashlib._Hash', hashlib.new(name, usedforsecurity=False))
         elif name == 'blake2b':
             self.__state = hashlib.blake2b(digest_size=digest_size, usedforsecurity=False)
         elif name == 'blake2s':
