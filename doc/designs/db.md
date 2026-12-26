@@ -10,39 +10,40 @@
 
 This document describes FRIT's managed ROM database subsystem: the `DatabasePlugin` framework (`frit.core.dat.plugin`),
 the nine built-in database plugins (`frit.core.dat.databases`), the Libretro and RetroAchievements client/cache/lookup
-modules (`frit.core.dat.libretro` and `frit.core.dat.retroachievements`), and the shared loading helper
-(`frit.frontend._common.dat_load`). It also covers the CLI commands (`frit db list|status|update|clean|export`,
-`frit lr lookup|report`, `frit ra lookup|report`) and MCP tools (`db_list`, `db_status`, `db_update`, `db_clean`,
-`db_export`, `lr_lookup`, `lr_report`, `ra_lookup`, `ra_report`).
+modules (`frit.core.dat.libretro` and `frit.core.dat.retroachievements`), and the managed-database integration helpers
+(`frit.frontend._common.dat_load` and `dat_source`). It also covers the CLI commands
+(`frit db list|status|update|clean|export`, `frit lr lookup|report`, `frit ra lookup|report`) and MCP tools
+(`db_list`, `db_status`, `db_update`, `db_clean`, `db_export`, `lr_lookup`, `lr_report`, `ra_lookup`, `ra_report`).
 
-DAT parsing, `DiskCache`, matching, and conversion are covered in [doc/designs/dat.md](dat.md). ROM hashing
-(including `frit lr crc`, `frit ra hash`, `lr_crc`, and `ra_hash`) is covered in [doc/designs/rom.md](rom.md). Plugin
-lifecycle, collection management, and shared CLI/MCP/config frameworks are covered in
-[doc/designs/plugin-api.md](plugin-api.md), [doc/designs/manage.md](manage.md),
-[doc/designs/cli-base.md](cli-base.md), [doc/designs/mcp-base.md](mcp-base.md), and
-[doc/designs/config.md](config.md). Per-database documentation lives under `doc/databases/`.
+Generic DAT format parsing, `DiskCache`, `frit-dat-cache-v1`, matching, and conversion are covered in
+[doc/designs/dat.md](dat.md). ROM hashing (including `frit lr crc`, `frit ra hash`, `lr_crc`, and `ra_hash`) is
+covered in [doc/designs/rom.md](rom.md). Plugin lifecycle, collection management, automatic softpatching, and shared
+CLI/MCP/config frameworks are covered in [doc/designs/plugin-api.md](plugin-api.md),
+[doc/designs/manage.md](manage.md), [doc/designs/autopatch.md](autopatch.md), [doc/designs/cli-base.md](cli-base.md),
+[doc/designs/mcp-base.md](mcp-base.md), and [doc/designs/config.md](config.md). Per-database documentation lives under
+[doc/databases/](../databases/README.md).
 
 ## Glossary
 
-- **Database Plugin (`DatabasePlugin`):** A `FritPlugin` subclass in `frit.core.dat.plugin` that fetches (or discovers
-  locally), parses into `frit-dat-cache-v1` collections, reports status on, cleans, and optionally exports a named
-  external ROM catalog.
 - **Database Info (`DatabaseInfo`):** Metadata declared on each `DatabasePlugin` (`db_id`, `description`, `dat_format`,
-  `homepage`, `fetchable`, `exportable`). The ID `all` is reserved for multi-database selection (`db:all`).
-- **Libretro Database (`libretro`):** The RetroArch/Libretro RDB catalog (`libretro-rdb`), fetched from Libretro or
-  discovered from a local RetroArch installation and queried via `frit lr lookup|report` and `lr_lookup`/`lr_report`.
-- **Managed Database:** An external ROM catalog whose source files and parsed `frit-dat-cache-v1` data FRIT stores and
-  maintains under its state directory, selectable via `db:ID` or `db:all` in `dat` and `manage` workflows.
+  `homepage`, `remote`, `exportable`, `fetchable`). The ID `all` is reserved for multi-database selection (`db:all`).
+- **Database Plugin (`DatabasePlugin`):** A `FritPlugin` subclass in `frit.core.dat.plugin` that fetches (or discovers
+  locally), parses, reports status on, cleans, and optionally exports a named external ROM catalog.
+- **Libretro Database (`libretro`):** The RetroArch/Libretro RDB (RetroArch Database binary format) catalog
+  (`libretro-rdb`), fetched from Libretro or discovered from a local RetroArch installation and queried via
+  `frit lr lookup|report` and `lr_lookup`/`lr_report`.
+- **Managed Database:** An external ROM catalog whose files and parsed/cached state FRIT maintains under its user
+  state directory, selectable via `db:ID` or `db:all` in `dat` and `manage` workflows.
 - **RetroAchievements (`retroachievements`):** Online achievement service whose console and game-hash catalog is
   fetched via its rate-limited HTTPS Web API (`RetroAchievementsClient`), cached in SQLite (`RetroAchievementsCache`),
   and queried via `frit ra lookup|report` and `ra_lookup`/`ra_report`.
 
 ## The Problem
 
-Keeping local ROM catalogs current across No-Intro, Redump, TOSEC, Libretro, MAME, BizHawk, FinalBurn Neo, Lost Level
-Archive, and RetroAchievements manually is tedious and brittle: each upstream project uses a different distribution
-mechanism (GitHub releases, HTTP archives, Git repositories, local emulator binaries like `mame -listxml`, or
-rate-limited authenticated Web APIs), different update cadences, and different DAT formats.
+Manual maintenance of local ROM catalogs across No-Intro, Redump, TOSEC, Libretro, MAME, BizHawk, FinalBurn Neo, Lost
+Level Archive, and RetroAchievements is error-prone: each upstream project uses a different distribution mechanism
+(GitHub Contents API, HTTP archives, Git repositories, local emulator binaries like `mame -listxml`, or rate-limited
+authenticated Web APIs), different update cadences, and different DAT formats.
 
 Managing these catalogs inside FRIT requires solving four core problems:
 
@@ -51,31 +52,33 @@ Managing these catalogs inside FRIT requires solving four core problems:
    local MAME binary, or cached from the RetroAchievements Web API.
 2. **Incremental updates and fault-tolerant parsing:** Re-downloading or re-parsing unchanged DATs wastes bandwidth
    and CPU, while an upstream formatting error in one DAT file should not destroy previously parsed catalog data.
-3. **Rate-limited, cached Web API lookups:** RetroAchievements requires an API key, strict request rate limiting, and
-   HTTP `Cache-Control` caching to avoid hammering upstream servers during batch ROM scans.
-4. **Safe server-side exposure in MCP:** Remote MCP clients should be able to inspect database status and run lookups
-   without leaking local server paths or triggering unauthorized filesystem writes/fetches when `mcp.local-files` is
-   disabled.
+3. **Rate-limited, cached Web API lookups:** RetroAchievements requires an API key, request rate limiting, and HTTP
+   `Cache-Control` caching to avoid exceeding upstream rate limits during batch ROM scans.
+4. **Scoped server-side exposure in MCP:** Remote MCP clients should be able to inspect database status and run
+   lookups while mutating database commands (`db_update`, `db_clean`) and local directory reports (`lr_report`,
+   `ra_report`) remain gated behind `mcp.local-files` (see [doc/designs/mcp-base.md](mcp-base.md)).
 
 ## Goals
 
-- **Extensible `DatabasePlugin` framework:** Provide a shared base class managing state directories, source manifests,
-  incremental parsing into `frit-dat-cache-v1`, cross-process reader safety, status reporting, cleanup, and export.
-- **Nine built-in database plugins:** Ship ready-to-use plugins for `bizhawk`, `fbneo`, `libretro`,
-  `lost_level_archive`, `mame`, `nointro`, `redump`, `retroachievements`, and `tosec`.
+- **Extensible `DatabasePlugin` framework:** Provide a shared base class supporting both file-backed DAT plugins
+  (parsed into `frit-dat-cache-v1`, see [doc/designs/dat.md](dat.md)) and remote/SQLite-backed plugins
+  (`remote=True`), managing state directories, manifests, generationed reader locks, status, cleanup, and export.
+- **Nine built-in database plugins:** Provide plugins for `bizhawk`, `fbneo`, `libretro`, `lost_level_archive`, `mame`,
+  `nointro`, `redump`, `retroachievements`, and `tosec`.
 - **Dedicated Libretro and RetroAchievements workflows:** Provide `lr lookup`/`lr report` and `ra lookup`/`ra report`
-  (CLI and MCP) tailored to Libretro RDB and RetroAchievements Web API lookups, including rate limiting and SQLite
-  response caching.
+  (CLI and MCP) with domain-specific filtering, on-demand Web API cache refresh, and rate-limited SQLite caching.
 - **Parallel multi-database operations:** Support comma-separated or multi-argument database IDs in CLI `db` commands
   and list-valued `db_id` parameters in MCP `db_*` tools, executing updates, status checks, and exports in parallel.
-- **Path-redacted, gated MCP access:** Gate mutating/local-scanning tools (`db_update`, `db_clean`, `lr_report`,
-  `ra_report`) behind `mcp.local-files` and redact server paths from `db_status` when local files are disabled.
+- **Scoped MCP access:** Gate mutating and directory-scanning tools (`db_update`, `db_clean`, `lr_report`,
+  `ra_report`) behind `mcp.local-files` (`LOCAL_ONLY_TOOLS`), redact `db_status` server paths when local files are
+  disabled, and cap inline Base64 `db_export` archives at `mcp.max-cat-size`.
 
 ## Non-Goals
 
-- **DAT format parsing, matching, and conversion:** Covered by [doc/designs/dat.md](dat.md).
+- **DAT format parsing, `DiskCache`, matching, and conversion:** Covered by [doc/designs/dat.md](dat.md).
 - **Standalone ROM hashing (`lr crc`, `ra hash`):** Covered by [doc/designs/rom.md](rom.md).
-- **Per-database upstream configuration details:** Individual plugin options and caveats live in `doc/databases/`.
+- **Per-database upstream configuration details:** Individual plugin options and caveats live in
+  [doc/databases/](../databases/README.md).
 - **Plugin discovery and loading lifecycle:** Covered by [doc/designs/plugin-api.md](plugin-api.md).
 
 ## Open Questions
@@ -92,37 +95,44 @@ MCP tools.
 - **When:** The user runs `frit db list`, `frit db update libretro,redump`, and `frit db status libretro` (or calls
   `db_list`, `db_update`, `db_status` in MCP).
 - **Then:** `db list` enumerates registered database plugins and their capabilities (`fetchable`, `exportable`,
-  `dat_format`); `db update` fetches changed sources in parallel and parses them into `frit-dat-cache-v1` collections
-  (reporting `updated`, `databases`, `incomplete`, and `errors`); `db status` reports fetch/parse status and on-disk
-  sizes (redacting server paths in MCP when `mcp.local-files` is false).
+  `remote`, `dat_format`); `db update` fetches changed sources in parallel and parses them into `frit-dat-cache-v1`
+  collections (reporting `updated`, `databases`, `incomplete`, and `errors`); `db status` reports fetch/parse status
+  and on-disk sizes (redacting server paths in MCP when `mcp.local-files` is false).
 
 ### CUJ 2: Exporting and Cleaning Managed Databases (CLI and MCP)
 
 - **Given:** One or more populated managed databases such as `libretro` or `mame`.
 - **When:** The user runs `frit db export --archive zip libretro out/` or `frit db clean --parsed libretro` (or calls
   `db_export` / `db_clean` in MCP).
-- **Then:** `db export` copies (or hardlinks into a staging directory to archive) the database's source DATs without
-  overwriting existing targets (or returns a Base64 archive up to `mcp.max-cat-size` in MCP when `destination` is
-  omitted and `archive_format` is set); `db clean` removes parsed cache data (or all fetched + parsed state when
-  `--parsed` is not set). Non-exportable databases (`retroachievements`) fail with `ExitStatus.NOT_SUPPORTED` /
-  `ToolError`.
+- **Then:**
+  - `db export` copies (or hardlinks into a staging directory to archive) the database's source DATs without
+    overwriting existing targets. In MCP, single-database `db_export` with `archive_format` set and `destination`
+    omitted returns a Base64 archive capped by `mcp.max-cat-size` (list-valued `db_id` requires a local `destination`).
+    Non-exportable databases (`retroachievements`) fail with `ExitStatus.NOT_SUPPORTED` on CLI, or `ToolError` (for
+    single-ID MCP calls) / `{'error': ...}` entries (for list-valued MCP calls).
+  - `db clean` removes fetched DAT files by default (`parsed=False`) while preserving parsed data; passing `--parsed` /
+    `parsed=True` also removes parsed data. (`retroachievements` overrides `clean()` to delete its SQLite cache
+    regardless of `parsed`.)
 
 ### CUJ 3: Looking Up ROMs in Libretro and Reporting on Collections (CLI and MCP)
 
 - **Given:** A fetched (or locally discovered RetroArch) `libretro` database and a ROM or local ROM directory.
 - **When:** The user runs `frit lr lookup game.sfc` or `frit lr report /roms report.csv` (or calls `lr_lookup` /
   `lr_report` in MCP).
-- **Then:** FRIT auto-parses the `libretro` database if its source files changed, matches the ROM(s) using `libretro`
-  metadata and optional igir-style `LibretroFilters`, and emits matched records or a CSV/YAML/JSON report.
+- **Then:** FRIT auto-parses the `libretro` database if its source files changed, matches the ROM(s) with optional
+  `igir`-compatible filtering (regions, languages, flags, regexes; `LibretroFilters` in MCP), and emits matched
+  records or a CSV/YAML/JSON report. `lr report` / `lr_report` also accept `--database-path` / `database_path` to scan
+  an explicit RDB directory instead of the managed plugin.
 
 ### CUJ 4: Looking Up ROMs in RetroAchievements (CLI and MCP)
 
 - **Given:** A RetroAchievements Web API key (configured or passed via `api_key`) and a ROM or local directory.
 - **When:** The user runs `frit ra lookup game.nes` or `frit ra report /roms report.csv` (or calls `ra_lookup` /
   `ra_report` in MCP).
-- **Then:** FRIT computes the ROM's `retroachievements_hash`, queries `RetroAchievementsCache` (refreshing console
-  lists and game hashes on demand through `RetroAchievementsClient` with rate limiting and `Cache-Control` respect),
-  applies optional `NameFilters`, and returns matching games and achievement metadata.
+- **Then:** FRIT computes the ROM's `retroachievements_hash` (see [doc/designs/rom.md](rom.md)), queries
+  `RetroAchievementsCache` (refreshing console lists and game hashes on demand through `RetroAchievementsClient`,
+  honoring rate limits and HTTP `Cache-Control` headers), applies optional name regex filters (`NameFilters` in MCP),
+  and returns matching games and achievement metadata.
 
 ## Technical Plan (Architecture)
 
@@ -133,105 +143,129 @@ clients, shared frontend auto-parse logic, and parallel CLI/MCP surfaces.
 ### High-Level System Architecture
 
 ```text
-+-----------------------------------+    +------------------------------------+
-| CLI (`frit db`, `lr`, `ra`)       |    | MCP (`db_*`, `lr_*`, `ra_*`)       |
-| db {list,status,update,clean,exp} |    | db_{list,status,update,clean,exp}  |
-| lr {lookup,report}, ra {lkp,rpt}  |    | lr_{lookup,report}, ra_{lkp,rpt}   |
-+----------------+------------------+    +-----------------+------------------+
-                 |                                         |
-                 +--------------------+--------------------+
-                                      |
-                                      v
-      +----------------------------------------------------------------+
-      | frit.frontend._common (dat_load, dat_source; db:ID / db:all)   |
-      +-------------------------------+--------------------------------+
-                                      |
-                                      v
-      +----------------------------------------------------------------+
-      | frit.core.dat.plugin (DatabasePlugin, DatabaseInfo, manifest,  |
-      |   incremental parse into frit-dat-cache-v1, export, clean)     |
-      +-------------------------------+--------------------------------+
-                                      |
-                +---------------------+---------------------+
-                |                                           |
-                v                                           v
-+-----------------------------------+    +------------------------------------+
-| 9 Built-In Database Plugins       |    | Specialized Clients & Caches       |
-| bizhawk, fbneo, libretro, mame,   |    | - libretro.py (HTTP/ZIP fetch)     |
-| lost_level_archive, nointro,      |    | - retroachievements/* (Web API,    |
-| redump, retroachievements, tosec  |    |   RateLimiter, SQLite cache)       |
-+-----------------------------------+    +------------------------------------+
++---------------------------------------+  +---------------------------------------+
+| CLI (`frit db`, `lr`, `ra`)           |  | MCP (`db_*`, `lr_*`, `ra_*`)          |
+| db {list,status,update,clean,export}  |  | db_{list,status,update,clean,export}  |
+| lr {lookup,report}, ra {lookup,report}|  | lr_{lookup,report}, ra_{lookup,report}|
++-------------------+-------------------+  +-------------------+-------------------+
+                    |                                          |
+                    +--------------------+---------------------+
+                                         |
+                                         v
+      +--------------------------------------------------------------------+
+      | frit.frontend._common (dat_load.database_collection, dat_source    |
+      |   db:ID / db:all -> DatSources.direct_paths bypassing DiskCache)   |
+      +----------------------------------+---------------------------------+
+                                         |
+                                         v
+      +--------------------------------------------------------------------+
+      | frit.core.dat.plugin (DatabasePlugin, DatabaseInfo, manifests,     |
+      |   generationed parsed/fetched dirs + FileLock reader leases)       |
+      +----------------------------------+---------------------------------+
+                                         |
+                  +----------------------+----------------------+
+                  |                                             |
+                  v                                             v
++-------------------------------------+    +--------------------------------------+
+| 9 Built-In Database Plugins         |    | Specialized Clients & Caches         |
+| bizhawk, fbneo, libretro, mame,     |    | - libretro.py (HTTP/ZIP fetch &      |
+| lost_level_archive, nointro,        |    |   explicit local_db RDB lookup)      |
+| redump, retroachievements, tosec    |    | - retroachievements/* (HTTPS API,    |
++-------------------------------------+    |   RateLimiter, SQLite cache)         |
+                                           +--------------------------------------+
 ```
 
-### `DatabasePlugin` Lifecycle and State Layout
+### `DatabasePlugin` Lifecycle, Storage, and `dat.md` Boundary
 
 `frit.core.dat.plugin` defines `DatabasePlugin[ConfigT]` (subclassing `FritPlugin`):
 
 - **Metadata and configuration:** Each plugin declares `DatabaseInfo` (`db_id`, `description`, `dat_format`,
-  `homepage`, `fetchable`, `exportable`) and a typed `DatabasePluginConfig` (supporting `discover_paths`, `source_url`,
-  and plugin-specific options). `database_plugins()` and `database_plugin(db_id)` resolve enabled plugins from
-  `PluginManager`.
-- **Two-stage state storage:** Each database stores fetched/discovered source DATs separately from its parsed
-  `frit-dat-cache-v1` collection under the user state directory (`<state>/<db_id>/`), tracked by an atomic manifest
-  recording source `(size, mtime)` fingerprints.
-- **Fault-tolerant incremental parsing:** `frit.frontend._common.dat_load.database_collection()` checks whether source
-  files changed before returning a `DatabaseCollection`. If changed files fail to parse completely, it logs a warning
-  and falls back to the previously parsed collection; if some files fail, it marks the parsed collection `incomplete`
-  and reports `errors` while still serving the valid DATs. If no local/fetched data exists, it raises
-  `DatabaseUnavailable` (`NOT_FOUND`, `NOT_FETCHED`, or parse failure).
-- **Reader safety and exporting:** Active readers hold shared releases so concurrent `db update` or `db clean` does
-  not corrupt in-use parsed collections. Exportable plugins implement `export()` (copying source DATs to a new
-  directory) and `export_sources()` (staging via hardlink-or-copy `copy_sources(..., link=True)` for archive export).
+  `homepage`, `remote`, `exportable`, `fetchable`) and a typed `DatabasePluginConfig` (`state_dir`, `mem_entries`,
+  `source_url`, `discover_paths`, and plugin-specific options). `database_plugins()` and `database_plugin(db_id)`
+  resolve enabled plugins from `PluginManager`.
+- **File-backed vs. remote/SQLite plugins:**
+  - *File-backed plugins (8 of 9):* Maintain two-stage state under `<state>/<db_id>/`: fetched/discovered source DATs
+    (either in `dats/` or—for `staged_fetch=True` plugins `bizhawk`, `fbneo`, and `libretro`—in generationed
+    `fetched/<uuid>/` directories referenced by `current.json` for Windows reader safety) and parsed
+    `frit-dat-cache-v1` collections under generationed `parsed/<generation>/` directories referenced by
+    `parsed/current.json` (recording `(size, mtime_ns)`, `source_key`, `incomplete`, `errors`, and external
+    `PathDependency` entries).
+  - *Remote/SQLite plugin (`retroachievements`, `remote=True`):* Bypasses `frit-dat-cache-v1` and `parsed/` entirely,
+    storing `catalog.sqlite3` and per-console SQLite databases under `<state>/retroachievements/dats/<sha256(origin)>/`,
+    overriding `populate()`, `collection`, `clean()`, and `finish_update()` (which runs `VACUUM` compaction), and
+    exposing `remote_collection` for on-demand lookups.
+- **Core parsing vs. frontend orchestration (`dat.md` boundary):** `DatabasePlugin.needs_update` and `populate()`
+  handle change detection, manifest updates, and recording `incomplete` / `errors`. Above core,
+  `frit.frontend._common.dat_load.database_collection()` orchestrates auto-parsing on read: if all changed source
+  files fail to parse, it invokes the caller's `outdated` callback and falls back to the previously parsed
+  `DatabaseCollection` (see [doc/designs/dat.md](dat.md)); if some files fail, it invokes `incomplete` while serving
+  valid DATs; if no local/fetched data exists, it raises `DatabaseUnavailable` (`DatabaseProblem.NOT_FOUND`,
+  `NOT_FETCHED`, or `NOT_PARSED`). `dat_source.py` resolves `db:ID` and `db:all` selectors for `dat` and `manage`,
+  passing parsed managed-database paths through `DatSources.direct_paths` so they bypass `DiskCache` (which belongs to
+  [doc/designs/dat.md](dat.md)).
+- **Reader leases and exporting:** Active readers hold shared OS file locks (`FileLock(<generation>.lock, shared=True)`)
+  so concurrent `db update` or `db clean` defers deleting old generations until readers release them. Exportable
+  plugins implement `export()` (copying source DATs to a new directory) and `export_sources()` (yielding source paths
+  under the fetch lock; CLI and MCP stage archive exports via hardlink-or-copy).
 
 ### Built-In Database Plugins
 
-`frit.core.dat.databases` registers nine built-in `DatabasePlugin` classes (using shared helpers `_github.py` for
-GitHub releases/trees and `_logiqx.py` for Logiqx archive downloads):
+`frit.core.dat.databases` registers nine built-in `DatabasePlugin` classes (using shared helpers `_github.py` for the
+GitHub Contents API with Git blob SHA checks, and `_logiqx.py` for Logiqx archive downloads). Eight of nine plugins
+(all except `bizhawk`) support `--match` / `match` filtering in `db update` via `match_options()`:
 
-| Database ID | Source `dat_format` | Fetchable | Exportable | Upstream / Acquisition Mechanism |
-| --- | --- | --- | --- | --- |
-| `bizhawk` | `bizhawk-gamedb` | Yes | Yes | GitHub BizHawk repository / local discovery |
-| `fbneo` | `logiqx-xml` | Yes | Yes | GitHub FinalBurn Neo DATs |
-| `libretro` | `libretro-rdb` | Yes | Yes | Libretro ZIP archive (`libretro.py`) or RetroArch local dir |
-| `lost_level_archive` | `logiqx-xml` | Yes | Yes | Git repository or ZIP (`--force-zip`, `--include-legacy`) |
-| `mame` | `mame-listxml` | No | Yes | Local `mame -listxml` binary output (exported as `mame.xml`) |
-| `nointro` | `logiqx-xml` | Yes | Yes | DAT-o-MATIC (requires terms confirmation) or local discovery |
-| `redump` | `logiqx-xml` | Yes | Yes | Redump HTTP DAT archives (`--match` selector) |
-| `retroachievements` | `sqlite` | Yes | No | RetroAchievements HTTPS Web API -> SQLite cache |
-| `tosec` | `logiqx-xml` | Yes | Yes | Configured `source_url` / local discovery (`_logiqx.py`) |
+| Database ID | `dat_format` | Fetchable | Exportable | Remote | Upstream / Acquisition Mechanism |
+| --- | --- | --- | --- | --- | --- |
+| `bizhawk` | `bizhawk-gamedb` | Yes | Yes | No | GitHub Contents API / local discovery |
+| `fbneo` | `logiqx-xml` | Yes | Yes | No | GitHub Contents API (`--match`) |
+| `libretro` | `libretro-rdb` | Yes | Yes | No | Libretro ZIP archive (`libretro.py`) or RetroArch local dir (`--match`) |
+| `lost_level_archive` | `logiqx-xml` | Yes | Yes | No | Git repo or ZIP (`--force-zip`, `--include-legacy`, `--match`) |
+| `mame` | `mame-listxml` | No | Yes | No | Local `mame -listxml` binary (exported as `mame.xml`, `--match`) |
+| `nointro` | `logiqx-xml` | Yes | Yes | No | DAT-o-MATIC (No-Intro's download service; terms prompt) or `source_path` ZIP (`--match`) |
+| `redump` | `logiqx-xml` | Yes | Yes | No | Redump HTTP DAT archives (`--match`) |
+| `retroachievements` | `sqlite` | Yes | No | Yes | RetroAchievements HTTPS Web API -> SQLite cache (`--match`) |
+| `tosec` | `logiqx-xml` | Yes | Yes | No | Default TOSEC DAT pack URL / `source_url` / local discovery (`--match`) |
 
 ### Libretro and RetroAchievements Clients
 
-- **Libretro (`frit.core.dat.libretro`):** Validates URLs, downloads Libretro RDB ZIP archives with progress callbacks,
-  skips unchanged files via ZIP metadata comparison, and provides `load_database()` / `lookup_database()` over the
-  managed `libretro` plugin.
+- **Why dedicated `lr` and `ra` surfaces exist:** Although `libretro` and `retroachievements` are managed
+  `DatabasePlugin`s usable via `db:<id>`, `frit lr` and `frit ra` (and their MCP counterparts) provide domain-specific
+  filtering/output (such as `LibretroFilters`, achievement metadata, and `NameFilters`), per-call RetroAchievements
+  `api_key` and `console` scoping with on-demand Web API cache refresh, and explicit `--database-path` RDB directory
+  overrides.
+- **Libretro (`frit.core.dat.libretro`):** Validates HTTP/HTTPS URLs, downloads Libretro RDB ZIP archives with
+  progress callbacks (used by `LibretroDatabasePlugin`), skips unchanged files by comparing `(file_size, CRC32)`, and
+  provides `load_database(*, local_db)` / `lookup_database(rom, *, local_db)` for scanning an explicit RDB directory
+  (used by `lr report` / `lr_report` when `--database-path` / `database_path` is supplied).
 - **RetroAchievements (`frit.core.dat.retroachievements`):**
-  - `api.py`: Implements `RetroAchievementsClient` over HTTPS with `RateLimiter` (enforcing upstream request-rate and
-    concurrency caps), retry-after handling on HTTP 429/transient errors, and typed decoders (`Console`, `Game`,
-    `GameHash`).
-  - `cache.py` & `database.py` & `snapshot.py`: `RetroAchievementsCache` persists console lists and per-console game
-    hash tables in SQLite, honoring HTTP `Cache-Control` `max-age` headers and supporting offline snapshots.
+  - `api.py`: Implements `RetroAchievementsClient` over HTTPS with an in-process `RateLimiter` (default 4 req/s, 4
+    concurrent in the plugin; 4 req/s, 1 concurrent in `lookup.py`), `Retry-After` handling on HTTP 429/transient
+    errors, and typed decoders (`Console`, `Game`, `GameHash`).
+  - `cache.py` & `database.py`: `RetroAchievementsCache` persists console lists and per-console game hash tables in
+    SQLite, honoring HTTP `Cache-Control` `max-age` and `If-Modified-Since` / HTTP 304 revalidation. (Standalone
+    `snapshot.py` implements the `frit-ra-json` offline snapshot format loaded by `frit.core.dat.formats.ra_json`.)
   - `lookup.py`: `lookup()` matches a ROM's `retroachievements_hash` against the console cache (optionally restricted
-    to one console ID and filtered via `NameFilters`), refreshing stale console data on demand when an API key is
-    available.
+    to one console ID), refreshing stale console data on demand when an API key is available. Filtering (`NameFilters`
+    in MCP, `dat_filter_options(name_only=True)` in CLI) is applied in the frontend layer.
 
 ### CLI and MCP Surfaces
 
-CLI `db` commands accept multiple database IDs (space- or comma-separated) and run them in parallel via
-`run_for_databases()` (serializing interactive DAT-o-MATIC terms prompts with `_PROMPT_LOCK`). MCP `db_*` tools accept
-either a single `db_id` string or a list of IDs executed in parallel via `_for_databases()`, returning per-ID results
-or `{'error': ...}` entries.
+CLI `db` commands accept multiple database IDs (space- or comma-separated) and run them in parallel (serializing
+interactive DAT-o-MATIC terms prompts on `nointro` updates; non-interactive MCP `db_update` requires pre-accepted
+config or local sources). MCP `db_*` tools accept either a single `db_id` string or a list of IDs executed in parallel,
+returning per-ID results or `{'error': ...}` entries. See [doc/designs/mcp-base.md](mcp-base.md) for `LOCAL_ONLY_TOOLS`
+and `mcp.max-cat-size` (byte cap on inline Base64 responses).
 
 | Operation | CLI Command | MCP Tool | Key Behavior / Differences |
 | --- | --- | --- | --- |
-| List databases | `frit db list` | `db_list` | Lists enabled database plugins and capabilities |
-| Database status | `frit db status` | `db_status` | Reports sizes/paths; MCP redacts paths when `mcp.local-files` is false |
-| Update database | `frit db update` | `db_update` | MCP is local-only (`LOCAL_ONLY_TOOLS`); CLI adds No-Intro/LLA flags |
-| Clean database | `frit db clean` | `db_clean` | Removes parsed (`--parsed`/`parsed`) or all state; MCP is local-only |
-| Export database | `frit db export` | `db_export` | Directory or archive (`--archive`); MCP can return Base64 archive |
-| Libretro lookup | `frit lr lookup` | `lr_lookup` | Matches ROM in `libretro` with `LibretroFilters`; CLI adds softpatching |
-| Libretro report | `frit lr report` | `lr_report` | Local directory scan + `libretro` match; MCP is local-only |
-| RA lookup | `frit ra lookup` | `ra_lookup` | Queries `RetroAchievementsCache` with `NameFilters`; on-demand refresh |
+| List databases | `frit db list` | `db_list` | Lists enabled database plugins and `DatabaseInfo` capabilities |
+| Database status | `frit db status` | `db_status` | Reports sizes/paths; MCP redacts `fetch_path`/`parsed_path`/`sources` when local files disabled |
+| Update database | `frit db update` | `db_update` | `--match`/`match` (8 plugins); CLI adds `nointro`/`lost_level_archive` flags; MCP is local-only |
+| Clean database | `frit db clean` | `db_clean` | Removes fetched DATs by default; `--parsed`/`parsed` also removes parsed data; MCP is local-only |
+| Export database | `frit db export` | `db_export` | Directory or archive (`--archive`); single-ID MCP can return Base64 archive |
+| Libretro lookup | `frit lr lookup` | `lr_lookup` | Matches ROM in `libretro` with `LibretroFilters`; CLI adds softpatching ([doc/designs/autopatch.md](autopatch.md)) |
+| Libretro report | `frit lr report` | `lr_report` | Local directory scan + `libretro` match (or `--database-path`); MCP is local-only |
+| RA lookup | `frit ra lookup` | `ra_lookup` | Queries `RetroAchievementsCache` with `NameFilters`; CLI adds softpatching; on-demand refresh |
 | RA report | `frit ra report` | `ra_report` | Local directory scan + RA lookup; MCP is local-only |
 
 ## Alternatives Considered
@@ -239,13 +273,13 @@ or `{'error': ...}` entries.
 ### Alternative A: Storing Managed Databases as Raw Downloaded Files Without Pre-Parsed `frit-dat-cache-v1`
 
 Parsing raw fetched DAT files on every `dat match`, `lr lookup`, or `manage` invocation instead of maintaining a
-parsed `frit-dat-cache-v1` directory per managed database.
+parsed `frit-dat-cache-v1` directory per file-backed managed database.
 
 - **Pros:** Eliminates the parsed state directory, manifest tracking, and `db clean --parsed`.
 - **Cons:** Forces full re-parsing of large catalogs (such as MAME ListXML or Redump) on every lookup or report, and
   cannot preserve a working parsed snapshot when an upstream update introduces a malformed DAT.
-- **Reason for Rejection:** Separating fetched sources from parsed `frit-dat-cache-v1` collections enables fast indexed
-  lookups and graceful fallback when partial parse errors occur.
+- **Reason for Rejection:** Separating fetched sources from parsed `frit-dat-cache-v1` collections enables indexed
+  lookups without re-parsing raw DATs and fallback to the prior parsed snapshot on parse failure.
 
 ### Alternative B: Querying the RetroAchievements Web API Live Per ROM Without a Local SQLite Cache
 
@@ -254,73 +288,90 @@ Calling RetroAchievements HTTP endpoints directly for each ROM during `ra lookup
 - **Pros:** Always returns live upstream data without maintaining SQLite cache schemas or `Cache-Control` TTLs.
 - **Cons:** Violates upstream rate limits on directory scans of hundreds or thousands of ROMs and fails offline.
 - **Reason for Rejection:** Caching per-console game hash tables in `RetroAchievementsCache` with `RateLimiter` and
-  `Cache-Control` TTLs keeps batch reporting fast and respectful of upstream API limits.
+  `Cache-Control` TTLs avoids per-ROM HTTP requests during batch scans and enforces upstream API rate limits.
 
-### Alternative C: Exposing All `db_*` Tools Unconditionally in MCP
+### Alternative C: Putting `db_export` in `LOCAL_ONLY_TOOLS` Alongside `db_update` and `db_clean`
 
-Allowing remote MCP clients to invoke `db_update` and `db_clean` or read server paths in `db_status` even when
-`mcp.local-files` is false.
+Disabling `db_export` entirely when `mcp.local-files` is false instead of allowing single-database inline Base64
+archive exports.
 
-- **Pros:** Simpler MCP tool registration without `LOCAL_ONLY_TOOLS` filtering or path redaction.
-- **Cons:** Allows untrusted remote clients to trigger outbound network fetches, mutate server state directories, and
-  discover host filesystem paths.
-- **Reason for Rejection:** Gating `db_update`, `db_clean`, `lr_report`, and `ra_report` in `LOCAL_ONLY_TOOLS` and
-  redacting paths in `db_status` preserves the server's local-files security boundary.
+- **Pros:** Simpler security boundary and avoids remote clients triggering archive staging or `mame -listxml`.
+- **Cons:** Prevents remote MCP clients from retrieving a managed database's DAT archive over the MCP transport.
+- **Reason for Rejection:** `db_export` allows single-database inline Base64 archive returns capped by
+  `mcp.max-cat-size` while gating local `destination` writes behind `mcp.local-files` (see Risks & Mitigations for the
+  staging-before-size-check DoS trade-off).
 
 ## Non-Functional Requirements
 
-- **Rate-limited external API access:** `RetroAchievementsClient` MUST enforce request-rate and concurrency limits via
-  `RateLimiter` and honor `Retry-After` responses on HTTP 429.
+- **Rate-limited external API access:** `RetroAchievementsClient` MUST enforce in-process request-rate and concurrency
+  limits via `RateLimiter` and honor `Retry-After` responses on HTTP 429.
 - **Fault-tolerant incremental updates:** `database_collection()` MUST retain previously parsed data if all changed
-  source files fail to parse, and MUST report partial parse failures (`incomplete` / `errors`) without discarding
-  valid DATs.
+  source files fail to parse, and `DatabasePlugin.populate()` MUST report partial parse failures (`incomplete` /
+  `errors`) without discarding valid DATs.
 - **Non-overwriting exports:** `frit db export` and `db_export` MUST NOT overwrite existing destination files or
   directories.
 - **MCP local-files isolation:** `db_update`, `db_clean`, `lr_report`, and `ra_report` MUST require `mcp.local-files`
-  (`LOCAL_ONLY_TOOLS`), `db_status` MUST redact server paths when `mcp.local-files` is false, and `db_export` MUST
-  enforce `mcp.max-cat-size` on Base64 archive returns.
-- **Credential safety:** RetroAchievements API keys MUST NOT be written into logs, reports, or exported archives.
+  (`LOCAL_ONLY_TOOLS`), `db_status` MUST redact `fetch_path`/`parsed_path`/`sources` when `mcp.local-files` is false,
+  and `db_export` MUST enforce `mcp.max-cat-size` on Base64 archive returns.
+- **Credential safety:** RetroAchievements API keys MUST NOT be written into logs, reports, SQLite cache files, or
+  exported archives.
 
 ## Risks & Mitigations
 
 ### Failure Modes and Concurrency
 
-- **Upstream format or URL changes:** External projects (No-Intro, Redump, Libretro, GitHub repos) periodically change
-  archive layouts, URLs, or DAT syntax.
-  - *Mitigation:* Incremental parsing falls back to previously parsed data on complete parse failure, plugins accept
-    configurable `source_url` / `discover_paths` overrides, and per-database errors are isolated in multi-database
-    commands.
-- **Concurrent `db update` / `db clean` with active readers:** A reader running `dat report` or `lr lookup` could
-  overlap with an update or clean.
-  - *Mitigation:* `DatabasePlugin` uses atomic writes (`_write_atomic()`) and `_SharedRelease` reader tracking to avoid
-    corrupting active collections.
-- **MAME local binary failures:** `mame` (`fetchable=False`) relies on executing a locally installed `mame -listxml`
-  binary, which may be missing or slow.
-  - *Mitigation:* `MAMEDatabasePlugin` surfaces missing-binary errors as `DatabaseError` and caches parsed results
-    until the MAME binary changes.
+- **Upstream format, URL, or GitHub rate-limit failures:** External projects periodically change archive layouts or
+  URLs, and `_github.py` uses unauthenticated GitHub Contents API calls (60 req/hr per IP).
+  - *Mitigation:* Incremental parsing falls back to previously parsed data on total parse failure, plugins accept
+    `source_url` / `discover_paths` overrides, and per-database errors are isolated in multi-database commands.
+- **Unbounded subprocess execution in `mame` and `lost_level_archive`:** `mame -noreadconfig -listxml` (invalidated
+  when the binary, `pattern`, or Flatpak version changes) and `git clone`/`checkout` run without subprocess timeouts
+  and buffer stderr in memory, holding fetch/populate locks if a subprocess hangs.
+  - *Mitigation:* Adding subprocess timeouts and bounded stderr reads is tracked under Future Improvements.
+- **Concurrency and lock-hierarchy caveats:** `RetroAchievementsCache` uses `FileLock` without an in-process
+  `KeyedLock` and `RetroAchievementsDatabasePlugin.clean()` acquires the cache lock without the fetch lock;
+  `DatabasePlugin.collection` releases generation locks via `weakref.finalize` (so delayed GC or worker caches can pin
+  old generations on disk); `DatabasePlugin.status()` reads fields without holding fetch/manifest locks (allowing torn
+  status snapshots under concurrent updates); and CLI archive export has a check-then-write TOCTOU window.
+  - *Mitigation:* Generationed directories and atomic manifest swaps prevent corrupting active readers; harmonizing
+    lock hierarchies and snapshot locking is tracked under Future Improvements.
+- **In-process-only RetroAchievements rate limiting and uncapped `Retry-After`:** Multiple CLI processes or MCP
+  workers do not share rate-limit state, and `_retry_delay()` has no upper bound on server-returned `Retry-After`
+  delays.
+  - *Mitigation:* SQLite caching minimizes live API calls; capping `Retry-After` is tracked under Future Improvements.
 
 ### Security Implications
 
-- **SSRF / unsafe URLs in configured database sources:** User-configured `source_url` values could point to unexpected
-  schemes or local files.
-  - *Mitigation:* Fetch helpers validate URL schemes (HTTPS/HTTP) before downloading, and `db_update` is restricted to
-    `LOCAL_ONLY_TOOLS` in MCP.
-- **RetroAchievements API key exposure:** Passing `api_key` in MCP `ra_lookup` or storing it in config requires
-  careful handling.
+- **MCP side effects when `mcp.local-files` is false:** Even when `mcp.local-files` is disabled, `ra_lookup` can
+  trigger live outbound HTTPS requests and SQLite cache writes on miss/staleness; `lr_lookup` / `dat_match(db_ids=...)`
+  can trigger auto-parsing when `needs_update` is true; `db_export` (with `destination=None`, `archive_format` set)
+  stages and compresses the full archive (and can invoke `mame -listxml`) *before* `mcp.max-cat-size` rejects oversized
+  results; and `db_status` only relativizes error paths against `fetch_path` (so errors from discovered paths or
+  `OSError` messages can still expose server paths).
+  - *Mitigation:* Operators exposing MCP to untrusted remote clients should pre-populate databases, restrict API keys,
+    and monitor server resources; closing the `db_export` pre-check DoS and error-path redaction gaps is tracked under
+    Future Improvements.
+- **Partial URL validation (not full SSRF protection):** Fetch helpers validate `http`/`https` schemes and non-empty
+  hosts (blocking `file://` etc.) and follow up to 5 redirects without blocking loopback/RFC1918/metadata IPs;
+  `RetroAchievementsDatabasePlugin` passes `source_url` as `base_url` without scheme validation.
+  - *Mitigation:* `db_update` is restricted to `LOCAL_ONLY_TOOLS` in MCP, so remote clients cannot supply `source_url`;
+    validating `retroachievements` `source_url` is tracked under Future Improvements.
+- **RetroAchievements API key leakage risk:** Passing `api_key` in MCP `ra_lookup` or storing it in config risks
+  credential exposure if leaked into logs, reports, exports, or SQLite caches.
   - *Mitigation:* API keys are passed only to `RetroAchievementsClient`, excluded from serialized status/reports, and
     never written into SQLite cache files.
-- **Remote `db_export` Base64 archive abuse:** `db_export` is available when `mcp.local-files` is false if
-  `destination` is omitted and `archive_format` is set.
-  - *Mitigation:* Inline Base64 archive responses are bounded by `mcp.max-cat-size`, and local `destination` writes
-    require `mcp.local-files`.
+- **Unbounded HTTP archive downloads and ZIP extraction:** `_download_archive()` and `lost_level_archive` buffer full
+  HTTP ZIP responses in `io.BytesIO` without response-size or decompressed-size (ZIP-bomb) caps.
+  - *Mitigation:* Archive extraction rejects path traversal (`..`, `\`, `:`), and upstream URLs default to trusted
+    project hosts; streaming/bounded downloads are tracked under Future Improvements.
 
 ### Scalability Limits
 
-- **Large upstream catalogs (MAME, Redump, TOSEC):** Full MAME `listxml` and Redump/TOSEC collections contain hundreds
-  of thousands of entries and require gigabytes of uncompressed XML during update.
-  - *Mitigation:* Parsed collections are stored in indexed `frit-dat-cache-v1` directories (accelerated by
-    `frit-native-dat` for XML), and `db export --archive` uses hardlinks (`copy_sources(..., link=True)`) during
-    staging to avoid duplicating source files on disk.
+- **Large upstream catalogs and in-memory archive downloads:** Full MAME `listxml` and Redump/TOSEC collections hold
+  hundreds of thousands of entries, and HTTP ZIP fetchers buffer full archives in RAM before extraction.
+  - *Mitigation:* Parsed collections are stored in indexed `frit-dat-cache-v1` directories (accelerated by the
+    first-party Rust extension `frit-native-dat` for XML), and `db export --archive` stages files with hardlinks to
+    avoid duplicating source files on disk.
 - **RetroAchievements console-list refresh latency:** First-time lookups for an uncached console must fetch the
   console's full hash list from the Web API.
   - *Mitigation:* `RetroAchievementsCache` caches per-console hash tables in SQLite across runs, honoring upstream
@@ -328,14 +379,20 @@ Allowing remote MCP clients to invoke `db_update` and `db_clean` or read server 
 
 ## Future Improvements
 
+- **Harden MCP `local-files=false` boundaries:** Pre-check source sizes in `db_export` before staging/compressing,
+  redact discovered/exception paths in `db_status`, and validate `retroachievements` `source_url`.
+- **Bound downloads, subprocesses, and `Retry-After`:** Stream HTTP archive downloads with response/decompression caps,
+  add timeouts to `mame`/`git` subprocesses, cap `Retry-After` delays, and harmonize `RetroAchievementsCache` locking.
 - **Structured progress reporting for MCP `db_update`:** Emit incremental fetch/parse progress through MCP job status
   for long-running multi-database updates.
-- **Offline bundle import for non-fetchable or gated databases:** Standardize importing manually downloaded archive
-  bundles across plugins like `nointro` and `tosec` without requiring manual `discover_paths` configuration.
 
 ## Additional Resources
 
 - Managed database documentation: [doc/databases/README.md](../databases/README.md)
+- User CLI guide: [doc/user/cli/README.md](../user/cli/README.md)
+- User MCP guide: [doc/user/mcp/README.md](../user/mcp/README.md)
+- User configuration guide: [doc/user/CONFIG.md](../user/CONFIG.md)
+- Plugin development guide: [doc/PLUGIN_DEVELOPMENT.md](../PLUGIN_DEVELOPMENT.md)
 - DAT infrastructure design: [doc/designs/dat.md](dat.md)
 - FDAT format design: [doc/designs/fdat.md](fdat.md)
 - ROM infrastructure design: [doc/designs/rom.md](rom.md)
@@ -358,44 +415,49 @@ to Markdown files under `doc/` (`doc/**.md`) are covered by `REUSE.toml` (`CC-BY
 #### 1. Core Database Plugin Framework and Clients
 
 - **`packages/frit-core/frit/core/dat/plugin.py`**: Implements `DatabasePlugin`, `DatabasePluginConfig`,
-  `DatabaseInfo`, `FetchOptions`, `PopulateResult`, `ProgressUnit`, `ProgressStep`, `DatabaseError`,
-  `DatabaseConfigError`, `DatabaseParseError`, `_Manifest`, `_SharedRelease`, `copy_sources()`, `database_plugins()`,
-  and `database_plugin()`.
-- **`packages/frit-core/frit/core/dat/libretro.py`**: Implements `LibretroFetchError`, `fetch_database()`,
-  `load_database()`, and `lookup_database()`.
+  `DatabaseInfo` (including `remote`), `FetchOptions`, `PopulateResult`, `ProgressUnit`, `ProgressStep`,
+  `DatabaseError`, `DatabaseConfigError`, `DatabaseParseError`, generationed `parsed/` and `staged_fetch` manifests,
+  shared `FileLock` reader leases, `copy_sources()`, `database_plugins()`, and `database_plugin()`.
+- **`packages/frit-core/frit/core/dat/libretro.py`**: Implements `LibretroFetchError`, `fetch_database()` (with
+  `(file_size, CRC32)` unchanged-file checks), `load_database(*, local_db)`, and `lookup_database(rom, *, local_db)`.
 - **`packages/frit-core/frit/core/dat/retroachievements/`**: Implements `RetroAchievementsClient`, `RateLimiter`,
   `Console`/`Game`/`GameHash` (`api.py`), `RetroAchievementsCache` (`cache.py`), console mappings (`consoles.py`),
-  SQLite database adapter (`database.py`), offline snapshots (`snapshot.py`), and `lookup()` (`lookup.py`).
+  SQLite database adapter (`database.py`), standalone `frit-ra-json` snapshot support (`snapshot.py`), and `lookup()`
+  (`lookup.py`).
 
 #### 2. Built-In Database Plugins
 
 - **`packages/frit-core/frit/core/dat/databases/__init__.py`**: Registers the nine built-in `DatabasePlugin` classes
   (`bizhawk`, `fbneo`, `libretro`, `lost_level_archive`, `mame`, `nointro`, `redump`, `retroachievements`, `tosec`).
-- **`packages/frit-core/frit/core/dat/databases/_github.py` and `_logiqx.py`**: Shared GitHub and Logiqx archive
-  fetching helpers.
+- **`packages/frit-core/frit/core/dat/databases/_github.py` and `_logiqx.py`**: Shared GitHub Contents API and Logiqx
+  archive fetching helpers.
 
 #### 3. Frontend Common, CLI, and MCP Surfaces
 
 - **`packages/frit-frontend-common/frit/frontend/_common/dat_load.py` and `dat_source.py`**: Shared auto-parse
-  `database_collection()`, `DatabaseUnavailable` / `DatabaseProblem`, and `db:ID` / `db:all` resolution.
+  `database_collection()`, `DatabaseUnavailable` / `DatabaseProblem` (`NOT_FOUND`, `NOT_FETCHED`, `NOT_PARSED`), and
+  `db:ID` / `db:all` resolution (`DatSources.direct_paths`).
 - **`packages/frit-frontend-cli/frit/frontend/cli/_databases.py` and `db/__init__.py`, `status.py`, `update.py`,
   `clean.py`, `export.py`**: Implement `frit db list|status|update|clean|export` and parallel multi-DB orchestration.
-- **`packages/frit-frontend-cli/frit/frontend/cli/lr/lookup.py`, `report.py`, `_progress.py` and `ra/lookup.py`,
-  `report.py`**: Implement `frit lr lookup|report` and `frit ra lookup|report`. (`lr crc` and `ra hash` are covered in
-  [doc/designs/rom.md](rom.md).)
-- **`packages/frit-frontend-mcp/frit/frontend/mcp/tools/dat.py`, `lookup.py`, `report.py`, `_context.py`**: Implement
-  `db_list`, `db_status`, `db_update`, `db_clean`, `db_export`, `lr_lookup`, `lr_report`, `ra_lookup`, `ra_report`,
-  and `_for_databases()`.
+- **`packages/frit-frontend-cli/frit/frontend/cli/lr/__init__.py`, `lookup.py`, `report.py`, `_progress.py`**:
+  Implement `frit lr lookup` and `frit lr report`. (`lr crc` is covered in [doc/designs/rom.md](rom.md).)
+- **`packages/frit-frontend-cli/frit/frontend/cli/ra/__init__.py`, `lookup.py`, `report.py`**: Implement `frit ra
+  lookup` and `frit ra report`. (`ra hash` is covered in [doc/designs/rom.md](rom.md).)
+- **`packages/frit-frontend-mcp/frit/frontend/mcp/tools/dat.py`, `lookup.py`, `report.py`, `_filter.py`, `_context.py`,
+  and `_dispatch.py`**: Implement `db_list`, `db_status`, `db_update`, `db_clean`, `db_export`, `lr_lookup`,
+  `lr_report`, `ra_lookup`, `ra_report`, `LibretroFilters` / `NameFilters`, parallel multi-DB execution, and
+  `LOCAL_ONLY_TOOLS` gating.
 
 #### 4. Documentation and Test Suite Coverage
 
 - **`doc/databases/`**: Per-database reference documentation and index (`README.md`, `bizhawk.md`, `fbneo.md`,
   `libretro.md`, `lost_level_archive.md`, `mame.md`, `nointro.md`, `redump.md`, `retroachievements.md`, `tosec.md`).
 - **`tests/core/dat/test_plugin.py`, `test_libretro.py`, `databases/`, and `retroachievements/`**: Test
-  `DatabasePlugin`, all nine built-in database plugins, Libretro fetching/lookup, and RetroAchievements API/cache/
-  lookup/snapshot modules.
-- **`tests/frontend/cli/db/test_commands.py`, `lr/test_commands.py`, `ra/test_commands.py`, `ra/test_report.py`**:
-  Test CLI `db`, `lr`, and `ra` commands.
+  `DatabasePlugin`, all nine built-in database plugins, Libretro fetching/lookup, and RetroAchievements API, cache,
+  lookup, and snapshot modules.
+- **`tests/frontend/cli/db/test_commands.py`, `tests/frontend/cli/lr/test_commands.py`,
+  `tests/frontend/cli/ra/test_commands.py`, and `tests/frontend/cli/ra/test_report.py`**: Test CLI `db`, `lr`, and `ra`
+  commands.
 - **`tests/frontend/mcp/test_lr.py`, `test_ra.py`, `test_tools.py`, `test_workflows.py`, and
   `tools/test_report.py`**: Test MCP `db_*`, `lr_*`, and `ra_*` tools.
 
