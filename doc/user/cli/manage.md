@@ -420,7 +420,7 @@ The command prints a summary in the selected [output format](README.md#output-an
 
 | Field | Meaning |
 | --- | --- |
-| `games_written` | games of which at least one file was written or replaced, and all files of every copy are finished |
+| `games_written` | games of which at least one file was written or replaced, and all files of every copy that was not skipped are finished |
 | `files_written`, `files_replaced`, `files_present` | files that were new, replaced an existing one, or were kept; an archive or a converted ROM counts as one file |
 | `files_not_attempted` | files left out after an error in the same game, or because the run stopped |
 | `skipped` | the number of files in SOURCE that were not used, by reason |
