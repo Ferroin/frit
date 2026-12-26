@@ -4,7 +4,7 @@
 [project]
 name = "frit-core"
 # The version MUST match the version of every other workspace distribution and `frit.core.version.VERSION`.
-version = "0.2.0"
+version = "0.3.0"
 description = "Ferroin's ROM Indexing Tool (core library)"
 authors = [
     {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
@@ -35,55 +35,55 @@ Repository = "https://github.com/Ferroin/frit/"
 # The versions of the frit.native distributions MUST match the version of frit-core.
 all = [
     "blake3 (>=1.0.11,<2.0.0)",
-    "frit-native-dolphin==0.2.0",
-    "frit-native-dat==0.2.0",
-    "frit-native-ecm==0.2.0",
-    "frit-native-lhasa==0.2.0",
-    "frit-native-7z==0.2.0",
-    "frit-native-chd==0.2.0",
-    "frit-native-struct==0.2.0",
-    "frit-native-zip==0.2.0",
+    "frit-native-dolphin==0.3.0",
+    "frit-native-dat==0.3.0",
+    "frit-native-ecm==0.3.0",
+    "frit-native-lhasa==0.3.0",
+    "frit-native-7z==0.3.0",
+    "frit-native-chd==0.3.0",
+    "frit-native-struct==0.3.0",
+    "frit-native-zip==0.3.0",
     "niquests>=3.21.6,<4.0.0",
     "rars~=0.13.4",
     "xxhash (>=4.1.0,<5.0.0)",
 ]
 # Every native extension, but no other optional dependencies.
 native = [
-    "frit-native-7z==0.2.0",
-    "frit-native-chd==0.2.0",
-    "frit-native-dat==0.2.0",
-    "frit-native-dolphin==0.2.0",
-    "frit-native-ecm==0.2.0",
-    "frit-native-lhasa==0.2.0",
-    "frit-native-struct==0.2.0",
-    "frit-native-zip==0.2.0",
+    "frit-native-7z==0.3.0",
+    "frit-native-chd==0.3.0",
+    "frit-native-dat==0.3.0",
+    "frit-native-dolphin==0.3.0",
+    "frit-native-ecm==0.3.0",
+    "frit-native-lhasa==0.3.0",
+    "frit-native-struct==0.3.0",
+    "frit-native-zip==0.3.0",
 ]
 dolphin = [
-    "frit-native-dolphin==0.2.0"
+    "frit-native-dolphin==0.3.0"
 ]
 dat = [
-    "frit-native-dat==0.2.0"
+    "frit-native-dat==0.3.0"
 ]
 ecm = [
-    "frit-native-ecm==0.2.0"
+    "frit-native-ecm==0.3.0"
 ]
 lha = [
-    "frit-native-lhasa==0.2.0"
+    "frit-native-lhasa==0.3.0"
 ]
 rars = [
     "rars~=0.13.4"
 ]
 7z = [
-    "frit-native-7z==0.2.0"
+    "frit-native-7z==0.3.0"
 ]
 chd = [
-    "frit-native-chd==0.2.0"
+    "frit-native-chd==0.3.0"
 ]
 struct = [
-    "frit-native-struct==0.2.0"
+    "frit-native-struct==0.3.0"
 ]
 zip = [
-    "frit-native-zip==0.2.0"
+    "frit-native-zip==0.3.0"
 ]
 remote = [
     "niquests (>=3.21.3,<4.0.0)"
