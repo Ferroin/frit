@@ -8,11 +8,11 @@
 
 ## Overview
 
-FRIT delivers optional performance accelerators through independently installable `frit.native` distributions, optional
+FRIT provides optional performance accelerators through independently installable `frit.native` distributions, optional
 hash algorithms (`blake3`, `xxh3_64`, `xxh3_128`) and remote database access (`niquests`) through optional extras, and
-almost all format and managed database support through plugins. Both users and AI agents need a reliable way to inspect
-what is installed, enabled, and configured in the active FRIT environment without leaking secrets or server filesystem
-paths.
+format and managed database support through plugins (except the internal `frit-dat-cache-v1` cache format). Both users
+and AI agents need a way to inspect what is installed, enabled, and configured in the active FRIT environment without
+exposing configured secrets or server filesystem paths.
 
 This baseline design document covers the `features` and `plugins` diagnostic commands in `frit.frontend.cli` and the
 corresponding `features` and `plugins` tools in `frit.frontend.mcp`, along with their shared backend layers:
@@ -26,11 +26,12 @@ corresponding `features` and `plugins` tools in `frit.frontend.mcp`, along with 
   and configured plugin modules without initializing or loading plugins into `PLUGIN_MANAGER`, producing
   `plugin_report()`.
 - **Frontend commands and tools (`frit.frontend.cli.features`, `frit.frontend.cli.plugins`,
-  `frit.frontend.mcp.tools.config`):** adapts the shared reports to each frontend—adding actionable `remedies` in the
-  CLI `features` command, adding `local_files` in the MCP `features` tool, and bypassing CLI plugin loading for
+  `frit.frontend.mcp.tools.config`):** adapt the shared reports to each frontend—adding `remedies` in the CLI
+  `features` command, adding `local_files` in the MCP `features` tool, and bypassing CLI plugin loading for
   `frit plugins` so broken or disabled modules remain inspectable.
 
-The underlying plugin lifecycle and configuration schema are covered in [plugin-api.md](plugin-api.md) and `config.md`.
+The underlying plugin lifecycle is covered in [plugin-api.md](plugin-api.md); configuration options are covered in
+[doc/user/CONFIG.md](../user/CONFIG.md) (with a dedicated `config.md` design document planned).
 
 ## Glossary
 
@@ -38,6 +39,8 @@ The underlying plugin lifecycle and configuration schema are covered in [plugin-
   operation names (such as `sha1`, `sha1_many`, `aes`) to the CPU implementation selected at runtime (`'generic'` when
   no hardware acceleration is used, or a CPU feature name such as `'aesni'`, `'shani'`, `'avx2'`, `'armv8-aes'`,
   `'armv8-sha1'`, or `'neon'`).
+- **Active plugin manager (`active_plugin_manager()`):** the `PluginManager` bound to the current execution context
+  (defaulting to the process-wide `PLUGIN_MANAGER`; see [plugin-api.md](plugin-api.md)).
 - **Config requirement (`config_requirements`):** a per-plugin metadata mapping declaring optional or required settings
   that unlock specific plugin functionality (such as decryption keys or API keys), reported by presence
   (`'specified'` / `'unspecified'`) rather than by value.
@@ -62,37 +65,38 @@ problems:
    to install.
 2. **Secret-safe reporting of plugin requirements:** some plugins require sensitive options (such as RetroAchievements
    API keys or console decryption keys). Diagnostic output—especially over MCP—must report whether each required option
-   was supplied without echoing its value or exposing server filesystem paths.
+   was supplied without echoing its value or exposing configured filesystem paths.
 3. **Inspecting disabled or broken plugin modules:** `frit plugins` must show all default, advertised, and configured
    modules—including disabled plugins and modules that fail to import or validate—without mutating `PLUGIN_MANAGER` or
    aborting during CLI bootstrap when a configured module is broken.
-4. **Frontend-specific diagnostic needs:** CLI users want concrete remediation commands (`remedies`) for missing
-   extras and configuration keys, while MCP clients (AI agents) need to know whether `mcp.local-files` is enabled
-   (`local_files`) before choosing between `file_path` and Base64 submissions, and cannot act on local `pip`/`uv`
-   install instructions.
+4. **Frontend-specific diagnostic needs:** CLI users want installation and configuration instructions (`remedies`) for
+   missing extras and configuration keys, while MCP clients (AI agents) need to know whether `mcp.local-files` is
+   enabled (`local_files`) before choosing between `file_path` and Base64 submissions, and cannot act on local
+   package-installation instructions.
 
 ## Goals
 
 - **Single source of truth for optional capabilities:** centralize the native extension inventory in
   `frit.core.features`, the active feature report in `frit.config.features`, and manager-isolated plugin inspection in
   `frit.frontend._common.plugins` so CLI and MCP stay consistent.
-- **Accurate compiled-extension probing:** import each native extension's compiled private module directly (rather than
-  its lazy public wrapper) so `available: True` reflects a loadable binary extension, and report runtime CPU
-  acceleration where supported.
-- **Secret-free, path-free diagnostic schemas:** never include plugin option values, API keys, decryption keys, or local
-  filesystem paths in `features` or `plugins` output on either frontend.
+- **Compiled-extension probing:** import each native extension's compiled private module directly (rather than its lazy
+  public wrapper) so `available: True` reflects a loadable binary extension, and report runtime CPU acceleration where
+  supported.
+- **Secret-free, config-path-free diagnostic schemas:** never include configured plugin option values, API keys,
+  decryption keys, or configured local filesystem paths in `features` or `plugins` output on either frontend.
 - **Fault-tolerant plugin inspection:** allow `frit plugins` and the MCP `plugins` tool to report disabled modules,
   disabled plugins, and per-module import/validation errors without mutating `PLUGIN_MANAGER`.
-- **Frontend-appropriate extensions:** enrich `frit features` with actionable `remedies` for human/scripted CLI users,
-  and enrich the MCP `features` tool with `local_files` while keeping both MCP tools available even when
-  `mcp.local-files` is `False`.
+- **Frontend-appropriate extensions:** add `remedies` to `frit features` for human/scripted CLI users, and add
+  `local_files` to the MCP `features` tool while keeping both MCP tools available even when `mcp.local-files` is
+  `False`.
 
 ## Non-Goals
 
 - **Installing missing extras or modifying configuration:** `features` reports missing capabilities and (in the CLI)
   textual remedies, but does not install Python packages or edit `config.yaml`.
-- **Validating arbitrary plugin option values:** deep validation of plugin option types and format priorities is handled
-  by `frit config check` (`plugin_problems()` / `plugin_errors()`), not by `features` or `plugins`.
+- **Validating arbitrary plugin option values:** semantic validation of plugin option types, values, and format
+  priorities is handled by `frit config check` (`plugin_problems()` / `plugin_errors()`), not by `features` or
+  `plugins`.
 - **Managing plugin lifecycle:** loading, unloading, and reloading plugins are owned by `frit.core.plugin` and
   `frit.config.plugins` (see [plugin-api.md](plugin-api.md)).
 
@@ -107,26 +111,27 @@ None. This document captures the baseline design of the existing `features` and 
 - **Given:** a user installs `frit-frontend-cli` without `frit-core[blake3]` or `frit-native-7z` and has not configured
   a RetroAchievements API key.
 - **When:** the user runs `frit features` (or `frit --output-format json features`).
-- **Then:** `cb()` loads the active configuration and plugins; `features` calls `feature_report()`, adds `remedies`
-  entries naming `frit-core[7z]`, `frit-core[blake3]`, and the missing plugin option key, and emits the full report
-  without printing any configured secret values or local paths.
+- **Then:** the CLI loads the active configuration and plugins, reports native extension availability (including CPU
+  acceleration where supported), DAT availability, supported hashes, and initialized plugins' configuration
+  requirements, and includes a `remedies` mapping naming `frit-core[7z]`, `frit-core[blake3]`, and the missing plugin
+  option key—without printing any configured secret values or configured local paths.
 
 ### CUJ 2: Inspecting disabled or broken plugin modules in the CLI
 
 - **Given:** a user disables a built-in plugin module in `config.yaml` or lists a third-party module that fails to
   import.
 - **When:** the user runs `frit plugins`.
-- **Then:** `core.py`'s `cb()` skips `load_plugin_modules()` for the `plugins` subcommand; `plugins` calls
-  `plugin_report(get_config())`, which imports and validates modules in isolation without mutating `PLUGIN_MANAGER`,
-  reporting disabled modules/plugins and recording the broken module's `error` string instead of failing startup.
+- **Then:** the CLI reads the configuration file without aborting on plugin startup loading, inspects all default,
+  advertised, and configured modules in isolation, and reports every module's name, version, enabled/disabled status,
+  plugins, and any import or validation error message.
 
 ### CUJ 3: Discovering server capabilities from an MCP client
 
 - **Given:** an AI agent connects to `frit-mcp` over `streamable-http` (`mcp.local-files` defaulting to `False`).
 - **When:** the agent invokes the `features` tool and optionally the `plugins` tool.
 - **Then:** both tools execute without requiring `mcp.local-files`; `features` returns `native`, `dat`, `hashes`,
-  `plugins`, and `local_files: false` (with no CLI `remedies`, no secrets, and no server paths), and `plugins` returns
-  the manager-isolated module and plugin report for the active server configuration snapshot.
+  `plugins`, and `local_files: false` (with no CLI `remedies`, no configured secrets, and no configured server paths),
+  and `plugins` returns the manager-isolated module and plugin report for the active server configuration snapshot.
 
 ## Technical Plan (Architecture)
 
@@ -134,8 +139,10 @@ None. This document captures the baseline design of the existing `features` and 
 
 The `features` and `plugins` commands/tools span all four FRIT package layers while respecting strict import boundaries:
 `frit.core.features` has no dependency on `frit.config` or `frit.frontend`; `frit.config.features` depends only on
-`frit.core` and `frit.config.plugins`; `frit.frontend._common.plugins` holds frontend-shared isolated inspection; and
-the CLI and MCP frontends wrap these shared builders for their respective audiences.
+`frit.core` and `frit.config.plugins` (making `feature_report()` usable by any `frit-config` caller);
+`frit.frontend._common.plugins` holds manager-isolated module inspection shared across frontend commands (`plugins`,
+`config check`, `config setup`); and the CLI and MCP frontends wrap these shared builders for their respective
+audiences.
 
 ```text
 +-----------------------------------+   +-----------------------------------+
@@ -143,116 +150,130 @@ the CLI and MCP frontends wrap these shared builders for their respective audien
 |  - features.py: + remedies        |   |  - tools/config.py:               |
 |  - plugins.py (cb skips load)     |   |    features (+ local_files)       |
 |                                   |   |    plugins                        |
++--------+-----------------+--------+   +--------+-----------------+--------+
+         | (features)      | (plugins)           | (features)      | (plugins)
+         +--------+--------+---------------------+--------+--------+
+                  |                                       |
+                  v                                       v
++-----------------------------------+   +-----------------------------------+
+| frit.config.features              |   | frit.frontend._common.plugins     |
+|  - feature_report(config)         |   |  - plugin_report(config)          |
+|  (reads active_plugin_manager())  |   |  - describe_modules() (isolated)  |
 +-----------------+-----------------+   +-----------------+-----------------+
                   |                                       |
-         +--------+-----------------------+---------------+--------+
-         | (features)                     | (plugins)              |
-         v                                v                        |
-+---------------------------------+ +------------------------------------+
-| frit.config.features            | | frit.frontend._common.plugins      |
-|  - feature_report(config)       | |  - describe_module() / _modules()  |
-|  - active_plugin_manager()      | |  - plugin_report(config)           |
-|  - configured_plugin_settings() | |  (no PLUGIN_MANAGER mutation)      |
-+----------------+----------------+ +-----------------+------------------+
-                 |                                    |
-                 v                                    v
-+-------------------------------------------------------------------------+
-| frit.core                                                               |
-|  - frit.core.features.native_features() -> frit.native.<mod>._<ext>     |
-|  - frit.core.dat.REMOTE_AVAILABLE                                       |
-|  - frit.core.rom.hash.available_hashes() / OPTIONAL_HASHES              |
-|  - frit.core.plugin (PLUGIN_MANAGER, discover/validate_plugin_module)   |
-+-------------------------------------------------------------------------+
+                  +-------------------+-------------------+
+                                      |
+                                      v
++---------------------------------------------------------------------------+
+| frit.config.plugins                                                       |
+|  - configured_plugin_settings(), plugin_status(), requirement_status()    |
++-------------------------------------+-------------------------------------+
+                                      |
+                                      v
++---------------------------------------------------------------------------+
+| frit.core                                                                 |
+|  - frit.core.features.native_features() -> frit.native.<mod>._<ext>       |
+|  - frit.core.dat.REMOTE_AVAILABLE                                         |
+|  - frit.core.rom.hash.available_hashes() / OPTIONAL_HASHES                |
+|  - frit.core.plugin (PLUGIN_MANAGER, active_plugin_manager(), discovery)  |
++---------------------------------------------------------------------------+
 ```
 
 ### Layer 1: Core Native Feature Inventory (`frit.core.features`)
 
-`frit.core.features` maintains `_NATIVE_FEATURES`, a static tuple of `(feature, module_path, description, acceleration)`
-for all 8 optional `frit.native` extensions: `7z`, `lha`, `chd`, `dat`, `dolphin`, `ecm`, `struct`, and `zip`.
+`frit.core.features.native_features()` returns a dictionary keyed by feature name (`7z`, `lha`, `chd`, `dat`,
+`dolphin`, `ecm`, `struct`, `zip`) mapping each of the 8 optional `frit.native` distributions to a `NativeFeature` dict
+(`available`, `description`, and optional `acceleration`):
 
-- **Direct compiled-module import:** `native_features()` imports `frit.native.<module_path>` (for example,
-  `frit.native.seven_zip._seven_zip` and `frit.native.dolphin._dolphin`) rather than the public wrapper packages,
-  because the public packages lazily import their compiled extensions and would otherwise appear importable even if the
-  compiled extension failed to load. `ImportError` yields `{'available': False, 'description': description}`.
-- **Runtime CPU acceleration reporting:** when an extension is available and specifies an `acceleration` function name
-  (currently `dolphin` -> `crypto_implementations()`), `native_features()` calls it and attaches `acceleration` to the
-  `NativeFeature` dict (mapping operations such as `sha1`, `sha1_many`, and `aes` to `'generic'` or a CPU feature name).
+- **Direct compiled-module import:** imports each extension's compiled private module (`frit.native.<pkg>._<ext>`)
+  rather than the public wrapper package, because the public packages lazily import their compiled extensions and would
+  otherwise appear importable even if the compiled binary failed to load. `ImportError` yields `available: False`.
+- **Runtime CPU acceleration reporting:** when an extension is available and exposes an acceleration probe (currently
+  `dolphin` via `crypto_implementations()`), `acceleration` is included mapping operations (`sha1`, `sha1_many`, `aes`)
+  to `'generic'` or the selected CPU feature name; extensions without an acceleration probe omit `acceleration`.
 - **Maintenance invariant:** per root `AGENTS.md`, adding, removing, or renaming any `frit.native` package must update
-  `_NATIVE_FEATURES` and its tests in the same change.
+  `frit.core.features` and its tests in the same change.
 
 ### Layer 2: Configuration-Level Feature Report (`frit.config.features`)
 
-`feature_report(config)` assembles a `FeatureReport` dictionary containing four top-level keys:
+`feature_report(config)` returns a `FeatureReport` dictionary with four top-level keys:
 
 1. **`native`:** direct result of `frit.core.features.native_features()`.
-2. **`dat` (`_DatFeatures`):**
-   - `default_source_configured`: `config.dats is not None`.
-   - `default_source_available`: `True` when `config.dats` is a readable regular file (`is_file()` and `os.access(...,
-     R_OK)`) or a readable, traversable directory (`is_dir()` and `os.access(..., R_OK | X_OK)`).
-   - `remote_supported`: boolean `frit.core.dat.REMOTE_AVAILABLE` indicating whether the `remote` extra (`niquests`) is
-     installed.
-3. **`hashes`:** tuple of supported hash names from `frit.core.rom.hash.available_hashes()` (always including standard
-   digests plus `ra_hash` and `lr_crc`, and conditionally including `blake3`, `xxh3_64`, and `xxh3_128` when their
-   optional extras are installed).
-4. **`plugins`:** iterates `active_plugin_manager().plugins()` and includes every plugin that declares non-empty
-   `config_requirements` and whose state is not `PluginState.REMOVED` or `PluginState.SHUT_DOWN`. Each entry records
-   `name`, configured `status` (`'enabled'` / `'disabled'` via `plugin_status(configured_plugin_settings(...))`),
-   runtime `state` (`plugin.state.value`), and `config_requirements` mapping each option name to `description`,
-   `status` (`'specified'` / `'unspecified'`), and boolean `specified` (`True` whenever the option was explicitly
-   passed, including `null`). Option values and filesystem paths are never included.
+2. **`dat`:** reports `default_source_configured` (whether `config.dats` is set), `default_source_available` (whether
+   `config.dats` is a readable file or a readable, traversable directory), and `remote_supported` (whether the `remote`
+   extra `niquests` is installed, via `frit.core.dat.REMOTE_AVAILABLE`).
+3. **`hashes`:** tuple of supported hash names from `frit.core.rom.hash.available_hashes()`, covering standard digests,
+   ROM identifiers (`ra_hash` for RetroAchievements and `lr_crc` for libretro), and optional hashes (`blake3`,
+   `xxh3_64`, `xxh3_128`) when their extras are installed.
+4. **`plugins`:** nested `{module: {plugin_id: entry}}` mapping built from `active_plugin_manager().plugins()`,
+   including only plugins that declare non-empty `config_requirements` and whose state is not `REMOVED` or `SHUT_DOWN`.
+   Each entry records `name`, configured `status` (`'enabled'` / `'disabled'` computed from the passed `config` via
+   `configured_plugin_settings()` and `plugin_status()`), runtime `state` (`PluginState.value`), and
+   `config_requirements` mapping each option to `description`, `status` (`'specified'` / `'unspecified'`), and boolean
+   `specified` (`True` whenever the option was explicitly passed, including `None` / YAML `null`). Because disabled
+   plugins are normally not initialized in `active_plugin_manager()`, `status: 'disabled'` appears only if the caller
+   passes a `Config` that disables a plugin already initialized in the manager. Configured option values and paths are
+   never included.
 
 ### Layer 3: Manager-Isolated Plugin Inspection (`frit.frontend._common.plugins`)
 
-`frit.frontend._common.plugins` provides static module discovery and reporting without touching `PLUGIN_MANAGER`:
+As detailed in [plugin-api.md](plugin-api.md), `describe_module()` and `describe_modules()` import and validate plugin
+modules without registering or loading plugins into `PLUGIN_MANAGER`, capturing import (`cannot be imported: ...`) or
+validation (`PluginException`) failures in `ModuleDescription.error`. `describe_modules(configured)` deduplicates
+modules in the order `PLUGIN_MANAGER.default_modules`, `discover_plugin_modules()` (entry-point advertised modules),
+then `configured` modules (note this differs slightly from `load_plugin_modules()`, which places `configured` before
+discovered modules).
 
-- **`describe_module(module, *, available=False)`:** imports `module` via `importlib.import_module()` and validates its
-  module contract with `validate_plugin_module()`. Any import exception or `PluginException` is captured in
-  `ModuleDescription.error` rather than propagating. Valid modules yield `name`, `version`, `available`, and a
-  `frozendict` of `PluginDescription` objects (`plugin_id`, `plugin`, `name`, `config`, `config_requirements`).
-- **`describe_modules(configured=())`:** collects `PLUGIN_MANAGER.default_modules`, `discover_plugin_modules()`
-  (entry-point advertised modules), and `configured` module names in load order (with configured-only modules last) and
-  describes each.
-- **`plugin_report(config)`:** produces a dictionary keyed by module name containing `name`, `version`, configured
-  `status` (`'enabled'` / `'disabled'`), optional `error` (present only when import or validation failed), and
-  `plugins` mapping each plugin ID to `name`, configured `status`, and `config_requirements` (each with `status`:
-  `'specified'` / `'unspecified'` and `description`). An option counts as `'specified'` when `configured_plugin_settings()`
-  returns a `Mapping` containing that option key (including `None`).
+`plugin_report(config)` transforms `describe_modules(config.plugins)` into a dictionary keyed by module name:
 
-**Intentional schema differences between `feature_report()['plugins']` and `plugin_report()`:**
+- Each module entry contains `name`, `version`, configured `status` (`'enabled'` unless disabled with `False` or
+  `None` / YAML `null`), `plugins`, and an optional `error` field (present only when import or validation failed, in
+  which case `name` and `version` are `None` and `plugins` is `{}`).
+- Each plugin entry under `plugins` contains `name`, configured `status` (`plugin_status()`), and `config_requirements`
+  (an empty dict `{}` if the plugin declares none, or a mapping from option name to `status` `'specified'` /
+  `'unspecified'` and `description`). An option is `'specified'` whenever `configured_plugin_settings()` returns a
+  mapping containing that option key (including `None` / YAML `null`), rather than a boolean or `None` selector.
+
+#### Differences Between `feature_report()['plugins']` and `plugin_report()`
+
+Scope and lifecycle differences below are intentional; the extra boolean `specified` field in `feature_report()` is a
+historical convenience for `cli/features.py` rather than an architectural invariant:
 
 | Aspect | `feature_report()['plugins']` (`features`) | `plugin_report()` (`plugins`) |
 | --- | --- | --- |
-| Scope | Only active/initialized plugins with non-empty `config_requirements` | All default, advertised, and configured modules and plugins (including disabled and failing ones) |
-| Manager interaction | Reads `active_plugin_manager().plugins()` | Manager-isolated; imports modules without initializing plugins |
+| Scope | Initialized plugins with `config_requirements` | All default, advertised, and configured modules/plugins |
+| Manager interaction | Reads `active_plugin_manager().plugins()` | Manager-isolated via `describe_modules()` |
 | Runtime `state` | Included (`PluginState.value`) | Omitted |
-| Module `name`/`version`/`error` | Omitted (flat `module -> plugin_id` mapping) | Included per module (`module -> {name, version, status, plugins, [error]}`) |
+| Module metadata | Nested `{module: {plugin_id: entry}}` | Per-module `{name, version, status, plugins, [error]}` |
 | Requirement fields | `description`, `status`, `specified` (bool) | `status`, `description` (no bool `specified`) |
 
 ### Layer 4: CLI Commands and MCP Tools
 
 #### CLI Commands (`frit.frontend.cli.features`, `frit.frontend.cli.plugins`)
 
-- **`frit features` (`cli/features.py`):** calls `feature_report(get_config())` and builds a `remedies` dict covering:
+- **`frit features` (`cli/features.py`):** calls `feature_report(get_config())` and attaches a `remedies` dict (always
+  present, `{}` when nothing is missing) covering:
   - each unavailable native extension (`native.<feature>` -> install `frit-core[<feature>]`),
   - each missing optional hash (`hashes.<name>` -> install `frit-core[<extra>]` using `OPTIONAL_HASHES`),
-  - missing/unreadable `dat.default_source_available` (configure `dats`) and `dat.remote_supported` (install
-    `frit-frontend-cli[remote]`), and
+  - `dat.default_source_available` (configure `dats`—covers both unconfigured and unreadable sources) and
+    `dat.remote_supported` (install `frit-frontend-cli[remote]`), and
   - each unspecified plugin requirement (`plugins.<module>.<plugin_id>.<option>` -> set option in FRIT config).
-  Emits `{**report, 'remedies': remedies}` via `emit_output()`.
-- **`frit plugins` (`cli/plugins.py`):** calls `emit_output(plugin_report(get_config()))`. In `cli/core.py`, `cb()`
-  loads the configuration file (so `get_config()` reflects active plugin settings) but explicitly skips
-  `load_plugin_modules()` when `ctx.invoked_subcommand == 'plugins'`, ensuring `frit plugins` can diagnose broken
-  configured modules instead of aborting during CLI bootstrap.
+
+  The command emits the combined report via `frit.frontend.cli.util.emit_output()`.
+
+- **`frit plugins` (`cli/plugins.py`):** calls `emit_output(plugin_report(get_config()))`. In the CLI root callback
+  (`frit.frontend.cli.core.cb()`, see [cli-base.md](cli-base.md)), configuration is loaded normally, but
+  `load_plugin_modules()` is bypassed for `plugins` so broken configured modules are reported in `error` instead of
+  aborting CLI bootstrap.
 
 #### MCP Tools (`frit.frontend.mcp.tools.config`)
 
-Both `features` and `plugins` are registered in `_TOOL_ORDER`, are **not** in `LOCAL_ONLY_TOOLS` (so they remain
-available when `mcp.local-files` is `False`), and execute through `wrap_tool()` under `ToolState.read_lock()`:
+Both `features` and `plugins` are registered in `TOOL_NAMES` / `_TOOL_ORDER`, are excluded from `LOCAL_ONLY_TOOLS` (so
+they remain callable when `mcp.local-files` is `False`), and execute via `wrap_tool()` under `ToolState.read_lock()`
+(dispatched to a worker process when `concurrency.workers > 0`, or inline when `0`; see [mcp-base.md](mcp-base.md)):
 
-- **`features()`:** calls `feature_report(snap.config)` and returns
-  `{'result': {**feature_report(snap.config), 'local_files': snap.local_files}}`. Omits CLI `remedies` (since remote
-  MCP clients cannot install packages in the server environment) and reports `local_files` as required by
-  `packages/frit-frontend-mcp/AGENTS.md`.
+- **`features()`:** calls `feature_report(state.snapshot.config)`, attaches `'local_files': state.snapshot.local_files`
+  (as required by `packages/frit-frontend-mcp/AGENTS.md`), omits CLI `remedies`, and returns `{'result': ...}`.
 - **`plugins()`:** calls `plugin_report(state.snapshot.config)` and returns `{'result': ...}`.
 
 ## Alternatives Considered
@@ -263,23 +284,23 @@ Returning the full list of all modules, versions, disabled plugins, native exten
 `features` endpoint.
 
 - **Pros:** one command/tool instead of two and one unified plugin schema.
-- **Cons:** bloats `features` output with every built-in plugin that has no configuration requirements (especially
-  costly for MCP agent context windows), and breaks the bootstrap separation where `frit plugins` must run without
-  calling `load_plugin_modules()`.
-- **Reason for Rejection:** keeping `features` focused on optional capabilities and actionable requirements while
-  keeping `plugins` as the full module/plugin inventory keeps both outputs concise and preserves fault-tolerant
-  `frit plugins` inspection.
+- **Cons:** inflates `features` output with every built-in plugin that has no configuration requirements (increasing
+  MCP agent context usage), and breaks the bootstrap separation where `frit plugins` must run without calling
+  `load_plugin_modules()`.
+- **Reason for Rejection:** keeping `features` focused on optional capabilities and unresolved configuration
+  requirements while keeping `plugins` as the full module/plugin inventory keeps both outputs concise and preserves
+  fault-tolerant `frit plugins` inspection.
 
 ### Alternative B: Including CLI `remedies` in `feature_report()` for Both Frontends
 
 Generating the `remedies` dictionary inside `frit.config.features.feature_report()` so both CLI and MCP emit it.
 
 - **Pros:** removes the CLI-specific post-processing in `cli/features.py`.
-- **Cons:** remediation strings name frontend-specific package extras (`frit-frontend-cli[remote]`) and shell-level
-  installation actions that an MCP client cannot execute on a remote server, and would couple `frit.config` to frontend
-  package names.
+- **Cons:** remediation strings name frontend-specific package extras (`frit-frontend-cli[remote]`) and local
+  installation instructions that an MCP client cannot execute on a remote server, and would couple `frit.config` to
+  frontend package names.
 - **Reason for Rejection:** keeping `feature_report()` frontend-agnostic lets the CLI attach `remedies` and the MCP
-  server attach `local_files` cleanly.
+  server attach `local_files` without coupling `frit.config` to frontend packages.
 
 ### Alternative C: Probing Public `frit.native.<pkg>` Modules Instead of Private Compiled Submodules
 
@@ -289,8 +310,8 @@ Using `importlib.util.find_spec('frit.native.seven_zip')` or importing `frit.nat
 - **Cons:** public `frit.native.*` packages lazily import their compiled extensions, so importing the public package or
   checking `find_spec` can succeed even when the compiled binary extension is missing or fails to load (e.g., ABI or
   shared-library mismatch).
-- **Reason for Rejection:** importing `frit.native.<module_path>` directly verifies that the compiled extension actually
-  loads in the running interpreter.
+- **Reason for Rejection:** importing `frit.native.<pkg>._<ext>` directly verifies that the compiled extension loads in
+  the running interpreter.
 
 ### Alternative D: Querying `PLUGIN_MANAGER` Directly in `plugin_report()`
 
@@ -304,15 +325,17 @@ Reading loaded modules and plugins from `PLUGIN_MANAGER` instead of using manage
 
 ## Non-Functional Requirements
 
-- **Secret and path privacy:** `features` and `plugins` output on both CLI and MCP must never include plugin option
-  values (such as API keys or decryption keys) or local filesystem paths (such as `config.dats` or plugin
-  `discover_paths`).
+- **Secret and config-path privacy:** `features` and `plugins` output on both CLI and MCP must never include configured
+  plugin option values (such as API keys or decryption keys) or configured local filesystem paths (such as `config.dats`
+  or plugin `discover_paths`). (See Security Implications regarding raw Python import error strings in
+  `ModuleDescription.error`.)
 - **Remote MCP availability:** both the `features` and `plugins` MCP tools must remain callable when `mcp.local-files`
   is `False`, and `features` must report the effective `local_files` boolean.
 - **No manager side effects in `plugins`:** `plugin_report()` and `describe_modules()` must not register, initialize, or
   load plugins into `PLUGIN_MANAGER`.
-- **Inventory parity:** `_NATIVE_FEATURES` in `frit.core.features` must list every `frit.native` distribution in the
-  repository, kept in sync whenever a native distribution is added, removed, or renamed.
+- **Inventory and packaging-extra parity:** `frit.core.features` must list every `frit.native` distribution in the
+  repository, and every native feature key, `OPTIONAL_HASHES` extra, and `frit-frontend-cli[remote]` remedy must match
+  the extras declared in `pyproject.toml`.
 - **No optional dependency failures:** `native_features()` and `feature_report()` must succeed when all `frit.native`
   packages and optional extras (`blake3`, `xxhash`, `remote`) are absent.
 
@@ -320,58 +343,86 @@ Reading loaded modules and plugins from `PLUGIN_MANAGER` instead of using manage
 
 ### Failure Modes and Concurrency
 
-- **MCP `plugins` tool blocked by broken configured modules at startup:** unlike `frit plugins` (where CLI `cb()` skips
-  `load_plugin_modules()`), the MCP server runs `load_plugin_modules()` during `create_server_controller()`, so a
-  configured module that fails to import prevents the MCP server from starting at all.
-  - *Mitigation:* advertised (unlisted) broken modules only log a warning and remain inspectable via the MCP `plugins`
-    tool; for broken explicitly configured modules, users can diagnose them with `frit plugins` or `frit config check`.
-- **Divergence between `feature_report()['plugins']` and `plugin_report()`:** because `feature_report()` inspects
-  `active_plugin_manager().plugins()` while `plugin_report()` inspects `describe_modules()`, a plugin that is disabled
-  in config (and therefore not initialized in `active_plugin_manager()`) appears in `plugins` but not in `features`, and
-  `features` includes `state` and boolean `specified` while `plugins` does not.
-  - *Mitigation:* both use the same `plugin_status()` and `requirement_status()` helpers from `frit.config.plugins`, and
-    the schema differences are documented in `doc/user/cli/README.md` and `doc/user/mcp/README.md`.
-- **`os.access()` TOCTOU / Windows ACL inaccuracy in `_dat_features()`:** `_dat_features()` uses `os.access(source,
-  R_OK)` / `R_OK | X_OK` to report `default_source_available`, which can diverge from actual openability under Windows
-  ACLs or network filesystems.
-  - *Mitigation:* `default_source_available` is strictly advisory diagnostic metadata; actual DAT loading performs real
-    file opens and reports concrete I/O errors.
-- **Module-import side effects in `describe_module()`:** although `describe_module()` does not instantiate or load
-  plugins into `PLUGIN_MANAGER`, calling `importlib.import_module()` executes top-level code of discovered or
-  configured plugin modules.
-  - *Mitigation:* consistent with [plugin-api.md](plugin-api.md) Non-Goals (plugins are trusted Python code in the FRIT
-    process); any exception raised at import time is caught and recorded in `ModuleDescription.error`.
+- **MCP `ToolState.read_lock()` hold during synchronous imports:** unlike `PluginManager`'s two-phase import staging,
+  MCP `plugins` calls `describe_modules()` -> `importlib.import_module()` while holding `ToolState.read_lock()`. A slow
+  or blocking third-party advertised module import can delay MCP configuration reloads (which wait for `write_lock()`)
+  and server shutdown.
+  - *Mitigation:* when `concurrency.workers > 0`, `plugins` runs in a worker process (preventing event-loop blocking),
+    and previously imported modules hit `sys.modules`.
+- **CLI and MCP bootstrap failures on broken configs or plugins:** neither `frit features` nor `frit plugins` is in
+  `_CONFIG_FREE_COMMANDS`, so an invalid `config.yaml` aborts both commands during CLI bootstrap. Additionally,
+  `frit features` and MCP server startup both run `load_plugin_modules()`, so a broken configured plugin module aborts
+  `frit features` and prevents `frit-mcp` from starting.
+  - *Mitigation:* advertised (not explicitly listed in `config.yaml`) broken modules only log warnings and remain
+    inspectable; users can diagnose broken configs with `frit config check` and broken configured plugin modules with
+    `frit plugins`.
+- **Lazy `UNLOADED` state, skipped plugins, and presence-only requirements:**
+  - Because `load_plugin_modules()` initializes plugins lazily, `frit features` (and a freshly started MCP server)
+    reports active plugins with `state: 'unloaded'` without verifying that `plugin_load()` succeeds.
+  - Plugins whose `__init__()` fails or raises `PluginUnavailable` are skipped by `load_plugin_modules()` and silently
+    absent from `feature_report()['plugins']` and CLI `remedies`.
+  - Setting a required option to `None` / YAML `null` or `""` marks it `'specified'` and suppresses the CLI remedy even
+    if the feature remains non-functional.
+  - *Mitigation:* documented as presence-only diagnostic semantics; deep option validation is handled by
+    `frit config check`.
+- **Unhandled exceptions in `native_features()` and `_dat_features()`:** `native_features()` catches only `ImportError`
+  (a mismatched extension missing its acceleration symbol would raise `AttributeError`), and `_dat_features()` calls
+  `is_file()` / `is_dir()` without catching `OSError` (such as `EACCES` or stale mounts) and relies on `os.access()`
+  (which can diverge from Windows ACLs).
+  - *Mitigation:* `default_source_available` is advisory metadata (DAT loading opens the file directly and reports I/O
+    errors); `frit.native` distributions are version-pinned to `frit-core`. Defensive exception handling is tracked in
+    Future Improvements.
+- **Multi-manager isolation asymmetry:** `feature_report()` reads `active_plugin_manager().plugins()`, whereas
+  `describe_modules()` reads the process-global `PLUGIN_MANAGER.default_modules`.
+  - *Mitigation:* both frontends operate on `PLUGIN_MANAGER` in production; isolated managers in tests/library code can
+    pass explicit `configured` modules.
 
 ### Security Implications
 
-- **Accidental secret exposure in `config_requirements`:** if a future change included configured option values alongside
-  `status`, API keys or decryption keys would leak to MCP clients or terminal logs.
-  - *Mitigation:* `feature_report()` and `plugin_report()` only inspect key membership / `requirement.specified` and
-    never read or serialize option values; `tests/config/test_features.py`, `tests/frontend/_common/test_plugins.py`,
-    and `tests/frontend/mcp/test_server.py` assert that secrets and paths are absent.
+- **Server filesystem path leakage via `ModuleDescription.error` over MCP:** `describe_module()` records raw Python
+  exception strings (`f'cannot be imported: {e}'` / `str(e)`) in `ModuleDescription.error`, which `plugin_report()`
+  returns verbatim. Over MCP with `mcp.local-files: false`, import errors (such as `SyntaxError`, `OSError`, or
+  shared-library `ImportError`) from a broken advertised module can embed absolute server filesystem paths.
+  - *Mitigation:* currently unmitigated in `plugin_report()`; sanitizing or redacting import error strings when
+    `mcp.local-files` is `False` is tracked under Future Improvements.
+- **Accidental secret exposure in `config_requirements`:** if a future change serialized configured option values
+  alongside `status`, API keys or decryption keys would leak to MCP clients or terminal logs.
+  - *Mitigation:* `feature_report()` and `plugin_report()` check only option presence (`requirement.specified` /
+    mapping key membership) and never read option values; `tests/frontend/cli/test_features.py`,
+    `tests/frontend/cli/test_plugins.py`, and `tests/frontend/mcp/test_server.py` explicitly assert secret omission, and
+    `tests/config/test_features.py` and `tests/frontend/_common/test_plugins.py` assert exact secret-free output dicts.
 
 ### Scalability Limits
 
-- **Entry-point discovery and module import latency:** `describe_modules()` calls `discover_plugin_modules()` and
-  imports every default, advertised, and configured module sequentially on each `plugins` call.
-  - *Mitigation:* Python caches imported modules in `sys.modules`, so repeated calls in a long-lived MCP server incur
-    only metadata extraction overhead.
+- **Uncached entry-point scanning, failing modules, and disabled-module imports:** `describe_modules()` calls
+  `discover_plugin_modules()` (`importlib.metadata.entry_points()`, which rescans `*.dist-info` directories on `sys.path`
+  on every call), re-runs `validate_plugin_module()`, re-executes top-level code for failing modules (which are never
+  cached in `sys.modules`), and imports even disabled modules (retaining them in `sys.modules` in a long-lived MCP
+  server).
+  - *Mitigation:* Python's `sys.modules` avoids re-importing already-loaded valid modules on repeated calls; entry-point
+    discovery cost scales linearly with installed distributions on `sys.path`.
 
 ## Future Improvements
 
-- **Shared `specified` boolean or schema alignment:** aligning the requirement entry schema between `plugin_report()`
-  and `feature_report()` (or documenting a shared TypedDict in `frit.config.plugins`) would reduce minor field
-  asymmetry for callers that consume both endpoints.
-- **Dedicated `tests/core/test_features.py`:** adding direct unit tests for `frit.core.features.native_features()`
-  independent of `frit.config.features` (currently tested through `tests/config/test_features.py`).
+- **Sanitize `ModuleDescription.error` for remote MCP clients:** redact or generalize raw Python import error strings
+  in the MCP `plugins` tool when `mcp.local-files` is `False` so server paths cannot leak.
+- **Align `feature_report()` and `plugin_report()` requirement schemas and manager lookup:** share a requirement
+  TypedDict across both reports and have `describe_modules()` consult `active_plugin_manager().default_modules`.
+- **Guard non-`ImportError` / `OSError` failures in diagnostic probes:** catch `AttributeError` in `native_features()`
+  and `OSError` in `_dat_features()` so broken mounts or mismatched extensions degrade rather than aborting `features`.
+- **Dedicated `tests/core/test_features.py`:** add direct unit tests for `frit.core.features.native_features()`
+  independent of `frit.config.features`.
 
 ## Additional Resources
 
 - [doc/user/cli/README.md](../user/cli/README.md): CLI `features` and `plugins` usage and output description.
 - [doc/user/mcp/README.md](../user/mcp/README.md): MCP `features` and `plugins` tool documentation.
+- [doc/user/CONFIG.md](../user/CONFIG.md): configuration options including `dats`, `hashes`, `plugins`, and `mcp`.
 - [doc/user/PLUGINS.md](../user/PLUGINS.md): high-level plugin overview and built-in plugin list.
 - [doc/designs/plugin-api.md](plugin-api.md): baseline design for `frit.core.plugin`, `PluginManager`, and
   `frit.frontend._common.plugins`.
+- [doc/designs/cli-base.md](cli-base.md): CLI bootstrap and `cb()` plugin-load bypass for `frit plugins`.
+- [doc/designs/mcp-base.md](mcp-base.md): MCP `wrap_tool()`, `LOCAL_ONLY_TOOLS`, `ToolState`, and worker dispatch.
 - [packages/frit-frontend-mcp/AGENTS.md](../../packages/frit-frontend-mcp/AGENTS.md): rule requiring MCP `features` to
   report `local_files`.
 
@@ -387,43 +438,43 @@ document; `doc/designs/features-cmds.md` is covered by the existing `doc/**.md` 
 
 #### 1. Core Native Feature Inventory
 
-- **`packages/frit-core/frit/core/features.py`**: `NativeFeature` TypedDict, `_NATIVE_FEATURES` (8 `frit.native`
-  distributions), and `native_features()`.
+- **`packages/frit-core/frit/core/features.py`**: `NativeFeature` TypedDict and `native_features()` covering the 8
+  `frit.native` distributions (`7z`, `lha`, `chd`, `dat`, `dolphin`, `ecm`, `struct`, `zip`).
 
 #### 2. Configuration Feature Report and Plugin Status Helpers
 
-- **`packages/frit-config/frit/config/features.py`**: `_DatFeatures`, `_PluginRequirement`, `_PluginFeatures`,
-  `FeatureReport`, `_readable_file()`, `_dat_features()`, and `feature_report()`.
+- **`packages/frit-config/frit/config/features.py`**: `FeatureReport` TypedDict and `feature_report()`.
 - **`packages/frit-config/frit/config/plugins.py`**: `configured_plugin_settings()`, `plugin_status()`, and
   `requirement_status()` (shared by both `feature_report()` and `plugin_report()`).
 
 #### 3. Manager-Isolated Plugin Inspection
 
 - **`packages/frit-frontend-common/frit/frontend/_common/plugins.py`**: `PluginDescription`, `ModuleDescription`,
-  `_describe_plugin()`, `describe_module()`, `describe_modules()`, and `plugin_report()` (plus `plugin_errors()` and
-  `plugin_problems()` used by config validation).
+  `describe_module()`, `describe_modules()`, and `plugin_report()`.
 
 #### 4. CLI Commands and MCP Tools
 
-- **`packages/frit-frontend-cli/frit/frontend/cli/features.py`**: `_DAT_REMEDIES` and the `features` Click command.
+- **`packages/frit-frontend-cli/frit/frontend/cli/features.py`**: the `features` Click command and CLI remedies builder.
 - **`packages/frit-frontend-cli/frit/frontend/cli/plugins.py`**: the `plugins` Click command (paired with the
-  `ctx.invoked_subcommand == 'plugins'` plugin-load bypass in `packages/frit-frontend-cli/frit/frontend/cli/core.py`).
+  `plugins` plugin-load bypass in `packages/frit-frontend-cli/frit/frontend/cli/core.py`).
 - **`packages/frit-frontend-mcp/frit/frontend/mcp/tools/config.py`**: `features()` and `plugins()` MCP tool functions
   inside `tools()`.
 
 #### 5. Test Suite Coverage
 
 - **`tests/config/test_features.py`**: `native_features()` availability and CPU acceleration, `available_hashes()` with
-  and without optional hash extras, `dat` source availability, and `plugins` configuration requirement reporting.
-- **`tests/frontend/_common/test_plugins.py`**: `describe_module()` (valid and error cases), `describe_modules()`,
-  `plugin_errors()`, `plugin_problems()`, and `plugin_report()`.
+  and without optional hash extras, `dat` source status, and `plugins` configuration requirement reporting.
+- **`tests/frontend/_common/test_plugins.py`**: `describe_module()` (valid and error cases), `describe_modules()`, and
+  `plugin_report()` (alongside config-validation tests).
 - **`tests/frontend/cli/test_features.py`**: CLI `features` remedies for missing native extensions, missing optional
-  hashes, missing remote extra, and unspecified plugin options.
-- **`tests/frontend/cli/test_plugins.py`**: CLI `plugins` structured and human output, including disabled/configured
-  modules without triggering `load_plugin_modules()`.
-- **`tests/frontend/mcp/test_server.py`**: `test_features_tool()` covering MCP `features` output, `local_files`, and
-  omission of secrets/paths.
-- **`tests/frontend/mcp/test_config_tools.py`**: exercises the MCP `plugins` tool alongside configuration tools.
+  hashes, missing remote extra, unspecified plugin options, and secret omission.
+- **`tests/frontend/cli/test_plugins.py`**: CLI `plugins` structured and human output (including disabled and
+  configured modules without triggering `load_plugin_modules()`, and secret omission).
+- **`tests/frontend/mcp/test_server.py`**: `test_features_tool()` (MCP `features` output, secret and `remedies`
+  omission, reload updates for `default_source_configured` and `local_files`), `test_local_files_follow_active_transport()`,
+  and `test_create_server_disabled_tools()`.
+- **`tests/frontend/mcp/test_config_tools.py`**: `test_reporting_tools_use_effective_config()` exercising both MCP
+  `features` and `plugins` tools alongside `config_dump`.
 
 #### 6. Documentation
 
