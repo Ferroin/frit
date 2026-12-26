@@ -1,7 +1,7 @@
 # FRIT Command-Line Interface Base Framework
 
 - **Author:** Austin S. Hemmelgarn
-- **Status:** Draft
+- **Status:** Accepted
 - **Date:** 2026-12-25
 
 --------------------------------------------------------------------------------
