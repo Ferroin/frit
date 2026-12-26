@@ -578,6 +578,16 @@ ecm = [
 lha = [
     { name = "frit-native-lhasa" },
 ]
+native = [
+    { name = "frit-native-7z" },
+    { name = "frit-native-chd" },
+    { name = "frit-native-dat" },
+    { name = "frit-native-dolphin" },
+    { name = "frit-native-ecm" },
+    { name = "frit-native-lhasa" },
+    { name = "frit-native-struct" },
+    { name = "frit-native-zip" },
+]
 rars = [
     { name = "rars" },
 ]
@@ -602,19 +612,27 @@ requires-dist = [
     { name = "defusedxml", specifier = ">=0.7.1,<0.8.0" },
     { name = "frit-native-7z", marker = "extra == '7z'", directory = "packages/frit-native-7z" },
     { name = "frit-native-7z", marker = "extra == 'all'", directory = "packages/frit-native-7z" },
+    { name = "frit-native-7z", marker = "extra == 'native'", directory = "packages/frit-native-7z" },
     { name = "frit-native-chd", marker = "extra == 'all'", directory = "packages/frit-native-chd" },
     { name = "frit-native-chd", marker = "extra == 'chd'", directory = "packages/frit-native-chd" },
+    { name = "frit-native-chd", marker = "extra == 'native'", directory = "packages/frit-native-chd" },
     { name = "frit-native-dat", marker = "extra == 'all'", directory = "packages/frit-native-dat" },
     { name = "frit-native-dat", marker = "extra == 'dat'", directory = "packages/frit-native-dat" },
+    { name = "frit-native-dat", marker = "extra == 'native'", directory = "packages/frit-native-dat" },
     { name = "frit-native-dolphin", marker = "extra == 'all'", directory = "packages/frit-native-dolphin" },
     { name = "frit-native-dolphin", marker = "extra == 'dolphin'", directory = "packages/frit-native-dolphin" },
+    { name = "frit-native-dolphin", marker = "extra == 'native'", directory = "packages/frit-native-dolphin" },
     { name = "frit-native-ecm", marker = "extra == 'all'", directory = "packages/frit-native-ecm" },
     { name = "frit-native-ecm", marker = "extra == 'ecm'", directory = "packages/frit-native-ecm" },
+    { name = "frit-native-ecm", marker = "extra == 'native'", directory = "packages/frit-native-ecm" },
     { name = "frit-native-lhasa", marker = "extra == 'all'", directory = "packages/frit-native-lhasa" },
     { name = "frit-native-lhasa", marker = "extra == 'lha'", directory = "packages/frit-native-lhasa" },
+    { name = "frit-native-lhasa", marker = "extra == 'native'", directory = "packages/frit-native-lhasa" },
     { name = "frit-native-struct", marker = "extra == 'all'", directory = "packages/frit-native-struct" },
+    { name = "frit-native-struct", marker = "extra == 'native'", directory = "packages/frit-native-struct" },
     { name = "frit-native-struct", marker = "extra == 'struct'", directory = "packages/frit-native-struct" },
     { name = "frit-native-zip", marker = "extra == 'all'", directory = "packages/frit-native-zip" },
+    { name = "frit-native-zip", marker = "extra == 'native'", directory = "packages/frit-native-zip" },
     { name = "frit-native-zip", marker = "extra == 'zip'", directory = "packages/frit-native-zip" },
     { name = "lz4", specifier = "~=4.4.5" },
     { name = "msgpack", specifier = ">=1.2.4,<2.0.0" },
@@ -629,7 +647,7 @@ requires-dist = [
     { name = "xxhash", marker = "extra == 'all'", specifier = ">=4.1.0,<5.0.0" },
     { name = "xxhash", marker = "extra == 'xxhash'", specifier = ">=4.1.0,<5.0.0" },
 ]
-provides-extras = ["all", "dolphin", "dat", "ecm", "lha", "rars", "7z", "chd", "struct", "zip", "remote", "blake3", "xxhash"]
+provides-extras = ["all", "native", "dolphin", "dat", "ecm", "lha", "rars", "7z", "chd", "struct", "zip", "remote", "blake3", "xxhash"]
 
 [[package]]
 name = "frit-frontend-cli"
@@ -659,7 +677,7 @@ mount = [
     { name = "mfusepy", marker = "sys_platform != 'win32'" },
 ]
 native = [
-    { name = "frit-core" },
+    { name = "frit-core", extra = ["native"] },
 ]
 remote = [
     { name = "frit-core", extra = ["remote"] },
@@ -726,7 +744,7 @@ all = [
     { name = "frit-core", extra = ["all"] },
 ]
 native = [
-    { name = "frit-core" },
+    { name = "frit-core", extra = ["native"] },
 ]
 remote = [
     { name = "frit-core", extra = ["remote"] },

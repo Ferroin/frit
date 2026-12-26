@@ -194,9 +194,9 @@ The frontends add interface-specific dependencies:
 - `frit-frontend-common` requires `pyyaml` and `tomli-w`.
 - `frit-frontend-cli` requires `osc7501`, `pyyaml`, `rich`, `rich-click`, and `tomli-w`. Its optional `mount` extra
   installs `mfusepy` on non-Windows platforms for FUSE mounting (Windows uses Dokany 2.x through `ctypes`), and its
-  `remote` extra installs `frit-core[remote]`.
+  `native` and `remote` extras install `frit-core[native]` and `frit-core[remote]`.
 - `frit-frontend-mcp` requires `mcp`, `pyyaml`, `rich-click`, `starlette`, `tomli-w`, `uvicorn`, and `watchfiles`, and
-  provides a `remote` extra that installs `frit-core[remote]`.
+  provides `native` and `remote` extras that install `frit-core[native]` and `frit-core[remote]`.
 
 ### Optional extras of `frit-core`
 
@@ -213,6 +213,7 @@ require an extra:
 | `dolphin` | `frit-native-dolphin` | Accelerates RVZ reading and writing, WIA PURGE decoding, Wii partition hash group and sector processing, and Wii NFS decryption in Rust. Python implementations are used when absent. |
 | `ecm` | `frit-native-ecm` | Accelerates ECM disc image sector reconstruction and checksums in Rust. Python implementations are used when absent. |
 | `lha` | `frit-native-lhasa` | Enables reading LHA/LZH, LArc, and PMarc archives, which are detected but cannot be read when absent. |
+| `native` | Every `frit-native` distribution | Combines the `7z`, `chd`, `dat`, `dolphin`, `ecm`, `lha`, `struct`, and `zip` extras. |
 | `rars` | `rars` | Reads RAR archives in process via `rars`. Falls back to `rarfile` when absent. |
 | `remote` | `niquests` | Enables HTTP/HTTPS access for fetching managed databases and querying the RetroAchievements web API (`frit.core.dat.REMOTE_AVAILABLE`). |
 | `struct` | `frit-native-struct` | Accelerates byte permutations, BEATS integer decoding, and compound binary field packing/unpacking in Rust. Python codecs are used when absent. |

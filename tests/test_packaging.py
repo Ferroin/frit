@@ -62,6 +62,16 @@ def test_remote_extras() -> None:
         assert f'frit-core[remote]=={VERSION}' in project_metadata(name)['optional-dependencies']['remote']
 
 
+def test_native_extras() -> None:
+    '''The `native` extra of the core distribution MUST select every native distribution, and the CLI and MCP extras of the same name
+       MUST select it.'''
+    native = {f'{path.name}=={VERSION}' for path in PACKAGES.glob('frit-native-*')}
+    assert native
+    assert set(project_metadata('frit-core')['optional-dependencies']['native']) == native
+    for name in ('frit-frontend-cli', 'frit-frontend-mcp'):
+        assert f'frit-core[native]=={VERSION}' in project_metadata(name)['optional-dependencies']['native']
+
+
 def test_pex_uses_native_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
     '''The standalone builder uses the staged venv and forwards Windows target options to PEX.'''
     root = PACKAGES.parent.resolve()

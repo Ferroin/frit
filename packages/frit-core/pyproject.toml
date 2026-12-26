@@ -47,6 +47,17 @@ all = [
     "rars~=0.13.4",
     "xxhash (>=4.1.0,<5.0.0)",
 ]
+# Every native extension, but no other optional dependencies.
+native = [
+    "frit-native-7z==0.2.0",
+    "frit-native-chd==0.2.0",
+    "frit-native-dat==0.2.0",
+    "frit-native-dolphin==0.2.0",
+    "frit-native-ecm==0.2.0",
+    "frit-native-lhasa==0.2.0",
+    "frit-native-struct==0.2.0",
+    "frit-native-zip==0.2.0",
+]
 dolphin = [
     "frit-native-dolphin==0.2.0"
 ]

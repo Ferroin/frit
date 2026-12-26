@@ -10,7 +10,8 @@ Each release of `frit-frontend-mcp` requires the releases of `frit-core`, `frit-
 same version number. Optional features of the library are enabled by installing the matching extras of `frit-core`
 alongside `frit-frontend-mcp`, for example `pip install frit-frontend-mcp 'frit-core[chd]'`. The `remote` extra
 (`frit-frontend-mcp[remote]`) installs `frit-core[remote]`, which features that download data over the network, such
-as fetching managed databases, require.
+as fetching managed databases, require. The `native` extra (`frit-frontend-mcp[native]`) installs `frit-core[native]`,
+which provides every native extension.
 
 See the [project repository](https://github.com/Ferroin/frit/) for full documentation.
 

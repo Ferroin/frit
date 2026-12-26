@@ -31,5 +31,6 @@ provides the `frit.frontend.cli` package and the `frit` command.
 - `frit-core[struct]` accelerates byte permutations, BEATS integer decoding, and compound fields through `frit.native.struct`.
 - `frit-core[zip]` provides the zlib and zstd compressors used to write TorrentZip and RVZSTD archives through
   `frit.native.zip`.
+- `frit-core[native]` installs all of the native extensions above, without the other optional libraries.
 
 See the [project repository](https://github.com/Ferroin/frit/) for full documentation.
