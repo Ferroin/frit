@@ -350,8 +350,10 @@ def make_plan(
         packs = packer is not None and packer.packs(game)
         targets = template_folders(game, layout, packer.format.extension if packer is not None and packs else None)
         reasons_left_out: list[SkipReason] = []
-        # The positions of the outputs of each copy that was planned, by their paths.
-        planned: dict[tuple[str, ...], tuple[int, ...]] = {}
+        # The positions of the outputs of each copy that was planned.
+        planned: list[tuple[int, ...]] = []
+        # The paths of every copy, including those that were left out.
+        tried: set[tuple[str, ...]] = set()
 
         for folders in targets:
             whole = GameName(group=game.group, name=game.name)
@@ -364,8 +366,9 @@ def make_plan(
                 )
                 paths = tuple(path_key(output.path) for output in outputs)
 
-                if paths not in planned:
-                    planned[paths] = planner.add(name, outputs, source)
+                if paths not in tried:
+                    tried.add(paths)
+                    planned.append(planner.add(name, outputs, source))
             except UnsafePath as error:
                 reasons_left_out.append(error.reason)
                 warn(f'Skipping {name}: {error}')
@@ -386,7 +389,7 @@ def make_plan(
         else:
             refused.extend((game, reason) for reason in reasons_left_out)
 
-        for same in zip(*planned.values(), strict=True):
+        for same in zip(*planned, strict=True):
             for index, position in enumerate(same[1:], 1):
                 # The output may already be that of a copy of another game, whose own copies are planned before those of this one.
                 copies.setdefault(position, same[:index])
