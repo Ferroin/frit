@@ -16,7 +16,7 @@ name = "_struct"
 crate-type = ["cdylib"]
 
 [dependencies]
-pyo3 = { version = "0.29", features = ["abi3t-py315"] }
+pyo3 = { version = "0.30", features = ["abi3t-py315"] }
 
 # The lints enabled by default in Clippy for rust-version, which newer Clippy releases MUST NOT relax. needless_if is
 # left out, as it is enabled by default in every supported version but is named differently in newer releases.

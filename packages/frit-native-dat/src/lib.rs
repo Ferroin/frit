@@ -46,8 +46,8 @@ fn python_space(c: char) -> bool {
     c.is_whitespace() || matches!(c, '\u{1c}'..='\u{1f}')
 }
 
-fn name(bytes: &[u8]) -> PyResult<&str> {
-    let Some((first, rest)) = bytes.split_first() else {
+fn name(name: &str) -> PyResult<&str> {
+    let Some((first, rest)) = name.as_bytes().split_first() else {
         return Err(unsupported());
     };
     if !(first.is_ascii_alphabetic() || *first == b'_')
@@ -57,7 +57,7 @@ fn name(bytes: &[u8]) -> PyResult<&str> {
     {
         return Err(unsupported());
     }
-    std::str::from_utf8(bytes).map_err(|_| unsupported())
+    Ok(name)
 }
 
 fn reference(reference: &str) -> PyResult<char> {
@@ -79,9 +79,8 @@ fn reference(reference: &str) -> PyResult<char> {
         .ok_or_else(unsupported)
 }
 
-fn attribute_value(raw: &[u8]) -> PyResult<String> {
+fn attribute_value(raw: &str) -> PyResult<String> {
     // Normalize literal whitespace before expanding character references.
-    let raw = std::str::from_utf8(raw).map_err(|_| unsupported())?;
     if !raw.chars().all(valid_character) {
         return Err(unsupported());
     }
@@ -120,7 +119,7 @@ fn element(start: &BytesStart<'_>, declarations: &Declarations) -> PyResult<Elem
         let attribute = attribute.map_err(|_| unsupported())?;
         let key = attribute.key.into_inner();
         // quick-xml accepts adjacent attributes without a separating space.
-        if key.as_ptr() as usize <= end || key == b"xmlns" || attribute.value.contains(&b'<') {
+        if key.as_ptr() as usize <= end || key == "xmlns" || attribute.value.contains('<') {
             return Err(unsupported());
         }
         end = attribute.value.as_ptr() as usize + attribute.value.len() + 1;
@@ -201,7 +200,7 @@ fn parse(
         {
             Event::Start(start) => {
                 if depth == 0 {
-                    if seen_root || start.name().as_ref() != root.as_bytes() {
+                    if seen_root || start.name().into_inner() != root {
                         return Err(unsupported());
                     }
                     seen_root = true;
@@ -252,7 +251,7 @@ fn parse(
                 }
             }
             Event::Text(text) => {
-                let text = text.xml10_content().map_err(|_| unsupported())?;
+                let text = text.xml10_content();
                 if !text.chars().all(valid_character)
                     || text.contains("]]>")
                     || (depth == 0 && !text.chars().all(xml_space))
@@ -267,7 +266,7 @@ fn parse(
                 }
             }
             Event::CData(text) if depth != 0 => {
-                let text = text.xml10_content().map_err(|_| unsupported())?;
+                let text = text.xml10_content();
                 if !text.chars().all(valid_character) {
                     return Err(unsupported());
                 }
@@ -279,7 +278,6 @@ fn parse(
                 }
             }
             Event::GeneralRef(entity) if depth != 0 => {
-                let entity = entity.decode().map_err(|_| unsupported())?;
                 let character = reference(&entity)?;
                 if depth == 3
                     && child_text
@@ -289,13 +287,8 @@ fn parse(
                 }
             }
             Event::Decl(_) | Event::DocType(_) | Event::PI(_) if !seen_root => {}
-            Event::Comment(comment) if !comment.ends_with(b"-") => {
-                if !comment
-                    .decode()
-                    .map_err(|_| unsupported())?
-                    .chars()
-                    .all(valid_character)
-                {
+            Event::Comment(comment) if !comment.ends_with('-') => {
+                if !comment.chars().all(valid_character) {
                     return Err(unsupported());
                 }
             }
