@@ -34,7 +34,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.frontend._common import write
 lazy from frit.frontend._common.archive_output import Packer, archive_format
 lazy from frit.frontend._common.output_path import PathLayout, TargetRules, member_paths
-lazy from frit.frontend._common.path_template import PathTemplate
+lazy from frit.frontend._common.path_template import PathTemplate, PathToken
 lazy from frit.frontend._common.plan import Plan, PlannedArchive, PlannedConversion, make_plan
 lazy from frit.frontend._common.selection import SkipReason, SourceRef
 lazy from frit.frontend._common.write import BuiltOutput, ManageSummary, StopReason, WriteOptions, run_plan
@@ -807,6 +807,30 @@ def test_failed_copy_left_in_place(target: Target, copies: CopyReflinks, monkeyp
     assert (target.target / 'USA' / COPIED / 'b').read_bytes() == b'2b'
     assert (target.target / 'EUR' / COPIED / 'b').read_bytes() == b'2b'
     assert copies.names == ['2b', '2b', '2c']
+
+
+@pytest.mark.parametrize(('name', 'names'), (('A', []), ('a', ['EUR/G.zip'])))
+def test_copy_of_differently_named_members(name: str, names: list[str], target: Target, copies: CopyReflinks) -> None:
+    '''An archive that another game shares MUST only be used for later copies if the names in it are exactly the same.'''
+    target.library.dat('one', {'G': {name: b'1a'}})
+    target.library.dat('two', {'G': {'a': b'1a'}})
+    (target.library.roms / '1a').write_bytes(b'1a')
+    target.archive = archive_format('zip', {'type': 'zip'})
+    selection = target.library.select()
+    regions = ('EUR',), ('EUR', 'JPN')
+    games = tuple(
+        replace(game, token_values=frozendict({PathToken.REGION: values})) for game, values in zip(selection.games, regions, strict=True)
+    )
+    plan = target.plan(replace(selection, games=games))
+    assert plan.copies == {1: (0,)}
+
+    assert _counts(target.run(plan=plan)) == (2, 2, 0, 0, 0)
+    members = {}
+    for region in ('EUR', 'JPN'):
+        with ZipFile(target.target / region / 'G.zip') as archive:
+            members[region] = {member: archive.read(member) for member in archive.namelist()}
+    assert members == {'EUR': {name: b'1a'}, 'JPN': {'a': b'1a'}}
+    assert copies.names == names
 
 
 def test_restored_copy(target: Target, copies: CopyReflinks, monkeypatch: pytest.MonkeyPatch) -> None:

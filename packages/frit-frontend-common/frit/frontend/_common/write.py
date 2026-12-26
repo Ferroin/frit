@@ -563,6 +563,11 @@ def reflink_output(output: PlannedOutput, options: WriteOptions, /) -> BuiltOutp
     return BuiltOutput(path=path, temporary=temporary)
 
 
+def _member_names(output: PlannedFile | PlannedArchive, /) -> frozenset[str]:
+    '''Return the exact names of the planned members of an archive, or nothing for any other output.'''
+    return frozenset(str(member.path) for member in output.members) if isinstance(output, PlannedArchive) else frozenset()
+
+
 def _reflink_copy(
     output: PlannedFile | PlannedArchive, first: tuple[PathDependency, ...], options: WriteOptions, /,
 ) -> BuiltOutput | None:
@@ -965,6 +970,9 @@ class _Writer:
                 continue
             if isinstance(output, PlannedConversion) and files[-1][0].name != output.path.name:
                 # The names of the other files depend on that of the primary file.
+                continue
+            if isinstance(output, PlannedArchive) and _member_names(output) != _member_names(self.__plan.outputs[earlier]):
+                # The output may have been planned for another game, whose names can differ in case or Unicode form.
                 continue
 
             state = files[-1][1]
