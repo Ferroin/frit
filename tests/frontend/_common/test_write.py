@@ -650,6 +650,28 @@ def test_copies(workers: bool, overwrite: Overwrite, target: Target, copies: Cop
     assert _counts(target.run()) == (0, 0, 0, 3, 0)
 
 
+@pytest.mark.parametrize('zipped', (False, True))
+@pytest.mark.parametrize('overwrite', (Overwrite.MISMATCH, Overwrite.INVALID))
+def test_replace_damaged_copies(overwrite: Overwrite, zipped: bool, target: Target, copies: CopyReflinks) -> None:
+    '''Only the copies that are damaged MUST be replaced, the later ones with reflinks of the first one that was.'''
+    target.games({'A (USA, Europe, Japan)': {'a': b'1a'}})
+    if zipped:
+        target.archive = archive_format('zip', {'type': 'zip'})
+    assert _counts(target.run()) == (1, 3, 0, 0, 0)
+
+    expected = target.files()
+    usa, europe, japan = sorted(expected, key=lambda name: 'UEJ'.index(name[0]))
+    for name in (usa, japan):
+        (target.target / name).write_bytes(b'xx')
+    copies.names.clear()
+
+    assert _counts(target.run(overwrite)) == (1, 0, 2, 1, 0)
+    assert target.files() == expected
+    # The copy that was kept is never a source for others.
+    assert usa in copies.names
+    assert europe not in copies.names
+
+
 def test_copies_without_reflinks(target: Target, copies: CopyReflinks) -> None:
     '''No reflink MUST be tried between copies if the option says so.'''
     target.games({COPIED: {'a': b'1a'}})
