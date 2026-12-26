@@ -10,41 +10,45 @@
 
 This document describes FRIT's read-only filesystem browsing, extraction, and host-mounting subsystem for both ROM
 embedded filesystems and container archives/compressed files. It covers the shared path-resolution layers
-(`frit.core.rom.fs.access` and `frit.frontend._common.container`), the CLI commands (`frit rom fs` and
-`frit container ls|stat|cat|cp|mount`), the cross-platform read-only mount engine (`frit.frontend.cli.rom.mount` using
-FUSE on UNIX-like systems and Dokany 2.x on Windows), and the corresponding MCP tools (`rom_fs_*` and
-`container_ls|stat|cat|cp`).
+(`frit.core.rom.fs.access` and `frit.frontend._common.container`), the CLI commands
+(`frit rom fs ls|stat|cat|cp|mount` and `frit container ls|stat|cat|cp|mount`), the cross-platform read-only mount
+engine (`frit.frontend.cli.rom.mount` using FUSE on UNIX-like systems and Dokany 2.x on Windows), and the
+corresponding MCP tools (`rom_fs_list|stat|cat|cp` and `container_ls|stat|cat|cp`).
 
-Individual ROM filesystem parsers (such as ISO 9660, XDVDFS, OperaFS, and CD-i) belong to `doc/designs/rom.md`
-(planned). Container format codecs, creation, verification, and conversion belong to `doc/designs/container.md`
-(planned). Shared CLI/MCP framework mechanics and automatic softpatching are covered in
-[doc/designs/cli-base.md](cli-base.md), [doc/designs/mcp-base.md](mcp-base.md), and
-[doc/designs/autopatch.md](autopatch.md).
+This subsystem consumes `ROMFSImage`/`ROMFSDir`/`ROMFSFile` objects from `doc/designs/rom.md` (planned) and
+`Archive`/`CompressedFile` container nodes from `doc/designs/container.md` (planned) as read-only inputs. Individual
+ROM filesystem parsers and container codecs belong to those documents. Shared CLI/MCP framework mechanics and
+automatic softpatching are covered in [doc/designs/cli-base.md](cli-base.md), [doc/designs/mcp-base.md](mcp-base.md),
+and [doc/designs/autopatch.md](autopatch.md).
 
 ## Glossary
 
-- **Container Tree:** An in-memory read-only directory tree (`Directory` mapping names to nested `Directory` or `File`
-  objects) built over a FRIT `Archive` or `CompressedFile` without decompressing member payloads.
-- **Dokany 2.x:** User-mode filesystem driver and library (`dokan2.dll`) used via `ctypes` on Windows to mount
+- **ArchivePath:** CLI path syntax (`archive.ext/member/path`) that addresses a member file inside a supported archive
+  as if it were a filesystem path.
+- **Container Mount Adapter (`ContainerTree`):** CLI class in `frit.frontend.cli.container.fs` implementing
+  `ReadOnlyTree` over a container tree with handle tracking and cached entry sizes for `frit container mount`.
+- **Container Tree:** The in-memory read-only `Directory`/`File` tree built by `frit.frontend._common.container` over
+  a FRIT `Archive` or `CompressedFile` without decompressing member payloads.
+- **Dokany 2.x:** User-mode filesystem driver and library (`dokan2.dll`) accessed via `ctypes` on Windows to mount
   read-only virtual trees at a drive letter or empty NTFS directory.
-- **FUSE (Filesystem in Userspace):** Kernel/user-space filesystem interface accessed via `mfusepy` (optional `mount`
-  extra of `frit-frontend-cli`) on UNIX-like operating systems.
+- **FUSE (Filesystem in Userspace):** Kernel/user-space filesystem interface on UNIX-like operating systems, accessed
+  via the optional **Mount Extra**.
 - **Mount Extra:** Optional dependency group (`frit-frontend-cli[mount]`) providing `mfusepy` for FUSE mounting on
   UNIX-like hosts.
 - **ReadOnlyTree:** Platform-independent protocol defining read-only lookup, directory enumeration, attribute, symlink,
   open, read, and release operations shared by the FUSE and Dokany mount backends.
 - **ROMFSImage:** A named ROM part representing a parsed embedded filesystem root (`ROMFSDir` and `ROMFSFile` nodes).
-- **Sanitized Path Report:** A virtual JSON file (`<fs>.sanitized_paths.json`) synthesized at a mounted ROM's virtual
-  root whenever host-compatibility sanitization renames or truncates any entry in that filesystem.
+- **Sanitized Path Report:** A virtual JSON file (`<alias>.sanitized_paths.json`) synthesized at a mounted ROM's
+  virtual root whenever host-compatibility sanitization renames or truncates any entry in that filesystem.
 - **Virtual Root:** The top-level `/` directory presented by `rom fs` commands and tools, containing one directory per
   named `ROMFSImage` part exposed by a ROM.
 
 ## The Problem
 
 ROM images (optical discs, cartridge filesystems, floppy images) and container files (ZIP, 7z, tar, gzip, zstd, etc.)
-both expose hierarchical trees of files, directories, and—for ROM filesystems—symbolic links and rich metadata such as
-timestamps or resource forks. Users and automation clients frequently need to list contents, inspect metadata, read
-byte ranges, extract subtrees, or browse images with native OS tools without mutating source files.
+both expose hierarchical trees of files, directories, and—for ROM filesystems—symbolic links and filesystem metadata
+such as timestamps or resource forks. Users and automation clients frequently need to list contents, inspect metadata,
+read byte ranges, extract subtrees, or browse images with native OS tools without mutating source files.
 
 Exposing these trees reliably across CLI, MCP, POSIX, and Windows requires solving four recurring problems:
 
@@ -52,33 +56,35 @@ Exposing these trees reliably across CLI, MCP, POSIX, and Windows requires solvi
    separate partitions or tracks), while containers range from single-file compressed streams to nested archives.
    Callers need consistent POSIX path semantics and root-escape prevention across both.
 2. **Safe extraction onto host filesystems:** Untrusted or legacy images can contain path traversal components (`..`),
-   NUL bytes, Windows reserved device names (`CON`, `NUL`, etc.), colliding paths, symlink loops, or destinations that
-   already exist or are host symlinks/junctions.
+   NUL bytes, Windows reserved device names (`CON`, `NUL`, etc.), colliding paths, or symlink loops; meanwhile, host
+   destinations may already exist or be symlinks/junctions that extraction must not overwrite or traverse blindly.
 3. **Cross-platform host mounting:** Mounting a ROM or container read-only requires translating virtual trees to FUSE
-   on UNIX-like hosts and Dokany 2.x on Windows, sanitizing host-illegal characters and overly long names without
-   losing provenance, and rewriting ROM symlinks so they remain confined to their containing ROM filesystem.
+   on UNIX-like hosts and Dokany 2.x on Windows, sanitizing host-illegal characters and names exceeding host
+   component-length limits without losing provenance, and rewriting ROM symlinks for the mounted view.
 4. **Bounded remote access for MCP clients:** MCP clients without local filesystem access need to inspect and read
-   embedded files in Base64 while respecting `mcp.max-cat-size` via byte-range (`offset`/`length`) reads, whereas
-   recursive extraction to server disk must be gated behind `mcp.local-files`.
+   embedded files in Base64 while respecting `mcp.max-cat-size` (configured in `frit-config`, see
+   [doc/designs/mcp-base.md](mcp-base.md)) via byte-range (`offset`/`length`) reads, whereas recursive extraction to
+   server disk must be gated behind `mcp.local-files`.
 
 ## Goals
 
-- **Consistent POSIX browsing:** Provide `ls`, `stat`, `cat`, and `cp` across both ROM filesystems and containers in
-  both the CLI and MCP server, plus read-only `mount` in the CLI.
-- **Pre-validated, non-destructive extraction:** Validate the entire copy plan before creating any directory or file,
-  never overwrite existing files, reject link destinations and unsafe entry names, and merge existing directories.
-- **Confined symbolic link handling:** Keep ROM symlink resolution confined to the containing filesystem with a
-  bounded hop limit (`MAX_SYMLINKS = 40`), and support configurable CLI symlink modes (`auto`, `link`, `resolve`,
+- **Consistent POSIX browsing:** Provide `ls`/`list`, `stat`, `cat`, and `cp` across both ROM filesystems and
+  containers in both the CLI and MCP server, plus read-only `mount` in the CLI.
+- **Pre-validated, non-destructive extraction:** Validate the copy plan before creating any directory or file, never
+  overwrite existing files, reject link destinations and unsafe entry names, and merge existing directories.
+- **Confined symbolic link resolution:** Keep ROM symlink resolution confined to the containing filesystem with a
+  bounded hop limit (`MAX_SYMLINKS = 40`), and expose configurable CLI symlink modes (`auto`, `link`, `resolve`,
   `contents`).
 - **Shared cross-platform mount engine:** Reuse a single `ReadOnlyTree` protocol and FUSE/Dokany backend pair for both
-  `rom fs mount` and `container mount`, with deterministic name sanitization and provenance reporting.
+  `rom fs mount` and `container mount`, with deterministic name sanitization and provenance reporting for ROM mounts
+  (`MountTree`).
 - **Safe, bounded MCP reads and writes:** Support byte-range reads capped by `mcp.max-cat-size` for `rom_fs_cat` and
   `container_cat`, and gate server-local extraction (`rom_fs_cp`, `container_cp`) behind `mcp.local-files`.
 
 ## Non-Goals
 
 - **Write-enabled mounts or in-place image editing:** All mounts and browsing commands are strictly read-only.
-- **MCP host mounting:** Mounting is a long-lived, foreground OS operation and is intentionally omitted from MCP tools.
+- **MCP host mounting:** Mounting is a long-lived, foreground OS operation omitted from MCP tools.
 - **Container symbolic link support:** FRIT's container tree model represents files and directories only; container
   commands do not expose archive symlinks.
 - **Implementing ROM filesystem or container codecs:** Format parsing and container creation/conversion belong to
@@ -97,16 +103,18 @@ MCP tools across `frit-core`, `frit-frontend-common`, `frit-frontend-cli`, and `
 - **When:** The user runs `frit rom fs ls game.iso /`, `frit rom fs stat game.iso fs0/boot.bin`,
   `frit rom fs cat game.iso fs0/boot.bin > boot.bin`, or `frit rom fs cp game.iso fs0 extracted/`.
 - **Then:** `ls` lists the virtual root's filesystem parts, `stat` reports entry metadata (size, type, timestamps),
-  `cat` streams raw bytes to stdout ignoring `--output-format`, and `cp` validates the entire tree before extracting
-  into `extracted/` with optional progress reporting and without overwriting existing files.
+  `cat` streams raw bytes to stdout ignoring `--output-format`, and `cp` validates the tree before extracting into
+  `extracted/` with optional progress reporting and without overwriting existing files.
 
 ### CUJ 2: Browsing and Extracting Container Contents (CLI)
 
-- **Given:** An archive `pack.zip` containing `dir/rom.nes` or a compressed file `rom.nes.gz`.
+- **Given:** An archive `pack.zip` containing `dir/rom.nes` or a compressed file `rom.nes.gz` (whose container tree
+  exposes `rom.nes` beneath `/`).
 - **When:** The user runs `frit container ls pack.zip`, `frit container stat pack.zip/dir/rom.nes`,
-  `frit container cat rom.nes.gz > rom.nes`, or `frit container cp pack.zip/dir out/`.
+  `frit container cat rom.nes.gz/rom.nes > rom.nes`, or `frit container cp pack.zip/dir out/`.
 - **Then:** FRIT resolves either `CONTAINER/MEMBER` or `CONTAINER MEMBER` syntax, lists/stats entries using recorded
-  uncompressed sizes when available, streams decompressed bytes on `cat`, and extracts safely on `cp`.
+  uncompressed sizes when available, streams decompressed bytes on `cat`, and extracts without overwriting existing
+  files on `cp`.
 
 ### CUJ 3: Mounting a ROM or Container Read-Only (CLI)
 
@@ -115,7 +123,8 @@ MCP tools across `frit-core`, `frit-frontend-common`, `frit-frontend-cli`, and `
 - **When:** The user runs `frit rom fs mount game.iso /mnt/rom` or `frit container mount pack.zip /mnt/pack`.
 - **Then:** FRIT mounts the virtual tree read-only in the foreground using FUSE (UNIX) or Dokany 2.x (Windows) until
   unmounted or interrupted. For ROM mounts where any entry name is sanitized for host compatibility, FRIT prints a
-  warning to stderr and exposes `<fs>.sanitized_paths.json` at the mount root mapping mounted paths to original paths.
+  warning to stderr and exposes `<alias>.sanitized_paths.json` at the mount root mapping mounted paths to original
+  paths.
 
 ### CUJ 4: Remote Inspection and Bounded Extraction via MCP
 
@@ -136,112 +145,152 @@ mount engine, and MCP tool adapters.
 ### High-Level System Architecture
 
 ```text
-+----------------------------------+    +------------------------------------+
-| CLI Frontends                    |    | MCP Frontends                      |
-| - rom fs {ls,stat,cat,cp,mount}  |    | - rom_fs_{list,stat,cat,cp}        |
-| - container {ls,stat,cat,cp,mnt} |    | - container_{ls,stat,cat,cp}       |
-+--------+-----------------+-------+    +---------+-----------------+--------+
++-----------------------------------+    +-----------------------------------+
+| CLI Frontends                     |    | MCP Frontends                     |
+| - rom fs {ls,stat,cat,cp,mount}   |    | - rom_fs_{list,stat,cat,cp}       |
+| - container {ls,stat,cat,cp,mount}|    | - container_{ls,stat,cat,cp}      |
++--------+-----------------+--------+    +--------+-----------------+--------+
          |                 |                      |                 |
-         v                 v                      v                 v
-+-----------------+ +---------------+    +-----------------+ +---------------+
-| ROM FS Access   | | Container     |    | Shared MCP Copy | | MCP Worker &  |
-| frit.core.rom   | | Tree          |    | Validation      | | max-cat-size  |
-| .fs.access      | | _common       |    | (ToolContext)   | | Enforcement   |
-+--------+--------+ | .container    |    +-----------------+ +---------------+
-         |          +-------+-------+
-         |                  |
-         +--------+---------+
-                  | (CLI mount only)
-                  v
-    +-----------------------------------------+
-    | ReadOnlyTree Protocol (rom/mount/_tree) |
-    | - MountTree (ROMs, name sanitization)   |
-    | - ContainerTree (containers, handles)   |
-    +--------------------+--------------------+
-                         |
-          +--------------+--------------+
-          |                             |
-          v                             v
-+-------------------+         +--------------------+
-| FUSE Backend      |         | Dokany 2.x Backend |
-| (UNIX / mfusepy)  |         | (Windows / ctypes) |
-+-------------------+         +--------------------+
+         |                 |    +-----------------+                 |
+         |                 |    |                                   |
+         v                 |    v                                   v
++------------------------+ | +------------------------+   +------------------+
+| ROM FS Access          | | | MCP Worker & Copy      |   | MCP Container IO |
+| frit.core.rom.fs       | | | - max-cat-size checks  |   | & ToolContext    |
+|   .access              |<+ | - ToolContext copy     |   |   copy_tree      |
++-----------+------------+ | +-----------+------------+   +--------+---------+
+            |              |             |                         |
+            |              v             v                         |
+            |    +-------------------------------------+           |
+            |    | Container Tree                      |<----------+
+            |    | frit.frontend._common.container     |
+            |    +------------------+------------------+
+            |                       |
+            +-----------+-----------+
+                        | (CLI mount only)
+                        v
+      +-------------------------------------------+
+      | ReadOnlyTree Protocol (cli/rom/mount)     |
+      | - MountTree (ROMs, name sanitization)     |
+      | - ContainerTree (containers, handles)     |
+      +---------------------+---------------------+
+                            |
+             +--------------+--------------+
+             |                             |
+             v                             v
+   +-------------------+         +--------------------+
+   | FUSE Backend      |         | Dokany 2.x Backend |
+   | (UNIX / mfusepy)  |         | (Windows / ctypes) |
+   +-------------------+         +--------------------+
 ```
 
 ### Shared Path Resolution and Tree Models
 
-- **ROM filesystem access (`frit.core.rom.fs.access`):** Builds a virtual root mapping each named `ROMFSImage` part of
-  a `ROM` to its root directory. Path resolution splits POSIX `/` paths, rejects escapes above `/`, always follows
-  intermediate symbolic links, and follows a final symlink only when `follow=True` or the path ends with `/`. Symlink
-  targets are confined to the containing filesystem (absolute targets restart from that filesystem's root and `..`
-  stops at it), and resolution fails with `ValueError` on dangling links or after `MAX_SYMLINKS = 40` hops.
-  `list_entries()` reports `name`, `type` (`file`, `directory`, or `symlink`), and `target` (for symlinks).
-  `stat_entry()` copies entry metadata, replaces `symlink_target` with `type: symlink` and `target`, reports embedded
-  metadata `ROMFSFile` objects (such as `resource_fork`) by `<key>_size`, and sets unknown directory sizes to `null`.
-- **Container trees (`frit.frontend._common.container`):** `container_tree()` builds an in-memory `Directory` tree for
-  `Archive` and `CompressedFile` nodes without opening member streams (raising `UnsupportedContainerError` for other
-  containers and `ValueError` for conflicting archive member paths). `File.size()` returns the container's recorded
-  uncompressed size when available, falling back to an end-seek or 1 MiB chunked read. `resolve_entry()` resolves
-  POSIX paths beneath the container root, rejecting `..` escapes above root and trailing `/` on files.
+FRIT intentionally keeps two lightweight, domain-specific tree models rather than a single heavy virtual filesystem
+abstraction:
+
+- **ROM filesystem access (`frit.core.rom.fs.access`):** Lives in `frit-core` so both library callers and frontends can
+  navigate embedded ROM filesystems. It exposes a virtual root mapping each named `ROMFSImage` part of a `ROM` to its
+  root directory, resolves POSIX `/` paths without allowing root escapes, follows intermediate symlinks unconditionally,
+  and follows a final symlink only when `follow=True` or the path ends with `/`. Symlink targets are confined to the
+  containing filesystem (absolute targets restart at that filesystem's root and `..` stops at it), failing with
+  `ValueError` on dangling links or after `MAX_SYMLINKS = 40` hops. Listing and stat helpers report entry types
+  (`file`, `directory`, `symlink`), symlink targets, recorded timestamps, unknown directory sizes as `null`, and
+  nested `ROMFSFile` metadata entries (such as resource forks) by size.
+- **Container trees (`frit.frontend._common.container`):** Lives in `frit-frontend-common` because container browsing is
+  a frontend workflow over `Archive` and `CompressedFile` nodes. `container_tree()` constructs an in-memory `Directory`
+  tree without decompressing member payloads—wrapping a `CompressedFile` as a single entry under `/` named after its
+  inner filename (`container.file_name or container.name`), rejecting other container kinds with
+  `UnsupportedContainerError`, and rejecting conflicting archive member paths with `ValueError`. `File.size()` returns
+  the container's recorded uncompressed size when available before falling back to end-seeking or chunked reading.
+  `resolve_entry()` resolves POSIX paths beneath `/`, rejecting `..` escapes and trailing `/` on files.
 
 ### CLI Commands (`rom fs` and `container`)
 
+- **Symlink modes (`rom fs`):** Commands that expose `--symlinks` support up to four modes:
+  - `link`: create host symlinks (`cp`) or present symlinks on the mount (`mount`).
+  - `resolve`: follow symlinks and expose or copy their target entries (skipping dangling links and directory cycles
+    with warnings in `cp`, and hiding unresolvable links in `mount`).
+  - `contents`: output (`cat`) or present/write (`cp`, `mount`) the raw UTF-8 symlink target string as regular file
+    bytes.
+  - `auto`: select `link` where supported by the host/backend and fall back to `resolve` elsewhere.
 - **ROM filesystem group (`frit rom fs`):** Registers `ls`, `stat`, `cat`, `cp`, and `mount`, all sharing standard
-  ROM-loading options (`ArchivePath` `ROMFILE`, `--format`, `--patch`/`-p`, `--patch-format`,
-  `--autopatch/--no-autopatch`, and format exclusions).
-  - `ls` and `stat` do not follow a final symlink and emit formatted output via `emit_output()`.
-  - `cat` streams raw bytes in 1 MiB chunks directly to stdout (ignoring `--output-format`), supports
-    `--symlinks resolve|contents` (default `resolve`), and suppresses progress spinners (`quiet=True`).
-  - `cp` supports `--symlinks auto|link|resolve|contents` (default `auto`: `link` when host symlink creation works,
-    `resolve` otherwise) and `--progress/--no-progress`. It plans the entire recursive copy before writing, rejecting
-    existing files, symlink destinations, non-directory collisions, and unsafe names, while merging existing
-    directories and creating missing parent directories. Under `resolve`, dangling links and directory cycles are
-    skipped with warnings. On Windows, symlink targets replace `/` with `\` and record `target_is_directory`.
-  - `mount` supports `--symlinks auto|link|resolve|contents` (default `auto`: `link` on UNIX, `resolve` on Windows
-    because Dokany 2.x cannot present symlinks) and validates that non-Windows mountpoints are existing directories.
-- **Container filesystem commands (`frit container ls|stat|cat|cp|mount`):** Mounted directly under `frit container`
+  ROM-loading and softpatching options (see [doc/designs/autopatch.md](autopatch.md)).
+  - `ls` and `stat` do not follow a final symlink and emit formatted output via the CLI output formatter.
+  - `cat` streams raw bytes in 1 MiB chunks directly to stdout (ignoring `--output-format`), defaults to
+    `--symlinks resolve` (also supporting `contents`), and is classified as a **quiet invocation** in
+    [doc/designs/cli-base.md](cli-base.md) so progress spinners are suppressed.
+  - `cp` defaults to `--symlinks auto`, supports `--progress/--no-progress`, and follows `cp -R` destination rules
+    (copying into `DESTINATION/<name>` if `DESTINATION` is an existing directory and the source is not `/`, otherwise
+    creating `DESTINATION` directly). It plans the recursive copy before writing, merging existing directories and
+    never overwriting existing files. Note that in `link` mode, raw ROM symlink targets are written to disk without
+    confinement (see Security Implications).
+  - `mount` defaults to `--symlinks auto` (`link` on UNIX, `resolve` on Windows because Dokany 2.x cannot present
+    symlinks) and requires an existing directory mountpoint on non-Windows hosts.
+- **Container filesystem commands (`frit container ls|stat|cat|cp|mount`):** Registered directly under `frit container`
   with `--format` and `--exclude-container-formats`.
-  - `ls`, `stat`, `cat`, and `cp` accept combined `CONTAINER[/MEMBER]` syntax (split via `split_container_path`) or
-    separate `CONTAINER [MEMBER]` arguments; `cp` also accepts the legacy three-argument `cp CONTAINER MEMBER
-    DESTINATION` form and `--progress/--no-progress`.
-  - `cp` validates the entire copy plan before writing, rejecting symlink/junction destinations, existing files, path
-    collisions, and unsafe or Windows-reserved names, while merging existing directories.
-  - `mount` builds a `ContainerTree` (caching measured sizes per entry, opening independent member streams per handle
-    under a lock, and performing case-insensitive lookup on Windows) and delegates to the shared mount engine.
+  - `ls`, `stat`, and `cat` accept either combined `CONTAINER[/MEMBER]` syntax (split at the container boundary by
+    `split_container_path`) or separate `CONTAINER [MEMBER]` arguments. `cat` is a quiet invocation streaming raw bytes
+    and requires naming an actual file entry (so a `CompressedFile` requires `CONTAINER/INNER_NAME`).
+  - `cp` takes two-argument `cp CONTAINER[/MEMBER] DESTINATION` (and accepts the legacy three-argument
+    `cp CONTAINER MEMBER DESTINATION` form), supports `--progress/--no-progress`, validates the entire copy plan before
+    writing (rejecting symlink/junction destinations, existing files, collisions, and unsafe or Windows-reserved names),
+    and merges existing directories.
+  - `mount` wraps the container tree in `ContainerTree` (implementing `ReadOnlyTree` with cached entry sizes,
+    per-handle member streams, and case-insensitive lookup on Windows) and delegates to the shared mount engine. Unlike
+    ROM mounts, `ContainerTree` silently hides entries whose names fail host-safety checks rather than sanitizing them.
+
+Note that copy-plan validation is currently implemented independently across CLI `rom fs cp`, CLI `container cp`, and
+MCP `ToolContext.copy_tree` with minor rule differences (tracked under Future Improvements).
 
 ### Cross-Platform Read-Only Mount Engine
 
-Both `rom fs mount` and `container mount` implement the `ReadOnlyTree` protocol and pass their tree to `mount_tree()`:
+Both `rom fs mount` and `container mount` delegate to the shared mount engine (currently housed in
+`frit.frontend.cli.rom.mount`) via the `ReadOnlyTree` protocol:
 
-- **ROM `MountTree` sanitization and symlinks:** Before mounting, `MountTree` scans the entire virtual root to produce
-  a read-only name index. It replaces invalid characters (`/\0`, plus Windows `\:*?"<>|`, ASCII control characters
-  `< 32`, trailing spaces/dots, and reserved names when `casefold=True`) with `_`, replaces `.`/`..`/empty names with
-  underscores, truncates names to `MAX_NAME_LENGTH = 255` (UTF-8 bytes on UNIX, UTF-16 code units on Windows), and
-  resolves collisions with `_N` suffixes after reserving valid unchanged names first. Whenever any path in a
-  filesystem changes, `MountTree` emits a warning to stderr and synthesizes `<fs>.sanitized_paths.json` at the virtual
-  root. In `link` mode, `readlink()` rewrites absolute targets into relative paths anchored at the containing
-  filesystem root and maps target components to their sanitized aliases. Concurrent reads on shared `ROMFSFile`
-  streams are serialized per stream via `stream_lock()`.
-- **UNIX FUSE backend (`_fuse.py`):** Uses `mfusepy` (requiring the optional `mount` extra). Mounts foreground,
-  single-threaded, read-only, with `fsname=frit:<name>` (escaping `\` and `,`), Linux `subtype=frit`, nanosecond
-  timestamps, caller UID/GID ownership, and `EROFS` for non-read-only opens.
-- **Windows Dokany 2.x backend (`_dokan.py`):** Uses pure `ctypes` bindings against `dokan2.dll` (`DOKAN_VERSION = 200`,
-  `SingleThread = 1`, `DOKAN_OPTION_WRITE_PROTECT`), presenting a read-only `FRIT` volume. It polls
-  `DokanWaitForFileSystemClosed` every 500 ms so `KeyboardInterrupt` calls `DokanRemoveMountPoint()` and shuts down
-  cleanly.
+- **ROM `MountTree` sanitization and symlinks:** Before mounting, `MountTree` pre-scans the virtual root to build a
+  read-only name index. It sanitizes host-illegal characters (always `/` and NUL, plus platform-supplied Windows unsafe
+  characters, control characters, trailing spaces/dots, and unencodable characters), prefixes Windows reserved device
+  names with `_`, truncates components to host encoding limits (UTF-8 bytes on UNIX, UTF-16 code units on Windows), and
+  disambiguates collisions with numeric suffixes after reserving valid unchanged names first. When any path in a
+  filesystem changes, `MountTree` invokes its warning callback (printing to stderr under `mount_rom()`) and exposes
+  `<alias>.sanitized_paths.json` at the virtual root. In `link` mode, `readlink()` rewrites absolute targets and
+  leading `..` segments relative to the containing filesystem root and maps components to sanitized aliases.
+- **Backend threading vs. tree thread-safety:** Both the UNIX FUSE backend (`mfusepy`, requiring the `mount` extra) and
+  the Windows Dokany 2.x backend (pure `ctypes` bindings to `dokan2.dll`) run foreground, single-threaded, read-only
+  mounts with interrupt-driven unmounting. `MountTree` and `ContainerTree` still synchronize handle tables and shared
+  stream reads so `ReadOnlyTree` implementations remain safe regardless of backend threading mode. For directory-backed
+  ROMs, the reported mount volume size reflects the host directory inode size rather than total ROM payload size.
 
 ### MCP Filesystem Tools
 
+MCP filesystem tools reuse `frit.core.rom.fs.access` and `frit.frontend._common.container`, integrating with
+`mcp-base.md`'s worker pool, input/output helpers, and `LOCAL_ONLY_TOOLS` gating:
+
 - **ROM tools (`rom_fs_list`, `rom_fs_stat`, `rom_fs_cat`, `rom_fs_cp`):** Accept single-file Base64, multi-file
-  `files` mappings, or server-local `file_path` (always `autopatch=False`). `rom_fs_list` and `rom_fs_stat` do not
-  follow a final symlink; `rom_fs_cat` follows symlinks, validates nonnegative `offset`/`length`, enforces
-  `mcp.max-cat-size`, and returns Base64 bytes; `rom_fs_cp` (local-only, requiring `mcp.local-files`) resolves with
-  `follow=False` and writes symlinks as UTF-8 text files containing their target string.
+  `files` mappings, or server-local `file_path` (always `autopatch=False`, and without explicit `patches` parameters).
+  - `rom_fs_list` and `rom_fs_stat` resolve with `follow=False` and return structured metadata.
+  - `rom_fs_cat` follows symlinks, validates nonnegative `offset`/`length`, enforces `mcp.max-cat-size`, and returns
+    Base64 bytes.
+  - `rom_fs_cp` (gated by `mcp.local-files`) resolves with `follow=False` and writes symlinks as UTF-8 text files
+    containing their targets (avoiding server-side host symlink creation).
 - **Container tools (`container_ls`, `container_stat`, `container_cat`, `container_cp`):** Accept Base64 or local
-  `file_path`. `container_ls` sorts entries by name; `container_stat` reports `name`, `type`, and uncompressed `size`
-  (`null` for directories); `container_cat` enforces nonnegative `offset`/`length` and `mcp.max-cat-size` (checking
-  `recorded_size` up front when available and capping reads to `limit + 1` bytes otherwise); `container_cp` (local-only,
-  requiring `mcp.local-files`) extracts trees through the shared `ToolContext` copy validator and atomic file writer.
+  `file_path`.
+  - `container_ls` lists entries sorted alphabetically; `container_stat` reports `name`, `type`, and uncompressed
+    `size` (`null` for directories).
+  - `container_cat` validates nonnegative `offset`/`length` and enforces `mcp.max-cat-size` (checking `recorded_size`
+    up front when available and capping reads defensively whenever a limit is configured).
+  - `container_cp` (gated by `mcp.local-files`) extracts via `ToolContext`'s pre-validated copy planner and atomic file
+    writer.
+
+| Aspect | CLI (`rom fs` / `container`) | MCP (`rom_fs_*` / `container_*`) |
+| --- | --- | --- |
+| Listing name | `rom fs ls` / `container ls` | `rom_fs_list` / `container_ls` (existing naming asymmetry) |
+| Listing order | Source order | Source order (`rom_fs_list`); sorted (`container_ls`) |
+| Patching on ROMs | `--autopatch` + explicit `--patch` | `autopatch=False`; no explicit `patches` parameter |
+| ROM symlinks (`cat`/`cp`) | Configurable `--symlinks` | `cat` follows symlinks; `cp` writes target text (`contents`) |
+| Host `mount` | Supported (FUSE / Dokany 2.x) | Omitted (long-lived OS operation) |
+| Error reporting | `ClickException` | `ToolError` (`rom_fs_*`); raw OS errors may propagate (`container_*`) |
 
 ## Alternatives Considered
 
@@ -262,8 +311,8 @@ Creating directories and writing files incrementally during `cp` traversal witho
 - **Pros:** Lower memory overhead for trees with millions of entries and faster time-to-first-byte.
 - **Cons:** Unsafe names, destination collisions, or symlink targets discovered mid-copy would leave partially
   extracted directory trees on disk.
-- **Reason for Rejection:** Pre-validating the full copy plan guarantees that collisions, link destinations, and unsafe
-  names fail before any filesystem mutation occurs.
+- **Reason for Rejection:** Pre-validating the full copy plan ensures that collisions, link destinations, and unsafe
+  names present during planning fail before any filesystem mutation occurs.
 
 ### Alternative C: Allowing Arbitrary Unbounded `cat` Responses in MCP
 
@@ -276,72 +325,113 @@ parameters.
 - **Reason for Rejection:** Enforcing `mcp.max-cat-size` with `offset`/`length` range reads bounds memory and response
   size while still allowing clients to read large files in chunks.
 
+### Alternative D: Third-Party Python Wrapper or WinFsp Instead of Pure-`ctypes` Dokany 2.x
+
+Depending on an external Python Dokany/WinFsp wrapper package for Windows mounting.
+
+- **Pros:** Less C-struct boilerplate to maintain inside FRIT.
+- **Cons:** Adds a fragile native/third-party wheel dependency on Windows and prevents testing Windows callback
+  semantics on Linux CI without a mockable library boundary.
+- **Reason for Rejection:** Pure-`ctypes` bindings to `dokan2.dll` require zero extra Python dependencies on Windows
+  and are unit-tested cross-platform using a stand-in library.
+
 ## Non-Functional Requirements
 
 - **Read-only access:** All ROM and container filesystem commands, mounts, and MCP tools MUST NOT modify source ROMs
   or containers.
-- **Non-destructive extraction:** `cp` commands and tools MUST validate all target paths before writing, MUST NOT
-  overwrite existing files, and MUST reject symlink or junction destinations and unsafe entry names.
+- **Non-destructive extraction:** `cp` commands and tools MUST validate target paths before writing, MUST NOT
+  overwrite existing files, and MUST reject symlink destinations and path-traversal entry names. (`container cp` and
+  MCP `cp` tools also reject Windows reserved device names and destination junctions; aligning `rom fs cp` is tracked
+  under Future Improvements.)
 - **Bounded symlink traversal:** ROM symlink resolution MUST confine targets to their containing filesystem and MUST
   terminate with an error after `MAX_SYMLINKS` (40) hops.
 - **Bounded MCP binary reads:** `rom_fs_cat` and `container_cat` MUST reject negative `offset`/`length` values and MUST
   enforce `mcp.max-cat-size` when configured.
 - **Local-file access gating:** `rom_fs_cp` and `container_cp` MUST require `mcp.local-files` to be enabled.
-- **Thread-safe mount reads:** `MountTree` and `ContainerTree` MUST synchronize handle tables and shared stream reads.
+- **Thread-safe mount trees:** `MountTree` and `ContainerTree` MUST synchronize handle tables and shared stream reads.
 
 ## Risks & Mitigations
 
 ### Failure Modes and Concurrency
 
-- **Mid-copy I/O failure during extraction:** Although `cp` pre-validates names and collisions, an I/O error or
-  corrupt archive payload during streaming can leave partially created directories or earlier files on disk.
-  - *Mitigation:* Individual output files are written via atomic `new_output()` / `outputs.file()` helpers so no
-    half-written file replaces an existing target.
-- **Host mount interruption or missing OS driver:** Users may invoke `mount` without `mfusepy` (UNIX) or `dokan2.dll`
-  (Windows), or kill the process abruptly leaving a stale mountpoint.
-  - *Mitigation:* Missing bindings or drivers raise clear `ClickException` diagnostics; both backends run in the
-    foreground, and Dokany polls every 500 ms to unmount cleanly on `KeyboardInterrupt`.
-- **TOCTOU between copy planning and writing:** Another process could create a conflicting file or symlink at the
-  destination between `_plan()` and `_copy()`.
-  - *Mitigation:* `new_output()` / `outputs.file()` refuse to overwrite existing files when creating each target.
+- **Mid-copy I/O failure or TOCTOU during extraction:** An I/O error mid-stream can leave earlier files/directories on
+  disk. Additionally, a concurrent process could replace a planned directory with a symlink before `mkdir(exist_ok=True)`
+  runs, or race file creation on filesystems (such as FAT/exFAT/network FS) where atomic exclusive publish falls back
+  to non-atomic replacement.
+  - *Mitigation:* Individual files are published via atomic-where-supported `new_output()` / `outputs.file()` helpers,
+    and extraction assumes a non-adversarial local destination directory.
+- **Host mount interruption, missing OS driver, or backend quirks:** Users may invoke `mount` without `mfusepy` (UNIX)
+  or `dokan2.dll` (Windows). On UNIX FUSE, hardcoding `st_nlink = 2` for directories can confuse leaf-optimizing tools
+  such as `find`; on Windows Dokany, leaving `nFileIndex = 0` makes distinct files appear identical to handle-based
+  tools, an unguarded `memmove` trusts stream read lengths, and `KeyboardInterrupt` waits indefinitely if a handle
+  remains pinned after `DokanRemoveMountPoint()`.
+  - *Mitigation:* Missing bindings/drivers raise `ClickException` diagnostics; Dokany polls every 500 ms for
+    interruption; backend correctness fixes (`st_nlink = 1`, unique `nFileIndex`, clamped `memmove`, bounded unmount
+    wait) are tracked under Future Improvements.
+- **Seekability and lock contention in `ContainerTree` and MCP `rom_fs_cp`:** `ContainerTree.read()` assumes seekable
+  member streams and holds a single lock across blocking I/O; MCP `rom_fs_cp` holds the cached ROM's lock for the full
+  duration of writing extracted files to disk.
+  - *Mitigation:* Mount backends are single-threaded so mount lock contention does not occur today; callers needing
+    non-seekable container extraction use `container cp`.
+- **Windows case-collision ambiguity in `ContainerTree`:** Archives containing case-colliding names (e.g., `Foo` and
+  `foo`) list both on Windows while case-insensitive lookup resolves to the first match, and entries reaching Windows
+  `MAX_PATH` are hidden from directory enumeration.
+  - *Mitigation:* `MountTree`-style sanitization for `ContainerTree` is tracked under Future Improvements.
 
 ### Security Implications
 
 - **Path traversal and host-illegal names from untrusted images:** Malicious ROMs or archives can embed `..`, path
   separators, NUL bytes, or Windows reserved names (`CON`, `NUL`, etc.).
-  - *Mitigation:* Extraction rejects unsafe names during planning (`_host_name` / `copy_name` / ROM `cp` check), and
-    `MountTree` sanitizes unsafe characters, reserved names, and overly long components before mounting.
-- **Symlink escape and infinite loops in ROM filesystems:** Crafted symlinks could attempt to escape the virtual root
-  or loop indefinitely.
-  - *Mitigation:* `frit.core.rom.fs.access` confines targets to the containing filesystem and caps hops at 40;
-    `MountTree` rewrites absolute symlink targets to relative paths within the mounted filesystem; `rom fs cp` skips
-    directory cycles and dangling links in `resolve` mode.
-- **Unbounded decompression or memory exhaustion in MCP:** Crafted compressed files without recorded sizes could
-  expand beyond `mcp.max-cat-size`.
-  - *Mitigation:* `container_cat` caps reads to `limit + 1` bytes before checking `check_cat_size()`, and `rom_fs_cat`
-    checks the requested slice size against `max_cat_size` before reading.
+  - *Mitigation:* `container cp` and MCP `cp` tools reject unsafe and Windows-reserved names during planning; `rom fs
+    cp` rejects unsafe child names (extending checks to the top-level name, collisions, Windows reserved names, and
+    junctions is tracked under Future Improvements); `MountTree` sanitizes unsafe names before mounting.
+- **Unconfined host symlinks from `rom fs cp --symlinks link` and `MountTree.readlink()` edge cases:** In `link` mode
+  (default on UNIX via `--symlinks auto`), `rom fs cp` writes raw, unrewritten ROM symlink targets to disk, allowing a
+  crafted ROM to create host symlinks pointing outside the extraction directory. In `MountTree.readlink()`, non-leading
+  `..` segments following a dangling or looping component are emitted verbatim without clamping.
+  - *Mitigation:* Use `--symlinks resolve` or `--symlinks contents` when extracting untrusted ROMs; MCP `rom_fs_cp`
+    always writes symlink targets as text files (`contents` behavior); clamping all `..` segments in `readlink()` is
+    tracked under Future Improvements.
+- **Symlink loops in ROM filesystems:** Crafted symlinks could attempt infinite recursion.
+  - *Mitigation:* `frit.core.rom.fs.access` confines targets to the containing filesystem and caps hops at 40; `rom fs
+    cp` skips directory cycles and dangling links in `resolve` mode.
+- **Unbounded decompression or memory exhaustion in MCP:** Crafted compressed files with missing or understated
+  recorded sizes could expand beyond `mcp.max-cat-size`.
+  - *Mitigation:* `container_cat` caps reads to `limit + 1` bytes whenever a limit is configured, and `rom_fs_cat` checks
+    the requested slice size against `max_cat_size` before reading (assuming cheap end-seeking on `ROMFSFile`).
 - **Unauthorized server filesystem writes via MCP:** Extraction tools write files to the server host.
   - *Mitigation:* `rom_fs_cp` and `container_cp` are registered in `LOCAL_ONLY_TOOLS` (gated by `mcp.local-files`) and
     validate paths through `ToolInputs.local_path()` and `ToolContext.copy_tree()`.
 
 ### Scalability Limits
 
-- **Full-tree pre-scan before mounting or copying:** `MountTree._scan()`, `container_tree()`, and `cp` planning load
-  all directory entries into memory upfront.
-  - *Mitigation:* Only metadata/path structures are materialized (file payloads are opened lazily on read); `File.size`
-    uses recorded container sizes when available to avoid decompressing payloads during `stat` or progress sizing.
-- **Single-threaded mount request processing:** Both FUSE (`nothreads=True`) and Dokany (`SingleThread=1`) process
-  filesystem callbacks sequentially, and `container_cat` seeks into non-seekable streams by reading and discarding
-  `offset` bytes.
-  - *Mitigation:* Sequential processing avoids backend thread contention on shared underlying ROM/archive streams;
-    callers needing high-throughput batch extraction can use `cp`.
+- **Full-tree pre-scan and recursion depth:** `MountTree._scan()`, `container_tree()`, and `cp` planning load all
+  directory entries into memory upfront, and `cp` planners (plus MCP `rom_fs_cp`) use Python recursion that can hit
+  `RecursionError` on pathologically deep (~1000+ level) trees.
+  - *Mitigation:* Only metadata/path structures are materialized (file payloads open lazily); converting `cp` planners
+    to iterative traversal is tracked under Future Improvements.
+- **Unrecorded container sizes causing synchronous decompression:** When a container format does not record member
+  sizes, `File.size()` decompresses the full payload—affecting `stat`, `cp --progress`, and `ContainerTree.attributes()`
+  (which Windows Dokany calls for every entry during directory listing).
+  - *Mitigation:* `ContainerTree` caches measured sizes per entry, and formats with recorded sizes avoid decompression.
+- **`O(N²)` pagination cost in MCP `container_cat`:** Reading a large container file in chunks with `offset`/`length`
+  currently reads and discards `offset` bytes from the start of the stream on every call.
+  - *Mitigation:* Using `stream.seek(offset)` when supported by the container stream is tracked under Future
+    Improvements.
+- **Single-threaded mount request processing:** Both FUSE and Dokany backends process callbacks sequentially.
+  - *Mitigation:* Sequential processing avoids thread contention on shared underlying ROM/archive streams; callers
+    needing high-throughput batch extraction can use `cp`.
 
 ## Future Improvements
 
-- **Consistent container name validation:** Align `rom fs cp` name checks with `container cp` and MCP `copy_name()` by
-  also rejecting Windows reserved device names (`ntpath.isreserved`) and destination junctions on Windows.
+- **Consistent `rom fs cp` name and destination validation:** Align `rom fs cp` with `container cp` and MCP
+  `copy_name()` by rejecting Windows reserved device names, destination junctions, unsafe top-level source names, and
+  planned target collisions, and convert recursive `cp` planners to iterative traversal.
+- **Mount backend hardening:** Set FUSE directory `st_nlink = 1`, assign unique Dokany `nFileIndex` values, clamp
+  Dokany `memmove` lengths, bound Dokany unmount waits on `KeyboardInterrupt`, and clamp non-leading `..` in
+  `MountTree.readlink()` after dangling/looping components.
 - **Optional container mount name sanitization:** Extend `MountTree`-style path sanitization and
-  `.sanitized_paths.json` reporting to `ContainerTree` (which currently hides entries failing `_host_name()`).
+  `.sanitized_paths.json` reporting to `ContainerTree` (which currently hides entries failing host-name validation).
 - **Seekable stream fast path in `container_cat`:** Use `stream.seek(offset)` when supported by the container stream
   instead of always reading and discarding `offset` bytes.
 
@@ -376,33 +466,39 @@ to files under `doc/` are covered by `REUSE.toml` (`CC-BY-SA-4.0`, `Copyright (c
 
 - **`packages/frit-frontend-cli/frit/frontend/cli/rom/fs.py`**: Implements `FS` command group (`ls`, `stat`, `cat`,
   `cp`, `mount`), `_plan()`, `_copy()`, `_symlinks_supported()`, and `_mount_symlinks_supported()`.
-- **`packages/frit-frontend-cli/frit/frontend/cli/container/fs.py` and `__init__.py`**: Implement `ContainerTree` and
-  `LS`, `STAT`, `CAT`, `CP`, and `MOUNT` commands registered on `frit container`.
-- **`packages/frit-frontend-cli/frit/frontend/cli/rom/mount/__init__.py`**: Implements `mount_rom()` and `mount_tree()`
-  dispatching to `_dokan` on Windows and `_fuse` on UNIX-like hosts.
+- **`packages/frit-frontend-cli/frit/frontend/cli/container/fs.py` and `__init__.py`**: Implement `_host_name()`,
+  `_plan()`, `_copy()`, `ContainerTree`, and `LS`, `STAT`, `CAT`, `CP`, and `MOUNT` commands registered on
+  `frit container`.
+- **`packages/frit-frontend-cli/frit/frontend/cli/rom/mount/__init__.py`**: Implements `mount_rom()` (passing Windows
+  `UNSAFE_CHARACTERS` and stderr `warn` callback) and `mount_tree()` dispatching to `_dokan` on Windows and `_fuse` on
+  UNIX-like hosts.
 - **`packages/frit-frontend-cli/frit/frontend/cli/rom/mount/_tree.py`**: Implements `ReadOnlyTree`, `Kind`,
   `Attributes`, `MountTree`, `_PathReport`, `timestamp_ns()`, and `link_target()`.
 - **`packages/frit-frontend-cli/frit/frontend/cli/rom/mount/_fuse.py`**: Implements `FuseOperations` and FUSE `mount()`
-  via `mfusepy`.
-- **`packages/frit-frontend-cli/frit/frontend/cli/rom/mount/_dokan.py`**: Implements Dokany 2.x `ctypes` structures,
-  `DokanCallbacks`, `load_library()`, and Windows `mount()`.
+  via `mfusepy` (`nothreads=True`, `ro=True`, `fsname=frit:<name>`, Linux `subtype=frit`, `use_ns=True`).
+- **`packages/frit-frontend-cli/frit/frontend/cli/rom/mount/_dokan.py`**: Implements Dokany 2.x `ctypes` structures
+  (`DOKAN_VERSION = 200`, `SingleThread = 1`, `DOKAN_OPTION_WRITE_PROTECT`, 500 ms poll), `DokanCallbacks`,
+  `UNSAFE_CHARACTERS`, `load_library()`, and Windows `mount()`.
 
-#### 3. MCP Tools and Shared Helpers
+#### 3. MCP Tools and Integration Points
 
 - **`packages/frit-frontend-mcp/frit/frontend/mcp/tools/rom.py`**: Implements `rom_fs_list`, `rom_fs_stat`,
   `rom_fs_cat`, and `rom_fs_cp`.
 - **`packages/frit-frontend-mcp/frit/frontend/mcp/tools/container.py`**: Implements `container_ls`, `container_stat`,
   `container_cat`, and `container_cp`.
-- **`packages/frit-frontend-mcp/frit/frontend/mcp/tools/_context.py`**: Implements `ToolContext.copy_name()`,
-  `copy_destination()`, and `copy_tree()`.
-- **`packages/frit-frontend-mcp/frit/frontend/mcp/_worker.py` and `_dispatch.py`**: Implement `rom_fs_list()`,
-  `rom_fs_stat()`, `rom_fs_cat()`, `check_cat_size()`, and `LOCAL_ONLY_TOOLS` gating for `rom_fs_cp` and
-  `container_cp`.
+- **`packages/frit-frontend-mcp/frit/frontend/mcp/tools/_context.py`** *(shared `mcp-base.md` integration point)*:
+  Implements `ToolContext.copy_name()`, `copy_destination()`, and `copy_tree()`.
+- **`packages/frit-frontend-mcp/frit/frontend/mcp/_io.py`, `_worker.py`, and `_dispatch.py`** *(shared `mcp-base.md`
+  integration points)*: Implement `ToolInputs.container()` / `local_path()`, `ToolOutputs.file()`, `rom_fs_list()`,
+  `rom_fs_stat()`, `rom_fs_cat()`, `rom_file_reader()`, `check_cat_size()`, and `LOCAL_ONLY_TOOLS` gating for
+  `rom_fs_cp` and `container_cp`.
 
 #### 4. Documentation and Test Suite Coverage
 
 - **`doc/user/rom-fs.md`, `doc/user/cli/rom-fs.md`, `doc/user/mcp/rom-fs.md`**: User documentation for ROM filesystem
   access across core concepts, CLI, and MCP.
+- **`tests/core/rom/fs/helpers.py`**: Shared in-memory test fixtures (`MemoryFile`, `MemoryDir`, `MemoryImage`,
+  `LINKED_TREE`) imported across core, CLI, mount, and MCP filesystem tests.
 - **`tests/core/rom/fs/test_access.py`**: Tests virtual root resolution, symlink confinement, `MAX_SYMLINKS`,
   `list_entries()`, and `stat_entry()`.
 - **`tests/frontend/_common/test_container.py`**: Tests `container_tree()`, `resolve_entry()`, `File.size()`, and
