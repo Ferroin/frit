@@ -216,7 +216,7 @@ def test_convert_exclude_format(zip_file: Path) -> None:
 
 
 def test_create_backend_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Backend errors during container creation MUST be reported as ClickExceptions.'''
+    '''Backend errors during container creation MUST be logged as errors.'''
     from frit.core.registry import CONTAINER_REGISTRY
 
     source = tmp_path / 'input.bin'
@@ -233,7 +233,7 @@ def test_create_backend_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_create_os_error(tmp_path: Path) -> None:
-    '''Filesystem OSErrors when creating the output directory MUST be reported as ClickExceptions.'''
+    '''Filesystem OSErrors when creating the output directory MUST be logged as errors.'''
     source = tmp_path / 'input.bin'
     source.write_bytes(b'data')
     blocker = tmp_path / 'blocker'

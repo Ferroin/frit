@@ -42,7 +42,7 @@ def test_format_list(aliases: bool) -> None:
 def test_format_info_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Information requests for unknown formats MUST exit with the invalid-format status.'''
     messages: list[str] = []
-    monkeypatch.setattr(format_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(format_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
     result = CliRunner().invoke(format_info, ('bogus',))
     assert result.exit_code == ExitStatus.INVALID_FORMAT
     assert messages == ['bogus is not a recognized format ID']
@@ -83,7 +83,7 @@ def test_detect_none(quiet: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     path = tmp_path / 'unknown.bin'
     path.write_bytes(b'not a dat')
     messages: list[str] = []
-    monkeypatch.setattr(format_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(format_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
     result = CliRunner().invoke(detect, (*(('--quiet',) if quiet else ()), str(path)))
     assert result.exit_code == ExitStatus.AUTODETECTION_FAILED
     assert result.output == ''

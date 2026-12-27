@@ -31,6 +31,7 @@ lazy import yaml
 
 lazy from pydantic import BaseModel, ValidationError
 
+from frit.core.types.exceptions import FRITException
 lazy from frit.config import CONFIG_VERSION, Config, ConfigError
 lazy from frit.config.model import BASE_DIR_KEY
 lazy from frit.core.filelock import FileLock
@@ -104,7 +105,7 @@ class Option:
     secret: bool = False
 
 
-class ConflictError(Exception):
+class ConflictError(FRITException):
     '''Raised when a configuration file was changed by something else since it was loaded.'''
 
 

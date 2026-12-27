@@ -48,7 +48,7 @@ lazy from ._document import (
 )
 lazy from ._plugins import State, describe_module, describe_modules, module_state, plugin_errors, plugin_options, plugin_state
 lazy from ..._status import awaiting_input
-lazy from ...util import CONFIG_FILE_KEY
+lazy from ...util import CONFIG_FILE_KEY, CLIError, ExitStatus
 
 if TYPE_CHECKING:
     from typing import Final, Self, TextIO
@@ -485,4 +485,4 @@ def setup(path: Path | None) -> None:
     try:
         _Editor(default_path() if path is None else path).run()
     except ConfigError as e:
-        raise click.ClickException(str(e)) from e
+        raise CLIError(str(e), ExitStatus.BAD_CONFIGURATION) from e

@@ -20,7 +20,7 @@ from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom, open_rom, rom_loade
 from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
-from ..util import ExitStatus, autopatch_option, emit_output, get_config, log_message, processing_status, progress_option, raw_fallback_option
+from ..util import ExitStatus, autopatch_option, emit_output, get_config, processing_status, progress_option, raw_fallback_option
 lazy from .._verify import run_verification
 
 if TYPE_CHECKING:
@@ -223,7 +223,7 @@ def rahash(
         ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats,
     ) as rom:
         if rom.META.ra_hash.NAME == 'Not Supported':
-            log_message(_LOGGER, logging.ERROR, f'{rom.META.name} ROMs are not supported by RetroAchievements')
+            _LOGGER.error(f'{rom.META.name} ROMs are not supported by RetroAchievements')
             ctx.exit(ExitStatus.NOT_SUPPORTED)
 
         with processing_status('Hashing ROM'):
@@ -231,7 +231,7 @@ def rahash(
 
     # Playlists have no hash of their own when their first entry is missing or not supported.
     if not output:
-        log_message(_LOGGER, logging.ERROR, f'No RetroAchievements hash could be computed for {romfile}')
+        _LOGGER.error(f'No RetroAchievements hash could be computed for {romfile}')
         ctx.exit(ExitStatus.NOT_SUPPORTED)
 
     emit_output(output)

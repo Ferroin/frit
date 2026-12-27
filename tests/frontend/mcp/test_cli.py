@@ -3,7 +3,10 @@
 
 '''Tests for frit.frontend.mcp command-line interface.'''
 
+import warnings
+
 from typing import TYPE_CHECKING, Any
+lazy import json
 lazy import logging
 
 import pytest
@@ -153,6 +156,50 @@ def test_cli_logging_options(tmp_path: Path, monkeypatch: Any) -> None:
 
     result_critical = runner.invoke(main, ['--log-level', 'CRITICAL', '--log-file', str(log_file)])
     assert result_critical.exit_code == 0
+
+
+@pytest.mark.parametrize(('parent', 'own', 'setting', 'expected'), (
+    (None, None, None, 'INFO'), (None, None, 'ERROR', 'ERROR'), ('WARNING', None, 'ERROR', 'WARNING'),
+    ('WARNING', 'DEBUG', 'ERROR', 'DEBUG'), ('NONE', None, 'ERROR', 'NONE'),
+))
+@pytest.mark.parametrize('log_file', (False, True))
+def test_cli_log_level(
+    parent: str | None, own: str | None, setting: str | None, expected: str, log_file: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''The level MUST be that of the command, else of `frit`, else of the configuration, else INFO, and MUST apply to all messages.'''
+    from frit.frontend.cli.core import CLI
+    from frit.frontend.mcp import cli as cli_module
+
+    levels = ('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL')
+    load_config = cli_module.load_config
+
+    def load(path: Path | None) -> object:
+        logging.getLogger('frit.config').warning('early message')
+        return load_config(path)
+
+    async def run(self: MCPServerController, transport: str = 'stdio', **kwargs: Any) -> None:
+        await anyio.lowlevel.checkpoint()
+        warnings.warn_explicit('python warning', UserWarning, 'here.py', 1)
+        for level in levels:
+            logging.getLogger('frit.test').log(logging.getLevelNamesMapping()[level], level)
+
+    monkeypatch.setattr(cli_module, 'load_config', load)
+    monkeypatch.setattr(MCPServerController, 'run_async', run)
+    config = tmp_path / 'config.json'
+    config.write_text(json.dumps({'version': 1, 'logging': {'level': setting}}))
+    log = tmp_path / 'server.log'
+    options = (*(('--log-level', parent) if parent else ()), *(('--log-file', str(log)) if log_file else ()))
+    result = CliRunner().invoke(CLI, ('-c', str(config), *options, 'mcp', *(('--log-level', own) if own else ())))
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout == ''
+    output = log.read_text() if log.exists() else ''
+    assert (result.stderr if log_file else output) == ''
+    output = output if log_file else result.stderr
+    shown = levels[levels.index(expected):] if expected in levels else ()
+    assert tuple(line.split()[-1] for line in output.splitlines() if ' frit.test ' in line) == shown
+    for message in ('early message', 'here.py:1: UserWarning: python warning'):
+        assert (message in output) is ('WARNING' in shown)
 
 
 def test_main_module(monkeypatch: Any) -> None:

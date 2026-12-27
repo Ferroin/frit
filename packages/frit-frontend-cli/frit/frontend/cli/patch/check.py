@@ -12,7 +12,7 @@ import rich_click as click
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, get_patch
 from .._paths import ArchivePath, open_raw_input
-lazy from ..util import ExitStatus, log_message, processing_status
+lazy from ..util import ExitStatus, processing_status
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -63,8 +63,8 @@ def check(
         if patch.verify(
             infile,
         ):
-            log_message(_LOGGER, logging.INFO, f'{inputfile} is a valid input file for {patchfile}')
+            _LOGGER.info(f'{inputfile} is a valid input file for {patchfile}')
             ctx.exit(ExitStatus.SUCCESS)
         else:
-            log_message(_LOGGER, logging.ERROR, f'{inputfile} is not a valid input file for {patchfile}')
+            _LOGGER.error(f'{inputfile} is not a valid input file for {patchfile}')
             ctx.exit(ExitStatus.PATCH_FAILED)

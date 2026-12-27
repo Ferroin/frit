@@ -20,6 +20,7 @@ lazy from click.testing import CliRunner
 from tests.core.dat.retroachievements.helpers import seed_cache
 lazy from frit.core.dat.retroachievements.api import Game, GameHash, HTTPReply, RetroAchievementsClient
 lazy from frit.frontend.cli.core import CLI
+lazy from tests.frontend.cli.helpers import log_messages
 lazy from tests.frontend.report_library import make_report_library
 
 if TYPE_CHECKING:
@@ -242,7 +243,7 @@ def test_recorded_output(workers: int, tmp_path: Path) -> None:
     ))
     assert result.exit_code == 0, result.output
     library.check('cli-ra', {
-        'errors': sorted(result.stderr.splitlines()),
+        'errors': sorted(message for _, message in log_messages(result.stderr)),
         'rows': json.loads(output.read_text(encoding='utf-8')),
         'summary': json.loads(result.stdout),
     }, concurrent=workers > 0)

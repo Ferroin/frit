@@ -6,11 +6,11 @@
    FUSE is used through mfusepy on UNIX-like systems, and Dokany 2.x through
    ctypes on Windows.'''
 
+import logging
+
 from typing import TYPE_CHECKING
 lazy import os
 lazy import zlib
-
-lazy import click
 
 lazy from ._tree import MountTree
 lazy from ..._paths import split_container_path
@@ -19,10 +19,14 @@ lazy from ...util import processing_status
 if TYPE_CHECKING:
     from os import stat_result
     from pathlib import Path
+    from typing import Final
 
     from frit.core.rom.base import ROM
 
     from ._tree import ReadOnlyTree
+
+_LOGGER: Final = logging.getLogger(__name__)
+
 
 
 def mount_rom(rom: ROM, romfile: Path, mountpoint: Path, *, symlinks: str) -> None:
@@ -33,9 +37,6 @@ def mount_rom(rom: ROM, romfile: Path, mountpoint: Path, *, symlinks: str) -> No
        a path inside an archive. Raises ImportError if the FUSE bindings are not
        installed, OSError if FUSE or Dokany cannot be loaded, and RuntimeError if
        mounting fails.'''
-    def warn(message: str) -> None:
-        click.echo(f'Warning: {message}', err=True)
-
     # Archive member paths do not exist on disk, so the archive holding the member provides the defaults instead.
     status = (romfile if romfile.exists() else split_container_path(os.fspath(romfile))[0]).stat()
     windows = os.name == 'nt'
@@ -45,7 +46,7 @@ def mount_rom(rom: ROM, romfile: Path, mountpoint: Path, *, symlinks: str) -> No
 
         unsafe = UNSAFE_CHARACTERS
     with processing_status('Accessing ROM Filesystem'):
-        tree = MountTree(rom, symlinks=symlinks, default_time=status.st_mtime_ns, unsafe=unsafe, casefold=windows, warn=warn)
+        tree = MountTree(rom, symlinks=symlinks, default_time=status.st_mtime_ns, unsafe=unsafe, casefold=windows, warn=_LOGGER.warning)
     mount_tree(tree, romfile, mountpoint, status)
 
 

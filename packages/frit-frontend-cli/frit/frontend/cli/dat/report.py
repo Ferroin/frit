@@ -44,7 +44,6 @@ from ..util import (
     emit_output,
     get_config,
     get_executor,
-    log_message,
     match_hashes_option,
     progress_option,
     raw_fallback_option,
@@ -349,11 +348,11 @@ def report(
                     progress=progress,
                 )
         except (FRITException, OSError, ValueError) as exc:
-            log_message(_LOGGER, logging.ERROR, f'Failed to load DATs from {datpath}: {exc}')
+            _LOGGER.error(f'Failed to load DATs from {datpath}: {exc}')
             ctx.exit(ExitStatus.BAD_DAT)
 
     if not collection:
-        log_message(_LOGGER, logging.WARNING, f'No DATs found in {datpath}' if datpath is not None else 'No databases found')
+        _LOGGER.warning(f'No DATs found in {datpath}' if datpath is not None else 'No databases found')
 
     warn_match_hashes(collection, match_hashes)
     collection = collection.with_filter(entry_filter)

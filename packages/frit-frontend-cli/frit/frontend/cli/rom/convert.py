@@ -19,7 +19,7 @@ from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from .._paths import ArchivePath, output_stem
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
-from ..util import ExitStatus, autopatch_option, log_message, processing_status
+from ..util import ExitStatus, autopatch_option, processing_status
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -117,7 +117,7 @@ def convert(
     rom = get_rom(ctx, inputfile, ifmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
 
     if isinstance(R, CompoundFormat) or R.META.converter is None or rom.META.id not in R.META.converter.formats:
-        log_message(_LOGGER, logging.ERROR, f'Conversion from {rom.META.id} to {outputformat} is not supported')
+        _LOGGER.error(f'Conversion from {rom.META.id} to {outputformat} is not supported')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
     if outputfile.is_dir():
@@ -127,8 +127,8 @@ def convert(
         with processing_status('Generating ROM'):
             R.convert(rom, outputfile)
     except OSError as exc:
-        log_message(_LOGGER, logging.ERROR, str(exc))
+        _LOGGER.error(str(exc))
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
     except (FRITException, ValueError) as exc:
-        log_message(_LOGGER, logging.ERROR, str(exc))
+        _LOGGER.error(str(exc))
         ctx.exit(ExitStatus.BAD_ROM)

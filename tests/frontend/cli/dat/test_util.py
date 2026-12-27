@@ -55,7 +55,7 @@ def test_get_dat_explicit(dat_file: Path) -> None:
 def test_get_dat_unknown_format(dat_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''get_dat MUST exit with INVALID_FORMAT when given an unknown format ID.'''
     messages: list[str] = []
-    monkeypatch.setattr(dat_util, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(dat_util._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
     with click.Context(click.Command('info')) as ctx:
         with pytest.raises(click.exceptions.Exit) as exc:
             get_dat(ctx, dat_file, fmt='bogus')
@@ -67,7 +67,7 @@ def test_get_dat_explicit_open_failure(dat_file: Path, monkeypatch: pytest.Monke
     '''get_dat MUST exit with FAILED_TO_OPEN_FILE when opening the DAT fails.'''
     monkeypatch.setattr(LogiqxDAT, '__init__', lambda *a, **kw: (_ for _ in ()).throw(OSError('nope')))
     messages: list[str] = []
-    monkeypatch.setattr(dat_util, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(dat_util._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
     with click.Context(click.Command('info')) as ctx:
         with pytest.raises(click.exceptions.Exit) as exc:
             get_dat(ctx, dat_file, fmt='logiqx')
@@ -80,7 +80,7 @@ def test_get_dat_explicit_bad_dat(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     bad = tmp_path / 'bad.dat'
     bad.write_text('not a logiqx dat', encoding='utf-8')
     messages: list[str] = []
-    monkeypatch.setattr(dat_util, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(dat_util._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
     with click.Context(click.Command('info')) as ctx:
         with pytest.raises(click.exceptions.Exit) as exc:
             get_dat(ctx, bad, fmt='logiqx')
@@ -100,7 +100,7 @@ def test_get_dat_autodetect_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     unknown = tmp_path / 'unknown.bin'
     unknown.write_bytes(b'not a dat')
     messages: list[str] = []
-    monkeypatch.setattr(dat_util, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(dat_util._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
     with click.Context(click.Command('info')) as ctx:
         with pytest.raises(click.exceptions.Exit) as exc:
             get_dat(ctx, unknown)
@@ -113,7 +113,7 @@ def test_get_dat_autodetect_multiple(dat_file: Path, monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(DATABASE_REGISTRY.__class__, 'detect_format', lambda *a, **kw: [(LogiqxDAT, 1), (LogiqxDAT, 1)])
     monkeypatch.setattr(rich_click, 'prompt', lambda *a, **kw: 'logiqx')
     messages: list[str] = []
-    monkeypatch.setattr(dat_util, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(dat_util._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
     with click.Context(click.Command('info')) as ctx:
         dat = get_dat(ctx, dat_file)
     assert isinstance(dat, LogiqxDAT)
@@ -132,7 +132,7 @@ def test_get_dat_autodetect_bad_dat(dat_file: Path, monkeypatch: pytest.MonkeyPa
 
     monkeypatch.setattr(DATABASE_REGISTRY.__class__, 'detect_format', lambda *a, **kw: [(_BrokenDAT, 1)])
     messages: list[str] = []
-    monkeypatch.setattr(dat_util, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(dat_util._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
     with click.Context(click.Command('info')) as ctx:
         with pytest.raises(click.exceptions.Exit) as exc:
             get_dat(ctx, dat_file)
@@ -145,7 +145,7 @@ def test_get_dat_autodetect_open_failure(tmp_path: Path, monkeypatch: pytest.Mon
     missing = tmp_path / 'missing.dat'
     monkeypatch.setattr(DATABASE_REGISTRY.__class__, 'detect_format', lambda *a, **kw: (_ for _ in ()).throw(OSError('nope')))
     messages: list[str] = []
-    monkeypatch.setattr(dat_util, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(dat_util._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
     with click.Context(click.Command('info')) as ctx:
         with pytest.raises(click.exceptions.Exit) as exc:
             get_dat(ctx, missing)

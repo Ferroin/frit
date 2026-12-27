@@ -26,7 +26,7 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common.archive_output import CopyContainers
 lazy from frit.frontend._common.dat_filter import dat_only_filters
 lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection, parse_dat_source
-lazy from frit.frontend._common.manage import ManageOptions, check_options, first_format, run_manage
+lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, check_options, first_format, run_manage
 lazy from frit.frontend._common.match_hashes import select_match_hashes
 lazy from frit.frontend._common.output_path import GameSubdir
 lazy from frit.frontend._common.write import Overwrite, Reflink
@@ -96,7 +96,7 @@ class _Frontend(ManageFrontend):
         try:
             return _database_collection(db_id)
         except ToolError as error:
-            raise FRITException(str(error)) from error
+            raise ManageDatError(str(error)) from error
 
     def scanning(self: Self) -> AbstractContextManager[tuple[ChooseFormat, ScanObserver | None]]:
         return nullcontext((first_format, _ScanProgress(self.__job)))

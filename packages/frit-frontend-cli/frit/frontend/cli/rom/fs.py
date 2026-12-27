@@ -25,7 +25,7 @@ lazy from .mount import mount_rom
 lazy from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 lazy from ..container.util import EXCLUDE_CONTAINER_FORMATS
 lazy from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
-lazy from ..util import autopatch_option, copy_progress, emit_output, log_message, new_output, processing_status
+lazy from ..util import CLIError, autopatch_option, copy_progress, emit_output, new_output, processing_status
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -88,7 +88,7 @@ def _plan(stack: Stack, destination: Path, symlinks: str) -> _Plan:
     if symlinks == 'auto':
         symlinks = 'link' if _symlinks_supported() else 'resolve'
     elif symlinks == 'link' and not _symlinks_supported():
-        raise click.ClickException('Symbolic links cannot be created on this platform')
+        raise CLIError('Symbolic links cannot be created on this platform')
     name = stack[-1][0]
     if name != '/' and destination.is_dir() and not destination.is_symlink():
         destination /= name
@@ -98,11 +98,11 @@ def _plan(stack: Stack, destination: Path, symlinks: str) -> _Plan:
 
     def visit(path: Stack, target: Path, ancestors: frozenset[int]) -> None:
         if target.is_symlink():
-            raise click.ClickException(f'Output is a symbolic link: {target}')
+            raise CLIError(f'Output is a symbolic link: {target}')
         link = symlink_target(path[-1][1])
         if link is not None and symlinks != 'resolve':
             if target.exists():
-                raise click.ClickException(f'Output already exists: {target}')
+                raise CLIError(f'Output already exists: {target}')
             if symlinks == 'link':
                 links.append((link, target, _windows() and _link_to_directory(path)))
             else:
@@ -112,24 +112,24 @@ def _plan(stack: Stack, destination: Path, symlinks: str) -> _Plan:
             try:
                 path = follow_link(path)
             except ValueError as error:
-                log_message(_LOGGER, logging.WARNING, f'Skipping {target}: {error}')
+                _LOGGER.warning(f'Skipping {target}: {error}')
                 return
         entry = path[-1][1]
         if isinstance(entry, ROMFSFile):
             if target.exists():
-                raise click.ClickException(f'Output already exists: {target}')
+                raise CLIError(f'Output already exists: {target}')
             files.append((entry, target))
             return
         if id(entry) in ancestors:
-            log_message(_LOGGER, logging.WARNING, f'Skipping {target}: symbolic link to a directory being copied')
+            _LOGGER.warning(f'Skipping {target}: symbolic link to a directory being copied')
             return
         if target.exists() and not target.is_dir():
-            raise click.ClickException(f'Not a directory: {target}')
+            raise CLIError(f'Not a directory: {target}')
         directories.append(target)
         children = entry.children if isinstance(entry, ROMFSDir) else entry
         for child_name, child in children.items():
             if not child_name or child_name in ('.', '..') or Path(child_name).name != child_name or '\0' in child_name:
-                raise click.ClickException(f'Unsafe ROM entry name: {child_name!r}')
+                raise CLIError(f'Unsafe ROM entry name: {child_name!r}')
             visit([*path, (child_name, child)], target / child_name, ancestors | {id(entry)})
 
     visit(stack, destination, frozenset(id(entry) for _, entry in stack[:-1]))
@@ -203,15 +203,17 @@ def _command(name: str, help_text: str) -> click.Command:
                     click.echo(link.encode('utf-8', 'surrogateescape'), nl=False)
                     return
                 if not isinstance(entry, ROMFSFile):
-                    raise click.ClickException(f'Is a directory: {path}')
+                    raise CLIError(f'Is a directory: {path}')
                 stdout = sys.stdout
                 entry.seek(0)
                 while data := entry.read(1024 * 1024):
                     click.echo(data, file=stdout, nl=False)
             else:
                 emit_output(output)
+        except CLIError:
+            raise
         except (OSError, ValueError, FRITException, NotImplementedError) as error:
-            raise click.ClickException(str(error)) from error
+            raise CLIError(str(error)) from error
 
     callback = _rom_options(click.argument('path')(run))
     if name == 'cat':
@@ -238,18 +240,18 @@ def _mount(
     if symlinks == 'auto':
         symlinks = 'link' if _mount_symlinks_supported() else 'resolve'
     elif symlinks == 'link' and not _mount_symlinks_supported():
-        raise click.ClickException('Symbolic links cannot be presented on this platform')
+        raise CLIError('Symbolic links cannot be presented on this platform')
     if os.name != 'nt' and not mountpoint.is_dir():
-        raise click.ClickException(f'Not a directory: {mountpoint}')
+        raise CLIError(f'Not a directory: {mountpoint}')
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
     try:
         mount_rom(rom, romfile, mountpoint, symlinks=symlinks)
     except ImportError as error:
-        raise click.ClickException('Mounting requires the mount extra of frit-frontend-cli') from error
+        raise CLIError('Mounting requires the mount extra of frit-frontend-cli') from error
     except OSError as error:
-        raise click.ClickException(f'{"Dokany 2.x" if os.name == "nt" else "FUSE"} is not available: {error}') from error
+        raise CLIError(f'{"Dokany 2.x" if os.name == "nt" else "FUSE"} is not available: {error}') from error
     except RuntimeError as error:
-        raise click.ClickException(f'Failed to mount {romfile} at {mountpoint}: {error}') from error
+        raise CLIError(f'Failed to mount {romfile} at {mountpoint}: {error}') from error
 
 
 def _mount_command() -> click.Command:

@@ -19,15 +19,18 @@ lazy from rich.console import Console
 
 from frit.config import SizeUnit
 lazy from frit.config import Config, ConfigError, LoggingConfig, load_config, load_plugin_modules
+lazy from frit.frontend._common.logging import FILE_LOG_DATEFMT, FILE_LOG_FORMAT, NONE_LOG_LEVEL, buffer_log_records, capture_warnings
 lazy from frit.frontend._common.workers import apply_core_settings
 
 from ._group import Group
 from ._help import HelpCommand
 from ._status import STATUS_KEY, start_status
-from .util import CONFIG_FILE_KEY, CONFIG_KEY, LOG_THRESHOLDS_KEY, OUTPUT_FORMAT_KEY, OutputFormat, processing_status
+from .util import CONFIG_FILE_KEY, CONFIG_KEY, OUTPUT_FORMAT_KEY, CLIError, OutputFormat, processing_status
 
 if TYPE_CHECKING:
     from typing import Final
+
+    from frit.config.model import LogLevel
 
 
 _MCP_COMMAND: Final = 'mcp'
@@ -89,7 +92,13 @@ class _RootGroup(Group):
     def invoke(self: Self, ctx: click.Context) -> object:
         # The status reported for the command is started by resolve_command(), and ended here once the command ends.
         try:
-            result = super().invoke(ctx)
+            with capture_warnings():
+                result = super().invoke(ctx)
+        except CLIError as e:
+            logging.getLogger(e.logger_name).error(str(e))
+            if (status := ctx.meta.get(STATUS_KEY)) is not None:
+                status.finish(e)
+            ctx.exit(e.exit_status)
         except BaseException as e:
             if (status := ctx.meta.get(STATUS_KEY)) is not None:
                 status.finish(e)
@@ -136,11 +145,47 @@ def _log_file_error(ctx: click.Context, message: str, *, from_config: bool) -> c
     return click.BadParameter(message, ctx=ctx, param_hint="'logging.file' in the configuration file" if from_config else "'--log-file'")
 
 
+def _configure_logging(ctx: click.Context, level: LogLevel, file: Path | None, *, from_config: bool) -> None:
+    '''Send log messages of at least `level` to `file`, or to stderr if it is None, or nowhere if `level` is `NONE`.
+
+       `from_config` indicates that the log file was specified in the configuration, for errors about it.'''
+    handler: dict[str, object]
+
+    if level == 'NONE':
+        # Without any handler, logging would print warnings and errors to stderr.
+        handler = {'class': 'logging.NullHandler'}
+    elif file is None:
+        handler = {'class': 'rich.logging.RichHandler', 'console': Console(stderr=True), 'level': level}
+    else:
+        # Missing directories are created, so that log files can be kept in directories that do not exist yet.
+        try:
+            file.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            raise _log_file_error(ctx, f'Cannot create the directory of log file {file}: {e}', from_config=from_config) from e
+
+        handler = {'class': 'logging.FileHandler', 'filename': file, 'formatter': 'file', 'level': level}
+
+    try:
+        logging.config.dictConfig({
+            'version': 1,
+            'formatters': {'file': {'format': FILE_LOG_FORMAT, 'datefmt': FILE_LOG_DATEFMT}},
+            'handlers': {'output': handler},
+            'root': {'handlers': ['output'], 'level': NONE_LOG_LEVEL if level == 'NONE' else level},
+            'disable_existing_loggers': False,
+        })
+    except ValueError as e:
+        # Handlers that cannot be created, such as file handlers for log files that cannot be opened, are reported as
+        # a ValueError caused by the original error.
+        if file is None or not isinstance(e.__cause__, OSError):
+            raise
+        raise _log_file_error(ctx, f'Cannot open log file {file}: {e.__cause__}', from_config=from_config) from e
+
+
 def cb(
     ctx: click.Context,
     config_file: Path | None,
     log_file: Path | None,
-    log_level: str | int,
+    log_level: LogLevel | None,
     output_format: str,
     units: SizeUnit,
 ) -> None:
@@ -156,7 +201,10 @@ def cb(
 
     ctx.meta[OUTPUT_FORMAT_KEY] = OutputFormat(output_format)
     ctx.meta[CONFIG_FILE_KEY] = config_file
-    config = _load_config(ctx, config_file) if ctx.meta.get(_CONFIG_INVOCATION_KEY) else None
+
+    with buffer_log_records() as buffered:
+        config = _load_config(ctx, config_file) if ctx.meta.get(_CONFIG_INVOCATION_KEY) else None
+
     log_file_from_config = False
 
     if config is not None:
@@ -166,7 +214,7 @@ def cb(
 
         log_file_from_config = not given('log_file')
         log_file = config.logging.file if log_file_from_config else log_file
-        log_level = log_level if given('log_level') else config.logging.level
+        log_level = config.logging.level if log_level is None else log_level
         units = units if given('units') else config.cli.units
         apply_core_settings(config)
         # Log file paths from the command line are made absolute, so that dumped configurations do not resolve them
@@ -179,62 +227,10 @@ def cb(
             'cli': config.cli.model_copy(update={'units': units}),
         })
 
-    ctx.meta[LOG_THRESHOLDS_KEY] = None
+    _configure_logging(ctx, log_level or 'WARNING', log_file, from_config=log_file_from_config)
 
-    if log_level != 'NONE':
-        threshold = logging.getLevelNamesMapping()[log_level] if isinstance(log_level, str) else log_level
-        ctx.meta[LOG_THRESHOLDS_KEY] = (threshold, logging.ERROR if log_file is not None else threshold)
-        handlers: dict[str, dict[str, object]] = {
-            'console': {
-                'class': 'rich.logging.RichHandler',
-                'console': Console(stderr=True),
-                'level': 'ERROR' if log_file is not None else log_level,
-            },
-        }
-        root_handlers = ['console']
-        root_level = log_level
-
-        if log_file is not None:
-            # Missing directories are created, so that log files can be kept in directories that do not exist yet.
-            try:
-                log_file.parent.mkdir(parents=True, exist_ok=True)
-            except OSError as e:
-                raise _log_file_error(
-                    ctx, f'Cannot create the directory of log file {log_file}: {e}', from_config=log_file_from_config,
-                ) from e
-
-            handlers['file'] = {
-                'class': 'logging.FileHandler',
-                'filename': log_file,
-                'formatter': 'basic',
-                'level': log_level,
-            }
-            root_handlers.append('file')
-            if str(log_level).upper() == 'CRITICAL' or log_level == 50:
-                root_level = 'ERROR'
-
-        try:
-            logging.config.dictConfig({
-                'version': 1,
-                'formatters': {
-                    'basic': {
-                        'format': '%(asctime)s %(levelname)-7s %(name)-20s %(message)s',
-                        'datefmt': '%Y-%m-%d %H:%M:%S',
-                    },
-                },
-                'handlers': handlers,
-                'root': {
-                    'handlers': root_handlers,
-                    'level': root_level,
-                },
-                'disable_existing_loggers': False,
-            })
-        except ValueError as e:
-            # Handlers that cannot be created, such as file handlers for log files that cannot be opened, are reported as
-            # a ValueError caused by the original error.
-            if log_file is None or not isinstance(e.__cause__, OSError):
-                raise
-            raise _log_file_error(ctx, f'Cannot open log file {log_file}: {e.__cause__}', from_config=log_file_from_config) from e
+    # Messages from loading the configuration are only shown once it is known how to show them.
+    buffered.flush()
 
     if config is None or ctx.invoked_subcommand == 'plugins':
         return
@@ -293,7 +289,7 @@ CLI: Final = _RootGroup(
                 path_type=Path,
             ),
             default=None,
-            help='Specify a file to write log messages to.',
+            help='Specify a file to write log messages to, including warnings and errors, instead of showing them on stderr.',
         ),
         click.Option(
             param_decls=(
@@ -304,8 +300,9 @@ CLI: Final = _RootGroup(
                 ('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL', 'NONE'),
                 case_sensitive=False,
             ),
-            default='NONE',
-            help='Specify the lowest level of log messages to display.',
+            default=None,
+            help='Specify the lowest level of log messages to show, which is WARNING by default. NONE disables logging, so that no '
+                 'warnings are shown, and no errors except for those about how frit was invoked.',
         ),
         click.Option(
             param_decls=('--units',),

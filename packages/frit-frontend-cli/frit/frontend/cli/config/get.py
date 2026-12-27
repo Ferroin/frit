@@ -3,6 +3,8 @@
 
 '''Command for reading a single configuration value or section by Python/JSON-style key path.'''
 
+import logging
+
 from typing import TYPE_CHECKING
 
 import rich_click as click
@@ -14,8 +16,11 @@ lazy from ..util import CONFIG_FILE_KEY, ExitStatus, emit_output, get_config
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from typing import Final
 
     from frit.frontend._common.config import ConfigSource
+
+_LOGGER: Final = logging.getLogger(__name__)
 
 
 def _select_source(*, effective: bool, raw: bool, default: bool) -> ConfigSource:
@@ -72,7 +77,7 @@ def get(ctx: click.Context, effective: bool, raw: bool, default_value: bool, key
             config_file=config_file,
         )
     except ConfigError as e:
-        click.echo(str(e), err=True)
+        _LOGGER.error(str(e))
         ctx.exit(ExitStatus.BAD_CONFIGURATION)
 
     emit_output(value)

@@ -25,7 +25,7 @@ from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..dat.util import dat_disk_cache, dat_filter_options
 from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..rom.util import EXCLUDE_ROM_FORMATS
-from ..util import autopatch_option, emit_output, get_config, get_executor, progress_option
+from ..util import CLIError, autopatch_option, emit_output, get_config, get_executor, progress_option
 lazy from ._progress import database_load_progress
 lazy from .._databases import database_collection, get_database
 
@@ -187,7 +187,7 @@ def report(
         scan = partial(scan_batch, options=options, minimum=FormatMatch[min_match.upper()], describe=describe)
         result = run_scan(directory, None, executor, scan_batch=scan, batch_size=SCAN_BATCH_SIZE)
     except (FRITException, OSError, ValueError) as exc:
-        raise click.ClickException(f'Libretro report failed: {exc}') from exc
+        raise CLIError(f'Libretro report failed: {exc}') from exc
 
     rows = sorted(result.items, key=lambda row: str(row[0]))
     paths = {row[0] for row in rows}

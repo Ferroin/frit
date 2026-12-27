@@ -22,7 +22,7 @@ from ..util import progress_option
 lazy from .._paths import split_container_path
 lazy from ..rom.mount import mount_tree
 lazy from ..rom.mount._tree import DEFAULT_DIRECTORY_MODE, DEFAULT_FILE_MODE, Attributes, Kind
-lazy from ..util import copy_progress, emit_output, new_output, processing_status
+lazy from ..util import CLIError, copy_progress, emit_output, new_output, processing_status
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -223,11 +223,11 @@ def _command(name: str, help_text: str) -> click.Command:
                 _copy(plan)
                 return
             emit_output(result)
-        except click.ClickException:
+        except CLIError:
             raise
         # Container backends can raise format-specific errors during decompression.
         except Exception as error:
-            raise click.ClickException(str(error)) from error
+            raise CLIError(str(error)) from error
 
     callback = run
     if name == 'cp':
@@ -256,7 +256,7 @@ def _mount(
        Dokany 2.x on Windows, where MOUNTPOINT is a drive letter or an empty
        NTFS directory.'''
     if os.name != 'nt' and not mountpoint.is_dir():
-        raise click.ClickException(f'Not a directory: {mountpoint}')
+        raise CLIError(f'Not a directory: {mountpoint}')
     container = get_container(ctx, containerfile, fmt, exclude_container_formats)
     try:
         status = containerfile.stat()
@@ -267,13 +267,13 @@ def _mount(
         finally:
             tree.close()
     except UnsupportedContainerError as error:
-        raise click.ClickException(str(error)) from error
+        raise CLIError(str(error)) from error
     except ImportError as error:
-        raise click.ClickException('Mounting requires the mount extra of frit-frontend-cli') from error
+        raise CLIError('Mounting requires the mount extra of frit-frontend-cli') from error
     except OSError as error:
-        raise click.ClickException(f'{"Dokany 2.x" if os.name == "nt" else "FUSE"} is not available: {error}') from error
+        raise CLIError(f'{"Dokany 2.x" if os.name == "nt" else "FUSE"} is not available: {error}') from error
     except (RuntimeError, ValueError) as error:
-        raise click.ClickException(f'Failed to mount {containerfile} at {mountpoint}: {error}') from error
+        raise CLIError(f'Failed to mount {containerfile} at {mountpoint}: {error}') from error
 
 
 LS: Final = _command('ls', 'List directory entries as name/type mappings, or list a file itself. Give the container alone to list its root.')

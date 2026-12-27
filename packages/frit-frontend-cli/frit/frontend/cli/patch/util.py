@@ -17,7 +17,7 @@ from frit.core.file.patch import REGISTRY, CreatablePatch, Patch, UnreadablePatc
 lazy from frit.core.types.exceptions import FRITException
 
 from ..format_id import FormatIDType
-from ..util import ExitStatus, exclude_formats_option, get_config, log_message
+from ..util import ExitStatus, exclude_formats_option, get_config
 lazy from .._paths import patch_input
 lazy from .._status import awaiting_input
 lazy from ..util import make_progress, show_progress
@@ -46,7 +46,7 @@ def get_creatable_patch(ctx: click.Context, fmt: str) -> type[CreatablePatch]:
     p = REGISTRY[fmt]
 
     if not isinstance(p, type) or not issubclass(p, CreatablePatch):
-        log_message(_LOGGER, logging.ERROR, f'{fmt} does not support patch creation')
+        _LOGGER.error(f'{fmt} does not support patch creation')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
     return p
@@ -130,28 +130,28 @@ def get_patch(
                 _LOGGER.info(f'Parsing {path} as a {fmt} patch')
                 return ctx.with_resource(load_patch(patch_input(path, ctx), REGISTRY[fmt], limits=limits))
             except UnreadablePatch as error:
-                log_message(_LOGGER, logging.ERROR, str(error))
+                _LOGGER.error(str(error))
                 ctx.exit(ExitStatus.INVALID_FORMAT)
             except (OSError, IOError):
-                log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
+                _LOGGER.error(f'Failed to open file {path}')
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
             except (FRITException, ValueError, IndexError):
-                log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {fmt} patch failed')
+                _LOGGER.error(f'Parsing {path} as {fmt} patch failed')
                 ctx.exit(ExitStatus.BAD_PATCH)
         else:
-            log_message(_LOGGER, logging.ERROR, f'{fmt} is not a recognized patch format')
+            _LOGGER.error(f'{fmt} is not a recognized patch format')
             ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
         source = patch_input(path, ctx)
         match REGISTRY.detect_format(source, skip_formats=skip_formats):
             case []:
-                log_message(_LOGGER, logging.ERROR, f'Could not determine format of {path}')
+                _LOGGER.error(f'Could not determine format of {path}')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
             case [(matched_fmt, _)]:
                 f = matched_fmt
             case formats:
-                log_message(_LOGGER, logging.ERROR, f'Multiple patch formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}')
+                _LOGGER.error(f'Multiple patch formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}')
                 with awaiting_input():
                     choice = click.prompt(
                         'Select format to use',
@@ -165,13 +165,13 @@ def get_patch(
             _LOGGER.info(f'Parsing {path} as a {f.META.id} patch')
             return ctx.with_resource(load_patch(source, f, limits=limits))
         except UnreadablePatch as error:
-            log_message(_LOGGER, logging.ERROR, str(error))
+            _LOGGER.error(str(error))
             ctx.exit(ExitStatus.INVALID_FORMAT)
         except (FRITException, ValueError, IndexError):
-            log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {f.META.id} patch failed')
+            _LOGGER.error(f'Parsing {path} as {f.META.id} patch failed')
             ctx.exit(ExitStatus.BAD_PATCH)
     except (OSError, IOError):
-        log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
+        _LOGGER.error(f'Failed to open file {path}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
 

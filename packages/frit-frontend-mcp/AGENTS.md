@@ -12,6 +12,11 @@ These rules apply to the `frit-frontend-mcp` distribution in addition to the rul
   directories on the server, such as the report tools and `manage`, which MUST be listed in `LOCAL_ONLY_TOOLS`.
 - Tools that return binary data SHOULD return it as Base64 encoded binary data.
 
+## Logging
+
+- The root logger MUST only be configured through `LogManager`, which MUST NOT remove handlers that it did not add.
+- Log messages and Python warnings MUST NOT be written to stdout, which carries the protocol of the `stdio` transport.
+
 ## Jobs
 
 - Work that can take longer than a client waits for a tool call MUST run as a job of `ToolState.jobs`, started with

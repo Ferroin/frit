@@ -27,6 +27,7 @@ lazy from frit.config import ConfigError, load_config_file
 lazy from frit.config.model import PluginSettings
 lazy from frit.core.filelock import FileLock
 lazy from frit.frontend.cli.core import CLI
+lazy from frit.frontend.cli.util import ExitStatus
 lazy from tests.helpers import require_permissions, require_symlinks
 
 if TYPE_CHECKING:
@@ -67,7 +68,7 @@ def test_options() -> None:
     level = _option(LoggingConfig, 'level')
     assert level.kind is document.Kind.CHOICE
     assert level.choices == ('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL', 'NONE')
-    assert level.default == 'NONE'
+    assert level.default is None
 
     assert by_key['state-dir'].kind is document.Kind.TEXT
     assert not by_key['state-dir'].nullable
@@ -454,14 +455,12 @@ def test_edit_save_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     assert 'disk full' in result.output
 
 
-def test_edit_unsupported_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_edit_unsupported_file(tmp_path: Path) -> None:
     '''Files in unsupported formats MUST be reported as errors.'''
     path = tmp_path / 'config.ini'
     message = "unsupported configuration file extension '.ini'"
-    # Leave room for the path prefix and the Rich panel borders and padding.
-    monkeypatch.setenv('COLUMNS', str(len(f'{path}: {message}') + 20))
     result = _run(path)
-    assert result.exit_code == 1
+    assert result.exit_code == ExitStatus.BAD_CONFIGURATION
     assert message in result.output
 
 

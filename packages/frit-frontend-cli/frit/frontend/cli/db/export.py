@@ -102,8 +102,6 @@ def export(ctx: click.Context, db_ids: Sequence[str], dest: Path, fmt: str | Non
                     _write_container(staging, cls, output, options)
         except (FRITException, OSError) as exc:
             raise DatabaseFailure(f'Exporting the {db_id} database failed: {exc}', ExitStatus.BAD_DAT) from exc
-        except click.ClickException as exc:
-            raise DatabaseFailure(f'Exporting the {db_id} database failed: {exc.format_message()}', ExitStatus.BAD_DAT) from exc
 
         return {'database': db_id, 'path': str(output), 'files': count}
 

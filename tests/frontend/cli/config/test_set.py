@@ -7,10 +7,9 @@ import sys
 
 from typing import TYPE_CHECKING
 lazy import json
-lazy import logging.config
 lazy import tomllib
 
-import pytest
+lazy import pytest
 lazy import yaml
 
 lazy from click.testing import CliRunner
@@ -18,15 +17,10 @@ lazy from click.testing import CliRunner
 lazy from frit.config import load_config_file
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
+lazy from tests.frontend.cli.helpers import log_messages
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-
-@pytest.fixture(autouse=True)
-def no_logging(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Keep logging configuration from being applied to the test process.'''
-    monkeypatch.setattr(logging.config, 'dictConfig', lambda _config: None)
 
 
 def test_set_creates_default_yaml_and_updates_keys(config_home: Path) -> None:
@@ -99,8 +93,7 @@ def test_set_warnings_and_without_mcp(tmp_path: Path, monkeypatch: pytest.Monkey
 
     res_warn = runner.invoke(CLI, ('-c', str(cfg_file), 'config', 'set', 'mcp.disabled-tools[]', 'not_a_real_tool'))
     assert res_warn.exit_code == 0, res_warn.output
-    assert 'Warning:' in res_warn.stderr
-    assert 'not_a_real_tool' in res_warn.stderr
+    assert log_messages(res_warn.stderr) == [('WARNING', f'{cfg_file}: mcp.disabled-tools lists unknown tools: not_a_real_tool')]
 
     # Simulate frit.frontend.mcp not being installed.
     monkeypatch.setitem(sys.modules, 'frit.frontend.mcp', None)

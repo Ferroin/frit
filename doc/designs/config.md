@@ -8,6 +8,9 @@
 
 ## Overview
 
+> **Note:** [Logging, Warning, and Exception Handling Overhaul](errors.md) supersedes what this document says about the
+> defaults and effects of `logging.level` and `logging.file`.
+
 FRIT's configuration subsystem provides a shared, validated configuration schema for all frontends (`frit.frontend.cli`
 and `frit.frontend.mcp`), packaged as the independently publishable `frit-config` distribution for Python 3.15 and
 newer. It parses YAML, TOML, and JSON configuration files, resolves relative paths and human-readable byte sizes, and

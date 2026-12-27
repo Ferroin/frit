@@ -31,7 +31,7 @@ lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection, pars
 from .._databases import split_database_ids
 from .._paths import ArchivePath
 from ..format_id import FormatIDType
-from ..util import ExitStatus, exclude_formats_option, get_config, log_message
+from ..util import ExitStatus, exclude_formats_option, get_config
 lazy from .._databases import database_collection, databases_progress, get_database
 lazy from .._status import awaiting_input
 lazy from ..util import make_progress, show_progress
@@ -119,15 +119,15 @@ def resolve_dat_path(ctx: click.Context, datpath: Path | DatSelection | None) ->
     configured_dats = get_config().dats
 
     if configured_dats is None:
-        log_message(_LOGGER, logging.ERROR, 'No DAT path specified and no default `dats` path configured')
+        _LOGGER.error('No DAT path specified and no default `dats` path configured')
         ctx.exit(ExitStatus.BAD_ARGUMENTS)
 
     if not configured_dats.exists():
-        log_message(_LOGGER, logging.ERROR, f'Configured DAT path {configured_dats} does not exist')
+        _LOGGER.error(f'Configured DAT path {configured_dats} does not exist')
         ctx.exit(ExitStatus.BAD_CONFIGURATION)
 
     if not os.access(configured_dats, os.R_OK):
-        log_message(_LOGGER, logging.ERROR, f'Configured DAT path {configured_dats} is not readable')
+        _LOGGER.error(f'Configured DAT path {configured_dats} is not readable')
         ctx.exit(ExitStatus.BAD_CONFIGURATION)
 
     return configured_dats
@@ -296,7 +296,7 @@ def database_collections(ctx: click.Context, sources: Sequence[DatabaseID | Lite
     try:
         resolved = resolve_dat_sources(sources)
     except DatabaseError as exc:
-        log_message(_LOGGER, logging.ERROR, str(exc))
+        _LOGGER.error(str(exc))
         ctx.exit(ExitStatus.BAD_DAT)
 
     databases = tuple(source for source in resolved if isinstance(source, DatabaseID))
@@ -309,7 +309,7 @@ def database_collections(ctx: click.Context, sources: Sequence[DatabaseID | Lite
                 try:
                     return database_collection(get_database(db_id), label=f'Parsing {db_id} database', display=display, quiet=len(ids) > 1)
                 except (FRITException, OSError, ValueError) as exc:
-                    log_message(_LOGGER, logging.ERROR, f'Failed to load the {db_id} database: {exc}')
+                    _LOGGER.error(f'Failed to load the {db_id} database: {exc}')
                     raise DatabaseError(str(exc)) from exc
 
         try:
@@ -370,24 +370,24 @@ def get_dat(
                 _LOGGER.info(f'Parsing {path} as a {fmt} DAT')
                 return load_dat(DATABASE_REGISTRY[fmt], path, skip_container_formats, cached=cached)
             except (OSError, IOError):
-                log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
+                _LOGGER.error(f'Failed to open file {path}')
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
             except (FRITException, ValueError, IndexError):
-                log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {fmt} DAT failed')
+                _LOGGER.error(f'Parsing {path} as {fmt} DAT failed')
                 ctx.exit(ExitStatus.BAD_DAT)
         else:
-            log_message(_LOGGER, logging.ERROR, f'{fmt} is not a recognized DAT format')
+            _LOGGER.error(f'{fmt} is not a recognized DAT format')
             ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
         match DATABASE_REGISTRY.detect_format(path, skip_formats=skip_formats, skip_container_formats=skip_container_formats):
             case []:
-                log_message(_LOGGER, logging.ERROR, f'Could not determine format of {path}')
+                _LOGGER.error(f'Could not determine format of {path}')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
             case [(matched_fmt, _)]:
                 f = matched_fmt
             case formats:
-                log_message(_LOGGER, logging.ERROR, f'Multiple DAT formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}')
+                _LOGGER.error(f'Multiple DAT formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}')
                 with awaiting_input():
                     choice = click.prompt(
                         'Select format to use',
@@ -401,8 +401,8 @@ def get_dat(
             _LOGGER.info(f'Parsing {path} as a {f.META.id} DAT')
             return load_dat(f, path, skip_container_formats, cached=cached)
         except (FRITException, ValueError, IndexError):
-            log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {f.META.id} DAT failed')
+            _LOGGER.error(f'Parsing {path} as {f.META.id} DAT failed')
             ctx.exit(ExitStatus.BAD_DAT)
     except (OSError, IOError):
-        log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
+        _LOGGER.error(f'Failed to open file {path}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)

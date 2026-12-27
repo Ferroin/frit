@@ -30,6 +30,7 @@ lazy from frit.frontend._common import write
 lazy from frit.frontend.cli import manage as manage_module
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
+lazy from tests.frontend.cli.helpers import log_messages
 lazy from tests.frontend.rom_library import Library
 lazy from tests.helpers import synthetic_gb_rom, write_dreamcast_sheet
 
@@ -129,7 +130,7 @@ def test_disc_image(library: Library, target: Path, get_test_data: Callable[[str
 
 
 def test_clash(library: Library, target: Path) -> None:
-    '''CUJ 5: the game that comes first MUST be written, and the other MUST be skipped with a warning whatever the log level is.'''
+    '''CUJ 5: the game that comes first MUST be written, and the other MUST be skipped with a warning.'''
     library.dat('DAT', {'First': {'game.gb': b'1'}, 'Second': {'GAME.gb': b'2'}})
     library.write('1', b'1')
     library.write('2', b'2')
@@ -141,7 +142,9 @@ def test_clash(library: Library, target: Path) -> None:
     assert summary['clashes'] == [
         {'path': 'DAT/GAME.gb', 'games': [{'group': 'DAT', 'name': 'First'}, {'group': 'DAT', 'name': 'Second'}]},
     ]
-    assert result.stderr == "Skipping 'Second' of 'DAT': 'First' of 'DAT' already needs the path 'DAT/GAME.gb' for other data\n"
+    assert log_messages(result.stderr) == [
+        ('WARNING', "Skipping 'Second' of 'DAT': 'First' of 'DAT' already needs the path 'DAT/GAME.gb' for other data"),
+    ]
 
 
 def test_mismatch(library: Library, target: Path) -> None:

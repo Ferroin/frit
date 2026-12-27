@@ -46,7 +46,7 @@ def test_run_scan_tied(threads: int, interactive: bool, batch_size: int, tmp_pat
     monkeypatch.setattr(report_module.click, 'prompt', prompt)
     monkeypatch.setattr('sys.stdin', SimpleNamespace(isatty=lambda: interactive))
     messages: list[str] = []
-    monkeypatch.setattr(report_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(report_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
 
     def scan_batch(requests: tuple[scan_module.ScanRequest, ...]) -> tuple[scan_module.ScanResult[tuple[str, str]], ...]:
         assert len(requests) <= batch_size

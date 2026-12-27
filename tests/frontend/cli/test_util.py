@@ -10,6 +10,7 @@ lazy import errno
 lazy import json
 lazy import logging
 lazy import os
+lazy import pickle
 lazy import re
 lazy import subprocess
 lazy import sys
@@ -31,6 +32,8 @@ from frit.frontend.cli.util import (
     CONFIG_KEY,
     EXECUTOR_KEY,
     OUTPUT_FORMAT_KEY,
+    CLIError,
+    ExitStatus,
     OutputFormat,
     _format_size,
     autopatch_option,
@@ -38,7 +41,6 @@ from frit.frontend.cli.util import (
     exclude_formats_option,
     get_executor,
     get_output_format,
-    log_message,
     make_progress,
     new_output,
     parse_flags,
@@ -111,7 +113,7 @@ def test_new_output_failure(tmp_path: Path) -> None:
 def test_new_output_race(tmp_path: Path) -> None:
     '''A destination created during processing MUST survive publication unchanged.'''
     path = tmp_path / 'output'
-    with pytest.raises(click.ClickException, match='already exists'):
+    with pytest.raises(CLIError, match='already exists'):
         with new_output(path) as stream:
             stream.write(b'new')
             path.write_bytes(b'concurrent')
@@ -136,7 +138,7 @@ def test_new_output_existing(kind: str, tmp_path: Path) -> None:
         require_symlinks(tmp_path)
         path.symlink_to(original if kind == 'symlink' else tmp_path / 'missing')
     before = set(tmp_path.iterdir())
-    with pytest.raises(click.ClickException, match='already exists'):
+    with pytest.raises(CLIError, match='already exists'):
         with new_output(path):
             pytest.fail('Existing output was opened')
     assert original.read_bytes() == b'preserve'
@@ -164,7 +166,7 @@ def test_new_output_without_links_race(tmp_path: Path, monkeypatch: pytest.Monke
     '''Without hard links, a destination created during processing MUST survive unchanged.'''
     _no_links(monkeypatch)
     path = tmp_path / 'output'
-    with pytest.raises(click.ClickException, match='Output already exists'):
+    with pytest.raises(CLIError, match='Output already exists'):
         with new_output(path) as stream:
             stream.write(b'new')
             path.write_bytes(b'concurrent')
@@ -172,25 +174,12 @@ def test_new_output_without_links_race(tmp_path: Path, monkeypatch: pytest.Monke
     assert tuple(tmp_path.iterdir()) == (path,)
 
 
-def test_log_message_handlers(caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]) -> None:
-    '''Messages MUST be logged through the logger when logging handlers are configured.'''
-    caplog.set_level(logging.INFO)
-    log_message(logging.getLogger('frit.test'), logging.WARNING, 'message')
-    assert [(r.name, r.levelno, r.message) for r in caplog.records] == [('frit.test', logging.WARNING, 'message')]
-    assert capsys.readouterr().err == ''
-
-
-def test_log_message_stderr(caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]) -> None:
-    '''An invocation with logging disabled MUST ignore ambient logging and still report command errors.'''
-    caplog.set_level(logging.INFO)
-    logger = logging.getLogger('frit.test')
-    with click.Context(click.Command('test')) as ctx:
-        ctx.meta[frit.frontend.cli.util.LOG_THRESHOLDS_KEY] = None
-        log_message(logger, logging.INFO, 'info')
-        log_message(logger, logging.WARNING, 'warning')
-        log_message(logger, logging.ERROR, 'error')
-    assert not caplog.records
-    assert capsys.readouterr().err == 'error\n'
+def test_cli_error() -> None:
+    '''CLIError MUST exit with BAD_ARGUMENTS by default, and MUST keep its values when it is pickled.'''
+    error = CLIError('broken')
+    assert (str(error), error.exit_status, error.logger_name) == ('broken', ExitStatus.BAD_ARGUMENTS, 'frit.frontend.cli')
+    restored = pickle.loads(pickle.dumps(CLIError('broken', ExitStatus.BAD_ROM, logger_name='frit.test')))
+    assert (str(restored), restored.exit_status, restored.logger_name) == ('broken', ExitStatus.BAD_ROM, 'frit.test')
 
 
 def _emit(output_format: OutputFormat | None, data: object, capsys: pytest.CaptureFixture[str]) -> str:
@@ -402,7 +391,7 @@ def test_exclude_formats_unknown(caplog: pytest.LogCaptureFixture) -> None:
 
 
 def test_publish_new_output_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''publish_new_output MUST translate FileExistsError and OSError into ClickException.'''
+    '''publish_new_output MUST translate FileExistsError and OSError into CLIError.'''
     from frit.frontend.cli import util as util_mod
 
     target = tmp_path / 'out.bin'
@@ -414,11 +403,11 @@ def test_publish_new_output_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         raise OSError(13, 'Permission denied')
 
     monkeypatch.setattr(util_mod, 'publish_core_output', raise_exists)
-    with pytest.raises(click.ClickException, match='Output already exists'):
+    with pytest.raises(CLIError, match='Output already exists'):
         util_mod.publish_new_output('tmp', target)
 
     monkeypatch.setattr(util_mod, 'publish_core_output', raise_os)
-    with pytest.raises(click.ClickException, match='Unable to create output'):
+    with pytest.raises(CLIError, match='Unable to create output'):
         util_mod.publish_new_output('tmp', target)
 
 
@@ -656,7 +645,7 @@ def test_new_output_block_errors(tmp_path: Path) -> None:
         with new_output(tmp_path / 'output') as stream:
             stream.write(b'partial')
             raise OSError(errno.EIO, 'disk failed')
-    assert not isinstance(raised.value, click.ClickException)
+    assert not isinstance(raised.value, CLIError)
     assert not tuple(tmp_path.iterdir())
 
 

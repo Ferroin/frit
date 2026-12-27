@@ -4,6 +4,7 @@
 '''Tests for the top-level CLI command group.'''
 
 import json
+import warnings
 
 from typing import TYPE_CHECKING, ClassVar, Final, Self, cast
 lazy import importlib
@@ -31,8 +32,12 @@ lazy from frit.core.file import DEFAULT_CHANGE_CHECK_INTERVAL, get_change_check_
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginManager
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.threads import get_max_threads, set_max_threads
+lazy from frit.core.types.warnings import PluginWarning
+lazy from frit.frontend._common.logging import NONE_LOG_LEVEL
 lazy from frit.frontend.cli.core import CLI
+lazy from frit.frontend.cli.util import ExitStatus
 lazy from frit.frontend.mcp.cli import main as mcp_main
+lazy from tests.frontend.cli.helpers import log_messages
 
 if TYPE_CHECKING:
     from click import Command, Group
@@ -57,18 +62,29 @@ def _get(value: object, *keys: str) -> object:
     return value
 
 
-@pytest.mark.parametrize('arguments', (
-    (),
-    ('--log-level', 'none'),
-    ('--log-file', 'frit.log'),
-    ('--log-file', 'frit.log', '--log-level', 'none'),
-))
+def _logging_config(level: str | int, handler: dict[str, object]) -> dict[str, object]:
+    '''Return the logging configuration expected for a level and handler.'''
+    return {
+        'version': 1,
+        'formatters': {
+            'file': {
+                'format': '%(asctime)s %(levelname)-7s %(name)-20s %(message)s',
+                'datefmt': '%Y-%m-%d %H:%M:%S',
+            },
+        },
+        'handlers': {'output': handler},
+        'root': {'handlers': ['output'], 'level': level},
+        'disable_existing_loggers': False,
+    }
+
+
+@pytest.mark.parametrize('arguments', (('--log-level', 'none'), ('--log-file', 'frit.log', '--log-level', 'none')))
 def test_no_logging(arguments: tuple[str, ...], configs: list[object]) -> None:
-    '''Logging MUST NOT be configured by default or when the log level is NONE.'''
+    '''The level NONE MUST discard all messages, without creating a log file.'''
     result = CliRunner().invoke(CLI, (*arguments, 'version'))
     assert result.exit_code == 0, result.output
     assert result.output == f'frit {VERSION}\n'
-    assert configs == []
+    assert configs == [_logging_config(NONE_LOG_LEVEL, {'class': 'logging.NullHandler'})]
 
 
 @pytest.mark.parametrize('arguments', (
@@ -88,67 +104,88 @@ def test_status_excluded(arguments: tuple[str, ...], monkeypatch: pytest.MonkeyP
     assert result.stderr == ''
 
 
-@pytest.mark.parametrize('level', ('debug', 'INFO', 'Warning', 'ERROR', 'critical'))
-def test_logging(level: str, configs: list[object]) -> None:
-    '''Specifying a log level MUST configure console logging at that level.'''
-    result = CliRunner().invoke(CLI, ('-l', level, 'version'))
+@pytest.mark.parametrize(('arguments', 'level'), (
+    ((), 'WARNING'), *(((('-l', level)), level.upper()) for level in ('debug', 'INFO', 'Warning', 'ERROR', 'critical')),
+))
+def test_logging(arguments: tuple[str, ...], level: str, configs: list[object]) -> None:
+    '''Messages MUST be shown on the console at the given level, which is WARNING by default.'''
+    result = CliRunner().invoke(CLI, (*arguments, 'version'))
     assert result.exit_code == 0, result.output
-    assert configs == [{
-        'version': 1,
-        'formatters': {
-            'basic': {
-                'format': '%(asctime)s %(levelname)-7s %(name)-20s %(message)s',
-                'datefmt': '%Y-%m-%d %H:%M:%S',
-            },
-        },
-        'handlers': {
-            'console': {
-                'class': 'rich.logging.RichHandler',
-                'console': ANY,
-                'level': level.upper(),
-            },
-        },
-        'root': {
-            'handlers': ['console'],
-            'level': level.upper(),
-        },
-        'disable_existing_loggers': False,
-    }]
+    assert configs == [_logging_config(level, {'class': 'rich.logging.RichHandler', 'console': ANY, 'level': level})]
 
 
-@pytest.mark.parametrize('level', ('debug', 'INFO', 'Warning', 'ERROR', 'critical'))
-def test_logging_file(level: str, configs: list[object], tmp_path: Path) -> None:
-    '''Specifying a log file and level MUST configure file logging at that level and console logging for errors.'''
+@pytest.mark.parametrize(('arguments', 'level'), (
+    ((), 'WARNING'), *(((('-l', level)), level.upper()) for level in ('debug', 'INFO', 'Warning', 'ERROR', 'critical')),
+))
+def test_logging_file(arguments: tuple[str, ...], level: str, configs: list[object], tmp_path: Path) -> None:
+    '''Messages MUST only be written to the log file if there is one.'''
     log_file = tmp_path / 'frit.log'
-    result = CliRunner().invoke(CLI, ('-l', level, '--log-file', str(log_file), 'version'))
+    result = CliRunner().invoke(CLI, (*arguments, '--log-file', str(log_file), 'version'))
     assert result.exit_code == 0, result.output
-    assert configs == [{
-        'version': 1,
-        'formatters': {
-            'basic': {
-                'format': '%(asctime)s %(levelname)-7s %(name)-20s %(message)s',
-                'datefmt': '%Y-%m-%d %H:%M:%S',
-            },
-        },
-        'handlers': {
-            'console': {
-                'class': 'rich.logging.RichHandler',
-                'console': ANY,
-                'level': 'ERROR',
-            },
-            'file': {
-                'class': 'logging.FileHandler',
-                'filename': log_file,
-                'formatter': 'basic',
-                'level': level.upper(),
-            },
-        },
-        'root': {
-            'handlers': ['console', 'file'],
-            'level': 'ERROR' if level.upper() == 'CRITICAL' else level.upper(),
-        },
-        'disable_existing_loggers': False,
-    }]
+    assert configs == [_logging_config(level, {
+        'class': 'logging.FileHandler', 'filename': log_file, 'formatter': 'file', 'level': level,
+    })]
+
+
+@pytest.fixture
+def problems(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    '''Make loading plugins emit a Python warning, and return a configuration file with an unknown plugin key.'''
+    def load(_config: object) -> None:
+        warnings.warn_explicit('broken plugin', PluginWarning, 'plugin.py', 1)
+
+    monkeypatch.setattr(core_module, 'load_plugin_modules', load)
+    config = tmp_path / 'config.yaml'
+    config.write_text('version: 1\nconcurrency:\n  workers: 0\n')
+    original = core_module.load_config
+
+    def load_config(path: Path | None) -> object:
+        logging.getLogger('frit.config').warning('early message')
+        return original(path)
+
+    monkeypatch.setattr(core_module, 'load_config', load_config)
+    return config
+
+
+_PROBLEMS: Final = ('early message', 'plugin.py:1: PluginWarning: broken plugin')
+
+
+@pytest.mark.parametrize('destination', ('console', 'file', 'none'))
+def test_message_destination(destination: str, problems: Path, tmp_path: Path) -> None:
+    '''Errors, warnings, Python warnings, and early messages MUST all go to stderr, or only to the log file, or nowhere.'''
+    log_file = tmp_path / 'frit.log'
+    arguments = {'console': (), 'file': ('--log-file', str(log_file)), 'none': ('--log-level', 'none')}[destination]
+    archive = tmp_path / 'existing.zip'
+    archive.write_bytes(b'')
+    result = CliRunner().invoke(CLI, (
+        '-c', str(problems), *arguments, 'container', 'create', 'zip', str(problems), str(archive),
+    ))
+    assert result.exit_code == ExitStatus.BAD_ARGUMENTS, result.output
+    assert result.stdout == ''
+    expected = [*(('WARNING', message) for message in _PROBLEMS), ('ERROR', f'Output already exists: {archive}')]
+    assert log_messages(result.stderr) == (expected if destination == 'console' else [])
+
+    if destination == 'file':
+        lines = log_file.read_text(encoding='utf-8').splitlines()
+        assert len(lines) == len(expected)
+        assert all(level in line and line.endswith(f' {message}') for line, (level, message) in zip(lines, expected, strict=True))
+    else:
+        assert not log_file.exists()
+
+
+def test_early_messages_dropped(problems: Path) -> None:
+    '''Messages logged while loading an invalid configuration MUST NOT be shown in addition to the usage error.'''
+    problems.write_text('version: 0\n')
+    result = CliRunner().invoke(CLI, ('-c', str(problems), '--log-level', 'none', *_CONFIG_COMMAND))
+    assert result.exit_code == 2
+    assert '--config-file' in result.stderr
+    assert 'early message' not in result.stderr
+
+
+def test_warnings_not_captured_afterwards(problems: Path) -> None:
+    '''Python warnings MUST only be logged while a command runs.'''
+    original = warnings.showwarning
+    CliRunner().invoke(CLI, ('-c', str(problems), 'features'))
+    assert warnings.showwarning is original
 
 
 def test_log_file_directory(tmp_path: Path) -> None:
@@ -163,7 +200,7 @@ def test_log_file_missing_directories(tmp_path: Path, configs: list[object]) -> 
     result = CliRunner().invoke(CLI, ('-l', 'info', '--log-file', str(log_file), 'version'))
     assert result.exit_code == 0, result.output
     assert log_file.parent.is_dir()
-    assert _get(configs[0], 'handlers', 'file', 'filename') == log_file
+    assert _get(configs[0], 'handlers', 'output', 'filename') == log_file
 
 
 def test_log_file_directory_not_created(tmp_path: Path, configs: list[object]) -> None:
@@ -319,7 +356,7 @@ def test_config_file_logging(configs: list[object], tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert len(configs) == 1
     assert _get(configs[0], 'root', 'level') == 'INFO'
-    assert _get(configs[0], 'handlers', 'file', 'filename') == tmp_path / 'frit.log'
+    assert _get(configs[0], 'handlers', 'output', 'filename') == tmp_path / 'frit.log'
 
 
 def test_config_file_search(configs: list[object], config_home: Path) -> None:
@@ -346,12 +383,12 @@ def test_config_file_override(configs: list[object], config_home: Path, tmp_path
     result = CliRunner().invoke(CLI, ('-c', str(config), '-l', 'error', '--log-file', str(log_file), *_CONFIG_COMMAND))
     assert result.exit_code == 0, result.output
     assert _get(configs[0], 'root', 'level') == 'ERROR'
-    assert _get(configs[0], 'handlers', 'file', 'filename') == log_file
+    assert _get(configs[0], 'handlers', 'output', 'filename') == log_file
 
     configs.clear()
     result = CliRunner().invoke(CLI, ('-c', str(config), '-l', 'none', *_CONFIG_COMMAND))
     assert result.exit_code == 0, result.output
-    assert configs == []
+    assert configs == [_logging_config(NONE_LOG_LEVEL, {'class': 'logging.NullHandler'})]
 
 
 @pytest.mark.parametrize('content', ('version: 0\n', 'version: [0\n', 'logging: {}\n'))
@@ -377,12 +414,12 @@ def test_config_not_loaded(arguments: tuple[str, ...], configs: list[object], co
     (config_home / 'config.yaml').write_text('version: [0\n')
     result = CliRunner().invoke(CLI, arguments)
     assert result.exit_code == 0, result.output
-    assert configs == []
+    assert all(_get(config, 'root', 'level') == 'WARNING' for config in configs)
 
     (config_home / 'config.yaml').write_text('version: 1\nlogging:\n  level: info\n')
     result = CliRunner().invoke(CLI, arguments)
     assert result.exit_code == 0, result.output
-    assert configs == []
+    assert all(_get(config, 'root', 'level') == 'WARNING' for config in configs)
 
 
 @pytest.mark.parametrize(('arguments', 'message'), (

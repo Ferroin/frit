@@ -109,7 +109,7 @@ def test_detection_skips_container_formats(get_test_data: Callable[[str], Path],
         assert get_rom(ctx, path, INES, autopatch=False).path == path / '240pee.nes'
 
     messages: list[str] = []
-    monkeypatch.setattr(util_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(util_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
 
     with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit_info:
         get_rom(ctx, path, autopatch=False, skip_container_formats=('zip',))
@@ -156,7 +156,7 @@ def test_undetectable_archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         raise AssertionError('Prompted for a format')
 
     monkeypatch.setattr(rich_click, 'prompt', prompt)
-    monkeypatch.setattr(util_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(util_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
 
     with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:
         get_rom(ctx, path, patches=(), autopatch=False)
@@ -178,7 +178,7 @@ def test_parse_failure_names_format(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     path.write_bytes(b'rom')
     messages: list[str] = []
     monkeypatch.setattr(type(FORMAT_REGISTRY), 'detect_format', lambda self, *args, **kwargs: [(Failing, FormatMatch.FULL_MATCH)])
-    monkeypatch.setattr(util_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(util_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
 
     with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:
         get_rom(ctx, path, patches=(), autopatch=False)
@@ -264,7 +264,7 @@ def test_explicit_format_failure(
     path.write_bytes(b'rom')
     messages: list[str] = []
     monkeypatch.setattr(type(FORMAT_REGISTRY), 'get', lambda self, fmt, default: fail)
-    monkeypatch.setattr(util_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(util_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
 
     with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:
         get_rom(ctx, path, 'failing-format', autopatch=False)
@@ -278,7 +278,7 @@ def test_unknown_format(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     path = tmp_path / 'game.rom'
     path.write_bytes(b'rom')
     messages: list[str] = []
-    monkeypatch.setattr(util_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(util_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
 
     with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:
         get_rom(ctx, path, 'bogus', autopatch=False)
@@ -292,7 +292,7 @@ def test_undetected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = tmp_path / 'unknown.bin'
     path.write_bytes(b'not a ROM')
     messages: list[str] = []
-    monkeypatch.setattr(util_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(util_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
 
     with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:
         get_rom(ctx, path, autopatch=False)
@@ -310,7 +310,7 @@ def test_detection_open_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     path.write_bytes(b'rom')
     messages: list[str] = []
     monkeypatch.setattr(type(FORMAT_REGISTRY), 'detect_format', fail)
-    monkeypatch.setattr(util_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(util_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
 
     with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:
         get_rom(ctx, path, autopatch=False)

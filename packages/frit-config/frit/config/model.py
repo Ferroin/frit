@@ -129,12 +129,13 @@ class LoggingConfig(_Model):
     '''Logging configuration, corresponding to the `--log-file` and `--log-level` CLI options.'''
 
     file: Path | None = Field(default=None, description=(
-        'File to write log messages to, in addition to the console, or `null` to only log to the console. Missing '
+        'File to write log messages to instead of the console, or `null` to log to the console. Missing '
         'directories leading to it are created. Relative paths are relative to the directory of the configuration file.'
     ))
-    level: LogLevel = Field(default='NONE', description=(
+    level: LogLevel | None = Field(default=None, description=(
         'Lowest level of log messages to show: `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL`, or `NONE` to disable '
-        'logging. Matched ignoring case.'
+        'logging. Matched ignoring case. `null` uses the default of the frontend, which is `WARNING` for the CLI and `INFO` '
+        'for the MCP server.'
     ))
 
     @field_validator('file', mode='after')

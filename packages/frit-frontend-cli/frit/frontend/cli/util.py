@@ -29,6 +29,7 @@ lazy from rich.syntax import Syntax
 lazy from rich.text import Text
 lazy from rich.tree import Tree
 
+from frit.core.types.exceptions import FRITException
 lazy from frit.config import CONFIG_VERSION, Config
 lazy from frit.core.dat.types import FILE_HASHES, MATCH_HASHES
 lazy from frit.core.file.patch import observe_patching
@@ -43,7 +44,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping, Sequence
     from multiprocessing.queues import Queue
     from pathlib import Path
-    from typing import IO, Any, Final, TextIO, TypeVar
+    from typing import IO, Any, Final, Self, TextIO, TypeVar
 
     from rich.status import Status
 
@@ -56,6 +57,8 @@ if TYPE_CHECKING:
 
     _F = TypeVar('_F', bound=Callable[..., Any])
 
+_LOGGER: Final = logging.getLogger(__name__)
+
 
 @contextmanager
 def new_output(path: Path) -> Generator[IO[bytes], None, None]:
@@ -67,7 +70,7 @@ def new_output(path: Path) -> Generator[IO[bytes], None, None]:
        program between the destination check and rename can be replaced.
        Temporary data is removed when the context exits.'''
     if os.path.lexists(path):
-        raise click.ClickException(f'Output already exists: {path}')
+        raise CLIError(f'Output already exists: {path}')
 
     written = False
     try:
@@ -79,8 +82,8 @@ def new_output(path: Path) -> Generator[IO[bytes], None, None]:
         if not written:
             raise
         if isinstance(error, FileExistsError):
-            raise click.ClickException(f'Output already exists: {path}') from error
-        raise click.ClickException(f'Unable to create output {path}: {error.strerror}') from error
+            raise CLIError(f'Output already exists: {path}') from error
+        raise CLIError(f'Unable to create output {path}: {error.strerror}') from error
 
 
 def publish_new_output(temporary: str, path: Path) -> None:
@@ -88,9 +91,9 @@ def publish_new_output(temporary: str, path: Path) -> None:
     try:
         publish_core_output(temporary, path)
     except FileExistsError as error:
-        raise click.ClickException(f'Output already exists: {path}') from error
+        raise CLIError(f'Output already exists: {path}') from error
     except OSError as error:
-        raise click.ClickException(f'Unable to create output {path}: {error.strerror}') from error
+        raise CLIError(f'Unable to create output {path}: {error.strerror}') from error
 
 
 @unique
@@ -115,6 +118,26 @@ class ExitStatus(IntEnum):
     PARTIAL_FAILURE = 15
 
 
+class CLIError(FRITException):
+    '''Raised to end the command with an error that is not about how it was used.
+
+       The message is logged as an error by the logger named `logger_name`,
+       and frit exits with `exit_status`. Problems with the arguments of a
+       command are reported with `click.UsageError` and its subclasses
+       instead, which are shown even if logging is disabled.'''
+    __slots__ = ('exit_status', 'logger_name')
+
+    def __init__(
+        self: Self, message: str, exit_status: ExitStatus = ExitStatus.BAD_ARGUMENTS, *, logger_name: str = 'frit.frontend.cli',
+    ) -> None:
+        super().__init__(message)
+        self.exit_status = exit_status
+        self.logger_name = logger_name
+
+    def __reduce__(self: Self) -> tuple[Callable[..., Self], tuple[str, ExitStatus]]:
+        return functools.partial(type(self), logger_name=self.logger_name), (str(self), self.exit_status)
+
+
 @unique
 class OutputFormat(Enum):
     '''Formats that command output can be written in.
@@ -135,7 +158,6 @@ class OutputFormat(Enum):
 OUTPUT_FORMAT_KEY: Final = 'frit.frontend.cli.output_format'
 
 #: Effective logging thresholds (log and console), or None when logging is disabled.
-LOG_THRESHOLDS_KEY: Final = 'frit.frontend.cli.log_thresholds'
 
 #: Value of the `--exclude-*-formats` options that excludes no formats.
 NO_FORMATS: Final = 'none'
@@ -518,24 +540,6 @@ def dump_yaml(data: Any) -> str:
     )
 
 
-def log_message(log: logging.Logger, level: int, msg: str) -> None:
-    '''Log an invocation diagnostic, always displaying command errors on stderr.'''
-    ctx = click.get_current_context(silent=True)
-    if ctx is None or LOG_THRESHOLDS_KEY not in ctx.meta:
-        log.log(level, msg)
-        return
-
-    thresholds: tuple[int, int] | None = ctx.meta[LOG_THRESHOLDS_KEY]
-    if level >= logging.ERROR:
-        if thresholds is None or level < thresholds[1] or not log.isEnabledFor(level):
-            click.echo(msg, err=True)
-            return
-    elif thresholds is None or level < thresholds[0]:
-        return
-
-    log.log(level, msg)
-
-
 def parse_flags(
     declared: Mapping[str, CreateFlag], values: Sequence[str], kind: str, /, *, option: str = '--flags',
 ) -> dict[str, CreateFlagValue]:
@@ -648,9 +652,9 @@ def match_hashes_option() -> Callable[[_F], _F]:
 
 
 def warn_match_hashes(collection: DatabaseCollection, hashes: Sequence[str]) -> None:
-    '''Name the DATs that record none of the selected hashes on stderr, whatever the log level is.'''
+    '''Log a warning for each DAT that records none of the selected hashes.'''
     for message in match_hash_warnings(collection, hashes):
-        click.echo(message, err=True)
+        _LOGGER.warning(message)
 
 
 def raw_fallback_option(default_help: str | None = None) -> Callable[[_F], _F]:

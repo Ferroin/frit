@@ -16,7 +16,7 @@ lazy from frit.core.file.container import REGISTRY
 from .util import CONTAINER_ID_TYPE, EXCLUDE_CONTAINER_FORMATS
 from .._group import Group
 lazy from ..format_id import resolve_format_id
-lazy from ..util import ExitStatus, emit_output, log_message
+lazy from ..util import ExitStatus, emit_output
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -55,7 +55,7 @@ def format_info(
     format_id = resolve_format_id(REGISTRY, format_id)
 
     if format_id not in REGISTRY:
-        log_message(_LOGGER, logging.ERROR, f'{format_id} is not a recognized container format ID')
+        _LOGGER.error(f'{format_id} is not a recognized container format ID')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
     fmt = REGISTRY[format_id]
@@ -121,7 +121,7 @@ def detect(
             output = {x.META.id: {'match': y.name, 'name': x.META.name} for x, y in detected}
             emit_output(output)
         else:
-            log_message(_LOGGER, logging.ERROR, f'No known container formats detected for {containerfile}')
+            _LOGGER.error(f'No known container formats detected for {containerfile}')
 
     if detected:
         ctx.exit(ExitStatus.SUCCESS)

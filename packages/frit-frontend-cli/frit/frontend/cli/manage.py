@@ -36,7 +36,6 @@ from .util import (
     emit_output,
     get_config,
     get_executor,
-    log_message,
     make_progress,
     match_hashes_option,
     parse_flags,
@@ -130,7 +129,7 @@ class _WriteDisplay(WriteObserver):
         self.__advance()
 
     def error(self: Self, path: Path, error: str, /) -> None:
-        log_message(_LOGGER, logging.ERROR, f'Failed to write {path}: {error}')
+        _LOGGER.error(f'Failed to write {path}: {error}')
 
 
 class _Frontend(ManageFrontend):
@@ -160,8 +159,6 @@ class _Frontend(ManageFrontend):
             display.refresh()
             yield _WriteDisplay(lambda: display.update(task, advance=1, refresh=True))
 
-    def warn(self: Self, message: str, /) -> None:
-        click.echo(message, err=True)
 
 
 @click.command()
@@ -418,10 +415,10 @@ def manage(
 
         summary = run_manage(options, config=get_config(), frontend=_Frontend(), executor=get_executor())
     except ManageUsageError as error:
-        log_message(_LOGGER, logging.ERROR, str(error))
+        _LOGGER.error(str(error))
         ctx.exit(ExitStatus.BAD_ARGUMENTS)
     except ManageDatError as error:
-        log_message(_LOGGER, logging.ERROR, str(error))
+        _LOGGER.error(str(error))
         ctx.exit(ExitStatus.BAD_DAT)
     finally:
         close_rom_caches()

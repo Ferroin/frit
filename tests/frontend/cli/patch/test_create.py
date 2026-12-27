@@ -17,6 +17,7 @@ lazy import frit.frontend.cli.patch.create as create_module
 lazy from frit.core.file.patch import get_autopatches
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.file.patch.ups import UPSPatch
+lazy from tests.frontend.cli.helpers import cli_error
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -40,7 +41,7 @@ def test_patch_output(
     assert not tuple(tmp_path.glob('.frit-*'))
     if existing:
         assert result.exit_code != 0
-        assert 'already exists' in result.output
+        assert 'already exists' in cli_error(result)
     else:
         assert result.exit_code == 0, result.output
         destination = tmp_path / 'patched'
@@ -73,7 +74,7 @@ def test_create_in_directory(fmt: str, extension: str, source_file: Path, tmp_pa
         assert get_autopatches(source_file) == (output,)
     result = CliRunner().invoke(create_module.create, (fmt, str(source_file), str(target), str(source_file.parent)))
     assert result.exit_code != 0
-    assert 'already exists' in result.output
+    assert 'already exists' in cli_error(result)
 
 
 @pytest.mark.parametrize(('fmt', 'extension'), (('bps', '.bps'), ('vcdiff', '.vcdiff')))
@@ -87,7 +88,7 @@ def test_convert_in_directory(fmt: str, extension: str, source_file: Path, ips_f
     assert [path.name for path in target.iterdir()] == [f'{ips_file.stem}{extension}']
     result = CliRunner().invoke(create_module.convert, arguments)
     assert result.exit_code != 0
-    assert 'already exists' in result.output
+    assert 'already exists' in cli_error(result)
 
 
 @pytest.mark.parametrize('mode', ('create', 'convert'))

@@ -20,6 +20,7 @@ lazy import frit.frontend.mcp.logging as logging_module
 lazy import frit.frontend.mcp.server as server_module
 
 lazy from frit.config import Config, ConfigError
+lazy from frit.frontend._common.logging import NONE_LOG_LEVEL
 lazy from frit.frontend.mcp.logging import LogManager
 lazy from frit.frontend.mcp.server import (
     MCPServerController,
@@ -151,6 +152,47 @@ def test_log_manager_reopen_and_cli_overrides(tmp_path: Path) -> None:
         plain_manager.close()
     finally:
         manager.close()
+
+
+def test_log_manager_destinations(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    '''Changing the settings MUST move messages between stderr, a file, and nowhere, without touching other handlers.'''
+    log = tmp_path / 'server.log'
+    root = logging.getLogger()
+    logger = logging.getLogger('frit.test.destinations')
+    handlers = tuple(root.handlers)
+    manager = LogManager()
+
+    def configure(**settings: object) -> tuple[list[str], list[str]]:
+        '''Apply logging settings, log a message at each level, and return the levels that got to stderr and to the file.'''
+        capsys.readouterr()
+        log.write_text('')
+        manager.configure(Config.model_validate({'version': 1, 'logging': settings}))
+        assert set(handlers) <= set(root.handlers)
+        for level in ('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'):
+            # Records from worker processes are handled without checking the level of the logger.
+            logger.handle(logging.LogRecord(logger.name, logging.getLevelName(level), __file__, 1, level, None, None))
+        return [line.split()[-1] for line in capsys.readouterr().err.splitlines()], [line.split()[-1] for line in log.read_text().splitlines()]
+
+    info = ['INFO', 'WARNING', 'ERROR', 'CRITICAL']
+    level = root.level
+    try:
+        assert configure() == (info, [])
+        assert root.level == logging.INFO
+        assert configure(file=str(log)) == ([], info)
+        assert configure(file=str(log), level='CRITICAL') == ([], ['CRITICAL'])
+        assert configure(file=str(log), level='NONE') == ([], [])
+        assert root.level == NONE_LOG_LEVEL
+        assert configure(level='NONE') == ([], [])
+        assert configure(level='WARNING') == (info[1:], [])
+        assert configure(level='NONE') == ([], [])
+        assert configure(file=str(log), level='INFO') == ([], info)
+        assert configure() == (info, [])
+        assert configure(level='NONE') == ([], [])
+    finally:
+        manager.close()
+        root.setLevel(level)
+
+    assert tuple(root.handlers) == handlers
 
 
 def test_tool_state_update_submissions(tmp_path: Path) -> None:

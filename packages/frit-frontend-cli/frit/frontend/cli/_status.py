@@ -16,6 +16,8 @@ lazy import sys
 lazy import osc7501
 lazy import rich_click as click
 
+lazy from .util import CLIError
+
 if TYPE_CHECKING:
     from collections.abc import Generator
     from typing import Final, Literal, Self
@@ -87,7 +89,15 @@ class StatusReport:
                 case 'idle':
                     self.__job.idle()
                 case _:
-                    self.__job.error(msg=exc.format_message() if isinstance(exc, click.ClickException) else None)
+                    self.__job.error(msg=_message(exc))
+
+
+def _message(exc: BaseException | None) -> str | None:
+    '''Return the message to report for the exception that ended a command, or None if it has none meant for the user.'''
+    if isinstance(exc, click.ClickException):
+        return exc.format_message()
+
+    return str(exc) if isinstance(exc, CLIError) else None
 
 
 def get_status() -> StatusReport | None:

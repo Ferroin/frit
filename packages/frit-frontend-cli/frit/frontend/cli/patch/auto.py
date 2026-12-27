@@ -18,7 +18,7 @@ from .util import EXCLUDE_PATCH_FORMATS
 from .._group import Group
 from .._paths import ArchivePath, open_raw_input
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-lazy from ..util import ExitStatus, emit_output, get_config, log_message, new_output, processing_status
+lazy from ..util import ExitStatus, emit_output, get_config, new_output, processing_status
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -94,7 +94,7 @@ def auto_apply(
     with processing_status('Detecting automatic patches'):
         candidates = autopatch_candidates(inputfile, exclude_patch_formats, skip_container_formats=exclude_container_formats)
     if not candidates:
-        log_message(_LOGGER, logging.ERROR, f'No patches found for {inputfile}')
+        _LOGGER.error(f'No patches found for {inputfile}')
         ctx.exit(ExitStatus.NO_PATCHES)
 
     with processing_status('Applying automatic patches'), open_raw_input(inputfile) as infile:
@@ -107,7 +107,7 @@ def auto_apply(
         )
 
     if not applied:
-        log_message(_LOGGER, logging.ERROR, f'None of the patches found for {inputfile} could be applied')
+        _LOGGER.error(f'None of the patches found for {inputfile} could be applied')
         ctx.exit(ExitStatus.PATCH_FAILED)
 
     try:

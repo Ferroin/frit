@@ -433,9 +433,9 @@ The command prints a summary in the selected [output format](README.md#output-an
 | `errors` | the files that could not be read or written |
 | `stopped` | why the run ended early: `disk-full`, or `worker-lost` if a worker process stopped unexpectedly; otherwise null |
 
-Clashes, unsafe names, and errors are also printed on stderr. To list the other skipped files, use `--log-level info`
-before `manage`. A file that is used for any game is not counted as skipped. Other files are counted once, for the first
-of these reasons that applies:
+Clashes, unsafe names, and errors are also logged as warnings and errors, which are shown on stderr by default. To list
+the other skipped files, use `--log-level info` before `manage`. A file that is used for any game is not counted as
+skipped. Other files are counted once, for the first of these reasons that applies:
 
 | Reason | Meaning |
 | --- | --- |

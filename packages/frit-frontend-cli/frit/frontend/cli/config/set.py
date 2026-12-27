@@ -3,6 +3,8 @@
 
 '''Command for directly modifying or unsetting configuration values by Python/JSON-style key path.'''
 
+import logging
+
 from typing import TYPE_CHECKING
 
 import rich_click as click
@@ -14,6 +16,9 @@ lazy from ..util import CONFIG_FILE_KEY, ExitStatus
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from typing import Final
+
+_LOGGER: Final = logging.getLogger(__name__)
 
 
 def _disabled_tools_warnings(config: Config) -> list[str]:
@@ -70,8 +75,8 @@ def set_command(ctx: click.Context, unset: bool, key: str, value: str | None) ->
             extra_warnings=_disabled_tools_warnings,
         )
     except (ConfigError, OSError) as e:
-        click.echo(str(e), err=True)
+        _LOGGER.error(str(e))
         ctx.exit(ExitStatus.BAD_CONFIGURATION)
 
     for warning in warnings:
-        click.echo(f'Warning: {path}: {warning}', err=True)
+        _LOGGER.warning(f'{path}: {warning}')

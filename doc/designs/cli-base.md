@@ -8,6 +8,9 @@
 
 ## Overview
 
+> **Note:** [Logging, Warning, and Exception Handling Overhaul](errors.md) supersedes what this document says about logging
+> defaults, log files, `log_message()`, `LOG_THRESHOLDS_KEY`, and how commands report errors.
+
 `frit.frontend.cli` is the command-line frontend for FRIT (Ferroin's ROM Indexing Tool), packaged as the independently
 publishable `frit-frontend-cli` distribution for Python 3.15 and newer. It exposes FRIT's ROM, container, patch, DAT
 (ROM catalog and checksum database), managed database, cache, configuration, collection management, hashing, and

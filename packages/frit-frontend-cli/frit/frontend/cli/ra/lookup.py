@@ -18,7 +18,7 @@ from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..dat.util import dat_filter_options
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, open_rom
-from ..util import ExitStatus, autopatch_option, emit_output, log_message, processing_status
+from ..util import ExitStatus, autopatch_option, emit_output, processing_status
 lazy from .._databases import get_database
 
 if TYPE_CHECKING:
@@ -112,7 +112,7 @@ def lookup(
                     progress=update if status is not None else None, console=console,
                 )
         except (FRITException, OSError, ValueError) as exc:
-            log_message(_LOGGER, logging.ERROR, f'RetroAchievements lookup failed: {exc}')
+            _LOGGER.error(f'RetroAchievements lookup failed: {exc}')
             ctx.exit(ExitStatus.BAD_DAT)
     kept = [m for m in matches if entry_filter is None or entry_filter(m.entry)]
     output = {

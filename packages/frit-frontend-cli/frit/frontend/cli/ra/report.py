@@ -29,7 +29,7 @@ from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..dat.util import dat_filter_options
 from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..rom.util import EXCLUDE_ROM_FORMATS
-from ..util import autopatch_option, emit_output, get_config, get_executor, progress_option
+from ..util import CLIError, autopatch_option, emit_output, get_config, get_executor, progress_option
 lazy from .._databases import get_database
 lazy from ..util import make_progress, processing_status, show_progress
 
@@ -202,7 +202,7 @@ def report(
         with _query_progress(sorted(result.items, key=lambda rom: rom[0])) as roms:
             rows, matched, filtered = _rows(roms, cache, plugin.config.consoles, entry_filter)
     except (FRITException, OSError, ValueError) as exc:
-        raise click.ClickException(f'RetroAchievements report failed: {exc}') from exc
+        raise CLIError(f'RetroAchievements report failed: {exc}') from exc
 
     write_report(output, report_format, COLUMNS, rows)
     summary = {'reported': len(result.items), 'matched': matched, 'filtered': filtered, 'ignored': result.ignored, 'errors': len(result.errors)}

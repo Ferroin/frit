@@ -5,7 +5,6 @@
 
 from typing import TYPE_CHECKING
 lazy import json
-lazy import logging.config
 
 import pytest
 lazy import yaml
@@ -17,12 +16,6 @@ lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-
-@pytest.fixture(autouse=True)
-def no_logging(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Keep logging configuration from being applied to the test process.'''
-    monkeypatch.setattr(logging.config, 'dictConfig', lambda _config: None)
 
 
 def test_get_effective_and_cli_overrides(config_home: Path) -> None:

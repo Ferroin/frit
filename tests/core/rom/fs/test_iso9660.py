@@ -1476,3 +1476,12 @@ def test_iso9660_reads_hold_stream_lock() -> None:
     nested_file = sub.children['NESTED']
     assert isinstance(nested_file, ROMFSFile)
     assert nested_file.read() == b'*'
+
+
+def test_warnings_logged_once() -> None:
+    '''A warning MUST only be logged once for each filesystem, as every record of a damaged one could cause it.'''
+    image = ISO9660Image(BytesIO(volume()))
+    with logged_warnings() as caught:
+        for message in ('first', 'second', 'first'):
+            image._warn(message)
+    assert caught == ['first', 'second']
