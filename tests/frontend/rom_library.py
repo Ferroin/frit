@@ -11,6 +11,7 @@ lazy from zipfile import ZipFile
 
 import pytest
 
+from frit.frontend._common.auxiliary import AuxiliaryFilter
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.file.patch import DEFAULT_LIMITS
 lazy from frit.frontend._common import selection
@@ -63,6 +64,7 @@ class Library:
     def zip(self: Self, name: str, members: Mapping[str, bytes]) -> Path:
         '''Write a ZIP archive below `roms`.'''
         path = self.roms / name
+        path.parent.mkdir(parents=True, exist_ok=True)
         with ZipFile(path, 'w') as archive:
             for member, data in members.items():
                 archive.writestr(member, data)
@@ -79,9 +81,9 @@ class Library:
         path.write_text(f'<?xml version="1.0"?><datafile><header>{header}</header>{entries}</datafile>', encoding='utf-8')
         return path
 
-    def options(self: Self, *, last_resort: bool) -> ScanOptions:
+    def options(self: Self, *, last_resort: bool, autopatch: bool = True) -> ScanOptions:
         return ScanOptions(
-            root=self.roms, autopatch=True, skip_formats=(), skip_patch_formats=(), skip_container_formats=(),
+            root=self.roms, autopatch=autopatch, skip_formats=(), skip_patch_formats=(), skip_container_formats=(),
             patch_limits=DEFAULT_LIMITS, last_resort=last_resort,
         )
 
@@ -97,14 +99,15 @@ class Library:
     def select(
         self: Self, *, last_resort: bool = True, choose_format: ChooseFormat = never_choose, entry_filter: EntryFilter | None = None,
         executor: Executor | None = None, find_archive: FindArchive | None = None, convert: Mapping[str, str] = frozendict(),
-        tokens: Collection[PathToken] = (), dat_file_names: Sequence[str | None] = (),
+        tokens: Collection[PathToken] = (), dat_file_names: Sequence[str | None] = (), autopatch: bool = True,
+        aux_filter: AuxiliaryFilter = AuxiliaryFilter(),
     ) -> SelectionResult:
         '''Select games with the DATs, recognizing every file unless `last_resort` is False.'''
         collection, sources = self.collection(entry_filter)
         return selection.select_with_dats(
-            collection, options=self.options(last_resort=last_resort), sources=sources, choose_format=choose_format,
+            collection, options=self.options(last_resort=last_resort, autopatch=autopatch), sources=sources, choose_format=choose_format,
             executor=executor, archive_finder=None if find_archive is None else lambda _: find_archive, convert=convert,
-            tokens=tokens, dat_file_names=dat_file_names,
+            tokens=tokens, dat_file_names=dat_file_names, aux_filter=aux_filter,
         )
 
     def detect(

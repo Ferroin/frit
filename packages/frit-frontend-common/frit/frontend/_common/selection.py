@@ -17,7 +17,7 @@ lazy import re
 
 lazy from collections import defaultdict
 lazy from functools import cache, partial
-lazy from pathlib import Path, PurePath
+lazy from pathlib import Path, PurePath, PurePosixPath
 lazy from stat import S_ISREG
 
 from frit.core.dat.types import FILE_HASHES
@@ -41,14 +41,16 @@ lazy from frit.core.file.node import (
     join_sibling,
 )
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.base import ROMViewRole
+lazy from frit.core.rom.base import AuxiliaryRole, ROMViewRole
 lazy from frit.core.rom.helpers.playlist import PlaylistROM
 lazy from frit.core.types.format import FormatMatch
 lazy from frit.core.util import file_size, path_fingerprint, record_path_dependency, track_path_dependencies
 
+from .auxiliary import AuxiliaryFilter
 lazy from .dat_load import worker_collection
+lazy from .output_path import path_key
 lazy from .path_template import PathToken
-lazy from .scan import SCAN_BATCH_SIZE, ScanResult, cached_scan, describe_error, load_rom, run_scan, scan_path
+lazy from .scan import SCAN_BATCH_SIZE, ScanResult, cached_scan, describe_error, directory_contains, load_rom, run_scan, scan_path
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
@@ -60,7 +62,7 @@ if TYPE_CHECKING:
     from frit.core.dat.collection import DatabaseCollection, FilteredMatches
     from frit.core.dat.filter import EntryFilter
     from frit.core.dat.types import DatabaseMetadata, EntryItem
-    from frit.core.rom.base import ROM, ROMView
+    from frit.core.rom.base import ROM, AuxiliaryFile, ROMView
     from frit.core.util import PathDependency
 
     from .dat_load import DatSources
@@ -72,6 +74,9 @@ ACCEPTED_DERIVATIONS: Final = frozenset({ViewDerivation.PATCHED, ViewDerivation.
 
 #: Extensions of the sheets that may hold the names of the other files of the disc. The files of a CCD sheet are found by its name.
 _NAMING_SHEETS: Final = frozenset({'.cue', '.gdi', '.mds', '.toc'})
+
+#: The ID of the format of files that no other format recognizes.
+_RAW_FORMAT: Final = 'unknown-raw'
 
 
 class DatChanged(FRITException):
@@ -190,6 +195,25 @@ class SelectedFile:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SelectedAuxiliary:
+    '''An auxiliary file to copy beside the files of a SelectedGame.
+
+       `rel_dir` is the folder it is in, relative to that of the ROM it
+       belongs to. `source_name` is its name there. If `matches_rom_stem` is
+       True, this is the name of the ROM followed by `extension`, so it has
+       to be renamed with the ROM. `owner_file_index` is the position of the
+       first file of an `ITEMS` game that the ROM supplies, and None for any
+       other game, which consists of a single ROM.'''
+    source: SourceRef
+    size: int
+    rel_dir: PurePosixPath
+    source_name: str
+    matches_rom_stem: bool
+    extension: str
+    owner_file_index: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SelectedGame:
     '''A game to copy.
 
@@ -212,7 +236,12 @@ class SelectedGame:
        `not_converted` lists the primary files of the ROMs that are in a
        format to convert, but that are copied because the game does not use
        all of their files. A game that consists of a single converted ROM
-       is an `IMAGE`, however it was found.'''
+       is an `IMAGE`, however it was found.
+
+       `auxiliary_files` lists the auxiliary files to copy with the game,
+       and `auxiliary_skipped_paths` those that were selected, but cannot be
+       copied, for the reasons in `auxiliary_warnings`. None of them are in
+       `paths`, as they are only used if the game is copied.'''
     group: str
     name: str
     kind: GameKind
@@ -223,6 +252,9 @@ class SelectedGame:
     source_folder: str = ''
     token_values: frozendict[PathToken, tuple[str, ...]] = frozendict()
     not_converted: tuple[Path, ...] = ()
+    auxiliary_files: tuple[SelectedAuxiliary, ...] = ()
+    auxiliary_skipped_paths: tuple[Path, ...] = ()
+    auxiliary_warnings: tuple[str, ...] = ()
 
 
 type FindArchive = Callable[[SelectedGame], tuple[Path | None, ...] | None]
@@ -246,7 +278,9 @@ class SelectionResult:
 
        `skipped` maps the reasons that apply, in the order of SkipReason, to
        the sorted paths of the files skipped for them. Each file is listed
-       once. `errors` holds the paths that could not be scanned.'''
+       once. The auxiliary files of the games are included, as they are only
+       used once it is known that their game can be copied. `errors` holds
+       the paths that could not be scanned.'''
     games: tuple[SelectedGame, ...]
     skipped: frozendict[SkipReason, tuple[Path, ...]]
     incomplete: tuple[UnselectedGame, ...] = ()
@@ -254,11 +288,40 @@ class SelectionResult:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class _FoundAuxiliary:
+    '''An auxiliary file of a ROM that may be copied.
+
+       `contained` is True for the member of an archive, whose state is then
+       the only item of `fingerprints`. `anchor_dir` is the directory that
+       the file has to be in, which is that of the ROM, or that of its
+       archive if only the ROM is in one. The other fields are those of
+       SelectedAuxiliary.'''
+    path: Path
+    role: AuxiliaryRole
+    size: int
+    contained: bool
+    fingerprints: tuple[PathDependency, ...]
+    anchor_dir: Path
+    source_name: str
+    matches_rom_stem: bool
+    extension: str
+
+
+type _AuxiliarySkip = tuple[Path | None, str]
+'''The path of an auxiliary file that cannot be copied, or None if it is not known, and a message with the reason.'''
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class _LoadedROM:
-    '''A ROM loaded by a scan, with the paths of its files and the state of the files that were read.'''
+    '''A ROM loaded by a scan, with the paths of its files and the state of the files that were read.
+
+       `auxiliaries` and `auxiliary_skips` hold the auxiliary files that the
+       filter selects.'''
     rom: ROM
     paths: tuple[Path, ...]
     fingerprints: tuple[PathDependency, ...]
+    auxiliaries: tuple[_FoundAuxiliary, ...] = ()
+    auxiliary_skips: tuple[_AuxiliarySkip, ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -273,7 +336,8 @@ class _FoundROM:
        members of an archive. `parts` maps the parts that present the data
        of a compressed file to the path of that file. `reference` refers to
        the file at `path`. `records` and `filtered` hold the matches with
-       the entries that pass the filter, and with those that do not.'''
+       the entries that pass the filter, and with those that do not.
+       `auxiliaries` and `auxiliary_skips` are those of the _LoadedROM.'''
     path: Path
     source: Path
     location: Path
@@ -287,6 +351,8 @@ class _FoundROM:
     parts: frozendict[str, Path] = frozendict()
     records: tuple[MatchRecord, ...] = ()
     filtered: tuple[MatchRecord, ...] = ()
+    auxiliaries: tuple[_FoundAuxiliary, ...] = ()
+    auxiliary_skips: tuple[_AuxiliarySkip, ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -349,8 +415,80 @@ def _set_members(rom: ROM) -> tuple[tuple[Path, ROMView], ...]:
     return tuple((join_archive_member(root, view.name) if view.path is None else view.path, view) for view in rom.match_views)
 
 
-def _load(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, chosen: str | None) -> _LoadedROM:
-    '''Load a ROM as load_rom() does, recording the state of its files before their data is used.'''
+def _find_auxiliary(item: AuxiliaryFile, rom: ROM, name: str) -> _FoundAuxiliary:
+    '''Describe an auxiliary file of a ROM with the given name. Raises OSError, FRITException, or ValueError if it cannot be copied.'''
+    skip = rom.skip_container_formats
+    rom_node = get_node(rom.primary_path, skip_container_formats=skip)
+    archive = (
+        rom_node.path if isinstance(rom_node, Archive) else rom_node.archive.path if isinstance(rom_node, ArchiveMemberBase) else None
+    )
+    path, state = item.path, path_fingerprint(item.path)
+
+    if contained := state is None or state[0] != path:
+        node = get_node(path, skip_container_formats=skip)
+
+        if not isinstance(node, ArchiveMemberBase):
+            # This fails with the reason why there is no file.
+            path.stat()
+        if not isinstance(node, ArchiveMemberFile) or node.member_path not in node.archive.file_members:
+            raise ValueError('It is not a regular file')
+
+        fingerprint = (node.archive.path, path_fingerprint(node.archive.path))
+        size = _stored_size(path, skip)
+    else:
+        assert state is not None
+
+        if not S_ISREG(state[3]):
+            raise ValueError('It is not a regular file')
+
+        fingerprint, size = (path, state), state[4]
+
+    if archive is not None and not contained:
+        anchor = archive.parent
+    else:
+        anchor = _set_root(rom) if rom.whole_set else rom.primary_path.parent
+
+    return _FoundAuxiliary(
+        path=path, role=item.role, size=size, contained=contained, fingerprints=(fingerprint,), anchor_dir=anchor, source_name=path.name,
+        matches_rom_stem=path.stem.casefold() == name.casefold(), extension=path.suffix,
+    )
+
+
+def _find_auxiliaries(rom: ROM, aux_filter: AuxiliaryFilter) -> tuple[tuple[_FoundAuxiliary, ...], tuple[_AuxiliarySkip, ...]]:
+    '''Return the auxiliary files of a ROM that a filter selects, and those of them that cannot be copied.
+
+       Files that the filter does not select are left out, so they are
+       handled like any other file that is not part of the ROM.'''
+    if aux_filter.is_none:
+        return (), ()
+
+    try:
+        items = tuple(filter(aux_filter.matches, rom.auxiliary_files))
+        name = rom_name(rom) if items else ''
+    except Exception as error:
+        # Formats, including those from plugins, may raise any error, which must not affect the ROM itself.
+        return (), ((None, f'The auxiliary files of {rom.primary_path} are not copied: {describe_error(rom.primary_path, error)}'),)
+
+    found, skipped = [], []
+
+    for item in items:
+        try:
+            found.append(_find_auxiliary(item, rom, name))
+        except Exception as error:
+            # As for scan_path(), the archive may be damaged.
+            skipped.append((item.path, f'Skipping the auxiliary file {item.path}: {describe_error(item.path, error)}'))
+
+    return tuple(found), tuple(skipped)
+
+
+def _load(
+    path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, chosen: str | None, aux_filter: AuxiliaryFilter,
+) -> _LoadedROM:
+    '''Load a ROM as load_rom() does, recording the state of its files before their data is used.
+
+       The auxiliary files that `aux_filter` selects are recorded on their
+       own, so that a change to one of them does not affect the ROM, even if
+       the format read it to load the ROM.'''
     with track_path_dependencies() as dependencies:
         rom = load_rom(path, formats, options, chosen=chosen)
         paths = tuple(dict.fromkeys(file for file, _ in _set_members(rom))) if rom.whole_set else (rom.primary_path, *rom.secondary_paths)
@@ -360,7 +498,12 @@ def _load(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, chos
 
     # Directories are left out, as files that have nothing to do with the ROM may be added to them.
     states = {(state[0], state) for _, state in dependencies if state is not None and S_ISREG(state[3])}
-    return _LoadedROM(rom=rom, paths=paths, fingerprints=tuple(sorted(states)))
+    auxiliaries, skips = _find_auxiliaries(rom, aux_filter)
+    separate = {item.path for item in auxiliaries}.difference(paths)
+    return _LoadedROM(
+        rom=rom, paths=paths, fingerprints=tuple(sorted(state for state in states if state[0] not in separate)), auxiliaries=auxiliaries,
+        auxiliary_skips=skips,
+    )
 
 
 def _token_values(
@@ -588,13 +731,110 @@ def _describe(
         parts=frozendict(parts),
         records=records,
         filtered=filtered,
+        auxiliaries=loaded.auxiliaries,
+        auxiliary_skips=loaded.auxiliary_skips,
     )
 
 
-def _scan(path: Path, options: ScanOptions, chosen: str | None, cached: CachedROM) -> ScanResult[_LoadedROM]:
+def _rel_dir(found: _FoundAuxiliary, root: Path) -> PurePosixPath | None:
+    '''Return the folder of an auxiliary file relative to that of its ROM, or None if it is outside of it, or of `root`.'''
+    if found.contained:
+        archive = found.fingerprints[0][0]
+        inside = found.anchor_dir.is_relative_to(archive) and found.path.is_relative_to(found.anchor_dir)
+        return PurePosixPath(*found.path.parent.relative_to(found.anchor_dir).parts) if inside else None
+
+    if not (directory_contains(root, found.path) and directory_contains(found.anchor_dir, found.path)):
+        return None
+
+    # The names of folders are kept even if they are links, unless this path leaves the folder of the ROM and returns to it.
+    folder, anchor = (Path(os.path.abspath(path)) for path in (found.path.parent, found.anchor_dir))
+
+    if not folder.is_relative_to(anchor):
+        folder, anchor = found.path.resolve().parent, found.anchor_dir.resolve()
+
+    return PurePosixPath(*folder.relative_to(anchor).parts) if folder.is_relative_to(anchor) else None
+
+
+class _AuxiliaryBinder:
+    '''Attaches the auxiliary files of ROMs to the games they are used for.
+
+       `root` is the directory that was scanned, `regular` holds the paths of
+       the files that are handled as ROMs of their own, and `known` all
+       paths that the scan found. Instances are not meant to be used from
+       several threads at once.'''
+    __slots__ = ('__known', '__names', '__regular', '__root')
+
+    def __init__(self: Self, root: Path, regular: Collection[Path], known: Iterable[Path]) -> None:
+        self.__root = root
+        self.__regular = regular
+        self.__known = frozenset(known)
+        #: The known paths by the keys given by path_key(), which are only needed if a file has another name than the scan found.
+        self.__names: dict[str, list[Path]] | None = None
+
+    def __scanned(self: Self, path: Path) -> Path:
+        '''Return the path that the scan found a file by, as a ROM may refer to it with other case or another Unicode form.'''
+        if path in self.__known:
+            return path
+
+        if self.__names is None:
+            self.__names = {}
+            for each in self.__known:
+                self.__names.setdefault(path_key(PurePosixPath(each.as_posix())), []).append(each)
+
+        for candidate in self.__names.get(path_key(PurePosixPath(path.as_posix())), ()):
+            try:
+                if os.path.samefile(candidate, path):
+                    return candidate
+            except OSError:
+                continue
+
+        return path
+
+    def bind(self: Self, game: SelectedGame, roms: Iterable[tuple[int | None, _FoundROM]]) -> SelectedGame:
+        '''Return a game with the auxiliary files of the given ROMs, each with the position of the first file it supplies.'''
+        files: list[SelectedAuxiliary] = []
+        skipped: dict[Path, str] = {}
+        warnings: list[str] = []
+
+        for index, rom in roms:
+            for missing, reason in rom.auxiliary_skips:
+                if missing is None:
+                    warnings.append(reason)
+                elif (path := self.__scanned(missing)) not in self.__regular:
+                    skipped[path] = reason
+
+            converted = game.files[index or 0].convert is not None
+
+            for found in rom.auxiliaries:
+                path = self.__scanned(found.path)
+
+                if path in self.__regular:
+                    continue
+                if converted:
+                    skipped[path] = f'Skipping the auxiliary file {path}: It may not fit the converted ROM {rom.source}'
+                    continue
+                if (rel_dir := _rel_dir(found, self.__root)) is None:
+                    skipped[path] = f'Skipping the auxiliary file {path}: It is not in {self.__root} and in the folder of the ROM {rom.source}'
+                    continue
+
+                source = SourceRef(path=path, format=rom.reference.format, contained=found.contained, fingerprints=found.fingerprints)
+                files.append(SelectedAuxiliary(
+                    source=source, size=found.size, rel_dir=rel_dir, source_name=found.source_name, matches_rom_stem=found.matches_rom_stem,
+                    extension=found.extension, owner_file_index=index,
+                ))
+
+        return replace(
+            game, auxiliary_files=tuple(files), auxiliary_skipped_paths=tuple(skipped),
+            auxiliary_warnings=(*warnings, *skipped.values()),
+        )
+
+
+def _scan(
+    path: Path, options: ScanOptions, chosen: str | None, cached: CachedROM, aux_filter: AuxiliaryFilter,
+) -> ScanResult[_LoadedROM]:
     '''Scan a path, loading the ROM at it if there is one.'''
     def describe(path: Path, _level: FormatMatch, formats: tuple[type[ROM], ...], /, *, chosen: str | None) -> tuple[_LoadedROM, ...]:
-        return (_load(path, formats, options, chosen),)
+        return (_load(path, formats, options, chosen, aux_filter),)
 
     return scan_path(path, options, FormatMatch.POSSIBLE_MATCH, describe, chosen=chosen, cached=cached)
 
@@ -629,17 +869,22 @@ def _unique_roms(items: Iterable[_Item]) -> tuple[_FoundROM, ...]:
     return tuple(roms.values())
 
 
-def _detect_batch(requests: tuple[ScanRequest, ...], /, *, options: ScanOptions) -> tuple[ScanResult[_Item], ...]:
+def _detect_batch(
+    requests: tuple[ScanRequest, ...], /, *, options: ScanOptions, aux_filter: AuxiliaryFilter,
+) -> tuple[ScanResult[_Item], ...]:
     '''Scan paths for select_by_detection().'''
     with cached_scan(options) as cache:
         return tuple(
-            _detect_path(path, options, chosen, cached) for (path, chosen), cached in zip(requests, cache.look_up(requests), strict=True)
+            _detect_path(path, options, chosen, cached, aux_filter)
+            for (path, chosen), cached in zip(requests, cache.look_up(requests), strict=True)
         )
 
 
-def _detect_path(path: Path, options: ScanOptions, chosen: str | None, cached: CachedROM) -> ScanResult[_Item]:
+def _detect_path(
+    path: Path, options: ScanOptions, chosen: str | None, cached: CachedROM, aux_filter: AuxiliaryFilter,
+) -> ScanResult[_Item]:
     '''Scan a path for select_by_detection().'''
-    result = _scan(path, options, chosen, cached)
+    result = _scan(path, options, chosen, cached, aux_filter)
 
     if not result.items:
         return _convert(path, result)
@@ -667,6 +912,7 @@ def select_by_detection(
     cancelled: Callable[[], bool] | None = None,
     convert: Mapping[str, str] = frozendict(),
     tokens: Collection[PathToken] = (),
+    aux_filter: AuxiliaryFilter = AuxiliaryFilter(),
 ) -> SelectionResult:
     '''Select every ROM found under `options.root` that FRIT recognizes, ordered by the paths of their primary files.
 
@@ -686,17 +932,25 @@ def select_by_detection(
        tokens to determine SelectedGame.token_values for, from the name of
        the game.
 
+       The auxiliary files of a ROM that `aux_filter` selects are copied
+       with it, except for those that a format other than `unknown-raw`
+       recognizes, as they are ROMs of their own.
+
        The other arguments are those of run_scan().'''
     report = run_scan(
         options.root, None, executor, choose_format=choose_format, observer=observer, max_pending=max_pending, cancelled=cancelled,
-        scan_batch=partial(_detect_batch, options=options), batch_size=SCAN_BATCH_SIZE,
+        scan_batch=partial(_detect_batch, options=options, aux_filter=aux_filter), batch_size=SCAN_BATCH_SIZE,
     )
     reasons = {item.path: item.reason for item in report.items if isinstance(item, _SkippedFile)}
     folder = disk_folders(options.root)
+    roms = _unique_roms(report.items)
+    regular = {path for rom in roms if rom.reference.format != _RAW_FORMAT for path in rom.paths}
+    regular.update(path for path, reason in reasons.items() if reason is SkipReason.PLAYLIST)
+    binder = _AuxiliaryBinder(options.root, regular, (*reasons, *(path for rom in roms for path in rom.paths)))
     games = []
     used: set[Path] = set()
 
-    for rom in _unique_roms(report.items):
+    for rom in roms:
         entry = DatabaseEntry(name=rom.name)
 
         if entry_filter is None or entry_filter(entry):
@@ -706,7 +960,7 @@ def select_by_detection(
                 group=rom.group, name=rom.name, kind=rom.kind, files=files, paths=paths, source_folder=folder(rom.location),
                 token_values=_token_values(tokens, entry),
             )
-            games.append(_convert_game(game, rom, convert))
+            games.append(binder.bind(_convert_game(game, rom, convert), ((None, rom),)))
             used.update(paths)
         else:
             reasons.update(dict.fromkeys(rom.paths, SkipReason.FILTERED))
@@ -754,10 +1008,15 @@ def _match(loaded: tuple[_LoadedROM, ...], hashes: tuple[str, ...], collection: 
             yield exc
 
 
-def _equivalence(result: ScanResult[_Item]) -> tuple[frozenset[MatchRecord], frozenset[Path]]:
-    '''Return what must be equal for two formats of a file to be equivalent: the records that are accepted, and the files claimed.'''
-    records = (record for item in result.items if isinstance(item, _FoundROM) for record in item.records)
-    return frozenset(record for record in records if record_refusal(record, ACCEPTED_DERIVATIONS) is None), frozenset(result.claims)
+def _equivalence(result: ScanResult[_Item]) -> tuple[frozenset[MatchRecord], frozenset[Path], tuple[tuple[Path, AuxiliaryRole], ...]]:
+    '''Return what must be equal for two formats of a file to be equivalent.
+
+       These are the records that are accepted, the files claimed, and the
+       auxiliary files, which only matter if there are any such records.'''
+    roms = tuple(item for item in result.items if isinstance(item, _FoundROM))
+    records = frozenset(record for rom in roms for record in rom.records if record_refusal(record, ACCEPTED_DERIVATIONS) is None)
+    auxiliaries = tuple(sorted((found.path, found.role) for rom in roms for found in rom.auxiliaries)) if records else ()
+    return records, frozenset(result.claims), auxiliaries
 
 
 def _resolve_tie(alternatives: tuple[tuple[str, ScanResult[_Item]], ...], convert: frozenset[str]) -> ScanResult[_Item]:
@@ -786,6 +1045,7 @@ def _match_batch(
     hashes: tuple[str, ...],
     collection: DatabaseCollection | None,
     convert: frozenset[str],
+    aux_filter: AuxiliaryFilter,
 ) -> tuple[ScanResult[_Item], ...]:
     '''Scan paths for select_with_dats(), matching the ROMs at them together. Paths with tied formats are loaded in all of them.'''
     scanned: list[tuple[tuple[str, ScanResult[_LoadedROM]], ...]] = []
@@ -793,9 +1053,10 @@ def _match_batch(
 
     with cached_scan(options) as cache:
         for (path, chosen), cached in zip(requests, cache.look_up(requests), strict=True):
-            result = _scan(path, options, chosen, cached)
+            result = _scan(path, options, chosen, cached, aux_filter)
             scanned.append(
-                tuple((fmt, _scan(path, options, fmt, cache.chosen(path))) for fmt in result.tied) if result.tied else (('', result),),
+                tuple((fmt, _scan(path, options, fmt, cache.chosen(path), aux_filter)) for fmt in result.tied) if result.tied
+                else (('', result),),
             )
 
         loaded = tuple(result.items[0] for group in scanned for _, result in group if result.items)
@@ -875,6 +1136,7 @@ class _Chosen:
 class _Selector:
     '''Turns complete entries into games by choosing between their sources.'''
     __slots__ = (
+        '__binder',
         '__collection',
         '__convert',
         '__dat_file_names',
@@ -886,8 +1148,9 @@ class _Selector:
 
     def __init__(
         self: Self, collection: DatabaseCollection, dat_folders: Sequence[str], roms: Mapping[Path, _FoundROM], root: Path,
-        convert: Mapping[str, str], tokens: Collection[PathToken], dat_file_names: Sequence[str | None],
+        convert: Mapping[str, str], tokens: Collection[PathToken], dat_file_names: Sequence[str | None], binder: _AuxiliaryBinder,
     ) -> None:
+        self.__binder = binder
         self.__collection = collection
         self.__convert = convert
         self.__dat_file_names = dat_file_names
@@ -997,19 +1260,27 @@ class _Selector:
                 for file in files
             )
 
-        return replace(
+        selected = replace(
             self.__game(game, GameKind.ITEMS, files, tuple(dict.fromkeys(path for each in chosen for path in each.paths))),
             kind=GameKind.IMAGE if alone else GameKind.ITEMS,
             not_converted=tuple(dict.fromkeys(
                 each.rom.source for each in chosen if each.file.convert is None and each.rom.reference.format in self.__convert
             )),
         )
+        # Only the ROMs that the data is taken from count, each with the first file it supplies.
+        owners: dict[Path, tuple[int | None, _FoundROM]] = {}
+
+        for index, each in enumerate(chosen):
+            owners.setdefault(each.rom.source, (None if alone else index, each.rom))
+
+        return self.__binder.bind(selected, owners.values())
 
     def __image_game(self: Self, game: AssembledGame, rom: _FoundROM) -> SelectedGame:
         '''Return a game that is a copy of a whole ROM.'''
         matched = frozenset(name for record in game.images[rom.source] for name in record.matched)
         files = tuple(replace(file, matched=matched) for file in rom.files)
-        return _convert_game(self.__game(game, GameKind.IMAGE, files, (*rom.paths, *rom.reference.patches)), rom, self.__convert)
+        selected = _convert_game(self.__game(game, GameKind.IMAGE, files, (*rom.paths, *rom.reference.patches)), rom, self.__convert)
+        return self.__binder.bind(selected, ((None, rom),))
 
     def __game(self: Self, game: AssembledGame, kind: GameKind, files: tuple[SelectedFile, ...], paths: tuple[Path, ...]) -> SelectedGame:
         database = self.__collection[game.database]
@@ -1087,6 +1358,7 @@ def select_with_dats(
     convert: Mapping[str, str] = frozendict(),
     tokens: Collection[PathToken] = (),
     dat_file_names: Sequence[str | None] = (),
+    aux_filter: AuxiliaryFilter = AuxiliaryFilter(),
 ) -> SelectionResult:
     '''Select the entries of DATs that the ROMs found under `options.root` complete, in the order of the DATs and their entries.
 
@@ -1115,6 +1387,11 @@ def select_with_dats(
        its extension, or None if it is not known, and is only needed for
        PathToken.DAT_FILE_NAME.
 
+       The auxiliary files that `aux_filter` selects are copied with the
+       ROMs that they belong to, if data of these is used. This does not
+       apply to files that match an entry of a DAT themselves, even if it is
+       not selected.
+
        `archive_finder` is called once after the scan with each form that
        the games can have, with all sources of their files. It returns a
        function that is then called with these forms, and that returns the
@@ -1133,7 +1410,7 @@ def select_with_dats(
         options.root, None, executor, choose_format=choose_format, observer=observer, max_pending=max_pending, batch_size=SCAN_BATCH_SIZE,
         cancelled=cancelled, scan_batch=partial(
             _match_batch, options=options, sources=sources, dats=dats, hashes=tuple(hashes), collection=None if executor is not None else collection,
-            convert=frozenset(convert),
+            convert=frozenset(convert), aux_filter=aux_filter,
         ),
     )
     _check_dats(dats)
@@ -1143,7 +1420,10 @@ def select_with_dats(
     for rom in roms.values():
         assembler.add(rom.records)
 
-    selector = _Selector(collection, dat_folders, roms, options.root, convert, tokens, dat_file_names)
+    reasons = {item.path: item.reason for item in report.items if isinstance(item, _SkippedFile)}
+    regular = {path for rom in roms.values() if rom.records or rom.filtered for path in rom.paths}
+    binder = _AuxiliaryBinder(options.root, regular, (*reasons, *(path for rom in roms.values() for path in rom.paths)))
+    selector = _Selector(collection, dat_folders, roms, options.root, convert, tokens, dat_file_names, binder)
 
     try:
         complete = {(game.database, game.entry): game for game in assembler.games()}
@@ -1160,7 +1440,6 @@ def select_with_dats(
 
     used = {path for game in games for path in game.paths}
     order = tuple(SkipReason).index
-    reasons = {item.path: item.reason for item in report.items if isinstance(item, _SkippedFile)}
 
     for rom in roms.values():
         for path, reason in _skip_reasons(rom, complete):
@@ -1179,6 +1458,7 @@ __all__: Final = (
     'DatChanged',
     'FindArchive',
     'GameKind',
+    'SelectedAuxiliary',
     'SelectedFile',
     'SelectedGame',
     'SelectionResult',

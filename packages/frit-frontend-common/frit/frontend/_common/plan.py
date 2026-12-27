@@ -5,7 +5,8 @@
 
    make_plan() turns a SelectionResult into a Plan, which lists every file
    to write before anything is written, so that all clashes between games
-   are known in advance.'''
+   are known in advance. Auxiliary files are only planned once all other
+   files are, so that they never keep a game from being written.'''
 
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, cast
@@ -14,7 +15,7 @@ lazy from pathlib import PurePosixPath
 
 from frit.core.types.exceptions import FRITException
 
-lazy from .output_path import PathLayout, UnsafePath, archive_paths, member_paths, output_paths, path_key, template_folders
+lazy from .output_path import PathLayout, UnsafePath, archive_paths, auxiliary_path, member_paths, output_paths, path_key, template_folders
 lazy from .scan import ScanFailure, describe_error
 lazy from .selection import SkipReason, group_skipped
 
@@ -95,10 +96,13 @@ class PlannedGame:
 
        `outputs` holds the positions of its files in the outputs of the plan,
        which several games may share. `source` is the position of the game in
-       the selection, which is the same for all of its copies.'''
+       the selection, which is the same for all of its copies.
+       `auxiliary_outputs` holds the positions of its auxiliary files in the
+       auxiliary outputs of the plan, which are separate.'''
     game: GameName
     outputs: tuple[int, ...]
     source: int = 0
+    auxiliary_outputs: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -130,7 +134,13 @@ class Plan:
 
        `copies` maps the positions of the outputs of later copies of a game
        to those with the same data of the copies before them. These come
-       later in `outputs` if another game already needed the output.'''
+       later in `outputs` if another game already needed the output.
+
+       `auxiliary_outputs` holds the auxiliary files to write, in the same
+       order. None of them has the path of another output.
+       `auxiliary_skipped` counts those of the planned games that are left
+       out, and `auxiliary_warnings` says why. These files are not in
+       `skipped`, unlike the auxiliary files of games that are left out.'''
     outputs: tuple[PlannedFile | PlannedArchive, ...]
     games: tuple[PlannedGame, ...]
     clashes: tuple[Clash, ...] = ()
@@ -139,6 +149,9 @@ class Plan:
     errors: tuple[ScanFailure, ...] = ()
     not_converted: tuple[Path, ...] = ()
     copies: frozendict[int, tuple[int, ...]] = frozendict()
+    auxiliary_outputs: tuple[PlannedOutput, ...] = ()
+    auxiliary_skipped: int = 0
+    auxiliary_warnings: tuple[str, ...] = ()
 
 
 class _GameClash(FRITException):
@@ -154,10 +167,13 @@ class _GameClash(FRITException):
 class _Planner:
     '''Collects the outputs of the games added to it. Instances are not meant to be used from several threads at once.'''
     __slots__ = (
+        '__auxiliary_files',
+        '__auxiliary_owners',
         '__files',
         '__folders',
         '__hash_source',
         '__owners',
+        'auxiliary_outputs',
         'games',
         'outputs',
     )
@@ -170,6 +186,10 @@ class _Planner:
         self.__folders: dict[str, int] = {}
         #: The position of the first game that needs each output.
         self.__owners: list[int] = []
+        #: The position of the auxiliary output at each path, by the key of the path, and that of the first game that needs each of them.
+        self.__auxiliary_files: dict[str, int] = {}
+        self.__auxiliary_owners: list[int] = []
+        self.auxiliary_outputs: list[PlannedOutput] = []
         self.games: list[PlannedGame] = []
         self.outputs: list[PlannedFile | PlannedArchive] = []
 
@@ -253,6 +273,53 @@ class _Planner:
         self.games.append(PlannedGame(game=name, outputs=tuple(self.__files[key] for key in files), source=source))
         return tuple(self.__files[path_key(output.path)] for output in outputs)
 
+    def __same_auxiliary(self: Self, first: SourceRef, second: SourceRef, same_size: bool) -> bool:
+        '''Return whether two auxiliary files have the same data, which is only read if they are different files of the same size.'''
+        if (first.path, first.fingerprints) == (second.path, second.fingerprints):
+            return True
+
+        return same_size and (hashes := self.__hash_source(first)) is not None and hashes == self.__hash_source(second)
+
+    def add_auxiliary(self: Self, position: int, output: PlannedOutput) -> tuple[bool, str | None]:
+        '''Add an auxiliary file of the game at `position`, once all games are added.
+
+           Returns whether the file will be written, and a message if it is
+           left out, or shared with another game. Any other output comes
+           first, even if it has the same data.'''
+        key = path_key(output.path)
+        folders = {path_key(parent) for parent in output.path.parents[:-1]}
+        game = self.games[position]
+        skipping = f'Skipping the auxiliary file {output.source.path} of {game.game}'
+
+        if key in self.__files or not folders.isdisjoint(self.__files):
+            return False, f'{skipping}: a file that belongs to a game needs the path {str(output.path)!r}'
+        if key in self.__folders or not folders.isdisjoint(self.__auxiliary_files):
+            return False, f'{skipping}: the path {str(output.path)!r} is needed as both a file and a folder'
+
+        message = None
+
+        if key in self.__auxiliary_files:
+            index = self.__auxiliary_files[key]
+            planned = self.auxiliary_outputs[index]
+            other = self.games[self.__auxiliary_owners[index]].game
+
+            if not self.__same_auxiliary(planned.source, output.source, planned.size == output.size):
+                return False, f'{skipping}: {other} already needs the path {str(output.path)!r} for an auxiliary file with other data'
+            if index in game.auxiliary_outputs:
+                return True, None
+
+            message = f'The auxiliary file {str(output.path)!r} is written once for {other} and {game.game}, as it has the same data for both'
+        else:
+            index = self.__auxiliary_files[key] = len(self.auxiliary_outputs)
+            self.auxiliary_outputs.append(output)
+            self.__auxiliary_owners.append(position)
+
+            for folder in folders:
+                self.__folders.setdefault(folder, position)
+
+        self.games[position] = replace(game, auxiliary_outputs=(*game.auxiliary_outputs, index))
+        return True, message
+
 
 def _copied_output(path: PurePosixPath, file: SelectedFile) -> PlannedOutput:
     return PlannedOutput(path=path, size=file.size, source=file.sources[0], digests=file.digests, header_only=file.header_only)
@@ -275,8 +342,11 @@ def _recorded_size(source: SourceRef) -> int:
 
 def _packed_outputs(
     game: SelectedGame, name: GameName, planner: _Planner, rules: TargetRules, layout: PathLayout, folders: Sequence[str], packer: Packer,
-) -> tuple[PlannedFile | PlannedArchive, ...]:
-    '''Return the archive of a game, followed by its MAME disks. Raises UnsafePath and _GameClash.'''
+) -> tuple[tuple[PlannedFile | PlannedArchive, ...], PurePosixPath, tuple[PurePosixPath, ...]]:
+    '''Return the archive of a game, followed by its MAME disks. Raises UnsafePath and _GameClash.
+
+       The other values are the path of the archive, and for each file of
+       the game its path in the archive, or in the target for a MAME disk.'''
     names = member_paths(game, rules)
     path, disks = archive_paths(game, rules, packer.format.extension, layout, folders)
     members = tuple(_output(member, file) for member, file in zip(names, game.files, strict=True) if member is not None)
@@ -285,7 +355,57 @@ def _packed_outputs(
     # The size is the one that the scan found, as the archive may be gone by now, which is only an error of this file.
     copy = None if source is None else PlannedOutput(path=path, size=_recorded_size(source), source=source)
     archive = PlannedArchive(path=path, members=planner.members(name, path, members), copy=copy)
-    return archive, *(_output(disk, file) for disk, file in zip(disks, game.files, strict=True) if disk is not None)
+    outputs = (archive, *(_output(disk, file) for disk, file in zip(disks, game.files, strict=True) if disk is not None))
+    # Each file has either a name in the archive or a path as a disk.
+    file_paths = tuple(cast('PurePosixPath', member or disk) for member, disk in zip(names, disks, strict=True))
+    return outputs, path, file_paths
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _PlannedCopy:
+    '''A copy of a game that was planned at `position`, with the paths that auxiliary_path() needs.'''
+    game: SelectedGame
+    position: int
+    archive_path: PurePosixPath | None
+    file_paths: tuple[PurePosixPath, ...]
+
+
+def _plan_auxiliaries(planner: _Planner, copies: Sequence[_PlannedCopy], rules: TargetRules) -> tuple[set[Path], int, tuple[str, ...]]:
+    '''Plan the auxiliary files of all copies of the games that are written.
+
+       Returns the paths of those that are written or left out, the number
+       of times that one is left out, and the warnings.'''
+    handled: set[Path] = set()
+    skipped = 0
+    warnings: list[str] = []
+    seen: set[int] = set()
+
+    for copy in copies:
+        game, source = copy.game, planner.games[copy.position].source
+
+        if source not in seen:
+            # What the selection left out does not depend on the copy.
+            seen.add(source)
+            handled.update(game.auxiliary_skipped_paths)
+            skipped += len(game.auxiliary_skipped_paths)
+            warnings.extend(game.auxiliary_warnings)
+
+        for aux in game.auxiliary_files:
+            handled.add(aux.source.path)
+
+            try:
+                path = auxiliary_path(game, aux, rules, copy.file_paths, archive_path=copy.archive_path)
+                written, message = planner.add_auxiliary(copy.position, PlannedOutput(path=path, size=aux.size, source=aux.source))
+            except UnsafePath as error:
+                name = planner.games[copy.position].game
+                written, message = False, f'Skipping the auxiliary file {aux.source.path} of {name}: {error}'
+
+            skipped += not written
+
+            if message is not None:
+                warnings.append(message)
+
+    return handled, skipped, tuple(warnings)
 
 
 def make_plan(
@@ -322,7 +442,14 @@ def make_plan(
        it fails, this is a single error, and the source is handled as
        different from all others, except that BrokenExecutor and CancelledError are not
        caught. `warn` is called with a message for each game or copy that is
-       left out, as soon as it is.'''
+       left out, as soon as it is.
+
+       The auxiliary files of the games and copies that are not left out are
+       planned after all of them, with the paths of auxiliary_path(). Those
+       whose path is not possible, or is needed for anything else, are left
+       out on their own. Two with the same path and data are written once.
+       `warn` is not called for these, as Plan.auxiliary_warnings has the
+       messages.'''
     if layout is None:
         layout = PathLayout()
 
@@ -347,6 +474,7 @@ def make_plan(
     not_converted: set[Path] = set()
     refused: list[tuple[SelectedGame, SkipReason]] = []
     copies: dict[int, tuple[int, ...]] = {}
+    accepted: list[_PlannedCopy] = []
 
     for source, game in enumerate(selection.games):
         packs = packer is not None and packer.packs(game)
@@ -362,15 +490,22 @@ def make_plan(
             name = replace(whole, folder='/'.join(folders)) if len(targets) > 1 else whole
 
             try:
-                outputs = (
-                    _packed_outputs(game, name, planner, rules, layout, folders, packer) if packer is not None and packs
-                    else tuple(map(_output, output_paths(game, rules, layout, folders), game.files))
-                )
+                archive_path = None
+
+                if packer is not None and packs:
+                    outputs, archive_path, file_paths = _packed_outputs(game, name, planner, rules, layout, folders, packer)
+                else:
+                    file_paths = output_paths(game, rules, layout, folders)
+                    outputs = tuple(map(_output, file_paths, game.files))
+
                 paths = tuple(path_key(output.path) for output in outputs)
 
                 if paths not in tried:
                     tried.add(paths)
                     planned.append(planner.add(name, outputs, source))
+                    accepted.append(_PlannedCopy(
+                        game=game, position=len(planner.games) - 1, archive_path=archive_path, file_paths=file_paths,
+                    ))
             except UnsafePath as error:
                 reasons_left_out.append(error.reason)
                 warn(f'Skipping {name}: {error}')
@@ -406,15 +541,20 @@ def make_plan(
             if path not in used:
                 reasons[path] = min(reason, reasons.get(path, reason), key=order)
 
+    handled, auxiliary_skipped, auxiliary_warnings = _plan_auxiliaries(planner, accepted, rules)
+
     return Plan(
         outputs=tuple(planner.outputs),
         games=tuple(planner.games),
         clashes=tuple(clashes),
-        skipped=group_skipped(reasons),
+        skipped=group_skipped({path: reason for path, reason in reasons.items() if path not in handled}),
         incomplete=selection.incomplete,
         errors=(*selection.errors, *errors),
         not_converted=tuple(sorted(not_converted)),
         copies=frozendict(copies),
+        auxiliary_outputs=tuple(planner.auxiliary_outputs),
+        auxiliary_skipped=auxiliary_skipped,
+        auxiliary_warnings=auxiliary_warnings,
     )
 
 

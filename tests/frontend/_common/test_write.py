@@ -37,7 +37,7 @@ lazy from frit.frontend._common.archive_output import Packer, archive_format
 lazy from frit.frontend._common.output_path import PathLayout, TargetRules, member_paths
 lazy from frit.frontend._common.path_template import PathTemplate, PathToken
 lazy from frit.frontend._common.plan import Plan, PlannedArchive, PlannedConversion, make_plan
-lazy from frit.frontend._common.selection import SkipReason, SourceRef
+lazy from frit.frontend._common.selection import SelectedAuxiliary, SkipReason, SourceRef
 lazy from frit.frontend._common.write import BuiltOutput, ManageSummary, StopReason, WriteOptions, run_plan
 lazy from tests.disc_descriptors import write_companion_cue
 lazy from tests.frontend.rom_library import Library
@@ -65,17 +65,21 @@ if TYPE_CHECKING:
 
 class Observer(WriteObserver):
     '''Records the calls of its methods.'''
-    __slots__ = ('advanced', 'errors')
+    __slots__ = ('advanced', 'errors', 'warnings')
 
     def __init__(self: Self) -> None:
         self.advanced = 0
         self.errors: list[tuple[str, str]] = []
+        self.warnings: list[str] = []
 
     def advance(self: Self) -> None:
         self.advanced += 1
 
     def error(self: Self, path: Path, error: str, /) -> None:
         self.errors.append((path.name, error))
+
+    def warn(self: Self, message: str, /) -> None:
+        self.warnings.append(message)
 
 
 class Target:
@@ -1289,6 +1293,8 @@ def test_data(target: Target) -> None:
 
     assert target.run().data == {
         'games_written': 0, 'files_written': 0, 'files_replaced': 0, 'files_present': 0, 'files_not_attempted': 0,
+        'auxiliary_written': 0, 'auxiliary_replaced': 0, 'auxiliary_present': 0, 'auxiliary_not_attempted': 0, 'auxiliary_skipped': 0,
+        'auxiliary_warnings': [],
         'skipped': {'incomplete': 1, 'unmatched': 2}, 'incomplete': [{'group': 'dat', 'name': 'Partial', 'missing': ['gone']}],
         'clashes': [], 'header_only_disks': 0, 'not_converted': 0,
         'errors': [{'path': str(target.target / 'a'), 'error': 'There is a directory with the name of the file'}], 'stopped': None,
@@ -2263,3 +2269,212 @@ def test_convert_worker_lost(disc: Target) -> None:
 def test_describe_error(error: Exception, expected: str) -> None:
     '''Errors MUST be described without the paths of an OSError, but with the messages of FRIT errors that derive from it.'''
     assert write._describe(error) == expected
+
+
+def _with_auxiliaries(target: Target, games: dict[str, dict[str, bytes]], auxiliaries: dict[str, dict[str, bytes]]) -> Plan:
+    '''Write games, and plan them with auxiliary files, given by game with their names and data, which are written to `aux`.'''
+    target.games(games)
+    selection = target.library.select()
+
+    def attach(game: SelectedGame) -> SelectedGame:
+        files = []
+        for name, data in auxiliaries.get(game.name, {}).items():
+            path = target.library.write(f'aux/{game.name}/{name}', data)
+            state = util.path_fingerprint(path)
+            files.append(SelectedAuxiliary(
+                source=SourceRef(path=path, format='raw', fingerprints=((path, state),)), size=len(data), rel_dir=PurePosixPath(),
+                source_name=name, matches_rom_stem=False, extension=path.suffix, owner_file_index=0,
+            ))
+        return replace(game, auxiliary_files=tuple(files))
+
+    return target.plan(replace(selection, games=tuple(map(attach, selection.games))))
+
+
+def _auxiliary_counts(summary: ManageSummary) -> tuple[int, int, int, int, int]:
+    '''Return the numbers of auxiliary files written, replaced, present, not attempted, and skipped.'''
+    return (
+        summary.auxiliary_written, summary.auxiliary_replaced, summary.auxiliary_present, summary.auxiliary_not_attempted,
+        summary.auxiliary_skipped,
+    )
+
+
+AUXILIARIES: dict[str, dict[str, bytes]] = {'One': {'a.txt': b'aux a'}, 'Two': {'b.txt': b'aux b', 'c.txt': b'aux c'}}
+ALL_WRITTEN: dict[str, bytes] = WRITTEN | {'a.txt': b'aux a', 'Two/b.txt': b'aux b', 'Two/c.txt': b'aux c'}
+
+
+def test_auxiliaries(target: Target) -> None:
+    '''Auxiliary files MUST be written once all games are, and MUST only be counted as such.'''
+    plan = _with_auxiliaries(target, GAMES, AUXILIARIES)
+    summary = target.run(plan=plan)
+
+    assert target.files() == ALL_WRITTEN
+    assert (_counts(summary), _auxiliary_counts(summary)) == ((2, 3, 0, 0, 0), (3, 0, 0, 0, 0))
+    assert (target.observer.advanced, target.observer.warnings) == (6, [])
+    summary = target.run(plan=plan)
+    assert (_counts(summary), _auxiliary_counts(summary)) == ((0, 0, 0, 3, 0), (0, 0, 3, 0, 0))
+
+
+@pytest.mark.parametrize(('overwrite', 'counts'), (
+    (Overwrite.NEVER, (1, 0, 2, 0, 0)), (Overwrite.INVALID, (1, 1, 1, 0, 0)), (Overwrite.MISMATCH, (1, 1, 1, 0, 0)),
+    (Overwrite.ALWAYS, (1, 2, 0, 0, 0)),
+))
+def test_overwrite_auxiliaries(overwrite: Overwrite, counts: tuple[int, ...], target: Target) -> None:
+    '''Existing auxiliary files MUST be replaced like other files.'''
+    plan = _with_auxiliaries(target, GAMES, AUXILIARIES)
+    target.existing({'a.txt': b'old', 'Two/b.txt': b'aux b'})
+    summary = target.run(overwrite, plan=plan)
+
+    assert _auxiliary_counts(summary) == counts
+    assert target.files() == ALL_WRITTEN | ({'a.txt': b'old'} if overwrite is Overwrite.NEVER else {})
+
+
+@pytest.mark.parametrize('overwrite', (Overwrite.NEVER, Overwrite.ALWAYS))
+def test_failed_auxiliary(overwrite: Overwrite, target: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An auxiliary file that cannot be written MUST be an error, but MUST NOT affect its game or other auxiliary files.'''
+    plan = _with_auxiliaries(target, GAMES, AUXILIARIES)
+    old = {'Two/b': b'old', 'Two/b.txt': b'old'} if overwrite is Overwrite.ALWAYS else {}
+    target.existing(old)
+    _fail_at(monkeypatch, 'b.txt', OSError(errno.EIO, 'Broken'))
+    summary = target.run(overwrite, plan=plan)
+
+    expected = {name: data for name, data in ALL_WRITTEN.items() if name != 'Two/b.txt'}
+    assert target.files() == expected | ({'Two/b.txt': b'old'} if old else {})
+    assert (summary.games_written, _auxiliary_counts(summary), summary.stopped) == (2, (2, 0, 0, 0, 0), None)
+    assert [failure.path.name for failure in summary.errors] == ['b.txt']
+    assert target.observer.advanced == 6
+
+
+def test_changed_auxiliary(target: Target) -> None:
+    '''An auxiliary file that was changed after the scan MUST NOT be written, unlike the ROM it belongs to.'''
+    plan = _with_auxiliaries(target, GAMES, AUXILIARIES)
+    path = target.library.roms / 'aux' / 'One' / 'a.txt'
+    wait_for_new_timestamp(path)
+    path.write_bytes(b'other')
+    summary = target.run(plan=plan)
+
+    assert (summary.games_written, [failure.path.name for failure in summary.errors]) == (2, ['a.txt'])
+    assert 'a.txt' not in target.files()
+
+
+def test_auxiliaries_of_failed_game(target: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The auxiliary files of a game that failed MUST NOT be written, unless another game shares them.'''
+    games = {'One': {'a': b'1a'}, 'Two': {'b': b'2b'}}
+    shared = {'shared.txt': b'shared'}
+    target.games(games)
+    plan = _with_auxiliaries(target, games, {'One': {'a.txt': b'aux a'}, 'Two': shared})
+    first, second = plan.games
+    plan = replace(plan, games=(replace(first, auxiliary_outputs=(*first.auxiliary_outputs, *second.auxiliary_outputs)), second))
+    _fail_at(monkeypatch, '1a', OSError(errno.EIO, 'Broken'))
+    summary = target.run(plan=plan)
+
+    assert target.files() == {'b': b'2b'} | shared
+    assert (summary.games_written, _auxiliary_counts(summary)) == (1, (1, 0, 0, 1, 0))
+    assert target.observer.advanced == 4
+
+
+def test_disk_full_for_auxiliary(target: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A disk that becomes full while an auxiliary file is written MUST stop the run, and MUST keep the games.'''
+    plan = _with_auxiliaries(target, GAMES, AUXILIARIES)
+    _fail_at(monkeypatch, 'b.txt', OSError(errno.ENOSPC, 'Full'))
+    summary = target.run(plan=plan)
+
+    assert target.files() == WRITTEN | {'a.txt': b'aux a'}
+    assert (summary.stopped, summary.games_written, _auxiliary_counts(summary)) == (StopReason.DISK_FULL, 2, (1, 0, 0, 1, 0))
+
+
+@pytest.mark.parametrize('stopped', ('games', 'auxiliaries'))
+def test_cancel_auxiliaries(stopped: str, target: Target) -> None:
+    '''No auxiliary file MUST be written once a run is cancelled.'''
+    plan = _with_auxiliaries(target, GAMES, AUXILIARIES)
+    summary = target.run(plan=plan, cancelled=lambda: target.observer.advanced >= (4 if stopped == 'auxiliaries' else 1))
+
+    assert summary.stopped is StopReason.CANCELLED
+    assert _auxiliary_counts(summary) == ((1, 0, 0, 2, 0) if stopped == 'auxiliaries' else (0, 0, 0, 3, 0))
+    assert summary.games_written == (2 if stopped == 'auxiliaries' else 1)
+
+
+def test_lost_worker_for_auxiliary(target: Target) -> None:
+    '''An executor that breaks while an auxiliary file is written MUST stop the run.'''
+    plan = _with_auxiliaries(target, GAMES, AUXILIARIES)
+
+    class Breaking(ThreadPoolExecutor):
+        def submit(self: Self, fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Future[Any]:
+            if any(getattr(getattr(arg, 'path', None), 'name', None) == 'b.txt' for arg in args):
+                raise BrokenExecutor
+            return super().submit(fn, *args, **kwargs)
+
+    with Breaking(1) as executor:
+        summary = target.run(plan=plan, executor=executor)
+
+    assert (summary.stopped, _auxiliary_counts(summary)) == (StopReason.WORKER_LOST, (1, 0, 0, 2, 0))
+
+
+@pytest.mark.parametrize('overwrite', (Overwrite.NEVER, Overwrite.ALWAYS))
+def test_auxiliary_yields_to_converted_file(overwrite: Overwrite, disc: Target) -> None:
+    '''An auxiliary file MUST be left out if a ROM of any game that is converted has a file with its path, whatever is replaced.'''
+    disc.library.write('first', b'first')
+    disc.library.dat('a', {'First': {'first': b'first'}})
+    selection = disc.library.select(convert=disc.convert)
+    path = disc.library.write('aux.bin', b'auxiliary')
+    source = SourceRef(path=path, format='raw', fingerprints=((path, util.path_fingerprint(path)),))
+    auxiliaries = tuple(
+        SelectedAuxiliary(
+            source=source, size=9, rel_dir=PurePosixPath(folder), source_name=name, matches_rom_stem=False, extension='.bin', owner_file_index=0,
+        ) for folder, name in (('', TRACKS[0]), (TRACKS[1], 'x.bin'), ('', 'kept.bin'))
+    )
+    first, *others = selection.games
+    assert first.name == 'First'
+    plan = disc.plan(replace(selection, games=(replace(first, auxiliary_files=auxiliaries), *others)))
+    track = plan.outputs[-1].path.parent / TRACKS[0]
+    summary = disc.run(overwrite, plan=plan)
+
+    files = disc.files()
+    assert files[str(track)] != b'auxiliary'
+    assert files['kept.bin'] == b'auxiliary'
+    assert (_auxiliary_counts(summary), summary.errors) == ((1, 0, 0, 0, 2), ())
+    assert list(summary.auxiliary_warnings) == disc.observer.warnings
+    assert all('converted ROM needs the path' in warning for warning in summary.auxiliary_warnings)
+    assert len(summary.auxiliary_warnings) == 2
+    assert disc.observer.advanced == len(plan.outputs) + 3
+
+
+def test_reflink_auxiliaries(target: Target, copies: CopyReflinks) -> None:
+    '''An auxiliary file on disk MUST be a reflink of its source.'''
+    target.template = None
+    plan = _with_auxiliaries(target, GAMES, AUXILIARIES)
+    summary = target.run(plan=plan)
+
+    assert (summary.errors, target.files()) == ((), ALL_WRITTEN)
+    assert {'a.txt', 'b.txt', 'c.txt'} <= set(copies.names)
+
+
+def test_contained_auxiliary(target: Target) -> None:
+    '''An auxiliary file in an archive MUST be extracted.'''
+    path = target.library.zip('set.zip', {'a': b'1a', 'a.txt': b'aux a'})
+    target.library.dat('dat', {'One': {'a': b'1a'}})
+    selection = target.library.select()
+    source = SourceRef(path=path / 'a.txt', format='raw', contained=True, fingerprints=((path, util.path_fingerprint(path)),))
+    auxiliary = SelectedAuxiliary(
+        source=source, size=5, rel_dir=PurePosixPath('docs'), source_name='a.txt', matches_rom_stem=True, extension='.txt', owner_file_index=0,
+    )
+    plan = target.plan(replace(selection, games=(replace(selection.games[0], auxiliary_files=(auxiliary,)),)))
+
+    assert _auxiliary_counts(target.run(plan=plan)) == (1, 0, 0, 0, 0)
+    assert target.files() == {'a': b'1a', 'docs/a.txt': b'aux a'}
+
+
+def test_unwritten_auxiliaries() -> None:
+    '''The summary of a run that wrote nothing MUST have the same fields as any other.'''
+    summary = ManageSummary.unwritten(StopReason.CANCELLED)
+    assert (_auxiliary_counts(summary), summary.auxiliary_warnings) == ((0, 0, 0, 0, 0), ())
+    assert summary.data['auxiliary_warnings'] == []
+
+
+def test_shared_auxiliary(target: Target) -> None:
+    '''An auxiliary file that two games share MUST be written and counted once.'''
+    plan = _with_auxiliaries(target, GAMES, {'One': {'a.txt': b'aux a'}})
+    first, second = plan.games
+    plan = replace(plan, games=(first, replace(second, auxiliary_outputs=first.auxiliary_outputs)))
+
+    assert _auxiliary_counts(target.run(plan=plan)) == (1, 0, 0, 0, 0)
+    assert target.observer.advanced == 4

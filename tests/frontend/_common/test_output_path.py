@@ -8,25 +8,26 @@ import errno
 import os
 
 from dataclasses import replace
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, cast
 lazy import struct
 
-lazy from pathlib import PurePosixPath
 lazy from types import SimpleNamespace
 
 import pytest
 
 from frit.frontend._common.output_path import GameSubdir, PathLayout, TargetRules
 from frit.frontend._common.path_template import PathToken
-from frit.frontend._common.selection import GameKind, SelectedFile, SelectedGame, SkipReason, SourceRef
+from frit.frontend._common.selection import GameKind, SelectedAuxiliary, SelectedFile, SelectedGame, SkipReason, SourceRef
 from tests.disc_descriptors import DescriptorTrack
 lazy from frit.core.util import set_aside_outputs
 lazy from frit.frontend._common import output_path
 lazy from frit.frontend._common.output_path import (
     UnsafePath,
     archive_paths,
+    auxiliary_path,
     member_paths,
+    name_characters,
     output_paths,
     path_key,
     portable_rules,
@@ -675,3 +676,96 @@ def test_template_names() -> None:
     for name in ('..', 'x' * 256):
         with pytest.raises(UnsafePath):
             output_paths(game, EXT4, layout, (name,))
+
+
+def _auxiliary(name: str, *, renamed: bool = False, folder: str = '', owner: int | None = None) -> SelectedAuxiliary:
+    '''Return an auxiliary file, which has the name of its ROM if `renamed` is True.'''
+    return SelectedAuxiliary(
+        source=SourceRef(path=Path(folder, name), format='raw'), size=1, rel_dir=PurePosixPath(folder), source_name=name,
+        matches_rom_stem=renamed, extension=PurePosixPath(name).suffix, owner_file_index=owner,
+    )
+
+
+NOTES: Final = _auxiliary('notes.txt', owner=0)
+
+
+@pytest.mark.parametrize(('kind', 'files', 'auxiliaries', 'expected'), (
+    (GameKind.ITEMS, (_file('a.nes'),), (), 'a.nes'),
+    (GameKind.ITEMS, (_file('a.nes'),), (NOTES,), 'Game/a.nes'),
+    (GameKind.IMAGE, (_file('x.chd', ending='.chd'),), (), 'Game.chd'),
+    (GameKind.IMAGE, (_file('x.chd', ending='.chd'),), (_auxiliary('notes.txt'),), 'Game/Game.chd'),
+    (GameKind.SET, (_file('a.p1', fixed=True),), (), 'Game/a.p1'),
+    (GameKind.ITEMS, (_file('disk', disk=True),), (), 'Game/disk.chd'),
+))
+def test_auxiliary_subdir(kind: GameKind, files: tuple[SelectedFile, ...], auxiliaries: tuple[SelectedAuxiliary, ...], expected: str) -> None:
+    '''Auxiliary files MUST only count for the folder of a game if this is selected.'''
+    game = _game(*files, kind=kind, auxiliary_files=auxiliaries)
+    assert _paths(game, dat_name=False, game_subdir=GameSubdir.MULTI_AUX) == [expected]
+    without = replace(game, auxiliary_files=())
+    assert _paths(game, dat_name=False) == _paths(without, dat_name=False)
+
+
+def test_auxiliary_subdir_of_archive() -> None:
+    '''The archive of a game MUST only get a folder for auxiliary files if this is selected, in which its MAME disks are as well.'''
+    game = _game(_file('a.p1'), _file('disk', disk=True), auxiliary_files=(NOTES,))
+    layout = PathLayout(dat_name=False, game_subdir=GameSubdir.MULTI_AUX)
+    disk = PurePosixPath('Game/disk.chd')
+
+    assert archive_paths(game, EXT4, '.zip', layout) == (PurePosixPath('Game/Game.zip'), (None, disk))
+    assert archive_paths(game, EXT4, '.zip', PathLayout(dat_name=False)) == (PurePosixPath('Game.zip'), (None, disk))
+    without = replace(game, auxiliary_files=())
+    assert archive_paths(without, EXT4, '.zip', layout) == (PurePosixPath('Game.zip'), (None, disk))
+
+
+ITEMS: Final = _game(_file('One (v1.0).nes'), _file('sub/Two.nes'))
+IMAGE: Final = _game(_file('code/x.bin', ending='.bin'), _file('content/y.bin', fixed=True), kind=GameKind.IMAGE, name='A/Game v1.0')
+
+
+@pytest.mark.parametrize(('game', 'auxiliary', 'expected'), (
+    (ITEMS, _auxiliary('x.ips1', renamed=True, owner=0), 'Game/One (v1.0).ips1'),
+    (ITEMS, _auxiliary('x.dosc', renamed=True, owner=1), 'Game/sub/Two.dosc'),
+    (ITEMS, _auxiliary('x.txt', owner=1, folder='docs/more'), 'Game/sub/docs/more/x.txt'),
+    (_game(_file('One.nes')), _auxiliary('x.dosc', renamed=True, owner=0), 'One.dosc'),
+    (IMAGE, _auxiliary('x.ips', renamed=True), 'A/Game v1.0/Game v1.0.ips'),
+    (IMAGE, _auxiliary('x.txt', folder='docs'), 'A/Game v1.0/docs/x.txt'),
+    (_game(_file('x.chd', ending='.chd'), kind=GameKind.IMAGE), _auxiliary('x.ips', renamed=True), 'Game.ips'),
+    (_game(_file('x.nes'), kind=GameKind.ROM, name='x'), _auxiliary('X.ips', renamed=True), 'x.ips'),
+    (_game(_file('p/1.p1', fixed=True), kind=GameKind.SET), _auxiliary('set.txt', renamed=True), 'Game/Game.txt'),
+))
+def test_auxiliary_path(game: SelectedGame, auxiliary: SelectedAuxiliary, expected: str) -> None:
+    '''An auxiliary file MUST be written beside the files of its ROM, with the same name if it had the same name before.'''
+    paths = output_paths(game, EXT4, PathLayout(dat_name=False))
+    assert str(auxiliary_path(game, auxiliary, EXT4, paths)) == expected
+
+
+@pytest.mark.parametrize(('game', 'auxiliary', 'expected'), (
+    (_game(_file('One.nes')), _auxiliary('x.dosc', renamed=True, owner=0), 'Game.dosc'),
+    (ITEMS, _auxiliary('x.dosc', renamed=True, owner=1), 'Two.dosc'),
+    (ITEMS, _auxiliary('x.txt', owner=1, folder='docs'), 'docs/x.txt'),
+    (IMAGE, _auxiliary('x.ips', renamed=True), 'A/Game v1.0.ips'),
+    (_game(_file('a.p1'), _file('disk', disk=True)), _auxiliary('d.txt', renamed=True, owner=1), 'Game/disk.txt'),
+    (_game(_file('a.p1'), _file('disk', disk=True)), _auxiliary('d.txt', owner=0), 'd.txt'),
+))
+def test_auxiliary_path_of_archive(game: SelectedGame, auxiliary: SelectedAuxiliary, expected: str) -> None:
+    '''An auxiliary file of a packed game MUST be written beside the archive, or beside the MAME disk it belongs to.'''
+    archive, disks = archive_paths(game, EXT4, '.zip', PathLayout(dat_name=False))
+    paths = tuple(cast('PurePosixPath', member or disk) for member, disk in zip(member_paths(game, EXT4), disks, strict=True))
+    assert str(auxiliary_path(game, auxiliary, EXT4, paths, archive_path=archive)) == expected
+
+
+def test_auxiliary_path_rules() -> None:
+    '''The names of auxiliary files MUST be changed for the target, and lengths limited with the temporary file.'''
+    game = _game(_file('a'))
+    paths = (PurePosixPath('a'),)
+    assert str(auxiliary_path(game, _auxiliary('a:b?.txt', folder='xx:y', owner=0), EXFAT, paths)) == 'xx_y/a_b_.txt'
+    for name, rules in (('b' * 60, TargetRules(name_limit=59)), ('b' * 60, TargetRules(path_limit=59)), ('b', TargetRules(path_limit=35))):
+        with pytest.raises(UnsafePath, match='too long'):
+            auxiliary_path(game, _auxiliary(name, owner=0), rules, paths)
+    with pytest.raises(UnsafePath):
+        auxiliary_path(game, _auxiliary('b', folder='..', owner=0), EXT4, paths)
+
+
+def test_name_characters_of_auxiliary_files() -> None:
+    '''The characters in the names and folders of auxiliary files MUST be tested as well.'''
+    game = _game(_file('a'), auxiliary_files=(_auxiliary('\u00e9.txt', folder='\u00fc/x'),))
+    assert {'\u00e9', '\u00fc'} <= set(name_characters((game,), PathLayout()))

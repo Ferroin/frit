@@ -20,11 +20,12 @@ import pytest
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.base import ROM
+lazy from frit.core.rom.base import ROM, AuxiliaryFile, AuxiliaryRole
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_dependencies_unchanged
 lazy from frit.frontend._common import selection
 lazy from frit.frontend._common.archive_output import CopyContainers, Packer, archive_format
+lazy from frit.frontend._common.auxiliary import AuxiliaryFilter, parse_auxiliary_files
 lazy from frit.frontend._common.dat_filter import build_filter
 lazy from frit.frontend._common.dat_load import DatSources
 lazy from frit.frontend._common.path_template import PathToken
@@ -32,7 +33,14 @@ lazy from frit.frontend._common.selection import GameKind, SkipReason
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_companion_cue
 lazy from tests.dolphin_images import build_gamecube_image
 lazy from tests.frontend.rom_library import Library, never_choose
-lazy from tests.helpers import synthetic_gb_rom, synthetic_n64_rom, wait_for_new_timestamp, write_dreamcast_sheet
+lazy from tests.helpers import (
+    require_named_pipes,
+    require_symlinks,
+    synthetic_gb_rom,
+    synthetic_n64_rom,
+    wait_for_new_timestamp,
+    write_dreamcast_sheet,
+)
 lazy from tests.isz_images import build_isz
 
 if TYPE_CHECKING:
@@ -484,7 +492,8 @@ def test_detected_member_without_path(library: Library) -> None:
 def test_described_set_folder(library: Library) -> None:
     '''A set in a folder of an archive MUST be described by the paths of its files, without repeated slashes.'''
     path = library.zip('set.zip', dict.fromkeys((*(f'sub/{name}' for name in ARCADE), 'sub//extra'), b'data'))
-    loaded = selection._load(path / 'sub', (cast('type[ROM]', FORMAT_REGISTRY['arcade']),), library.options(last_resort=False), None)
+    formats = (cast('type[ROM]', FORMAT_REGISTRY['arcade']),)
+    loaded = selection._load(path / 'sub', formats, library.options(last_resort=False), None, AuxiliaryFilter())
     found = selection._describe(loaded, whole=True)
 
     assert {file.name for file in found.files} == {*ARCADE, 'extra'}
@@ -1214,3 +1223,293 @@ def test_token_values_without_dat(library: Library) -> None:
     library.write('G (Japan) (Proto).gb', synthetic_gb_rom(0))
     (game,) = library.detect(tokens=tuple(PathToken)).games
     assert dict(game.token_values) == {PathToken.REGION: ('JPN',), PathToken.LANGUAGE: ('JA',), PathToken.TYPE: ('Prototype',)}
+
+
+def _package(library: Library, name: str) -> tuple[bytes, Path]:
+    '''Write a DOSBox Pure package and its overlay, returning the data of the package and the path of the overlay.'''
+    library.zip(f'{name}.dosc', {'SAVE.DAT': b'save'})
+    return library.zip(f'{name}.dosz', {'GAME.EXE': name.encode()}).read_bytes(), library.roms / f'{name}.dosc'
+
+
+@pytest.fixture
+def auxiliaries(library: Library, monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Path | str]]:
+    '''Return a map from the names of files without a format to their auxiliary files, by names in `roms` or as paths.'''
+    files: dict[str, list[Path | str]] = {}
+
+    def find(rom: ROM) -> tuple[AuxiliaryFile, ...]:
+        return tuple(AuxiliaryFile(path=library.roms / path, role=AuxiliaryRole.OTHER) for path in files.get(rom.primary_path.name, ()))
+
+    monkeypatch.setattr(FORMAT_REGISTRY['unknown-raw'], '_auxiliary_files', find)
+    return files
+
+
+def _auxiliary_names(game: selection.SelectedGame) -> list[str]:
+    return [str(item.rel_dir / item.source_name) for item in game.auxiliary_files]
+
+
+def test_auxiliary_files(library: Library) -> None:
+    '''The auxiliary files of a ROM MUST be attached to its game, and MUST stay skipped until the game is planned.'''
+    data, overlay = _package(library, 'sub/Pack')
+    library.dat('dat', {'Game': {'Game.dosz': data}})
+    result = library.select()
+    game, = result.games
+    item, = game.auxiliary_files
+
+    assert (item.source.path, item.source.contained, item.source.part, item.source.rom_path) == (overlay, False, None, None)
+    assert _read(item.source) == overlay.read_bytes()
+    assert (item.size, item.rel_dir, item.source_name) == (overlay.stat().st_size, PurePosixPath(), 'Pack.dosc')
+    assert (item.matches_rom_stem, item.extension, item.owner_file_index) == (True, '.dosc', 0)
+    assert library.skipped(result) == {'unmatched': ['sub/Pack.dosc']}
+    assert (game.auxiliary_skipped_paths, game.auxiliary_warnings) == ((), ())
+    assert overlay not in game.paths
+
+
+@pytest.mark.parametrize('tokens', (('none',), ('-dosc',), ('patch',)))
+def test_auxiliary_filter(tokens: tuple[str, ...], library: Library) -> None:
+    '''Files that the filter does not select MUST only be skipped like other files.'''
+    data, _ = _package(library, 'Pack')
+    library.dat('dat', {'Game': {'Game.dosz': data}})
+    result = library.select(aux_filter=parse_auxiliary_files(tokens))
+    game, = result.games
+
+    assert (game.auxiliary_files, game.auxiliary_skipped_paths, game.auxiliary_warnings) == ((), (), ())
+    assert library.skipped(result) == {'unmatched': ['Pack.dosc']}
+
+
+@pytest.mark.parametrize('case', ('selected', 'filtered', 'incomplete'))
+def test_auxiliary_file_in_dat(case: str, library: Library) -> None:
+    '''A file that matches a DAT MUST NOT be an auxiliary file, even if the entry is not selected.'''
+    data, overlay = _package(library, 'Pack')
+    items: dict[str, bytes | str] = {'overlay': overlay.read_bytes()}
+    if case == 'incomplete':
+        items['gone'] = b'gone'
+    library.dat('dat', {'Game': {'Game.dosz': data}, 'Out': items})
+    result = library.select(entry_filter=build_filter(filter_regex_exclude=['Out']) if case == 'filtered' else None)
+
+    assert [game.name for game in result.games] == (['Game', 'Out'] if case == 'selected' else ['Game'])
+    assert not any(game.auxiliary_files or game.auxiliary_skipped_paths for game in result.games)
+    assert library.skipped(result) == ({} if case == 'selected' else {case: ['Pack.dosc']})
+
+
+def test_detected_auxiliary_file(library: Library, auxiliaries: dict[str, list[Path | str]]) -> None:
+    '''Without DATs, a file MUST be an auxiliary file only if no format but the fallback recognizes it.'''
+    _package(library, 'Pack')
+    library.write('rom', b'rom')
+    library.write('notes', b'notes')
+    auxiliaries['rom'] = ['notes', 'Pack.dosc']
+    games = {game.files[0].name: game for game in library.detect(last_resort=True).games}
+
+    assert {name: _auxiliary_names(game) for name, game in games.items()} == {
+        'Pack.dosc': [], 'Pack.dosz': [], 'rom': ['notes'], 'notes': [],
+    }
+
+
+def test_unselected_auxiliary_files(library: Library) -> None:
+    '''Only the ROM that supplies the data of a game MUST supply its auxiliary files.'''
+    data, first = _package(library, 'a/Pack')
+    _package(library, 'unused/Other')
+    library.write('b/Pack.dosz', data)
+    shutil.copyfile(first, library.roms / 'b' / 'Pack.dosc')
+    library.dat('dat', {'Game': {'Game.dosz': data}})
+    result = library.select()
+
+    assert [item.source.path for item in result.games[0].auxiliary_files] == [first]
+    assert library.skipped(result) == {
+        'duplicate': ['b/Pack.dosz'], 'unmatched': ['a/Pack.dosc', 'b/Pack.dosc', 'unused/Other.dosc', 'unused/Other.dosz'],
+    }
+
+
+def test_auxiliary_owners(library: Library, auxiliaries: dict[str, list[Path | str]]) -> None:
+    '''Each auxiliary file MUST refer to the first file that its ROM supplies, also if this ROM supplies several.'''
+    for name in ('x', 'y', 'x.txt', 'y.txt'):
+        library.write(name, name.encode())
+    auxiliaries.update({'x': ['x.txt'], 'y': ['y.txt']})
+    library.dat('dat', {'Game': {'one': b'x', 'two': b'y', 'three': b'y'}})
+    game, = library.select().games
+
+    assert [(item.source_name, item.owner_file_index) for item in game.auxiliary_files] == [('x.txt', 0), ('y.txt', 1)]
+
+
+def test_contained_auxiliary_files(library: Library, auxiliaries: dict[str, list[Path | str]]) -> None:
+    '''Files in the archive of a ROM MUST be usable if they are in its folder, and those beside the archive as well.'''
+    archive = library.zip('set.zip', {'in/rom': b'rom', 'in/deep/rom.txt': b'text', 'in/dir/': b'', 'top.txt': b'top'})
+    other = library.zip('other.zip', {'other.txt': b'other'})
+    beside = library.write('beside.txt', b'beside')
+    left_out = {archive / 'in/dir', archive / 'in/gone', archive / 'top.txt', other / 'other.txt'}
+    auxiliaries['rom'] = [archive / 'in/deep/rom.txt', beside, *left_out]
+    library.dat('dat', {'Game': {'item': b'rom'}})
+    game, = library.select().games
+
+    assert [(str(item.rel_dir), item.source_name, item.source.contained, item.size) for item in game.auxiliary_files] == [
+        ('deep', 'rom.txt', True, 4), ('.', 'beside.txt', False, 6),
+    ]
+    assert [_read(item.source) for item in game.auxiliary_files] == [b'text', b'beside']
+    assert [item.matches_rom_stem for item in game.auxiliary_files] == [True, False]
+    assert set(game.auxiliary_skipped_paths) == left_out
+    assert len(game.auxiliary_warnings) == 4
+
+
+def test_auxiliary_files_elsewhere(library: Library, auxiliaries: dict[str, list[Path | str]]) -> None:
+    '''Files outside of the source or the folder of the ROM MUST be left out with a warning, and folders below it MUST be kept.'''
+    library.write('sub/rom', b'rom')
+    library.write('sub/deep/er/a.txt', b'a')
+    library.write('b.txt', b'b')
+    outside = library.roms.parent / 'c.txt'
+    outside.write_bytes(b'c')
+    auxiliaries['rom'] = ['sub/deep/er/a.txt', 'sub/../sub/deep/../deep/er/a.txt', 'b.txt', outside]
+    library.dat('dat', {'Game': {'item': b'rom'}})
+    game, = library.select().games
+
+    assert _auxiliary_names(game) == ['deep/er/a.txt', 'deep/er/a.txt']
+    assert game.auxiliary_skipped_paths == (library.roms / 'b.txt', outside)
+    assert all('It is not in' in warning for warning in game.auxiliary_warnings)
+
+
+def test_linked_auxiliary_files(library: Library, auxiliaries: dict[str, list[Path | str]]) -> None:
+    '''The folder of a file MUST be the one it is given by, even if it is a link, unless this leads out of the source.'''
+    require_symlinks(library.roms.parent)
+    library.write('sub/rom', b'rom')
+    library.write('sub/real/a.txt', b'a')
+    outside = library.roms.parent / 'outside'
+    outside.mkdir()
+    (outside / 'b.txt').write_bytes(b'b')
+    for name, folder in (('sub/link', library.roms / 'sub' / 'real'), ('sub/out', outside)):
+        (library.roms / name).symlink_to(folder, target_is_directory=True)
+    (library.roms.parent / 'again').symlink_to(library.roms / 'sub', target_is_directory=True)
+    auxiliaries['rom'] = ['sub/link/a.txt', 'sub/out/b.txt', library.roms.parent / 'again' / 'real' / 'a.txt']
+    library.dat('dat', {'Game': {'item': b'rom'}})
+    game, = library.select().games
+
+    assert _auxiliary_names(game) == ['link/a.txt', 'real/a.txt']
+    assert game.auxiliary_skipped_paths == (library.roms / 'sub/out/b.txt',)
+
+
+def test_unusable_auxiliary_files(library: Library, auxiliaries: dict[str, list[Path | str]]) -> None:
+    '''Paths that are not regular files MUST be left out with a warning, but only if the ROM is used for a game.'''
+    library.write('rom', b'rom')
+    library.write('other', b'other')
+    (library.roms / 'folder').mkdir()
+    auxiliaries.update({'rom': ['folder', 'gone'], 'other': ['gone']})
+    library.dat('dat', {'Game': {'item': b'rom'}})
+    game, = library.select().games
+
+    assert game.auxiliary_files == ()
+    assert game.auxiliary_skipped_paths == (library.roms / 'folder', library.roms / 'gone')
+    assert 'not a regular file' in game.auxiliary_warnings[0]
+    assert len(game.auxiliary_warnings) == 2
+
+
+def test_auxiliary_pipe(library: Library, auxiliaries: dict[str, list[Path | str]]) -> None:
+    '''A named pipe MUST be left out without being opened.'''
+    require_named_pipes(library.roms.parent)
+    library.write('rom', b'rom')
+    os.mkfifo(library.roms / 'pipe')
+    auxiliaries['rom'] = ['pipe']
+    library.dat('dat', {'Game': {'item': b'rom'}})
+    game, = library.select().games
+
+    assert (game.auxiliary_files, game.auxiliary_skipped_paths) == ((), (library.roms / 'pipe',))
+
+
+def test_failing_auxiliary_files(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An error of a format that looks for auxiliary files MUST be a warning, and MUST NOT affect the ROM.'''
+    def fail(self: ROM) -> tuple[AuxiliaryFile, ...]:
+        raise KeyError('broken')
+
+    path = library.write('rom', b'rom')
+    library.dat('dat', {'Game': {'item': b'rom'}})
+    monkeypatch.setattr(FORMAT_REGISTRY['unknown-raw'], '_auxiliary_files', fail)
+    result = library.select()
+
+    assert (result.errors, result.games[0].auxiliary_skipped_paths) == ((), ())
+    warning, = result.games[0].auxiliary_warnings
+    assert warning.startswith(f'The auxiliary files of {path} are not copied')
+
+
+def test_auxiliary_files_of_converted_rom(library: Library) -> None:
+    '''The auxiliary files of a ROM that is converted MUST be left out with a warning.'''
+    data = synthetic_n64_rom(swapped=True)
+    library.write('rom.v64', data)
+    patch = library.write('rom.ips', IPSPatch.generate(BytesIO(data), BytesIO(data[:-1] + b'?')))
+    library.dat('dat', {'Game': {'item.v64': data}})
+    selected = parse_auxiliary_files(('all',))
+
+    game, = library.select(autopatch=False, aux_filter=selected).games
+    assert [item.source.path for item in game.auxiliary_files] == [patch]
+
+    game, = library.select(autopatch=False, aux_filter=selected, convert={SWAPPED: NATIVE}).games
+    assert (game.auxiliary_files, game.auxiliary_skipped_paths) == ((), (patch,))
+    assert 'converted' in game.auxiliary_warnings[0]
+
+
+def test_auxiliary_fingerprints(library: Library) -> None:
+    '''The state of an auxiliary file MUST be recorded separately, so that a change to it does not affect the ROM.'''
+    data, overlay = _package(library, 'Pack')
+    library.dat('dat', {'Game': {'Game.dosz': data}})
+    game, = library.select().games
+    wait_for_new_timestamp(overlay)
+    overlay.write_bytes(b'changed')
+
+    assert path_dependencies_unchanged(game.files[0].sources[0].fingerprints)
+    assert not path_dependencies_unchanged(game.auxiliary_files[0].source.fingerprints)
+
+
+@pytest.mark.parametrize('packed', (True, False))
+def test_auxiliary_files_of_set(packed: bool, library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The auxiliary files of a whole set MUST be those that are not part of it, in folders relative to the set or its archive.'''
+    if packed:
+        path = library.zip('set.zip', {name: name.encode() for name in ARCADE})
+    else:
+        path = library.roms / 'set'
+        for name in ARCADE:
+            library.write(f'set/{name}', name.encode())
+    notes = library.write('docs/notes.txt' if packed else 'set/docs/notes.txt', b'notes')
+    fmt = cast('type[ROM]', FORMAT_REGISTRY['arcade'])
+    monkeypatch.setattr(fmt, '_auxiliary_files', lambda self: (AuxiliaryFile(path=notes, role=AuxiliaryRole.OTHER),))
+
+    found, = selection._load(path, (fmt,), library.options(last_resort=False), None, AuxiliaryFilter()).auxiliaries
+    assert (found.anchor_dir, selection._rel_dir(found, library.roms)) == (library.roms if packed else path, PurePosixPath('docs'))
+    # Every file in the folder of a set is part of it.
+    game = next(game for game in library.detect().games if game.kind is GameKind.SET)
+    assert _auxiliary_names(game) == (['docs/notes.txt'] if packed else [])
+
+
+def test_auxiliary_file_with_other_case(library: Library) -> None:
+    '''A file that a ROM refers to with other case MUST be known by the path that the scan found.'''
+    path = library.write('a.txt', b'a')
+    other, missing, source = (library.roms / name for name in ('A.TXT', 'B.TXT', 'rom'))
+    if not other.exists():
+        os.link(path, other)
+    found = tuple(
+        selection._FoundAuxiliary(
+            path=each, role=AuxiliaryRole.OTHER, size=1, contained=False, fingerprints=(), anchor_dir=library.roms, source_name=each.name,
+            matches_rom_stem=False, extension='.TXT',
+        ) for each in (other, missing)
+    )
+    reference = selection.SourceRef(path=source, format='raw')
+    rom = selection._FoundROM(
+        path=source, source=source, location=source, paths=(source,), reference=reference, group='', name='rom', kind=GameKind.ROM,
+        auxiliaries=found,
+    )
+    file = selection.SelectedFile(name='rom', size=1, sources=(reference,))
+    game = selection.SelectedGame(group='', name='rom', kind=GameKind.ROM, files=(file,))
+
+    known = (path, library.roms / 'b.txt')
+    for regular, expected in (((), [path, missing]), ((path,), [missing])):
+        bound = selection._AuxiliaryBinder(library.roms, regular, known).bind(game, ((None, rom),))
+        assert [item.source.path for item in bound.auxiliary_files] == expected
+
+
+def test_tied_auxiliary_files(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A format MUST be asked for if the auxiliary files differ and the data matches, and only then.'''
+    formats = _tied_formats(library)
+    notes = library.write('notes.txt', b'notes')
+    fmt = FORMAT_REGISTRY[formats[1]]
+    monkeypatch.setattr(fmt, '_auxiliary_files', lambda self: (AuxiliaryFile(path=notes, role=AuxiliaryRole.OTHER),))
+    library.dat('dat', {'Other': {'other': b'other'}})
+    assert library.select().games == ()
+
+    library.dat('dat', {'Game': {'item': TIED}})
+    for index, expected in enumerate(([], ['notes.txt'])):
+        game, = library.select(choose_format=lambda path, tied, index=index: tied[index]).games
+        assert _auxiliary_names(game) == expected

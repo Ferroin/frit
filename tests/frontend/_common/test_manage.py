@@ -13,6 +13,7 @@ lazy import logging
 lazy import re
 
 lazy from concurrent.futures import BrokenExecutor, Future, ThreadPoolExecutor
+lazy from io import BytesIO
 lazy from pathlib import Path
 lazy from types import SimpleNamespace
 lazy from zipfile import ZipFile
@@ -22,20 +23,22 @@ import pytest
 from frit.frontend._common.archive_output import CopyContainers, Packer
 from frit.frontend._common.dat_source import DatabaseID, DatSelection
 from frit.frontend._common.manage import ManageFrontend
+from frit.frontend._common.output_path import GameSubdir
 lazy from frit.config.model import CONFIG_VERSION, CacheConfig, Config
 lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.collection import DatabaseCollection, ScanError
 lazy from frit.core.dat.formats.frit_cache import DATCache, write_cache
+lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom import hash as hash_module
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common import manage, write as write_module
 lazy from frit.frontend._common.dat_filter import build_filter
 lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, check_options, run_manage
-lazy from frit.frontend._common.output_path import GameSubdir, TargetRules
+lazy from frit.frontend._common.output_path import TargetRules
 lazy from frit.frontend._common.rom_cache import close_rom_caches
 lazy from frit.frontend._common.selection import DatChanged, SkipReason
-lazy from frit.frontend._common.write import Overwrite, Reflink, StopReason
+lazy from frit.frontend._common.write import Overwrite, Reflink, StopReason, WriteObserver
 lazy from tests.frontend.rom_library import Library
 lazy from tests.helpers import require_file_name, require_symlinks, synthetic_gb_rom, synthetic_n64_rom, wait_for_new_timestamp
 
@@ -924,3 +927,108 @@ def test_overwrite_mismatch_uses_cache(cached_run: Run, monkeypatch: pytest.Monk
     wait_for_new_timestamp(path)
     path.write_bytes(path.read_bytes()[:-1] + b'\x01')
     assert cached_run(DatSelection.NONE, overwrite=Overwrite.MISMATCH).files_replaced == 1
+
+
+@pytest.fixture
+def package(run: Run) -> bytes:
+    '''Add a DOSBox Pure package with an overlay, `pack.dosz` and `pack.dosc`, returning its data.'''
+    run.library.zip('pack.dosc', {'SAVE.DAT': b'save'})
+    data = run.library.zip('pack.dosz', {'GAME.EXE': b'game'}).read_bytes()
+    run.library.dat('dos', {'Pack (USA)': {'Pack (USA).dosz': data}})
+    return data
+
+
+def _dos_files(run: Run) -> list[str]:
+    return [name.removeprefix('dos/') for name in run.files() if name.startswith('dos/')]
+
+
+@pytest.mark.parametrize(('options', 'expected'), (
+    ({}, ['Pack (USA).dosc', 'Pack (USA).dosz']),
+    ({'auxiliary_files': ('none',)}, ['Pack (USA).dosz']),
+    ({'dir_game_subdir': GameSubdir.MULTI_AUX}, ['Pack (USA)/Pack (USA).dosc', 'Pack (USA)/Pack (USA).dosz']),
+    ({'container': 'zip'}, ['Pack (USA).dosc', 'Pack (USA).zip']),
+    ({'container': 'zip', 'dir_game_subdir': GameSubdir.MULTI_AUX}, ['Pack (USA)/Pack (USA).dosc', 'Pack (USA)/Pack (USA).zip']),
+))
+def test_auxiliary_files(options: dict[str, Any], expected: list[str], package: bytes, run: Run) -> None:
+    '''The overlay of a package MUST be copied with the new name of the package, unless this is turned off.'''
+    summary = run(run.library.dats, **options)
+    count = int('auxiliary_files' not in options)
+
+    assert _dos_files(run) == expected
+    assert (summary.files_written, summary.auxiliary_written, summary.auxiliary_skipped) == (2, count, 0)
+    assert summary.data['skipped'] == {'unmatched': 2 - count}
+    assert run.frontend.warnings == []
+
+
+def test_auxiliary_files_without_dats(package: bytes, run: Run) -> None:
+    '''Without DATs, an overlay MUST be copied as a ROM of its own.'''
+    summary = run(DatSelection.NONE)
+    assert {'pack.dosc', 'pack.dosz'} <= {name.rpartition('/')[2] for name in run.files()}
+    assert (summary.files_written, summary.auxiliary_written) == (3, 0)
+
+
+@pytest.mark.parametrize(('autopatch', 'tokens', 'expected'), (
+    (True, ('all',), []),
+    (False, None, []),
+    (False, ('autopatch',), ['game.ips', 'game.ips1']),
+    (False, ('patch',), ['game.ips']),
+    (False, ('all', '-ips1'), ['game.ips']),
+))
+def test_auxiliary_patches(autopatch: bool, tokens: tuple[str, ...] | None, expected: list[str], run: Run) -> None:
+    '''Patches MUST only be copied if they are selected and were not applied, with their numbers and the new name of the ROM.'''
+    data = (run.library.roms / 'source.gb').read_bytes()
+    first, second = data[:-1] + b'?', data[:-1] + b'!'
+    run.library.write('source.ips', IPSPatch.generate(BytesIO(data), BytesIO(first)))
+    run.library.write('source.ips1', IPSPatch.generate(BytesIO(first), BytesIO(second)))
+    run.library.dat('dat', {'Game': {'game.gb': second if autopatch else data}})
+    summary = run(run.library.dats, autopatch=autopatch, auxiliary_files=tokens)
+
+    assert run.files() == ['dat/game.gb', *(f'dat/{name}' for name in expected)]
+    assert summary.auxiliary_written == len(expected)
+
+
+@pytest.mark.parametrize('shared', (True, False))
+def test_auxiliary_warnings(shared: bool, package: bytes, run: Run) -> None:
+    '''Each warning about auxiliary files MUST be given once, and MUST be part of the summary.'''
+    first = run.library.zip('other/pack.dosc', {'OTHER.DAT': b'other data'})
+    other = run.library.zip('other/pack.dosz', {'OTHER.EXE': b'other'}).read_bytes()
+    run.library.dat('dos', {'Pack': {'Pack.dosz': package}, 'Other': {'Pack.dosz2': other}})
+    assert first.exists()
+    with ThreadPoolExecutor(1) as executor:
+        summary = run(run.library.dats, executor=executor if shared else None, shared=shared)
+
+    assert _dos_files(run) == ['Pack.dosc', 'Pack.dosz', 'Pack.dosz2']
+    warning, = run.frontend.warnings
+    assert 'already needs the path' in warning
+    assert summary.auxiliary_warnings == (warning,)
+    assert (summary.auxiliary_written, summary.auxiliary_skipped, summary.clashes) == (1, 1, ())
+
+
+def test_auxiliary_warning_while_writing(run: Run) -> None:
+    '''Warnings that are only known while files are written MUST reach the frontend and its observer.'''
+    given: list[str] = []
+
+    class Observer(WriteObserver):
+        def warn(self: Self, message: str, /) -> None:
+            given.append(message)
+
+        def error(self: Self, path: Path, error: str, /) -> None:
+            given.append(error)
+
+    observer = manage._Observer(run.frontend, Observer())
+    observer.warn('warning')
+    observer.error(run.target, 'error')
+    manage._Observer(run.frontend, None).warn('other')
+
+    assert (given, run.frontend.warnings) == (['warning', 'error'], ['warning', 'other'])
+
+
+@pytest.mark.parametrize('tokens', ((), ('',), ('none', 'dosc'), ('-all',), ('+dosc', 'ips'), ('a/b',)))
+def test_auxiliary_usage_errors(tokens: tuple[str, ...], run: Run) -> None:
+    '''A selection of auxiliary files that is not valid MUST be an error before anything is read.'''
+    options = ManageOptions(source=run.library.roms, target=run.target, auxiliary_files=tokens)
+    with pytest.raises(ManageUsageError, match='auxiliary.files: '):
+        check_options(options, config=run.config)
+    with pytest.raises(ManageUsageError):
+        run(auxiliary_files=tokens)
+    assert not run.target.exists()

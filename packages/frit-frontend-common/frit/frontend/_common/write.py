@@ -9,7 +9,8 @@
    its final name is complete. This includes archives, whose files are not
    written on their own. A converted ROM can have several files, and is
    complete if its primary file has its final name. Nothing in the target
-   is replaced unless the options allow it.'''
+   is replaced unless the options allow it. Auxiliary files are written
+   last, so that nothing about them can affect the games.'''
 
 import errno
 import logging
@@ -184,7 +185,12 @@ class ManageSummary:
        the ROMs that are in a format to convert, but that were to be copied.
        An archive counts as one file, whatever it holds, and so does a
        converted ROM, however many files it has. The other fields are those
-       of the Plan, with the errors from writing added.'''
+       of the Plan, with the errors from writing added.
+
+       Auxiliary files are only counted by the fields whose names start with
+       `auxiliary`, which have the same meaning as those for other files.
+       `auxiliary_skipped` counts those that belong to a game that was
+       planned, but were left out, for the reasons in `auxiliary_warnings`.'''
     games_written: int
     files_written: int
     files_replaced: int
@@ -197,13 +203,20 @@ class ManageSummary:
     not_converted: int
     errors: tuple[ScanFailure, ...]
     stopped: StopReason | None = None
+    auxiliary_written: int = 0
+    auxiliary_replaced: int = 0
+    auxiliary_present: int = 0
+    auxiliary_not_attempted: int = 0
+    auxiliary_skipped: int = 0
+    auxiliary_warnings: tuple[str, ...] = ()
 
     @classmethod
     def unwritten(cls: type[Self], stopped: StopReason, errors: tuple[ScanFailure, ...] = ()) -> Self:
         '''Return the summary of a run that was stopped before the files to write were known.'''
         return cls(
             games_written=0, files_written=0, files_replaced=0, files_present=0, files_not_attempted=0, skipped=frozendict(), incomplete=(),
-            clashes=(), header_only_disks=0, not_converted=0, errors=errors, stopped=stopped,
+            clashes=(), header_only_disks=0, not_converted=0, errors=errors, stopped=stopped, auxiliary_written=0, auxiliary_replaced=0,
+            auxiliary_present=0, auxiliary_not_attempted=0, auxiliary_skipped=0, auxiliary_warnings=(),
         )
 
     @property
@@ -218,6 +231,12 @@ class ManageSummary:
             'files_replaced': self.files_replaced,
             'files_present': self.files_present,
             'files_not_attempted': self.files_not_attempted,
+            'auxiliary_written': self.auxiliary_written,
+            'auxiliary_replaced': self.auxiliary_replaced,
+            'auxiliary_present': self.auxiliary_present,
+            'auxiliary_not_attempted': self.auxiliary_not_attempted,
+            'auxiliary_skipped': self.auxiliary_skipped,
+            'auxiliary_warnings': list(self.auxiliary_warnings),
             'skipped': {reason.value: len(paths) for reason, paths in self.skipped.items()},
             'incomplete': [name(game) | {'missing': list(game.missing)} for game in self.incomplete],
             'clashes': [{'path': clash.path, 'games': list(map(name, clash.games))} for clash in self.clashes],
@@ -240,6 +259,9 @@ class WriteObserver:
 
     def error(self: Self, path: Path, error: str, /) -> None:
         '''The file at `path` could not be written or restored, as described by `error`, which does not name the path.'''
+
+    def warn(self: Self, message: str, /) -> None:
+        '''An auxiliary file was left out for a reason that was only found while writing, as described by `message`.'''
 
 
 def check_directories(source: Path, target: Path, /) -> None:
@@ -838,13 +860,17 @@ def publish_output(built: BuiltOutput, /, *, replace: bool = False, set_aside: C
 
 @unique
 class _State(Enum):
-    '''What happened to an output so far. A `RESTORED` output was replaced, but the old file was put back.'''
+    '''What happened to an output so far.
+
+       A `RESTORED` output was replaced, but the old file was put back. Only
+       auxiliary files can be `SKIPPED`.'''
     PENDING = 'pending'
     PRESENT = 'present'
     WRITTEN = 'written'
     REPLACED = 'replaced'
     RESTORED = 'restored'
     FAILED = 'failed'
+    SKIPPED = 'skipped'
 
 
 class _GameFailed(FRITException):
@@ -859,6 +885,7 @@ class _Writer:
         '__converted',
         '__copy_failed',
         '__counted',
+        '__counted_auxiliaries',
         '__executor',
         '__needed',
         '__observer',
@@ -868,6 +895,8 @@ class _Writer:
         '__reflink_failed',
         '__taken',
         '__written',
+        'aux_states',
+        'auxiliary_warnings',
         'errors',
         'states',
         'stopped',
@@ -886,6 +915,7 @@ class _Writer:
         self.__needed = {position for earlier in plan.copies.values() for position in earlier}
         #: The positions of the outputs that the observer was told about.
         self.__counted: set[int] = set()
+        self.__counted_auxiliaries: set[int] = set()
         #: The paths of the files of each converted ROM in the target by the position of the output, with that of the primary file last.
         self.__converted: dict[int, tuple[PurePosixPath, ...]] = {}
         #: The positions of the converted ROMs by the keys, as given by path_key(), of these paths.
@@ -900,6 +930,8 @@ class _Writer:
         self.__written: dict[int, tuple[PathDependency, ...]] = {}
         self.errors: list[ScanFailure] = []
         self.states = [_State.PENDING] * len(plan.outputs)
+        self.aux_states = [_State.PENDING] * len(plan.auxiliary_outputs)
+        self.auxiliary_warnings: list[str] = []
         self.stopped: StopReason | None = None
 
     def __error(self: Self, path: Path, error: str) -> None:
@@ -911,6 +943,13 @@ class _Writer:
         for position in positions:
             if position not in self.__counted:
                 self.__counted.add(position)
+                self.__observer.advance()
+
+    def advance_auxiliaries(self: Self, *positions: int) -> None:
+        '''Do the same as advance() for auxiliary outputs.'''
+        for position in positions:
+            if position not in self.__counted_auxiliaries:
+                self.__counted_auxiliaries.add(position)
                 self.__observer.advance()
 
     def __exists(self: Self, path: Path) -> bool:
@@ -1107,10 +1146,11 @@ class _Writer:
         return built
 
     def __write(
-        self: Self, position: int, output: PlannedOutput | PlannedArchive, set_aside: Callable[[Path], bool] | None,
+        self: Self, position: int | None, output: PlannedOutput | PlannedArchive, set_aside: Callable[[Path], bool] | None,
     ) -> tuple[_State, str | None, bool]:
         '''Write an output, returning its new state, and the description of the error and whether the disk is full if it failed.
 
+           `position` is None for an auxiliary file, which has no copies.
            If `set_aside` is given, an existing file is moved with it
            rather than replaced directly. Raises CancelledError if the run
            was cancelled, and BrokenExecutor if a worker process was lost.'''
@@ -1129,7 +1169,7 @@ class _Writer:
 
             single = _single_output(output)
 
-            built = self.__reflink_first(position, output)
+            built = None if position is None else self.__reflink_first(position, output)
 
             if built is None and single is not None:
                 built = self.__reflink(single)
@@ -1159,7 +1199,9 @@ class _Writer:
                     raise
 
             publish_output(built, replace=exists and set_aside is None)
-            self.__record_written(position, (path,))
+
+            if position is not None:
+                self.__record_written(position, (path,))
         except (BrokenExecutor, CancelledError):
             raise
         except Exception as error:
@@ -1197,6 +1239,47 @@ class _Writer:
                 raise _GameFailed
 
             self.advance(position)
+
+    def write_auxiliaries(self: Self, game: PlannedGame) -> None:
+        '''Write the auxiliary outputs of a game that are not written yet, once all games were written.
+
+           An error with one of them affects neither the others nor the
+           game, unless it stops the run. Those that have the path of a file
+           that was added by a conversion are left out.'''
+        for position in game.auxiliary_outputs:
+            if self.aux_states[position] is not _State.PENDING:
+                continue
+
+            output = self.__plan.auxiliary_outputs[position]
+
+            if not self.__taken.keys().isdisjoint(_paths_and_folders((output.path,))):
+                message = (
+                    f'Skipping the auxiliary file {output.source.path} of {game.game}: '
+                    f'a file of a converted ROM needs the path {str(output.path)!r}'
+                )
+                self.aux_states[position] = _State.SKIPPED
+                self.auxiliary_warnings.append(message)
+                self.__observer.warn(message)
+                self.advance_auxiliaries(position)
+                continue
+
+            try:
+                if self.__cancelled is not None and self.__cancelled():
+                    raise CancelledError
+
+                self.aux_states[position], error, full = self.__write(None, output, None)
+            except (BrokenExecutor, CancelledError) as stop:
+                self.stopped = StopReason.CANCELLED if isinstance(stop, CancelledError) else StopReason.WORKER_LOST
+                return
+
+            if error is not None:
+                self.__error(self.__options.target / output.path, error)
+
+            self.advance_auxiliaries(position)
+
+            if full:
+                self.stopped = StopReason.DISK_FULL
+                return
 
     def write_game(self: Self, game: PlannedGame) -> None:
         '''Write the outputs of a game that are not written yet, or none of them if one failed before.
@@ -1257,6 +1340,22 @@ class _Writer:
                 self.states[position] = state
 
 
+def _write_auxiliaries(plan: Plan, writer: _Writer, finished: frozenset[int]) -> None:
+    '''Write the auxiliary outputs of the games at the positions in `finished`, until the run is stopped.'''
+    # The last game that needs each output.
+    last = {position: index for index, game in enumerate(plan.games) for position in game.auxiliary_outputs}
+
+    for index, game in enumerate(plan.games):
+        if index in finished:
+            writer.write_auxiliaries(game)
+
+            if writer.stopped is not None:
+                return
+
+        # Those of a game that failed are left, unless a later game needs them as well.
+        writer.advance_auxiliaries(*(position for position in game.auxiliary_outputs if last[position] == index))
+
+
 def run_plan(
     plan: Plan,
     options: WriteOptions,
@@ -1302,6 +1401,13 @@ def run_plan(
        are published. New files of a converted ROM are deleted if one of them
        cannot be published.
 
+       The auxiliary files of the games are written after all games, and
+       only for those of which all files are finished. The options apply to
+       them as to other files. If one of them cannot be written, this is an
+       error, but the game is kept, and the other auxiliary files are still
+       written unless the run stops. One that has the path of a file that a
+       conversion added is left out instead, whatever the options are.
+
        If `executor` is given, the data of the files is read and written by
        its tasks, still one at a time. `cancelled` MUST then be picklable
        if it is a process pool, and the executor MAY cancel its tasks once
@@ -1327,6 +1433,13 @@ def run_plan(
     states = writer.states
     new = {_State.WRITTEN, _State.REPLACED}
     finished = {_State.PRESENT, *new}
+
+    if writer.stopped is None:
+        _write_auxiliaries(plan, writer, frozenset(
+            index for index, game in enumerate(plan.games) if all(states[position] in finished for position in game.outputs)
+        ))
+
+    aux_states = writer.aux_states
     # The outputs of all copies of each game.
     outputs: dict[int, set[int]] = {}
 
@@ -1352,6 +1465,12 @@ def run_plan(
         not_converted=len(plan.not_converted),
         errors=(*plan.errors, *writer.errors),
         stopped=writer.stopped,
+        auxiliary_written=aux_states.count(_State.WRITTEN),
+        auxiliary_replaced=aux_states.count(_State.REPLACED),
+        auxiliary_present=aux_states.count(_State.PRESENT),
+        auxiliary_not_attempted=aux_states.count(_State.PENDING),
+        auxiliary_skipped=plan.auxiliary_skipped + aux_states.count(_State.SKIPPED),
+        auxiliary_warnings=(*plan.auxiliary_warnings, *writer.auxiliary_warnings),
     )
 
 
