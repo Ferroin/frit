@@ -6,14 +6,16 @@
 import zipfile
 
 from typing import TYPE_CHECKING
+lazy from io import BytesIO
 
 import pytest
 
 from frit.core.formats import REGISTRY
 from frit.core.formats.dosbox import pure
 from frit.core.formats.dosbox.pure import DOSC, DOSZ
-from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
+from frit.core.rom.base import AuxiliaryFile, AuxiliaryRole, ROMFSDir, ROMFSFile, ROMFSImage
 from frit.core.types.format import FormatMatch
+lazy from frit.core.file.patch.ips import IPSPatch
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -109,6 +111,22 @@ def test_dosc_stored_files_and_dosz_companion(tmp_path: Path) -> None:
     assert base_entry.read() == b'base'
     assert overlay_entry.read() == b'overlay'
     assert dosz['overlay'].size == dosc['raw'].size
+
+
+@pytest.mark.parametrize('autopatch, role', ((True, AuxiliaryRole.APPLIED_PATCH), (False, AuxiliaryRole.UNAPPLIED_PATCH)))
+def test_dosz_reports_softpatches_and_overlay(autopatch: bool, role: AuxiliaryRole, tmp_path: Path) -> None:
+    '''A package MUST report its softpatches as well as its overlay.'''
+    package, overlay, patch = (tmp_path / f'game{extension}' for extension in ('.dosz', '.dosc', '.ips'))
+    for path in (package, overlay):
+        with zipfile.ZipFile(path, 'w') as archive:
+            archive.writestr('GAME.CFG', b'data')
+    data = package.read_bytes()
+    # Only the stored contents of the member are changed.
+    patch.write_bytes(IPSPatch.generate(BytesIO(data), BytesIO(data.replace(b'data', b'DATA', 1))))
+
+    rom = DOSZ(package, autopatch=autopatch)
+    assert rom.auxiliary_files == (AuxiliaryFile(path=patch, role=role), AuxiliaryFile(path=overlay, role=AuxiliaryRole.OTHER))
+    assert rom.auxiliary_paths == (patch, overlay)
 
 
 def test_dosz_normalized_duplicates_and_invalid_timestamp(tmp_path: Path) -> None:

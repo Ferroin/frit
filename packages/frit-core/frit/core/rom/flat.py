@@ -12,7 +12,19 @@ lazy import os
 
 lazy from pathlib import Path
 
-from .base import ROM, FileSizeConstraint, ROMConverter, ROMFile, ROMPart, ROMView, ROMViewRole, ViewDerivation, _ROMMeta
+from .base import (
+    ROM,
+    AuxiliaryFile,
+    AuxiliaryRole,
+    FileSizeConstraint,
+    ROMConverter,
+    ROMFile,
+    ROMPart,
+    ROMView,
+    ROMViewRole,
+    ViewDerivation,
+    _ROMMeta,
+)
 from ..file.patch import DEFAULT_LIMITS
 lazy from .header.exceptions import BadHeader
 lazy from ..file import FileObjectInfo, open_file
@@ -271,16 +283,15 @@ class FlatROM(
            The sequence is in the same order the patches were applied.'''
         return tuple(self.__foi.patches)
 
-    @property
-    def auxiliary_paths(self: Self) -> tuple[Path, ...]:
-        '''The paths of auxiliary files associated with the ROM.
+    def _auxiliary_files(self: Self) -> tuple[AuxiliaryFile, ...]:
+        '''The auxiliary files of the ROM, including the patches detected for automatic softpatching.
 
-           Includes patches detected for automatic softpatching: those
-           actually applied when the ROM was opened with `autopatch=True`,
-           or those discovered by get_autopatches() when opened with
-           `autopatch=False` on a format that supports softpatching.'''
+           These are the patches that were actually applied when the ROM was
+           opened with `autopatch=True`, or those discovered by
+           get_autopatches() when it was opened with `autopatch=False` and
+           the format supports softpatching.'''
         if self.__autopatch:
-            autopatch_paths = tuple(p.path for p in self.__foi.autopatches)
+            role, paths = AuxiliaryRole.APPLIED_PATCH, tuple(patch.path for patch in self.__foi.autopatches)
         elif self.META.supports_softpatching:
             if self.__detected_autopatches is None:
                 self.__detected_autopatches = get_autopatches(
@@ -288,15 +299,19 @@ class FlatROM(
                     skip_formats=self.__skip_patch_formats,
                     skip_container_formats=self.skip_container_formats,
                 )
-            autopatch_paths = self.__detected_autopatches
+            role, paths = AuxiliaryRole.UNAPPLIED_PATCH, self.__detected_autopatches
         else:
-            autopatch_paths = ()
+            role, paths = AuxiliaryRole.UNAPPLIED_PATCH, ()
 
         excluded = {self.primary_path, *self.secondary_paths}
-        return tuple(dict.fromkeys(
-            path for path in (*super().auxiliary_paths, *autopatch_paths)
-            if path not in excluded
-        ))
+        patches = (AuxiliaryFile(path=path, role=role) for path in paths)
+        files: dict[Path, AuxiliaryFile] = {}
+
+        for item in (*super()._auxiliary_files(), *patches):
+            if item.path not in excluded:
+                files.setdefault(item.path, item)
+
+        return tuple(files.values())
 
     @property
     def headers(self: Self) -> frozendict[str, FixedHeader | VariableHeader]:

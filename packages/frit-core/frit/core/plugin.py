@@ -27,7 +27,7 @@ lazy from .util import warn_with_cause
 
 _LOGGER: Final = logging.getLogger(__name__)
 
-PLUGIN_API_VERSION: Final = (1, 2)
+PLUGIN_API_VERSION: Final = (1, 3)
 '''Major and minor version of the plugin API provided by this module.
 
    Breaking changes increment the major and reset the minor to zero, and require a frit.core major release.

@@ -41,6 +41,6 @@ selected overlay are exposed as `fs0`. ZIP entries may use forward slashes or ba
 - **Converts From**: None
 
 Select the `.dosz` package to inspect its files in `fs0`. A readable same-stem `.dosc` is listed as an auxiliary path and
-exposed as `overlay` with its stored files in `fs1`.
+exposed as `overlay` with its stored files in `fs1`. Softpatches of the package are listed as auxiliary paths as well.
 
 [DOSBox Pure documentation](https://docs.libretro.com/library/dosbox_pure/)

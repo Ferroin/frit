@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 lazy from datetime import datetime
 
 from ..platform import Platform
-from ...rom.base import FileSizeConstraint, ROMFSDir, ROMFSFile, ROMFSImage, ROMMedia, ROMPart
+from ...rom.base import AuxiliaryFile, AuxiliaryRole, FileSizeConstraint, ROMFSDir, ROMFSFile, ROMFSImage, ROMMedia, ROMPart
 from ...rom.flat import FlatROM
 from ...rom.fs.filesystem import _Extent, _Stream
 from ...rom.hash import RANotSupported
@@ -203,10 +203,11 @@ class DOSZ(
         self._parts['fs1'] = overlay['fs0']
         self._overlay_paths = (overlay.primary_path,)
 
-    @property
-    def auxiliary_paths(self: Self) -> tuple[Path, ...]:
-        '''The optional same-stem DOSC overlay when it opened successfully.'''
-        return self._overlay_paths
+    def _auxiliary_files(self: Self) -> tuple[AuxiliaryFile, ...]:
+        '''The softpatches of the package, followed by the optional same-stem DOSC overlay when it opened successfully.'''
+        files = super()._auxiliary_files()
+        known = {item.path for item in files}
+        return (*files, *(AuxiliaryFile(path=path, role=AuxiliaryRole.OTHER) for path in self._overlay_paths if path not in known))
 
 
 class DOSC(

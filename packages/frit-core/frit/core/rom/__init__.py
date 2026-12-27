@@ -2,3 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM data types for frit.'''
+
+from typing import Final
+
+lazy from .base import AuxiliaryFile, AuxiliaryRole
+
+__all__: Final = (
+    'AuxiliaryFile',
+    'AuxiliaryRole',
+)

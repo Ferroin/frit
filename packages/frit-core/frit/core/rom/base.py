@@ -17,6 +17,7 @@ lazy import types
 lazy from pathlib import Path, PurePath
 lazy from threading import Lock
 lazy from types import TracebackType
+lazy from unicodedata import normalize
 
 from .convert import ROMConverter
 from ..types.format import PRIORITY_DEFAULT, CompoundFormat, FormatBase, FormatMatch, InvalidFormat, _FormatMeta
@@ -40,6 +41,32 @@ if TYPE_CHECKING:
 
 
 _SKIP_INFO_HASHES: Final = ContextVar('frit_skip_rom_info_hashes', default=False)
+
+
+@unique
+class AuxiliaryRole(StrEnum):
+    '''What an auxiliary file of a ROM is, as described for ROM.auxiliary_files.
+
+       `APPLIED_PATCH` is a softpatch that was applied to the data of the
+       loaded ROM, so a program that also applies it to a copy of that data
+       would do so twice. `UNAPPLIED_PATCH` is a softpatch that was found for
+       the ROM, but was not applied. `OTHER` is any file that is not a patch,
+       such as a configuration overlay.'''
+    APPLIED_PATCH = 'applied-patch'
+    UNAPPLIED_PATCH = 'unapplied-patch'
+    OTHER = 'other'
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class AuxiliaryFile:
+    '''An auxiliary file of a ROM: its path, and what it is.'''
+    path: Path
+    role: AuxiliaryRole
+
+
+def _auxiliary_key(path: Path, /) -> str:
+    '''Return a key that is equal for paths that differ only in case, Unicode normalization, or redundant components.'''
+    return normalize('NFD', normalize('NFD', os.path.normpath(path)).casefold())
 
 
 @unique
@@ -998,17 +1025,57 @@ class ROM(
         views = ((self._sibling_path(view.name), view.name) for view in self.match_views)
         return self._unmovable_files((path, self.path, (name,)) for path, name in views if path in paths)
 
+    def _auxiliary_files(self: Self) -> tuple[AuxiliaryFile, ...]:
+        '''Hook that returns the auxiliary files of the ROM with their roles, in order.
+
+           Formats that have such files MUST override this rather than
+           auxiliary_files, and SHOULD include the files returned by the
+           implementation of their base class. Each path SHOULD only be
+           listed once.
+
+           The default implementation returns an empty tuple.'''
+        return ()
+
     @property
     def auxiliary_paths(self: Self) -> tuple[Path, ...]:
         '''The paths of auxiliary files associated with the ROM.
 
-           Auxiliary files are files that should be moved, copied, or linked
-           alongside the ROM, but are not part of the ROM itself (such as
-           patches detected for automatic softpatching). They are returned
-           in order and without duplicates.
+           These are the paths of the files returned by _auxiliary_files(),
+           in order and without duplicates. Use auxiliary_files to find out
+           what each of them is.
 
-           The default implementation returns an empty tuple.'''
-        return ()
+           Formats written for plugin API versions before 1.3 override this
+           property instead of _auxiliary_files(), which is still supported.'''
+        return tuple(dict.fromkeys(item.path for item in self._auxiliary_files()))
+
+    @property
+    def auxiliary_files(self: Self) -> tuple[AuxiliaryFile, ...]:
+        '''The auxiliary files associated with the ROM, with their roles.
+
+           Auxiliary files are files that should be moved, copied, or linked
+           alongside the ROM, but are not part of the ROM itself, such as
+           patches detected for automatic softpatching. An exception are
+           patches with the role `APPLIED_PATCH`, which MUST NOT be put
+           beside a copy of the patched data.
+
+           If a format overrides auxiliary_paths, the paths that only this
+           property returns are included with the role `OTHER`. Paths that
+           differ only in case or Unicode normalization count as the same
+           for this, so that a patch is never listed again as another file.'''
+        files = self._auxiliary_files()
+
+        if type(self).auxiliary_paths is ROM.auxiliary_paths:
+            return files
+
+        known = {_auxiliary_key(item.path) for item in files}
+        extra = []
+
+        for path in self.auxiliary_paths:
+            if (key := _auxiliary_key(path)) not in known:
+                known.add(key)
+                extra.append(AuxiliaryFile(path=path, role=AuxiliaryRole.OTHER))
+
+        return (*files, *extra)
 
     @property
     def skip_container_formats(self: Self) -> frozenset[str]:

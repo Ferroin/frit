@@ -151,6 +151,45 @@ def _is_skipped(patch_type: _RegisteredPatchFormat, skip_formats: Collection[str
     return patch_type.META.id in skip_formats or not patch_type.META.aliases.isdisjoint(skip_formats)
 
 
+def _is_usable(patch_type: _RegisteredPatchFormat, skip_formats: Collection[str]) -> bool:
+    '''Check if a patch type can be read and is not excluded, which for a compound format needs a member that this applies to.'''
+    if not patch_type.META.read or _is_skipped(patch_type, skip_formats):
+        return False
+
+    return not isinstance(patch_type, CompoundFormat) or any(_is_usable(member, skip_formats) for member in patch_type.formats)
+
+
+def patch_extensions(*, skip_formats: Collection[str] = ()) -> frozenset[str]:
+    '''Return the lowercase extensions of all registered patch formats that can be read.
+
+       Formats whose ID or an alias is listed in `skip_formats` are left
+       out, as are the members of compound formats listed there. An
+       extension that several formats share is only left out if none of them
+       remain. The numbered extensions of softpatches, such as `.ips1`, are
+       not included; see autopatch_extensions().'''
+    skipped = {*skip_formats, *(
+        member.META.id for patch_type in REGISTRY.values() if isinstance(patch_type, CompoundFormat) and _is_skipped(patch_type, skip_formats)
+        for member in patch_type.formats
+    )}
+    return frozenset(
+        extension.lower() for patch_type in REGISTRY.values()
+        for member in (patch_type.formats if isinstance(patch_type, CompoundFormat) else (patch_type,)) if _is_usable(member, skipped)
+        for extension in member.META.file_extensions
+    )
+
+
+def autopatch_extensions(*, skip_formats: Collection[str] = ()) -> frozenset[str]:
+    '''Return every lowercase extension that autopatch_candidates() looks for, including the numbered ones, such as `.ips1`.
+
+       Formats whose ID or an alias is listed in `skip_formats` are left
+       out, as are compound formats if none of their members remain.'''
+    return frozenset(
+        f'{extension}{slot or ""}' for extension, fmt in _AUTOPATCH_FORMATS
+        if (patch_type := REGISTRY.get(fmt)) is not None and _is_usable(patch_type, skip_formats)
+        for slot in range(_AUTOPATCH_SLOTS)
+    )
+
+
 def _is_same_file(candidate: Path, node: Node) -> bool:
     '''Check if a softpatch candidate is the file of the node itself, such as a patch file named after its own slot.'''
     try:
@@ -377,6 +416,7 @@ __all__: Final = (
     'apply_autopatches',
     'aps',
     'autopatch_candidates',
+    'autopatch_extensions',
     'autopatch_names',
     'bps',
     'bsdiff',
@@ -392,6 +432,7 @@ __all__: Final = (
     'load_patch',
     'observe_generation',
     'observe_patching',
+    'patch_extensions',
     'patch_stage',
     'Patch',
     'PatchError',

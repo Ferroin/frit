@@ -38,3 +38,14 @@ def test_fallback_chd_cache_action() -> None:
     assert plugin.rom_info_cache_action('unknown-chd', '0.1.0', '0.3.0') is ROMInfoCacheAction.REFRESH_ALL
     assert plugin.rom_info_cache_action('unknown-chd', '0.2.0', '0.3.0') is ROMInfoCacheAction.REFRESH_ALL
     assert plugin.rom_info_cache_action('unknown-cue', '0.2.0', '0.3.0') is ROMInfoCacheAction.KEEP
+
+
+def test_dosbox_pure_cache_action() -> None:
+    '''Reports of game packages MUST be made again for the release that lists their softpatches, unless they are hashed again anyway.'''
+    plugin_type = export_module.FRIT_PLUGINS['dosbox_pure']
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    plugin = plugin_type(None)
+    assert plugin.rom_info_cache_action('dosbox-pure-dosz', '0.2.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
+    assert plugin.rom_info_cache_action('dosbox-pure-dosz', '0.3.0', '0.3.1') is ROMInfoCacheAction.REFRESH_METADATA
+    assert plugin.rom_info_cache_action('dosbox-pure-dosz', '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
+    assert plugin.rom_info_cache_action('dosbox-pure-dosc', '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
