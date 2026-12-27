@@ -8,15 +8,13 @@ import logging
 import re
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, fields, is_dataclass
 from enum import Enum
 from types import ModuleType
 from typing import Any, ClassVar, Final, Protocol, Self, cast, runtime_checkable
-lazy import warnings
-
 lazy from importlib import import_module
 lazy from importlib.metadata import entry_points
 lazy from inspect import isabstract
@@ -25,7 +23,7 @@ lazy from weakref import ref as weakref
 
 from .types.exceptions import FRITException
 lazy from .types.warnings import PluginWarning
-lazy from .util import CORE_PREFIX
+lazy from .util import warn_with_cause
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -292,7 +290,8 @@ class FritPlugin[ConfigT = None](ABC):
            interpreter exits. It is only called if `plugin_load()` completed
            successfully, and at most once per instance. It MUST undo
            everything `plugin_load()` did. Exceptions raised from it are
-           logged and otherwise ignored, and formats the plugin registered
+           reported with a PluginWarning, or logged when the plugin manager
+           is shut down, and otherwise ignored, and formats the plugin registered
            with itself as their owner are unregistered from the registries
            the plugin manager tracks afterwards either way.
 
@@ -707,6 +706,8 @@ KEEP: Final = _Keep.KEEP
 
 type _Ident = tuple[str, str]
 type _ConfigValues = Mapping[str, Any] | None
+# The message of a warning, and the exception that caused it, if any.
+type _Report = tuple[str, Exception | None]
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -933,6 +934,21 @@ class _PreparedImports:
             _PREPARING.reset(token)
 
 
+def _emit_reports(reports: Iterable[_Report], raised: PluginWarning | None = None) -> None:
+    '''Emit a PluginWarning for each of `reports`.
+
+       If warnings are turned into errors, the others are still handled
+       before the first one is raised, or `raised` if it is given.'''
+    for message, cause in reports:
+        try:
+            warn_with_cause(message, PluginWarning, cause)
+        except PluginWarning as e:
+            raised = raised or e
+
+    if raised is not None:
+        raise raised
+
+
 class PluginManager:
     '''Tracks plugin modules and the plugins they provide.
 
@@ -978,6 +994,13 @@ class PluginManager:
        advertised modules, from their `plugin_load()` or `plugin_unload()`
        hooks, which raises PluginException.
 
+       Problems with the code of plugins that do not raise an exception are
+       reported with a PluginWarning whose `__cause__` is the exception that
+       caused it, if any. These warnings are emitted once the operation is
+       complete, so turning them into errors does not interrupt it. Invalid
+       configuration, and plugins that are not available in the current
+       environment, are logged instead.
+
        Formats get the configuration of their plugins from the plugin
        manager returned by `active_plugin_manager()`, which is
        `PLUGIN_MANAGER` unless another one was made active with
@@ -1003,6 +1026,7 @@ class PluginManager:
         '_prepared',
         '_registries',
         '_registries_lock',
+        '_reports',
         '_resume',
         '_states',
         '__weakref__',
@@ -1029,6 +1053,8 @@ class PluginManager:
         self._prepared = _PreparedImports()
         self._registries: dict[int, weakref[TrackedRegistry]] = dict()
         self._registries_lock = Lock()
+        # The messages and causes of the warnings to emit once the current operation is complete.
+        self._reports: list[_Report] = list()
         self._resume: set[_Ident] = set()
         self._states: dict[_Ident, PluginState] = dict()
 
@@ -1082,6 +1108,8 @@ class PluginManager:
            '''
         imports = _PreparedImports()
         pending = False
+        reports: list[_Report] = []
+        raised: PluginWarning | None = None
         try:
             while True:
                 with self._lock:
@@ -1103,6 +1131,8 @@ class PluginManager:
                             self._depth -= 1
                             if outermost:
                                 self._prepared = _PreparedImports()
+                                reports.extend(self._reports)
+                                self._reports.clear()
                         break
 
                 for request in needed:
@@ -1111,14 +1141,37 @@ class PluginManager:
             for name, (config, excluded) in imports.deferred_modules.items():
                 try:
                     self.load_plugin_module(name, config, excluded)
-                except Exception:
-                    _LOGGER.exception(f'Exception encountered while loading deferred plugin module {name}')
+                except PluginWarning as e:
+                    # The module was loaded, but warnings are turned into errors.
+                    raised = raised or e
+                except Exception as e:
+                    reports.append((f'Exception encountered while loading deferred plugin module {name}: {e!r}', e))
 
             if pending and retry_pending:
                 with self._operation(retry_pending=False):
                     pass
         finally:
-            self._settle()
+            try:
+                self._settle()
+            finally:
+                _emit_reports(reports, raised)
+
+    def _report(self: Self, message: str, cause: Exception | None = None) -> None:
+        '''Emit a PluginWarning once the current operation is complete. The caller MUST hold the lock.
+
+           It is not emitted immediately, as this raises an exception if
+           warnings are turned into errors, which would leave the plugins in
+           an inconsistent state.'''
+        self._reports.append((message, cause))
+
+    def _report_instantiation(self: Self, ident: _Ident, error: Exception) -> None:
+        '''Report that a new instance of a plugin could not be created, as described for the class. The caller MUST hold the lock.'''
+        message = f'Failed to initialize plugin {ident[1]} from {ident[0]}'
+
+        if isinstance(error, (_ConfigError, PluginUnavailable)):
+            _LOGGER.error(f'{message}: {error}')
+        else:
+            self._report(f'{message}: {error!r}', error)
 
     def _imports_needed(
         self: Self, imports: _PreparedImports, *, module: str | None, exclude: Collection[str], defaults: bool,
@@ -1300,8 +1353,8 @@ class PluginManager:
         for registry in registries:
             try:
                 registry.unregister_owner(plugin)
-            except Exception:
-                _LOGGER.exception(f'Exception encountered while unregistering the formats of plugin {plugin.META.name}')
+            except Exception as e:
+                self._report(f'Exception encountered while unregistering the formats of plugin {plugin.META.name}: {e!r}', e)
 
     def _instantiate(self: Self, ident: _Ident, values: _ConfigValues) -> None:
         '''Create a new instance of a plugin, which becomes UNLOADED.
@@ -1422,11 +1475,7 @@ class PluginManager:
         _LOGGER.info(f'Plugin module: {ref.FRIT_PLUGIN_MODULE_NAME} ({ref.FRIT_PLUGIN_VERSION})')
 
         for pid in (set(config) | set(exclude)) - set(ref.FRIT_PLUGINS):
-            warnings.warn(
-                f'Plugin module "{modname}" does not provide a plugin with ID "{pid}".',
-                PluginWarning,
-                skip_file_prefixes=(CORE_PREFIX,),
-            )
+            self._report(f'Plugin module "{modname}" does not provide a plugin with ID "{pid}".')
 
         self._modules[modname] = ref
         self._generation += 1
@@ -1444,8 +1493,8 @@ class PluginManager:
                 _LOGGER.error(f'Invalid configuration for plugin {pid} from {modname}: {e}')
             except PluginUnavailable as e:
                 _LOGGER.info(f'Plugin {pid} from {modname} is unavailable: {e}')
-            except Exception:
-                _LOGGER.exception(f'Exception encountered while initializing plugin {pid} from {modname}')
+            except Exception as e:
+                self._report_instantiation((modname, pid), e)
 
         self._retry_blocked()
         _LOGGER.debug(f'Finished loading plugin module: {ref.FRIT_PLUGIN_MODULE_NAME}')
@@ -1493,8 +1542,8 @@ class PluginManager:
         '''Load the default modules that are neither loaded nor disabled, in the order they were added.
 
            This is called by `load_plugins()`. A default module that
-           cannot be loaded is logged and disabled, so that it is not
-           tried again.'''
+           cannot be loaded is reported with a PluginWarning and disabled,
+           so that it is not tried again.'''
         with self._operation(defaults=True):
             self._check_open()
 
@@ -1504,8 +1553,8 @@ class PluginManager:
 
                 try:
                     self._load_module(modname)
-                except Exception:
-                    _LOGGER.exception(f'Exception encountered while loading default plugin module {modname}')
+                except Exception as e:
+                    self._report(f'Exception encountered while loading default plugin module {modname}: {e!r}', e)
                     self._set_disabled(modname, True)
 
     def _resolve(self: Self, dep: _Ident, stack: tuple[_Ident, ...]) -> _Result:
@@ -1519,11 +1568,7 @@ class PluginManager:
             try:
                 self._load_module(modname)
             except Exception as e:
-                warnings.warn(
-                    f'Failed to load plugin module {modname}, which provides a plugin required by {stack[-1][1]}: {e}',
-                    PluginWarning,
-                    skip_file_prefixes=(CORE_PREFIX,),
-                )
+                self._report(f'Failed to load plugin module {modname}, which provides a plugin required by {stack[-1][1]}: {e}', e)
                 return _Result.BLOCKED
 
         if modname not in self._modules:
@@ -1534,7 +1579,7 @@ class PluginManager:
 
         if dep in stack:
             cycle = stack[stack.index(dep):]
-            _LOGGER.error(f'Plugin dependency cycle: {" -> ".join(str(_ref(x)) for x in (*cycle, dep))}')
+            self._report(f'Plugin dependency cycle: {" -> ".join(str(_ref(x)) for x in (*cycle, dep))}')
 
             for ident in cycle:
                 self._set_state(ident, PluginState.FAILED)
@@ -1570,7 +1615,7 @@ class PluginManager:
             return
 
         if missing := [str(ref) for ref, result in results.items() if result is _Result.MISSING]:
-            _LOGGER.error(f'Plugin {pid} from {modname} requires plugins that do not exist: {", ".join(missing)}')
+            self._report(f'Plugin {pid} from {modname} requires plugins that do not exist: {", ".join(missing)}')
             self._set_state(ident, PluginState.FAILED)
             return
 
@@ -1600,8 +1645,8 @@ class PluginManager:
             _LOGGER.info(f'Plugin {pid} from {modname} is unavailable: {e}')
             self._set_state(ident, PluginState.FAILED)
             self._cleanup(plugin)
-        except Exception:
-            _LOGGER.exception(f'Exception encountered while loading plugin {pid} from {modname}')
+        except Exception as e:
+            self._report(f'Exception encountered while loading plugin {pid} from {modname}: {e!r}', e)
             self._set_state(ident, PluginState.FAILED)
             self._cleanup(plugin)
         else:
@@ -1637,8 +1682,8 @@ class PluginManager:
 
                 try:
                     provides = any(getattr(self._plugins[ident], _PROVIDES_PROPERTIES[kind]) for kind in kinds)
-                except Exception:
-                    _LOGGER.exception(f'Exception encountered while loading plugin {pid} from {modname}')
+                except Exception as e:
+                    self._report(f'Exception encountered while loading plugin {pid} from {modname}: {e!r}', e)
                     self._set_state(ident, PluginState.FAILED)
                     continue
 
@@ -1655,8 +1700,8 @@ class PluginManager:
 
         try:
             plugin.plugin_unload()
-        except Exception:
-            _LOGGER.exception(f'Exception encountered while unloading plugin {pid} from {modname}')
+        except Exception as e:
+            self._report(f'Exception encountered while unloading plugin {pid} from {modname}: {e!r}', e)
         finally:
             self._hooks -= 1
 
@@ -1703,8 +1748,8 @@ class PluginManager:
             if previous[ident] is PluginState.LOADED:
                 try:
                     self._instantiate(ident, self._configs.get(ident))
-                except Exception:
-                    _LOGGER.exception(f'Exception encountered while initializing plugin {ident[1]} from {ident[0]} again')
+                except Exception as e:
+                    self._report_instantiation(ident, e)
                     self._plugins.pop(ident, None)
                     self._config_objects.pop(ident, None)
                     self._set_state(ident, PluginState.FAILED)
@@ -1754,7 +1799,8 @@ class PluginManager:
            If any of the plugins cannot be initialized or loaded, it ends up
            FAILED or BLOCKED, and once all the others have been handled,
            PluginReloadError is raised listing every such failure. Failures of
-           plugins requiring them are only logged. PluginException is also
+           plugins requiring them are only reported as described for the
+           class. PluginException is also
            raised, before anything is changed, if a module is not loaded or
            does not provide the plugin.'''
         errors: dict[PluginRef, str] = {}
@@ -1777,7 +1823,7 @@ class PluginManager:
                 try:
                     self._instantiate(ident, self._configs.get(ident) if values is KEEP else values)
                 except Exception as e:
-                    _LOGGER.error(f'Failed to initialize plugin {ident[1]} from {ident[0]}: {e}')
+                    self._report_instantiation(ident, e)
                     errors[_ref(ident)] = str(e)
                     self._set_state(ident, PluginState.FAILED)
                 else:
@@ -1868,7 +1914,9 @@ class PluginManager:
            This is called automatically for `PLUGIN_MANAGER` when the
            interpreter exits. Once it has been called, no further plugin
            modules or plugins can be loaded with this manager, and calling
-           it again does nothing.'''
+           it again does nothing. Problems with the code of plugins are
+           logged instead of causing a warning, as the code that handles
+           warnings may not be active any more when the interpreter exits.'''
         with self._locked():
             if self._closed:
                 return
@@ -1878,6 +1926,12 @@ class PluginManager:
 
             for ident in reversed(tuple(self._load_order)):
                 self._unload_instance(ident, PluginState.SHUT_DOWN)
+
+            reports = tuple(self._reports)
+            self._reports.clear()
+
+        for message, cause in reports:
+            _LOGGER.error(message, exc_info=cause)
 
     def loaded_plugin(self: Self, modname: str, plugin_id: str) -> FritPlugin[Any] | None:
         '''Return the instance of a plugin if it is LOADED, or None otherwise.
@@ -1972,11 +2026,7 @@ def discover_plugin_modules() -> tuple[str, ...]:
 
     for ep in entry_points(group=PLUGIN_ENTRY_POINT_GROUP):
         if ':' in ep.value:
-            warnings.warn(
-                f'Ignoring plugin entry point "{ep.name}" ({ep.value}): it must refer to a module, not an object.',
-                PluginWarning,
-                skip_file_prefixes=(CORE_PREFIX,),
-            )
+            warn_with_cause(f'Ignoring plugin entry point "{ep.name}" ({ep.value}): it must refer to a module, not an object.', PluginWarning)
             continue
 
         modules.add(ep.module)

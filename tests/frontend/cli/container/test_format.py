@@ -83,15 +83,16 @@ def test_detect_none(quiet: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert messages == ([] if quiet else [f'No known container formats detected for {path}'])
 
 
-def test_detect_open_failure(zip_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Detection MUST fail with a usage error when the container cannot be read.'''
+def test_detect_open_failure(zip_file: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''A container that cannot be read MUST be logged as an error, and not reported as a usage error.'''
     def fail(*args: object, **kwargs: object) -> None:
         raise OSError(errno.EACCES, 'Permission denied', str(zip_file))
 
     monkeypatch.setattr(type(REGISTRY), 'detect_format', fail)
-    result = CliRunner(env={'COLUMNS': '240'}).invoke(detect, (str(zip_file),))
-    assert result.exit_code == 2
-    assert f'{zip_file}: Permission denied' in result.output
+    result = CliRunner().invoke(detect, (str(zip_file),))
+    assert result.exit_code == ExitStatus.FAILED_TO_OPEN_FILE
+    assert result.output == ''
+    assert [(x.levelname, x.message) for x in caplog.records] == [('ERROR', f'Failed to open file {zip_file}: Permission denied')]
 
 
 @pytest.mark.parametrize('excluded', ('zip', 'ZIP'))

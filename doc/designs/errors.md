@@ -278,6 +278,10 @@ flowchart TD
     registrations, or plugin load/reload/unload failures caused by plugin code.
   - `APIWarning(FRITWarning)`: caller API misuse fixable in calling code (such as passing a non-zero offset for a non-seekable stream to
     `copy_file_data()`).
+- Warnings caused by an exception have it attached as their `__cause__`, so that its traceback is kept, using
+  `frit.core.util.warn_with_cause()`. Python does not show the cause by default, so the message describes it as well.
+- `PluginManager` only emits its warnings once the current operation is complete and its lock is released. If warnings are turned into errors,
+  the operation is therefore not interrupted, and the first warning is raised after all of them were handled.
 - All `warnings.warn()` calls in `frit.core` and `frit.config` standardize on Python 3.12+ `skip_file_prefixes=(_PACKAGE_PREFIX,)` (using each
   package's directory prefix) so warnings always point to the external caller without brittle numeric `stacklevel` arithmetic.
 
@@ -291,6 +295,10 @@ native packages, log it via `logging`.
 |---|---|---|---|---|
 | `frit/core/util.py` (`copy_file_data`) | Non-zero offset on non-seekable stream | `warnings.warn()` | `APIWarning` | Migrated from `RuntimeWarning` |
 | `frit/core/plugin.py` | Missing plugin ID, invalid entry point target, failed load of required plugin module | `warnings.warn()` | `PluginWarning` | Moved from `_LOGGER.warning()` |
+| `frit/core/plugin.py` | Exceptions from plugin code while a module or plugin is loaded, initialized, reloaded, or unloaded, or its formats are unregistered | `warnings.warn()` | `PluginWarning` | Moved from `_LOGGER.exception()` / `_LOGGER.error()` |
+| `frit/core/plugin.py` | Plugin dependency cycles; required plugins that do not exist | `warnings.warn()` | `PluginWarning` | Moved from `_LOGGER.error()` |
+| `frit/core/plugin.py` | Exceptions from plugin code during `PluginManager.shutdown()`, as frontends no longer capture warnings when the interpreter exits | `logging.error()` | N/A | Remains on `logging` |
+| `frit/core/plugin.py` | Invalid plugin configuration; plugins that are unavailable in the environment | `logging.error()` / `logging.info()` | N/A | Remains on `logging` |
 | `frit/core/dat/plugin.py` | Duplicate plugin managing an already-provided `db_id` | `warnings.warn()` | `PluginWarning` | Moved from `_LOGGER.warning()` |
 | `frit/config/plugins.py` | Advertised third-party plugin module failed to load, reload, or unload | `warnings.warn()` | `PluginWarning` | Moved from `_LOGGER.warning()` |
 | `frit/core/rom/fs/iso9660.py` | Unsupported ISO 9660 extensions; SUSP continuation area limits | `logging.warning()` | N/A | Moved from `warnings.warn()` |
@@ -337,7 +345,7 @@ To share logging semantics between CLI and MCP without pulling UI-specific depen
     of recursing or deadlocking on handler locks.
   - Formats the single-line message as `f'{filename}:{lineno}: {category.__name__}: {message}'` when `filename` is non-empty, else
     `f'{category.__name__}: {message}'`, and logs it via `logging.getLogger('py.warnings').warning(msg)` (no `warnings.formatwarning()` source lines
-    or trailing newlines).
+    or trailing newlines). If the warning has a `__cause__`, it is passed as `exc_info`, so that its traceback follows the message.
 
 #### 3.4 Worker Process Integration (`frit/frontend/_common/workers.py`)
 
@@ -587,8 +595,8 @@ advancing.
 - **Type / Scope**: Core plugin and database plugin loaders (`frit.core`).
 - **Proposed Changes**:
   - Convert code-fixable plugin warnings (missing plugin ID in module, invalid entry point target referring to an object, failed load of a required
-    plugin module, and duplicate `db_id` database plugin registration) from `_LOGGER.warning()` to
-    `warnings.warn(..., PluginWarning, skip_file_prefixes=(_CORE_PREFIX,))`.
+    plugin module, duplicate `db_id` database plugin registration, exceptions from plugin code, dependency cycles, and required plugins that do
+    not exist) from `logging` to `PluginWarning`, with the original exception as `__cause__`, as described in section 2.2.
   - Keep unreadable/invalid manifest and file-deletion warnings in `packages/frit-core/frit/core/dat/plugin.py` on `_LOGGER.warning()`.
   - Implement `__reduce__` on `PluginReloadError` (`plugin.py:866-874`) and `DatabaseParseError` (`dat/plugin.py:109-118`) so both round-trip through
     `pickle`.
@@ -641,7 +649,7 @@ advancing.
     update both `LoggingConfig.level` and `LoggingConfig.file` field descriptions (removing `"in addition to the console"` from `file`). Keep
     unrecognized key and removed-section diagnostics on `_LOGGER.warning()`.
   - `plugins.py`: convert third-party advertised plugin module load, reload, and unload failures from `_LOGGER.warning()` to
-    `warnings.warn(..., PluginWarning, skip_file_prefixes=(_CONFIG_PREFIX,))`; keep user-configured plugin-disable dependency notices on
+    `warn_with_cause(..., PluginWarning, error, skip_file_prefixes=(_CONFIG_PREFIX,))`; keep user-configured plugin-disable dependency notices on
     `_LOGGER.warning()`.
 - **Phase 2 Checkpoint**: Update and run `tests/core/` and `tests/config/` (including `tests/core/test_util.py`, `tests/core/test_plugin.py`,
   `tests/core/dat/test_plugin.py`, `tests/core/dat/test_collection.py`, `tests/core/file/test_exceptions.py`, `tests/core/rom/fs/test_iso9660.py`,

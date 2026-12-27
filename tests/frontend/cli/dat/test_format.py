@@ -90,15 +90,16 @@ def test_detect_none(quiet: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert messages == ([] if quiet else [f'No known DAT formats detected for {path}'])
 
 
-def test_detect_open_failure(dat_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Detection MUST fail cleanly when reading the DAT file raises an OSError.'''
+def test_detect_open_failure(dat_file: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''A DAT that cannot be read MUST be logged as an error, and not reported as a usage error.'''
     def fail(self: object, **kwargs: object) -> list[object]:
         raise OSError(errno.EACCES, 'Permission denied', str(dat_file))
 
     monkeypatch.setattr(DATABASE_REGISTRY.__class__, 'detect_format', fail)
-    result = CliRunner(env={'COLUMNS': '240'}).invoke(detect, (str(dat_file),))
-    assert result.exit_code != ExitStatus.SUCCESS
-    assert f'{dat_file}: Permission denied' in result.output
+    result = CliRunner().invoke(detect, (str(dat_file),))
+    assert result.exit_code == ExitStatus.FAILED_TO_OPEN_FILE
+    assert result.output == ''
+    assert [(x.levelname, x.message) for x in caplog.records] == [('ERROR', f'Failed to open file {dat_file}: Permission denied')]
 
 
 def test_detect_exclude_formats(dat_file: Path) -> None:

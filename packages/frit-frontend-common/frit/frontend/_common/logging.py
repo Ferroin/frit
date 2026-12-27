@@ -177,7 +177,8 @@ class _WarningCapture:
 
         try:
             location = f'{filename}:{lineno}: ' if filename else ''
-            _WARNINGS_LOGGER.warning('%s', f'{location}{category.__name__}: {message}')
+            cause = message.__cause__ if isinstance(message, Warning) else None
+            _WARNINGS_LOGGER.warning('%s', f'{location}{category.__name__}: {message}', exc_info=cause)
         finally:
             self.__state.active = False
 
@@ -188,7 +189,8 @@ _CAPTURE: Final = _WarningCapture()
 def enable_warning_capture() -> None:
     '''Log Python warnings with the `py.warnings` logger, instead of printing them to stderr.
 
-       Each warning is logged as a single `WARNING` record. The filters of
+       Each warning is logged as a single `WARNING` record, with the
+       traceback of its `__cause__` if it has one. The filters of
        the `warnings` module still decide which warnings are shown, and how
        often. This applies to the whole process until
        `disable_warning_capture()` has been called as many times as this
