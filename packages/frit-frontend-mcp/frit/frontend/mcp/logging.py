@@ -136,25 +136,28 @@ class LogManager:
                     return
 
                 # Handlers have a level as well, as records from worker processes started with an earlier level bypass that of the logger.
+                # It is set before a new handler is added, as other threads may be logging.
                 # New handlers are added before the old ones are removed, so that no messages are lost.
                 if target is None:
                     if self.__console_handler is None:
                         console = logging.StreamHandler(sys.stderr)
                         console.setFormatter(self._get_formatter())
+                        console.setLevel(normalized_level)
                         root.addHandler(console)
                         self.__console_handler = console
+                    else:
+                        self.__console_handler.setLevel(normalized_level)
 
-                    self.__console_handler.setLevel(normalized_level)
                     self._close_file_handler(root)
                 else:
                     if replacement is not None:
                         replacement.setFormatter(self._get_formatter())
+                        replacement.setLevel(normalized_level)
                         root.addHandler(replacement)
                         self._close_file_handler(root)
                         self.__file_handler = replacement
                         replacement = None
-
-                    if self.__file_handler is not None:
+                    elif self.__file_handler is not None:
                         self.__file_handler.setLevel(normalized_level)
 
                     self._close_console_handler(root)

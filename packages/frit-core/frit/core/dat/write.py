@@ -168,8 +168,8 @@ class DATWriteLossError(DATConversionError):
         super().__init__(f'Writing {report.name} as {report.format} would lose data: {losses}{more}')
         self.report = report
 
-    def __reduce__(self: Self) -> tuple[type[Self], tuple[WriteReport]]:
-        return type(self), (self.report,)
+    def __reduce__(self: Self) -> tuple[type[Self], tuple[WriteReport], dict[str, object] | None]:
+        return type(self), (self.report,), self.__dict__ or None
 
 
 class LossRecorder:

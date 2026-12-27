@@ -119,8 +119,8 @@ class DatabaseParseError(DatabaseError):
         super().__init__(message)
         self.errors = tuple(errors)
 
-    def __reduce__(self: Self) -> tuple[type[Self], tuple[str, Sequence[ScanError]]]:
-        return type(self), (str(self), self.errors)
+    def __reduce__(self: Self) -> tuple[type[Self], tuple[str, Sequence[ScanError]], dict[str, object] | None]:
+        return type(self), (str(self), self.errors), self.__dict__ or None
 
 
 class ProgressUnit(Enum):

@@ -27,9 +27,9 @@ def check(ctx: click.Context) -> None:
 
     Checks the file given with --config-file, or else the file that would be loaded from the user configuration
     directory. The plugin modules enabled in the file are imported to check the options of their plugins, but the plugins
-    are not loaded. Exits with status 14 and reports the problems on stderr if the file is invalid. Plugins that are
+    are not loaded. Exits with status 14 and logs the problems as errors if the file is invalid. Plugins that are
     configured but not provided by their module, and unknown tools in mcp.disabled-tools when the MCP frontend is
-    installed, are reported as warnings on stderr, and do not make the file invalid.
+    installed, are logged as warnings, and do not make the file invalid.
     '''
     given = ctx.meta.get(CONFIG_FILE_KEY)
     path = find_config_file() if given is None else given

@@ -152,7 +152,7 @@ def match(
 
        A file matches if every hash selected by the --match-hashes option
        that the DAT records for it is equal, and it records at least one
-       of them. A message on stderr names each DAT that records none of
+       of them. A logged warning names each DAT that records none of
        them, even with --quiet.
 
        The ROM filtering options select the DAT entries to match against,

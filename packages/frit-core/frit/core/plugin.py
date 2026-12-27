@@ -876,8 +876,8 @@ class PluginReloadError(PluginException):
         details = '; '.join(f'{ref}: {reason}' for ref, reason in self.failures.items())
         super().__init__(f'Failed to reload plugins: {details}')
 
-    def __reduce__(self: Self) -> tuple[type[Self], tuple[Mapping[PluginRef, str]]]:
-        return type(self), (self.failures,)
+    def __reduce__(self: Self) -> tuple[type[Self], tuple[Mapping[PluginRef, str]], dict[str, object] | None]:
+        return type(self), (self.failures,), self.__dict__ or None
 
 
 class _ConfigError(PluginException):

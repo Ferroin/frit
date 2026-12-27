@@ -276,7 +276,7 @@ def report(
 
        A file matches if every hash selected by the --match-hashes option
        that a DAT records for it is equal, and it records at least one of
-       them. A message on stderr names each DAT that records none of
+       them. A logged warning names each DAT that records none of
        them.
 
        A directory, or an archive that matches a ROM format whose ROMs may

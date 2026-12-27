@@ -13,13 +13,15 @@ lazy import pickle
 
 import pytest
 
+from frit.config.keys import ConfigKeyError
+from frit.config.loader import ConfigError
 from frit.core.dat.write import WriteReport
 from frit.core.types.exceptions import FRITException
 from frit.core.types.warnings import FRITWarning
 from frit.frontend._common.dat_load import DatabaseProblem
 from frit.frontend._common.scan import ScanFailure
 from frit.frontend._common.selection import SkipReason
-from frit.frontend.cli.util import ExitStatus
+from frit.frontend.cli.util import CLIError, ExitStatus
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -62,7 +64,7 @@ def _sources() -> Iterator[tuple[str, ast.Module]]:
 _SOURCES: Final = tuple(_sources())
 
 
-def _classes() -> Iterator[type[Exception]]:
+def _classes() -> Iterator[type[BaseException]]:
     '''Yield every exception and warning class defined at the top level of a module.'''
     for name, tree in _SOURCES:
         names = [node.name for node in tree.body if isinstance(node, ast.ClassDef) and node.bases]
@@ -76,7 +78,7 @@ def _classes() -> Iterator[type[Exception]]:
 
             yield from (
                 value for value in map(lambda x: getattr(module, x, None), names)
-                if isinstance(value, type) and issubclass(value, Exception)
+                if isinstance(value, type) and issubclass(value, BaseException)
             )
 
 
@@ -103,7 +105,7 @@ def test_classes_found() -> None:
 
 
 @pytest.mark.parametrize('value', _CLASSES, ids=_name)
-def test_base_class(value: type[Exception]) -> None:
+def test_base_class(value: type[BaseException]) -> None:
     '''Every exception MUST be a FRITException, and every warning a FRITWarning, except for those that do not report an error.'''
     if issubclass(value, CancelledError) or _name(value) in _CONTROL_FLOW:
         return
@@ -113,13 +115,14 @@ def test_base_class(value: type[Exception]) -> None:
 
 def test_no_bare_base_classes() -> None:
     '''The base classes MUST NOT be raised or emitted directly.'''
+    bases = ('FRITException', 'FRITWarning')
     found = []
 
     for name, tree in _SOURCES:
         for node in ast.walk(tree):
             if (
-                isinstance(node, ast.Raise) and _called(node.exc) == 'FRITException'
-                or isinstance(node, ast.Call) and _called(node) == 'FRITException'
+                isinstance(node, ast.Raise) and _called(node.exc) in bases
+                or isinstance(node, ast.Call) and _called(node) in bases
             ):
                 found.append((name, node.lineno))
             elif isinstance(node, ast.Call) and _called(node) in ('warn', 'warn_explicit'):
@@ -131,13 +134,29 @@ def test_no_bare_base_classes() -> None:
 
 
 @pytest.mark.parametrize('value', [value for value in _CLASSES if not issubclass(value, Warning)], ids=_name)
-def test_pickling(value: type[Exception]) -> None:
+def test_pickling(value: type[BaseException]) -> None:
     '''Every exception MUST be the same after crossing a process boundary.'''
-    error = value(*_ARGUMENTS.get(_name(value), ('message',)))
+    _check_pickling(value(*_ARGUMENTS.get(_name(value), ('message',))))
+
+
+@pytest.mark.parametrize('error', (
+    ConfigError('message', reason='reason'),
+    ConfigKeyError('message', reason='reason'),
+    CLIError('message', ExitStatus.BAD_ROM, logger_name='frit.test'),
+), ids=lambda error: type(error).__name__)
+def test_pickling_keyword_arguments(error: Exception) -> None:
+    '''Attributes that can only be set with keyword arguments MUST be preserved.'''
+    _check_pickling(error)
+
+
+def _check_pickling(error: BaseException) -> None:
+    error.add_note('note')
     restored = pickle.loads(pickle.dumps(error))
+    value = type(error)
     assert type(restored) is value
     assert restored.args == error.args
     assert str(restored) == str(error)
     attributes = [name for base in value.__mro__ for name in vars(base).get('__slots__', ())]
     assert {name: getattr(restored, name) for name in attributes} == {name: getattr(error, name) for name in attributes}
     assert vars(restored) == vars(error)
+    assert restored.__notes__ == ['note']

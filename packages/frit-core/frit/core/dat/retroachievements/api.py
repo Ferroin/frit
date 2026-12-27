@@ -101,8 +101,8 @@ class _RateLimited(RetroAchievementsError):
         super().__init__('RetroAchievements returned HTTP status 429 Too Many Requests')
         self.retry_after = retry_after
 
-    def __reduce__(self: Self) -> tuple[type[Self], tuple[str | None]]:
-        return type(self), (self.retry_after,)
+    def __reduce__(self: Self) -> tuple[type[Self], tuple[str | None], dict[str, object] | None]:
+        return type(self), (self.retry_after,), self.__dict__ or None
 
 
 def _retry_delay(retry_after: str | None, attempt: int) -> float:

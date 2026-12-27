@@ -154,6 +154,28 @@ def test_log_manager_reopen_and_cli_overrides(tmp_path: Path) -> None:
         manager.close()
 
 
+def test_log_manager_handler_level(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Handlers MUST have their level before they are added, as other threads may be logging already.'''
+    root = logging.getLogger()
+    add = root.addHandler
+    levels: list[int] = []
+
+    def add_handler(handler: logging.Handler) -> None:
+        levels.append(handler.level)
+        add(handler)
+
+    monkeypatch.setattr(root, 'addHandler', add_handler)
+    manager = LogManager()
+
+    try:
+        manager.configure(Config.model_validate({'version': 1, 'logging': {'level': 'ERROR'}}))
+        manager.configure(Config.model_validate({'version': 1, 'logging': {'level': 'WARNING', 'file': str(tmp_path / 'server.log')}}))
+    finally:
+        manager.close()
+
+    assert levels == [logging.ERROR, logging.WARNING]
+
+
 def test_log_manager_destinations(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     '''Changing the settings MUST move messages between stderr, a file, and nowhere, without touching other handlers.'''
     log = tmp_path / 'server.log'
