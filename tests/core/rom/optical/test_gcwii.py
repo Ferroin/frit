@@ -232,6 +232,21 @@ def test_wbfs_split_image() -> None:
     assert image.open_disc(2 * WBFS_SECTOR).complete
 
 
+def test_wbfs_extra_files() -> None:
+    '''Files at the end that lie entirely beyond the WBFS partition MUST be ignored, but not data beyond it in a file that is used.'''
+    data = build_wbfs({0: b'\x01' * 4, 1: b'\x02' * 4})
+    files = _split(data, WBFS_SECTOR)
+    assert WBFSFile(files).file_count == 2
+
+    image = WBFSFile((*files, io.BytesIO(b'extra'), io.BytesIO()))
+    assert (image.file_count, image.missing_size) == (2, 0)
+    assert image.read_block(1) == b'\x02' * 4 + bytes(WBFS_SECTOR - 4)
+
+    # The second file is needed for the end of the partition, so it is not left over from another image.
+    with pytest.raises(DiscImageError, match='does not match the size of the image'):
+        WBFSFile((*_split(data + b'extra', WBFS_SECTOR), io.BytesIO(b'extra')))
+
+
 def test_wbfs_missing_files() -> None:
     '''Images whose files hold less data than the WBFS partition MUST be read, with the missing sectors unavailable.'''
     data = build_wbfs({0: b'\x01' * 4, 1: b'\x02' * 4, 2: b'\x03' * 4})

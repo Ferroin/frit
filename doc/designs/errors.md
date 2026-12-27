@@ -110,8 +110,9 @@ Four defects exist in FRIT's current error, warning, and logging behavior:
 
 - Adding runtime checks (such as `__new__`/`__init__` guards or metaclasses) to forbid instantiating bare `FRITException` or `FRITWarning`.
 - Allowing `frit.native` packages to import `frit.core` or subclass `FRITException`.
-- Routing Click usage/parameter errors (including startup `ConfigError`), interactive stderr prompts (format disambiguation, terms confirmation), Rich
-  progress bars/status spinners, or MCP protocol tool error responses (`ToolError`) through `logging`.
+- Routing Click usage/parameter errors (including startup `ConfigError`), interactive stderr prompts (format disambiguation, terms confirmation),
+  messages of interactive commands (`frit config setup`), Rich progress bars/status spinners, or MCP protocol tool error responses (`ToolError`)
+  through `logging`.
 - Redesigning CLI's `RichHandler` console log format.
 - Introducing new third-party dependencies.
 
@@ -138,11 +139,12 @@ None. All architectural, naming, and lifecycle decisions were resolved during br
 ### CUJ 2: CLI User Runs with Default Settings or `--log-level NONE`
 
 - **Given**: A user has no `logging.level` override in config (so the CLI default `WARNING` applies), and runs `frit config check` on a config file
-  with unknown keys or invalid values, or `frit rom info` on an unreadable file.
+  with unknown keys or invalid values, or `frit rom info --format` on a file that is not a valid ROM in that format.
 - **When**: First with default settings, and second with `--log-level NONE`.
 - **Then**: Under default settings (`WARNING`), validation warnings and errors appear on stderr via `RichHandler` and the command exits non-zero.
   Under `--log-level NONE`, non-usage errors and warnings are silenced (nothing on stderr, no `logging.lastResort` output), while CLI usage errors
-  (such as an unknown option or unparsable startup config file) still print usage diagnostics on stderr.
+  (such as an unknown option, an input file that does not exist or is not readable, or an unparsable startup config file) still print usage
+  diagnostics on stderr. Click checks input files before the command runs, so those errors never reach `logging`.
 
 ### CUJ 3: Python Library Caller Catches FRIT Errors and Filters Code Warnings
 
@@ -151,9 +153,9 @@ None. All architectural, naming, and lifecycle decisions were resolved during br
 - **When**: A corrupt archive or CHD fails to decode, a config file fails to load, a caller passes a non-seekable stream with a non-zero offset to
   `copy_file_data()`, or a broken third-party plugin fails to load.
 - **Then**: Every FRIT-originated error is a specific `FRITException` subclass (never bare `FRITException` and never a raw `frit.native` exception),
-  round-trips through `pickle` across worker processes with its `__cause__` intact, and matches pure-Python error types when native extensions are
-  absent. Code-fixable issues emit specific `FRITWarning` subclasses via `warnings.warn()` that can be filtered or promoted to errors with Python's
-  `warnings` module, while bad ROM data and bad config files log via `logging` instead of raising `Warning` instances.
+  round-trips through `pickle` across worker processes with its original cause available (see section 1.1), and matches pure-Python error types
+  when native extensions are absent. Code-fixable issues emit specific `FRITWarning` subclasses via `warnings.warn()` that can be filtered or promoted
+  to errors with Python's `warnings` module, while bad ROM data and bad config files log via `logging` instead of raising `Warning` instances.
 
 ### CUJ 4: MCP Server Logs Diagnostics and Captures Worker Warnings Without Corrupting Protocol Output
 
@@ -212,9 +214,9 @@ flowchart TD
   in FRIT raises bare `FRITException`, and every custom domain `Exception` subclass defined in `frit.core`, `frit.config`, `frit.frontend._common`,
   `frit.frontend.cli`, and `frit.frontend.mcp` subclasses `FRITException` (using multiple inheritance where stdlib compatibility is required, such as
   `(FRITException, OSError)`).
-- **Explicit exclusions:** `BaseException` cancellation types (`RunCancelled(CancelledError)` in `frit.frontend._common.scan`) and private non-error
-  UI control-flow sentinels (`_Quit` in `frit.frontend.cli.config.setup`) are excluded from `FRITException` so generic `except Exception:` /
-  `except FRITException:` blocks cannot swallow cancellation or interactive menu exits.
+- **Explicit exclusions:** `BaseException` cancellation types (`RunCancelled` in `frit.frontend._common.scan`) and private non-error UI
+  control-flow sentinels (`_Quit` in `frit.frontend.cli.config.setup`) derive directly from `BaseException` instead of `FRITException`, so generic
+  `except Exception:` / `except FRITException:` blocks cannot swallow cancellation or interactive menu exits.
 - Existing non-compliant custom exceptions rebased onto `FRITException`:
   - `frit.config`: `ConfigError(FRITException)` in `packages/frit-config/frit/config/loader.py` (which also brings `ConfigKeyError` in `keys.py` under
     `FRITException`).
@@ -229,6 +231,10 @@ flowchart TD
     `frit.frontend._common.scan`), which `scan.py` already catches per-file as a `ScanFailure`.
   - `packages/frit-frontend-mcp/frit/frontend/mcp/tools/manage.py:99`: raise `ManageDatError` (from `frit.frontend._common.manage`) with
     `from error`.
+- **Pickling causes:** Python does not pickle the `__cause__` of an exception, so `FRITException` adds the chain of causes to its pickled state.
+  Causes that cannot be pickled and unpickled are left out, so that they never prevent the exception itself from being sent, and tracebacks are
+  not pickled. `ProcessPoolExecutor` replaces the `__cause__` of an exception raised in a worker process with a remote traceback, which holds the
+  text of the whole chain, so the original cause is also restored as the `__context__`.
 - **Cross-process exception pickling:** Every `FRITException` subclass in `frit.core`, `frit.config`, and `frit.frontend._common` MUST round-trip
   through `pickle.loads(pickle.dumps(exc))`. Subclasses whose `__init__` takes keyword-only or transformed arguments implement `__reduce__` using a
   module-level reconstruction helper preserving `type(self)`:
@@ -302,7 +308,8 @@ native packages, log it via `logging`.
 | `frit/core/dat/plugin.py` | Duplicate plugin managing an already-provided `db_id` | `warnings.warn()` | `PluginWarning` | Moved from `_LOGGER.warning()` |
 | `frit/config/plugins.py` | Advertised third-party plugin module failed to load, reload, or unload | `warnings.warn()` | `PluginWarning` | Moved from `_LOGGER.warning()` |
 | `frit/core/rom/fs/iso9660.py` | Unsupported ISO 9660 extensions; SUSP continuation area limits | `logging.warning()` | N/A | Moved from `warnings.warn()` |
-| `frit/core/formats/nintendo/wii.py` | Split WBFS image opened from non-first file or missing/extra split parts | `logging.warning()` | N/A | Moved from `warnings.warn()` |
+| `frit/core/formats/nintendo/wii.py` | Split WBFS image opened from non-first file or missing split parts | `logging.warning()` | N/A | Moved from `warnings.warn()` |
+| `frit/core/formats/nintendo/wii.py` | Extra split WBFS parts, found after a missing part or beyond the end of the image, which are ignored | `logging.warning()` | N/A | New |
 | `frit/config/model.py` | Unrecognized config keys; removed config sections | `logging.warning()` | N/A | Remains on `logging` |
 | `frit/config/plugins.py` | Disabling a plugin in user config blocks dependent plugins | `logging.warning()` | N/A | Remains on `logging` |
 | `frit/core/dat/*`, `frit/core/file/*` | Unreadable/invalid manifests, cache/IO/parse failures, skipped softpatches | `logging.warning()` | N/A | Remains on `logging` |
@@ -417,6 +424,9 @@ To share logging semantics between CLI and MCP without pulling UI-specific depen
   - Click usage and parameter errors (`click.UsageError`, `click.BadParameter`, including startup `ConfigError` as `click.BadParameter` in CLI
     `_load_config` and `click.ClickException` in MCP `cli.py`).
   - Interactive stderr prompts (`_report.py`, `rom/util.py`, `container/util.py`, `patch/util.py`, `dat/util.py`, `db/update.py`).
+  - Messages of interactive commands, such as `frit config setup`, which reports invalid values and failures to save in its menus. They are part of
+    the dialog with the user, so they are always printed to stderr, whatever the log level and log file are. Errors before the dialog starts, such
+    as a file that cannot be loaded, are raised as `CLIError`.
   - Rich progress displays and status spinners.
   - MCP protocol tool error responses (`ToolError`).
 
@@ -522,7 +532,7 @@ To share logging semantics between CLI and MCP without pulling UI-specific depen
   cannot race when entering/exiting capture contexts or flushing buffered records.
 - **Cross-Process Exception Serialization:** Every custom exception in `frit.native` and every `FRITException` subclass in `frit.core`, `frit.config`,
   and `frit.frontend._common` MUST round-trip through `pickle.loads(pickle.dumps(exc))` without raising `PicklingError` so exceptions and their
-  `__cause__` chains survive `ProcessPoolExecutor` boundaries.
+  chains of causes survive `ProcessPoolExecutor` boundaries, as described in section 1.1.
 - **Backward Compatibility & Rollout:** Changing `logging.level` default from `NONE` to `null` (CLI `WARNING`, MCP `INFO`) and dropping the console
   `ERROR` handler when `logging.file` is set are deliberate user-facing behavior changes; `doc/user/CONFIG.md`, CLI/MCP docs, and existing tests that
   assert the old defaults MUST be updated in the same change set.
@@ -685,7 +695,8 @@ advancing.
   - `packages/frit-frontend-common/frit/frontend/_common/rom_info.py`
 - **Type / Scope**: Shared frontend exception hierarchy (`frit.frontend._common`).
 - **Proposed Changes**: Rebase `FormatChoiceRequired` (adding `__reduce__` returning `(type(self), (self.formats,))`), `UnsupportedContainerError`,
-  `_GameFailed`, `_GameClash`, and `_Missing` onto `FRITException`. Leave `RunCancelled(CancelledError)` as a `BaseException` subclass.
+  `_GameFailed`, `_GameClash`, and `_Missing` onto `FRITException`. Rebase `RunCancelled` from
+  `concurrent.futures.CancelledError`, which is an `Exception`, onto `BaseException`.
 - **Phase 3 Checkpoint**: Add `tests/frontend/_common/test_logging.py` and update `tests/frontend/_common/test_workers.py`, `test_config.py`,
   `test_dat_load.py`, `test_manage.py`, `test_scan.py`, `test_selection.py`; run `pytest tests/frontend/_common/`.
 
@@ -716,8 +727,8 @@ advancing.
       migrate `report_output()` `click.ClickException` raises (lines 208, 211) to `CLIError(str(e), ExitStatus.BAD_ARGUMENTS)`.
     - `packages/frit-frontend-cli/frit/frontend/cli/_databases.py`: rebase `DatabaseFailure` onto `FRITException` (adding `__reduce__` returning
       `(type(self), (str(self), self.status))`).
-    - `packages/frit-frontend-cli/frit/frontend/cli/config/setup/_document.py`: rebase `ConflictError` onto `FRITException`. (Leave `_Quit` in
-      `packages/frit-frontend-cli/frit/frontend/cli/config/setup/__init__.py` as a private control-flow sentinel.)
+    - `packages/frit-frontend-cli/frit/frontend/cli/config/setup/_document.py`: rebase `ConflictError` onto `FRITException`. (Keep `_Quit` in
+      `packages/frit-frontend-cli/frit/frontend/cli/config/setup/__init__.py` as a private control-flow sentinel, rebased onto `BaseException`.)
   - **Runtime `click.ClickException` -> `CLIError`** (preserving exit status `ExitStatus.BAD_ARGUMENTS` unless a more specific `ExitStatus` applies):
     - `packages/frit-frontend-cli/frit/frontend/cli/config/setup/__init__.py`
     - `packages/frit-frontend-cli/frit/frontend/cli/container/create.py`
@@ -788,8 +799,8 @@ advancing.
 - **Type / Scope**: Workspace-wide AST and reflection convention audit (`tests/core/`).
 - **Proposed Changes**: Verify across `packages/` (excluding `frit.native` and vendor dirs) that:
   1. No code raises bare `FRITException` or emits bare `FRITWarning`.
-  2. Every custom `Exception` subclass (excluding `BaseException` types like `RunCancelled` and private non-error sentinels like `_Quit`) subclasses
-     `FRITException`.
+  2. Every custom `Exception` subclass subclasses `FRITException`, and `RunCancelled` and `_Quit` do not derive from
+     `Exception`.
   3. Every custom `Warning` subclass subclasses `FRITWarning`.
   4. Every `FRITException` subclass in `frit.core`, `frit.config`, and `frit.frontend._common` round-trips through `pickle.loads(pickle.dumps(exc))`.
 - **Phase 5 Checkpoint**: Run full workspace verification below.

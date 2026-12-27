@@ -68,8 +68,11 @@ _SECRET: Final = '<hidden>'
 _NAVIGATION: Final = frozendict({'b': 'back', 's': 'save', 'q': 'quit'})
 
 
-class _Quit(Exception):
-    '''Raised to leave the editor from any menu.'''
+class _Quit(BaseException):
+    '''Raised to leave the editor from any menu.
+
+       This does not derive from Exception, so that code handling errors does
+       not handle it as one.'''
 
 
 class _Prompt(Prompt):

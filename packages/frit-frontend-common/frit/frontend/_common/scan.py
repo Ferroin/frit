@@ -11,7 +11,6 @@
 
 import logging
 
-from concurrent.futures import CancelledError
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -132,8 +131,11 @@ class FormatChoiceRequired(FRITException):
         return type(self), (self.formats,), self.__dict__ or None
 
 
-class RunCancelled(CancelledError):
+class RunCancelled(BaseException):
     '''Raised by run_scan() when the function it was given says that the run was cancelled.
+
+       This does not derive from Exception, so that code handling the errors
+       of a single file does not handle it as one.
 
        `errors` holds the errors found until then.'''
     __slots__ = ('errors',)

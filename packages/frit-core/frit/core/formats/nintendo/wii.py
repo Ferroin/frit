@@ -795,10 +795,11 @@ class WiiWBFS(
 
        As for Dolphin, an image may be split into several files: the `.wbfs` file, which holds the WBFS header, and
        files with the same name but the extensions `.wbf1` through `.wbf9`, which are found next to it in order until
-       one is missing. `file01` and onwards are the files of the image other than the one that was opened. An image
-       opened from one of its later files is read from its `.wbfs` file, with a warning. If the files hold less data
-       than the WBFS header gives, as when some of them are missing, the image is still read with a warning, and the
-       data that is missing is unavailable: reading it raises an error.'''
+       one is missing. Files that are found after a missing one, or that lie entirely beyond the end of the image
+       that the WBFS header gives, are ignored with a warning. `file01` and onwards are the files of the image other
+       than the one that was opened. An image opened from one of its later files is read from its `.wbfs` file, with
+       a warning. If the files hold less data than the WBFS header gives, as when some of them are missing, the image
+       is still read with a warning, and the data that is missing is unavailable: reading it raises an error.'''
     __slots__ = ()
 
     @property
@@ -831,6 +832,7 @@ class WiiWBFS(
         name = file.path.name
         opened = _wbfs_file_index(name)
         files: list[tuple[str, ROBinary | None]] = []
+        ignored: list[str] = []
 
         if opened is None:
             files.append((name, None))
@@ -859,9 +861,21 @@ class WiiWBFS(
                 try:
                     files.append((part, siblings[part]))
                 except KeyError:
+                    if report:
+                        later = (_wbfs_file_name(name, x) for x in range(index + 1, WBFS_MAX_FILES))
+                        ignored.extend(x for x in later if x == name or x in siblings)
+
                     break
 
         wbfs = WBFSFile(tuple(file.file if stream is None else stream for _, stream in files))
+        unused = [part for part, _ in files[wbfs.file_count:]]
+        del files[wbfs.file_count:]
+
+        if name in unused:
+            raise DiscImageError(f'{name} is not used by the WBFS image {files[0][0]}')
+
+        if report and (ignored := unused + ignored):
+            _LOGGER.warning(f'Ignoring files that are not used by the WBFS image {files[0][0]}: {", ".join(ignored)}')
 
         if report and wbfs.missing_size:
             _LOGGER.warning(
