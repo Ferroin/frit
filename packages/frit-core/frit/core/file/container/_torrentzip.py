@@ -37,6 +37,7 @@
 import logging
 import struct
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cache
 from typing import TYPE_CHECKING, Final, Protocol, Self
@@ -47,11 +48,12 @@ lazy from concurrent.futures import ThreadPoolExecutor
 lazy from itertools import batched
 lazy from threading import Lock
 
+lazy from ..exceptions import ContainerError
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...threads import get_max_threads, reserve_threads
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Iterator
     from pathlib import Path
 
     from ..node import MemberOpener
@@ -133,6 +135,17 @@ def _require_native() -> tuple[Callable[[], Compressor], Callable[[int], Compres
         raise RuntimeError('Writing TorrentZip and RVZSTD archives requires the frit-native-zip package; install frit-core[zip]')
 
     return native
+
+
+@contextmanager
+def _container_errors() -> Iterator[None]:
+    '''Raise the errors reported by the compressors of frit.native.zip as ContainerError.'''
+    from frit.native.zip import CompressionError
+
+    try:
+        yield
+    except CompressionError as exc:
+        raise ContainerError(str(exc)) from exc
 
 
 class _ZstdCompressor:
@@ -477,6 +490,7 @@ class TorrentZipWriter:
         with opener() as source:
             return self.__compress(name, source, progress)
 
+    @_container_errors()
     def __compress(self: Self, name: str, source: ROBinary, progress: Callable[[int], None] | None = None) -> _Entry:
         directory = name.endswith('/')
         crc = 0

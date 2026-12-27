@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 
 lazy from ._bitstream import encode_huff as _py_encode_huff
 lazy from .ecc import strip_cd_ecc as _py_strip_cd_ecc
+lazy from .file import CHDError
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -123,7 +124,8 @@ def write_chd(
        `data` is read from its start. Compression runs on the calling
        thread and on up to three threads reserved with reserve_threads().
        False is returned without writing anything if frit.native.chd is
-       not installed, or if it cannot write the file as requested.'''
+       not installed, or if it cannot write the file as requested. CHDError
+       is raised if the extension fails to write it.'''
     loaded = _load()
     if loaded is None or hunk_bytes > _MAX_NATIVE_HUNK_BYTES or any(len(entry.tag) != 4 for entry in metadata):
         # The Python writer handles what the extension rejects, so that the errors do not depend on it.
@@ -131,11 +133,14 @@ def write_chd(
     wanted = min(_MAX_WRITE_THREADS, -(-logical_bytes // hunk_bytes)) - 1 if codecs else 0
     data.seek(0)
     with reserve_threads(wanted) as reservation:
-        loaded.write_chd(
-            data, output, hunk_bytes=hunk_bytes, unit_bytes=unit_bytes, logical_bytes=logical_bytes, codecs=tuple(codecs),
-            metadata=tuple((entry.tag, entry.data, bool(entry.flags & _METADATA_CHECKSUM)) for entry in metadata),
-            threads=reservation.count + 1,
-        )
+        try:
+            loaded.write_chd(
+                data, output, hunk_bytes=hunk_bytes, unit_bytes=unit_bytes, logical_bytes=logical_bytes, codecs=tuple(codecs),
+                metadata=tuple((entry.tag, entry.data, bool(entry.flags & _METADATA_CHECKSUM)) for entry in metadata),
+                threads=reservation.count + 1,
+            )
+        except loaded.error as exc:
+            raise CHDError(exc.strerror or str(exc)) from exc
     return True
 
 
@@ -185,4 +190,9 @@ class NativeHunks:
 
            The result holds None for hunks that the native decoder cannot decode,
            including version 5 hunks that do not match their CRC-16.'''
-        return self._reader.read_hunks(indices, threads=threads)
+        try:
+            return self._reader.read_hunks(indices, threads=threads)
+        except self._error as exc:
+            # The hunks are then read one at a time, which reports the error for the hunk that it affects.
+            _LOGGER.debug('Native decoder cannot read CHD hunks: %s', exc)
+            return [None] * len(indices)

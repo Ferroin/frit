@@ -21,6 +21,7 @@ lazy from zipfile import ZipFile
 
 import pytest
 
+from frit.core.rom.optical.chd import CHDError
 from frit.frontend._common.archive_output import CopyContainers
 from frit.frontend._common.write import Overwrite, Reflink, WriteObserver
 from tests.helpers import requires_native
@@ -2251,3 +2252,14 @@ def test_convert_worker_lost(disc: Target) -> None:
 
     assert (summary.stopped, summary.errors, _counts(summary)) == (StopReason.WORKER_LOST, (), (0, 0, 0, 0, 1))
     assert disc.files() == {'Game.cue': b'old'}
+
+
+@pytest.mark.parametrize(('error', 'expected'), (
+    (OSError(errno.EIO, 'Input/output error', '/tmp/secret'), 'Input/output error'),
+    (OSError('/tmp/secret'), 'OSError'),
+    (CHDError('CHD hunk 3 failed checksum verification'), 'CHD hunk 3 failed checksum verification'),
+    (ValueError('broken'), 'broken'),
+))
+def test_describe_error(error: Exception, expected: str) -> None:
+    '''Errors MUST be described without the paths of an OSError, but with the messages of FRIT errors that derive from it.'''
+    assert write._describe(error) == expected

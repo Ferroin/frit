@@ -39,6 +39,7 @@ lazy from concurrent.futures import ThreadPoolExecutor
 lazy from contextvars import copy_context
 lazy from threading import RLock
 
+from ...exceptions import ROMException
 from ....types.cache import Cache
 from ....types.file import ROFileBase
 lazy from ._bitstream import BitReader, BitWriter, HuffmanDecoder, HuffmanEncoder
@@ -78,6 +79,14 @@ _MAX_DECODE_THREADS: Final = 4
 _LOGICAL_HASH_SCANS: Final[ContextVar[frozendict[CHDFile, _LogicalHashScan]]] = ContextVar(
     'chd_logical_hash_scans', default=frozendict(),
 )
+
+
+class CHDError(ROMException, OSError, ValueError):
+    '''Raised when a CHD file is damaged, or cannot be read or written.
+
+       This is an OSError, like the errors of the native decoder, and a
+       ValueError, like those for other invalid data. The error of the
+       library or codec that caused it, if any, is its `__cause__`.'''
 
 
 @unique
@@ -163,7 +172,14 @@ class CHDHeader(ABC):
             return _MAP_CACHE[key]
         except KeyError:
             pass
-        entries = self._decode_map(key[1])
+
+        try:
+            entries = self._decode_map(key[1])
+        except CHDError:
+            raise
+        except ValueError as exc:
+            raise CHDError(str(exc)) from exc
+
         _MAP_CACHE[key] = entries
         return entries
 
@@ -210,7 +226,7 @@ class _LegacyHeader(CHDHeader):
         if compression == 0:
             return ()
         if compression not in LEGACY_CODECS:
-            raise ValueError(f'Unknown CHD compression type: {compression}')
+            raise CHDError(f'Unknown CHD compression type: {compression}')
         return (LEGACY_CODECS[compression],)
 
     def _read_map_data(self: Self, file: ROBinary) -> bytes:
@@ -221,10 +237,10 @@ class _LegacyHeader(CHDHeader):
         entries = []
         for offset, crc, length_low, length_high, flags in self._ENTRY.iter_unpack(data):
             if (flags & 0xf) not in self._STORAGE:
-                raise ValueError(f'Invalid CHD map entry type: {flags & 0xf}')
+                raise CHDError(f'Invalid CHD map entry type: {flags & 0xf}')
             storage = self._STORAGE[flags & 0xf]
             if storage is HunkStorage.COMPRESSED and not self.codecs:
-                raise ValueError('CHD map references an undefined codec')
+                raise CHDError('CHD map references an undefined codec')
             # Parent references index hunks, which share the child's hunk size.
             entries.append(HunkEntry(
                 storage=storage,
@@ -310,7 +326,7 @@ class CHDHeaderV5(CHDHeader):
                 break
             codecs.append(tag.decode('latin-1'))
         if not hunk_bytes or not unit_bytes or hunk_bytes % unit_bytes:
-            raise ValueError('Invalid CHD hunk or unit size')
+            raise CHDError('Invalid CHD hunk or unit size')
         return cls(
             version=5, codecs=tuple(codecs), hunk_bytes=hunk_bytes, hunk_count=-(-logical // hunk_bytes), unit_bytes=unit_bytes,
             logical_bytes=logical, meta_offset=meta, sha1=sha1, raw_sha1=raw_sha1, md5=None, parent_sha1=_nonzero(parent_sha1),
@@ -397,14 +413,14 @@ class CHDHeaderV5(CHDHeader):
                     last_parent += units_per_hunk if code == _V5Code.PARENT_1 else 0
                     entry_offset = last_parent
                 case _:
-                    raise ValueError(f'Invalid CHD map entry type: {code}')
+                    raise CHDError(f'Invalid CHD map entry type: {code}')
             if entry_length >= 1 << 24 or entry_offset >= 1 << 48:
-                raise ValueError('CHD map entry length or offset exceeds its field width')
+                raise CHDError('CHD map entry length or offset exceeds its field width')
             # The map checksum covers MAME's 12-byte in-memory map entries.
             stored = {HunkStorage.SELF: _V5Code.SELF, HunkStorage.PARENT: _V5Code.PARENT}.get(storage, code)
             raw += bytes((stored,)) + entry_length.to_bytes(3, 'big') + entry_offset.to_bytes(6, 'big') + crc.to_bytes(2, 'big')
             if storage is HunkStorage.COMPRESSED and code >= len(self.codecs):
-                raise ValueError('CHD map references an undefined codec')
+                raise CHDError('CHD map references an undefined codec')
             entries.append(HunkEntry(
                 storage=storage,
                 offset=entry_offset * self.unit_bytes if storage is HunkStorage.PARENT else entry_offset,
@@ -414,7 +430,7 @@ class CHDHeaderV5(CHDHeader):
                 checksum_type=ChecksumType.CRC16 if storage in (HunkStorage.COMPRESSED, HunkStorage.UNCOMPRESSED) else ChecksumType.NONE,
             ))
         if bits.overflowed or crc_hqx(raw, 0xffff) != int.from_bytes(header[10:12], 'big'):
-            raise ValueError('Corrupt CHD map')
+            raise CHDError('Corrupt CHD map')
         return tuple(entries)
 
 
@@ -470,20 +486,20 @@ HEADER_VERSIONS: Final = frozendict({
 
 
 def read_header(file: ROBinary) -> CHDHeader:
-    '''Parse the header of a CHD file, raising ValueError if it is not one.
+    '''Parse the header of a CHD file, raising CHDError if it is not one.
 
        Recognized but unsupported versions raise NotImplementedError.'''
     with preserve_stream_position(file):
         file.seek(0)
         prefix = file.read(0x10)
         if len(prefix) < 0x10 or prefix[:8] != MAGIC:
-            raise ValueError('Not a CHD file')
+            raise CHDError('Not a CHD file')
         length, version = struct.unpack_from('>II', prefix, 8)
         if version not in HEADER_VERSIONS:
             raise NotImplementedError(f'Unsupported CHD version: {version}')
         header_type = HEADER_VERSIONS[version]
         if length != header_type.LENGTH:
-            raise ValueError('Invalid CHD header length')
+            raise CHDError('Invalid CHD header length')
         return header_type.parse(prefix + read_exact(file, length - 0x10))
 
 
@@ -505,7 +521,7 @@ def _read_metadata(file: ROBinary, offset: int) -> tuple[MetadataEntry, ...]:
     seen = set()
     while offset:
         if offset in seen:
-            raise ValueError('CHD metadata chain contains a loop')
+            raise CHDError('CHD metadata chain contains a loop')
         seen.add(offset)
         file.seek(offset)
         tag, length, following = struct.unpack('>4sIQ', read_exact(file, 0x10))
@@ -569,9 +585,9 @@ class CHDFile:
             check_expanded_size(max(self._header.logical_bytes, self._header.hunk_bytes))
         if self._header.has_parent:
             if parent is None:
-                raise ValueError('CHD requires a parent')
+                raise CHDError('CHD requires a parent')
             if not self._header.matches_parent(parent.header):
-                raise ValueError('CHD parent does not match')
+                raise CHDError('CHD parent does not match')
         self._parent = parent if self._header.has_parent else None
         self._codecs = tuple(map(lambda tag: get_codec(tag, self._header.hunk_bytes), self._header.codecs))
         with preserve_stream_position(file):
@@ -681,7 +697,10 @@ class CHDFile:
                     self._file.seek(entry.offset)
                     compressed = read_exact(self._file, entry.length)
                 codec = self._codecs[entry.codec]
-                data, complete = codec.decompress_partial(compressed, size) if partial else (codec.decompress(compressed, size), True)
+                try:
+                    data, complete = codec.decompress_partial(compressed, size) if partial else (codec.decompress(compressed, size), True)
+                except ValueError as exc:
+                    raise CHDError(str(exc)) from exc
             case HunkStorage.UNCOMPRESSED:
                 with preserve_stream_position(self._file):
                     self._file.seek(entry.offset)
@@ -690,10 +709,10 @@ class CHDFile:
                 data = (entry.offset.to_bytes(8, 'big') * -(-size // 8))[:size]
             case HunkStorage.PARENT:
                 if self._parent is None:
-                    raise ValueError('CHD parent hunk referenced without a parent')
+                    raise CHDError('CHD parent hunk referenced without a parent')
                 parent_size = len(self._parent.hunk_map) * self._parent.header.hunk_bytes
                 if entry.offset + size > parent_size:
-                    raise ValueError('CHD parent hunk extends beyond the parent image')
+                    raise CHDError('CHD parent hunk extends beyond the parent image')
                 # Whether a partial read of the parent is complete is not known, so it is never treated as complete.
                 return self._parent._read_range(entry.offset, size, partial=partial), not partial
             case HunkStorage.UNALLOCATED:
@@ -703,7 +722,7 @@ class CHDFile:
         if not complete:
             return data, False
         if not self._valid(entry, data):
-            raise ValueError(f'CHD hunk {index} failed checksum verification')
+            raise CHDError(f'CHD hunk {index} failed checksum verification')
         return data, True
 
     @staticmethod
@@ -819,7 +838,7 @@ class CHDFile:
         while True:
             index = entry.offset
             if index in visited or not 0 <= index < len(hunk_map):
-                raise ValueError('Invalid CHD self reference')
+                raise CHDError('Invalid CHD self reference')
             entry = hunk_map[index]
             if entry.storage is not HunkStorage.SELF:
                 return index

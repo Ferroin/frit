@@ -5,30 +5,41 @@
 
    Self-extracting archives are read by the read-only LHASFX class.'''
 
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Final, Self
 
 from ._sfx import SFXArchive
 from ..node import Archive
 from ...types.format import PRIORITY_DIRECTORY
+lazy from ..exceptions import ContainerError
 lazy from ..expansion import check_expanded_size
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...util import open_shared
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Mapping, Sequence
+    from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
     from pathlib import Path
 
     from ...types.file import WRBinary
 
 _is_archive: Callable[[Path], bool] | None
 try:
-    from frit.native.lhasa import extract, is_archive, members, read_prefixes
+    from frit.native.lhasa import ArchiveError, extract, is_archive, members, read_prefixes
 except ImportError:
     _is_archive = None
 else:
     _is_archive = is_archive
 
 _IS_ARCHIVE: Final = _is_archive
+
+
+@contextmanager
+def _container_errors() -> Iterator[None]:
+    '''Raise the errors reported by lhasa as ContainerError.'''
+    try:
+        yield
+    except ArchiveError as exc:
+        raise ContainerError(str(exc)) from exc
 
 
 def _header_match(path: Path) -> bool:
@@ -79,7 +90,8 @@ class _LHAReader(Archive, base=True):
         super().__init__(path, skip_container_formats=skip_container_formats)
         if _IS_ARCHIVE is None:
             raise RuntimeError('Install frit-core[lha] to read this archive')
-        self.__members = frozendict({name: index for index, name in enumerate(members(self.path))})
+        with _container_errors():
+            self.__members = frozendict({name: index for index, name in enumerate(members(self.path))})
 
     @property
     def members(self: Self) -> Sequence[str]:
@@ -96,11 +108,13 @@ class _LHAReader(Archive, base=True):
         return output
 
     def extract_member(self: Self, member: str, target: WRBinary) -> None:
-        extract(self.path, self.__members[member], target, check_size=check_expanded_size)
+        with _container_errors():
+            extract(self.path, self.__members[member], target, check_size=check_expanded_size)
 
     def read_member_prefixes(self: Self, members: Sequence[str], size: int, /) -> Mapping[str, bytes]:
         indices = tuple(self.__members[name] for name in members)
-        prefixes = read_prefixes(self.path, indices, size, check_size=check_expanded_size)
+        with _container_errors():
+            prefixes = read_prefixes(self.path, indices, size, check_size=check_expanded_size)
         return {name: prefixes[index] for name, index in zip(members, indices, strict=True)}
 
 

@@ -6,7 +6,7 @@
 from typing import TYPE_CHECKING
 lazy import re
 
-from .file import METADATA_HARD_DISK, CHDLogicalFile
+from .file import METADATA_HARD_DISK, CHDError, CHDLogicalFile
 
 if TYPE_CHECKING:
     from typing import Self
@@ -25,10 +25,10 @@ class CHDHardDisk(CHDLogicalFile):
     def __init__(self: Self, chd: CHDFile, *, name: str = 'CHD') -> None:
         metadata = next(chd.find_metadata(METADATA_HARD_DISK), None)
         if metadata is None:
-            raise ValueError('CHD does not contain hard disk metadata')
+            raise CHDError('CHD does not contain hard disk metadata')
         match = re.fullmatch(rb'CYLS:(\d+),HEADS:(\d+),SECS:(\d+),BPS:(\d+)', metadata.data.rstrip(b'\0'))
         if match is None:
-            raise ValueError('Invalid CHD hard disk geometry')
+            raise CHDError('Invalid CHD hard disk geometry')
         cylinders, heads, sectors, sector_bytes = map(int, match.groups())
         if (
             not all((cylinders, heads, sectors, sector_bytes))
@@ -36,7 +36,7 @@ class CHDHardDisk(CHDLogicalFile):
             or chd.header.hunk_bytes % sector_bytes
             or (chd.header.version >= 5 and chd.header.unit_bytes != sector_bytes)
         ):
-            raise ValueError('CHD hard disk geometry does not match the image')
+            raise CHDError('CHD hard disk geometry does not match the image')
         self._geometry = cylinders, heads, sectors, sector_bytes
         super().__init__(chd, name=name)
 

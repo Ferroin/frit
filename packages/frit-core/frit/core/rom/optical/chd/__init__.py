@@ -6,3 +6,14 @@
    Python implements the reader and writer. The optional Rust extension
    accelerates hunk decompression, map decoding, and V5 writing.
 '''
+
+from typing import TYPE_CHECKING
+
+lazy from .file import CHDError
+
+if TYPE_CHECKING:
+    from typing import Final
+
+__all__: Final = (
+    'CHDError',
+)

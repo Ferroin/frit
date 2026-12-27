@@ -267,6 +267,11 @@ def _is_full(error: BaseException | None, /) -> bool:
 def _describe(error: BaseException, /) -> str:
     '''Describe an error without the paths that an OSError names, which may be that of a temporary file.'''
     message = error.strerror if isinstance(error, OSError) else str(error)
+
+    if message is None and isinstance(error, FRITException):
+        # Errors such as CHDError are also an OSError, but only have a message.
+        message = str(error)
+
     return '; '.join((message or type(error).__name__, *getattr(error, '__notes__', ())))
 
 

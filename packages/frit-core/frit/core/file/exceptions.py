@@ -10,4 +10,9 @@ from ..types.exceptions import FRITException
 class ROMFileException(FRITException):
     '''Class for exceptions raised by ROM file handling code.'''
     __slots__ = ()
-    pass
+
+
+class ContainerError(ROMFileException, OSError):
+    '''Raised when the library that reads or writes a container reports an error, such as for a damaged archive.
+
+       The error reported by the library is the `__cause__` of this one.'''
