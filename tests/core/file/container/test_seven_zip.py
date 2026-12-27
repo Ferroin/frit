@@ -14,6 +14,7 @@ lazy import py7zr
 from tests.helpers import executable_stub, load_seven_zip_fallback, requires_native
 lazy import frit.core.file.container.seven_zip as seven_zip
 
+lazy from frit.core.file.exceptions import ContainerError
 lazy from frit.core.file.node import ArchiveMemberDirectory, ArchiveMemberFile, get_node
 lazy from frit.core.file.tempfile import SpooledCompressedTempFile
 lazy from frit.core.rom.hash import RecordedDigest
@@ -438,8 +439,9 @@ def test_open_handle_failure_closes_source(tmp_path: Path, monkeypatch: pytest.M
 
     monkeypatch.setattr(fallback_seven_zip.SevenZip, '_source', staticmethod(source))
     monkeypatch.setattr(py7zr, 'SevenZipFile', fail)
-    with pytest.raises(py7zr.exceptions.Bad7zFile):
+    with pytest.raises(ContainerError, match='damaged') as raised:
         fallback_seven_zip.SevenZip(path)
+    assert type(raised.value.__cause__) is py7zr.exceptions.Bad7zFile
     assert opened
     assert all(stream.closed for stream in opened)
 
@@ -455,12 +457,48 @@ def test_member_prefixes_archive_error(tmp_path: Path, monkeypatch: pytest.Monke
 
 
 def test_member_hashes_crc_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fallback_seven_zip: ModuleType) -> None:
-    def fail(_self: object, _member: str) -> None:
-        raise py7zr.exceptions.CrcError(0, 1, 'a.txt')
+    error: Exception = py7zr.exceptions.CrcError(0, 1, 'a.txt')
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise error
 
     archive = fallback_seven_zip.SevenZip(make_archive(tmp_path))
-    monkeypatch.setattr(fallback_seven_zip.SevenZip, 'open_member', fail)
+    monkeypatch.setattr(py7zr.SevenZipFile, 'extract', fail)
     assert archive.member_hashes('a.txt')['crc32'].valid is False
+
+    # Only a checksum mismatch makes the recorded checksum invalid.
+    error = py7zr.exceptions.UnsupportedCompressionMethodError(b'', 'unsupported')
+    with pytest.raises(ContainerError) as raised:
+        archive.member_hashes('a.txt')
+    assert raised.value.__cause__ is error
+
+
+@requires_native('seven_zip')
+def test_native_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Errors of the native engine MUST be raised as ContainerError.'''
+    engine = seven_zip._NATIVE
+    path = make_archive(tmp_path)
+    archive = seven_zip.NativeSevenZip(path)
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise engine.ArchiveError('damaged')
+
+    monkeypatch.setattr(engine, 'extract', fail)
+    # Only a checksum mismatch makes the recorded checksum invalid.
+    for read in (archive.open_member, archive.member_hashes):
+        with pytest.raises(ContainerError, match='damaged') as raised:
+            read('a.txt')
+        assert type(raised.value.__cause__) is engine.ArchiveError
+
+    damaged = tmp_path / 'damaged.7z'
+    damaged.write_bytes(path.read_bytes()[:40])
+    with pytest.raises(ContainerError):
+        seven_zip.NativeSevenZip(damaged)
+
+    monkeypatch.setattr(engine, 'write', fail)
+    writer = seven_zip.NativeSevenZip._new_archive(tmp_path / 'created.7z', seven_zip.NativeSevenZip.check_flags({}))
+    with pytest.raises(ContainerError, match='damaged'):
+        writer.close()
 
 
 @requires_native('seven_zip')

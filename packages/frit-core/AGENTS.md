@@ -9,6 +9,10 @@ These rules supplement the root `AGENTS.md`, whose requirement language and rule
   Both cases MUST be covered within a single run of the test suite in the primary development environment, where the
   package is installed, by making the package unavailable in the tests that cover the case where it is not installed; no
   separate run without the package is required.
+- Exceptions defined by a `frit.native` package MUST NOT leave `frit.core`. They MUST be raised as a subclass of
+  `FRITException` with `raise ... from`, using the same type as when the package is not installed, unless they are handled
+  by falling back to Python code. Only the exceptions that the package defines may be converted this way, as other
+  exceptions, such as `TypeError`, indicate a bug in the calling code.
 - RetroAchievements hashing MUST follow the behavior established by RetroAchievements itself (such as `rcheevos`) or by
   emulators that are officially supported by RetroAchievements and approved for hardcore mode.
 - `lr_crc` calculation MUST follow the behavior established by the latest version of libretro/RetroArch.

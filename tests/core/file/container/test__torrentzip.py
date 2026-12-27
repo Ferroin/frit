@@ -33,6 +33,7 @@ from tests.helpers import requires_native
 lazy import frit.core.file.container._torrentzip as torrentzip
 
 lazy from frit.core.file.container.zip import Zip
+lazy from frit.core.file.exceptions import ContainerError
 lazy from frit.core.file.node import observe_creation
 lazy from frit.core.file.tempfile import SpooledCompressedTempFile
 lazy from frit.core.threads import reserve_threads, set_max_threads
@@ -803,3 +804,22 @@ def test_zip_create_default_unavailable(without_native: None, tmp_path: Path) ->
     with ZipFile(target) as archive:
         assert archive.namelist() == ['b.bin', 'a.bin']
         assert archive.comment == b''
+
+
+@requires_native('zip')
+def test_compression_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Errors of the native compressors MUST be raised as ContainerError.'''
+    from frit.native.zip import CompressionError
+
+    def fail() -> torrentzip.Compressor:
+        raise CompressionError('zlib failed')
+
+    source = tmp_path / 'source.bin'
+    source.write_bytes(b'source')
+    monkeypatch.setattr(torrentzip, '_native', lambda: (fail, fail))
+
+    with pytest.raises(ContainerError, match='zlib failed') as raised:
+        Zip.create(source, tmp_path / 'target.zip', {'type': 'torrentzip'})
+
+    assert type(raised.value.__cause__) is CompressionError
+    assert not (tmp_path / 'target.zip').exists()

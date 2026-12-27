@@ -5,6 +5,7 @@
 
    Self-extracting 7-Zip archives are read by a read-only format of their own.'''
 
+from contextlib import contextmanager
 from functools import cache
 from typing import TYPE_CHECKING, Final, Self, cast
 lazy import os
@@ -13,19 +14,20 @@ lazy from io import BytesIO
 lazy from struct import error as StructError
 lazy from zlib import crc32
 
-from ._seven_zip import NativeArchive, _load_native
+from ._seven_zip import NativeArchive, _load_native, container_errors
 from ._sfx import SFXArchive
 from ..node import Archive, CreateFlag, WritableArchive
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ._sfx import OffsetFile, archive_offset, find_archive
 lazy from ._volumes import VolumeFile, numbered_paths
+lazy from ..exceptions import ContainerError
 lazy from ..expansion import check_expanded_size
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...rom.hash import CRC32, ContainerHash, RecordedDigest, update_hashes
 lazy from ...util import copy_file_data, open_shared, stream_lock
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Mapping, Sequence
+    from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
     from pathlib import Path
     from typing import IO, BinaryIO
 
@@ -120,6 +122,16 @@ if _BACKEND is None:
     lazy import py7zr
 
     type _PyHandle = tuple[py7zr.SevenZipFile, IO[bytes]]
+
+    @contextmanager
+    def _py_container_errors() -> Iterator[None]:
+        '''Raise the errors reported by py7zr as ContainerError.'''
+        try:
+            yield
+        except (
+            py7zr.exceptions.AbsolutePathError, py7zr.exceptions.ArchiveError, py7zr.exceptions.PasswordRequired,
+        ) as exc:
+            raise ContainerError(str(exc)) from exc
 
     @cache
     def _factory_type() -> Callable[[Mapping[str, SpooledCompressedTempFile | BytesIO], int | None], py7zr.WriterFactory]:
@@ -220,7 +232,8 @@ if _BACKEND is None:
         def _open_handle(self: Self) -> _PyHandle:
             source = self._source(self.path)
             try:
-                return py7zr.SevenZipFile(source, mode='r'), source
+                with _py_container_errors():
+                    return py7zr.SevenZipFile(source, mode='r'), source
             except BaseException:
                 source.close()
                 raise
@@ -249,7 +262,7 @@ if _BACKEND is None:
                 return ret
 
             try:
-                with self._handle() as handle:
+                with _py_container_errors(), self._handle() as handle:
                     archive = cast('_PyHandle', handle)[0]
                     try:
                         archive.reset()
@@ -295,7 +308,9 @@ if _BACKEND is None:
             try:
                 with self.open_member(member) as stream:
                     update_hashes(stream, (crc,))
-            except py7zr.exceptions.CrcError:
+            except ContainerError as exc:
+                if not isinstance(exc.__cause__, py7zr.exceptions.CrcError):
+                    raise
                 valid = False
             else:
                 valid = crc.value == checksum
@@ -374,7 +389,7 @@ else:
         def close(self: Self) -> None:
             if self._target.closed:
                 return
-            with self._staging, self._target:
+            with container_errors(_NATIVE), self._staging, self._target:
                 _NATIVE.write(self._target, self._entries, properties={
                     '0': self._flags['method'],
                     'x': self._flags['level'],

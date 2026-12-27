@@ -60,6 +60,7 @@ from .file import (
     METADATA_CD_TRACK_V2,
     METADATA_GD_LEGACY,
     METADATA_GD_TRACK,
+    CHDError,
     MetadataEntry,
     write_chd,
 )
@@ -143,7 +144,7 @@ def _track_type(name: str) -> CHDTrackType:
     try:
         return _TYPE_ALIASES.get(name) or CHDTrackType(name)
     except ValueError as exc:
-        raise ValueError(f'Unknown CHD track type: {name}') from exc
+        raise CHDError(f'Unknown CHD track type: {name}') from exc
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -187,7 +188,7 @@ def _parse_text(entry: bytes, tag: bytes) -> dict[str, str]:
     elif tag == METADATA_CD_TRACK_V2:
         required += _V2_FIELDS
     if any(key not in fields for key in required):
-        raise ValueError('Incomplete CHD track metadata')
+        raise CHDError('Incomplete CHD track metadata')
     return fields
 
 
@@ -211,17 +212,17 @@ def _parse_tracks(chd: CHDFile) -> tuple[tuple[CHDTrackInfo, ...], bytes]:
         tag = METADATA_CD_LEGACY
         legacy = next(chd.find_metadata(tag), None)
         if legacy is None:
-            raise ValueError('CHD does not contain CD track metadata')
+            raise CHDError('CHD does not contain CD track metadata')
         raw.extend(_parse_legacy(legacy.data))
     raw.sort(key=lambda item: item[0])
     if not raw or list(map(lambda item: item[0], raw)) != list(range(1, len(raw) + 1)) or len(raw) > _MAX_TRACKS:
-        raise ValueError('CHD track numbers must be consecutive from 1')
+        raise CHDError('CHD track numbers must be consecutive from 1')
     tracks = []
     frame = 0
     position = 0
     for number, track_type, subcode, frames, padding, pregap, postgap, pregap_type, stored, pad in raw:
         if frames <= 0 or min(pregap, postgap, pad) < 0 or (pregap if stored else 0) + pad >= frames:
-            raise ValueError('Invalid CHD track length')
+            raise CHDError('Invalid CHD track length')
         if not stored:
             position += pregap
         tracks.append(CHDTrackInfo(
@@ -231,7 +232,7 @@ def _parse_tracks(chd: CHDFile) -> tuple[tuple[CHDTrackInfo, ...], bytes]:
         frame += frames + padding
         position += frames + postgap
     if frame - raw[-1][4] > chd.logical_bytes // CD_FRAME_SIZE:
-        raise ValueError('CHD tracks exceed the stored data')
+        raise CHDError('CHD tracks exceed the stored data')
     return tuple(tracks), tag
 
 
@@ -239,7 +240,7 @@ def _parse_legacy(data: bytes) -> list[_RawTrack]:
     '''Parse binary CHCD metadata, stored in the byte order of the machine that wrote it.'''
     count = 1 + _MAX_TRACKS * 6
     if len(data) < count * 4:
-        raise ValueError('Truncated CHD track metadata')
+        raise CHDError('Truncated CHD track metadata')
     order = '<' if sys.byteorder == 'little' else '>'
     values = struct.unpack_from(f'{order}{count}I', data)
     if values[0] > _MAX_TRACKS:
@@ -249,7 +250,7 @@ def _parse_legacy(data: bytes) -> list[_RawTrack]:
     for number in range(1, values[0] + 1):
         track_type, subcode, _data_size, _subcode_size, frames, extra = values[1 + (number - 1) * 6:1 + number * 6]
         if track_type >= len(_LEGACY_TYPES) or subcode >= len(_LEGACY_SUBCODES):
-            raise ValueError('Unknown CHD track type')
+            raise CHDError('Unknown CHD track type')
         raw.append((number, _LEGACY_TYPES[track_type], _LEGACY_SUBCODES[subcode], frames, extra, 0, 0, None, False, 0))
     return raw
 
@@ -296,7 +297,7 @@ class _TrackData:
         partial = self._offset == 0 and not self._audio and not _needs_parity(self._position, end, self._data_size)
         raw = self._chd.read_logical((self._first + first) * CD_FRAME_SIZE, (last - first) * CD_FRAME_SIZE, partial=partial)
         if len(raw) != (last - first) * CD_FRAME_SIZE:
-            raise ValueError('Truncated CHD track data')
+            raise CHDError('Truncated CHD track data')
         data = extract_frames(raw, frame_size=CD_FRAME_SIZE, offset=self._offset, size=self._data_size)
         if self._audio and not self._little_endian:
             # Uses frit.native.struct when it is installed, and array.byteswap() otherwise.

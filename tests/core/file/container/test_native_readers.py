@@ -19,6 +19,7 @@ lazy from unittest.mock import Mock
 import pytest
 
 from tests.helpers import executable_stub, requires_native
+lazy from frit.core.file.exceptions import ContainerError
 lazy from frit.core.file.node import Archive, ArchiveMemberFile, WritableArchive, get_node
 lazy from frit.core.registry import CONTAINER_REGISTRY
 lazy from frit.core.rom.hash import RecordedDigest
@@ -170,8 +171,9 @@ def test_arj_crc(tmp_path: Path) -> None:
     assert archive.member_digests('first.bin') == {'crc32': RecordedDigest(type='crc32', value=f'{zlib.crc32(_FIRST):08x}')}
     assert archive.read_member_prefixes(('first.bin',), 2) is None
     import frit.native.seven_zip as engine
-    with pytest.raises(engine.ChecksumError):
+    with pytest.raises(ContainerError) as raised:
         archive.open_member('first.bin')
+    assert type(raised.value.__cause__) is engine.ChecksumError
 
 
 @requires_native('seven_zip')

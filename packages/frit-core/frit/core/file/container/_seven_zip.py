@@ -3,11 +3,13 @@
 
 '''Shared reader for archive formats provided by the optional 7-Zip engine.'''
 
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Final, Protocol, Self, cast
 lazy from contextlib import ExitStack
 lazy from zlib import crc32_combine
 
 from ..node import Archive
+lazy from ..exceptions import ContainerError
 lazy from ..expansion import LimitedExpansionWriter, check_expanded_size
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...rom.hash import ContainerHash, RecordedDigest
@@ -15,7 +17,7 @@ lazy from ...types.format import FormatMatch
 lazy from ...util import open_shared
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Mapping, Sequence
+    from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
     from contextlib import AbstractContextManager
     from pathlib import Path
     from types import ModuleType
@@ -36,6 +38,15 @@ def _load_native() -> ModuleType | None:
 
 _NATIVE: Final = _load_native()
 AVAILABLE: Final = _NATIVE is not None
+
+
+@contextmanager
+def container_errors(backend: ModuleType) -> Iterator[None]:
+    '''Raise the errors reported by the 7-Zip engine as ContainerError.'''
+    try:
+        yield
+    except backend.ArchiveError as exc:
+        raise ContainerError(str(exc)) from exc
 
 
 class _Member(Protocol):
@@ -94,7 +105,7 @@ class NativeArchive(Archive, base=True):
     def _entries(cls: type[NativeArchive], path: Path, password: str | None) -> tuple[_Member, ...]:
         if _NATIVE is None:
             raise RuntimeError('Install frit-core[7z] to read this archive')
-        with ExitStack() as stack:
+        with container_errors(_NATIVE), ExitStack() as stack:
             source = stack.enter_context(cls._source(path))
             return cast(tuple[_Member, ...], _NATIVE.members(
                 source, password=password, archive_type=cls._ARCHIVE_TYPE, open_volume=cls._volume_opener(path, stack),
@@ -136,7 +147,7 @@ class NativeArchive(Archive, base=True):
         return target
 
     def _extract(self: Self, path: Path, targets: Mapping[int, WRBinary]) -> None:
-        with ExitStack() as stack:
+        with container_errors(self._backend), ExitStack() as stack:
             source = stack.enter_context(self._source(path))
             self._backend.extract(
                 source, targets, password=self.__password, archive_type=self._ARCHIVE_TYPE,
@@ -190,7 +201,9 @@ class NativeArchive(Archive, base=True):
             return {}
         try:
             self.extract_member(member, _Prefix(0))
-        except self._backend.ChecksumError:
+        except ContainerError as exc:
+            if not isinstance(exc.__cause__, self._backend.ChecksumError):
+                raise
             valid = False
         else:
             valid = True

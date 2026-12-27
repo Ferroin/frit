@@ -8,7 +8,9 @@ lazy import struct
 lazy import sys
 
 lazy from binascii import crc_hqx
+lazy from dataclasses import replace
 lazy from io import BytesIO
+lazy from typing import cast
 
 import pytest
 
@@ -16,7 +18,17 @@ from tests.helpers import requires_native
 lazy import frit.core.rom.optical.chd._native as native_module
 
 lazy from frit.core.rom.optical.chd._native import NativeHunks, decode_map_v5, extract_frames
-lazy from frit.core.rom.optical.chd.file import _MAP_CACHE, CHDFile, CHDHeaderV5, ChecksumType, HunkStorage, _NativeHunkMap, read_header
+lazy from frit.core.rom.optical.chd.file import (
+    _MAP_CACHE,
+    CHDError,
+    CHDFile,
+    CHDHeaderV5,
+    ChecksumType,
+    HunkStorage,
+    _NativeHunkMap,
+    read_header,
+    write_chd,
+)
 lazy from frit.core.threads import reserve_threads, set_max_threads
 lazy from frit.core.util import stream_lock
 
@@ -25,6 +37,8 @@ from .builder import V5Hunk, _Bits, build_legacy, build_v5, compressed_hunk, def
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
     from typing import BinaryIO, Final, Self
+
+    from frit.native.chd import ChdReader
 
 HUNK: Final = 0x100
 
@@ -174,11 +188,11 @@ def test_crc16_mismatch(threads: Callable[[int], None], monkeypatch: pytest.Monk
 
     assert (chd._native is not None) is available
     if batch:
-        with pytest.raises(ValueError, match='checksum'):
+        with pytest.raises(CHDError, match='checksum'):
             chd.read_logical(0, 2 * HUNK)
     else:
         assert chd.read_hunk(0) == data[0]
-        with pytest.raises(ValueError, match='checksum'):
+        with pytest.raises(CHDError, match='checksum'):
             chd.read_hunk(1)
 
 
@@ -241,8 +255,8 @@ def test_map_errors(monkeypatch: pytest.MonkeyPatch, data: bytes, count: int) ->
 
     def outcome() -> object:
         try:
-            return tuple(header._decode_map(data))
-        except ValueError as exc:
+            return tuple(header.read_map(BytesIO(data)))
+        except CHDError as exc:
             return str(exc)
 
     native = outcome()
@@ -386,3 +400,57 @@ def test_batch_crc32(threads: Callable[[int], None], monkeypatch: pytest.MonkeyP
     assert all(entry.checksum_type is ChecksumType.CRC32 for entry in chd.hunk_map)
     assert chd.read_logical(0, 4 * HUNK) == b''.join(data)
     assert calls == [[0, 1, 2, 3]]
+
+
+@pytest.mark.parametrize('available', (pytest.param(True, marks=requires_native('chd')), False))
+@pytest.mark.parametrize('partial', (False, True))
+def test_corrupt_data(monkeypatch: pytest.MonkeyPatch, available: bool, partial: bool) -> None:
+    '''Compressed data that cannot be decoded MUST raise CHDError whether or not frit.native.chd is installed.'''
+    if not available:
+        without_native(monkeypatch)
+    plain = hunks(1)[0]
+    chd = v5_file([V5Hunk(code=0, data=b'\xff' * 16, plain=plain)], [0])
+
+    with pytest.raises(CHDError, match='Corrupt Deflate data') as raised:
+        chd.read_hunk(0, partial=partial)
+
+    assert isinstance(raised.value.__cause__, ValueError)
+
+
+@requires_native('chd')
+def test_batch_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Hunks MUST be read one at a time when the extension cannot read them together.'''
+    from frit.native.chd import ChdError
+
+    class Reader:
+        '''A native reader that fails to read anything.'''
+        __slots__ = ()
+
+        def read_hunk(self: Self, index: int) -> bytes:
+            raise ChdError(5, 'broken')
+
+        def read_hunks(self: Self, indices: Sequence[int], *, threads: int) -> list[bytes | None]:
+            raise ChdError(5, 'broken')
+
+    data = hunks(3)
+    chd = v5_file([V5Hunk(code=0, data=deflate(item), plain=item) for item in data], [0] * 3)
+    monkeypatch.setattr(chd, '_native', NativeHunks(cast('ChdReader', Reader()), ChdError))
+    assert chd.read_logical(0, 3 * HUNK) == b''.join(data)
+
+
+@requires_native('chd')
+def test_write_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Errors of the native writer MUST be raised as CHDError.'''
+    from frit.native.chd import ChdError
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise ChdError(5, 'broken')
+
+    loaded = native_module._load()
+    assert loaded is not None
+    monkeypatch.setattr(native_module, '_load', lambda: replace(loaded, write_chd=fail))
+
+    with pytest.raises(CHDError, match='^broken$') as raised:
+        write_chd(BytesIO(), BytesIO(bytes(HUNK)), logical_bytes=HUNK, hunk_bytes=HUNK, unit_bytes=HUNK)
+
+    assert type(raised.value.__cause__) is ChdError

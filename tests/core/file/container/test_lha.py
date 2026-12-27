@@ -20,6 +20,7 @@ from tests.helpers import executable_stub, requires_native
 lazy import frit.core.file.container.lha as lha_module
 
 lazy from frit.core.file.container.lha import LHA, LHASFX
+lazy from frit.core.file.exceptions import ContainerError
 lazy from frit.core.file.node import ArchiveMemberDirectory, ArchiveMemberFile, get_node
 lazy from frit.core.registry import CONTAINER_REGISTRY
 lazy from frit.core.types.format import FormatMatch
@@ -243,3 +244,23 @@ def test_open_missing_member_closes_output(tmp_path: Path, monkeypatch: pytest.M
     with pytest.raises(KeyError, match='missing'):
         archive.open_member('missing')
     assert output.closed
+
+
+@requires_native('lhasa')
+def test_damaged_archive(tmp_path: Path) -> None:
+    '''Errors of lhasa MUST be raised as ContainerError.'''
+    from frit.native.lhasa import ArchiveError
+
+    path = make_archive(tmp_path)
+    path.write_bytes(path.read_bytes().replace(b'AAAA', b'AAAB'))
+    archive = LHA(path)
+
+    with pytest.raises(ContainerError, match='integrity') as raised:
+        archive.open_member('a.txt')
+    assert type(raised.value.__cause__) is ArchiveError
+    with pytest.raises(ContainerError):
+        archive.read_member_prefixes(('a.txt',), 4)
+
+    path.write_bytes(bytes(64))
+    with pytest.raises(ContainerError, match='header'):
+        LHA(path)
