@@ -847,7 +847,7 @@ class _State(Enum):
     FAILED = 'failed'
 
 
-class _GameFailed(Exception):
+class _GameFailed(FRITException):
     '''Raised to undo what was replaced for a game after one of its files failed, or the run was stopped.'''
     __slots__ = ()
 

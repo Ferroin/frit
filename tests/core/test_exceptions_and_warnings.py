@@ -5,8 +5,9 @@
 
 import ast
 
+from concurrent.futures import CancelledError
 from importlib import import_module
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Final
 lazy import pickle
 
@@ -15,12 +16,15 @@ import pytest
 from frit.core.dat.write import WriteReport
 from frit.core.types.exceptions import FRITException
 from frit.core.types.warnings import FRITWarning
+from frit.frontend._common.dat_load import DatabaseProblem
+from frit.frontend._common.scan import ScanFailure
+from frit.frontend._common.selection import SkipReason
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
 _PACKAGES: Final = Path(__file__).resolve().parents[2] / 'packages'
-_ROOTS: Final = (_PACKAGES / 'frit-core', _PACKAGES / 'frit-config')
+_ROOTS: Final = tuple(_PACKAGES / name for name in ('frit-core', 'frit-config', 'frit-frontend-common'))
 
 # The arguments for creating exceptions that take more than a message.
 _ARGUMENTS: Final = frozendict({
@@ -29,6 +33,12 @@ _ARGUMENTS: Final = frozendict({
     'frit.core.dat.write.DATWriteLossError': (WriteReport(format='xml', name='Test', entries=1),),
     'frit.core.plugin.PluginReloadError': (frozendict({('module', 'plugin'): 'reason'}),),
     'frit.core.rom.header.exceptions.HeaderValidationError': ('header', 'field', 'detail'),
+    'frit.frontend._common.dat_load.DatabaseUnavailable': ('test-db', DatabaseProblem.NOT_PARSED),
+    'frit.frontend._common.output_path.UnsafePath': ('message', SkipReason.CLASH),
+    'frit.frontend._common.plan._GameClash': (PurePosixPath('game/file.bin'), 1),
+    'frit.frontend._common.scan.FormatChoiceRequired': (('first', 'second'),),
+    'frit.frontend._common.scan.RunCancelled': ((ScanFailure(path=Path('file.bin'), error='broken'),),),
+    'frit.frontend._common.selection.DatChanged': (Path('test.dat'),),
 })
 
 
@@ -80,12 +90,15 @@ def _called(node: ast.AST | None) -> str | None:
 
 def test_classes_found() -> None:
     '''The checks MUST cover the classes of every package.'''
-    assert {value.__module__.split('.')[1] for value in _CLASSES} >= {'core', 'config'}
+    assert {value.__module__.split('.')[1] for value in _CLASSES} >= {'core', 'config', 'frontend'}
 
 
 @pytest.mark.parametrize('value', _CLASSES, ids=_name)
 def test_base_class(value: type[Exception]) -> None:
-    '''Every exception MUST be a FRITException, and every warning a FRITWarning.'''
+    '''Every exception MUST be a FRITException, and every warning a FRITWarning, except for those that report a cancelled run.'''
+    if issubclass(value, CancelledError):
+        return
+
     assert issubclass(value, FRITWarning if issubclass(value, Warning) else FRITException)
 
 

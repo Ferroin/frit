@@ -4,14 +4,17 @@
 '''Tests for the worker process support shared by the frontends.'''
 
 import logging
+import warnings
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
+lazy from queue import SimpleQueue
 
 import pytest
 
+from frit.frontend._common.logging import NONE_LOG_LEVEL, disable_warning_capture, enable_warning_capture
 lazy from frit.config import Config
 lazy from frit.frontend._common import workers
-lazy from frit.frontend._common.workers import ForwardHandler, initialize_worker
+lazy from frit.frontend._common.workers import ForwardHandler, initialize_worker, send_logs_to_queue
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -40,14 +43,23 @@ def settings(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[object]]:
 
 
 @pytest.fixture
-def root_logger() -> Iterator[logging.Logger]:
-    '''Restore the handlers and level of the root logger after the test.'''
+def root_logger(monkeypatch: pytest.MonkeyPatch) -> Iterator[logging.Logger]:
+    '''Restore the handlers and level of the root logger, and stop capturing warnings, after the test.'''
+    captures: list[None] = []
+
+    def enable() -> None:
+        enable_warning_capture()
+        captures.append(None)
+
+    monkeypatch.setattr(workers, 'enable_warning_capture', enable)
     root = logging.getLogger()
     handlers = tuple(root.handlers)
     level = root.level
     try:
         yield root
     finally:
+        for _ in captures:
+            disable_warning_capture()
         for handler in tuple(root.handlers):
             root.removeHandler(handler)
         for handler in handlers:
@@ -129,3 +141,27 @@ def test_forward_shared_warnings_once(root_logger: logging.Logger) -> None:
         ('frit.core.rom.cache', 'message 30'), ('frit.core.rom.cache', 'message 20'), ('frit.other', 'message 30'),
         ('frit.core.rom.cache', 'message 20'), ('frit.other', 'message 30'),
     ]
+
+
+@pytest.mark.parametrize(('level', 'expected'), (
+    (logging.WARNING, ['here.py:1: UserWarning: broken', 'logged']),
+    (logging.ERROR, []),
+    (NONE_LOG_LEVEL, []),
+))
+def test_send_warnings(level: int, expected: list[str], root_logger: logging.Logger, capfd: pytest.CaptureFixture[str]) -> None:
+    '''Worker processes MUST send Python warnings like log records, and MUST NOT print them, even if logging is disabled.'''
+    queue: SimpleQueue[logging.LogRecord] = SimpleQueue()
+    send_logs_to_queue(cast('Queue[logging.LogRecord]', queue), level)
+    warnings.warn_explicit('broken', UserWarning, 'here.py', 1)
+    logging.getLogger('frit.test').warning('logged')
+
+    assert [queue.get().getMessage() for _ in range(queue.qsize())] == expected
+    assert capfd.readouterr() == ('', '')
+
+
+def test_forward_python_warnings_once(caplog: pytest.LogCaptureFixture) -> None:
+    '''A Python warning that several workers send MUST be handled once.'''
+    handler = ForwardHandler()
+    for _ in range(3):
+        handler.handle(logging.LogRecord('py.warnings', logging.WARNING, __file__, 1, '%s', ('same',), None))
+    assert caplog.messages == ['same']

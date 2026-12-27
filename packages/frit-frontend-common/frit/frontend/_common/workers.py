@@ -16,6 +16,8 @@ lazy from frit.core.rom.hash import set_verify_recorded_hashes
 lazy from frit.core.sqlite import set_sqlite_settings
 lazy from frit.core.threads import set_max_threads
 
+lazy from .logging import NONE_LOG_LEVEL, enable_warning_capture
+
 if TYPE_CHECKING:
     from multiprocessing.queues import Queue
     from typing import Final, Self
@@ -41,15 +43,16 @@ def apply_core_settings(config: Config) -> None:
     set_max_memory_size(config.temp_files.max_memory_size)
 
 
-#: Loggers whose warnings are about a cache that all worker processes share.
-_SHARED_LOGGERS: Final = frozenset({'frit.core.rom.cache', 'frit.frontend._common.rom_cache'})
+#: Loggers whose warnings are the same in all worker processes: those about a cache that they share, and Python warnings, such as
+#: those for a broken plugin that each of them loads.
+_SHARED_LOGGERS: Final = frozenset({'frit.core.rom.cache', 'frit.frontend._common.rom_cache', 'py.warnings'})
 
 
 class ForwardHandler(logging.Handler):
     '''Handles log records received from worker processes with the logger of the same name in this process.
 
        If several worker processes log the same warning about the ROM cache,
-       it is only handled once.
+       or the same Python warning, it is only handled once.
 
        Instances have a __dict__, as those of logging.Handler do.'''
     __slots__ = ('__seen',)
@@ -69,14 +72,25 @@ class ForwardHandler(logging.Handler):
 
 def send_logs_to_queue(log_queue: Queue[logging.LogRecord], log_level: int) -> None:
     '''Replace the handlers of the root logger of this process with one that sends records of at least `log_level` to
-       `log_queue`, so that the parent process can handle them with a `ForwardHandler`.'''
+       `log_queue`, so that the parent process can handle them with a `ForwardHandler`.
+
+       Python warnings are logged as well from then on, so that they are not
+       printed to stderr by the process. If `log_level` is `NONE_LOG_LEVEL` or
+       higher, nothing is sent.'''
     root = logging.getLogger()
 
     for handler in tuple(root.handlers):
         root.removeHandler(handler)
 
-    root.addHandler(QueueHandler(log_queue))
-    root.setLevel(log_level)
+    if log_level >= NONE_LOG_LEVEL:
+        # Without any handler, warnings and errors would be printed to stderr by the last resort handler of logging.
+        root.addHandler(logging.NullHandler())
+        root.setLevel(NONE_LOG_LEVEL)
+    else:
+        root.addHandler(QueueHandler(log_queue))
+        root.setLevel(log_level)
+
+    enable_warning_capture()
 
 
 def initialize_worker(config: Config, log_queue: Queue[logging.LogRecord], log_level: int) -> None:

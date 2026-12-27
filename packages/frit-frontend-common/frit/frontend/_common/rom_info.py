@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, cast
 lazy from contextlib import suppress
 
 from frit.core.rom.hash import HASH_SELECTORS
+from frit.core.types.exceptions import FRITException
 lazy from frit.core.rom.cache import HashValue
 lazy from frit.core.rom.hash import SKIPPED, normalize_hash_names
 
@@ -43,7 +44,7 @@ _ALGORITHMS: Final = tuple(HASH_SELECTORS.values())
 _IDENTIFIERS: Final = frozenset({'retroachievements_hash', 'libretro_crc'})
 
 
-class _Missing(Exception):
+class _Missing(FRITException):
     '''Raised if a report cannot be built, because a hash or the views are not known.'''
 
 

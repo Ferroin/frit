@@ -137,15 +137,20 @@ class DatabaseProblem(Enum):
 class DatabaseUnavailable(DatabaseError):
     '''Raised by database_collection() when a managed database has no parsed data to use.
 
-       `problem` says why, and `failure` is the error from parsing the
-       files of the database, if that was tried and failed. Frontends are
-       meant to replace the message with one that says what to do.'''
-    __slots__ = ('failure', 'problem')
+       `db_id` is the ID of the database, `problem` says why, and `failure`
+       is the error from parsing the files of the database, if that was
+       tried and failed. Frontends are meant to replace the message with one
+       that says what to do.'''
+    __slots__ = ('db_id', 'failure', 'problem')
 
     def __init__(self: Self, db_id: str, problem: DatabaseProblem, failure: DatabaseParseError | None = None) -> None:
         super().__init__(f'The {db_id} database is not available: {problem.value}')
+        self.db_id = db_id
         self.problem = problem
         self.failure = failure
+
+    def __reduce__(self: Self) -> tuple[type[Self], tuple[str, DatabaseProblem, DatabaseParseError | None]]:
+        return type(self), (self.db_id, self.problem, self.failure)
 
 
 def database_collection(
