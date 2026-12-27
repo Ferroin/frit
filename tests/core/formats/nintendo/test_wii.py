@@ -734,6 +734,7 @@ def test_wii_wbfs_split_missing_files(tmp_path: Path, wii_manager: PluginManager
     rom = WiiWBFS(paths[0])
     message = f'WBFS image game.wbfs is missing {len(data) - 2 * WBFS_SECTOR} bytes of data, which are unavailable: game.wbf1 is missing'
     assert message in caplog.text
+    assert 'Ignoring files that are not used by the WBFS image game.wbfs: game.wbf2' in caplog.messages
 
     # The later file is not used, as the files are found in order until one is missing.
     assert 'file01' not in rom
@@ -751,6 +752,30 @@ def test_wii_wbfs_split_missing_files(tmp_path: Path, wii_manager: PluginManager
             stream.read(4)
 
     assert rom._whole_hash_data is None
+
+
+def test_wii_wbfs_split_extra_files(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''Files that a split WBFS image does not need MUST be ignored with a warning, and MUST NOT be read as the image themselves.'''
+    paths, iso_bytes, _, _ = _write_split_wbfs(tmp_path)
+    extra = tmp_path / 'game.wbf3'
+
+    for path in (extra, tmp_path / 'game.wbf5'):
+        path.write_bytes(b'left over')
+
+    assert WiiWBFS.file_match(paths[0]) is FormatMatch.FULL_MATCH
+    assert not caplog.records
+
+    rom = WiiWBFS(paths[0])
+    assert caplog.messages == ['Ignoring files that are not used by the WBFS image game.wbfs: game.wbf3, game.wbf5']
+    assert rom['data'].read(len(iso_bytes)) == iso_bytes
+    assert 'file03' not in rom
+    assert rom.secondary_paths == (paths[1], paths[2])
+    assert set(rom.renamable_files) == set(paths)
+
+    assert WiiWBFS.file_match(extra) is FormatMatch.BAD_STRUCTURE
+
+    with pytest.raises(InvalidFormat, match='game.wbf3 is not used by the WBFS image game.wbfs'):
+        WiiWBFS(extra)
 
 
 def test_wii_wbfs_in_archive(tmp_path: Path) -> None:

@@ -1296,11 +1296,12 @@ images also needs.
 
 Reads WBFS images holding a single disc. Images may be split into up to ten files: the `.wbfs` file, which holds the
 WBFS header, and files with the same name and the extensions `.wbf1` through `.wbf9`, which are found in order until one
-is missing. An image opened from a later file is read from its `.wbfs` file, with a warning. If the files hold less data
-than the WBFS header gives, the image is read with a warning, and WBFS sectors not held entirely by the files are
-unavailable. WBFS images do not record the size of the disc, so the data is that of the smallest single-layer or
-dual-layer disc holding every stored sector. The disc is validated, and its partitions are decrypted with the
-configured Wii Common Key, as for the ISO format.
+is missing. Files found after a missing one, or that lie entirely beyond the end of the image given by the WBFS header,
+are ignored with a warning. An image opened from a later file is read from its `.wbfs` file, with a warning. If the
+files hold less data than the WBFS header gives, the image is read with a warning, and WBFS sectors not held entirely by
+the files are unavailable. WBFS images do not record the size of the disc, so the data is that of the smallest
+single-layer or dual-layer disc holding every stored sector. The disc is validated, and its partitions are decrypted
+with the configured Wii Common Key, as for the ISO format.
 
 ### Nintendo Wii Optical Disk image in WIA format
 

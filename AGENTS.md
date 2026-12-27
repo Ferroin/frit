@@ -373,13 +373,14 @@ package.
 - Classes MUST use `__slots__` unless they are exception or warning classes (subclasses of `Exception` or `Warning`)
   or using slots would prevent the code from working correctly. `__dict__` MAY be included in `__slots__` when required
   by cached properties or another demonstrated runtime requirement. The reason MUST be documented.
-- Custom exception classes outside of `frit.native` MUST be subclasses of `frit.core.types.exceptions.FRITException`, and MAY
-  also derive from a built-in exception for compatibility. `FRITException` itself MUST NOT be raised. The only exemptions
-  are exceptions that report that an operation was cancelled, and private types that are used only for control flow and do
-  not represent errors. `tests/core/test_exceptions_and_warnings.py` checks these rules.
+- Custom exception classes outside of `frit.native` MUST be subclasses of `frit.core.types.exceptions.FRITException`,
+  and MAY also derive from a built-in exception for compatibility. `FRITException` itself MUST NOT be raised. The only
+  exemptions are exceptions that report that an operation was cancelled, and private types that are used only for
+  control flow and do not represent errors. Those MUST derive directly from `BaseException`, so that `except Exception:`
+  does not catch them. `tests/core/test_exceptions_and_warnings.py` checks these rules.
 - Exceptions MUST round-trip through `pickle`. Exception classes with additional attributes, or whose `__init__()` takes
   anything other than positional arguments passed on unchanged, MUST implement `__reduce__()`, and MUST return
-  `self.__dict__ or None` as the state, which preserves notes.
+  `self.__dict__ or None` as the state, which preserves notes. `FRITException` adds the `__cause__` to the state itself.
 - Custom warning classes MUST be subclasses of `frit.core.types.warnings.FRITWarning`, which itself MUST NOT be emitted.
 - `frit.core` and `frit.config` MUST report problems that can be fixed by changing Python code, such as those in plugins
   or in how the API is used, with a subclass of `FRITWarning`, using `frit.core.util.warn_with_cause()` or

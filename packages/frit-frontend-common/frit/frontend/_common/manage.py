@@ -622,7 +622,7 @@ def run_manage(
 
     try:
         summary = _run(options, resolved, config, frontend, executor, cancelled, shared=shared)
-    except CancelledError as error:
+    except (CancelledError, RunCancelled) as error:
         # The executor may have cancelled a task before the run noticed that it was cancelled.
         summary = ManageSummary.unwritten(StopReason.CANCELLED, error.errors if isinstance(error, RunCancelled) else ())
     except BrokenExecutor:

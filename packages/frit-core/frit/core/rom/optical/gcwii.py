@@ -399,8 +399,11 @@ class WBFSFile:
 
        `files` holds the opened files of the image in order, starting with the `.wbfs` file, which holds the WBFS
        header. As for Dolphin, the data of the files is concatenated, and the size of the WBFS partition given in the
-       header must not exceed the size of the files together. Images split into several files are named with the
+       header must not be smaller than the size of the files together. Images split into several files are named with the
        extensions `.wbfs` and `.wbf1` through `.wbf9`, so there can be at most `WBFS_MAX_FILES` files.
+
+       Unlike in Dolphin, files at the end that lie entirely beyond the WBFS partition are ignored, such as those left
+       over from another image with the same name. `file_count` is the number of files that are used.
 
        If the files hold less data than the WBFS partition, as when files of the image are missing, the image is
        still parsed, `missing_size` is the size of the data that is missing, and WBFS sectors of the disc that lie in
@@ -443,6 +446,12 @@ class WBFSFile:
         hd_sector_size = 1 << hd_shift
         sector_size = 1 << wbfs_shift
         partition_size = hd_sectors * hd_sector_size
+
+        while len(ranges) > 1 and ranges[-1][0] >= partition_size:
+            stored -= ranges.pop()[1]
+
+        self.__ranges = tuple(ranges)
+        self.__stored = stored
 
         if partition_size < stored:
             raise DiscImageError('WBFS partition size does not match the size of the image')
@@ -494,6 +503,11 @@ class WBFSFile:
             raise DiscImageError(f'Truncated {description}')
 
         return bytes(out)
+
+    @property
+    def file_count(self: Self) -> int:
+        '''The number of files, from the start of `files`, that hold data of the WBFS partition.'''
+        return len(self.__ranges)
 
     @property
     def missing_size(self: Self) -> int:
