@@ -16,7 +16,15 @@ lazy import frit.core.file.patch as export_module
 
 lazy from frit.core.file import open_file
 lazy from frit.core.file.node import join_archive_member
-lazy from frit.core.file.patch import UnreadablePatch, autopatch_candidates, autopatch_names, get_autopatches, load_patch
+lazy from frit.core.file.patch import (
+    UnreadablePatch,
+    autopatch_candidates,
+    autopatch_extensions,
+    autopatch_names,
+    get_autopatches,
+    load_patch,
+    patch_extensions,
+)
 lazy from frit.core.file.patch.bps import BPSPatch
 lazy from frit.core.file.patch.bsdiff import BSDiffPatch
 lazy from frit.core.file.patch.ips import IPSPatch
@@ -228,6 +236,51 @@ def test_archive_names(tmp_path: Path) -> None:
     (tmp_path / 'game.ips').touch()
     (tmp_path / 'set.ips').touch()
     assert tuple(x.name for x in get_autopatches(archive / 'dir' / 'game.sfc')) == ('game.ips',)
+
+
+def test_patch_extensions() -> None:
+    '''Every readable patch format MUST add its extensions, unless it is skipped, without those of numbered softpatches.'''
+    extensions = patch_extensions()
+    assert {'.ips', '.bps', '.ups', '.ppf', '.xdelta', '.vcdiff', '.aps'} <= extensions
+    assert '.ips1' not in extensions
+    assert patch_extensions(skip_formats=('ips',)) == extensions - {'.ips'}
+
+
+def test_patch_extensions_shared() -> None:
+    '''An extension of several formats MUST be kept until all of them are skipped, whether by ID or alias.'''
+    assert '.xdelta' in patch_extensions(skip_formats=('xdelta1',))
+    assert '.xdelta' in patch_extensions(skip_formats=('vcdiff',))
+    assert '.xdelta' not in patch_extensions(skip_formats=('xdelta', 'xdelta3'))
+
+
+@pytest.mark.parametrize('skip, included', (
+    ((), True),
+    (('ppf',), False),
+    (('ppf-1', 'ppf-2'), True),
+    (('ppf-1', 'ppf-2', 'ppf-3'), False),
+))
+def test_extensions_of_compound_formats(skip: tuple[str, ...], included: bool) -> None:
+    '''Extensions of a compound format MUST be left out if it is skipped, or all of its members are.'''
+    assert ('.ppf' in patch_extensions(skip_formats=skip)) is included
+    assert {'.ppf', '.ppf1', '.ppf9'} & autopatch_extensions(skip_formats=skip) == ({'.ppf', '.ppf1', '.ppf9'} if included else set())
+
+
+def test_autopatch_extensions() -> None:
+    '''The extensions MUST be those that softpatches are looked for with, in slot 0 and slots 1 to 9.'''
+    extensions = autopatch_extensions()
+    assert extensions == {path.name.removeprefix('game') for path in autopatch_names(Path('game.bin'))}
+    assert {'.ips', '.ips1', '.ips9', '.bps9'} <= extensions
+    assert extensions.isdisjoint({'.ips0', '.ips10', '.aps'})
+    assert autopatch_extensions(skip_formats=('ips',)).isdisjoint({'.ips', '.ips1'})
+
+
+def test_extensions_of_unregistered_formats(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Patch formats that are not registered, such as those of disabled plugins, MUST NOT add any extensions.'''
+    registry: LiteAutodetectionRegistry[Any] = LiteAutodetectionRegistry(plugin_manager=None)
+    registry.register(BPSPatch)
+    monkeypatch.setattr(export_module, 'REGISTRY', registry)
+    assert patch_extensions() == {'.bps'}
+    assert autopatch_extensions() == {'.bps', *(f'.bps{slot}' for slot in range(1, 10))}
 
 
 def test_archive_has_no_softpatches(tmp_path: Path) -> None:

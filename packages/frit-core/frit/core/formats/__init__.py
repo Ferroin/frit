@@ -393,6 +393,18 @@ class _DOSBoxPurePlugin(
     __slots__ = ()
     _CHANGED_FORMATS = ('dosbox-pure-dosc', 'dosbox-pure-dosz')
 
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        action = super().rom_info_cache_action(format_id, previous_version, current_version)
+        # The softpatches of a package were not reported as auxiliary files.
+        if (
+            action is ROMInfoCacheAction.KEEP and format_id == 'dosbox-pure-dosz'
+            and crossed_release(previous_version, current_version, (0, 3, 0))
+        ):
+            return ROMInfoCacheAction.REFRESH_METADATA
+        return action
+
 
 class _FMTownsPlugin(
     PlatformDetectionPlugin,

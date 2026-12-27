@@ -7,7 +7,7 @@ import bz2
 import gzip
 import lzma
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 lazy from dataclasses import replace
 lazy from io import BytesIO
 lazy from pathlib import Path
@@ -15,12 +15,26 @@ lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.rom.base import ROM, FileSizeConstraint, ROMFile, ROMMedia, ROMPart, ROMView, ROMViewRole, ViewDerivation
+from frit.core.rom.base import (
+    ROM,
+    AuxiliaryFile,
+    AuxiliaryRole,
+    FileSizeConstraint,
+    ROMFile,
+    ROMMedia,
+    ROMPart,
+    ROMView,
+    ROMViewRole,
+    ViewDerivation,
+)
 from frit.core.rom.hash import LibRetroCRC, RAFullMD5
 from frit.core.types.format import FormatMatch, InvalidFormat
+lazy import frit.core.rom as rom_package
+
 lazy from frit.core.file import file_source, open_file
 lazy from frit.core.file.container.zip import Zip
 lazy from frit.core.file.node import Archive, CompressedFile, get_node
+lazy from frit.core.file.patch import get_autopatches
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.atari.a2600 import Atari2600
 lazy from frit.core.formats.sega.sms import SMSModern
@@ -933,3 +947,87 @@ def test_auxiliary_paths_disabled_when_softpatching_unsupported(tmp_path: Path) 
         'secondary_paths': (),
         'auxiliary_paths': (),
     }
+
+
+def test_auxiliary_types_are_exported() -> None:
+    '''The types of auxiliary files MUST be available from frit.core.rom.'''
+    for name, value in {'AuxiliaryFile': AuxiliaryFile, 'AuxiliaryRole': AuxiliaryRole}.items():
+        assert name in rom_package.__all__
+        assert getattr(rom_package, name) is value
+
+
+@pytest.mark.parametrize('autopatch, role', ((True, AuxiliaryRole.APPLIED_PATCH), (False, AuxiliaryRole.UNAPPLIED_PATCH)))
+def test_auxiliary_file_roles_of_softpatches(
+    autopatch: bool, role: AuxiliaryRole, get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Softpatches MUST be reported as applied or not, looking for them once at most.'''
+    data = get_test_data('240pee.nes').read_bytes()
+    rom_path, patch = tmp_path / 'game.nes', tmp_path / 'game.ips'
+    rom_path.write_bytes(data)
+    patch.write_bytes(IPSPatch.generate(BytesIO(data), BytesIO(data[:-1] + bytes([data[-1] ^ 0xFF]))))
+    calls = []
+
+    def find(*args: Any, **kwargs: Any) -> tuple[Path, ...]:
+        calls.append(kwargs)
+        return get_autopatches(*args, **kwargs)
+
+    monkeypatch.setattr(flat, 'get_autopatches', find)
+    rom = FORMAT_REGISTRY['nintendo-entertainment-system-ines'](rom_path, autopatch=autopatch, skip_patch_formats=('bps',))
+
+    for _ in range(2):
+        assert rom.auxiliary_files == (AuxiliaryFile(path=patch, role=role),)
+        assert rom.auxiliary_paths == (patch,)
+
+    expected = {'skip_formats': frozenset({'bps'}), 'skip_container_formats': frozenset()}
+    assert calls == ([] if autopatch else [expected])
+
+
+@pytest.mark.usefixtures('no_registration')
+def test_auxiliary_files_hook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Files returned by the hook MUST be reported by both properties, calling it once.'''
+    path, overlay, patch = (tmp_path / name for name in ('game.bin', 'game.cfg', 'game.ips'))
+    path.write_bytes(bytes(0x10))
+    patch.write_bytes(b'')
+    fmt = _define_media((ROMMedia.CARTRIDGE,))
+    inherited = fmt._auxiliary_files
+    calls = []
+
+    def hook(rom: ROM) -> tuple[AuxiliaryFile, ...]:
+        calls.append(rom)
+        return (AuxiliaryFile(path=overlay, role=AuxiliaryRole.OTHER), *inherited(cast('flat.FlatROM', rom)))
+
+    monkeypatch.setattr(fmt, '_auxiliary_files', hook, raising=False)
+    rom = fmt(path)
+    expected = (AuxiliaryFile(path=overlay, role=AuxiliaryRole.OTHER), AuxiliaryFile(path=patch, role=AuxiliaryRole.UNAPPLIED_PATCH))
+    assert rom.auxiliary_files == expected
+    assert len(calls) == 1
+    assert rom.auxiliary_paths == (overlay, patch)
+
+
+@pytest.mark.usefixtures('no_registration')
+def test_flat_rom_filters_inherited_auxiliary_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''FlatROM MUST leave out duplicates and the files of the ROM itself, keeping the role given by its base class.'''
+    path, patch = tmp_path / 'game.bin', tmp_path / 'game.ips'
+    path.write_bytes(bytes(0x10))
+    patch.write_bytes(b'')
+    inherited = tuple(AuxiliaryFile(path=each, role=AuxiliaryRole.OTHER) for each in (path, patch, patch))
+    monkeypatch.setattr(ROM, '_auxiliary_files', lambda _self: inherited)
+
+    assert _define_media((ROMMedia.CARTRIDGE,))(path).auxiliary_files == inherited[1:2]
+
+
+@pytest.mark.usefixtures('no_registration')
+def test_auxiliary_files_of_older_plugins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Paths only returned by an overridden auxiliary_paths MUST be included as other files, ignoring case and normalization.'''
+    path, patch, overlay = (tmp_path / f'g\u00e9m{extension}' for extension in ('.bin', '.ips', '.cfg'))
+    path.write_bytes(bytes(0x10))
+    patch.write_bytes(IPSPatch.generate(BytesIO(bytes(0x10)), BytesIO(b'\1' * 0x10)))
+    fmt = _define_media((ROMMedia.CARTRIDGE,))
+
+    def auxiliary_paths(_self: ROM) -> tuple[Path, ...]:
+        return patch, tmp_path / 'GE\u0301M.IPS', overlay, tmp_path / 'x' / '..' / overlay.name
+
+    monkeypatch.setattr(fmt, 'auxiliary_paths', property(auxiliary_paths), raising=False)
+    assert fmt(path, autopatch=True).auxiliary_files == (
+        AuxiliaryFile(path=patch, role=AuxiliaryRole.APPLIED_PATCH), AuxiliaryFile(path=overlay, role=AuxiliaryRole.OTHER),
+    )

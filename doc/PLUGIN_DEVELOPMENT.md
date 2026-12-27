@@ -46,6 +46,10 @@ format plugins accept the `preferred_extensions` option, and format registries h
 module that uses these parameters must set `FRIT_PLUGIN_API_MIN_VERSION = (1, 2)`, or only define the classes that use
 them if the factory receives version 1.2 or later.
 
+Starting with plugin API 1.3, ROM format classes report their auxiliary files with the `_auxiliary_files()` hook. See
+[ROM auxiliary files](#rom-auxiliary-files). Earlier versions never call the hook, so a plugin module that relies on it
+must set `FRIT_PLUGIN_API_MIN_VERSION = (1, 3)`, or override `auxiliary_paths` if the factory receives an earlier version.
+
 Packages advertise plugin modules with entry points in the `frit.plugins` group, whose values are module names:
 
 ```toml
@@ -189,6 +193,31 @@ in its `shared_names` field.
 because another of its files gives them by an absolute path, or by a path through a folder that is not part of the copy.
 `frit manage` does not copy such a ROM. The default checks the names in `match_views`. Override it if the ROM refers to
 files that have no view with their name, such as the backing files of a disk image.
+
+## ROM auxiliary files
+
+Auxiliary files belong beside a ROM without being part of it, such as softpatches or a configuration overlay. A format
+that has such files overrides the `frit.core.rom.base.ROM._auxiliary_files()` hook, which returns an `AuxiliaryFile` for
+each of them. Its `role` is one of the `AuxiliaryRole` values:
+
+- `APPLIED_PATCH` for a softpatch that was applied to the data of the loaded ROM.
+- `UNAPPLIED_PATCH` for a softpatch that was found for the ROM, but not applied.
+- `OTHER` for any file that is not a patch.
+
+`frit manage` copies files with the role `OTHER` beside the ROM by default, only copies unapplied patches if the user asks
+for it, and never copies applied ones. Formats based on `FlatROM` report softpatches themselves, so add your files to
+those of the base class:
+
+```python
+from frit.core.rom import AuxiliaryFile, AuxiliaryRole
+
+def _auxiliary_files(self):
+    return (*super()._auxiliary_files(), AuxiliaryFile(path=self._settings_path, role=AuxiliaryRole.OTHER))
+```
+
+Only report files that exist. `ROM.auxiliary_files` returns the files with their roles, and `ROM.auxiliary_paths` only
+their paths. Formats that override `auxiliary_paths`, as was necessary before plugin API 1.3, still work, and the files
+that only this property returns get the role `OTHER`.
 
 ## ROM format tuning
 
