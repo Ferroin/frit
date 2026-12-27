@@ -1,7 +1,7 @@
 # `frit manage`: auxiliary file handling
 
 - **Author:** Austin S. Hemmelgarn
-- **Status:** Draft
+- **Status:** Accepted
 - **Date:** 2026-12-27
 
 --------------------------------------------------------------------------------
