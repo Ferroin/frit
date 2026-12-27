@@ -198,6 +198,8 @@ package.
   specific to a single frontend, or to the way a frontend reports errors or presents output, MUST NOT be. It MUST NOT
   import from any other package under `frit.frontend`, and MUST NOT depend on libraries used only to implement a
   particular kind of interface, such as `click`, `rich`, or `mcp`.
+- Frontends MUST capture Python warnings with `frit.frontend._common.logging`, and MUST NOT use
+  `logging.captureWarnings()` or replace `warnings.showwarning()` themselves.
 - `frit.native` is a namespace package nested in the `frit` namespace. It is reserved for packages that provide native
   extensions, written in C, C++, or Rust, that accelerate specific parts of frit. Each package under it MUST be its own
   independently publishable distribution, and `frit.native` itself MUST NOT contain an `__init__.py` or any other files

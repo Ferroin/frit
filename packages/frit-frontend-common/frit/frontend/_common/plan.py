@@ -12,6 +12,8 @@ from typing import TYPE_CHECKING, cast
 lazy from concurrent.futures import BrokenExecutor, CancelledError
 lazy from pathlib import PurePosixPath
 
+from frit.core.types.exceptions import FRITException
+
 lazy from .output_path import PathLayout, UnsafePath, archive_paths, member_paths, output_paths, path_key, template_folders
 lazy from .scan import ScanFailure, describe_error
 lazy from .selection import SkipReason, group_skipped
@@ -139,7 +141,7 @@ class Plan:
     copies: frozendict[int, tuple[int, ...]] = frozendict()
 
 
-class _GameClash(Exception):
+class _GameClash(FRITException):
     '''Raised when a path of a game is needed for other data by the game at the position `other`, or by the game itself for None.'''
     __slots__ = ('other', 'path')
 

@@ -989,6 +989,8 @@ def test_initialize(monkeypatch: pytest.MonkeyPatch, root_logger: logging.Logger
     queue = multiprocessing.get_context().Queue()
     root_logger.addHandler(logging.NullHandler())
 
+    # Capturing warnings applies to the whole process, which is that of the tests here.
+    monkeypatch.setattr('frit.frontend._common.workers.enable_warning_capture', lambda: None)
     dispatch_module._initialize_worker(config, queue, logging.WARNING)
 
     assert loaded == [config]

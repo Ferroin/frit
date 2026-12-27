@@ -23,9 +23,9 @@ lazy from concurrent.futures import FIRST_COMPLETED, wait
 lazy from contextlib import nullcontext
 lazy from functools import partial
 
+from frit.core.types.exceptions import FRITException
 lazy from frit.core.file.node import Archive, Directory, DirectoryBase, get_node
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.types.format import PRIORITY_LAST_RESORT, FormatMatch
 
 lazy from .rom_cache import LoadSettings, cached_roms, open_rom_cache
@@ -118,7 +118,7 @@ class ChooseFormat(Protocol):
     def __call__(self: Self, path: Path, formats: tuple[str, ...], /) -> str: ...
 
 
-class FormatChoiceRequired(Exception):
+class FormatChoiceRequired(FRITException):
     '''Raised by load_rom() when several formats match a ROM equally well at the same priority, and none was chosen.
 
        `formats` holds the IDs of those formats, sorted.'''
@@ -127,6 +127,9 @@ class FormatChoiceRequired(Exception):
     def __init__(self: Self, formats: tuple[str, ...]) -> None:
         super().__init__(f'Formats {", ".join(formats)} match equally well')
         self.formats = formats
+
+    def __reduce__(self: Self) -> tuple[type[Self], tuple[tuple[str, ...]]]:
+        return type(self), (self.formats,)
 
 
 class RunCancelled(CancelledError):
@@ -138,6 +141,9 @@ class RunCancelled(CancelledError):
     def __init__(self: Self, errors: tuple[ScanFailure, ...] = ()) -> None:
         super().__init__('The run was cancelled')
         self.errors = errors
+
+    def __reduce__(self: Self) -> tuple[type[Self], tuple[tuple[ScanFailure, ...]]]:
+        return type(self), (self.errors,)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

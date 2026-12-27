@@ -10,6 +10,7 @@ lazy import os
 lazy from functools import partial
 lazy from io import UnsupportedOperation
 
+from frit.core.types.exceptions import FRITException
 lazy from frit.core.file.node import Archive, CompressedFile, archive_member_path
 
 if TYPE_CHECKING:
@@ -30,7 +31,7 @@ __all__: Final = (
 )
 
 
-class UnsupportedContainerError(Exception):
+class UnsupportedContainerError(FRITException):
     '''Raised when the contents of a container cannot be presented as a directory tree.'''
     __slots__ = ()
 
