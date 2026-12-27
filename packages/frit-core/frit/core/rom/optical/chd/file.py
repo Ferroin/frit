@@ -589,7 +589,10 @@ class CHDFile:
             if not self._header.matches_parent(parent.header):
                 raise CHDError('CHD parent does not match')
         self._parent = parent if self._header.has_parent else None
-        self._codecs = tuple(map(lambda tag: get_codec(tag, self._header.hunk_bytes), self._header.codecs))
+        try:
+            self._codecs = tuple(map(lambda tag: get_codec(tag, self._header.hunk_bytes), self._header.codecs))
+        except ValueError as exc:
+            raise CHDError(str(exc)) from exc
         with preserve_stream_position(file):
             self._map = self._header.read_map(file)
             self._metadata = _read_metadata(file, self._header.meta_offset)

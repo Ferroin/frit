@@ -3,11 +3,11 @@
 
 '''Tests for frit.frontend.mcp command-line interface.'''
 
-import warnings
 
 from typing import TYPE_CHECKING, Any
 lazy import json
 lazy import logging
+lazy import warnings
 
 import pytest
 lazy import anyio

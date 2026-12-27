@@ -4,9 +4,10 @@
 '''Tests for the worker process support shared by the frontends.'''
 
 import logging
-import warnings
 
 from typing import TYPE_CHECKING, cast
+lazy import warnings
+
 lazy from queue import SimpleQueue
 
 import pytest

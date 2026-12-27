@@ -4,13 +4,13 @@
 '''Tests for the top-level CLI command group.'''
 
 import json
-import warnings
 
 from typing import TYPE_CHECKING, ClassVar, Final, Self, cast
 lazy import importlib
 lazy import importlib.util
 lazy import logging.config
 lazy import sys
+lazy import warnings
 
 lazy from pathlib import Path
 lazy from types import ModuleType

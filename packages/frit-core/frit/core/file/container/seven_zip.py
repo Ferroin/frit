@@ -123,14 +123,16 @@ if _BACKEND is None:
 
     type _PyHandle = tuple[py7zr.SevenZipFile, IO[bytes]]
 
+    def _py_errors() -> tuple[type[Exception], ...]:
+        '''Return the errors that py7zr reports, which have no common base class, without importing it at module scope.'''
+        return py7zr.exceptions.AbsolutePathError, py7zr.exceptions.ArchiveError, py7zr.exceptions.PasswordRequired
+
     @contextmanager
     def _py_container_errors() -> Iterator[None]:
         '''Raise the errors reported by py7zr as ContainerError.'''
         try:
             yield
-        except (
-            py7zr.exceptions.AbsolutePathError, py7zr.exceptions.ArchiveError, py7zr.exceptions.PasswordRequired,
-        ) as exc:
+        except _py_errors() as exc:
             raise ContainerError(str(exc)) from exc
 
     @cache
@@ -290,7 +292,7 @@ if _BACKEND is None:
                 with self._source(self.path) as source, py7zr.SevenZipFile(source, mode='r') as archive:
                     _check_members(archive, files.keys())
                     archive.extract(targets=list(files), factory=_factory_type()(files, size))
-            except py7zr.exceptions.ArchiveError:
+            except _py_errors():
                 # Let the caller reopen members individually to report which one failed.
                 return None
             return {member: files[name].getvalue() for member, name in names.items()}
@@ -355,7 +357,9 @@ if _BACKEND is None:
             try:
                 with _open_sfx_source(path) as source, py7zr.SevenZipFile(source, mode='r'):
                     return True
-            except (OSError, EOFError, ValueError, StructError, py7zr.exceptions.ArchiveError):
+            except (OSError, EOFError, ValueError, StructError):
+                return False
+            except _py_errors():
                 return False
 
 else:

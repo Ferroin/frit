@@ -11,7 +11,7 @@ import logging
 import warnings
 
 from contextlib import contextmanager
-from threading import Lock, local
+from threading import Lock, RLock, local
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
@@ -132,7 +132,8 @@ class _WarningCapture:
 
     def __init__(self: Self) -> None:
         self.__count = 0
-        self.__lock = Lock()
+        # Reentrant, as the garbage collector can cause a warning at any point, including while this is held.
+        self.__lock = RLock()
         self.__original: _ShowWarning = warnings.showwarning
         # Whether the current thread is logging a warning.
         self.__state = local()
@@ -140,8 +141,10 @@ class _WarningCapture:
     def enable(self: Self) -> None:
         with self.__lock:
             if self.__count == 0:
-                self.__original = warnings.showwarning
-                warnings.showwarning = self.show
+                # Other code that saved the function during an earlier capture may have restored it since then.
+                if warnings.showwarning != self.show:
+                    self.__original = warnings.showwarning
+                    warnings.showwarning = self.show
 
             self.__count += 1
 
@@ -161,9 +164,13 @@ class _WarningCapture:
         file: TextIO | None = None, line: str | None = None,
     ) -> None:
         '''Log a warning, with the signature of `warnings.showwarning()`.'''
+        with self.__lock:
+            original = self.__original
+            capturing = self.__count > 0
+
         # Warnings caused by logging a warning are shown as usual, as logging them could recurse or deadlock.
-        if file is not None or getattr(self.__state, 'active', False):
-            self.__original(message, category, filename, lineno, file, line)
+        if not capturing or file is not None or getattr(self.__state, 'active', False):
+            original(message, category, filename, lineno, file, line)
             return
 
         self.__state.active = True

@@ -149,8 +149,8 @@ class DatabaseUnavailable(DatabaseError):
         self.problem = problem
         self.failure = failure
 
-    def __reduce__(self: Self) -> tuple[type[Self], tuple[str, DatabaseProblem, DatabaseParseError | None]]:
-        return type(self), (self.db_id, self.problem, self.failure)
+    def __reduce__(self: Self) -> tuple[type[Self], tuple[str, DatabaseProblem, DatabaseParseError | None], dict[str, object] | None]:
+        return type(self), (self.db_id, self.problem, self.failure), self.__dict__ or None
 
 
 def database_collection(

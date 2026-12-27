@@ -133,7 +133,7 @@ class _WriteDisplay(WriteObserver):
 
 
 class _Frontend(ManageFrontend):
-    '''Shows the progress and warnings of a run on stderr, and prompts for formats.'''
+    '''Shows the progress of a run on stderr, logs its warnings, and prompts for formats.'''
     __slots__ = ()
 
     def load_database(self: Self, db_id: str, /) -> DatabaseCollection:
@@ -357,7 +357,7 @@ def manage(
 
        The whole source is scanned before anything is written. If two
        games need the same path for different data, the first is written,
-       and the other is skipped with a warning on stderr. Existing files
+       and the other is skipped with a logged warning. Existing files
        are kept unless `--overwrite` says otherwise, so running the same
        command again only adds what is missing.
 

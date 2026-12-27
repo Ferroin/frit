@@ -41,8 +41,8 @@ class ConfigError(FRITException):
         self.reason = reason
         '''The path-free diagnostic suitable for reporting a file submission error.'''
 
-    def __reduce__(self: Self) -> tuple[Callable[[type[ConfigError], str, str], ConfigError], tuple[type[Self], str, str]]:
-        return _restore_config_error, (type(self), str(self), self.reason)
+    def __reduce__(self: Self) -> tuple[Callable[[type[ConfigError], str, str], ConfigError], tuple[type[Self], str, str], dict[str, object] | None]:
+        return _restore_config_error, (type(self), str(self), self.reason), self.__dict__ or None
 
 
 def _restore_config_error(cls: type[ConfigError], message: str, reason: str) -> ConfigError:

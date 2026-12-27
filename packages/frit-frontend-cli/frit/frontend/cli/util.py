@@ -134,8 +134,8 @@ class CLIError(FRITException):
         self.exit_status = exit_status
         self.logger_name = logger_name
 
-    def __reduce__(self: Self) -> tuple[Callable[..., Self], tuple[str, ExitStatus]]:
-        return functools.partial(type(self), logger_name=self.logger_name), (str(self), self.exit_status)
+    def __reduce__(self: Self) -> tuple[Callable[..., Self], tuple[str, ExitStatus], dict[str, object] | None]:
+        return functools.partial(type(self), logger_name=self.logger_name), (str(self), self.exit_status), self.__dict__ or None
 
 
 @unique
@@ -156,8 +156,6 @@ class OutputFormat(Enum):
 
 
 OUTPUT_FORMAT_KEY: Final = 'frit.frontend.cli.output_format'
-
-#: Effective logging thresholds (log and console), or None when logging is disabled.
 
 #: Value of the `--exclude-*-formats` options that excludes no formats.
 NO_FORMATS: Final = 'none'

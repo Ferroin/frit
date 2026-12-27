@@ -5,9 +5,10 @@
 
 import logging
 import os
-import warnings
 
 from typing import TYPE_CHECKING
+lazy import warnings
+
 lazy from importlib import import_module
 lazy from os import PathLike
 lazy from pathlib import Path

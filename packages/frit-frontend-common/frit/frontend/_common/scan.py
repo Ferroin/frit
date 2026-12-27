@@ -128,8 +128,8 @@ class FormatChoiceRequired(FRITException):
         super().__init__(f'formats {", ".join(formats)} match it equally well, and one of them has to be chosen interactively')
         self.formats = formats
 
-    def __reduce__(self: Self) -> tuple[type[Self], tuple[tuple[str, ...]]]:
-        return type(self), (self.formats,)
+    def __reduce__(self: Self) -> tuple[type[Self], tuple[tuple[str, ...]], dict[str, object] | None]:
+        return type(self), (self.formats,), self.__dict__ or None
 
 
 class RunCancelled(CancelledError):
@@ -142,8 +142,8 @@ class RunCancelled(CancelledError):
         super().__init__('The run was cancelled')
         self.errors = errors
 
-    def __reduce__(self: Self) -> tuple[type[Self], tuple[tuple[ScanFailure, ...]]]:
-        return type(self), (self.errors,)
+    def __reduce__(self: Self) -> tuple[type[Self], tuple[tuple[ScanFailure, ...]], dict[str, object] | None]:
+        return type(self), (self.errors,), self.__dict__ or None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

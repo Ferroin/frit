@@ -378,7 +378,8 @@ package.
   are exceptions that report that an operation was cancelled, and private types that are used only for control flow and do
   not represent errors. `tests/core/test_exceptions_and_warnings.py` checks these rules.
 - Exceptions MUST round-trip through `pickle`. Exception classes with additional attributes, or whose `__init__()` takes
-  anything other than positional arguments passed on unchanged, MUST implement `__reduce__()`.
+  anything other than positional arguments passed on unchanged, MUST implement `__reduce__()`, and MUST return
+  `self.__dict__ or None` as the state, which preserves notes.
 - Custom warning classes MUST be subclasses of `frit.core.types.warnings.FRITWarning`, which itself MUST NOT be emitted.
 - `frit.core` and `frit.config` MUST report problems that can be fixed by changing Python code, such as those in plugins
   or in how the API is used, with `warnings.warn()`, a subclass of `FRITWarning`, and `skip_file_prefixes` set to the

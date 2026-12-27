@@ -4,9 +4,10 @@
 '''Tests for the logging support shared by the frontends.'''
 
 import logging
-import warnings
 
 from typing import TYPE_CHECKING
+lazy import warnings
+
 lazy from concurrent.futures import ThreadPoolExecutor
 lazy from io import StringIO
 
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
 
 class Recorder(logging.Handler):
     '''Records the messages it handles.'''
+    __slots__ = ('messages',)
 
     def __init__(self: Self) -> None:
         super().__init__()
@@ -102,7 +104,7 @@ def test_capture_filters(recorder: Recorder) -> None:
     '''The filters of the warnings module MUST still apply.'''
     registry: dict[str | tuple[str, type[Warning], int], int] = {}
 
-    with capture_warnings():
+    with warnings.catch_warnings(), capture_warnings():
         warnings.simplefilter('default')
         for _ in range(2):
             warnings.warn_explicit('once', UserWarning, 'here.py', 1, registry=registry)
@@ -149,6 +151,52 @@ def test_capture_replaced(monkeypatch: pytest.MonkeyPatch) -> None:
     warnings.showwarning = original
 
 
+def test_capture_function_restored(monkeypatch: pytest.MonkeyPatch, recorder: Recorder) -> None:
+    '''Other code that restores the function of a capture that is over MUST NOT break warnings or later captures.'''
+    shown: list[str] = []
+
+    def original(message: Warning | str, *_args: object) -> None:
+        shown.append(str(message))
+
+    monkeypatch.setattr(warnings, 'showwarning', original)
+
+    with capture_warnings():
+        hook = warnings.showwarning
+        monkeypatch.setattr(warnings, 'showwarning', lambda *_args: None)
+
+    monkeypatch.setattr(warnings, 'showwarning', hook)
+    _warn('not captured')
+    assert shown == ['not captured']
+    assert recorder.messages == []
+
+    with capture_warnings():
+        _warn('captured')
+        warnings.showwarning(UserWarning('to file'), UserWarning, 'here.py', 1, StringIO())
+
+    assert shown == ['not captured', 'to file']
+    assert recorder.messages == ['here.py:1: UserWarning: captured']
+    assert warnings.showwarning is original
+
+
+def test_capture_buffered(recorder: Recorder, capfd: pytest.CaptureFixture[str]) -> None:
+    '''Warnings captured while records are buffered, as during startup, MUST be logged in order when they are flushed.'''
+    root = logging.getLogger()
+
+    with capture_warnings():
+        with buffer_log_records() as buffer:
+            root.warning('before')
+            _warn()
+            root.warning('after')
+
+        assert recorder.messages == []
+        root.setLevel(logging.WARNING)
+        buffer.flush()
+        _warn('later')
+
+    assert recorder.messages == ['before', 'here.py:1: UserWarning: broken', 'after', 'here.py:1: UserWarning: later']
+    assert capfd.readouterr() == ('', '')
+
+
 def test_capture_file(recorder: Recorder, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Warnings that are written to a file MUST NOT be logged.'''
     calls: list[tuple[object, ...]] = []
@@ -169,6 +217,8 @@ def test_capture_reentrant(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(warnings, 'showwarning', lambda message, *_args: shown.append(str(message)))
 
     class Handler(logging.Handler):
+        __slots__ = ()
+
         def emit(self: Self, record: logging.LogRecord) -> None:
             _warn('nested')
 

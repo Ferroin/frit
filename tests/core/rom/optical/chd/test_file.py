@@ -20,6 +20,7 @@ lazy from io import BytesIO
 import pytest
 
 from frit.core.rom.optical.chd.file import (
+    CHDError,
     CHDFile,
     CHDHeaderV3,
     CHDHeaderV4,
@@ -171,6 +172,8 @@ def test_read_header_sha1(case: str, matches: bool, get_test_data: Callable[[str
             CHDFile(BytesIO(header))
     elif case == 'unknown codec':
         header[16:20] = b'????'
+        with pytest.raises(CHDError, match='Unknown CHD codec'):
+            CHDFile(BytesIO(header))
     elif case == 'zero':
         header[84:104] = bytes(20)
     elif case == 'truncated':

@@ -361,6 +361,16 @@ def test_sfx_fallback(kind: str, tmp_path: Path, fallback_seven_zip: ModuleType)
     assert archive.member_hashes('b.bin')['crc32'].valid
 
 
+def test_sfx_fallback_encrypted_header(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fallback_seven_zip: ModuleType) -> None:
+    '''Self-extracting archives that py7zr cannot open without a password MUST NOT match, instead of causing an error.'''
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise py7zr.exceptions.PasswordRequired([], 'encrypted')
+
+    path = make_sfx(tmp_path)
+    monkeypatch.setattr(py7zr, 'SevenZipFile', fail)
+    assert fallback_seven_zip._PySevenZipSFX.file_match(path) is FormatMatch.NO_MATCH
+
+
 def test_sfx_fallback_no_archive(tmp_path: Path, fallback_seven_zip: ModuleType) -> None:
     '''Executables without a valid signature header MUST NOT match, nor archives without a stub.'''
     fmt = fallback_seven_zip._PySevenZipSFX
@@ -446,10 +456,13 @@ def test_open_handle_failure_closes_source(tmp_path: Path, monkeypatch: pytest.M
     assert all(stream.closed for stream in opened)
 
 
-def test_member_prefixes_archive_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fallback_seven_zip: ModuleType) -> None:
+@pytest.mark.parametrize('error', ('CrcError', 'AbsolutePathError', 'PasswordRequired'))
+def test_member_prefixes_archive_error(
+    error: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fallback_seven_zip: ModuleType,
+) -> None:
     '''Prefix reads MUST return None when extraction fails, so members can be read individually.'''
     def fail(*_args: object, **_kwargs: object) -> None:
-        raise py7zr.exceptions.CrcError(0, 1, 'a.txt')
+        raise getattr(py7zr.exceptions, error)(0, 1, 'a.txt')
 
     archive = fallback_seven_zip.SevenZip(make_archive(tmp_path))
     monkeypatch.setattr(py7zr.SevenZipFile, 'extract', fail)

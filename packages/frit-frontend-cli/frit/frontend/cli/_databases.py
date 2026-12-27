@@ -70,8 +70,8 @@ class DatabaseFailure(FRITException):
         self.message = message
         self.status = status
 
-    def __reduce__(self: Self) -> tuple[type[Self], tuple[str, int]]:
-        return type(self), (self.message, self.status)
+    def __reduce__(self: Self) -> tuple[type[Self], tuple[str, int], dict[str, object] | None]:
+        return type(self), (self.message, self.status), self.__dict__ or None
 
 
 def run_for_databases(ctx: click.Context, db_ids: Sequence[str], function: Callable[[str], object], /) -> None:
