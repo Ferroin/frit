@@ -22,7 +22,7 @@ inherited softpatches, and extends `frit manage` across `frit.frontend._common`,
 
 ## The Problem
 
-When a user organizes a collection with `frit manage`, any companion file that is not a DAT item or a ROM secondary file
+When a user organizes a collection with `frit manage`, any auxiliary file that is not a DAT item or a ROM secondary file
 is left behind in `SOURCE` and reported as unmatched or unrecognized:
 
 - **Lost configuration overlays:** A DOSBox Pure `.dosz` package paired with a `.dosc` overlay loses its overlay when
@@ -47,12 +47,13 @@ is left behind in `SOURCE` and reported as unmatched or unrecognized:
    compatible. Third-party ROM plugins work without modifying frontend code.
 2. **Fix `DOSZ` auxiliary reporting.** `DOSZ` preserves inherited softpatch auxiliaries alongside its `.dosc` overlay.
 3. **Role-based defaults with granular filter control.** `frit manage` (CLI `--auxiliary-files`, MCP `auxiliary_files`)
-   defaults to copying non-patch auxiliary roles, always skips applied softpatches, and supports a
-   `--match-hashes`-style selector with `+`/`-` modifiers and the keywords `none`, `all`, `patch`, and `autopatch` (slot
-   0 plus numbered slots 1–9), with both `patch` and `autopatch` honoring `--exclude-patch-formats`.
+   defaults to copying non-patch auxiliaries, always skips applied softpatches, and supports a `--match-hashes`-style
+   selector with `+`/`-` modifiers and the keywords `none`, `all`, `patch`, and `autopatch` (slot 0 plus numbered slots
+   1–9), with both `patch` and `autopatch` honoring `--exclude-patch-formats`.
 4. **Unified regular-file precedence.** Any file that matches a DAT entry (even if unselected: incomplete or filtered),
-   or in `--dat none` mode matches any format other than `unknown-raw`, is treated as a regular file instead of an
-   auxiliary file. Unselected ROMs' auxiliaries and filter-excluded auxiliaries keep their regular skip reasons.
+   or in `--dat none` mode matches any format other than `unknown-raw` (FRIT's fallback format for unrecognized files),
+   is treated as a regular file instead of an auxiliary file. Unselected ROMs' auxiliaries and filter-excluded
+   auxiliaries keep their regular skip reasons.
 5. **Predictable naming, extraction, and containment.** Stem-matching auxiliary files are renamed to match the output
    ROM or container; relative subdirectories under the ROM's directory are preserved; archive-member auxiliaries are
    extracted; and auxiliaries outside `SOURCE` or in parent directories relative to the ROM are skipped with warnings.
@@ -72,7 +73,7 @@ is left behind in `SOURCE` and reported as unmatched or unrecognized:
 ## Non-Goals
 
 - Moving, hard-linking, or symlinking ROMs or auxiliary files (copy-only, matching [manage.md](manage.md)).
-- Packing auxiliary files inside output containers (no multi-game container output exists in `manage` today).
+- Packing auxiliary files inside output containers (auxiliaries are always written beside containers, not inside them).
 - Discovering arbitrary files beside a ROM (such as save files, `.txt`, or cover art) that are not reported by the ROM
   format's auxiliary interface.
 - Adding a `frit.config` section for `manage` options.
@@ -137,8 +138,8 @@ None at present.
 - **Then:**
   - Game A and Game B are both written; only the clashing auxiliary of Game B (or the auxiliary of the converted ROM) is
     skipped with a warning and counted in `auxiliary_skipped`.
-  - If an auxiliary fails to write due to an I/O error, the ROM remains written and is not rolled back, the error is
-    recorded in `errors`, and the CLI exits with `PARTIAL_FAILURE` (15).
+  - If an auxiliary fails to write due to an I/O error, the ROM is not rolled back, the error is recorded in `errors`,
+    and the CLI exits with `PARTIAL_FAILURE` (15).
   - Through MCP, `job_status` includes both the `auxiliary_*` counts and the auxiliary warnings in `ManageSummary.data`.
 
 ## Technical Plan (Architecture)
@@ -150,7 +151,7 @@ The work spans five parts across `frit.core`, `frit.frontend._common`, `frit.fro
 | A | Auxiliary role classification, `DOSZ` fix, public patch/autopatch extension helpers | `frit.core.rom`, `frit.core.formats.dosbox`, `frit.core.file.patch`, `frit.core.plugin` |
 | B | `--auxiliary-files` selector parsing and filtering | `frit.frontend._common.auxiliary` |
 | C | Independent auxiliary fingerprinting, regular-file precedence, containment and conversion filtering | `frit.frontend._common.selection` |
-| D | `multi-aux` layout, stem renaming, two-pass planning, isolated writing, and `ManageSummary` accounting | `frit.frontend._common.output_path`, `frit.frontend._common.plan`, `frit.frontend._common.write` |
+| D | `multi-aux` layout, stem renaming, two-pass planning, two-pass isolated writing, and `ManageSummary` accounting | `frit.frontend._common.output_path`, `frit.frontend._common.plan`, `frit.frontend._common.write` |
 | E | CLI and MCP options, summary output, MCP warning visibility, and documentation | `frit.frontend._common.manage`, `frit.frontend.cli.manage`, `frit.frontend.mcp.tools.manage`, `doc/` |
 
 ```text
@@ -158,7 +159,7 @@ The work spans five parts across `frit.core`, `frit.frontend._common`, `frit.fro
                │
                ▼
         selection._load()
-        ├─ ROM + match views (track_path_dependencies)
+        ├─ ROM + match views (dependency fingerprinting)
         └─ ROM.auxiliary_files (independent S_ISREG + path_fingerprint)
                │
                ▼
@@ -172,12 +173,12 @@ The work spans five parts across `frit.core`, `frit.frontend._common`, `frit.fro
         ├─ Pass 1: plan all regular game outputs (refused games revert auxiliaries to regular skips)
         └─ Pass 2: plan eligible auxiliaries against committed paths/folders
                    (regular files always win; aux clashes/UnsafePath skip only the aux;
-                    identical-byte clashes deduplicate with warning)
+                    identical-byte Pass 2 aux clashes deduplicate with warning)
                │
                ▼
-        write (per game)
-        ├─ 1. write game.outputs (with set_aside_outputs rollback)
-        └─ 2. if game.outputs succeeded: write game.auxiliary_outputs independently
+        write (two-pass in run_plan)
+        ├─ Write Pass 1: write game.outputs for all games (rollback + conversion tracking)
+        └─ Write Pass 2: write game.auxiliary_outputs for games that succeeded in Pass 1
                │
                ▼
         ManageSummary: files_* + auxiliary_* + auxiliary_warnings + errors
@@ -195,17 +196,18 @@ Add `AuxiliaryRole` and `AuxiliaryFile` in `frit.core.rom.base` (re-exported fro
   - `OTHER = 'other'`: a non-patch auxiliary file (such as a DOSBox Pure `.dosc` overlay or a third-party plugin sidecar).
 - `AuxiliaryFile`: frozen descriptor holding `path: Path` and `role: AuxiliaryRole`.
 
-On `ROM`, keep the public auxiliary surface to two properties backed by a protected subclass hook:
+On `ROM`, keep two public properties backed by a protected subclass hook:
 
 - Protected hook `ROM._auxiliary_files() -> tuple[AuxiliaryFile, ...]` returns `()` by default. Built-in and new
   third-party ROM formats override `_auxiliary_files()`.
 - Public property `ROM.auxiliary_paths -> tuple[Path, ...]` returns
   `tuple(dict.fromkeys(item.path for item in self._auxiliary_files()))`. `ROM.info['paths']['auxiliary_paths']` stays
   unchanged.
-- Public property `ROM.auxiliary_files -> tuple[AuxiliaryFile, ...]` returns `self._auxiliary_files()` followed by any
-  additional paths returned by `self.auxiliary_paths` not already present in `self._auxiliary_files()` (checked against
-  all entries, including `APPLIED_PATCH`) wrapped as `AuxiliaryRole.OTHER`. Third-party plugins that only override
-  `auxiliary_paths` continue to work without recursion or a third public property.
+- Public property `ROM.auxiliary_files -> tuple[AuxiliaryFile, ...]` returns `self._auxiliary_files()`. When a subclass
+  overrides `auxiliary_paths` (`type(self).auxiliary_paths is not ROM.auxiliary_paths`), `ROM.auxiliary_files` also
+  merges any extra paths returned by `self.auxiliary_paths` as `AuxiliaryRole.OTHER`. Deduplication compares normalized,
+  case-folded path keys against all `_auxiliary_files()` entries (including `APPLIED_PATCH`) so an applied patch is
+  never re-emitted as `OTHER`.
 - Increment `PLUGIN_API_VERSION` minor to `(1, 3)` in `frit.core.plugin` per `doc/PLUGIN_DEVELOPMENT.md`.
 
 #### A2. `FlatROM` and `DOSZ`
@@ -226,15 +228,16 @@ On `ROM`, keep the public auxiliary surface to two properties backed by a protec
 
 #### A3. Public Patch & Autopatch Extension Helpers
 
-Add two public functions in `frit.core.file.patch`:
+Add two public functions in `frit.core.file.patch` (where a `CompoundFormat` is a registry entry grouping several patch
+format variants that share a file extension):
 
 - `patch_extensions(*, skip_formats: Collection[str] = ()) -> frozenset[str]`: returns all lowercase extensions
-  registered across readable formats in the patch registry, excluding formats (and `CompoundFormat` members) matched by
-  `skip_formats`.
+  registered across readable formats in the patch registry, excluding formats matched by `skip_formats` and any
+  `CompoundFormat` member formats matched by `skip_formats`.
 - `autopatch_extensions(*, skip_formats: Collection[str] = ()) -> frozenset[str]`: returns all lowercase extensions
   evaluated by `autopatch_candidates()` — both slot 0 (e.g., `.ips`, `.bps`) and numbered slots 1–9 (e.g.,
-  `.ips1`–`.ips9`, `.bps1`–`.bps9`) — excluding formats (and `CompoundFormat`s whose readable members are all skipped)
-  matched by `skip_formats`.
+  `.ips1`–`.ips9`, `.bps1`–`.bps9`) — excluding formats matched by `skip_formats` and any `CompoundFormat` whose
+  readable members are all skipped.
 
 ### Part B: Auxiliary Filter Parsing (`frit.frontend._common.auxiliary`)
 
@@ -268,35 +271,39 @@ A new module `frit.frontend._common.auxiliary` parses `--auxiliary-files` / `aux
 
 ### Part C: Scanning, Selection & Precedence (`frit.frontend._common.selection`)
 
+In `frit.frontend._common.selection`, each selected game has a `GameKind`: `ITEMS` (assembled from individual DAT
+items), `IMAGE` (a disc image or multi-file ROM copied whole for a DAT entry), `ROM` (a single recognized ROM without a
+DAT), or `SET` (a whole directory or archive set without a DAT).
+
 - **Scanner unchanged:** `frit.frontend._common.scan` continues to claim only `rom.secondary_paths`, never auxiliary
   paths, so auxiliary files remain visible to DAT matching and format detection. `aux_filter` is passed through
-  `select_with_dats()`, `select_by_detection()`, and internal `selection.py` helpers without modifying `ScanOptions`.
+  `select_with_dats()`, `select_by_detection()`, and internal selection helpers without modifying `ScanOptions`.
 - **ROM cache compatibility:** `CachedROM.load()` already instantiates the `ROM` object on cache hits (reusing only
   cached format selection and hashes), so auxiliary discovery works on cache hits with no ROM cache schema changes.
-- **Independent fingerprinting in `_load()`:**
-  - When `not aux_filter.is_none`, inspect `rom.auxiliary_files` *after* exiting `with track_path_dependencies():` (the
-    context manager that records a ROM's own dependency fingerprints).
+- **Independent fingerprinting during ROM loading:**
+  - When `not aux_filter.is_none`, inspect `rom.auxiliary_files` *after* exiting the ROM's dependency-tracking block
+    (`track_path_dependencies()`), so auxiliary files never pollute the ROM's own fingerprints.
   - Skip `AuxiliaryRole.APPLIED_PATCH` immediately (applied patches are already recorded in `SourceRef.patches` and
     excluded from `plan.skipped` by existing patch tracking).
   - For each remaining auxiliary path:
     - If it resolves to a member inside an archive, require it to be an `ArchiveMemberFile` (skipping directory or
       symlink archive members with a warning), and record `contained=True`, its uncompressed `size`, and the parent
       archive's `path_fingerprint()`.
-    - Otherwise, verify `stat()` succeeds and `S_ISREG(st.st_mode)` (non-regular files such as directories or FIFOs are
-      skipped with a warning on `_FoundROM`, which is dropped if the ROM is later unselected or refused), and record
-      `contained=False`, `size`, and its own `path_fingerprint()`.
+    - Otherwise, call `stat()` (catching `OSError` such as broken symlinks into a warning), verify `S_ISREG(st.st_mode)`
+      (skipping non-regular files such as directories or FIFOs with a warning, dropped if the ROM is later unselected or
+      refused), and record `contained=False`, `size`, and its own `path_fingerprint()`.
   - Record the owning ROM's source stem (`rom_name(rom)`, the ROM's primary filename with its format and container
     compression extensions stripped) and **anchor directory**:
     - Loose ROM: `rom.primary_path.parent`.
-    - Archive-member ROM with an on-disk auxiliary: `archive.path.parent` (matching `_autopatch_base()`).
+    - Archive-member ROM with an on-disk auxiliary: `archive.path.parent` (matching softpatch discovery beside archives).
     - Archive-member ROM with an archive-member auxiliary: the member's parent directory inside the archive.
     - Whole-set ROM (`rom.whole_set`, a directory or archive holding all files of a set): the set root directory (or
       archive parent for on-disk auxiliaries).
   - Compute `matches_rom_stem` by stripping a single suffix (including numbered slot digits such as `.ips1`) from
     `aux.path.name` and comparing the remaining stem case-insensitively against the ROM's source stem.
-  - All auxiliary metadata attached to `_FoundROM` consists of plain picklable types for worker processes.
-- **Tied formats (`_equivalence`):** Include the sorted tuple of `(aux.path, aux.role)` in `_equivalence()` so formats
-  that disagree on auxiliary files are not treated as interchangeable without resolving the tie.
+  - All auxiliary metadata attached to scanned ROM records consists of plain picklable types for worker processes.
+- **Tied formats:** Include the sorted tuple of `(aux.path, aux.role)` in tied-format equivalence checks so formats that
+  disagree on auxiliary files are not treated as interchangeable without resolving the tie.
 - **Unified regular-file precedence:**
   - **DAT mode (`select_with_dats`):** `regular_paths` is the set of paths from every scanned ROM that matched at least
     one DAT entry (`bool(rom.records or rom.filtered)`), regardless of whether that entry is complete, filtered, or
@@ -308,114 +315,132 @@ A new module `frit.frontend._common.auxiliary` parses `--auxiliary-files` / `aux
     skip accounting.
 - **Winning-source binding, filtering, containment, and conversion checks:**
   - Unselected ROMs do not attach auxiliaries; their auxiliary paths stay in regular `skipped`.
-  - Auxiliaries are attached strictly from each `SelectedFile`'s winning source after C3 duplicate resolution (discarding
-    auxiliaries of losing duplicate sources).
+  - Auxiliaries are attached only from each `SelectedFile`'s winning source after duplicate-source resolution
+    ([manage.md](manage.md), C3), discarding auxiliaries of losing duplicate sources.
   - For each selected ROM's remaining non-applied auxiliaries:
     - If `aux_filter.matches(aux)` is `False`: leave the path in regular `skipped` (matching `--auxiliary-files none`
       and preserving the `is_none` fast path; not counted in `auxiliary_skipped`).
     - If the owning ROM is converted (`file.convert is not None`): record a warning and add the path to the game's
       `auxiliary_skipped_paths`.
-    - If on-disk and outside `SOURCE` or not under the ROM's anchor directory — checked with `directory_contains()`,
-      which resolves symlinks via `resolve()` and `os.path.samestat()` — record a warning and add the path to the game's
-      `auxiliary_skipped_paths`.
-    - Otherwise, wrap as `SelectedAuxiliary` (holding `source: SourceRef` with `part=None, rom_path=None` so raw
-      file/member bytes are read directly without ROM cache lookup, `size`, `rel_dir`, `source_name`,
-      `matches_rom_stem`, `extension`, and `owner_file_index: int | None` — the winning `SelectedFile` index for
-      `GameKind.ITEMS`, choosing the first matching item if one ROM supplies several, and `None` for `IMAGE`/`ROM`/`SET`)
-      and attach to `SelectedGame.auxiliary_files`.
+    - If containment fails — for on-disk auxiliaries, outside `SOURCE` or not under the ROM's anchor directory via
+      `directory_contains()` (which resolves symlinks via `resolve()` and `os.path.samestat()`); for archive-member
+      auxiliaries, outside the anchor member directory within the same archive — record a warning and add the path to
+      the game's `auxiliary_skipped_paths`.
+    - Otherwise, construct a `SelectedAuxiliary` and attach it to `SelectedGame.auxiliary_files`:
+      - `source`: `SourceRef` with `part=None, rom_path=None` (raw file or archive-member bytes read directly without
+        ROM cache lookup)
+      - `size`: file size in bytes
+      - `rel_dir`: `PurePosixPath` relative to the ROM's anchor directory
+      - `source_name`, `matches_rom_stem`, `extension`: naming metadata
+      - `owner_file_index: int | None`: winning `SelectedFile` index for `GameKind.ITEMS` (first matching item if one
+        ROM supplies several), or `None` for `IMAGE`, `ROM`, and `SET`.
   - Keep auxiliary paths in `SelectionResult.skipped` until `plan.py` Pass 2 removes planned and `auxiliary_skipped`
-    paths of accepted games, so games refused in Pass 1 automatically retain their auxiliaries' original `SkipReason`
-    values.
+    paths of accepted games, so games refused in Pass 1 preserve their auxiliaries' original `SkipReason` values.
   - Because `SelectedGame.files` is unchanged, `Packer.find_copy()` and `--copy-containers` continue to recognize
     unchanged source containers directly.
 
-### Part D: Output Paths, Two-Pass Planning & Isolated Writing (`output_path.py`, `plan.py`, `write.py`)
+### Part D: Output Paths, Two-Pass Planning & Isolated Writing (`frit.frontend._common`)
 
 #### D1. Layout and Stem Renaming (`frit.frontend._common.output_path`)
 
 - Add `GameSubdir.MULTI_AUX = 'multi-aux'`.
 - **Game subfolder rules:**
-  - Loose games (`_has_folder`): `MULTI_AUX` creates `<game>/` when `len({file.name for file in game.files}) +
-    len(game.auxiliary_files) > 1` for `ITEMS` (or `len(game.files) + len(game.auxiliary_files) > 1` for other kinds),
-    in addition to existing `SET` and MAME disk rules. `MULTIPLE` continues to check only regular files.
+  - Loose games (`_has_folder`): `MULTI_AUX` creates `<game>/` when a game has more than one total file counting
+    eligible auxiliaries (using distinct item names for `ITEMS`, and total file count for other kinds), in addition to
+    existing `SET` and MAME disk rules ([manage.md](manage.md), C4). `MULTIPLE` continues to check only regular files.
   - Packed containers (`archive_paths`): under `MULTI_AUX`, if `len(game.auxiliary_files) > 0`, both the archive
-    (`<game>/<game>.<ext>`) and its auxiliaries (`<game>/<aux>`) are placed inside `<game>/`. Under `MULTIPLE`/`NEVER`,
-    auxiliaries sit beside `<game>.<ext>` in the archive's folder (matching MAME disk placement).
+    (`<game>/<game>.<ext>`) and its auxiliaries (`<game>/<aux>`) are placed inside `<game>/` (MAME disks stay at
+    `<game>/<disk>.chd`, matching `ALWAYS`, not double-nested). Under `MULTIPLE`/`NEVER`, auxiliaries sit beside
+    `<game>.<ext>` in the archive's folder (matching MAME disk placement in [manage.md](manage.md), E2).
   - Note: because Pass 1 decides subfolder layout from eligible auxiliaries before Pass 2 clash checks, a game under
     `multi-aux` whose auxiliaries all clash in Pass 2 still keeps its `<game>/` folder (an accepted trade-off of
     two-pass planning).
-- **Auxiliary output paths (`auxiliary_paths(game, rules, file_paths, *, archive_path=None)`):**
-  - Target folder: `archive_path.parent` when `archive_path` is provided, or `file_paths[aux.owner_file_index].parent`
-    (for `ITEMS`) / `file_paths[0].parent` (for `IMAGE`/`ROM`/`SET`), followed by `aux.rel_dir` if non-empty.
+- **Per-auxiliary output path (`auxiliary_path(game, aux, rules, file_paths, *, archive_path=None) -> PurePosixPath`):**
+  - Target folder:
+    - Packed game (`archive_path` provided): `file_paths[aux.owner_file_index].parent` if the owning file is a MAME
+      disk, otherwise `archive_path.parent`.
+    - Loose `GameKind.ITEMS`: `file_paths[aux.owner_file_index].parent`.
+    - Loose `GameKind.IMAGE`, `GameKind.ROM`, `GameKind.SET`: the game's common output folder (the common parent of
+      `file_paths`, so multi-directory sets like `<game>/content/...` and `<game>/code/...` anchor at `<game>/` rather
+      than `<game>/content/`).
+    - Append `aux.rel_dir` if non-empty.
   - Target filename:
-    - If `aux.matches_rom_stem` is `True`: `<output_stem><aux.extension>`, where `<output_stem>` is `archive_path.stem`
-      for single-ROM packed games, `PurePosixPath(game.name).name` for `GameKind.IMAGE`, or the owning
-      `file_paths[aux.owner_file_index]` stem for `GameKind.ITEMS` (including multi-ROM packed games, preventing two
-      ROMs' auxiliaries from colliding on `<game>.<ext>`), and `<aux.extension>` preserves numbered slot digits.
-    - Otherwise: `aux.source_name`.
-  - Sanitize and validate path length using `_target_path()` (enforcing `rules.name_limit`, `rules.path_limit`, and
-    reserving `_TEMPORARY_NAME` beside the file); catch `UnsafePath` per auxiliary file in Pass 2.
+    - If `aux.matches_rom_stem` is `False`: `aux.source_name`.
+    - If `aux.matches_rom_stem` is `True`: `<output_stem><aux.extension>` (preserving numbered slot digits), where
+      `<output_stem>` is:
+      - `archive_path.stem` for single-ROM packed games (`archive_path is not None and len(game.files) == 1`);
+      - `file_paths[aux.owner_file_index].stem` for `GameKind.ITEMS` (including multi-ROM packed games, preventing two
+        ROMs' auxiliaries from colliding on `<game>.<ext>`);
+      - `PurePosixPath(game.name).name` for loose `GameKind.IMAGE`, `GameKind.ROM`, and `GameKind.SET`.
+  - Sanitize `aux.rel_dir` and the filename against `TargetRules`, and validate `rules.name_limit`, `rules.path_limit`,
+    and temporary-file headroom via a shared `_check_path_limits()` helper extracted from `_target_path()`. Because
+    `auxiliary_path()` is singular, Pass 2 catches `UnsafePath` per auxiliary without aborting the game's other
+    auxiliaries.
 - Extend `name_characters()` to include `aux.source_name` and `aux.rel_dir` parts so `probe_target()` tests non-ASCII
   characters in auxiliary paths.
 
 #### D2. Two-Pass Planning (`frit.frontend._common.plan`)
 
-- **Pass 1 (Regular game outputs):** Runs the existing `_Planner.add()` loop unchanged, retaining per-copy
-  `(archive_path, file_paths)` metadata locally for Pass 2. If a game is refused (`_GameClash` or `UnsafePath`), its
-  auxiliary paths and selection-stage `auxiliary_skipped_paths` are *not* planned and remain under their regular
-  `SkipReason` in `plan.skipped`.
+- **Pass 1 (Regular game outputs):** Runs the existing planning loop unchanged, retaining per-copy
+  `(archive_path, file_paths)` locally for Pass 2 (having `_packed_outputs()` return `(archive_path, file_paths)` merged
+  by `game.files` index). If a game is refused (`CLASH` or `UnsafePath`), its auxiliary paths and selection-stage
+  `auxiliary_skipped_paths` are *not* planned and remain under their regular `SkipReason` in `plan.skipped`.
 - **Pass 2 (Auxiliary outputs):** Iterates over each accepted `PlannedGame` (and each `--dir-template` copy) and plans
-  each `SelectedAuxiliary` independently into `Plan.auxiliary_outputs: tuple[PlannedOutput, ...]` and
+  each `SelectedAuxiliary` individually into `Plan.auxiliary_outputs: tuple[PlannedOutput, ...]` and
   `PlannedGame.auxiliary_outputs: tuple[int, ...] = ()`:
   - `UnsafePath`: record warning, increment `auxiliary_skipped`, continue to next auxiliary.
-  - Bidirectional folder checks: check both the auxiliary's path against committed Pass 1/Pass 2 folders and files, and
+  - File/folder collision checks: check both the auxiliary's path against committed Pass 1/Pass 2 folders and files, and
     the auxiliary's `rel_dir` parent folders against committed Pass 1/Pass 2 files; record accepted parent folders in
     the folder table so later Pass 2 auxiliaries cannot place a file at a folder path.
-  - Path collides with a committed Pass 1 folder, or a Pass 1 file / earlier Pass 2 auxiliary with *different* bytes:
-    record warning, increment `auxiliary_skipped`, continue to next auxiliary.
-  - Path collides with a Pass 1 regular file with *identical* bytes:
-    - Emit a warning naming the shared path and games, attach *no* `auxiliary_outputs` index (Pass 1 already owns
-      writing and `files_*` accounting), and remove the auxiliary path from `plan.skipped` without incrementing
-      `auxiliary_skipped`.
-  - Path collides with an earlier Pass 2 auxiliary with *identical* bytes:
-    - Reuse the existing `Plan.auxiliary_outputs` index (written once) and record a warning naming the shared path and
-      games.
-  - Equality check: short-circuit as identical when `(source.path, source.fingerprints)` match; otherwise compare sizes
-    first and hash with `hash_source()` (`rom_path=None`) only when two distinct sources have equal sizes. If
-    `hash_source()` raises an I/O error, record a `ScanFailure` in `plan.errors` and treat the collision as a
-    different-byte clash (warning + `auxiliary_skipped`) without aborting the run.
-  - Populate `Plan.auxiliary_copies: frozendict[int, tuple[int, ...]]` for `--dir-template` copies so later copies
-    reflink from the first written copy.
-  - Store `Plan.auxiliary_skipped: int = 0` (counting per skipped auxiliary output slot, matching `auxiliary_written`)
-    and `Plan.auxiliary_warnings: tuple[str, ...] = ()` (merging selection-stage warnings of accepted games with Pass 2
-    warnings, without calling `warn()` inside `make_plan()` so warnings are never emitted twice).
+  - Collision with any Pass 1 regular file or folder: regular file always wins; record warning, increment
+    `auxiliary_skipped`, continue to next auxiliary.
+  - Collision with an earlier Pass 2 auxiliary:
+    - Different bytes: record warning, increment `auxiliary_skipped`, continue to next auxiliary.
+    - Identical bytes: reuse the existing `Plan.auxiliary_outputs` index (written once) and record a warning naming the
+      shared path and games.
+    - Equality check: short-circuit as identical when `(source.path, source.fingerprints)` match; otherwise compare
+      sizes first and hash with `hash_source()` (`rom_path=None`, verifying `source.fingerprints`) only when two
+      distinct sources have equal sizes. If `hash_source()` raises an I/O error, record a `ScanFailure` in `plan.errors`
+      and treat the collision as a different-byte clash (warning and `auxiliary_skipped`) without aborting the run.
+  - For each accepted game (counted once per accepted game, not multiplied per `--dir-template` copy), add its
+    selection-stage `auxiliary_skipped_paths` (including `--convert`, containment, and non-regular skips) to
+    `Plan.auxiliary_skipped`, and merge accepted-game selection warnings with Pass 2 warnings into
+    `Plan.auxiliary_warnings: tuple[str, ...] = ()` (without calling `warn()` inside `make_plan()` so warnings are never
+    emitted twice).
   - Remove planned and accepted-game `auxiliary_skipped` paths from `plan.skipped` so every source file is accounted for
     once.
 
-#### D3. Isolated Writing & Summary Accounting (`frit.frontend._common.write`)
+#### D3. Two-Pass Isolated Writing & Summary Accounting (`frit.frontend._common.write`)
 
-- **Writing (`_Writer.write_game`):**
-  1. Write `game.outputs` using existing `set_aside_outputs()` rollback logic (covering both multi-file and single-file
-     non-converted branches).
-  2. Maintain separate auxiliary tracking state (`aux_states`, `__aux_counted`, `__aux_needed`, `__aux_written`) indexed
-     by `Plan.auxiliary_outputs` so regular and auxiliary index spaces never collide.
-  3. If `game.outputs` succeeded and `self.stopped is None`, write each index in `game.auxiliary_outputs` one by one
-     *outside* `set_aside_outputs()`, using the existing loose-file write path (`rom_path=None`, which reuses copy,
-     reflink, `--overwrite`, `--space-check`, fingerprint verification, and MCP worker/cancellation execution).
-  4. Before writing an auxiliary, check whether `path_key(output.path)` is in the set of dynamically published
-     additional files written by converted ROMs (`__taken` in `_Writer`, for another game's conversion). If present,
-     unconditionally skip the auxiliary regardless of `--overwrite`, record a write-time warning (emitted once via
-     `warn` and appended to `ManageSummary.auxiliary_warnings`), and increment `auxiliary_skipped`.
-  5. On an auxiliary error:
-     - If `DISK_FULL`, `CANCELLED`, or `WORKER_LOST`: halt the run; remaining pending regular outputs count toward
-       `files_not_attempted` and remaining pending auxiliary outputs count toward `auxiliary_not_attempted`.
-     - Otherwise: record the error in `errors` (triggering CLI exit code `PARTIAL_FAILURE`), do **not** roll back
-       `game.outputs`, and continue to the next auxiliary / next game.
-  6. Compute `auxiliary_not_attempted` from `PENDING` entries in `aux_states` at the end of `run_plan()` (matching
-     `files_not_attempted`), so a deduplicated auxiliary shared by Game A and Game B is still written by Game B if Game
-     A's `game.outputs` fail.
-- **Progress and `games_written`:**
-  - `frontend.writing(total)` receives `len(plan.outputs) + len(plan.auxiliary_outputs)`.
+- **Two-pass write loop (`run_plan`):**
+  1. **Write Pass 1 (Regular outputs):** Write `game.outputs` for every planned game using existing rollback logic
+     (`set_aside_outputs()`), recording which games succeeded and fully populating the set of dynamically published
+     conversion additional file paths before any auxiliary is written.
+  2. **Write Pass 2 (Auxiliary outputs):** For each game whose Pass 1 `game.outputs` succeeded (while the run has not
+     stopped), write each pending index in `game.auxiliary_outputs` independently *outside* `set_aside_outputs()`:
+     - Use a dedicated loose-file auxiliary write helper that reflinks directly from `SOURCE` for on-disk files,
+       extracts per copy for archive-member auxiliaries (`contained=True`), and reuses `--overwrite`, `--space-check`,
+       fingerprint verification, and MCP worker/cancellation execution.
+     - Before writing an auxiliary, check whether its normalized path key is in the completed set of dynamically
+       published conversion additional file paths. If present, skip without byte comparison or overwrite (regardless of
+       `--overwrite`), mark the auxiliary state `SKIPPED`, emit a warning once via `WriteObserver.warn()`, append it to
+       `ManageSummary.auxiliary_warnings`, and increment `auxiliary_skipped`.
+     - Track auxiliary write state in `aux_states` (with `_State.SKIPPED` added); because auxiliaries have no rollback,
+       checking `aux_states[pos] is _State.PENDING` prevents double-writing and double-advancing.
+     - On an auxiliary error:
+       - If `DISK_FULL`, `CANCELLED`, or `WORKER_LOST`: halt the run; remaining pending regular outputs count toward
+         `files_not_attempted` and remaining pending auxiliary outputs count toward `auxiliary_not_attempted`.
+       - Otherwise: record the error in `errors` (triggering CLI exit code `PARTIAL_FAILURE`), do **not** roll back
+         `game.outputs`, and continue to the next auxiliary / next game.
+  3. Compute `auxiliary_not_attempted` from remaining `PENDING` entries in `aux_states` at the end of `run_plan()`
+     (matching `files_not_attempted`), so a deduplicated auxiliary shared by Game A and Game B is still written by Game
+     B if Game A's Pass 1 failed.
+- **Progress, warnings, and `games_written`:**
+  - `frontend.writing(total)` receives `len(plan.outputs) + len(plan.auxiliary_outputs)`. `run_plan()` tracks the last
+    referencing game per auxiliary output so the observer advances for every auxiliary (written, skipped, failed, or
+    unattempted after Pass 1 failures).
+  - Add `WriteObserver.warn(self, message: str, /) -> None` (default no-op) so write-time auxiliary warnings route
+    cleanly to `frontend.warn()`.
   - `games_written` checks only `game.outputs` (unchanged).
 - **`ManageSummary`:**
   - Add fields: `auxiliary_written: int = 0`, `auxiliary_replaced: int = 0`, `auxiliary_present: int = 0`,
@@ -427,21 +452,23 @@ A new module `frit.frontend._common.auxiliary` parses `--auxiliary-files` / `aux
 ### Part E: CLI & MCP Frontends and Documentation
 
 - **Shared runner (`frit.frontend._common.manage`):**
-  - Add `auxiliary_files: tuple[str, ...] | None = None` to `ManageOptions` (`None` = default non-patch roles; explicit
-    empty sequence raises `ManageUsageError`).
+  - Add `auxiliary_files: tuple[str, ...] | None = None` to `ManageOptions` (`None` = default non-patch auxiliaries;
+    explicit empty sequence raises `ManageUsageError`).
   - Validate `auxiliary_files` inside `check_options()` via `parse_auxiliary_files(...,
     skip_patch_formats=options.exclude_patch_formats)` so both CLI and MCP fail synchronously before scanning or
     starting a background job.
   - Emit `plan.auxiliary_warnings` once via `frontend.warn()`.
 - **CLI (`frit.frontend.cli.manage`):**
   - Add single comma-separated `--auxiliary-files` option (`default=None`, `metavar='[+|-]EXT|GROUP[,...]'`, matching
-    `match_hashes_option()`; help text notes `--auxiliary-files=-.ext` for leading `-`).
+    `match_hashes_option()` while preserving empty tokens for `check_options()` validation; help text notes
+    `--auxiliary-files=-.ext` for leading `-`).
   - `--dir-game-subdir` automatically includes `multi-aux` from `GameSubdir`.
   - `cli/manage.py` passes `summary.data` directly to `emit_output()`, which renders all new `auxiliary_*` keys
     (including `auxiliary_warnings`) across human, JSON, YAML, and shell output formats without a custom table renderer.
 - **MCP (`frit.frontend.mcp.tools.manage`):**
-  - Add `auxiliary_files: list[str] | None = None` parameter and update `dir_game_subdir` `Literal` to
-    `Literal['never', 'multiple', 'multi-aux', 'always']`.
+  - Add `auxiliary_files: list[str] | None = None` parameter (forwarded as `None if auxiliary_files is None else
+    tuple(auxiliary_files)`) and update `dir_game_subdir` `Literal` to `Literal['never', 'multiple', 'multi-aux',
+    'always']`.
   - Update both the `manage` and `job_status` MCP tool docstrings to document `auxiliary_files`, `multi-aux`,
     `auxiliary_*` counters, and `auxiliary_warnings`.
 - **Documentation (`doc/`):**
@@ -514,31 +541,30 @@ A new module `frit.frontend._common.auxiliary` parses `--auxiliary-files` / `aux
 - **Description:** Add auxiliary file handling as a new section in [manage.md](manage.md).
 - **Pros:** Keeps all `manage` design details in one file.
 - **Cons:** [manage.md](manage.md) is already 2,346 lines, marked `Status: Accepted` with all 16 PRs merged, and lists
-  auxiliary files under Non-Goals. Modifying it would contradict its frozen baseline and violate the
-  one-design-per-feature convention in `AGENTS.md`.
-- **Reason for Rejection:** A standalone design document (`doc/designs/manage-aux.md`) avoids modifying the accepted
-  baseline in [manage.md](manage.md) and follows the one-design-per-feature convention in `AGENTS.md`.
+  auxiliary files under Non-Goals.
+- **Reason for Rejection:** A standalone design document (`doc/designs/manage-aux.md`) preserves the accepted baseline
+  in [manage.md](manage.md) and follows the one-design-per-feature convention in `AGENTS.md`.
 
 ## Risks & Mitigations
 
 | Risk | How it is handled |
 |---|---|
-| `get_autopatches()` issues multiple `stat()` calls per ROM (one per candidate patch format/slot) under `--no-autopatch` | Documented as a known limitation. `FlatROM` caches `get_autopatches()` per instance, and auxiliary discovery is skipped when `--auxiliary-files none` is set. |
+| `get_autopatches()` issues multiple `stat()` calls per ROM (one per candidate patch format/slot) under `--no-autopatch`, including with the default `--auxiliary-files` filter | Documented as a known limitation. `FlatROM` caches `get_autopatches()` per instance, and auxiliary discovery is skipped when `--auxiliary-files none` is set. |
 | Reading `rom.auxiliary_files` inside `track_path_dependencies()` pollutes ROM fingerprints | Auxiliary files are collected and fingerprinted independently *outside* `track_path_dependencies()`, so a modified auxiliary never fails the ROM copy. |
-| Archive-member softpatches sit beside the archive, not under `rom.primary_path.parent` | Containment and relative-path checks anchor on the archive's parent directory (`archive.path.parent`) for on-disk auxiliaries of archived ROMs, reusing `directory_contains()` (which resolves symlinks). |
-| Third-party ROM plugins only override `ROM.auxiliary_paths`, not `ROM._auxiliary_files()` | `ROM.auxiliary_files` merges any extra paths from `auxiliary_paths` (deduplicated against all `_auxiliary_files()` entries including `APPLIED_PATCH`) as `AuxiliaryRole.OTHER`. |
-| Non-regular auxiliary paths (directories, FIFOs, broken symlinks, or non-file archive members) fail on open | On-disk auxiliaries are validated with `S_ISREG` and archive auxiliaries require `ArchiveMemberFile`; non-regular paths are skipped with a warning. |
-| Auxiliary files could cause a game to be skipped or rolled back, or overwrite a converted ROM's additional file | Two-pass planning gives regular files priority; `_Writer` skips auxiliaries targeting dynamically published conversion paths (`__taken`) regardless of `--overwrite`; auxiliary outputs are written outside `set_aside_outputs()`. |
-| Synchronous `hash_source()` in Pass 2 when two distinct equal-size auxiliaries clash | Short-circuited on `(source.path, source.fingerprints)` and equal size; I/O errors are caught as `ScanFailure` and skip only the colliding auxiliary. |
-| MCP clients cannot see stderr warnings from `frontend.warn()` | `ManageSummary.data` includes `auxiliary_warnings` (planning and write-time warnings) alongside the `auxiliary_*` counts. |
+| Symlink escapes or path traversal in auxiliary paths (outside `SOURCE`, parent directories, or target path limits) | On-disk containment uses `directory_contains()` (resolving symlinks via `resolve()` and `os.path.samestat()`; symlinked subdirectories pointing outside `SOURCE` are intentionally skipped with a warning). Archive-member auxiliaries check `is_relative_to()` within the same archive. Target paths are sanitized and checked with `_check_path_limits()`. |
+| Third-party ROM plugins only override `ROM.auxiliary_paths`, not `ROM._auxiliary_files()` | When `type(self).auxiliary_paths is not ROM.auxiliary_paths`, `ROM.auxiliary_files` merges extra paths from `auxiliary_paths` (deduplicated by normalized/case-folded path keys against all `_auxiliary_files()` entries including `APPLIED_PATCH`) as `AuxiliaryRole.OTHER`. |
+| Non-regular auxiliary paths (directories, FIFOs, broken symlinks, or non-file archive members) fail on open | On-disk auxiliaries catch `stat()` `OSError` and validate `S_ISREG`; archive auxiliaries require `ArchiveMemberFile`. Non-regular paths are skipped with a warning. |
+| Auxiliary files could cause a game to be skipped or rolled back, or clash with a converted ROM's additional files | Two-pass planning and two-pass writing (`run_plan()` Pass 1 regular outputs, Pass 2 auxiliary outputs) guarantee regular files and dynamically discovered conversion files always win; auxiliary outputs run outside `set_aside_outputs()`. |
+| Synchronous `hash_source()` in Pass 2 when two distinct equal-size auxiliaries clash | Short-circuited on `(source.path, source.fingerprints)` and equal size; fingerprints are re-verified and I/O errors are caught as `ScanFailure`, skipping only the colliding auxiliary. |
+| MCP `job_status` payload size when many auxiliary warnings are emitted (for example, `--convert` across a large collection) | `ManageSummary.data` includes `auxiliary_warnings` (consistent with `clashes` and `errors`); documented as a known scalability characteristic. |
 | Leading `-` in CLI `--auxiliary-files` (such as `--auxiliary-files -.dosc`) collides with Click flag parsing | Help text and `doc/user/cli/manage.md` document `--auxiliary-files=-.dosc` and comma-separated modifier syntax, matching `--match-hashes`. |
 | Existing JSON/YAML and MCP consumers see new keys in `ManageSummary.data` | Existing `files_*`, `games_written`, `skipped`, `clashes`, and `errors` keys retain their exact semantics; `auxiliary_*` fields are additive. |
 
 ## Detailed Implementation Plan
 
 The implementation is grouped into three logical commits/PRs so core API changes, shared `_common` engine changes, and
-CLI/MCP exposure (with user documentation) each land independently with full test coverage. All new Python files carry
-the `GPL-3.0-or-later` license header, and modified files update their copyright years as required by `AGENTS.md`.
+CLI/MCP exposure (with user documentation) each land independently with unit and integration tests. Add the
+`GPL-3.0-or-later` license header to all new Python files and update copyright years in modified files per `AGENTS.md`.
 
 ### PR 1: `feat(core): classify ROM auxiliary files by role and expose patch extension helpers`
 
@@ -546,19 +572,19 @@ the `GPL-3.0-or-later` license header, and modified files update their copyright
 
 - **Type / Scope:** Core ROM base class and public auxiliary descriptors.
 - **Proposed Changes:**
-  - Define `AuxiliaryRole(StrEnum)` with values `APPLIED_PATCH = 'applied-patch'`, `UNAPPLIED_PATCH = 'unapplied-patch'`,
-    and `OTHER = 'other'`.
-  - Define `@dataclass(frozen=True, slots=True, kw_only=True) class AuxiliaryFile(path: Path, role: AuxiliaryRole)`.
+  - Define `AuxiliaryRole(StrEnum)` (`APPLIED_PATCH = 'applied-patch'`, `UNAPPLIED_PATCH = 'unapplied-patch'`,
+    `OTHER = 'other'`) and frozen, slotted, keyword-only dataclass `AuxiliaryFile` with fields `path: Path` and
+    `role: AuxiliaryRole`.
   - Add protected method `ROM._auxiliary_files(self: Self) -> tuple[AuxiliaryFile, ...]` returning `()` by default.
   - Update default `ROM.auxiliary_paths` to return
     `tuple(dict.fromkeys(item.path for item in self._auxiliary_files()))`, keeping `ROM.info['paths']['auxiliary_paths']`
     unchanged.
-  - Add `@property def auxiliary_files(self: Self) -> tuple[AuxiliaryFile, ...]` that returns `self._auxiliary_files()`
-    followed by any paths in `self.auxiliary_paths` not already present in `self._auxiliary_files()` (checked against
-    all entries including `APPLIED_PATCH`) wrapped as `AuxiliaryRole.OTHER`.
+  - Add `@property def auxiliary_files(self: Self) -> tuple[AuxiliaryFile, ...]` returning `self._auxiliary_files()`,
+    and when `type(self).auxiliary_paths is not ROM.auxiliary_paths`, appending extra paths from `self.auxiliary_paths`
+    as `AuxiliaryRole.OTHER` (deduplicated via normalized/case-folded path keys against all `_auxiliary_files()` entries
+    including `APPLIED_PATCH`).
   - Update docstrings for `ROM.auxiliary_paths`, `ROM.auxiliary_files`, and `ROM._auxiliary_files()`.
-- **Why:** Enables `frit manage` to distinguish applied softpatches, unapplied softpatches, and non-patch auxiliaries
-  with a 2-property public surface while preserving third-party plugin compatibility.
+- **Why:** Implements Part A1 with two public properties while preserving third-party plugin compatibility.
 
 #### 2. `packages/frit-core/frit/core/rom/__init__.py` (Modify)
 
@@ -578,14 +604,11 @@ the `GPL-3.0-or-later` license header, and modified files update their copyright
 
 - **Type / Scope:** `FlatROM` auxiliary file reporting.
 - **Proposed Changes:**
-  - Replace `FlatROM.auxiliary_paths` with `FlatROM._auxiliary_files()`:
-    - When `self.__autopatch` is `True`, emit `AuxiliaryFile(path=p.path, role=AuxiliaryRole.APPLIED_PATCH)` for each
-      patch in `self.__foi.autopatches`.
-    - When `self.__autopatch` is `False` and `self.META.supports_softpatching`, lazily call `get_autopatches(...)`
-      (forwarding `self.__skip_patch_formats` and caching in `self.__detected_autopatches`) and emit
-      `AuxiliaryFile(path=p, role=AuxiliaryRole.UNAPPLIED_PATCH)`.
-    - Combine with `super()._auxiliary_files()`, excluding `self.primary_path` and `self.secondary_paths`, deduplicated
-      by path in order.
+  - Replace `FlatROM.auxiliary_paths` with `FlatROM._auxiliary_files()` implementing Part A2 (emitting `APPLIED_PATCH`
+    for applied autopatches when `self.__autopatch` is `True`, or lazily calling `get_autopatches(...)` with
+    `self.__skip_patch_formats` cached in `self.__detected_autopatches` and emitting `UNAPPLIED_PATCH` when
+    `self.__autopatch` is `False` and `self.META.supports_softpatching`, combined with `super()._auxiliary_files()`
+    minus `self.primary_path` and `self.secondary_paths`).
 - **Why:** Classifies applied versus unapplied softpatches at the source while inheriting `ROM.auxiliary_paths`.
 
 #### 5. `packages/frit-core/frit/core/formats/dosbox/pure.py` (Modify)
@@ -594,22 +617,21 @@ the `GPL-3.0-or-later` license header, and modified files update their copyright
 - **Proposed Changes:**
   - Replace `DOSZ.auxiliary_paths` with `DOSZ._auxiliary_files()`, combining `super()._auxiliary_files()` with
     `AuxiliaryFile(path=p, role=AuxiliaryRole.OTHER)` for each path in `self._overlay_paths` (deduplicated by path).
-- **Why:** Fixes the bug where `DOSZ` shadowed `FlatROM.auxiliary_paths` and dropped softpatches beside `.dosz` files,
-  and classifies `.dosc` overlays as `AuxiliaryRole.OTHER`.
+- **Why:** Fixes the bug where `DOSZ` dropped inherited `FlatROM` softpatches and classifies `.dosc` overlays as
+  `AuxiliaryRole.OTHER`.
 
 #### 6. `packages/frit-core/frit/core/file/patch/__init__.py` (Modify)
 
 - **Type / Scope:** Public patch and autopatch extension helpers.
 - **Proposed Changes:**
   - Add `patch_extensions(*, skip_formats: Collection[str] = ()) -> frozenset[str]` returning lowercase extensions from
-    readable formats in `REGISTRY` (excluding formats and `CompoundFormat` members matched by `skip_formats`, mirroring
-    `_is_candidate_skipped()`).
+    readable formats in `REGISTRY` (for `CompoundFormat`, checking `member.META.read and not _is_skipped(member,
+    skip_formats)` over `patch_type.formats`).
   - Add `autopatch_extensions(*, skip_formats: Collection[str] = ()) -> frozenset[str]` returning lowercase extensions
-    for all slots evaluated by `autopatch_candidates()` (slot 0 plus numbered slots 1–9), excluding formats (and
-    `CompoundFormat`s whose readable members are all skipped) matched by `skip_formats`.
+    for all slots evaluated by `autopatch_candidates()` (slot 0 plus numbered slots 1–9), excluding formats matched by
+    `skip_formats` and any `CompoundFormat` whose readable members are all skipped.
   - Export both in `__all__`.
-- **Why:** Lets `frit.frontend._common` expand `patch` and `autopatch` keywords without importing private symbols and
-  while honoring `--exclude-patch-formats`.
+- **Why:** Implements Part A3 without exposing private patch constants to frontends.
 
 #### 7. `doc/PLUGIN_DEVELOPMENT.md` (Modify)
 
@@ -623,9 +645,9 @@ the `GPL-3.0-or-later` license header, and modified files update their copyright
 - **Type / Scope:** Core unit tests.
 - **Proposed Changes:**
   - `test_base.py`: test `AuxiliaryFile`/`AuxiliaryRole`, `FlatROM.auxiliary_files` under `autopatch=True` and
-    `autopatch=False` (including `skip_patch_formats` forwarding and caching), `ROM.auxiliary_paths` delegation, and
-    `ROM.auxiliary_files` fallback for plugins that only override `auxiliary_paths` (including deduplication against
-    `APPLIED_PATCH`).
+    `autopatch=False` (`skip_patch_formats` forwarding and caching), `ROM.auxiliary_paths` delegation, single-call
+    behavior on subclasses, and `ROM.auxiliary_files` fallback for plugins overriding `auxiliary_paths` (including
+    case-normalized deduplication against `APPLIED_PATCH`).
   - `test_pure.py`: test that `DOSZ.auxiliary_files` includes both `.dosc` (`OTHER`) and inherited softpatches
     (`APPLIED_PATCH` / `UNAPPLIED_PATCH`).
   - `test___init__.py`: test `patch_extensions()` and `autopatch_extensions()` (slot 0, slots 1–9, `skip_formats`, and
@@ -638,14 +660,8 @@ the `GPL-3.0-or-later` license header, and modified files update their copyright
 
 - **Type / Scope:** Shared auxiliary filter parser and matcher.
 - **Proposed Changes:**
-  - Implement `@dataclass(frozen=True, slots=True, kw_only=True) class AuxiliaryFilter` (`include_non_patch`,
-    `include_all`, `include_extensions`, `exclude_extensions`, `is_none`, `matches(item: AuxiliaryFile) -> bool`).
-  - Implement `parse_auxiliary_files(tokens: Sequence[str] | None, *, skip_patch_formats: Collection[str] = ()) ->
-    AuxiliaryFilter` supporting default non-patch roles (`None`), bare replacement tokens, left-to-right `+`/`-`
-    modifiers (`+token` adds to `include_extensions` and removes from `exclude_extensions`; `-token` adds to
-    `exclude_extensions` and removes from `include_extensions`), `none`, `all`/`+all`, `patch`, `autopatch`,
-    case-insensitive extension normalization (optional leading `.`), and `ValueError` for empty sequences/tokens, `-all`,
-    bare tokens after `+`/`-`, path separators, or combining `none` with other tokens.
+  - Implement frozen, slotted, keyword-only `AuxiliaryFilter` and `parse_auxiliary_files(tokens: Sequence[str] | None,
+    *, skip_patch_formats: Collection[str] = ()) -> AuxiliaryFilter` per Part B.
   - Export `('AuxiliaryFilter', 'parse_auxiliary_files')` in `__all__`.
 - **Why:** Isolates filter grammar and matching logic, mirroring `match_hashes.py`.
 
@@ -653,93 +669,84 @@ the `GPL-3.0-or-later` license header, and modified files update their copyright
 
 - **Type / Scope:** Scan-time auxiliary discovery, fingerprinting, and selection precedence.
 - **Proposed Changes:**
-  - Define `@dataclass(frozen=True, slots=True, kw_only=True)` types `_FoundAuxiliary` and `SelectedAuxiliary` (with
-    `source`, `size`, `rel_dir`, `source_name`, `matches_rom_stem`, `extension`, `owner_file_index: int | None`). Export
-    `SelectedAuxiliary` in `__all__`.
-  - Add `auxiliaries: tuple[_FoundAuxiliary, ...] = ()` and `auxiliary_warnings: tuple[str, ...] = ()` to `_FoundROM`.
+  - Define frozen, slotted, keyword-only `_FoundAuxiliary` (fields: `path: Path`, `role: AuxiliaryRole`, `size: int`,
+    `contained: bool`, `fingerprints: tuple[PathDependency, ...]`, `anchor_dir: Path`, `source_name: str`,
+    `matches_rom_stem: bool`, `extension: str`) and `SelectedAuxiliary` (fields: `source: SourceRef`, `size: int`,
+    `rel_dir: PurePosixPath`, `source_name: str`, `matches_rom_stem: bool`, `extension: str`,
+    `owner_file_index: int | None`). Export `SelectedAuxiliary` in `__all__`.
+  - Add `auxiliaries: tuple[_FoundAuxiliary, ...] = ()` and `auxiliary_warnings: tuple[str, ...] = ()` to `_LoadedROM`
+    and `_FoundROM` (forwarded by `_describe()`).
   - Add `auxiliary_files: tuple[SelectedAuxiliary, ...] = ()`, `auxiliary_skipped_paths: tuple[Path, ...] = ()`, and
     `auxiliary_warnings: tuple[str, ...] = ()` to `SelectedGame`.
   - Add `aux_filter: AuxiliaryFilter = AuxiliaryFilter()` parameter to `select_with_dats()`, `select_by_detection()`,
     and internal helpers (`_detect_batch`, `_match_batch`, `_detect_path`, `_scan`, `_load`), leaving `scan.py`
-    unchanged. Skip `rom.auxiliary_files` in `_load()` when `aux_filter.is_none`.
-  - In `_load()`, read `rom.auxiliary_files` *outside* `with track_path_dependencies():` and skip `APPLIED_PATCH`.
-    For archive-member auxiliaries, require `ArchiveMemberFile` (warning on non-file members) and record
-    `contained=True`, uncompressed `size`, and archive `path_fingerprint()`. For on-disk auxiliaries, validate `S_ISREG`
-    (recording warnings on `_FoundROM.auxiliary_warnings`, dropped if the ROM is unselected) and record independent
-    `path_fingerprint()`. Compute anchor directory, `rom_name(rom)`, and case-insensitive `matches_rom_stem` (single
-    suffix strip preserving numbered slot digits).
-  - Include `(aux.path, aux.role)` in `_equivalence()` for tied formats.
-  - Enforce unified regular-file precedence: exclude paths in `regular_paths` (any DAT-matched path in
-    `select_with_dats()`; any non-`unknown-raw` path in `select_by_detection()`).
-  - Bind auxiliaries strictly to each `SelectedFile`'s winning source after C3 duplicate resolution. For selected ROMs:
-    leave filter-excluded auxiliaries in regular `skipped`; skip with warning into `SelectedGame.auxiliary_skipped_paths`
-    when `--convert` converts the owning ROM or when `directory_contains()` rejects `SOURCE` or anchor-directory
-    containment; attach eligible `SelectedAuxiliary` entries to `SelectedGame.auxiliary_files`.
-  - Retain auxiliary paths in `SelectionResult.skipped` so `plan.py` Pass 2 handles removal for accepted games and Pass
-    1 game refusals automatically preserve original `SkipReason` values.
+    unchanged. Pass `aux_filter`, `regular_paths`, and `root` into `_Selector`.
+  - Implement Part C in `_load()` and `_Selector`: skip `rom.auxiliary_files` when `aux_filter.is_none`; read
+    `rom.auxiliary_files` outside `track_path_dependencies()`; catch `stat()` `OSError` and reject non-`S_ISREG` /
+    non-`ArchiveMemberFile` entries into `_LoadedROM.auxiliary_warnings`; include `(aux.path, aux.role)` in
+    `_equivalence()`; enforce regular-file precedence; bind auxiliaries only to each `SelectedFile`'s winning source
+    after duplicate resolution ([manage.md](manage.md), C3); leave filter-excluded auxiliaries in regular `skipped`;
+    check on-disk containment with `directory_contains()` and archive-member containment with
+    `PurePosixPath(member).is_relative_to(anchor_member_dir)` in the same archive; record `--convert` and containment
+    skips in `SelectedGame.auxiliary_skipped_paths`; and keep auxiliary paths in `SelectionResult.skipped` for `plan.py`
+    Pass 2 removal.
 - **Why:** Implements Part C without modifying `scan.py`, polluting ROM fingerprints, or losing `SkipReason` on refusal.
 
 #### 11. `packages/frit-frontend-common/frit/frontend/_common/output_path.py` (Modify)
 
 - **Type / Scope:** Path layout, `multi-aux` subfolder rules, and auxiliary stem renaming.
 - **Proposed Changes:**
-  - Add `GameSubdir.MULTI_AUX = 'multi-aux'`.
-  - Update `_has_folder()` so `MULTI_AUX` creates `<game>/` when `len({file.name for file in game.files}) +
-    len(game.auxiliary_files) > 1` (for `ITEMS`) or `len(game.files) + len(game.auxiliary_files) > 1` (for other kinds).
-    Update `archive_paths()` so `MULTI_AUX` creates `<game>/` when `len(game.auxiliary_files) > 0`.
-  - Add `auxiliary_paths(game, rules, file_paths, *, archive_path: PurePosixPath | None = None)` (exported in `__all__`)
-    computing each `SelectedAuxiliary`'s target `PurePosixPath` from `archive_path` (single-ROM packed games) or
-    `file_paths[aux.owner_file_index]` (`ITEMS` and multi-ROM games), preserving `rel_dir` and slot digits, and
-    validating via `_target_path()` (enforcing `rules.name_limit`, `rules.path_limit`, and `_TEMPORARY_NAME`).
+  - Add `GameSubdir.MULTI_AUX = 'multi-aux'` and update `_has_folder()` and `archive_paths()` per Part D1.
+  - Extract `_check_path_limits(path, rules, temporary, *, fixed=False)` from `_target_path()` (enforcing
+    `rules.name_limit`, `rules.path_limit`, and `_TEMPORARY_NAME`) and call it from both `_target_path()` and
+    `auxiliary_path()`.
+  - Add singular `auxiliary_path(game, aux, rules, file_paths, *, archive_path: PurePosixPath | None = None) ->
+    PurePosixPath` (exported in `__all__`) implementing Part D1's folder, `<output_stem>` (including single-ROM packed
+    `len(game.files) == 1`, packed MAME disk, `ITEMS`, and loose `IMAGE`/`ROM`/`SET`), and `_check_path_limits()` rules.
   - Update `name_characters()` to include `aux.source_name` and `aux.rel_dir` components.
-- **Why:** Implements Part D1 with consistent parameter ordering, `path_limit` safety, and complete non-ASCII probing.
+- **Why:** Implements Part D1 with consistent parameter ordering, `path_limit` enforcement, and non-ASCII character
+  probing for auxiliary names and relative directories.
 
 #### 12. `packages/frit-frontend-common/frit/frontend/_common/plan.py` (Modify)
 
 - **Type / Scope:** Two-pass planning and auxiliary clash/deduplication rules.
 - **Proposed Changes:**
   - Add `auxiliary_outputs: tuple[int, ...] = ()` to `PlannedGame`, and add
-    `auxiliary_outputs: tuple[PlannedOutput, ...] = ()`,
-    `auxiliary_copies: frozendict[int, tuple[int, ...]] = frozendict()`, `auxiliary_skipped: int = 0`, and
+    `auxiliary_outputs: tuple[PlannedOutput, ...] = ()`, `auxiliary_skipped: int = 0`, and
     `auxiliary_warnings: tuple[str, ...] = ()` to `Plan`.
-  - Keep Pass 1 unchanged for regular game outputs while retaining per-copy `(archive_path, file_paths)` locally for
-    Pass 2. Refused games leave their auxiliary paths and selection-stage `auxiliary_skipped_paths` in regular
-    `plan.skipped`.
-  - Add Pass 2 over accepted games/copies to plan each `SelectedAuxiliary` individually:
-    - Check bidirectional file-vs-folder clashes (including `rel_dir` parent folders against committed Pass 1/Pass 2
-      files) and record accepted parent folders in `__folders`.
-    - On `UnsafePath` or different-byte clash: record warning, increment `auxiliary_skipped`, and skip only that
-      auxiliary.
-    - On identical-byte clash with a Pass 1 regular file: record warning, attach no `auxiliary_outputs` index, and
-      remove the path from `plan.skipped` without incrementing `auxiliary_skipped`.
-    - On identical-byte clash with an earlier Pass 2 auxiliary: reuse the `Plan.auxiliary_outputs` index and record a
-      warning.
-    - Short-circuit equality on `(source.path, source.fingerprints)`, lazy-hash via `hash_source()` (`rom_path=None`)
-      only for distinct equal-size sources, and catch I/O errors as `ScanFailure` in `plan.errors` (skipping only the
-      colliding auxiliary).
-    - Track `auxiliary_copies` across `--dir-template` copies, collect accepted-game selection warnings + Pass 2
-      warnings into `Plan.auxiliary_warnings` (without calling `warn()`), and remove planned + accepted-game
-      `auxiliary_skipped` paths from `plan.skipped`.
-- **Why:** Implements Part D2 so regular game files always take precedence over auxiliaries.
+  - Update `_packed_outputs()` to also return `(archive_path, file_paths)` merged by `game.files` index so Pass 1
+    retains per-copy `(archive_path, file_paths)` locally for Pass 2.
+  - Implement Pass 2 per Part D2: call `auxiliary_path()` per auxiliary catching `UnsafePath`; perform file/folder
+    collision checks including `rel_dir` parent folders; treat all Pass 1 collisions as "regular file wins, auxiliary
+    skipped with warning"; deduplicate identical-byte Pass 2 auxiliary clashes (short-circuiting on `(source.path,
+    source.fingerprints)`, re-verifying fingerprints during `hash_source()`, catching I/O errors as `ScanFailure`);
+    increment `Plan.auxiliary_skipped` once per accepted game for its selection-stage `auxiliary_skipped_paths` (and
+    non-regular skips) plus Pass 2 per-copy skips; merge accepted-game selection warnings and Pass 2 warnings into
+    `Plan.auxiliary_warnings` (without calling `warn()`); and remove planned and accepted-game `auxiliary_skipped` paths
+    from `plan.skipped`.
+- **Why:** Implements Part D2 so regular game files always win clashes without speculative `auxiliary_copies` state.
 
 #### 13. `packages/frit-frontend-common/frit/frontend/_common/write.py` (Modify)
 
-- **Type / Scope:** Isolated auxiliary writing and `ManageSummary` accounting.
+- **Type / Scope:** Two-pass isolated auxiliary writing and `ManageSummary` accounting.
 - **Proposed Changes:**
+  - Add `_State.SKIPPED` and `WriteObserver.warn(self, message: str, /) -> None` (default no-op).
   - Extend `ManageSummary`, `ManageSummary.unwritten()`, and `ManageSummary.data` with `auxiliary_written`,
     `auxiliary_replaced`, `auxiliary_present`, `auxiliary_not_attempted`, `auxiliary_skipped`, and `auxiliary_warnings`.
-  - Maintain separate auxiliary state tables (`aux_states`, `__aux_counted`, `__aux_needed`, `__aux_written`) in
-    `_Writer` so regular and auxiliary index spaces never collide.
-  - Update `_Writer.write_game()` (including the single-file non-converted branch) to write `game.auxiliary_outputs`
-    independently *after* `game.outputs` succeeds and *outside* `set_aside_outputs()`, reusing the loose-file write path
-    and archive-member extraction (`source.contained=True`).
-  - Before writing an auxiliary, check `path_key(output.path) in self.__taken` (dynamically published conversion
-    additional files); if present, skip unconditionally with a warning (emitted once and appended to
-    `ManageSummary.auxiliary_warnings`) and increment `auxiliary_skipped`.
-  - On auxiliary failure: halt on `DISK_FULL`/`CANCELLED`/`WORKER_LOST`; otherwise append to `errors` (triggering
-    `PARTIAL_FAILURE`) without rolling back `game.outputs` or changing `games_written`.
-  - Compute `auxiliary_not_attempted` from `PENDING` entries in `aux_states` at the end of `run_plan()`.
-- **Why:** Isolates auxiliary write failures from regular game writes and reports auxiliary outcomes in `ManageSummary`.
+  - Add `aux_states` (`list[_State]`) and a dedicated loose-file auxiliary write helper to `_Writer` (reflinking from
+    `SOURCE` for on-disk files, extracting per copy for archive members, reusing `--overwrite`, `--space-check`,
+    fingerprint checks, and worker/cancellation paths).
+  - Split `run_plan()` into Write Pass 1 (all regular `game.outputs`, tracking succeeded games and completing
+    `self.__taken`) and Write Pass 2 (`game.auxiliary_outputs` for games whose Pass 1 succeeded):
+    - Before writing an auxiliary, check `path_key(output.path) in self.__taken`; if present, skip without byte
+      comparison or overwrite, set `aux_states[pos] = _State.SKIPPED`, emit a warning once via `observer.warn()`, append
+      to `writer.auxiliary_warnings`, and increment `writer.auxiliary_skipped`.
+    - Track `aux_last` and advance `observer.advance()` for every auxiliary (written, skipped, failed, or unattempted
+      after Pass 1 failures).
+    - Compute `auxiliary_not_attempted` from remaining `PENDING` entries in `aux_states` at the end of `run_plan()`,
+      `auxiliary_skipped = plan.auxiliary_skipped + writer.auxiliary_skipped`, and
+      `auxiliary_warnings = (*plan.auxiliary_warnings, *writer.auxiliary_warnings)`.
+- **Why:** Implements Part D3 with unconditional regular-output precedence over auxiliaries and isolated write failures.
 
 #### 14. `packages/frit-frontend-common/frit/frontend/_common/manage.py` (Modify)
 
@@ -748,8 +755,9 @@ the `GPL-3.0-or-later` license header, and modified files update their copyright
   - Add `auxiliary_files: tuple[str, ...] | None = None` to `ManageOptions`.
   - Parse and validate `auxiliary_files` inside `check_options()` via `parse_auxiliary_files(...,
     skip_patch_formats=options.exclude_patch_formats)` (converting `ValueError` to `ManageUsageError`).
-  - Pass `aux_filter` through selection and planning, emit `plan.auxiliary_warnings` once via `frontend.warn()`, and
-    pass `len(plan.outputs) + len(plan.auxiliary_outputs)` to `frontend.writing(total)`.
+  - Pass `aux_filter` through selection and planning, emit `plan.auxiliary_warnings` once via `frontend.warn()`, pass
+    `len(plan.outputs) + len(plan.auxiliary_outputs)` to `frontend.writing(total)`, and forward `WriteObserver.warn()`
+    to `frontend.warn()`.
 - **Why:** Connects Parts B, C, and D in the shared frontend runner with synchronous option validation.
 
 #### 15. `tests/frontend/_common/test_auxiliary.py` (Create)
@@ -766,20 +774,23 @@ the `GPL-3.0-or-later` license header, and modified files update their copyright
 - **Proposed Changes:**
   - `tests/frontend/_common/test_selection.py`: test DAT-matched regular precedence (including incomplete/filtered
     entries), `--dat none` non-`unknown-raw` regular precedence (`DOSC`), unselected ROM and filter-excluded regular
-    skip reasons, winning-source binding, archive-member auxiliaries (including non-file rejection), outside-`SOURCE`
-    and parent-directory warnings, `--convert` skip warnings, independent fingerprinting, and tied-format equivalence.
-  - `tests/frontend/_common/test_output_path.py`: test `GameSubdir.MULTI_AUX` (loose and `--container`), stem-matching
-    renaming (`.ips1` slot digits, compressed ROMs, multi-ROM containers), relative subdirectory preservation,
-    `path_limit` + `_TEMPORARY_NAME` enforcement, and `name_characters()`.
-  - `tests/frontend/_common/test_plan.py`: test Pass 1 over Pass 2 clash priority, bidirectional folder clashes, refused
-    game auxiliary reversion (preserving original `SkipReason`), different-byte auxiliary clash isolation, Pass 1 and
-    Pass 2 identical-byte deduplication with warnings, `hash_source()` I/O error handling, `UnsafePath` isolation, and
-    `--dir-template` `auxiliary_copies`.
-  - `tests/frontend/_common/test_write.py`: test isolated auxiliary write failure (no rollback, `games_written`
-    unaffected, error recorded), single-file non-converted game auxiliary writes, shared auxiliary when Game A fails and
-    Game B succeeds, conversion additional-file collision protection (`__taken`), `DISK_FULL` stop, `--overwrite`
-    (`never`/`always`/`mismatch`/`invalid`) on existing auxiliaries, archive-member extraction, reflinks, and
-    `ManageSummary` `auxiliary_*` / `unwritten()` fields.
+    skip reasons, winning-source binding, archive-member auxiliaries (including non-file rejection and archive
+    containment), outside-`SOURCE` and parent-directory warnings, `stat()` `OSError` warnings, `--convert` skip
+    warnings, independent fingerprinting, and tied-format equivalence.
+  - `tests/frontend/_common/test_output_path.py`: test `GameSubdir.MULTI_AUX` (loose, `--container`, and packed MAME
+    disks), stem-matching renaming (`.ips1` slot digits, compressed ROMs, loose `ROM`/`SET`/`IMAGE`, multi-ROM
+    containers), multi-directory `SET`/`IMAGE` common folder anchoring, relative subdirectory preservation,
+    `path_limit` and `_TEMPORARY_NAME` enforcement via `_check_path_limits()`, and `name_characters()`.
+  - `tests/frontend/_common/test_plan.py`: test Pass 1 over Pass 2 clash priority (all Pass 1 collisions skip the
+    auxiliary), file/folder clashes, refused game auxiliary reversion (preserving original `SkipReason`),
+    selection-stage `auxiliary_skipped_paths` counting, different-byte and identical-byte Pass 2 auxiliary clashes,
+    `hash_source()` I/O error handling, and `UnsafePath` isolation.
+  - `tests/frontend/_common/test_write.py`: test two-pass writing (including Game A auxiliary vs. later Game B
+    converted ROM additional file in `__taken`), `_State.SKIPPED` and `aux_last` progress advancement, isolated
+    auxiliary write failure (no rollback, `games_written` unaffected, error recorded), shared auxiliary when Game A
+    fails Pass 1 and Game B succeeds, `DISK_FULL` stop, `--overwrite` (`never`/`always`/`mismatch`/`invalid`) on
+    existing auxiliaries, archive-member extraction, reflinks from `SOURCE`, `WriteObserver.warn()`, and `ManageSummary`
+    `auxiliary_*` / `unwritten()` fields.
   - `tests/frontend/_common/test_manage.py`: end-to-end orchestration tests covering CUJs 1–5 and synchronous
     `check_options()` validation.
 - **Why:** Verifies all Part C–D invariants and edge cases with synthetic test data.
@@ -791,10 +802,12 @@ the `GPL-3.0-or-later` license header, and modified files update their copyright
 - **Type / Scope:** CLI command options and help text.
 - **Proposed Changes:**
   - Add single comma-separated `--auxiliary-files` Click option (`default=None`, `metavar='[+|-]EXT|GROUP[,...]'`,
-    matching `match_hashes_option()`), wiring it into `ManageOptions.auxiliary_files`.
+    splitting with `tuple(item.strip() for item in value.split(','))` so empty tokens are preserved for
+    `check_options()` validation), wiring it into `ManageOptions.auxiliary_files`.
   - Update `--dir-game-subdir` help text to document `multi-aux` (choices already derive from `GameSubdir`).
-  - No custom summary table code is needed: `emit_output(summary.data)` automatically renders all new `auxiliary_*` keys
-    (including `auxiliary_warnings`) across human, JSON, YAML, and shell output formats.
+  - Forward `WriteObserver.warn()` to `frontend.warn()`. No custom summary table code is needed:
+    `emit_output(summary.data)` renders all new `auxiliary_*` keys (including `auxiliary_warnings`) across human, JSON,
+    YAML, and shell output formats.
 - **Why:** Exposes the feature on the CLI with consistent flags, summary output, and exit code `PARTIAL_FAILURE` (15) on
   auxiliary write errors.
 
@@ -802,7 +815,8 @@ the `GPL-3.0-or-later` license header, and modified files update their copyright
 
 - **Type / Scope:** MCP `manage` and `job_status` tools.
 - **Proposed Changes:**
-  - Add `auxiliary_files: list[str] | None = None` argument to `manage` and pass it to `ManageOptions`.
+  - Add `auxiliary_files: list[str] | None = None` argument to `manage`, forwarded to `ManageOptions` as
+    `None if auxiliary_files is None else tuple(auxiliary_files)` (so an explicit `[]` triggers `ToolError`).
   - Update `dir_game_subdir` type annotation to `Literal['never', 'multiple', 'multi-aux', 'always']`.
   - Update both the `manage` and `job_status` MCP tool docstrings to document `auxiliary_files`, `multi-aux`,
     `auxiliary_*` counters, and `auxiliary_warnings`.
@@ -812,11 +826,11 @@ the `GPL-3.0-or-later` license header, and modified files update their copyright
 
 - **Type / Scope:** User-facing CLI and MCP documentation.
 - **Proposed Changes:**
-  - `doc/user/cli/manage.md`: document `--auxiliary-files` (default non-patch roles, `none`/`all`/`patch`/`autopatch`,
-    `+`/`-` syntax and `--auxiliary-files=-.ext`), `--dir-game-subdir multi-aux` (loose and packed containers),
-    stem-renaming, relative subdirectories, archive-member extraction, outside-`SOURCE`/parent-directory and `--convert`
-    warnings, isolated clashes/errors, `auxiliary_*` summary fields, and the per-ROM `stat()` overhead under
-    `--no-autopatch`.
+  - `doc/user/cli/manage.md`: document `--auxiliary-files` (default non-patch auxiliaries, `none`/`all`/`patch`/
+    `autopatch`, `+`/`-` syntax and `--auxiliary-files=-.ext`), `--dir-game-subdir multi-aux` (loose and packed
+    containers), stem-renaming, relative subdirectories, archive-member extraction, outside-`SOURCE`/parent-directory
+    and `--convert` warnings, isolated clashes/errors, `auxiliary_*` summary fields, and the per-ROM `stat()` overhead
+    under `--no-autopatch`.
   - `doc/user/mcp/README.md`: document `auxiliary_files`, `multi-aux`, and `auxiliary_warnings` in `job_status`, linking
     to `doc/user/cli/manage.md` for full rules.
 - **Why:** Required by `AGENTS.md` in the same commit as user-facing CLI/MCP changes.
@@ -826,11 +840,12 @@ the `GPL-3.0-or-later` license header, and modified files update their copyright
 - **Type / Scope:** End-to-end CLI and MCP tests.
 - **Proposed Changes:**
   - `tests/frontend/cli/test_manage.py`: test `--auxiliary-files` CLI parsing (including `--auxiliary-files=-.ext`,
-    `none`, `all`, `patch`, `autopatch`, invalid usage exit code), `--dir-game-subdir multi-aux` with loose and
-    `--container` output, `PARTIAL_FAILURE` (15) on auxiliary write error, and JSON/YAML/human summary fields.
+    `""` empty-token rejection, `none`, `all`, `patch`, `autopatch`, invalid usage exit code), `--dir-game-subdir
+    multi-aux` with loose and `--container` output, `PARTIAL_FAILURE` (15) on auxiliary write error, and
+    JSON/YAML/human summary fields.
   - `tests/frontend/mcp/tools/test_manage.py`: test `auxiliary_files` and `dir_game_subdir='multi-aux'` tool calls,
-    synchronous `ToolError` on invalid `auxiliary_files`, and `job_status` returning `auxiliary_*` counts and
-    `auxiliary_warnings`.
+    synchronous `ToolError` on invalid or empty `[]` `auxiliary_files`, and `job_status` returning `auxiliary_*` counts
+    and `auxiliary_warnings`.
 - **Why:** Verifies CLI and MCP parity and serialized output schemas.
 
 ### Verification Plan
