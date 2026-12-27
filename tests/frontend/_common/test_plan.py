@@ -4,17 +4,26 @@
 '''Tests for the plan of the files to write, shared by the frontends.'''
 
 from dataclasses import replace
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
-lazy from pathlib import Path
 
 import pytest
 
+from frit.frontend._common.selection import (
+    GameKind,
+    SelectedAuxiliary,
+    SelectedFile,
+    SelectedGame,
+    SelectionResult,
+    SkipReason,
+    SourceRef,
+    UnselectedGame,
+)
 lazy from frit.frontend._common.archive_output import Packer, archive_format, glob_pattern
 lazy from frit.frontend._common.output_path import PathLayout, TargetRules
 lazy from frit.frontend._common.path_template import PathTemplate, PathToken
 lazy from frit.frontend._common.plan import Plan, PlannedArchive, PlannedConversion, PlannedOutput, make_plan
 lazy from frit.frontend._common.scan import ScanFailure
-lazy from frit.frontend._common.selection import GameKind, SelectedFile, SelectedGame, SelectionResult, SkipReason, SourceRef, UnselectedGame
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -473,3 +482,145 @@ def test_conversion_in_archive() -> None:
     assert _contents(plan) == {'DAT/One.zip': ['a.new'], 'DAT/b.chd': None}
     archive = plan.outputs[0]
     assert isinstance(archive, PlannedArchive) and isinstance(archive.members[0], PlannedConversion)
+
+
+def _auxiliary(name: str, *, size: int = 1, folder: str = '', owner: int | None = 0, state: int = 0, source: str | None = None) -> SelectedAuxiliary:
+    '''Return an auxiliary file that keeps its name, and is read from the path with this name unless `source` is given.'''
+    path = Path(folder, name) if source is None else Path(source)
+    return SelectedAuxiliary(
+        source=SourceRef(path=path, format='raw', fingerprints=((path, (path, 0, 0, 0, size, state)),)), size=size,
+        rel_dir=PurePosixPath(folder), source_name=name, matches_rom_stem=False, extension=path.suffix, owner_file_index=owner,
+    )
+
+
+def _aided(game: SelectedGame, *auxiliaries: SelectedAuxiliary, skipped: tuple[str, ...] = ()) -> SelectedGame:
+    '''Return a game with auxiliary files, and some that the selection left out.'''
+    return replace(
+        game, auxiliary_files=auxiliaries, auxiliary_skipped_paths=tuple(map(Path, skipped)),
+        auxiliary_warnings=tuple(f'Left out {name}' for name in skipped),
+    )
+
+
+def _plan_auxiliaries(
+    *games: SelectedGame, hashes: Mapping[str, str] | None = None, skipped: tuple[str, ...] = (), template: str | None = None, zipped: bool = False,
+) -> Plan:
+    '''Plan games without a folder for the DAT. Hashing a source gives its value in `hashes`, and an error if it has none.'''
+    def hash_source(source: SourceRef) -> Mapping[str, str]:
+        if hashes is None:
+            return _no_hash(source)
+        if source.path.name not in hashes:
+            raise OSError('Unreadable')
+        return {'sha256': hashes[source.path.name]}
+
+    return make_plan(
+        SelectionResult(games=games, skipped=frozendict({SkipReason.UNMATCHED: tuple(map(Path, skipped))})), TargetRules(name_limit=60),
+        hash_source=hash_source, warn=lambda _: None, packer=Packer(archive_format('zip', {'type': 'zip'})) if zipped else None,
+        layout=PathLayout(dat_name=False, template=None if template is None else PathTemplate.parse(template)),
+    )
+
+
+def _auxiliary_paths(plan: Plan) -> list[str]:
+    return [str(output.path) for output in plan.auxiliary_outputs]
+
+
+@pytest.mark.parametrize('zipped', (False, True))
+def test_auxiliary_outputs(zipped: bool) -> None:
+    '''The auxiliary files of each game MUST be planned apart from the others, and MUST NOT be skipped any more.'''
+    first = _aided(_game('One', _file('a', 'x')), _auxiliary('a.txt'), _auxiliary('b.txt', folder='docs'))
+    second = _aided(_game('Two', _file('b', 'y')), _auxiliary('c.txt'), skipped=('d.txt',))
+    plan = _plan_auxiliaries(first, second, skipped=('a.txt', 'docs/b.txt', 'c.txt', 'd.txt', 'other'), zipped=zipped)
+
+    assert _names(plan) == ['One', 'Two']
+    assert _auxiliary_paths(plan) == ['a.txt', 'docs/b.txt', 'c.txt']
+    assert [game.auxiliary_outputs for game in plan.games] == [(0, 1), (2,)]
+    assert (len(plan.outputs), plan.auxiliary_skipped, plan.auxiliary_warnings) == (2, 1, ('Left out d.txt',))
+    assert dict(plan.skipped) == {SkipReason.UNMATCHED: (Path('other'),)}
+
+
+def test_auxiliary_copies() -> None:
+    '''Auxiliary files MUST be planned for each copy, but what the selection left out MUST be counted once.'''
+    game = _aided(_with(_game('One', _file('a', 'x')), region=('USA', 'EUR')), _auxiliary('a.txt'), skipped=('b.txt',))
+    plan = _plan_auxiliaries(game, template='{region}')
+
+    assert _auxiliary_paths(plan) == ['USA/a.txt', 'EUR/a.txt']
+    assert [each.auxiliary_outputs for each in plan.games] == [(0,), (1,)]
+    assert (plan.auxiliary_skipped, plan.auxiliary_warnings) == (1, ('Left out b.txt',))
+
+
+@pytest.mark.parametrize(('auxiliary', 'message'), (
+    (_auxiliary('b'), "a file that belongs to a game needs the path 'b'"),
+    (_auxiliary('B'), "a file that belongs to a game needs the path 'B'"),
+    (_auxiliary('x', folder='b'), "a file that belongs to a game needs the path 'b/x'"),
+    (_auxiliary('Two'), "the path 'Two' is needed as both a file and a folder"),
+    (_auxiliary('y' * 61), 'is too long for the target'),
+))
+def test_auxiliary_file_yields(auxiliary: SelectedAuxiliary, message: str) -> None:
+    '''An auxiliary file MUST be left out on its own if a file of any game needs its path, or if this is not possible.'''
+    first = _aided(_game('One', _file('a', 'x')), auxiliary, _auxiliary('kept.txt'))
+    others = _game('Two', _file('a', 'y'), _file('c', 'z')), _game('Three', _file('b', 'b'))
+    plan = _plan_auxiliaries(first, *others, skipped=(str(auxiliary.source.path),))
+
+    assert (_names(plan), len(plan.outputs), plan.clashes) == (['One', 'Two', 'Three'], 4, ())
+    assert _auxiliary_paths(plan) == ['kept.txt']
+    assert plan.auxiliary_skipped == 1
+    warning, = plan.auxiliary_warnings
+    assert warning.startswith(f"Skipping the auxiliary file {auxiliary.source.path} of 'One' of 'DAT'")
+    assert message in warning
+    assert dict(plan.skipped) == {}
+
+
+def test_auxiliary_files_of_refused_game() -> None:
+    '''The auxiliary files of a game that is left out MUST be skipped like before, without a warning.'''
+    second = _aided(_game('Two', _file('a', 'y', size=2)), _auxiliary('a.txt'), skipped=('b.txt',))
+    plan = _plan_auxiliaries(_game('One', _file('a', 'x')), second, skipped=('a.txt', 'b.txt'))
+
+    assert (_names(plan), plan.auxiliary_outputs, plan.auxiliary_skipped, plan.auxiliary_warnings) == (['One'], (), 0, ())
+    assert dict(plan.skipped) == {SkipReason.CLASH: (Path('y'),), SkipReason.UNMATCHED: (Path('a.txt'), Path('b.txt'))}
+
+
+@pytest.mark.parametrize(('second', 'hashes', 'message', 'skipped'), (
+    (_auxiliary('N.txt', size=2, source='other'), None, 'with other data', 1),
+    (_auxiliary('N.txt', source='other'), {'n.txt': '1', 'other': '2'}, 'with other data', 1),
+    (_auxiliary('N.txt', source='other'), {'n.txt': '1', 'other': '1'}, 'is written once', 0),
+    (_auxiliary('n.txt'), None, 'is written once', 0),
+    # A file that changed during the scan has to be compared.
+    (_auxiliary('n.txt', state=1), {'n.txt': '1'}, 'is written once', 0),
+    (_auxiliary('x', folder='n.txt'), None, 'as both a file and a folder', 1),
+))
+def test_auxiliary_clash(second: SelectedAuxiliary, hashes: Mapping[str, str] | None, message: str, skipped: int) -> None:
+    '''Two auxiliary files MUST only share a path if they have the same data, which is read only if they may have.'''
+    plan = _plan_auxiliaries(
+        _aided(_game('One', _file('a', 'x')), _auxiliary('n.txt')), _aided(_game('Two', _file('b', 'y')), second), hashes=hashes,
+    )
+
+    assert _auxiliary_paths(plan) == ['n.txt']
+    assert [game.auxiliary_outputs for game in plan.games] == [(0,), () if skipped else (0,)]
+    assert (plan.auxiliary_skipped, len(plan.auxiliary_warnings), plan.clashes, plan.errors) == (skipped, 1, (), ())
+    assert message in plan.auxiliary_warnings[0]
+    assert "'Two' of 'DAT'" in plan.auxiliary_warnings[0]
+
+
+def test_auxiliary_file_in_place_of_folder() -> None:
+    '''An auxiliary file MUST NOT have the path of a folder that an earlier one needs.'''
+    plan = _plan_auxiliaries(_aided(_game('One', _file('a', 'x')), _auxiliary('n', folder='docs'), _auxiliary('docs')))
+    assert (_auxiliary_paths(plan), plan.auxiliary_skipped) == (['docs/n'], 1)
+
+
+def test_auxiliary_file_twice_in_game() -> None:
+    '''A file that several ROMs of a game share MUST be written once without a warning.'''
+    plan = _plan_auxiliaries(_aided(_game('One', _file('a', 'x'), _file('b', 'y')), _auxiliary('n.txt'), _auxiliary('n.txt', owner=1)))
+    assert (_auxiliary_paths(plan), plan.games[0].auxiliary_outputs) == (['One/n.txt'], (0,))
+    assert (plan.auxiliary_skipped, plan.auxiliary_warnings) == (0, ())
+
+
+def test_unreadable_auxiliary_file() -> None:
+    '''An error while two auxiliary files are compared MUST be reported, and MUST only leave out the second one.'''
+    games = (
+        _aided(_game(name, _file(name, name)), _auxiliary(auxiliary, source=source), _auxiliary(f'{name}.txt'))
+        for name, auxiliary, source in (('One', 'n', 'x'), ('Two', 'N', 'y'))
+    )
+    plan = _plan_auxiliaries(*games, hashes={'x': '1'})
+
+    assert plan.errors == (ScanFailure(path=Path('y'), error='Unreadable'),)
+    assert _auxiliary_paths(plan) == ['n', 'One.txt', 'Two.txt']
+    assert plan.auxiliary_skipped == 1

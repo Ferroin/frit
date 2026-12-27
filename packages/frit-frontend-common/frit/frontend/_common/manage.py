@@ -32,8 +32,9 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import CompoundFormat
 
 from .output_path import GameSubdir
-from .write import Overwrite, Reflink
+from .write import Overwrite, Reflink, WriteObserver
 lazy from .archive_output import CopyContainers, Packer, archive_format, glob_pattern
+lazy from .auxiliary import parse_auxiliary_files
 lazy from .dat_load import DatSources, database_collection
 lazy from .dat_source import DatSelection, resolve_dat_sources
 lazy from .match_hashes import match_hash_warnings
@@ -55,11 +56,11 @@ if TYPE_CHECKING:
     from frit.core.dat.filter import EntryFilter
     from frit.core.file.node import CreateFlagValue
 
+    from .auxiliary import AuxiliaryFilter
     from .dat_source import DatSource, ResolvedDatSource
     from .output_path import TargetRules
     from .scan import ChooseFormat, ScanFailure, ScanObserver
     from .selection import FindArchive, SelectedGame, SelectionResult, SourceRef
-    from .write import WriteObserver
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -106,6 +107,10 @@ class ManageOptions:
        are copied without any change, including archives, and to all further
        copies of a game that the template gives several folders.
 
+       `auxiliary_files` selects the auxiliary files to copy with the ROMs,
+       as described for parse_auxiliary_files(). It is None if it was not
+       given, which selects those that are not patches.
+
        `entry_filter` selects the games, and
        `dat_only_filters` names those of its options that need data from a
        DAT, as given by dat_only_filters(), in the spelling of the
@@ -130,6 +135,7 @@ class ManageOptions:
     container_exclude: tuple[str, ...] = ()
     container_exclude_regex: tuple[str, ...] = ()
     convert: Mapping[str, str] = frozendict()
+    auxiliary_files: tuple[str, ...] | None = None
     raw_fallback: bool | None = None
     autopatch: bool = True
     portable_names: bool = False
@@ -218,6 +224,33 @@ def _conversions(options: ManageOptions, /) -> frozendict[str, str]:
     return frozendict(conversions)
 
 
+def _auxiliary_filter(options: ManageOptions, /) -> AuxiliaryFilter:
+    '''Return which auxiliary files are copied. Raises ManageUsageError if the selection is not valid.'''
+    try:
+        return parse_auxiliary_files(options.auxiliary_files, skip_patch_formats=options.exclude_patch_formats)
+    except ValueError as error:
+        raise ManageUsageError(f'{options.option_name("auxiliary_files")}: {error}') from error
+
+
+class _Observer(WriteObserver):
+    '''Passes everything on to the observer of a frontend, if it has one, and warnings to the frontend as well.'''
+    __slots__ = ('__frontend', '__observer')
+
+    def __init__(self: Self, frontend: ManageFrontend, observer: WriteObserver | None) -> None:
+        self.__frontend = frontend
+        self.__observer = WriteObserver() if observer is None else observer
+
+    def advance(self: Self) -> None:
+        self.__observer.advance()
+
+    def error(self: Self, path: Path, error: str, /) -> None:
+        self.__observer.error(path, error)
+
+    def warn(self: Self, message: str, /) -> None:
+        self.__observer.warn(message)
+        self.__frontend.warn(message)
+
+
 def first_format(_path: Path, formats: tuple[str, ...], /) -> str:
     '''Choose the format whose ID sorts first, for frontends that cannot ask the user.'''
     return min(formats)
@@ -248,7 +281,9 @@ class ManageFrontend:
         return nullcontext((first_format, None))
 
     def writing(self: Self, total: int, /) -> AbstractContextManager[WriteObserver | None]:
-        '''Return a context manager for writing up to `total` files, yielding the observer.'''
+        '''Return a context manager for writing up to `total` files, including auxiliary files, yielding the observer.
+
+           Warnings are also given to warn(), so the observer does not have to show them.'''
         return nullcontext()
 
     def warn(self: Self, message: str, /) -> None:
@@ -282,6 +317,7 @@ def check_options(options: ManageOptions, /, *, config: Config) -> tuple[Resolve
     template = _path_layout(options).template
     _packer(options)
     _conversions(options)
+    _auxiliary_filter(options)
     resolved = _resolve_dats(options, config.dats)
 
     if not resolved:
@@ -423,6 +459,7 @@ def _select(
 ) -> SelectionResult:
     '''Scan the source for the games to copy, with the values for `tokens`.'''
     convert = _conversions(options)
+    aux_filter = _auxiliary_filter(options)
     # Without DATs, unrecognized files are only copied on request, whatever priority their format is configured to have.
     last_resort = bool(options.raw_fallback) if dats is None or options.raw_fallback is not None else config.raw_fallback
     scan_options = ScanOptions(
@@ -441,7 +478,7 @@ def _select(
         if dats is None:
             return select_by_detection(
                 options=scan_options, choose_format=choose_format, entry_filter=options.entry_filter, executor=executor, observer=observer,
-                max_pending=max_pending, cancelled=cancelled, convert=convert, tokens=tokens,
+                max_pending=max_pending, cancelled=cancelled, convert=convert, tokens=tokens, aux_filter=aux_filter,
             )
 
         try:
@@ -449,6 +486,7 @@ def _select(
                 dats.collection, options=scan_options, sources=dats.sources, choose_format=choose_format, dat_folders=dats.folders,
                 hashes=options.match_hashes, executor=executor, observer=observer, max_pending=max_pending, cancelled=cancelled,
                 archive_finder=archive_finder, convert=convert, tokens=tokens, dat_file_names=dats.file_names,
+                aux_filter=aux_filter,
             )
         except (DatChanged, SourceChanged) as error:
             raise ManageDatError(str(error)) from error
@@ -578,12 +616,15 @@ def _run(
     )
     plan = make_plan(selection, names.rules, hash_source=hash_function, warn=frontend.warn, layout=layout, packer=packer)
 
+    for message in plan.auxiliary_warnings:
+        frontend.warn(message)
+
     for reason, paths in plan.skipped.items():
         for path in paths:
             _LOGGER.info(f'Skipped {path}: {reason.value}')
 
-    with frontend.writing(len(plan.outputs)) as writer:
-        return run_plan(plan, write_options, writer, cancelled, writers)
+    with frontend.writing(len(plan.outputs) + len(plan.auxiliary_outputs)) as observer:
+        return run_plan(plan, write_options, _Observer(frontend, observer), cancelled, writers)
 
 
 def run_manage(
