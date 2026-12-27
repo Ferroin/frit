@@ -110,6 +110,11 @@ def _conversions(ctx: click.Context, param: click.Parameter, values: tuple[tuple
     return conversions
 
 
+def _auxiliary_files(ctx: click.Context, param: click.Parameter, value: str | None) -> tuple[str, ...] | None:
+    '''Split a list of auxiliary files, keeping empty items, which are errors that are reported later.'''
+    return None if value is None else tuple(item.strip() for item in value.split(','))
+
+
 def _container_flags(container: str | None, values: tuple[str, ...]) -> Mapping[str, CreateFlagValue]:
     '''Parse the creation flags of archives. Without a format, which is an error reported later, they are only named.'''
     if container is None:
@@ -209,8 +214,9 @@ class _Frontend(ManageFrontend):
 @click.option(
     '--dir-game-subdir', type=click.Choice(tuple(mode.value for mode in GameSubdir), case_sensitive=False),
     default=GameSubdir.MULTIPLE.value, show_default=True,
-    help='Which games to write to a folder named after the game: `never` for none, `multiple` for those with several files, and '
-         '`always` for all. MAME disks, and whole sets found without a DAT, always get this folder.',
+    help='Which games to write to a folder named after the game: `never` for none, `multiple` for those with several files, '
+         '`multi-aux` for the same, but counting auxiliary files as well, also for archives, and `always` for all. MAME disks, and whole '
+         'sets found without a DAT, always get this folder.',
 )
 @click.option(
     '--container', type=_ArchiveFormatType(), metavar='FORMAT',
@@ -239,6 +245,13 @@ class _Frontend(ManageFrontend):
     '--convert', type=_ConversionType(), multiple=True, metavar='FROM=TO', callback=_conversions,
     help='Convert ROMs in the format FROM to the format TO, both given by ID. May be given once for each format to convert. Converted '
          'files usually do not match the DAT any more. Run `frit rom format info TO` to list the formats that can be converted.',
+)
+@click.option(
+    '--auxiliary-files', default=None, metavar='[+|-]EXT|GROUP[,...]', callback=_auxiliary_files,
+    help='Comma-separated list of the auxiliary files to copy with their ROM, by extension or group: `none`, `all`, `patch` for all '
+         'patches, or `autopatch` for those that can be applied automatically, including numbered ones. Defaults to all that are not '
+         'patches. Prefix items with + to add them to the default, or with - to remove them; write `--auxiliary-files=-.ext` if the '
+         'first item starts with -. Patches that were applied are never copied.',
 )
 @click.option(
     '--portable-names/--no-portable-names', 'portable_names', default=False, show_default=True,
@@ -287,6 +300,7 @@ def manage(
     container_exclude: tuple[str, ...],
     container_exclude_regex: tuple[str, ...],
     convert: Mapping[str, str],
+    auxiliary_files: tuple[str, ...] | None,
     portable_names: bool,
     reflink: str,
     space_check: bool,
@@ -349,6 +363,14 @@ def manage(
        is named after the game if the game has no other files, and
        otherwise after the file in the DAT.
 
+       Auxiliary files, such as the DOSC overlay of a DOSBox Pure package,
+       are copied beside the ROM that they belong to, and renamed with it if
+       they have its name. This does not apply to files that match a DAT or,
+       without DATs, have a format of their own. Patches are only copied if
+       `--auxiliary-files` selects them, and they were not applied. An
+       auxiliary file is left out with a logged warning if any other file
+       needs its path, or if its ROM is converted.
+
        Files that are copied without any change, including archives, share
        their storage with those in SOURCE if both are on the same
        filesystem and it supports reflinks, such as Btrfs, XFS, APFS, and
@@ -395,6 +417,7 @@ def manage(
         container_exclude=container_exclude,
         container_exclude_regex=container_exclude_regex,
         convert=convert,
+        auxiliary_files=auxiliary_files,
         raw_fallback=raw_fallback,
         autopatch=autopatch,
         portable_names=portable_names,

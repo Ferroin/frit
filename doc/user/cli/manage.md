@@ -130,6 +130,7 @@ a sheet and its tracks, always get the same letters.
 | --- | --- |
 | `never` | no game; games with files of the same name then clash, which is likely for the tracks of discs |
 | `multiple` (default) | games with more than one file |
+| `multi-aux` | the same, but [auxiliary files](#auxiliary-files) count as well, also for games in archives |
 | `always` | every game |
 
 MAME disks, and whole sets found without DATs, are always written to the folder of their game, also with `never`.
@@ -217,7 +218,8 @@ frit manage --dat ~/dats --container zip --container-flag type=zip --container-e
   files matches. Globs have to match the whole name and ignore case. Regular expressions can match any part of it, and
   do not ignore case. Both can be repeated.
 - A game that consists only of MAME disks gets no archive.
-- An archive gets no folder of its own, except with `--dir-game-subdir always`. `--dir-letter` uses the name of the game.
+- An archive gets no folder of its own, except with `--dir-game-subdir always`, or with `multi-aux` if the game has
+  auxiliary files. `--dir-letter` uses the name of the game.
 - Without DATs, the name of a ROM is its file name without the extension. ROMs that only differ in the extension, such
   as `Game.gb` and `Game.gbc` for the same platform, then need the same archive, which is a [clash](#clashes).
 
@@ -270,6 +272,63 @@ against DATs later.
   compares the new name. No archive in SOURCE is copied for such a game. A converted MAME disk is also written to the
   archive.
 - If several formats match a file equally well, and one of them is given as FROM, `manage` asks which one to use.
+
+## Auxiliary files
+
+Some ROMs have files that belong to them, but are not part of their data, such as the DOSC overlay of a DOSBox Pure
+package. `manage` copies these auxiliary files with the ROM. Patches beside a ROM are auxiliary files as well, but are
+not copied by default. `--auxiliary-files` selects others, as a comma-separated list of extensions and these groups:
+
+| Item | Meaning |
+| --- | --- |
+| `none` | no auxiliary files; it cannot be combined with other items |
+| `all` | all auxiliary files |
+| `patch` | the extensions of all patch formats, such as `.ips` |
+| `autopatch` | the extensions of patches that FRIT finds beside a ROM, including numbered ones, such as `.ips1` |
+| any other | the extension itself; case is ignored, and the dot can be left out |
+
+A list replaces the default, which is all files that are not patches. Items that start with `+` or `-` are added to it
+or removed from it instead, or change the items before them, in the order they are given. If the first item starts with
+`-`, use `=` after the option:
+
+```sh
+# Copy patches as well, instead of applying them.
+frit manage --dat ~/dats --no-autopatch --auxiliary-files +autopatch ~/unsorted ~/roms
+
+# Do not copy DOSC overlays.
+frit manage --dat ~/dats --auxiliary-files=-.dosc ~/unsorted ~/roms
+
+# Of all auxiliary files, leave out all patches except IPS patches.
+frit manage --dat ~/dats --no-autopatch --auxiliary-files all,-autopatch,+.ips ~/unsorted ~/roms
+```
+
+- Patches that were applied to a ROM are never copied, as the data that is written is already patched. The formats given
+  with `--exclude-patch-formats` are not part of the groups.
+- A file that matches any entry of a DAT, even one that is not copied, is not an auxiliary file. Without DATs, this
+  applies to every file with a format of its own, such as DOSC overlays, which are then copied like any other ROM.
+- Only the auxiliary files of ROMs that are copied are used. If several files have the same data, these are the ones
+  that belong to the file that is copied.
+- An auxiliary file with the name of its ROM gets the new name of the ROM, or that of the archive if the game has only
+  one file. A patch keeps its number. Other files keep their names. All of them are written to the folder of the ROM or
+  archive, or to the same folder below it as in SOURCE.
+- With `--container`, auxiliary files are written beside the archive. If the ROM is in an archive in SOURCE, those in the
+  same archive are extracted, and those beside it are copied.
+
+Auxiliary files are written after all games, and never keep a game from being written. One is left out with a warning,
+and counted under `auxiliary_skipped`, in these cases:
+
+- Any file of a game, or an auxiliary file with other data, needs the same path. Two auxiliary files with the same path
+  and data are written once, also with a warning.
+- The name or path is not possible in TARGET.
+- The ROM is converted with `--convert`, as the file may not fit the result.
+- The file is not in SOURCE or not in the folder of the ROM or below it, also if it is only reached through a link.
+- The file is not a regular file, or cannot be accessed.
+
+`--overwrite` and `--reflink` apply to auxiliary files like to others. An auxiliary file that cannot be read or written
+is an error, but its game is kept.
+
+With `--no-autopatch`, FRIT looks for the patches of each ROM that is scanned, which takes some time for large
+collections on slow filesystems. `--auxiliary-files none` avoids this.
 
 ## Names
 
@@ -425,6 +484,10 @@ The command prints a summary in the selected [output format](README.md#output-an
 | `games_written` | games of which at least one file was written or replaced, and all files of every copy that was not skipped are finished |
 | `files_written`, `files_replaced`, `files_present` | files that were new, replaced an existing one, or were kept; an archive or a converted ROM counts as one file |
 | `files_not_attempted` | files left out after an error in the same copy of the game, or because the run stopped |
+| `auxiliary_written`, `auxiliary_replaced`, `auxiliary_present` | the same as for `files_written` and so on, for [auxiliary files](#auxiliary-files), which no other field but `errors` includes |
+| `auxiliary_not_attempted` | auxiliary files left out because their game was not finished or the run stopped |
+| `auxiliary_skipped` | auxiliary files of the games to write that were left out for another reason |
+| `auxiliary_warnings` | the warnings about auxiliary files |
 | `skipped` | the number of files in SOURCE that were not used, by reason |
 | `incomplete` | games with missing files, with the names of the missing ones |
 | `clashes` | the paths that several games needed, with the games; one for each copy that was skipped |
@@ -433,9 +496,10 @@ The command prints a summary in the selected [output format](README.md#output-an
 | `errors` | the files that could not be read or written |
 | `stopped` | why the run ended early: `disk-full`, or `worker-lost` if a worker process stopped unexpectedly; otherwise null |
 
-Clashes, unsafe names, and errors are also logged as warnings and errors, which are shown on stderr by default. To list
-the other skipped files, use `--log-level info` before `manage`. A file that is used for any game is not counted as
-skipped. Other files are counted once, for the first of these reasons that applies:
+Clashes, unsafe names, auxiliary files that are left out, and errors are also logged as warnings and errors, which are
+shown on stderr by default. To list the other skipped files, use `--log-level info` before `manage`. A file that is used
+for any game, or counted as an auxiliary file, is not counted as skipped. Other files are counted once, for the first of
+these reasons that applies:
 
 | Reason | Meaning |
 | --- | --- |
@@ -456,7 +520,7 @@ Patches found beside a ROM are applied before it is compared and copied. Use `--
 | Exit status | Meaning |
 | --- | --- |
 | 0 | everything planned was written or already present, even if files were skipped |
-| 1 | options that cannot be combined, a value that the format does not accept for a flag of `--container`, a regular expression for `--container-exclude-regex` that is not valid, a conversion that is not supported, directories that overlap, or a target that cannot be written to |
+| 1 | options that cannot be combined, a value that the format does not accept for a flag of `--container`, a regular expression for `--container-exclude-regex` that is not valid, a conversion that is not supported, an invalid list for `--auxiliary-files`, directories that overlap, or a target that cannot be written to |
 | 2 | any other option or argument that is not valid by itself, such as a path that does not exist or an unknown flag of `--container` |
 | 12 | a DAT could not be loaded, changed during the scan, or was not found |
 | 15 | some files could not be read or written, or the run ended early |

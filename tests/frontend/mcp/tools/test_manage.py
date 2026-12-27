@@ -511,3 +511,39 @@ def test_reflink(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(write, 'reflink_file', lambda source, target: pytest.fail('A reflink was tried'))
     assert server.manage(reflink='never')['summary']['files_written'] == 3
     assert 'reflink' in server.error(reflink='some')
+
+
+def _write_packages(server: Server) -> None:
+    '''Write two DOSBox Pure packages whose overlays differ, but get the same name.'''
+    games = {}
+    for name in ('one', 'two'):
+        server.library.zip(f'{name}/pack.dosc', {'SAVE.DAT': name.encode()})
+        games[name] = {f'Pack.{name}': server.library.zip(f'{name}/pack.dosz', {'GAME.EXE': name.encode()}).read_bytes()}
+    server.library.dat('dat', games)
+
+
+def test_auxiliary_files(server: Server) -> None:
+    '''Auxiliary files MUST be selected as with the CLI, and the summary MUST count them and say why any were left out.'''
+    _write_packages(server)
+
+    async def scenario(client: Client) -> dict[str, Any]:
+        started = await call(client, 'manage', server.arguments())
+        return await finished(client, started['job_id'])
+
+    summary = server.run(scenario)['summary']
+    assert (summary['files_written'], summary['auxiliary_written'], summary['auxiliary_skipped']) == (2, 1, 1)
+    warning, = summary['auxiliary_warnings']
+    assert 'already needs the path' in warning
+    assert server.files() == ['dat/Pack.dosc', 'dat/Pack.one', 'dat/Pack.two']
+
+    status = server.manage(dir_game_subdir='multi-aux', overwrite='always')
+    assert (status['completed'], status['total'], status['summary']['auxiliary_written']) == (4, 4, 2)
+    assert {'dat/one/Pack.dosc', 'dat/two/Pack.dosc'} <= set(server.files())
+    assert server.manage(auxiliary_files=['none'], overwrite='always')['summary']['auxiliary_written'] == 0
+
+
+@pytest.mark.parametrize('value', ([], [''], ['none', 'dosc'], ['-all']))
+def test_bad_auxiliary_files(value: list[str], server: Server) -> None:
+    '''A list of auxiliary files that is not valid MUST be an error of the call.'''
+    assert 'auxiliary_files: ' in server.error(auxiliary_files=value)
+    assert not server.target.exists()

@@ -331,6 +331,9 @@ stops. `manage` accepts these arguments:
 - `convert` maps IDs of ROM formats to those of the formats that ROMs in them are converted to, such as
   `{"sega-dreamcast-cue": "sega-dreamcast-chd"}`, as the [CLI option](../cli/manage.md#converting-roms) `--convert`
   does. `rom_format_info` lists the supported conversions. Converted files usually do not match the DAT any more.
+- `auxiliary_files` lists the [auxiliary files](../cli/manage.md#auxiliary-files) to copy with their ROMs, with the same
+  items as the CLI option, such as `["+autopatch"]` or `["none"]`. If omitted, all that are not patches are copied. The
+  summary counts them in fields of their own, and `auxiliary_warnings` in it says why any were left out.
 - `raw_fallback` also copies unrecognized files. If omitted, the [raw-fallback setting](../CONFIG.md#raw-fallback)
   applies with DATs, and it is off without them.
 - `exclude_rom_formats`, `exclude_patch_formats`, `exclude_container_formats`, and `exclude_dat_formats` work as for
@@ -352,7 +355,7 @@ combined in this order:
 | `dir_dat_description` | `false` | the description of the DAT, if it has one | `No-Intro/Game Boy games/Zelda.gb` |
 | `dir_letter` | `false` | the first letter of the name, or `#` if it is not `A` to `Z` | `No-Intro/Z/Zelda.gb` |
 | `dir_letter_count` | null | with `dir_letter`, the number of letters to use instead of one, such as 3 | `No-Intro/ZEL/Zelda.gb` |
-| `dir_game_subdir` | `multiple` | the name of the game: `never`, for games with `multiple` files, or `always` | `No-Intro/Zelda/Zelda.gb` |
+| `dir_game_subdir` | `multiple` | the name of the game: `never`, for games with `multiple` files, `multi-aux` to count auxiliary files as well, or `always` | `No-Intro/Zelda/Zelda.gb` |
 
 `dir_mirror` and `dir_dat_mirror` cannot be given together, `dir_letter_count` needs `dir_letter`, and `dir_dat_mirror`
 and `dir_dat_description` need a DAT.
