@@ -934,19 +934,27 @@ class _PreparedImports:
             _PREPARING.reset(token)
 
 
-def _emit_reports(reports: Iterable[_Report], raised: PluginWarning | None = None) -> None:
+def _emit_reports(reports: Iterable[_Report], raised: PluginWarning | None = None, failure: BaseException | None = None) -> None:
     '''Emit a PluginWarning for each of `reports`.
 
        If warnings are turned into errors, the others are still handled
-       before the first one is raised, or `raised` if it is given.'''
+       before the first one is raised, or `raised` if it is given. If
+       `failure` is given, it is an exception that is already propagating.
+       It is more important than the warnings, so none of them are raised,
+       and those turned into errors are added to it as notes instead.'''
+    errors = [] if raised is None else [raised]
+
     for message, cause in reports:
         try:
             warn_with_cause(message, PluginWarning, cause)
         except PluginWarning as e:
-            raised = raised or e
+            errors.append(e)
 
-    if raised is not None:
-        raise raised
+    if failure is not None:
+        for error in errors:
+            failure.add_note(f'{type(error).__name__}: {error}')
+    elif errors:
+        raise errors[0]
 
 
 class PluginManager:
@@ -997,7 +1005,8 @@ class PluginManager:
        Problems with the code of plugins that do not raise an exception are
        reported with a PluginWarning whose `__cause__` is the exception that
        caused it, if any. These warnings are emitted once the operation is
-       complete, so turning them into errors does not interrupt it. Invalid
+       complete, so turning them into errors does not interrupt it. If it
+       fails, they are then added to its exception as notes. Invalid
        configuration, and plugins that are not available in the current
        environment, are logged instead.
 
@@ -1088,11 +1097,22 @@ class PluginManager:
     @contextmanager
     def _locked(self: Self) -> Iterator[None]:
         '''Hold the lock, processing default modules added while it was held once it is released, as described for _settle().'''
+        failure: BaseException | None = None
+        raised: PluginWarning | None = None
+
         try:
             with self._lock:
                 yield
+        except BaseException as e:
+            failure = e
+            raise
         finally:
-            self._settle()
+            try:
+                self._settle()
+            except PluginWarning as e:
+                raised = e
+
+            _emit_reports((), raised, failure)
 
     @contextmanager
     def _operation(
@@ -1110,6 +1130,7 @@ class PluginManager:
         pending = False
         reports: list[_Report] = []
         raised: PluginWarning | None = None
+        failure: BaseException | None = None
         try:
             while True:
                 with self._lock:
@@ -1150,11 +1171,19 @@ class PluginManager:
             if pending and retry_pending:
                 with self._operation(retry_pending=False):
                     pass
+        except BaseException as e:
+            failure = e
+            raise
         finally:
             try:
                 self._settle()
+            except PluginWarning as e:
+                raised = raised or e
+            except BaseException as e:
+                failure = e
+                raise
             finally:
-                _emit_reports(reports, raised)
+                _emit_reports(reports, raised, failure)
 
     def _report(self: Self, message: str, cause: Exception | None = None) -> None:
         '''Emit a PluginWarning once the current operation is complete. The caller MUST hold the lock.
@@ -1805,38 +1834,45 @@ class PluginManager:
            does not provide the plugin.'''
         errors: dict[PluginRef, str] = {}
 
-        with self._operation(reload=changes):
-            self._check_open()
-            self._check_not_in_hook()
+        try:
+            with self._operation(reload=changes):
+                self._check_open()
+                self._check_not_in_hook()
 
-            for ident in changes:
-                self._check_plugin(ident)
+                for ident in changes:
+                    self._check_plugin(ident)
 
-            if not self._prepared.complete:
-                raise PluginException('Cannot reload plugins while their declarations are being imported.')
+                if not self._prepared.complete:
+                    raise PluginException('Cannot reload plugins while their declarations are being imported.')
 
-            _LOGGER.info(f'Reloading plugins: {", ".join(str(_ref(x)) for x in changes)}')
-            self._unload(tuple(changes))
-            loaded: list[_Ident] = []
+                _LOGGER.info(f'Reloading plugins: {", ".join(str(_ref(x)) for x in changes)}')
+                self._unload(tuple(changes))
+                loaded: list[_Ident] = []
 
-            for ident, values in changes.items():
-                try:
-                    self._instantiate(ident, self._configs.get(ident) if values is KEEP else values)
-                except Exception as e:
-                    self._report_instantiation(ident, e)
-                    errors[_ref(ident)] = str(e)
-                    self._set_state(ident, PluginState.FAILED)
-                else:
-                    loaded.append(ident)
+                for ident, values in changes.items():
+                    try:
+                        self._instantiate(ident, self._configs.get(ident) if values is KEEP else values)
+                    except Exception as e:
+                        self._report_instantiation(ident, e)
+                        errors[_ref(ident)] = str(e)
+                        self._set_state(ident, PluginState.FAILED)
+                    else:
+                        loaded.append(ident)
 
-            self._retry_blocked()
+                self._retry_blocked()
 
-            for ident in loaded:
-                if self._states[ident] is PluginState.UNLOADED:
-                    self._load(ident, (), immediate=True)
+                for ident in loaded:
+                    if self._states[ident] is PluginState.UNLOADED:
+                        self._load(ident, (), immediate=True)
 
-                if self._states[ident] is not PluginState.LOADED:
-                    errors[_ref(ident)] = self._states[ident].value
+                    if self._states[ident] is not PluginState.LOADED:
+                        errors[_ref(ident)] = self._states[ident].value
+        except PluginWarning:
+            # Warnings are turned into errors, which is only raised once the operation has completed.
+            if not errors:
+                raise
+
+            raise PluginReloadError(errors)
 
         # Raised once the operation has completed, so that the plugins requiring the reloaded plugins are still loaded again.
         if errors:

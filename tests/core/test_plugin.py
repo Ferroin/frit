@@ -33,6 +33,7 @@ lazy from frit.core.plugin import (
     PluginInfo,
     PluginManager,
     PluginModuleInfo,
+    PluginReloadError,
     PluginState,
     ROMInfoCacheAction,
     _PluginMeta,
@@ -1849,6 +1850,68 @@ def test_warnings_as_errors(monkeypatch: pytest.MonkeyPatch, manager: PluginMana
     with warnings.catch_warnings():
         warnings.simplefilter('error', PluginWarning)
         manager.load_plugins(PluginKind.ROM)
+
+
+def test_warnings_as_errors_with_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Warnings raised as errors MUST NOT replace the exception of a failed operation, and MUST be added to it as notes.'''
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', PluginWarning)
+
+        with pytest.raises(PluginException, match='original') as raised:
+            with manager._operation():
+                manager._report('first')
+                manager._report('second')
+                raise PluginException('original')
+
+        assert raised.value.__notes__ == ['PluginWarning: first', 'PluginWarning: second']
+
+        def settle(self: PluginManager) -> None:
+            raise PluginWarning('settling')
+
+        monkeypatch.setattr(PluginManager, '_settle', settle)
+
+        for block in (manager._locked, manager._operation):
+            with pytest.raises(PluginException, match='original') as raised:
+                with block():
+                    raise PluginException('original')
+
+            assert raised.value.__notes__ == ['PluginWarning: settling']
+
+            with pytest.raises(PluginWarning, match='settling'):
+                with block():
+                    pass
+
+        def fail(self: PluginManager) -> None:
+            raise RuntimeError('settling failed')
+
+        monkeypatch.setattr(PluginManager, '_settle', fail)
+
+        with pytest.raises(RuntimeError, match='settling failed') as failed:
+            with manager._operation():
+                manager._report('first')
+
+        assert failed.value.__notes__ == ['PluginWarning: first']
+
+
+@pytest.mark.parametrize('failing', (True, False), ids=('failed', 'reloaded'))
+def test_reload_warnings_as_errors(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, failing: bool) -> None:
+    '''A failed reload MUST raise PluginReloadError even if a warning was raised as an error, which is raised if nothing else failed.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'a': _dep()})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', a={'fail_unload': True}))
+    manager.load_plugins(PluginKind.ROM)
+    changes = {(_MODNAME, 'a'): _deps(events, 'a', a={'fail_load': failing})['a']}
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', PluginWarning)
+
+        with pytest.raises(PluginReloadError if failing else PluginWarning) as raised:
+            manager.reload_plugins(changes)
+
+    if failing:
+        assert isinstance(raised.value.__context__, PluginWarning)
+
+    assert _state(manager, 'a') is (PluginState.FAILED if failing else PluginState.LOADED)
 
 
 def test_shutdown_failure_logged(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:

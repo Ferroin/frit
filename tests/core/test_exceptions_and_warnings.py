@@ -13,12 +13,13 @@ lazy import copy
 lazy import pickle
 
 lazy from concurrent.futures import ProcessPoolExecutor
+lazy from json import JSONDecodeError
 lazy from multiprocessing import get_context
 
 import pytest
 
 from frit.config.keys import ConfigKeyError
-from frit.config.loader import ConfigError
+from frit.config.loader import ConfigError, load_config_file
 from frit.core.dat.write import WriteReport
 from frit.core.file.exceptions import ContainerError
 from frit.core.types.exceptions import FRITException, InvalidPath
@@ -132,7 +133,7 @@ def test_no_bare_base_classes() -> None:
                 or isinstance(node, ast.Call) and _called(node) in bases
             ):
                 found.append((name, node.lineno))
-            elif isinstance(node, ast.Call) and _called(node) in ('warn', 'warn_explicit'):
+            elif isinstance(node, ast.Call) and _called(node) in ('warn', 'warn_explicit', 'warn_with_cause'):
                 arguments = [*node.args, *(keyword.value for keyword in node.keywords)]
                 if any(_called(argument) == 'FRITWarning' for argument in arguments):
                     found.append((name, node.lineno))
@@ -240,21 +241,16 @@ def test_pickling_cause_cycle() -> None:
     assert _causes(pickle.loads(pickle.dumps(first))) == [(InvalidPath, 'second')]
 
 
-def _fail() -> None:
-    '''Raise an exception with a cause in a worker process.'''
-    try:
-        raise KeyError('original')
-    except KeyError as error:
-        raise InvalidPath('message') from error
-
-
-@pytest.mark.sandbox_unsafe
-def test_cause_from_worker_process() -> None:
+def test_cause_from_worker_process(tmp_path: Path) -> None:
     '''The cause of an exception raised in a worker process MUST be available as its context, as its cause is the remote traceback.'''
-    with ProcessPoolExecutor(1, mp_context=get_context('spawn')) as pool:
-        error = pool.submit(_fail).exception()
+    path = tmp_path / 'config.json'
+    path.write_text('{', encoding='utf-8')
 
-    assert isinstance(error, InvalidPath)
-    assert isinstance(error.__context__, KeyError)
-    assert error.__context__.args == ('original',)
-    assert "KeyError: 'original'" in str(error.__cause__)
+    # The function has to be one of frit, as the worker process may not be able to import this module.
+    with ProcessPoolExecutor(1, mp_context=get_context('spawn')) as pool:
+        error = pool.submit(load_config_file, path).exception()
+
+    assert isinstance(error, ConfigError)
+    assert isinstance(error.__context__, JSONDecodeError)
+    assert error.__context__.doc == '{'
+    assert 'JSONDecodeError: ' in str(error.__cause__)

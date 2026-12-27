@@ -288,6 +288,7 @@ flowchart TD
   `frit.core.util.warn_with_cause()`. Python does not show the cause by default, so the message describes it as well.
 - `PluginManager` only emits its warnings once the current operation is complete and its lock is released. If warnings are turned into errors,
   the operation is therefore not interrupted, and the first warning is raised after all of them were handled.
+  If the operation itself fails, its exception is raised instead, with those warnings added to it as notes.
 - All `warnings.warn()` calls in `frit.core` and `frit.config` standardize on Python 3.12+ `skip_file_prefixes=(_PACKAGE_PREFIX,)` (using each
   package's directory prefix) so warnings always point to the external caller without brittle numeric `stacklevel` arithmetic.
 
@@ -358,8 +359,10 @@ To share logging semantics between CLI and MCP without pulling UI-specific depen
 
 - Update `send_logs_to_queue(log_queue, log_level)` (which is called by both CLI's `initialize_worker()` and MCP's `_dispatch._initialize_worker()`):
   - When `log_level >= NONE_LOG_LEVEL`, clear existing root handlers, attach `logging.NullHandler()`, and set `root.setLevel(NONE_LOG_LEVEL)`.
-  - Otherwise, attach `QueueHandler(log_queue)`, set `root.setLevel(log_level)`, and call `enable_warning_capture()` so warnings raised during worker
-    plugin loading and task execution flow over `QueueHandler` to the parent process's `ForwardHandler` (in `frit.frontend._common.workers`).
+  - Otherwise, attach `QueueHandler(log_queue)` and set `root.setLevel(log_level)`.
+  - In both cases, call `enable_warning_capture()`. Warnings raised during worker plugin loading and task execution then flow over `QueueHandler` to
+    the parent process's `ForwardHandler` (in `frit.frontend._common.workers`), or are discarded with `NONE_LOG_LEVEL` instead of being printed to
+    stderr by the worker process.
 - Add `'py.warnings'` to `_SHARED_LOGGERS` in `ForwardHandler` (`workers.py:45`) so identical warnings emitted by multiple worker processes (such as
   a broken third-party plugin loaded in every worker) are logged once per worker pool instead of `N` times.
 
@@ -682,8 +685,8 @@ advancing.
 - **Proposed Changes**:
   - Add `'py.warnings'` to `_SHARED_LOGGERS` in `ForwardHandler` to deduplicate identical warnings across workers.
   - Update `send_logs_to_queue(log_queue, log_level)` (called by both CLI `initialize_worker()` and MCP `_dispatch._initialize_worker()`): attach
-    `logging.NullHandler()` at `NONE_LOG_LEVEL` when `log_level >= NONE_LOG_LEVEL`; otherwise attach `QueueHandler(log_queue)`, set `log_level`, and
-    call `enable_warning_capture()`.
+    `logging.NullHandler()` at `NONE_LOG_LEVEL` when `log_level >= NONE_LOG_LEVEL`; otherwise attach `QueueHandler(log_queue)` and set
+    `log_level`. Call `enable_warning_capture()` in both cases.
 
 #### 14. Shared Frontend Exceptions (Modify)
 
