@@ -14,7 +14,12 @@ use pyo3::exceptions::PyOSError;
 use pyo3::prelude::*;
 use pyo3::types::PyModule;
 
-create_exception!(_chd, ChdError, PyOSError, "A CHD format or codec error.");
+create_exception!(
+    frit.native.chd._chd,
+    ChdError,
+    PyOSError,
+    "A CHD format or codec error."
+);
 
 fn chd_error(error: chd::Error) -> PyErr {
     let message = error.to_string();

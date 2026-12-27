@@ -88,6 +88,10 @@ are symbolic links to `native/AGENTS.md`.
   support free-threaded Python and MUST declare that support so importing it leaves the GIL disabled.
 - Errors reported by a native library MUST be raised as a dedicated exception type deriving from the closest built-in
   exception.
+- Every custom exception defined in a `frit.native` package MUST round-trip through `pickle.loads(pickle.dumps(exc))`, so
+  that it can cross process boundaries, and the tests of the package MUST verify this. Exceptions defined with PyO3's
+  `create_exception!` MUST therefore be given the full dotted name of their extension module, such as
+  `frit.native.chd._chd`.
 - Only functionality that the linked build actually provides MUST be exposed; features that a native library would
   implement by running external programs MUST NOT be exposed.
 - Extensions MUST build without warnings from Cython or, for the generated module, from the C compiler at `-Wall` (`/W3`

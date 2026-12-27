@@ -3,6 +3,7 @@
 
 '''Exercise the native XML parser through its public API.'''
 
+lazy import pickle
 lazy import subprocess
 lazy import sys
 lazy import sysconfig
@@ -111,3 +112,11 @@ def test_import_preserves_free_threading() -> None:
             capture_output=True, text=True, check=False, timeout=15,
         )
         assert result.returncode == 0, result.stderr
+
+
+def test_error_pickling() -> None:
+    '''DatXMLError MUST survive pickling, so that it can cross process boundaries.'''
+    error = DatXMLError('broken data')
+    restored = pickle.loads(pickle.dumps(error))
+    assert type(restored) is DatXMLError
+    assert restored.args == error.args

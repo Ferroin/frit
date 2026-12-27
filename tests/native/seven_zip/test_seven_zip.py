@@ -5,6 +5,7 @@
 
 from importlib import import_module
 from typing import TYPE_CHECKING
+lazy import pickle
 lazy import subprocess
 lazy import sys
 lazy import sysconfig
@@ -175,3 +176,12 @@ def test_self_extracting_stub() -> None:
     output = BytesIO()
     _ENGINE.extract(archive, {0: output})
     assert output.getvalue() == b'payload'
+
+
+@pytest.mark.parametrize('kind', (_ENGINE.ArchiveError, _ENGINE.ChecksumError))
+def test_error_pickling(kind: type[Exception]) -> None:
+    '''Exceptions MUST survive pickling, so that they can cross process boundaries.'''
+    error = kind('broken data')
+    restored = pickle.loads(pickle.dumps(error))
+    assert type(restored) is kind
+    assert restored.args == error.args

@@ -14,7 +14,7 @@ use quick_xml::Reader;
 use quick_xml::escape::resolve_xml_entity;
 use quick_xml::events::{BytesStart, Event};
 
-create_exception!(_dat, DatXMLError, PyValueError);
+create_exception!(frit.native.dat._dat, DatXMLError, PyValueError);
 
 type Attributes = Vec<(String, String)>;
 type Declarations = HashMap<String, Vec<(String, bool, Option<String>)>>;

@@ -12,6 +12,7 @@
 import random
 
 from typing import TYPE_CHECKING, cast
+lazy import pickle
 lazy import subprocess
 lazy import sys
 lazy import sysconfig
@@ -253,3 +254,11 @@ def test_concurrent_first_use() -> None:
             capture_output=True, text=True, check=False, timeout=30,
         )
         assert result.returncode == 0, result.stderr
+
+
+def test_error_pickling() -> None:
+    '''CompressionError MUST survive pickling, so that it can cross process boundaries.'''
+    error = CompressionError('broken data')
+    restored = pickle.loads(pickle.dumps(error))
+    assert type(restored) is CompressionError
+    assert restored.args == error.args
