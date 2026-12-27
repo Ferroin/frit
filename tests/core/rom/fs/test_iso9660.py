@@ -15,11 +15,13 @@
    without requiring copyrighted disc images or external programs at test time.
 '''
 
+import logging
+
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Final
 lazy import bz2
 lazy import lzma
 lazy import sys
-lazy import warnings
 lazy import zlib
 
 lazy from compression import zstd
@@ -32,11 +34,35 @@ lazy from frit.core.rom.fs.iso9660 import ISO9660Directory, ISO9660File, ISO9660
 lazy from tests.helpers import LockCheckedStream
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from pathlib import Path
     from typing import Self
 
 BLOCK: Final = 0x800
+
+
+class _Messages(logging.Handler):
+    '''Collect the messages of logged warnings.'''
+
+    def __init__(self: Self) -> None:
+        super().__init__(logging.WARNING)
+        self.messages: list[str] = []
+
+    def emit(self: Self, record: logging.LogRecord) -> None:
+        self.messages.append(record.getMessage())
+
+
+@contextmanager
+def logged_warnings() -> Iterator[list[str]]:
+    '''Collect the messages of the warnings logged by the ISO 9660 reader.'''
+    logger = logging.getLogger('frit.core.rom.fs.iso9660')
+    handler = _Messages()
+    logger.addHandler(handler)
+
+    try:
+        yield handler.messages
+    finally:
+        logger.removeHandler(handler)
 
 
 def both(value: int, width: int = 4) -> bytes:
@@ -223,8 +249,7 @@ def test_joliet(escape: bytes) -> None:
     root += record('日本語.txt;1'.encode('utf-16-be'), 23, 5)
     data[21 * BLOCK:21 * BLOCK + len(root)] = root
     data[23 * BLOCK:23 * BLOCK + 5] = b'hello'
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
+    with logged_warnings() as caught:
         image = ISO9660Image(BytesIO(data))
         assert image.name == '光ディスク'
         child = image.children['日本語.txt']
@@ -263,17 +288,16 @@ def test_extension_warnings_and_continuations(xa: bool) -> None:
     data = volume((record(b'lowercase;1', 23, 1, system=field(b'NM', b'\x00ignored')),
                    record(b'lowercase2;1', 23, 1, system=apple(b'AB'))), system=system)
     data[30 * BLOCK:30 * BLOCK + len(continuation)] = continuation
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
+    with logged_warnings() as caught:
         image = ISO9660Image(BytesIO(data))
         assert set(image.children) == {'ignored', 'lowercase2'}
         assert len(image.children) == 2
-    messages = tuple(str(w.message).split(' extensions')[0] for w in caught)
+    messages = tuple(message.split(' extensions')[0] for message in caught)
     assert sorted(messages) == ['EXAMPLE_EXT']
     assert image.metadata['hfs_type'] == 'TEXT'
     assert image.children['lowercase2'].metadata['hfs_type'] == 'TEXT'
-    # The warning registry belongs to each image, independently of warning filters.
-    with pytest.warns(UserWarning) as repeated:
+    # Each image logs its own warnings.
+    with logged_warnings() as repeated:
         assert len(ISO9660Image(BytesIO(data)).children) == 2
     assert len(repeated) == 1
 
@@ -303,8 +327,7 @@ def test_iso13490_hybrid() -> None:
     extension[1:6] = b'CDW02'
     data = volume(descriptors=(bytes(extension), bytes(primary), bytes(extension)))
     data[20 * BLOCK:21 * BLOCK] = extension
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
+    with logged_warnings() as caught:
         image = ISO9660Image(BytesIO(data))
     assert not caught
     assert image.name == 'TEST_VOLUME'
@@ -315,8 +338,7 @@ def test_el_torito_ignored() -> None:
     boot[7:0x27] = b'EL TORITO SPECIFICATION'.ljust(32, b'\x00')
     boot[0x47:0x4b] = (0xffffffff).to_bytes(4, 'little')
     data = volume(descriptors=(bytes(boot), descriptor()))
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
+    with logged_warnings() as caught:
         assert len(ISO9660Image(BytesIO(data)).children) == 0
     assert not caught
 
@@ -373,8 +395,7 @@ def test_truncation_after_open() -> None:
 def test_independent_writer(get_test_data: Callable[[str], Path], joliet: bool) -> None:
     '''Read independently generated libarchive images, including primary-only RRIP.'''
     filename = 'iso9660-joliet.iso' if joliet else 'iso9660-plain.iso'
-    with get_test_data(filename).open('rb') as source, warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
+    with get_test_data(filename).open('rb') as source, logged_warnings() as caught:
         image = ISO9660Image(source)
         assert image.name == ('FRIT_JOLIET_TEST' if joliet else 'FRIT_ISO_TEST')
         sub = image.children['subdir' if joliet else 'SUBDIR']
@@ -382,7 +403,7 @@ def test_independent_writer(get_test_data: Callable[[str], Path], joliet: bool) 
         child = sub.children['hello.txt' if joliet else 'HELLO.TXT']
         assert isinstance(child, ROMFSFile)
         assert child.read() == b'ISO filesystem test payload\n'
-    assert sorted(str(w.message).split(' extensions')[0] for w in caught) == []
+    assert sorted(message.split(' extensions')[0] for message in caught) == []
 
 
 def test_multi_extent_seek_past_first_extent() -> None:
@@ -415,8 +436,7 @@ def test_recognition_area_to_eof() -> None:
 
 def test_unrecognized_system_use_is_ignored() -> None:
     data = volume((record(b'FILE;1', 23, 0, system=field(b'ZZ') + b'bad'),))
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
+    with logged_warnings() as caught:
         assert len(ISO9660Image(BytesIO(data)).children) == 1
     assert not caught
 
@@ -427,11 +447,10 @@ def er(identifier: bytes, description: bytes = b'', source: bytes = b'SOURCE') -
 
 
 def extension_messages(data: bytes | bytearray) -> tuple[ISO9660Image, list[str]]:
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
+    with logged_warnings() as caught:
         image = ISO9660Image(BytesIO(data))
         assert len(image.children) == 1
-    return image, sorted(str(w.message).split(' extensions')[0] for w in caught)
+    return image, sorted(message.split(' extensions')[0] for message in caught)
 
 
 def test_extension_references() -> None:
@@ -521,43 +540,42 @@ def ce(block: int, offset: int, size: int) -> bytes:
 
 
 def susp_warnings(data: bytes | bytearray) -> tuple[ReadOnly, list[str], list[str]]:
-    '''Open an image, returning the source with the reads it saw, and the extension and runtime warning messages.'''
+    '''Open an image, returning the source with the reads it saw, and the messages about extensions and about limits.'''
     source = ReadOnly(data)
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
+    with logged_warnings() as caught:
         assert len(ISO9660Image(source).children) == 0
-    extensions = sorted(str(w.message).split(' extensions')[0] for w in caught if w.category is UserWarning)
-    runtime = [str(w.message) for w in caught if w.category is RuntimeWarning]
-    return source, extensions, runtime
+    limits = [message for message in caught if message.startswith('Ignoring SUSP')]
+    extensions = sorted(message.split(' extensions')[0] for message in caught if message not in limits)
+    return source, extensions, limits
 
 
 def test_continuation_spans_blocks() -> None:
     '''SUSP 1.12 measures a Continuation Area from a block without confining it to that block.'''
     data = volume(system=ce(30, 0x7f0, 0x10 + len(HFS)))
     data[30 * BLOCK + 0x7f0:31 * BLOCK + len(HFS)] = field(b'PD', bytes(12)) + HFS
-    _, extensions, runtime = susp_warnings(data)
+    _, extensions, limits = susp_warnings(data)
     assert extensions == []
-    assert runtime == []
+    assert limits == []
     assert ISO9660Image(BytesIO(data)).metadata['hfs_type'] == 'TEXT'
 
 
 def test_continuation_chain_limit() -> None:
-    '''Continuation chains stop after the maximum number of areas with a RuntimeWarning.'''
+    '''Continuation chains stop after the maximum number of areas with a logged warning.'''
     data = volume(system=ce(30, 0, 0x1c))
     for index in range(70):
         start = 30 * BLOCK + index * 0x1c
         data[start:start + 0x1c] = ce(30, (index + 1) * 0x1c, 0x1c)
-    source, _, runtime = susp_warnings(data)
-    assert runtime == ['Ignoring SUSP continuation areas beyond the first 64']
+    source, _, limits = susp_warnings(data)
+    assert limits == ['Ignoring SUSP continuation areas beyond the first 64']
     assert len([read for read in source.reads if read[0] // BLOCK == 30]) == 64
 
 
 def test_continuation_byte_limit() -> None:
-    '''Continuation areas beyond the total byte budget are not read, and a RuntimeWarning is issued.'''
+    '''Continuation areas beyond the total byte budget are not read, and a warning is logged.'''
     data = volume(system=ce(1, 0, 0x9000))
     data[BLOCK:BLOCK + 0x1c] = ce(30, 0, 0x8000)
-    source, _, runtime = susp_warnings(data)
-    assert runtime == ['Ignoring SUSP continuation areas beyond 65536 bytes in total']
+    source, _, limits = susp_warnings(data)
+    assert limits == ['Ignoring SUSP continuation areas beyond 65536 bytes in total']
     assert (BLOCK, 0x9000) in source.reads
     assert not any(read[0] == 30 * BLOCK for read in source.reads)
 
@@ -566,9 +584,9 @@ def test_continuation_single_ce_per_area() -> None:
     '''Only the first CE entry in a System Use field is followed, as SUSP 1.12 allows only one.'''
     data = volume(system=ce(35, 0, 4) + ce(30, 0, 4))
     data[30 * BLOCK:30 * BLOCK + len(HFS)] = HFS
-    source, extensions, runtime = susp_warnings(data)
+    source, extensions, limits = susp_warnings(data)
     assert extensions == []
-    assert runtime == []
+    assert limits == []
     assert not any(read[0] == 30 * BLOCK for read in source.reads)
 
 
@@ -576,8 +594,8 @@ def test_continuation_cycle_read_once() -> None:
     '''A continuation area that designates itself, with any length, is read once.'''
     data = volume(system=ce(30, 0, 0x1c))
     data[30 * BLOCK:30 * BLOCK + 0x1c] = ce(30, 0, 0x30)
-    source, _, runtime = susp_warnings(data)
-    assert runtime == []
+    source, _, limits = susp_warnings(data)
+    assert limits == []
     assert len([read for read in source.reads if read[0] == 30 * BLOCK]) == 1
 
 
@@ -715,8 +733,7 @@ def test_rock_ridge_attributes_and_names() -> None:
                   system=RRIP_ROOT)
     data[23 * BLOCK:23 * BLOCK + 5] = b'hello'
     image = ISO9660Image(BytesIO(data))
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
+    with logged_warnings() as caught:
         assert set(image.children) == {'Mixed Café.txt', 'OLD'}
     assert not caught
     assert image.metadata['susp_extensions'] == ('IEEE_P1282',)
@@ -1054,9 +1071,10 @@ def test_zisofs2_z2_signature() -> None:
 ))
 def test_zisofs_unsupported(entry: bytes) -> None:
     '''Unsupported algorithms and block sizes leave the file data compressed, with a warning.'''
-    with pytest.warns(UserWarning, match='zisofs'):
+    with logged_warnings() as caught:
         image = zisofs_image(entry, b'raw')
         child = image.children['PACKED']
+    assert any('zisofs' in message for message in caught)
     assert isinstance(child, ROMFSFile)
     assert child.read() == b'raw'
     assert 'compression' not in child.metadata
@@ -1065,8 +1083,9 @@ def test_zisofs_unsupported(entry: bytes) -> None:
 def test_zstd_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, 'compression.zstd', None)
     entry, content = zisofs(b'ZD', (b'data',), 4)
-    with pytest.warns(UserWarning, match='zisofs zstd'):
+    with logged_warnings() as caught:
         child = zisofs_image(entry, content).children['PACKED']
+    assert any('zisofs zstd' in message for message in caught)
     assert isinstance(child, ROMFSFile)
     assert child.read() == content
 
@@ -1138,8 +1157,7 @@ def test_apple_extensions(system: bytes, expected: dict[str, object]) -> None:
 def test_apple_system_identifier() -> None:
     primary = bytearray(descriptor())
     primary[8:0x28] = b'APPLE COMPUTER, INC., TYPE: 0002'
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
+    with logged_warnings() as caught:
         ISO9660Image(BytesIO(volume(descriptors=(bytes(primary),))))
     assert not caught
 

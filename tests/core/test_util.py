@@ -21,6 +21,7 @@ import pytest
 
 lazy import frit.core.util as export_module
 
+lazy from frit.core.types.warnings import APIWarning
 lazy from frit.core.util import (
     ReflinkUnsupported,
     bytes_to_iec,
@@ -252,12 +253,14 @@ def test_nonseekable_offsets(source_offset: int, target_offset: int, message: st
     '''Nonzero offsets on non-seekable streams MUST warn and copy the remaining data.'''
     target = _Writer()
 
-    with pytest.warns(RuntimeWarning, match=message):
+    with pytest.warns(APIWarning, match=message) as caught:
         copy_file_data(
             cast('ROBinary', _Reader(b'abc')), cast('WRBinary', target),
             source_offset=source_offset, target_offset=target_offset,
         )
 
+    # The warning MUST refer to the calling code.
+    assert [warning.filename for warning in caught] == [__file__]
     assert target.stream.getvalue() == b'abc'
 
 

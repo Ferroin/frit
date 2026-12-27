@@ -145,8 +145,8 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
   - `frit.core.dat.retroachievements` and `frit.core.dat.libretro`: RetroAchievements lookup/SQLite cache support and
     libretro database helpers.
 - `frit.core.types`: foundational base classes and types, including `FRITException` (`frit.core.types.exceptions`),
-  `FormatBase`, `FormatMatch`, `AutodetectionRegistry`, and `PRIORITY_*` constants (`frit.core.types.format`), and
-  `ObjectInfo` (`frit.core.types.info`).
+  `FRITWarning` and its subclasses (`frit.core.types.warnings`), `FormatBase`, `FormatMatch`, `AutodetectionRegistry`,
+  and `PRIORITY_*` constants (`frit.core.types.format`), and `ObjectInfo` (`frit.core.types.info`).
 - `frit.core.sqlite`: `connect()` and `set_sqlite_settings()` for SQLite databases with the journal mode the user chose
   or the default of each database, which `get_journal_mode()` returns, and `clock_scan()`, which decides which rows of a
   cache to remove with the CLOCK rule.
@@ -369,7 +369,7 @@ for game in assembler.games():
 as disc images, that supply the whole game but only as a whole. The value passed as the source of the records, here the
 path, identifies the ROM in the results.
 
-### Concurrency, resource limits, and exceptions
+### Concurrency, resource limits, exceptions, and warnings
 
 - Public registries, caches, and `open_file()` views are safe for concurrent use across threads, including on
   free-threaded builds. Individual stream-like instances with a read position (`SharedFileView`, `ROMPart`, `ROMFile`)
@@ -386,5 +386,10 @@ path, identifies the ROM in the results.
   open files with `frit.core.util.open_shared()`, or use `frit.core.util.note_read_errors()` around code that opens files
   or lists directories in other ways. Both kinds of blocks only cover other threads that run in a copy of the context, as
   those of `map_parallel()` do.
-- Domain-specific exceptions raised by `frit.core` inherit from `frit.core.types.exceptions.FRITException`
-  (`ConfigError` in `frit.config` derives directly from `Exception`).
+- Domain-specific exceptions raised by every package other than those in `frit.native` inherit from
+  `frit.core.types.exceptions.FRITException`, which is never raised itself. They can be pickled, so they can be raised in
+  worker processes. Exceptions that cancel an operation instead of reporting an error derive from `BaseException`.
+- Problems that can be fixed in Python code are reported with `warnings.warn()`, using subclasses of
+  `frit.core.types.warnings.FRITWarning`: `PluginWarning` for broken plugins, and `APIWarning` for incorrect use of the
+  API. They can be filtered, or turned into errors, with the `warnings` module. Problems with the environment,
+  configuration files, or user data, such as damaged ROMs, are logged with the `logging` module instead.

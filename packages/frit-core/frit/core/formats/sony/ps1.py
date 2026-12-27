@@ -61,6 +61,7 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
 from ...rom.optical.retroarch import LibRetroBareImage
+from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ._ciso import load_ciso_image
 lazy from ._pbp import sections, write_pbp_header
@@ -76,7 +77,6 @@ lazy from ...rom.optical.cue import CUETrack
 lazy from ...rom.optical.ecm import read_ecm
 lazy from ...rom.optical.isz import isz_capacity, load_isz
 lazy from ...rom.systems.playstation import _C_SPACE, _LIBRETRO_SCAN_SIZE, _c_string, libretro_serial
-lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import file_size, stream_lock
 
@@ -134,7 +134,7 @@ _RA_NOT_FOUND: Final = 'Hashing failed: could not locate primary executable'
 _RA_UNREADABLE: Final = 'Hashing failed: could not read primary executable'
 
 
-class NotPlayStationDisc(ValueError):
+class NotPlayStationDisc(FRITException, ValueError):
     '''Raised when a disc image does not have the structure needed to boot on a PlayStation.'''
     __slots__ = ()
 

@@ -27,6 +27,7 @@ from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
 from ...rom.helpers.executable.dol import _DOL_FULL_HEADER_SIZE, _DOL_HEADER_SIZE, GameCubeDOLHeader, parse_dol_header
 from ...rom.optical.base import LibRetroDescriptorCRC, OpticalMedia, OpticalROM, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
+from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MULTI_FILE, FormatMatch, InvalidFormat
 lazy from ...file import open_file, retain_loaded_resources, retain_opened_file
 lazy from ...rom.optical.gcwii import BlockStream, CISOFile, GCZFile, standard_disc_size
@@ -35,7 +36,6 @@ lazy from ...rom.optical.nkit import open_nkit, reject_nkit
 lazy from ...rom.optical.rvz import RVZDiscType, open_image
 lazy from ...rom.optical.tgc import open_tgc
 lazy from ...rom.systems.gamecube import libretro_serial
-lazy from ...types.exceptions import FRITException
 lazy from ...util import preserve_stream_position
 
 if TYPE_CHECKING:
@@ -74,7 +74,7 @@ _APPLOADER_HEADER: Final = struct.Struct('>10s6xLLL4x')
 _RA_MAX_HEADER_SIZE: Final = 0x10_0000
 
 
-class NotGameCubeDisc(ValueError):
+class NotGameCubeDisc(FRITException, ValueError):
     '''Raised when a disc image does not have the structure of a GameCube disc.'''
     __slots__ = ()
 

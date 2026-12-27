@@ -5,7 +5,19 @@
 
 
 class FRITException(Exception):
-    '''Base exception type for all exceptions raised by frit code.'''
+    '''Base exception type for all exceptions raised by frit code.
+
+       This MUST NOT be raised directly. Every other exception type defined
+       by frit outside of `frit.native` MUST be a subclass of this one, and
+       MAY also derive from a built-in exception. The only exceptions to
+       this are types deriving directly from `BaseException` that cancel
+       an operation, and private types used only for control flow that do
+       not represent errors.
+
+       Instances MUST be picklable, so that they can cross process
+       boundaries. Types whose `__init__()` does not take the same arguments
+       as `Exception`, or which have additional attributes, MUST implement
+       `__reduce__()` for this.'''
     __slots__ = ()
 
 

@@ -37,6 +37,7 @@ lazy from frit.core.plugin import (
     format_plugin,
     validate_format_options,
 )
+lazy from frit.core.types.warnings import PluginWarning
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -394,14 +395,14 @@ def test_invalid_plugin_entries(monkeypatch: pytest.MonkeyPatch, manager: Plugin
     assert manager.plugins() == ()
 
 
-def test_unknown_plugin_ids_warn(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+def test_unknown_plugin_ids_warn(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
     '''Configuration or exclusions for plugin IDs that the module does not provide MUST be warned about.'''
-    caplog.set_level(logging.WARNING)
     _install_module(monkeypatch, {'good': _GoodPlugin})
 
-    manager.load_plugin_module(_MODNAME, config={'missing': {}}, exclude=('absent',))
+    with pytest.warns(PluginWarning) as caught:
+        manager.load_plugin_module(_MODNAME, config={'missing': {}}, exclude=('absent',))
 
-    assert {r.getMessage() for r in caplog.records if r.levelname == 'WARNING'} == {
+    assert {str(warning.message) for warning in caught} == {
         f'Plugin module "{_MODNAME}" does not provide a plugin with ID "missing".',
         f'Plugin module "{_MODNAME}" does not provide a plugin with ID "absent".',
     }
@@ -733,9 +734,8 @@ def test_invalid_config_requirements(params: dict[str, Any], error: str) -> None
             __slots__ = ()
 
 
-def test_discover_plugin_modules(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+def test_discover_plugin_modules(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Discovery MUST return the sorted, unique module names from the plugin entry point group, skipping object references.'''
-    caplog.set_level(logging.WARNING)
     group = export_module.PLUGIN_ENTRY_POINT_GROUP
     advertised = (
         EntryPoint(name='b', value='pkg_b.plugins', group=group),
@@ -751,9 +751,11 @@ def test_discover_plugin_modules(monkeypatch: pytest.MonkeyPatch, caplog: pytest
 
     monkeypatch.setattr(export_module, 'entry_points', fake_entry_points)
 
-    assert export_module.discover_plugin_modules() == ('pkg_a.plugins', 'pkg_b.plugins')
+    with pytest.warns(PluginWarning, match='Ignoring plugin entry point "obj"') as caught:
+        assert export_module.discover_plugin_modules() == ('pkg_a.plugins', 'pkg_b.plugins')
+
+    assert len(caught) == 1
     assert requested == ['frit.plugins']
-    assert [r.levelname for r in caplog.records] == ['WARNING']
 
 
 class _ReentrantPlugin(FritPlugin, name='Reentrant Plugin'):
@@ -1391,7 +1393,7 @@ def test_dependency_module_disabled(monkeypatch: pytest.MonkeyPatch, manager: Pl
     assert _state(manager, 'a') is PluginState.UNLOADED
 
 
-def test_dependency_module_fails(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+def test_dependency_module_fails(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
     '''A required plugin whose module fails to load MUST leave the plugin BLOCKED, without disabling the module.'''
     events: list[tuple[str, str]] = []
     monkeypatch.setattr(export_module, 'discover_plugin_modules', lambda: (_DEPMOD,))
@@ -1399,11 +1401,11 @@ def test_dependency_module_fails(monkeypatch: pytest.MonkeyPatch, manager: Plugi
     _install_module(monkeypatch, {'c': _GoodPlugin}, _DEPMOD, api_version=0)
     manager.load_plugin_module(_MODNAME, config=_deps(events, 'a'))
 
-    manager.load_plugins(PluginKind.ROM)
+    with pytest.warns(PluginWarning, match=_DEPMOD):
+        manager.load_plugins(PluginKind.ROM)
 
     assert _state(manager, 'a') is PluginState.BLOCKED
     assert _DEPMOD not in manager._disabled
-    assert any(r.levelname == 'WARNING' and _DEPMOD in r.getMessage() for r in caplog.records)
 
 
 def test_dependency_missing(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:

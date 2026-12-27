@@ -15,6 +15,8 @@ from dataclasses import dataclass, field, fields, is_dataclass
 from enum import Enum
 from types import ModuleType
 from typing import Any, ClassVar, Final, Protocol, Self, cast, runtime_checkable
+lazy import warnings
+
 lazy from importlib import import_module
 lazy from importlib.metadata import entry_points
 lazy from inspect import isabstract
@@ -22,6 +24,8 @@ lazy from threading import Lock, RLock
 lazy from weakref import ref as weakref
 
 from .types.exceptions import FRITException
+lazy from .types.warnings import PluginWarning
+lazy from .util import CORE_PREFIX
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -872,6 +876,9 @@ class PluginReloadError(PluginException):
         details = '; '.join(f'{ref}: {reason}' for ref, reason in self.failures.items())
         super().__init__(f'Failed to reload plugins: {details}')
 
+    def __reduce__(self: Self) -> tuple[type[Self], tuple[Mapping[PluginRef, str]]]:
+        return type(self), (self.failures,)
+
 
 class _ConfigError(PluginException):
     '''Raised when the configuration of a plugin cannot be constructed.'''
@@ -1415,7 +1422,11 @@ class PluginManager:
         _LOGGER.info(f'Plugin module: {ref.FRIT_PLUGIN_MODULE_NAME} ({ref.FRIT_PLUGIN_VERSION})')
 
         for pid in (set(config) | set(exclude)) - set(ref.FRIT_PLUGINS):
-            _LOGGER.warning(f'Plugin module "{modname}" does not provide a plugin with ID "{pid}".')
+            warnings.warn(
+                f'Plugin module "{modname}" does not provide a plugin with ID "{pid}".',
+                PluginWarning,
+                skip_file_prefixes=(CORE_PREFIX,),
+            )
 
         self._modules[modname] = ref
         self._generation += 1
@@ -1508,7 +1519,11 @@ class PluginManager:
             try:
                 self._load_module(modname)
             except Exception as e:
-                _LOGGER.warning(f'Failed to load plugin module {modname}, which provides a plugin required by {stack[-1][1]}: {e}')
+                warnings.warn(
+                    f'Failed to load plugin module {modname}, which provides a plugin required by {stack[-1][1]}: {e}',
+                    PluginWarning,
+                    skip_file_prefixes=(CORE_PREFIX,),
+                )
                 return _Result.BLOCKED
 
         if modname not in self._modules:
@@ -1951,13 +1966,17 @@ def discover_plugin_modules() -> tuple[str, ...]:
        `my-plugins = "my_package.frit_plugins"`
 
        The entry point names are ignored. Entry points that refer to an
-       object within a module are logged and skipped. The modules are not
+       object within a module are warned about and skipped. The modules are not
        imported; pass the names to `load_plugin_module()` to load them.'''
     modules = set()
 
     for ep in entry_points(group=PLUGIN_ENTRY_POINT_GROUP):
         if ':' in ep.value:
-            _LOGGER.warning(f'Ignoring plugin entry point "{ep.name}" ({ep.value}): it must refer to a module, not an object.')
+            warnings.warn(
+                f'Ignoring plugin entry point "{ep.name}" ({ep.value}): it must refer to a module, not an object.',
+                PluginWarning,
+                skip_file_prefixes=(CORE_PREFIX,),
+            )
             continue
 
         modules.add(ep.module)

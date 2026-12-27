@@ -1,0 +1,118 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Checks that the exceptions and warnings of every package follow the conventions of FRITException and FRITWarning.'''
+
+import ast
+
+from importlib import import_module
+from pathlib import Path
+from typing import TYPE_CHECKING, Final
+lazy import pickle
+
+import pytest
+
+from frit.core.dat.write import WriteReport
+from frit.core.types.exceptions import FRITException
+from frit.core.types.warnings import FRITWarning
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+_PACKAGES: Final = Path(__file__).resolve().parents[2] / 'packages'
+_ROOTS: Final = (_PACKAGES / 'frit-core', _PACKAGES / 'frit-config')
+
+# The arguments for creating exceptions that take more than a message.
+_ARGUMENTS: Final = frozendict({
+    'frit.core.dat.plugin.DatabaseParseError': ('message', ()),
+    'frit.core.dat.retroachievements.api._RateLimited': ('30',),
+    'frit.core.dat.write.DATWriteLossError': (WriteReport(format='xml', name='Test', entries=1),),
+    'frit.core.plugin.PluginReloadError': (frozendict({('module', 'plugin'): 'reason'}),),
+    'frit.core.rom.header.exceptions.HeaderValidationError': ('header', 'field', 'detail'),
+})
+
+
+def _sources() -> Iterator[tuple[str, ast.Module]]:
+    '''Yield the name and syntax tree of every module.'''
+    for root in _ROOTS:
+        for path in sorted((root / 'frit').rglob('*.py')):
+            name = '.'.join(path.relative_to(root).with_suffix('').parts).removesuffix('.__init__')
+            yield name, ast.parse(path.read_text(encoding='utf-8'))
+
+
+_SOURCES: Final = tuple(_sources())
+
+
+def _classes() -> Iterator[type[Exception]]:
+    '''Yield every exception and warning class defined at the top level of a module.'''
+    for name, tree in _SOURCES:
+        names = [node.name for node in tree.body if isinstance(node, ast.ClassDef) and node.bases]
+
+        if names:
+            try:
+                module = import_module(name)
+            except ImportError:
+                # Only modules for optional dependencies and other platforms cannot be imported.
+                continue
+
+            yield from (
+                value for value in map(lambda x: getattr(module, x, None), names)
+                if isinstance(value, type) and issubclass(value, Exception)
+            )
+
+
+_CLASSES: Final = tuple(_classes())
+
+
+def _name(value: type) -> str:
+    return f'{value.__module__}.{value.__qualname__}'
+
+
+def _called(node: ast.AST | None) -> str | None:
+    '''Return the last component of the name of a class that is used directly or called.'''
+    target = node.func if isinstance(node, ast.Call) else node
+
+    if isinstance(target, ast.Attribute):
+        return target.attr
+
+    return target.id if isinstance(target, ast.Name) else None
+
+
+def test_classes_found() -> None:
+    '''The checks MUST cover the classes of every package.'''
+    assert {value.__module__.split('.')[1] for value in _CLASSES} >= {'core', 'config'}
+
+
+@pytest.mark.parametrize('value', _CLASSES, ids=_name)
+def test_base_class(value: type[Exception]) -> None:
+    '''Every exception MUST be a FRITException, and every warning a FRITWarning.'''
+    assert issubclass(value, FRITWarning if issubclass(value, Warning) else FRITException)
+
+
+def test_no_bare_base_classes() -> None:
+    '''The base classes MUST NOT be raised or emitted directly.'''
+    found = []
+
+    for name, tree in _SOURCES:
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Raise) and _called(node.exc) == 'FRITException':
+                found.append((name, node.lineno))
+            elif isinstance(node, ast.Call) and _called(node) in ('warn', 'warn_explicit'):
+                arguments = [*node.args, *(keyword.value for keyword in node.keywords)]
+                if any(_called(argument) == 'FRITWarning' for argument in arguments):
+                    found.append((name, node.lineno))
+
+    assert found == []
+
+
+@pytest.mark.parametrize('value', [value for value in _CLASSES if not issubclass(value, Warning)], ids=_name)
+def test_pickling(value: type[Exception]) -> None:
+    '''Every exception MUST be the same after crossing a process boundary.'''
+    error = value(*_ARGUMENTS.get(_name(value), ('message',)))
+    restored = pickle.loads(pickle.dumps(error))
+    assert type(restored) is value
+    assert restored.args == error.args
+    assert str(restored) == str(error)
+    attributes = [name for base in value.__mro__ for name in vars(base).get('__slots__', ())]
+    assert {name: getattr(restored, name) for name in attributes} == {name: getattr(error, name) for name in attributes}
+    assert vars(restored) == vars(error)

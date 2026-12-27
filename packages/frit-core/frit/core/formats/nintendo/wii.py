@@ -5,6 +5,7 @@
    Wii digital titles in WAD format.'''
 
 import io
+import logging
 import struct
 
 from dataclasses import dataclass
@@ -12,7 +13,6 @@ from enum import IntEnum, StrEnum, unique
 from typing import TYPE_CHECKING, cast
 lazy import hashlib
 lazy import os
-lazy import warnings
 
 lazy from pathlib import Path
 
@@ -62,6 +62,8 @@ if TYPE_CHECKING:
     from ...rom.base import ROM, ROMPart
     from ...types.file import ROBinary
     from ...types.info import InfoDict, InfoProp
+
+_LOGGER: Final = logging.getLogger(__name__)
 
 PLATFORM: Final = Platform.NINTENDO_WII
 
@@ -475,7 +477,7 @@ class WiiDisc(
         '''Return the decoded disc data of an image opened by frit.core.file.open_file(), and any other files it uses.
 
            The other files are given as pairs of their names and data, leaving out the file that was opened. Problems
-           that do not prevent the image from being read are reported as warnings only if `report` is True, so that
+           that do not prevent the image from being read are logged as warnings only if `report` is True, so that
            they are reported when a ROM is loaded but not when files are checked against the format. The default
            implementation returns the data returned by _load() and no other files.'''
         return cls._load(file), ()
@@ -838,7 +840,7 @@ class WiiWBFS(
 
             if opened != 0:
                 if report:
-                    warnings.warn(f'{name} is not the first file of a split WBFS image, reading the image from {first}', UserWarning, stacklevel=2)
+                    _LOGGER.warning(f'{name} is not the first file of a split WBFS image, reading the image from {first}')
 
                 try:
                     files.append((first, siblings[first]))
@@ -862,11 +864,9 @@ class WiiWBFS(
         wbfs = WBFSFile(tuple(file.file if stream is None else stream for _, stream in files))
 
         if report and wbfs.missing_size:
-            warnings.warn(
+            _LOGGER.warning(
                 f'WBFS image {files[0][0]} is missing {wbfs.missing_size} bytes of data, which are unavailable: '
                 f'{_wbfs_file_name(name, len(files))} is missing, or a file of the image is truncated',
-                UserWarning,
-                stacklevel=2,
             )
 
         others = tuple((part, stream) for part, stream in files if stream is not None)

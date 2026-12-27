@@ -50,11 +50,12 @@
    filesystem is read by providing a stream covering the disc from its start, and
    the offset of the session within it.'''
 
+import logging
+
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 lazy import bz2
 lazy import lzma
-lazy import warnings
 lazy import zlib
 
 from .filesystem import _Children, _Directory, _DirectoryReader, _Extent, _FilesystemFile, _Stream
@@ -68,6 +69,8 @@ if TYPE_CHECKING:
     from typing import ClassVar, Final, Self
 
     from ...types.file import ROBinary
+
+_LOGGER: Final = logging.getLogger(__name__)
 
 # Bounds on the SUSP continuation areas followed from a single System Use field.
 _MAX_CONTINUATION_AREAS: Final = 64
@@ -638,7 +641,7 @@ class ISO9660Image(_Stream, ROMFSImage):
         with self._source_lock:
             if extension not in self._warned:
                 self._warned.add(extension)
-                warnings.warn(f'{extension} extensions are not supported and will be ignored', UserWarning, stacklevel=3)
+                _LOGGER.warning(f'{extension} extensions are not supported and will be ignored')
 
     def _validate_record(self: Self, record: bytes) -> None:
         if len(record) < 0x22 or record[0] != len(record) or not record[0x20] or 0x21 + record[0x20] > len(record):
@@ -721,10 +724,10 @@ class ISO9660Image(_Stream, ROMFSImage):
                     break
                 start, count = continuation
                 if areas == _MAX_CONTINUATION_AREAS:
-                    warnings.warn(f'Ignoring SUSP continuation areas beyond the first {_MAX_CONTINUATION_AREAS}', RuntimeWarning, stacklevel=3)
+                    _LOGGER.warning(f'Ignoring SUSP continuation areas beyond the first {_MAX_CONTINUATION_AREAS}')
                     break
                 if count > remaining:
-                    warnings.warn(f'Ignoring SUSP continuation areas beyond {_MAX_CONTINUATION_BYTES} bytes in total', RuntimeWarning, stacklevel=3)
+                    _LOGGER.warning(f'Ignoring SUSP continuation areas beyond {_MAX_CONTINUATION_BYTES} bytes in total')
                     break
                 seen.add(start)
                 areas += 1

@@ -6,6 +6,7 @@
 import errno
 import io
 import logging
+import os
 
 from annotationlib import Format
 from contextlib import contextmanager, nullcontext, suppress
@@ -15,7 +16,6 @@ from typing import TYPE_CHECKING, Any, Final, NoReturn, Protocol, Self, TypeGuar
 from weakref import WeakKeyDictionary
 lazy import functools
 lazy import inspect
-lazy import os
 lazy import stat
 lazy import sys
 lazy import warnings
@@ -23,6 +23,9 @@ lazy import weakref
 
 lazy from importlib import import_module
 lazy from uuid import uuid4
+
+from .types.exceptions import FRITException
+lazy from .types.warnings import APIWarning
 
 if TYPE_CHECKING:
     from collections.abc import Buffer, Callable, Iterable, Iterator
@@ -35,6 +38,9 @@ if TYPE_CHECKING:
     from .types.file import ROBinary, WRBinary, WRBinaryFile
 
 _LOGGER: Final = logging.getLogger(__name__)
+
+#: The directory of frit.core, for the `skip_file_prefixes` argument of `warnings.warn()`, so that warnings refer to external code.
+CORE_PREFIX: Final = os.path.join(os.path.dirname(os.path.abspath(__file__)), '')
 
 type PathFingerprint = tuple[Path, int, int, int, int, int] | None
 type PathDependency = tuple[Path, PathFingerprint]
@@ -425,8 +431,8 @@ def copy_file_data(
             elif source_offset != 0:
                 warnings.warn(
                     'Non-zero source offset specified for non-seekable source stream.',
-                    RuntimeWarning,
-                    stacklevel=2,
+                    APIWarning,
+                    skip_file_prefixes=(CORE_PREFIX,),
                 )
 
         if target_offset is not None:
@@ -437,8 +443,8 @@ def copy_file_data(
             elif target_offset != 0:
                 warnings.warn(
                     'Non-zero target offset specified for non-seekable target stream.',
-                    RuntimeWarning,
-                    stacklevel=2,
+                    APIWarning,
+                    skip_file_prefixes=(CORE_PREFIX,),
                 )
 
         with _read_ahead(source):
@@ -694,7 +700,7 @@ def _links_unsupported(error: OSError, /) -> bool:
     }
 
 
-class _ExclusiveRenameUnsupported(OSError):
+class _ExclusiveRenameUnsupported(FRITException, OSError):
     '''An exclusive rename is unavailable on the host system or filesystem.'''
 
 
@@ -956,7 +962,7 @@ def refuse_existing_path(path: Path) -> None:
         raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(path))
 
 
-class ReflinkUnsupported(OSError):
+class ReflinkUnsupported(FRITException, OSError):
     '''Raised by reflink_file() if the system or the filesystem cannot make a reflink of the file.'''
 
 

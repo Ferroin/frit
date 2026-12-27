@@ -50,12 +50,12 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
+from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_MULTI_FILE, PRIORITY_STEP
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical.isz import isz_capacity, load_isz
 lazy from ...rom.systems.megacd import libretro_serial
-lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
@@ -123,7 +123,7 @@ _RA_NOT_SEGA_CD: Final = 'Hashing failed: Not a Sega CD'
 _LIBRETRO_SCAN_SIZE: Final = 0x201
 
 
-class NotMegaCDDisc(ValueError):
+class NotMegaCDDisc(FRITException, ValueError):
     '''Raised when a disc image does not have the structure needed to boot on a Mega CD.'''
     __slots__ = ()
 

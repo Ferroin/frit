@@ -4,6 +4,8 @@
 '''Loading of the plugin modules selected by the `plugins` section of the configuration.'''
 
 import logging
+import os
+import warnings
 
 from typing import TYPE_CHECKING
 lazy from importlib import import_module
@@ -22,6 +24,7 @@ lazy from frit.core.plugin import (
     path_options,
     validate_plugin_module,
 )
+lazy from frit.core.types.warnings import PluginWarning
 
 lazy from .loader import ConfigError
 
@@ -34,6 +37,8 @@ if TYPE_CHECKING:
     from .model import Config, PluginSettings
 
 _LOGGER: Final = logging.getLogger(__name__)
+# The directory of frit.config, which is skipped so that warnings refer to external code.
+_CONFIG_PREFIX: Final = os.path.join(os.path.dirname(os.path.abspath(__file__)), '')
 _MANAGER_LOCKS: Final[KeyedLock[int]] = KeyedLock()
 
 type _ModuleArgs = tuple[Mapping[str, Mapping[str, Any]], tuple[str, ...]]
@@ -147,7 +152,7 @@ def load_plugin_modules(config: Config, manager: PluginManager | None = None) ->
     is first read.
 
     Raises ConfigError if a default module or a module listed in the `plugins` section cannot be loaded, or if a module set to
-    `false` was already loaded. Failures to load advertised modules that are not listed are logged as warnings instead.
+    `false` was already loaded. Failures to load advertised modules that are not listed emit a `PluginWarning` instead.
     '''
     manager = PLUGIN_MANAGER if manager is None else manager
 
@@ -175,7 +180,7 @@ def load_plugin_modules(config: Config, manager: PluginManager | None = None) ->
                 if modname in configured or modname in defaults:
                     raise ConfigError(f'Failed to load plugin module {modname}: {e}') from e
 
-                _LOGGER.warning(f'Failed to load advertised plugin module {modname}: {e}')
+                warnings.warn(f'Failed to load advertised plugin module {modname}: {e}', PluginWarning, skip_file_prefixes=(_CONFIG_PREFIX,))
 
 
 def _warn_dependents(manager: PluginManager, modname: str, plugin_id: str | None) -> None:
@@ -214,7 +219,7 @@ def reload_plugin_modules(old: Config, new: Config, manager: PluginManager | Non
     Plugins requiring a module or plugin that is unloaded are BLOCKED, and are listed in a warning. This is not an error.
 
     Raises ConfigError if a default module or a module listed in the `plugins` section of `new` cannot be loaded, or if a plugin
-    of such a module cannot be reloaded. Failures of other modules and plugins are logged as warnings instead.
+    of such a module cannot be reloaded. Failures of other modules and plugins emit a `PluginWarning` instead.
     '''
     manager = PLUGIN_MANAGER if manager is None else manager
 
@@ -249,7 +254,7 @@ def reload_plugin_modules(old: Config, new: Config, manager: PluginManager | Non
                     if modname in required:
                         raise ConfigError(f'Failed to load plugin module {modname}: {e}') from e
 
-                    _LOGGER.warning(f'Failed to load advertised plugin module {modname}: {e}')
+                    warnings.warn(f'Failed to load advertised plugin module {modname}: {e}', PluginWarning, skip_file_prefixes=(_CONFIG_PREFIX,))
 
                 continue
 
@@ -270,14 +275,14 @@ def reload_plugin_modules(old: Config, new: Config, manager: PluginManager | Non
                 fatal = {ref: reason for ref, reason in e.failures.items() if ref.module in required}
                 for ref, reason in e.failures.items():
                     if ref.module not in required:
-                        _LOGGER.warning(f'Failed to reload advertised plugin {ref}: {reason}')
+                        warnings.warn(f'Failed to reload advertised plugin {ref}: {reason}', PluginWarning, skip_file_prefixes=(_CONFIG_PREFIX,))
                 if fatal:
                     raise ConfigError(str(PluginReloadError(fatal))) from e
             except PluginException as e:
                 if any(modname in required for modname, _ in changes):
                     raise ConfigError(str(e)) from e
 
-                _LOGGER.warning(str(e))
+                warnings.warn(str(e), PluginWarning, skip_file_prefixes=(_CONFIG_PREFIX,))
 
         for modname, pid in removed:
             _LOGGER.info(f'Plugin {pid} from {modname} is disabled by the configuration.')
@@ -286,7 +291,7 @@ def reload_plugin_modules(old: Config, new: Config, manager: PluginManager | Non
             try:
                 manager.unload_plugin(modname, pid)
             except PluginException as e:
-                _LOGGER.warning(f'Failed to unload plugin {pid} from {modname}: {e}')
+                warnings.warn(f'Failed to unload plugin {pid} from {modname}: {e}', PluginWarning, skip_file_prefixes=(_CONFIG_PREFIX,))
 
 
 __all__: Final = (
