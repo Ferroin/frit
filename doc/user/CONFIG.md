@@ -45,7 +45,7 @@ concurrency:
 dats: null
 logging:
   file: null
-  level: NONE
+  level: null
 exclude-formats:
   rom: []
   patch: []
@@ -138,13 +138,13 @@ in the background when it starts and after each reload, as described in the [MCP
 
 ### `logging`
 
-- `logging.file`: a file to write log messages to, in addition to the console. Defaults to `null`, which only logs to
-  the console. The `--log-file` option overrides it. Missing directories leading to the file are created when logging
+- `logging.file`: a file to write log messages to, including warnings and errors, instead of the console. Defaults to
+  `null`, which logs to the console. The `--log-file` option overrides it. Missing directories leading to the file are created when logging
   is enabled, and a file or directory that cannot be created or opened is reported as a usage error.
-  While it is set, the console only shows messages at `ERROR` level or above; when `logging.level` is `CRITICAL`,
-  `ERROR` messages are still shown on the console.
+  Errors about how a command was invoked, including those about the configuration file, are always shown on the console.
 - `logging.level`: the lowest level of log messages to emit (`DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL`), or
-  `NONE`, the default, to disable logging. Matched ignoring case. The `--log-level` option overrides it.
+  `NONE` to disable logging, which also hides warnings and errors. Matched ignoring case. Defaults to `null`, which uses
+  `WARNING` for the CLI and `INFO` for the MCP server. The `--log-level` option overrides it.
 
 ### `exclude-formats`
 

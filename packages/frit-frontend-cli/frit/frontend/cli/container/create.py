@@ -20,7 +20,7 @@ from .util import CONTAINER_ID_TYPE, EXCLUDE_CONTAINER_FORMATS, get_container
 from ..util import progress_option
 lazy from .fs import File
 lazy from .._paths import output_stem
-lazy from ..util import copy_progress, parse_flags, publish_new_output
+lazy from ..util import CLIError, copy_progress, parse_flags, publish_new_output
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -39,7 +39,7 @@ def _creation_options(fmt: str, values: tuple[str, ...]) -> tuple[type[WritableC
     '''Get the writable format and parse the flags it declares.'''
     cls = REGISTRY[fmt]
     if not issubclass(cls, WritableContainer):
-        raise click.ClickException(f'{fmt} does not support container creation')
+        raise CLIError(f'{fmt} does not support container creation')
 
     flags = parse_flags(cls.META.create_flags, values, f'{fmt} containers')
 
@@ -89,7 +89,7 @@ def _write_container(
 
        The uncompressed bytes added are shown on a terminal.'''
     if output.exists() or output.is_symlink():
-        raise click.ClickException(f'Output already exists: {output}')
+        raise CLIError(f'Output already exists: {output}')
 
     try:
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -102,10 +102,10 @@ def _write_container(
                     cls.create(source, temporary, flags)
             # Container backends may raise library-specific errors while reading or writing data.
             except Exception as error:
-                raise click.ClickException(f'Could not write {output}: {error}') from error
+                raise CLIError(f'Could not write {output}: {error}') from error
             publish_new_output(str(temporary), output)
     except OSError as error:
-        raise click.ClickException(f'Could not write {output}: {error}') from error
+        raise CLIError(f'Could not write {output}: {error}') from error
 
 
 def _converted_name(source: Container, cls: type[WritableContainer]) -> str:
@@ -135,7 +135,7 @@ def create(fmt: str, input: Path, output: Path, flags: tuple[str, ...] = ()) -> 
     cls, options = _creation_options(fmt, flags)
 
     if input.is_dir() and not issubclass(cls, Archive):
-        raise click.ClickException('A directory input requires an archive output format')
+        raise CLIError('A directory input requires an archive output format')
 
     if output.is_dir():
         suffix = REGISTRY.output_extension(cast('type[Container]', cls))
@@ -178,7 +178,7 @@ def convert(
     cls, options = _creation_options(outputformat, flags)
     source = get_container(ctx, inputfile, ifmt, exclude_container_formats)
     if isinstance(source, Archive) and not issubclass(cls, Archive) and len(source.file_members) != 1:
-        raise click.ClickException('A source archive must contain exactly one file for conversion to a non-archive format')
+        raise CLIError('A source archive must contain exactly one file for conversion to a non-archive format')
 
     if outputfile.is_dir():
         outputfile /= _converted_name(source, cls) + REGISTRY.output_extension(cast('type[Container]', cls))

@@ -16,6 +16,8 @@ from frit.core.file.patch import ApplyFailed, InvalidSource
 lazy import frit.frontend.cli.patch.apply as apply_module
 lazy import frit.frontend.cli.patch.util as patch_util
 
+lazy from tests.frontend.cli.helpers import cli_error
+
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any
@@ -30,7 +32,7 @@ def test_apply_preserves_existing(alias: bool, source_file: Path, ips_file: Path
     output.write_bytes(b'abcdef')
     result = CliRunner().invoke(apply_module.apply, (str(source_file), str(ips_file), str(output)))
     assert result.exit_code != 0
-    assert 'already exists' in result.output
+    assert 'already exists' in cli_error(result)
     assert output.read_bytes() == source_file.read_bytes() == b'abcdef'
 
 

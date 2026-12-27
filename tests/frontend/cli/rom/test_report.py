@@ -24,6 +24,7 @@ lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.nintendo.nes import iNES
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
+lazy from tests.frontend.cli.helpers import log_messages
 lazy from tests.frontend.report_library import make_report_library
 lazy from tests.helpers import require_named_pipes, require_symlinks
 
@@ -496,7 +497,7 @@ def test_errors(workers: int, nes_data: bytes, tmp_path: Path, monkeypatch: pyte
 
     messages: list[str] = []
     monkeypatch.setattr(report_module, '_describe', fail)
-    monkeypatch.setattr(shared_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(shared_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
     output = tmp_path / 'report.csv'
 
     assert _summary(_invoke(str(roms), str(output))) == (1, 0, 1)
@@ -558,7 +559,7 @@ def test_recorded_output(workers: int, tmp_path: Path) -> None:
     result = _invoke('--report-format', 'json', str(library.roms), str(output))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     library.check('cli-rom', {
-        'errors': sorted(result.stderr.splitlines()),
+        'errors': sorted(message for _, message in log_messages(result.stderr)),
         'rows': json.loads(output.read_text(encoding='utf-8')),
         'summary': json.loads(result.stdout),
     }, concurrent=workers > 0)

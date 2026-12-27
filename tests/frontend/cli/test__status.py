@@ -16,6 +16,7 @@ import pytest
 
 lazy from click.testing import CliRunner
 
+from frit.frontend.cli.util import CLIError, ExitStatus
 lazy from frit.frontend.cli._status import STATUS_KEY, StatusReport, awaiting_input, get_status, start_status
 lazy from frit.frontend.cli.core import CLI
 
@@ -118,6 +119,7 @@ def test_nested_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
     (KeyboardInterrupt(), 'idle', None),
     (click.Abort(), 'idle', None),
     (click.UsageError('bad usage'), 'error', 'bad usage'),
+    (CLIError('broken output', ExitStatus.BAD_ROM), 'error', 'broken output'),
     (ValueError('internal'), 'error', None),
 ))
 def test_finish(exc: BaseException | None, state: str, msg: str | None, monkeypatch: pytest.MonkeyPatch) -> None:

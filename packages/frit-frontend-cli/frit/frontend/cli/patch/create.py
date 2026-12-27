@@ -21,7 +21,7 @@ lazy from frit.core.util import file_size, write_all
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, CountingOutput, get_creatable_patch, get_patch, parse_generate_flags, write_progress
 from .._paths import ArchivePath, open_raw_input, output_stem
 from ..util import progress_option
-lazy from ..util import ExitStatus, log_message, make_progress, new_output, processing_status, show_progress
+lazy from ..util import ExitStatus, make_progress, new_output, processing_status, show_progress
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -37,13 +37,13 @@ def _patch_errors(ctx: click.Context) -> Iterator[None]:
     try:
         yield
     except InvalidSource as exc:
-        log_message(_LOGGER, logging.ERROR, str(exc) or 'Source file is not valid for patch')
+        _LOGGER.error(str(exc) or 'Source file is not valid for patch')
         ctx.exit(ExitStatus.INVALID_SOURCE)
     except (ApplyFailed, InvalidTarget) as exc:
-        log_message(_LOGGER, logging.ERROR, str(exc) or 'Failed to apply patch correctly')
+        _LOGGER.error(str(exc) or 'Failed to apply patch correctly')
         ctx.exit(ExitStatus.PATCH_FAILED)
     except OSError as exc:
-        log_message(_LOGGER, logging.ERROR, str(exc))
+        _LOGGER.error(str(exc))
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
 

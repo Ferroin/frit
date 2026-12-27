@@ -19,11 +19,11 @@ import rich_click as click
 lazy from rich.progress import MofNCompleteColumn
 
 from frit.frontend._common.scan import ScanObserver
-lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common import scan as shared_scan
 lazy from frit.frontend._common.rom_cache import close_rom_caches
+lazy from frit.frontend._common.scan import FormatChoiceRequired
 
-from .util import OutputFormat, dump_yaml, get_output_format, log_message, make_progress, new_output, processing_status, show_progress
+from .util import CLIError, OutputFormat, dump_yaml, get_output_format, make_progress, new_output, processing_status, show_progress
 lazy from ._status import awaiting_input
 
 if TYPE_CHECKING:
@@ -65,7 +65,7 @@ class _ScanDisplay(ScanObserver):
         self.__advance(found)
 
     def error(self: Self, path: Path, error: str, /) -> None:
-        log_message(_LOGGER, logging.ERROR, f'Failed to process {path}: {error}')
+        _LOGGER.error(f'Failed to process {path}: {error}')
 
 
 @contextmanager
@@ -136,7 +136,7 @@ class _FormatChooser:
 
            The user is prompted for it with the display of the scan paused,
            unless a format was already chosen for the same formats.
-           FRITException is raised if no format was chosen before and the
+           FormatChoiceRequired is raised if no format was chosen before and the
            user cannot be prompted, as stdin is not a terminal or human
            output is not selected.'''
         if formats in self.__chosen:
@@ -145,9 +145,7 @@ class _FormatChooser:
         stdin = sys.stdin
 
         if get_output_format() is not OutputFormat.HUMAN or stdin is None or not stdin.isatty():
-            raise FRITException(
-                f'formats {", ".join(formats)} match it equally well, and one of them has to be chosen interactively',
-            )
+            raise FormatChoiceRequired(formats)
 
         with self.__display.paused(), awaiting_input():
             click.echo(f'Formats {", ".join(formats)} match {path} equally well.', err=True)
@@ -200,15 +198,15 @@ def run_scan[T](
 def report_output(reportfile: Path | None, default_name: str, report_format: str) -> Path:
     '''Return the path to write a report to, which is `reportfile`, or `default_name` with the format as its extension.
 
-       Raises click.ClickException if the path already exists or its
+       Raises CLIError if the path already exists or its
        parent directory does not.'''
     output = Path(f'{default_name}.{report_format}') if reportfile is None else reportfile
 
     if os.path.lexists(output):
-        raise click.ClickException(f'Output already exists: {output}')
+        raise CLIError(f'Output already exists: {output}')
 
     if not output.parent.is_dir():
-        raise click.ClickException(f'Output directory does not exist: {output.parent}')
+        raise CLIError(f'Output directory does not exist: {output.parent}')
 
     return output
 

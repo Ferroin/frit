@@ -9,6 +9,7 @@ lazy import gzip
 lazy from click.testing import CliRunner
 
 lazy from frit.frontend.cli.patch.auto import AUTO_CMD, auto_apply, auto_list
+lazy from tests.frontend.cli.helpers import cli_error
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -20,7 +21,7 @@ def test_auto_preserves_input(source_file: Path, ips_file: Path) -> None:
     '''Automatic patching MUST reject an output that aliases its input.'''
     result = CliRunner().invoke(auto_apply, (str(source_file), str(source_file)))
     assert result.exit_code != 0
-    assert 'already exists' in result.output
+    assert 'already exists' in cli_error(result)
     assert source_file.read_bytes() == b'abcdef'
 
 

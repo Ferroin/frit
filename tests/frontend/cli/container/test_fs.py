@@ -15,7 +15,6 @@ lazy from types import SimpleNamespace
 lazy from zipfile import ZipFile
 
 import pytest
-lazy import rich_click as click
 
 lazy from click.testing import CliRunner
 
@@ -24,6 +23,7 @@ lazy from frit.frontend._common.container import File, UnsupportedContainerError
 lazy from frit.frontend.cli.container import fs
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.rom.mount._tree import Kind
+lazy from frit.frontend.cli.util import CLIError, ExitStatus
 lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
@@ -430,13 +430,13 @@ def test_tree_close(tree: fs.ContainerTree) -> None:
         tree.read(handles[1], 0, 1)
 
 
-def test_click_errors_not_wrapped(zip_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cli_errors_not_wrapped(zip_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def fail(*_args: object) -> None:
-        raise click.ClickException('original message')
+        raise CLIError('original message', ExitStatus.BAD_CONTAINER)
 
     monkeypatch.setattr(fs, 'resolve_entry', fail)
     result = CliRunner().invoke(CLI, ('container', 'ls', str(zip_file), '/'))
-    assert result.exit_code == 1
+    assert result.exit_code == ExitStatus.BAD_CONTAINER
     assert 'original message' in result.stderr
 
 

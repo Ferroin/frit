@@ -14,7 +14,7 @@ lazy from frit.core.dat.diskcache import delete_old_cache
 lazy from frit.frontend._common.rom_cache import prune_rom_cache, rom_cache_stats
 
 from ..dat.util import dat_disk_cache
-from ..util import ExitStatus, emit_output, get_config, log_message
+from ..util import ExitStatus, emit_output, get_config
 
 if TYPE_CHECKING:
     from typing import Final
@@ -37,14 +37,14 @@ def stat(ctx: click.Context) -> None:
     try:
         stats = cache.stat()
     except OSError as exc:
-        log_message(_LOGGER, logging.ERROR, f'Failed to read the DAT cache in {cache.directory}: {exc}')
+        _LOGGER.error(f'Failed to read the DAT cache in {cache.directory}: {exc}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
     config = get_config().cache
     try:
         roms = rom_cache_stats(config)
     except (OSError, sqlite3.Error) as exc:
-        log_message(_LOGGER, logging.ERROR, f'Failed to read the ROM cache in {config.rom_path}: {exc}')
+        _LOGGER.error(f'Failed to read the ROM cache in {config.rom_path}: {exc}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
     output = {'dat': {'path': str(cache.directory), 'entries': stats.entries, 'size': stats.size}, 'rom': roms}
@@ -82,14 +82,14 @@ def prune(ctx: click.Context, check: bool = False) -> None:
         result = cache.prune()
         deleted, freed = delete_old_cache(config.old_dat_path)
     except OSError as exc:
-        log_message(_LOGGER, logging.ERROR, f'Failed to prune the DAT cache in {cache.directory}: {exc}')
+        _LOGGER.error(f'Failed to prune the DAT cache in {cache.directory}: {exc}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
     dats = {'removed': result.removed, 'freed': result.freed + freed, 'old-directory': deleted}
     try:
         roms = prune_rom_cache(config, check=check)
     except (OSError, sqlite3.Error) as exc:
-        log_message(_LOGGER, logging.ERROR, f'Failed to prune the ROM cache in {config.rom_path}: {exc}')
+        _LOGGER.error(f'Failed to prune the ROM cache in {config.rom_path}: {exc}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
     emit_output({

@@ -13,14 +13,16 @@ lazy import sys
 lazy from pathlib import Path
 lazy from threading import Lock
 
+lazy from frit.frontend._common.logging import FILE_LOG_DATEFMT, FILE_LOG_FORMAT, NONE_LOG_LEVEL
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from typing import Final, Self, TextIO
 
     from frit.config import Config
 
-_LOG_FORMAT: Final = '%(asctime)s %(levelname)-7s %(name)-20s %(message)s'
-_LOG_DATEFMT: Final = '%Y-%m-%d %H:%M:%S'
+#: The level used if neither the command line nor the configuration specifies one.
+_DEFAULT_LEVEL: Final = 'INFO'
 
 
 class _ManagedFileHandler(logging.FileHandler):
@@ -54,7 +56,7 @@ class _ManagedFileHandler(logging.FileHandler):
 class LogManager:
     '''Manage root logger handlers for the MCP server, supporting live reconfiguration and reopening.'''
 
-    __slots__ = ('__cli_file', '__cli_level', '__console_handler', '__file_handler', '__formatter', '__lock')
+    __slots__ = ('__cli_file', '__cli_level', '__console_handler', '__file_handler', '__formatter', '__lock', '__null_handler')
 
     def __init__(self: Self, cli_level: str | None = None, cli_file: Path | None = None) -> None:
         self.__cli_level = cli_level.upper() if cli_level is not None else None
@@ -63,10 +65,11 @@ class LogManager:
         self.__file_handler: _ManagedFileHandler | None = None
         self.__formatter: logging.Formatter | None = None
         self.__lock = Lock()
+        self.__null_handler: logging.NullHandler | None = None
 
     def _get_formatter(self: Self) -> logging.Formatter:
         if self.__formatter is None:
-            self.__formatter = logging.Formatter(_LOG_FORMAT, datefmt=_LOG_DATEFMT)
+            self.__formatter = logging.Formatter(FILE_LOG_FORMAT, datefmt=FILE_LOG_DATEFMT)
         return self.__formatter
 
     def _close_file_handler(self: Self, root: logging.Logger) -> None:
@@ -90,6 +93,11 @@ class LogManager:
         finally:
             handler.release()
 
+    def _remove_null_handler(self: Self, root: logging.Logger) -> None:
+        if self.__null_handler is not None:
+            root.removeHandler(self.__null_handler)
+            self.__null_handler = None
+
     def configure(self: Self, config: Config) -> None:
         '''Apply logging settings from `config`, honoring CLI overrides and keeping unchanged log files open.'''
         with self.prepare(config) as apply:
@@ -101,7 +109,7 @@ class LogManager:
 
            Call the returned function once to apply the settings. An unused
            replacement handler is closed when this context exits.'''
-        level = self.__cli_level if self.__cli_level is not None else config.logging.level
+        level = self.__cli_level or config.logging.level or _DEFAULT_LEVEL
         log_file = self.__cli_file if self.__cli_file is not None else config.logging.file
         normalized_level = level.upper()
         root = logging.getLogger()
@@ -117,34 +125,42 @@ class LogManager:
             def apply() -> None:
                 nonlocal replacement
                 if normalized_level == 'NONE':
+                    # Without any handler, logging would print warnings and errors to stderr.
+                    if self.__null_handler is None:
+                        self.__null_handler = logging.NullHandler()
+                        root.addHandler(self.__null_handler)
+
                     self._close_file_handler(root)
                     self._close_console_handler(root)
+                    root.setLevel(NONE_LOG_LEVEL)
                     return
 
-                formatter = self._get_formatter()
-                console_level = 'ERROR' if target is not None else normalized_level
-                if self.__console_handler is None:
-                    console = logging.StreamHandler(sys.stderr)
-                    console.setFormatter(formatter)
-                    console.setLevel(console_level)
-                    root.addHandler(console)
-                    self.__console_handler = console
-                else:
-                    self.__console_handler.setLevel(console_level)
+                # Handlers have a level as well, as records from worker processes started with an earlier level bypass that of the logger.
+                # New handlers are added before the old ones are removed, so that no messages are lost.
+                if target is None:
+                    if self.__console_handler is None:
+                        console = logging.StreamHandler(sys.stderr)
+                        console.setFormatter(self._get_formatter())
+                        root.addHandler(console)
+                        self.__console_handler = console
 
-                if target is None or replacement is not None:
+                    self.__console_handler.setLevel(normalized_level)
                     self._close_file_handler(root)
-                if replacement is not None:
-                    replacement.setFormatter(formatter)
-                    replacement.setLevel(normalized_level)
-                    root.addHandler(replacement)
-                    self.__file_handler = replacement
-                    replacement = None
-                elif self.__file_handler is not None:
-                    self.__file_handler.setLevel(normalized_level)
+                else:
+                    if replacement is not None:
+                        replacement.setFormatter(self._get_formatter())
+                        root.addHandler(replacement)
+                        self._close_file_handler(root)
+                        self.__file_handler = replacement
+                        replacement = None
 
-                root_level = 'ERROR' if target is not None and normalized_level == 'CRITICAL' else normalized_level
-                root.setLevel(root_level)
+                    if self.__file_handler is not None:
+                        self.__file_handler.setLevel(normalized_level)
+
+                    self._close_console_handler(root)
+
+                self._remove_null_handler(root)
+                root.setLevel(normalized_level)
 
             try:
                 yield apply
@@ -172,3 +188,4 @@ class LogManager:
         with self.__lock:
             self._close_file_handler(root)
             self._close_console_handler(root)
+            self._remove_null_handler(root)

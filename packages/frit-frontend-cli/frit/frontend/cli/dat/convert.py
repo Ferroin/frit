@@ -27,7 +27,7 @@ from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..util import progress_option
 lazy from .._databases import database_collection, get_database
-lazy from ..util import ExitStatus, emit_output, log_message, parse_flags
+lazy from ..util import CLIError, ExitStatus, emit_output, parse_flags
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -68,16 +68,16 @@ def _managed_databases(ctx: click.Context, db_id: str, dat_name: str | None) -> 
         plugin = get_database(db_id)
         check_source_format(plugin.DB_INFO.dat_format)
     except DATConversionError as error:
-        log_message(_LOGGER, logging.ERROR, f'The {db_id} database cannot be converted: {error}')
+        _LOGGER.error(f'The {db_id} database cannot be converted: {error}')
         ctx.exit(ExitStatus.NOT_SUPPORTED)
     except FRITException as error:
-        log_message(_LOGGER, logging.ERROR, str(error))
+        _LOGGER.error(str(error))
         ctx.exit(ExitStatus.BAD_DAT)
 
     try:
         collection = database_collection(plugin, label=f'Parsing {db_id} database')
     except (FRITException, OSError) as error:
-        log_message(_LOGGER, logging.ERROR, f'Failed to load the {db_id} database: {error}')
+        _LOGGER.error(f'Failed to load the {db_id} database: {error}')
         ctx.exit(ExitStatus.BAD_DAT)
 
     if dat_name is None:
@@ -85,12 +85,12 @@ def _managed_databases(ctx: click.Context, db_id: str, dat_name: str | None) -> 
 
     match collection.by_name(dat_name):
         case ():
-            log_message(_LOGGER, logging.ERROR, f'The {db_id} database has no DAT named {dat_name!r}')
+            _LOGGER.error(f'The {db_id} database has no DAT named {dat_name!r}')
             ctx.exit(ExitStatus.BAD_ARGUMENTS)
         case (database,):
             return (database,)
         case _:
-            log_message(_LOGGER, logging.ERROR, f'The {db_id} database has more than one DAT named {dat_name!r}')
+            _LOGGER.error(f'The {db_id} database has more than one DAT named {dat_name!r}')
             ctx.exit(ExitStatus.BAD_ARGUMENTS)
 
 
@@ -193,18 +193,18 @@ def convert(
             reports = (convert_database(dat, cls, output_file(output, dat.name, cls), options, strict=strict, entry_filter=entry_filter),)
     except DATWriteLossError as error:
         _log_losses((error.report,))
-        log_message(_LOGGER, logging.ERROR, f'{error}; nothing was written for it')
+        _LOGGER.error(f'{error}; nothing was written for it')
         ctx.exit(ExitStatus.NOT_SUPPORTED)
     except DATConversionError as error:
-        log_message(_LOGGER, logging.ERROR, str(error))
+        _LOGGER.error(str(error))
         ctx.exit(ExitStatus.NOT_SUPPORTED)
     except FileExistsError as error:
-        raise click.ClickException(f'Output already exists: {error.filename}') from error
+        raise CLIError(f'Output already exists: {error.filename}') from error
     except (SourceChanged, FRITException, ValueError) as error:
-        log_message(_LOGGER, logging.ERROR, f'Reading {source} failed: {error}')
+        _LOGGER.error(f'Reading {source} failed: {error}')
         ctx.exit(ExitStatus.BAD_DAT)
     except OSError as error:
-        raise click.ClickException(f'Could not write {output}: {error}') from error
+        raise CLIError(f'Could not write {output}: {error}') from error
 
     _log_losses(reports)
     emit_output([report.serializable_info for report in reports] if managed and dat_name is None else reports[0].serializable_info)

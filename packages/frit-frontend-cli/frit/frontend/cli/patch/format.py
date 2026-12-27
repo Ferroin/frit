@@ -17,7 +17,7 @@ from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from .._group import Group
 from .._paths import ArchivePath, patch_input
 lazy from ..format_id import resolve_format_id
-lazy from ..util import ExitStatus, emit_output, log_message
+lazy from ..util import ExitStatus, emit_output
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -56,7 +56,7 @@ def format_info(
     format_id = resolve_format_id(REGISTRY, format_id)
 
     if format_id not in REGISTRY:
-        log_message(_LOGGER, logging.ERROR, f'{format_id} is not a recognized format ID')
+        _LOGGER.error(f'{format_id} is not a recognized format ID')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
     fmt = REGISTRY[format_id]
@@ -122,7 +122,7 @@ def detect(
             output = {x.META.id: {'match': y.name, 'name': x.META.name} for x, y in detected}
             emit_output(output)
         else:
-            log_message(_LOGGER, logging.ERROR, f'No known patch formats detected for {patchfile}')
+            _LOGGER.error(f'No known patch formats detected for {patchfile}')
 
     if detected:
         ctx.exit(ExitStatus.SUCCESS)

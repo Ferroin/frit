@@ -435,9 +435,9 @@ def test_match_hashes(selection: str, matched: list[str], dat_file: Path, sample
 
 @pytest.mark.parametrize('quiet', (False, True))
 def test_match_hashes_not_recorded(quiet: bool, dat_file: Path, sample_rom: Path) -> None:
-    '''DATs that record none of the selected hashes MUST be named on stderr, even if warnings are not logged.'''
+    '''DATs that record none of the selected hashes MUST be named in a warning.'''
     result = CliRunner().invoke(CLI, (
-        '--log-level', 'critical', '--output-format', 'json', 'dat', 'match', '--match-hashes', 'sha512',
+        '--output-format', 'json', 'dat', 'match', '--match-hashes', 'sha512',
         *(('--quiet',) if quiet else ()), '--format', 'a2600', str(dat_file), str(sample_rom),
     ))
     assert result.exit_code == (ExitStatus.NO_MATCH if quiet else ExitStatus.SUCCESS), result.output

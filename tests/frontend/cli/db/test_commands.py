@@ -7,6 +7,7 @@ from importlib import import_module
 from typing import TYPE_CHECKING, Protocol, cast
 lazy import dataclasses
 lazy import json
+lazy import logging
 lazy import os
 lazy import zipfile
 lazy import zlib
@@ -863,12 +864,11 @@ def test_prefixed_fetch_progress() -> None:
 
 def test_export_container_failure(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''db export MUST report a failure to write an archive for the database it happened for.'''
-    import rich_click as click
-
     from frit.frontend.cli.db import export
+    from frit.frontend.cli.util import CLIError
 
     def fail(*args: object) -> None:
-        raise click.ClickException('synthetic write failure')
+        raise CLIError('synthetic write failure')
 
     _lr_files(config)
     monkeypatch.setattr(export, '_write_container', fail)
@@ -922,6 +922,8 @@ def test_implicit_parse_failures(config: Path, monkeypatch: pytest.MonkeyPatch, 
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
     assert cast('dict[str, object]', _invoke(config, 'update', 'libretro'))['databases'] == 1
+    # Invoking the CLI replaced the handlers of the root logger.
+    logging.getLogger().addHandler(caplog.handler)
     plugin = _databases.get_database('libretro')
     good = fetched_files_path(plugin) / 'Good.rdb'
     good.write_bytes(b'RARCHDB\0' + bytes(8))

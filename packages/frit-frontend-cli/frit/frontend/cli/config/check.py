@@ -3,12 +3,21 @@
 
 '''Command for checking that the configuration file can be loaded.'''
 
+import logging
+
+from typing import TYPE_CHECKING
+
 import rich_click as click
 
 lazy from frit.config import ConfigError, find_config_file, load_config_file
 lazy from frit.frontend._common.plugins import plugin_problems
 
 lazy from ..util import CONFIG_FILE_KEY, ExitStatus, emit_output
+
+if TYPE_CHECKING:
+    from typing import Final
+
+_LOGGER: Final = logging.getLogger(__name__)
 
 
 @click.command(name='check')
@@ -32,7 +41,7 @@ def check(ctx: click.Context) -> None:
     try:
         config = load_config_file(path)
     except ConfigError as e:
-        click.echo(str(e), err=True)
+        _LOGGER.error(str(e))
         ctx.exit(ExitStatus.BAD_CONFIGURATION)
 
     errors, warnings = plugin_problems(config)
@@ -47,11 +56,11 @@ def check(ctx: click.Context) -> None:
             warnings.append(f'mcp.disabled-tools lists unknown tools: {", ".join(unknown)}')
 
     for warning in warnings:
-        click.echo(f'Warning: {path}: {warning}', err=True)
+        _LOGGER.warning(f'{path}: {warning}')
 
     if errors:
         for error in errors:
-            click.echo(f'{path}: {error}', err=True)
+            _LOGGER.error(f'{path}: {error}')
         ctx.exit(ExitStatus.BAD_CONFIGURATION)
 
     emit_output(f'{path} is valid')

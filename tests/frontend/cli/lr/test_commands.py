@@ -27,6 +27,7 @@ lazy from frit.core.rom.hash import LibRetroCRC
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.rom.info import info
 lazy from frit.frontend.cli.util import ExitStatus
+lazy from tests.frontend.cli.helpers import log_messages
 lazy from tests.frontend.report_library import make_report_library
 lazy from tests.helpers import FetchGeneration
 
@@ -469,7 +470,7 @@ def test_recorded_report(workers: int, lr_config: Path, tmp_path: Path) -> None:
     ))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     library.check('cli-lr', {
-        'errors': sorted(result.stderr.splitlines()),
+        'errors': sorted(message for _, message in log_messages(result.stderr)),
         'rows': json.loads(output.read_text(encoding='utf-8')),
         'summary': json.loads(result.stdout),
     }, concurrent=workers > 0)

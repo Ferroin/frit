@@ -388,8 +388,9 @@ path, identifies the ROM in the results.
   those of `map_parallel()` do.
 - Domain-specific exceptions raised by every package other than those in `frit.native` inherit from
   `frit.core.types.exceptions.FRITException`, which is never raised itself. They can be pickled, so they can be raised in
-  worker processes. Exceptions that cancel an operation instead of reporting an error derive from `BaseException`.
+  worker processes. Exceptions that report that an operation was cancelled are the only others.
 - Problems that can be fixed in Python code are reported with `warnings.warn()`, using subclasses of
   `frit.core.types.warnings.FRITWarning`: `PluginWarning` for broken plugins, and `APIWarning` for incorrect use of the
   API. They can be filtered, or turned into errors, with the `warnings` module. Problems with the environment,
-  configuration files, or user data, such as damaged ROMs, are logged with the `logging` module instead.
+  configuration files, or user data, such as damaged ROMs, are logged with the `logging` module instead. The frontends
+  log Python warnings as well, as messages of the `py.warnings` logger.

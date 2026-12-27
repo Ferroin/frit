@@ -15,7 +15,7 @@ lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection
 
 from .util import DAT_ID_TYPE, DATPATH_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache, resolve_dat_path
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-from ..util import ExitStatus, emit_output, get_config, get_executor, log_message, progress_option
+from ..util import ExitStatus, emit_output, get_config, get_executor, progress_option
 lazy from .util import dat_load_progress
 lazy from .._databases import get_database
 
@@ -78,7 +78,7 @@ def cache(
             try:
                 get_database(datpath.id)
             except FRITException as exc:
-                log_message(_LOGGER, logging.ERROR, str(exc))
+                _LOGGER.error(str(exc))
                 ctx.exit(ExitStatus.BAD_DAT)
 
         result = CachePopulateResult(added=0, updated=0, evicted=0, broken=0, missing=0, errors=())
@@ -102,7 +102,7 @@ def cache(
                     progress=progress,
                 )
         except (FRITException, OSError, ValueError) as exc:
-            log_message(_LOGGER, logging.ERROR, f'Failed to cache DATs from {target}: {exc}')
+            _LOGGER.error(f'Failed to cache DATs from {target}: {exc}')
             ctx.exit(ExitStatus.BAD_DAT)
 
     output = {

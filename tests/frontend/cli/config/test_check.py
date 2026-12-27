@@ -20,6 +20,7 @@ lazy from frit.core.plugin import PLUGIN_MANAGER
 lazy from frit.frontend.cli.config.check import check
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
+lazy from tests.frontend.cli.helpers import log_messages
 
 if TYPE_CHECKING:
     from typing import Final, Self
@@ -143,24 +144,27 @@ def test_check_plugin_errors(plugins: dict[str, object], messages: tuple[str, ..
     config, result = _check(tmp_path, plugins)
     assert result.exit_code == ExitStatus.BAD_CONFIGURATION, result.output
     assert result.stdout == ''
-    assert result.stderr.startswith(f'{config}: ')
+    [(level, text)] = log_messages(result.stderr)
+    assert level == 'ERROR'
+    assert text.startswith(f'{config}: ')
     for message in messages:
         assert message in result.stderr
 
 
 def test_check_plugin_errors_all_reported(tmp_path: Path) -> None:
-    '''Every problem with the plugin settings MUST be reported, each on its own line.'''
+    '''Every problem with the plugin settings MUST be reported, each in its own message.'''
     config, result = _check(tmp_path, {
         MODULE: {'conf': {'size': -1}, 'plain': {'x': 1}, 'gone': True},
         '_frit_test_missing_module': True,
     })
     assert result.exit_code == ExitStatus.BAD_CONFIGURATION, result.output
-    lines = result.stderr.splitlines()
-    assert lines[0] == f'Warning: {config}: plugins.{MODULE}.gone: the module does not provide this plugin'
-    assert lines[1].startswith(f'{config}: plugins._frit_test_missing_module: the module cannot be imported: ')
-    assert lines[2:] == [
-        f'{config}: plugins.{MODULE}.conf: size must not be negative',
-        f'{config}: plugins.{MODULE}.plain: the plugin does not accept any options',
+    messages = log_messages(result.stderr)
+    assert messages[0] == ('WARNING', f'{config}: plugins.{MODULE}.gone: the module does not provide this plugin')
+    assert messages[1][0] == 'ERROR'
+    assert messages[1][1].startswith(f'{config}: plugins._frit_test_missing_module: the module cannot be imported: ')
+    assert messages[2:] == [
+        ('ERROR', f'{config}: plugins.{MODULE}.conf: size must not be negative'),
+        ('ERROR', f'{config}: plugins.{MODULE}.plain: the plugin does not accept any options'),
     ]
 
 
@@ -169,8 +173,8 @@ def test_check_unknown_plugins(tmp_path: Path) -> None:
     config, result = _check(tmp_path, {MODULE: {'gone': {'x': 1}, 'off': False}, '_frit_test_other': False})
     assert result.exit_code == 0, result.output
     assert result.stdout == f'{config} is valid\n'
-    assert result.stderr.splitlines() == [
-        f'Warning: {config}: plugins.{MODULE}.{plugin_id}: the module does not provide this plugin' for plugin_id in ('gone', 'off')
+    assert log_messages(result.stderr) == [
+        ('WARNING', f'{config}: plugins.{MODULE}.{plugin_id}: the module does not provide this plugin') for plugin_id in ('gone', 'off')
     ]
 
 
@@ -210,7 +214,7 @@ def test_check_disabled_tools(mcp: dict[str, object], warning: str | None, tmp_p
     result = CliRunner().invoke(CLI, ('-c', str(config), 'config', 'check'))
     assert result.exit_code == 0, result.output
     assert result.stdout == f'{config} is valid\n'
-    assert result.stderr == ('' if warning is None else f'Warning: {config}: {warning}\n')
+    assert log_messages(result.stderr) == ([] if warning is None else [('WARNING', f'{config}: {warning}')])
 
 
 def test_check_disabled_tools_without_mcp(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

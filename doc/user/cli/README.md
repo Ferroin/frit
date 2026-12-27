@@ -148,7 +148,7 @@ frit dat report --match-hashes +blake3,-md5 /path/to/dats /path/to/roms
 
 A file matches if every selected hash that the DAT records for it is equal, and the DAT records at least one of them.
 The size must also be equal if the DAT records it. If a DAT records none of the selected hashes, no file in it can match
-by hash, and the command names the DAT on stderr, whatever the log level is. Databases that only record identifiers,
+by hash, and the command warns about the DAT. Databases that only record identifiers,
 such as `retroachievements`, are not named. The option does not affect matches by identifiers, serial numbers, or names.
 
 `blake3`, `xxh3_64`, and `xxh3_128` need [optional packages](#rom-hashes). `dat match` reports a match as `weak` if only
@@ -338,9 +338,11 @@ result means.
 `--config-file FILE` (`-c FILE`) selects a configuration file; otherwise FRIT searches its user configuration folder for one.
 Command-line options override configuration values. See the [configuration guide](../CONFIG.md) for how configuration
 files are found and every option they accept, including the [plugins](../PLUGINS.md) to load. `--log-level` (`-l`) and
-`--log-file` control logging. The default log level is `NONE`. Console logs are formatted with Rich and sent to stderr.
-When a log file is configured, the console displays errors and critical messages. Missing directories leading to the
-log file are created. Command errors appear on stderr even when logging is disabled or set to `CRITICAL`.
+`--log-file` control logging, which includes the warnings and errors of all commands. The default log level is `WARNING`.
+Messages are formatted with Rich and sent to stderr, or only written to the log file if one is configured. Missing
+directories leading to the log file are created. With the level `NONE`, no messages are shown at all, so check the exit
+status. Errors about how a command was invoked, such as unknown options or an invalid configuration file, are always
+shown on stderr. Where this guide says that a command reports something on stderr, this applies as well.
 
 `frit config dump yaml`, `toml`, or `json` prints the effective configuration, including applicable global overrides.
 `frit config check` loads and validates the file given with `--config-file`, or else the file found in the user
@@ -398,7 +400,8 @@ since it was opened.
 If `frit-frontend-mcp` is installed in the same Python environment, `frit help` lists `mcp`.
 Use `frit mcp` to start the server.
 Put server options after `mcp`, for example `frit mcp --transport http --port 8000`.
-The server also accepts the root `--config-file` option. A server-specific `--config-file` takes precedence.
+The server also uses the root `--config-file`, `--log-file`, and `--log-level` options. Those given after `mcp` take
+precedence.
 Run `frit mcp --help` or see the [MCP server guide](../mcp/README.md) for startup options. Its short options are
 `-c` (`--config-file`), `-t` (`--transport`), `-h` (`--host`), `-p` (`--port`), and `-l` (`--log-level`); note that
 `-h` selects the host rather than showing help, which `--help` does.

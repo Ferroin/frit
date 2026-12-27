@@ -27,10 +27,10 @@ lazy from frit.config.model import (
 
 
 def test_defaults() -> None:
-    '''Only the version MUST be required, and logging MUST be disabled by default.'''
+    '''Only the version MUST be required, and the log level MUST be left to the frontend by default.'''
     config = Config.model_validate({'version': 1})
     assert config.dats is None
-    assert config.logging == LoggingConfig(file=None, level='NONE')
+    assert config.logging == LoggingConfig(file=None, level=None)
     assert config.exclude_formats == ExcludeFormatsConfig(rom=(), patch=(), container=(), dat=())
     assert config.mcp == MCPConfig()
     assert config.cli == CliConfig(autopatch=True)

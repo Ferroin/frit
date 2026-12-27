@@ -375,8 +375,8 @@ package.
   by cached properties or another demonstrated runtime requirement. The reason MUST be documented.
 - Custom exception classes outside of `frit.native` MUST be subclasses of `frit.core.types.exceptions.FRITException`, and MAY
   also derive from a built-in exception for compatibility. `FRITException` itself MUST NOT be raised. The only exemptions
-  are `BaseException` subclasses that cancel an operation, and private types that are used only for control flow and do not
-  represent errors.
+  are exceptions that report that an operation was cancelled, and private types that are used only for control flow and do
+  not represent errors. `tests/core/test_exceptions_and_warnings.py` checks these rules.
 - Exceptions MUST round-trip through `pickle`. Exception classes with additional attributes, or whose `__init__()` takes
   anything other than positional arguments passed on unchanged, MUST implement `__reduce__()`.
 - Custom warning classes MUST be subclasses of `frit.core.types.warnings.FRITWarning`, which itself MUST NOT be emitted.

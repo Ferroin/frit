@@ -15,8 +15,10 @@ frit-mcp --transport http --host 127.0.0.1 --port 8000
 
 The default transport is `stdio`. The `http` and `streamable-http` CLI choices both select streamable HTTP; `sse`
 selects SSE. The default HTTP host is `127.0.0.1` and port is `8000`. `--config-file` selects a configuration file.
-`--transport`, `--host`, `--port`, `--log-file`, and `--log-level` override configuration settings. Logging defaults to
-`NONE` and console logs use stderr so stdio protocol output stays separate. The short options are `-c`
+`--transport`, `--host`, `--port`, `--log-file`, and `--log-level` override configuration settings. The log level
+defaults to `INFO`. Messages are written to stderr, so that stdio protocol output stays separate, or only to the log
+file if one is configured. When the server is started with `frit mcp`, the options of the same names given before `mcp`
+are used as well. The short options are `-c`
 (`--config-file`), `-t` (`--transport`), `-h` (`--host`, not help), `-p` (`--port`), and `-l` (`--log-level`).
 
 The server uses the [same configuration file as the CLI](../CONFIG.md), including the

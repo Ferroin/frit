@@ -185,7 +185,7 @@ def test_rahash_unsupported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     messages: list[str] = []
     monkeypatch.setattr(rom_util, 'get_rom', lambda *args, **kwargs: rom)
     monkeypatch.setattr(rom_util, 'open_rom_cache', lambda _config: None)
-    monkeypatch.setattr(info_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(info_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
     result = CliRunner().invoke(info_module.rahash, (str(path),))
     assert result.exit_code == ExitStatus.NOT_SUPPORTED
     assert result.output == ''

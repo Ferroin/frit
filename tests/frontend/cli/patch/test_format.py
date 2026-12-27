@@ -3,7 +3,6 @@
 
 '''Tests for patch format information commands.'''
 
-import logging
 
 from typing import TYPE_CHECKING
 lazy import errno
@@ -54,7 +53,7 @@ def test_format_list(aliases: bool) -> None:
 def test_format_info_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Information requests for unknown formats MUST exit with the invalid-format status.'''
     messages: list[str] = []
-    monkeypatch.setattr(format_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(format_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
     result = CliRunner().invoke(format_info, ('bogus',))
     assert result.exit_code == ExitStatus.INVALID_FORMAT
     assert messages == ['bogus is not a recognized format ID']
@@ -93,7 +92,7 @@ def test_detect_none(quiet: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     path = tmp_path / 'unknown.bin'
     path.write_bytes(b'not a patch')
     messages: list[str] = []
-    monkeypatch.setattr(format_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(format_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
     result = CliRunner().invoke(detect, (*(('--quiet',) if quiet else ()), str(path)))
     assert result.exit_code == ExitStatus.AUTODETECTION_FAILED
     assert result.output == ''
@@ -136,12 +135,11 @@ def test_detect_exclude_formats_config(arguments: tuple[str, ...], excluded: boo
     assert ('ips' not in yaml.safe_load(result.output)) == excluded
 
 
-def test_exclude_formats_config_unknown(ips_file: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_exclude_formats_config_unknown(ips_file: Path, tmp_path: Path) -> None:
     '''Unknown format IDs in the `exclude-formats` configuration key MUST be warned about and ignored.'''
-    caplog.set_level(logging.WARNING)
     config = tmp_path / 'config.yaml'
     config.write_text('version: 1\nexclude-formats:\n  patch: [bogus, IPS]\n')
     result = CliRunner().invoke(CLI, ('--output-format', 'yaml', '-c', str(config), 'patch', 'format', 'detect', '--all', str(ips_file)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert 'ips' not in yaml.safe_load(result.stdout)
-    assert 'Ignoring unknown excluded patch format IDs: bogus' in [r.getMessage() for r in caplog.records]
+    assert 'Ignoring unknown excluded patch format IDs: bogus' in result.stderr

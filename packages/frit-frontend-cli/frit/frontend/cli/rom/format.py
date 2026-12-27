@@ -19,7 +19,7 @@ from .._group import Group
 from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 lazy from ..format_id import resolve_format_id
-lazy from ..util import ExitStatus, emit_output, log_message, processing_status
+lazy from ..util import ExitStatus, emit_output, processing_status
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -58,7 +58,7 @@ def format_info(
     format_id = resolve_format_id(FORMAT_REGISTRY, format_id)
 
     if format_id not in FORMAT_REGISTRY:
-        log_message(_LOGGER, logging.ERROR, f'{format_id} is not a recognized ROM format ID')
+        _LOGGER.error(f'{format_id} is not a recognized ROM format ID')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
     fmt = FORMAT_REGISTRY[format_id]
@@ -129,10 +129,10 @@ def detect(
             output = {x.META.id: {'match': y.name, 'name': x.META.name} for x, y in detected}
             emit_output(output)
         else:
-            log_message(_LOGGER, logging.ERROR, f'No known ROM formats detected for {romfile}')
+            _LOGGER.error(f'No known ROM formats detected for {romfile}')
 
         if undetectable:
-            log_message(_LOGGER, logging.ERROR, f'Cannot determine format of {romfile}: the archive holds more than one file that may be the ROM')
+            _LOGGER.error(f'Cannot determine format of {romfile}: the archive holds more than one file that may be the ROM')
 
     if detected and not undetectable:
         ctx.exit(ExitStatus.SUCCESS)

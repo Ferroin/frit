@@ -19,12 +19,15 @@ from frit.core.types.warnings import FRITWarning
 from frit.frontend._common.dat_load import DatabaseProblem
 from frit.frontend._common.scan import ScanFailure
 from frit.frontend._common.selection import SkipReason
+from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
 _PACKAGES: Final = Path(__file__).resolve().parents[2] / 'packages'
-_ROOTS: Final = tuple(_PACKAGES / name for name in ('frit-core', 'frit-config', 'frit-frontend-common'))
+_ROOTS: Final = tuple(_PACKAGES / name for name in (
+    'frit-core', 'frit-config', 'frit-frontend-common', 'frit-frontend-cli', 'frit-frontend-mcp',
+))
 
 # The arguments for creating exceptions that take more than a message.
 _ARGUMENTS: Final = frozendict({
@@ -33,6 +36,8 @@ _ARGUMENTS: Final = frozendict({
     'frit.core.dat.write.DATWriteLossError': (WriteReport(format='xml', name='Test', entries=1),),
     'frit.core.plugin.PluginReloadError': (frozendict({('module', 'plugin'): 'reason'}),),
     'frit.core.rom.header.exceptions.HeaderValidationError': ('header', 'field', 'detail'),
+    'frit.frontend.cli._databases.DatabaseFailure': ('message', ExitStatus.BAD_DAT),
+    'frit.frontend.cli.util.CLIError': ('message', ExitStatus.BAD_ROM),
     'frit.frontend._common.dat_load.DatabaseUnavailable': ('test-db', DatabaseProblem.NOT_PARSED),
     'frit.frontend._common.output_path.UnsafePath': ('message', SkipReason.CLASH),
     'frit.frontend._common.plan._GameClash': (PurePosixPath('game/file.bin'), 1),
@@ -40,6 +45,10 @@ _ARGUMENTS: Final = frozendict({
     'frit.frontend._common.scan.RunCancelled': ((ScanFailure(path=Path('file.bin'), error='broken'),),),
     'frit.frontend._common.selection.DatChanged': (Path('test.dat'),),
 })
+
+
+# Exceptions that only leave nested functions, and never reach code outside of their module.
+_CONTROL_FLOW: Final = frozenset({'frit.frontend.cli.config.setup._Quit'})
 
 
 def _sources() -> Iterator[tuple[str, ast.Module]]:
@@ -95,8 +104,8 @@ def test_classes_found() -> None:
 
 @pytest.mark.parametrize('value', _CLASSES, ids=_name)
 def test_base_class(value: type[Exception]) -> None:
-    '''Every exception MUST be a FRITException, and every warning a FRITWarning, except for those that report a cancelled run.'''
-    if issubclass(value, CancelledError):
+    '''Every exception MUST be a FRITException, and every warning a FRITWarning, except for those that do not report an error.'''
+    if issubclass(value, CancelledError) or _name(value) in _CONTROL_FLOW:
         return
 
     assert issubclass(value, FRITWarning if issubclass(value, Warning) else FRITException)
@@ -108,7 +117,10 @@ def test_no_bare_base_classes() -> None:
 
     for name, tree in _SOURCES:
         for node in ast.walk(tree):
-            if isinstance(node, ast.Raise) and _called(node.exc) == 'FRITException':
+            if (
+                isinstance(node, ast.Raise) and _called(node.exc) == 'FRITException'
+                or isinstance(node, ast.Call) and _called(node) == 'FRITException'
+            ):
                 found.append((name, node.lineno))
             elif isinstance(node, ast.Call) and _called(node) in ('warn', 'warn_explicit'):
                 arguments = [*node.args, *(keyword.value for keyword in node.keywords)]

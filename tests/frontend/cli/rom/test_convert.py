@@ -91,7 +91,7 @@ def test_convert_unsupported(
     '''Unsupported conversions MUST exit with the invalid-format status without writing output.'''
     output = tmp_path / 'output.nes'
     messages: list[str] = []
-    monkeypatch.setattr(convert_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(convert_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
     result = CliRunner().invoke(
         convert_module.convert, ('--input-format', ifmt, '--no-autopatch', str(get_test_data('240pee.nes')), ofmt, str(output)),
     )

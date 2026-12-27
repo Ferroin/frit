@@ -23,6 +23,7 @@ lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.rom import ROM
 lazy from tests.core.formats.microsoft.helpers import Volume, dir_entry
 lazy from tests.core.rom.fs.helpers import LINKED_TREE, MemoryImage
+lazy from tests.frontend.cli.helpers import cli_error
 lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
@@ -102,7 +103,7 @@ def test_invalid_paths(rom: tuple[Path, dict[str, ROMFSImage]], command: str, pa
     '''Invalid paths and using files as directories MUST return useful errors.'''
     result = CliRunner().invoke(fs_module.FS, (command, str(rom[0]), path))
     assert result.exit_code != 0
-    assert message in result.output
+    assert message in cli_error(result)
 
 
 @pytest.mark.parametrize('source, existing', (('fs0/FILE', False), ('fs0/FILE', True), ('fs0/SUB', False), ('fs0/SUB', True)))
@@ -203,7 +204,7 @@ def test_cp_unsafe_names(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path
     destination = tmp_path / 'output'
     result = CliRunner().invoke(fs_module.FS, ('cp', str(rom[0]), '/', str(destination)))
     assert result.exit_code != 0
-    assert 'Unsafe ROM entry name' in result.output
+    assert 'Unsafe ROM entry name' in cli_error(result)
     assert not destination.exists()
 
 
@@ -213,7 +214,7 @@ def test_cp_directory_to_file(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path:
     destination.write_bytes(b'preserved')
     result = CliRunner().invoke(fs_module.FS, ('cp', str(rom[0]), 'fs0/SUB', str(destination)))
     assert result.exit_code != 0
-    assert 'Not a directory' in result.output
+    assert 'Not a directory' in cli_error(result)
     assert destination.read_bytes() == b'preserved'
 
 
@@ -225,7 +226,7 @@ def test_filesystem_error(rom: tuple[Path, dict[str, ROMFSImage]], monkeypatch: 
     monkeypatch.setattr(fs_module, 'resolve_entries', fail)
     result = CliRunner().invoke(fs_module.FS, ('ls', str(rom[0]), '/'))
     assert result.exit_code != 0
-    assert 'Malformed filesystem' in result.stderr
+    assert 'Malformed filesystem' in cli_error(result)
 
 
 def test_cp_parent_symlink(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path) -> None:
@@ -274,7 +275,7 @@ def test_cat_symlinks(linked: Path, options: tuple[str, ...], path: str, output:
 def test_cat_invalid_symlinks(linked: Path, path: str, message: str) -> None:
     result = CliRunner().invoke(fs_module.FS, ('cat', str(linked), path))
     assert result.exit_code != 0
-    assert message in result.output
+    assert message in cli_error(result)
 
 
 @pytest.mark.parametrize('mode', ('auto', 'link'))
@@ -349,7 +350,7 @@ def test_cp_link_collision(linked: Path, tmp_path: Path) -> None:
     (target / 'rel').write_bytes(b'preserved')
     result = CliRunner().invoke(fs_module.FS, ('cp', '--symlinks', 'link', str(linked), 'fs0/rel', str(target)))
     assert result.exit_code != 0
-    assert 'Output already exists' in result.output
+    assert 'Output already exists' in cli_error(result)
     assert (target / 'rel').read_bytes() == b'preserved'
 
 
@@ -357,7 +358,7 @@ def test_cp_links_unsupported(linked: Path, tmp_path: Path, monkeypatch: pytest.
     monkeypatch.setattr(fs_module, '_symlinks_supported', lambda: False)
     result = CliRunner().invoke(fs_module.FS, ('cp', '--symlinks', 'link', str(linked), 'fs0', str(tmp_path / 'output')))
     assert result.exit_code != 0
-    assert 'cannot be created on this platform' in result.output
+    assert 'cannot be created on this platform' in cli_error(result)
     assert not (tmp_path / 'output').exists()
 
 
@@ -463,7 +464,7 @@ def test_mount_links_unsupported(rom: tuple[Path, dict[str, ROMFSImage]], tmp_pa
     monkeypatch.setattr(fs_module, '_mount_symlinks_supported', lambda: False)
     result = CliRunner().invoke(fs_module.FS, ('mount', '--symlinks', 'link', str(rom[0]), str(tmp_path)))
     assert result.exit_code != 0
-    assert 'Symbolic links cannot be presented on this platform' in result.output
+    assert 'Symbolic links cannot be presented on this platform' in cli_error(result)
     assert not mounts
 
 
@@ -477,7 +478,7 @@ def test_mount_point_not_directory(rom: tuple[Path, dict[str, ROMFSImage]], tmp_
     assert (result.exit_code == 0) is mounted, result.output
     assert bool(mounts) is mounted
     if not mounted:
-        assert 'Not a directory' in result.output
+        assert 'Not a directory' in cli_error(result)
 
 
 @pytest.mark.parametrize('platform, error, message', (
@@ -497,7 +498,7 @@ def test_mount_errors(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path, m
     monkeypatch.setattr(fs_module, 'os', SimpleNamespace(name=platform))
     result = CliRunner().invoke(fs_module.FS, ('mount', '--symlinks', 'resolve', str(rom[0]), str(tmp_path)))
     assert result.exit_code == 1
-    assert message in result.output
+    assert message in cli_error(result)
 
 
 @pytest.mark.parametrize('source', ('fs0/FILE', 'fs0/SUB', '/'))

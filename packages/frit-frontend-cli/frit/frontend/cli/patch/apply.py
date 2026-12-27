@@ -17,7 +17,7 @@ lazy from frit.core.types.file import RWBinaryFile
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, CountingOutput, get_patch, write_progress
 from .._paths import ArchivePath, open_raw_input
 from ..util import progress_option
-lazy from ..util import ExitStatus, log_message, new_output
+lazy from ..util import ExitStatus, new_output
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -100,8 +100,8 @@ def apply(
                     cast(RWBinaryFile, target),
                 )
         except InvalidSource:
-            log_message(_LOGGER, logging.ERROR, 'Source file is not valid for patch')
+            _LOGGER.error('Source file is not valid for patch')
             ctx.exit(ExitStatus.INVALID_SOURCE)
         except ApplyFailed:
-            log_message(_LOGGER, logging.ERROR, 'Failed to apply patch correctly')
+            _LOGGER.error('Failed to apply patch correctly')
             ctx.exit(ExitStatus.PATCH_FAILED)

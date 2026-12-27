@@ -37,7 +37,6 @@ from ..util import (
     emit_output,
     get_config,
     get_executor,
-    log_message,
     match_hashes_option,
     processing_status,
     progress_option,
@@ -223,7 +222,7 @@ def match(
                         progress=progress,
                     )
             except (FRITException, OSError, ValueError) as exc:
-                log_message(_LOGGER, logging.ERROR, f'Failed to load DATs from {source}: {exc}')
+                _LOGGER.error(f'Failed to load DATs from {source}: {exc}')
                 ctx.exit(ExitStatus.BAD_DAT)
 
         collection = collection.with_filter(entry_filter)

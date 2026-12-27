@@ -26,7 +26,7 @@ lazy from functools import partial
 from frit.core.types.exceptions import FRITException
 lazy from frit.core.file.node import Archive, Directory, DirectoryBase, get_node
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.types.format import PRIORITY_LAST_RESORT, FormatMatch
+lazy from frit.core.types.format import PRIORITY_LAST_RESORT, FormatMatch, InvalidFormat
 
 lazy from .rom_cache import LoadSettings, cached_roms, open_rom_cache
 
@@ -125,7 +125,7 @@ class FormatChoiceRequired(FRITException):
     __slots__ = ('formats',)
 
     def __init__(self: Self, formats: tuple[str, ...]) -> None:
-        super().__init__(f'Formats {", ".join(formats)} match equally well')
+        super().__init__(f'formats {", ".join(formats)} match it equally well, and one of them has to be chosen interactively')
         self.formats = formats
 
     def __reduce__(self: Self) -> tuple[type[Self], tuple[tuple[str, ...]]]:
@@ -341,7 +341,7 @@ def _load_first(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions
                 _LOGGER.info(f'Using {_RAW_FORMAT} for {path} after loading failed: {error}')
                 return rom
 
-    raise error if error is not None else FRITException(f'No format to load {path} as')
+    raise error if error is not None else InvalidFormat(f'No format to load {path} as')
 
 
 def describe_error(path: Path, error: Exception, /) -> str:

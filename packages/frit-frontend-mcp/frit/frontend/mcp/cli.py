@@ -15,6 +15,7 @@ lazy import anyio
 
 lazy from frit.config import ConfigError, load_config
 lazy from frit.core.util import raise_open_file_limit
+lazy from frit.frontend._common.logging import buffer_log_records, capture_warnings
 
 lazy from .logging import LogManager
 lazy from .server import create_server_controller
@@ -72,13 +73,13 @@ class _ServerCommand(click.RichCommand):
     '--log-file',
     type=click.Path(dir_okay=False, writable=True, path_type=Path),
     default=None,
-    help='File to write log messages to.',
+    help='File to write log messages to, including warnings and errors, instead of showing them on stderr.',
 )
 @click.option(
     '--log-level', '-l',
     type=click.Choice(_LOG_LEVEL_CHOICES, case_sensitive=False),
     default=None,
-    help='Lowest level of log messages to display.',
+    help='Lowest level of log messages to show, which is INFO by default. NONE disables logging.',
 )
 def main(
     config_file: Path | None,
@@ -92,35 +93,41 @@ def main(
     raise_open_file_limit()
 
     ctx = click.get_current_context(silent=True)
-    if config_file is None and ctx is not None and ctx.parent is not None:
-        parent_config = ctx.parent.params.get('config_file')
-        if isinstance(parent_config, Path):
-            config_file = parent_config
 
-    try:
-        config = load_config(config_file)
-    except ConfigError as e:
-        raise click.ClickException(str(e)) from e
-
-    mcp_cfg = config.mcp
-    chosen_transport = transport.lower() if transport is not None else mcp_cfg.transport
-    chosen_host = host if host is not None else mcp_cfg.host
-    chosen_port = port if port is not None else mcp_cfg.port
+    if ctx is not None and ctx.parent is not None:
+        # The options of the `frit` command apply unless they are given for this one as well.
+        parent = ctx.parent.params
+        config_file = parent.get('config_file') if config_file is None else config_file
+        log_file = parent.get('log_file') if log_file is None else log_file
+        log_level = parent.get('log_level') if log_level is None else log_level
 
     log_manager = LogManager(cli_level=log_level, cli_file=log_file)
-    log_manager.configure(config)
 
-    try:
-        controller = create_server_controller(config, config_file=config_file, log_manager=log_manager)
-    except ConfigError as e:
-        log_manager.close()
-        raise click.ClickException(str(e)) from e
+    with capture_warnings():
+        # Messages from loading the configuration are only shown once it is known how to show them.
+        try:
+            with buffer_log_records() as buffered:
+                config = load_config(config_file)
+        except ConfigError as e:
+            raise click.ClickException(str(e)) from e
 
-    actual_transport: Literal['stdio', 'sse', 'streamable-http'] = (
-        'stdio' if chosen_transport == 'stdio' else 'sse' if chosen_transport == 'sse' else 'streamable-http'
-    )
+        mcp_cfg = config.mcp
+        chosen_transport = transport.lower() if transport is not None else mcp_cfg.transport
+        chosen_host = host if host is not None else mcp_cfg.host
+        chosen_port = port if port is not None else mcp_cfg.port
+        actual_transport: Literal['stdio', 'sse', 'streamable-http'] = (
+            'stdio' if chosen_transport == 'stdio' else 'sse' if chosen_transport == 'sse' else 'streamable-http'
+        )
 
-    try:
-        anyio.run(lambda: controller.run_async(transport=actual_transport, host=chosen_host, port=chosen_port))
-    finally:
-        log_manager.close()
+        try:
+            log_manager.configure(config)
+            buffered.flush()
+
+            try:
+                controller = create_server_controller(config, config_file=config_file, log_manager=log_manager)
+            except ConfigError as e:
+                raise click.ClickException(str(e)) from e
+
+            anyio.run(lambda: controller.run_async(transport=actual_transport, host=chosen_host, port=chosen_port))
+        finally:
+            log_manager.close()

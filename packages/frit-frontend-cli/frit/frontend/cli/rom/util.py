@@ -17,7 +17,7 @@ lazy from frit.frontend._common.rom_cache import LoadSettings, cached_rom, close
 lazy from frit.frontend._common.scan import raw_fallback_exclusions
 
 from ..format_id import FormatIDType
-from ..util import ExitStatus, exclude_formats_option, get_config, log_message, processing_status
+from ..util import ExitStatus, exclude_formats_option, get_config, processing_status
 lazy from .._status import awaiting_input
 lazy from ..patch.util import get_patch
 
@@ -104,15 +104,15 @@ def get_rom(
                         patch_limits=patch_limits,
                     )
             except (OSError, IOError):
-                log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
+                _LOGGER.error(f'Failed to open file {path}')
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
             except FRITException as error:
                 if raise_header_errors and isinstance(error, BadHeader):
                     raise
-                log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {fmt} ROM failed')
+                _LOGGER.error(f'Parsing {path} as {fmt} ROM failed')
                 ctx.exit(ExitStatus.BAD_ROM)
         else:
-            log_message(_LOGGER, logging.ERROR, f'{fmt} is not a recognized ROM format')
+            _LOGGER.error(f'{fmt} is not a recognized ROM format')
             ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
@@ -130,10 +130,10 @@ def get_rom(
 
         match detected:
             case []:
-                log_message(_LOGGER, logging.ERROR, f'Could not determine format of {path}')
+                _LOGGER.error(f'Could not determine format of {path}')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
             case [(_, FormatMatch.UNDETECTABLE), *_]:
-                log_message(_LOGGER, logging.ERROR, f'Cannot determine format of {path}: the archive holds more than one file that may be the ROM')
+                _LOGGER.error(f'Cannot determine format of {path}: the archive holds more than one file that may be the ROM')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
             case [(Format, _)]:
                 f = Format
@@ -163,10 +163,10 @@ def get_rom(
         except FRITException as error:
             if raise_header_errors and isinstance(error, BadHeader):
                 raise
-            log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {f.META.id} ROM failed')
+            _LOGGER.error(f'Parsing {path} as {f.META.id} ROM failed')
             ctx.exit(ExitStatus.BAD_ROM)
     except (OSError, IOError):
-        log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
+        _LOGGER.error(f'Failed to open file {path}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
 

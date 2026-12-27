@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 @pytest.mark.parametrize('platform', ('posix', 'nt'))
 def test_mount_rom(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], platform: str,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, platform: str,
 ) -> None:
     '''ROMs MUST be mounted with FUSE on UNIX-like systems and Dokany on Windows, using the ROM file for defaults.'''
     romfile = tmp_path / 'image.rom'
@@ -47,14 +47,13 @@ def test_mount_rom(
         assert kwargs == {'name': 'image.rom', 'size': 5, 'serial': zlib.crc32(b'image.rom')}
         assert tree.lookup(('FS0', 'file'))
         assert tree.lookup(('fs0', 'colon_name'))
-        warnings = capsys.readouterr().err.splitlines()
-        assert len(warnings) == 1
-        assert warnings[0].startswith('Warning: ')
-        assert '/fs0.sanitized_paths.json' in warnings[0]
+        [record] = caplog.records
+        assert record.levelname == 'WARNING'
+        assert '/fs0.sanitized_paths.json' in record.getMessage()
     else:
         assert kwargs == {'name': 'image.rom', 'size': 5}
         assert tree.lookup(('fs0', 'colon:name'))
-        assert capsys.readouterr().err == ''
+        assert not caplog.records
         with pytest.raises(FileNotFoundError):
             tree.lookup(('FS0',))
 

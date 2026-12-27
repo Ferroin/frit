@@ -137,7 +137,7 @@ def test_convert_unwritable_output(dat_file: Path, tmp_path: Path) -> None:
     assert 'Could not write' in result.stderr
 
 
-def test_convert_losses(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_convert_losses(tmp_path: Path) -> None:
     '''Losses MUST be logged as warnings and reported, and with --strict MUST fail the conversion without writing anything.'''
     source = tmp_path / 'source.dat'
     source.write_text('clrmamepro ( name test )\ngame ( name "x" rom ( name "a\'b" size 1 ) )\ngame ( name "empty" )\n', encoding='utf-8')
@@ -146,7 +146,7 @@ def test_convert_losses(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> Non
 
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert [loss['kind'] for loss in json.loads(result.stdout)['losses']] == ['omitted-entry']
-    assert "test: entry 'empty': items: No file has a size or a hash of its data" in caplog.text
+    assert "test: entry 'empty': items: No file has a size or a hash of its data" in result.stderr
 
     strict = tmp_path / 'strict.xml'
     result = _invoke('--strict', str(source), 'logiqx', str(strict))

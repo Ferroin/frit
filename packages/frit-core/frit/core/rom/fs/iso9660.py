@@ -609,7 +609,7 @@ class ISO9660Image(_Stream, ROMFSImage):
             for identifier in filter(None, self._susp_extensions):
                 name = _EXTENSION_NAMES.get(identifier, identifier)
                 if name not in _SUPPORTED_EXTENSIONS:
-                    self._warn(name)
+                    self._warn_unsupported(name)
             self._stat_metadata['susp_extensions'] = tuple(filter(None, self._susp_extensions))
             self._stat_metadata.update(self._rock_ridge(entries).metadata)
             self._loaded = True
@@ -637,11 +637,18 @@ class ISO9660Image(_Stream, ROMFSImage):
     def _decode(self: Self, data: bytes) -> str:
         return data.decode('utf-16-be' if self._joliet else 'latin-1')
 
-    def _warn(self: Self, extension: str) -> None:
+    def _warn(self: Self, message: str) -> None:
+        '''Log a warning, unless it was already logged for this filesystem.'''
         with self._source_lock:
-            if extension not in self._warned:
-                self._warned.add(extension)
-                _LOGGER.warning(f'{extension} extensions are not supported and will be ignored')
+            if message in self._warned:
+                return
+
+            self._warned.add(message)
+
+        _LOGGER.warning(message)
+
+    def _warn_unsupported(self: Self, extension: str) -> None:
+        self._warn(f'{extension} extensions are not supported and will be ignored')
 
     def _validate_record(self: Self, record: bytes) -> None:
         if len(record) < 0x22 or record[0] != len(record) or not record[0x20] or 0x21 + record[0x20] > len(record):
@@ -724,10 +731,10 @@ class ISO9660Image(_Stream, ROMFSImage):
                     break
                 start, count = continuation
                 if areas == _MAX_CONTINUATION_AREAS:
-                    _LOGGER.warning(f'Ignoring SUSP continuation areas beyond the first {_MAX_CONTINUATION_AREAS}')
+                    self._warn(f'Ignoring SUSP continuation areas beyond the first {_MAX_CONTINUATION_AREAS}')
                     break
                 if count > remaining:
-                    _LOGGER.warning(f'Ignoring SUSP continuation areas beyond {_MAX_CONTINUATION_BYTES} bytes in total')
+                    self._warn(f'Ignoring SUSP continuation areas beyond {_MAX_CONTINUATION_BYTES} bytes in total')
                     break
                 seen.add(start)
                 areas += 1
@@ -838,7 +845,7 @@ class ISO9660Image(_Stream, ROMFSImage):
             name = ''
             size = 0
         if not name or name == 'lz4' or name == 'zstd' and not _zstd_available() or not 15 <= entry[7] <= 17:
-            self._warn('zisofs ' + (name or algorithm.decode('latin-1')))
+            self._warn_unsupported('zisofs ' + (name or algorithm.decode('latin-1')))
             return None
         return _Zisofs(version=version, algorithm=name, header_words=entry[6], block_log=entry[7], size=size)
 

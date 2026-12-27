@@ -25,36 +25,37 @@ if TYPE_CHECKING:
 @pytest.mark.parametrize('source, status', ((b'abcdef', ExitStatus.SUCCESS), (b'ghijkl', ExitStatus.PATCH_FAILED)))
 @pytest.mark.parametrize('fmt', ((), ('--format', 'ups')))
 def test_check(
-    source: bytes, status: ExitStatus, fmt: tuple[str, ...], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    source: bytes, status: ExitStatus, fmt: tuple[str, ...], tmp_path: Path, caplog: pytest.LogCaptureFixture,
 ) -> None:
     '''Checking MUST succeed only for input files the patch can be applied to.'''
     patch = tmp_path / 'test.ups'
     patch.write_bytes(UPSPatch.generate(BytesIO(b'abcdef'), BytesIO(b'abXYef')))
     path = tmp_path / 'input.bin'
     path.write_bytes(source)
-    messages: list[str] = []
-    monkeypatch.setattr(check_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    caplog.set_level(logging.INFO)
     result = CliRunner().invoke(check_module.check, (*fmt, str(path), str(patch)))
     assert result.exit_code == status, result.output
     valid = 'a valid' if status == ExitStatus.SUCCESS else 'not a valid'
+    messages = [record.getMessage() for record in caplog.records if record.name == check_module.__name__]
     assert messages == [f'{path} is {valid} input file for {patch}']
 
 
 @pytest.mark.parametrize('level, has_file, valid, console, recorded', (
     ('NONE', False, True, False, False),
-    ('NONE', True, False, True, False),
+    ('NONE', True, False, False, False),
     ('ERROR', False, True, False, False),
-    ('ERROR', True, False, True, True),
+    ('ERROR', False, False, True, False),
+    ('ERROR', True, False, False, True),
     ('INFO', False, True, True, False),
     ('INFO', True, True, False, True),
-    ('CRITICAL', False, False, True, False),
-    ('CRITICAL', True, False, True, False),
+    ('CRITICAL', False, False, False, False),
+    ('CRITICAL', True, False, False, False),
 ))
 def test_check_logging(
     level: str, has_file: bool, valid: bool, console: bool, recorded: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     request: pytest.FixtureRequest,
 ) -> None:
-    '''The invocation filters logs, but reports command errors once even at NONE and CRITICAL.'''
+    '''Messages of the selected levels MUST be written to the log file if there is one, and to stderr otherwise.'''
     root = logging.getLogger()
     original_handlers = root.handlers
     monkeypatch.setattr(root, 'handlers', original_handlers.copy())

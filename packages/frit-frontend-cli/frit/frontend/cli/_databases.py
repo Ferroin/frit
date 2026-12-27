@@ -16,12 +16,13 @@ import rich_click as click
 
 lazy from rich.progress import DownloadColumn, MofNCompleteColumn
 
+from frit.core.types.exceptions import FRITException
 lazy from frit.core.dat.plugin import DatabaseError, FetchOptions, ProgressUnit, database_plugin
 lazy from frit.core.threads import map_parallel
 lazy from frit.frontend._common import dat_load
 
 lazy from ._progress import UnitCountColumn
-lazy from .util import emit_output, log_message, make_progress, processing_status, show_progress
+lazy from .util import emit_output, make_progress, processing_status, show_progress
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -60,7 +61,7 @@ def split_database_ids(ctx: click.Context, param: click.Parameter, value: Sequen
 DATABASE_IDS_ARGUMENT: Final = click.argument('DB_IDS', nargs=-1, required=True, callback=split_database_ids)
 
 
-class DatabaseFailure(Exception):
+class DatabaseFailure(FRITException):
     '''An operation on one database failed, with a message to log and the exit status of the command.'''
     __slots__ = ('message', 'status')
 
@@ -68,6 +69,9 @@ class DatabaseFailure(Exception):
         super().__init__(message)
         self.message = message
         self.status = status
+
+    def __reduce__(self: Self) -> tuple[type[Self], tuple[str, int]]:
+        return type(self), (self.message, self.status)
 
 
 def run_for_databases(ctx: click.Context, db_ids: Sequence[str], function: Callable[[str], object], /) -> None:
@@ -83,7 +87,7 @@ def run_for_databases(ctx: click.Context, db_ids: Sequence[str], function: Calla
             try:
                 return function(db_id), None
             except DatabaseFailure as failure:
-                log_message(_LOGGER, logging.ERROR, failure.message)
+                _LOGGER.error(failure.message)
                 return None, failure
 
     outcomes = map_parallel(call, db_ids, name='frit-db')
@@ -322,12 +326,12 @@ def database_collection(
     db_id = plugin.DB_INFO.db_id
 
     def outdated(failure: DatabaseParseError) -> None:
-        log_message(_LOGGER, logging.WARNING, (
+        _LOGGER.warning((
             f'None of the changed files of the {db_id} database could be parsed, so the previously parsed data is used: {failure}'
         ))
 
     def incomplete(failed: int) -> None:
-        log_message(_LOGGER, logging.WARNING, (
+        _LOGGER.warning((
             f'The parsed data of the {db_id} database is incomplete, as {failed} of its files could not be parsed; '
             f'run `frit db update {db_id}` to parse them again.'
         ))

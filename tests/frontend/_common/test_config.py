@@ -217,9 +217,9 @@ def test_query_config_value(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     })
 
     assert query_config_value('logging.level', source='effective', effective_config=loaded) == 'DEBUG'
-    assert query_config_value('logging.level', source='effective') == 'NONE'
+    assert query_config_value('logging.level', source='effective') is None
     assert query_config_value('logging.level', source='file', config_file=cfg_path) == 'INFO'
-    assert query_config_value('logging.level', source='default') == 'NONE'
+    assert query_config_value('logging.level', source='default') is None
     assert query_config_value('dats', source='default') is None
 
     assert query_config_value('plugins["m"].p.option', source='default') == 1

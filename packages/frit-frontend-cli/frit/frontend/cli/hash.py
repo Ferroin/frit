@@ -12,6 +12,7 @@ from frit.core.rom.hash import available_file_hashes
 lazy from frit.frontend._common.hash import hash_file
 
 from ._group import Group
+lazy from .util import CLIError
 
 
 def _command(algorithm: str) -> click.Command:
@@ -21,7 +22,7 @@ def _command(algorithm: str) -> click.Command:
         try:
             digest = hash_file(file, algorithm)
         except OSError as error:
-            raise click.ClickException(str(error)) from error
+            raise CLIError(str(error)) from error
 
         click.echo(digest)
 

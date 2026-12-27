@@ -30,6 +30,7 @@ lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.frontend._common.scan import ScanOptions
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
+lazy from tests.frontend.cli.helpers import log_messages
 lazy from tests.frontend.report_library import make_report_library
 
 if TYPE_CHECKING:
@@ -281,7 +282,7 @@ def test_no_dats(workers: int, library: tuple[Path, Path], tmp_path: Path, monke
     empty = tmp_path / 'empty'
     empty.mkdir()
     messages: list[str] = []
-    monkeypatch.setattr(report_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(report_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
 
     assert _summary(_invoke(str(empty), str(roms), str(tmp_path / 'report.csv'))) == (0, 3, 0, 0)
     assert messages == [f'No DATs found in {empty}']
@@ -297,7 +298,7 @@ def test_bad_dats(workers: int, library: tuple[Path, Path], tmp_path: Path, monk
     messages: list[str] = []
     monkeypatch.setattr(DatabaseCollection, 'scan', fail)
     monkeypatch.setattr(report_module, 'run_scan', lambda *args: pytest.fail('The directory was scanned'))
-    monkeypatch.setattr(report_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(report_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
     result = _invoke(str(dats), str(roms), str(tmp_path / 'report.csv'))
 
     assert result.exit_code == ExitStatus.BAD_DAT
@@ -305,16 +306,17 @@ def test_bad_dats(workers: int, library: tuple[Path, Path], tmp_path: Path, monk
     assert not (tmp_path / 'report.csv').exists()
 
 
-def test_damaged_dat(workers: int, library: tuple[Path, Path], tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_damaged_dat(workers: int, library: tuple[Path, Path], tmp_path: Path) -> None:
     '''A DAT of which only the header can be read MUST be left out with a warning, and MUST NOT cause errors for the ROMs.'''
     dats, roms = library
     other = dats / 'sub' / 'other.dat'
     other.write_text(other.read_text(encoding='utf-8').replace('</datafile>', '<game name="cut">'), encoding='utf-8')
     output = tmp_path / 'report.csv'
 
-    assert _summary(_invoke(str(dats), str(roms), str(output))) == (2, 1, 0, 0)
+    result = _invoke(str(dats), str(roms), str(output))
+    assert _summary(result) == (2, 1, 0, 0)
     assert {row['dat'] for row in _read_csv(output)} == {'Homebrew'}
-    assert [message for message in caplog.messages if message.startswith(f'Could not load {other} as a ')]
+    assert f'Could not load {other} as a ' in result.stderr
 
 
 def test_errors(workers: int, library: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -329,7 +331,7 @@ def test_errors(workers: int, library: tuple[Path, Path], tmp_path: Path, monkey
 
     messages: list[str] = []
     monkeypatch.setattr(report_module, 'load_rom', fail)
-    monkeypatch.setattr(shared_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(shared_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
     output = tmp_path / 'report.csv'
 
     assert _summary(_invoke(str(dats), str(roms), str(output))) == (1, 1, 0, 1)
@@ -363,7 +365,7 @@ def test_error_during_batch_match(
     messages: list[str] = []
     monkeypatch.setattr(DatabaseCollection, 'match_subject_filtered', match)
     monkeypatch.setattr(DatabaseCollection, 'match_subjects_filtered', batch)
-    monkeypatch.setattr(shared_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    monkeypatch.setattr(shared_module._LOGGER, 'handle', lambda record: messages.append(record.getMessage()))
     output = tmp_path / 'report.csv'
 
     assert _summary(_invoke('--no-raw-fallback', str(dats), str(roms), str(output))) == (2, 1, 0, 1)
@@ -508,7 +510,7 @@ def test_recorded_output(workers: int, tmp_path: Path) -> None:
     result = _invoke('--no-raw-fallback', '--report-format', 'json', '--min-match', 'missing', str(library.dat), str(library.roms), str(output))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     library.check('cli-dat', {
-        'errors': sorted(result.stderr.splitlines()),
+        'errors': sorted(message for _, message in log_messages(result.stderr)),
         'rows': json.loads(output.read_text(encoding='utf-8')),
         'summary': json.loads(result.stdout),
     }, concurrent=workers > 0)

@@ -13,7 +13,7 @@ from frit.core.file.container import REGISTRY
 lazy from frit.core.util import open_shared
 
 from ..format_id import FormatIDType
-from ..util import ExitStatus, exclude_formats_option, log_message
+from ..util import ExitStatus, exclude_formats_option
 lazy from .._status import awaiting_input
 
 if TYPE_CHECKING:
@@ -39,7 +39,7 @@ def _load_container(ctx: click.Context, path: Path, fmt: type[Container], *, che
         with open_shared(path):
             pass
     except OSError:
-        log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
+        _LOGGER.error(f'Failed to open file {path}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
     _LOGGER.info(f'Parsing {path} as a {fmt.META.id} container')
@@ -51,7 +51,7 @@ def _load_container(ctx: click.Context, path: Path, fmt: type[Container], *, che
     except Exception:
         _LOGGER.debug(f'Error parsing {path} as {fmt.META.id} container', exc_info=True)
 
-    log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {fmt.META.id} container failed')
+    _LOGGER.error(f'Parsing {path} as {fmt.META.id} container failed')
     ctx.exit(ExitStatus.BAD_CONTAINER)
 
 
@@ -75,23 +75,23 @@ def get_container(
         if fmt in REGISTRY:
             return _load_container(ctx, path, REGISTRY[fmt], check_structure=check_structure)
 
-        log_message(_LOGGER, logging.ERROR, f'{fmt} is not a recognized container format')
+        _LOGGER.error(f'{fmt} is not a recognized container format')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
         detected = REGISTRY.detect_format(path, skip_formats=skip_formats)
     except OSError:
-        log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
+        _LOGGER.error(f'Failed to open file {path}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
     match detected:
         case []:
-            log_message(_LOGGER, logging.ERROR, f'Could not determine format of {path}')
+            _LOGGER.error(f'Could not determine format of {path}')
             ctx.exit(ExitStatus.AUTODETECTION_FAILED)
         case [(matched_fmt, _)]:
             f = matched_fmt
         case formats:
-            log_message(_LOGGER, logging.ERROR, f'Multiple container formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}')
+            _LOGGER.error(f'Multiple container formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}')
             with awaiting_input():
                 choice = click.prompt(
                     'Select format to use',

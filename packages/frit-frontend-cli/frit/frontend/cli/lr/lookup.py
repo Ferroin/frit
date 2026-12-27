@@ -19,7 +19,7 @@ from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..dat.util import dat_filter_options
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, open_rom
-from ..util import ExitStatus, autopatch_option, emit_output, log_message, processing_status, progress_option
+from ..util import ExitStatus, autopatch_option, emit_output, processing_status, progress_option
 lazy from .._databases import database_collection, get_database
 
 if TYPE_CHECKING:
@@ -101,7 +101,7 @@ def lookup(
             with processing_status('Querying libretro database'):
                 result = collection.match_subject_filtered(MatchSubject(rom))
         except (FRITException, OSError, ValueError) as exc:
-            log_message(_LOGGER, logging.ERROR, f'Libretro lookup failed: {exc}')
+            _LOGGER.error(f'Libretro lookup failed: {exc}')
             ctx.exit(ExitStatus.BAD_DAT)
     output = {
         'matched': bool(result.matches),
