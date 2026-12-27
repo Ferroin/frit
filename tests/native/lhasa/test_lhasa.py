@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 lazy import io
+lazy import pickle
 lazy import struct
 lazy import subprocess
 lazy import sys
@@ -129,3 +130,11 @@ def test_import_preserves_free_threading() -> None:
             capture_output=True, text=True, check=False, timeout=15,
         )
         assert result.returncode == 0, result.stderr
+
+
+def test_error_pickling() -> None:
+    '''ArchiveError MUST survive pickling, so that it can cross process boundaries.'''
+    error = ArchiveError('broken data')
+    restored = pickle.loads(pickle.dumps(error))
+    assert type(restored) is ArchiveError
+    assert restored.args == error.args

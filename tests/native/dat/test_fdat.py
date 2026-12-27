@@ -5,6 +5,7 @@
 
 from typing import TYPE_CHECKING
 lazy import json
+lazy import pickle
 
 lazy from concurrent.futures import ThreadPoolExecutor
 lazy from threading import Barrier
@@ -233,3 +234,11 @@ def test_parallel_parsing() -> None:
 
     with ThreadPoolExecutor(4) as pool:
         assert tuple(pool.map(parse, range(4))) == tuple((str(index),) * 131 for index in range(4))
+
+
+def test_error_pickling() -> None:
+    '''DatFDATError MUST survive pickling, so that it can cross process boundaries.'''
+    error = DatFDATError('broken data')
+    restored = pickle.loads(pickle.dumps(error))
+    assert type(restored) is DatFDATError
+    assert restored.args == error.args

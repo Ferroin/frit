@@ -23,7 +23,7 @@ use pyo3::intern;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyFrozenSet, PyString, PyTuple};
 
-create_exception!(_dat, DatFDATError, PyValueError);
+create_exception!(frit.native.dat._dat, DatFDATError, PyValueError);
 
 /// The most levels of nested arrays and objects in a value kept from `meta`, counting a private namespace's own object.
 const MAX_DEPTH: usize = 64;

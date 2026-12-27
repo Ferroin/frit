@@ -8,6 +8,7 @@
 from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING
+lazy import pickle
 lazy import struct
 lazy import subprocess
 lazy import sys
@@ -842,3 +843,11 @@ def test_write_threads() -> None:
     for image in images:
         with ChdReader(BytesIO(image)) as reader:
             assert logical(reader) == data
+
+
+def test_error_pickling() -> None:
+    '''ChdError MUST survive pickling, so that it can cross process boundaries.'''
+    error = ChdError(5, 'broken data')
+    restored = pickle.loads(pickle.dumps(error))
+    assert type(restored) is ChdError
+    assert restored.args == error.args

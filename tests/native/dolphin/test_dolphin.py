@@ -7,6 +7,7 @@ from io import StringIO
 from struct import pack
 from typing import TYPE_CHECKING
 lazy import os
+lazy import pickle
 lazy import subprocess
 lazy import sys
 
@@ -16,6 +17,7 @@ import pytest
 
 try:
     from frit.native.dolphin import (
+        CryptoError,
         DecodeError,
         crypto_implementations,
         deconstruct_wii_sectors,
@@ -348,3 +350,12 @@ def test_crypto_fallbacks(disabled: int) -> None:
     assert not used & set(names)
     if disabled == len(CRYPTO_FEATURES):
         assert used == {'generic'}
+
+
+@pytest.mark.parametrize('kind', (DecodeError, CryptoError))
+def test_error_pickling(kind: type[Exception]) -> None:
+    '''Exceptions MUST survive pickling, so that they can cross process boundaries.'''
+    error = kind('broken data')
+    restored = pickle.loads(pickle.dumps(error))
+    assert type(restored) is kind
+    assert restored.args == error.args
