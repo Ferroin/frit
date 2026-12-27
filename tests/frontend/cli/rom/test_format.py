@@ -91,8 +91,8 @@ def test_detect_none(quiet: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert messages == ([] if quiet else [f'No known ROM formats detected for {path}'])
 
 
-def test_detect_open_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Detection MUST fail with a usage error when the ROM cannot be read.'''
+def test_detect_open_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''A ROM that cannot be read MUST be logged as an error, and not reported as a usage error.'''
     path = tmp_path / 'game.rom'
     path.write_bytes(b'rom')
 
@@ -100,9 +100,10 @@ def test_detect_open_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         raise OSError(errno.EACCES, 'Permission denied', str(path))
 
     monkeypatch.setattr(type(FORMAT_REGISTRY), 'detect_format', fail)
-    result = CliRunner(env={'COLUMNS': '240'}).invoke(format_module.FORMAT_CMD, ('detect', str(path)))
-    assert result.exit_code == 2
-    assert f'{path}: Permission denied' in result.output
+    result = CliRunner().invoke(format_module.FORMAT_CMD, ('detect', str(path)))
+    assert result.exit_code == ExitStatus.FAILED_TO_OPEN_FILE
+    assert result.output == ''
+    assert [(x.levelname, x.message) for x in caplog.records] == [('ERROR', f'Failed to open file {path}: Permission denied')]
 
 
 def test_detect_exclude_formats(get_test_data: Callable[[str], Path]) -> None:

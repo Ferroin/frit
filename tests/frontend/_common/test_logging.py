@@ -197,6 +197,23 @@ def test_capture_buffered(recorder: Recorder, capfd: pytest.CaptureFixture[str])
     assert capfd.readouterr() == ('', '')
 
 
+def test_capture_cause(recorder: Recorder, caplog: pytest.LogCaptureFixture) -> None:
+    '''The traceback of the exception that caused a warning MUST be logged with it.'''
+    warning = UserWarning('broken')
+
+    try:
+        raise KeyError('original')
+    except KeyError as error:
+        warning.__cause__ = error
+
+    with capture_warnings():
+        warnings.warn_explicit(warning, UserWarning, 'here.py', 1)
+
+    assert recorder.messages == ['here.py:1: UserWarning: broken']
+    assert 'Traceback (most recent call last)' in caplog.text
+    assert "KeyError: 'original'" in caplog.text
+
+
 def test_capture_file(recorder: Recorder, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Warnings that are written to a file MUST NOT be logged.'''
     calls: list[tuple[object, ...]] = []

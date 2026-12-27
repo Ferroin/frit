@@ -118,7 +118,8 @@ def detect(
                 ignore_extensions=ignore_extensions,
             )
     except (OSError, IOError) as e:
-        ctx.fail(f'{e.filename}: {e.strerror}')
+        _LOGGER.error(f'Failed to open file {romfile}: {e.strerror or e}')
+        ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
     # As in detect_format(), the file is undetectable when some format cannot check it and no format matches it well.
     undetectable = any(map(lambda x: x[1] == FormatMatch.UNDETECTABLE, detected)) and \

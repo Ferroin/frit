@@ -14,6 +14,8 @@ import pytest
 
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
+from frit.core.file.exceptions import ContainerError
+from frit.core.rom.optical.chd import CHDError
 lazy from frit.frontend.mcp._dispatch import _waits_for_dats, wrap_tool
 
 if TYPE_CHECKING:
@@ -90,6 +92,23 @@ def test_submission_errors_are_redacted(workers: int, storage_failure: bool, tmp
         _wrap(state, 'rom_info', fail)()
     assert str(cache.parent) not in str(caught.value)
     assert ('<submission cache>' if storage_failure else 'track.bin') in str(caught.value)
+
+
+@pytest.mark.parametrize('error', (CHDError, ContainerError))
+def test_native_errors_are_redacted(error: type[Exception], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Errors raised for those of native packages MUST NOT expose the cache directory.'''
+    cache = tmp_path / 'private-cache'
+    state = _State(local_files=False, submissions=SimpleNamespace(directory=cache))
+
+    def fail() -> dict[str, Any]:
+        try:
+            raise OSError(f'Cannot read {cache / ("a" * 64) / "game.bin"}')
+        except OSError as exc:
+            raise error(str(exc)) from exc
+
+    with pytest.raises(ToolError) as caught:
+        _wrap(state, 'rom_info', fail)()
+    assert str(caught.value) == 'Cannot read game.bin'
 
 
 def test_local_only_tools() -> None:

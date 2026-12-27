@@ -9,7 +9,9 @@ from dataclasses import dataclass, field, fields, replace
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 lazy import gc
 lazy import sys
+lazy import warnings
 
+lazy from contextlib import nullcontext
 lazy from importlib import import_module
 lazy from importlib.metadata import EntryPoint
 lazy from types import ModuleType, SimpleNamespace
@@ -835,20 +837,23 @@ def test_default_modules_explicit_and_disabled(monkeypatch: pytest.MonkeyPatch, 
         manager.disable_module('_frit_test_default_a')
 
 
-def test_default_module_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
-    '''A default module that cannot be loaded MUST be logged and not tried again, without stopping other default modules.'''
-    caplog.set_level(logging.WARNING)
+def test_default_module_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''A default module that cannot be loaded MUST be warned about and not tried again, without stopping other default modules.'''
     _install_module(monkeypatch, {'good': _GoodPlugin})
     manager.add_default_module('_frit_test_missing_module')
     manager.add_default_module(_MODNAME)
 
-    manager.load_plugins(PluginKind.ROM)
-    manager.load_plugins(PluginKind.ROM)
+    with pytest.warns(PluginWarning) as caught:
+        manager.load_plugins(PluginKind.ROM)
+        manager.load_plugins(PluginKind.ROM)
 
     assert [i.module for i in manager.modules()] == [_MODNAME]
-    assert [r.getMessage() for r in caplog.records if r.levelname == 'ERROR'] == [
-        'Exception encountered while loading default plugin module _frit_test_missing_module',
-    ]
+    assert len(caught) == 1
+    message = str(caught[0].message)
+    assert message.startswith('Exception encountered while loading default plugin module _frit_test_missing_module: ModuleNotFoundError(')
+    assert isinstance(caught[0].message, PluginWarning)
+    assert isinstance(caught[0].message.__cause__, ModuleNotFoundError)
+    assert caught[0].filename == __file__
 
 
 def test_load_default_modules_closed(manager: PluginManager) -> None:
@@ -1442,19 +1447,20 @@ def test_dependency_unavailable(
     assert ('load', 'a') not in events
 
 
-def test_dependency_cycle(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+def test_dependency_cycle(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
     '''Plugins in a dependency cycle MUST be FAILED, and plugins requiring them MUST be BLOCKED.'''
     events: list[tuple[str, str]] = []
     _install_module(monkeypatch, {'c': _dep('a'), 'a': _dep('b'), 'b': _dep('a')})
     manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'b', 'c'))
 
-    manager.load_plugins(PluginKind.ROM)
+    with pytest.warns(PluginWarning) as caught:
+        manager.load_plugins(PluginKind.ROM)
 
     assert _state(manager, 'a') is PluginState.FAILED
     assert _state(manager, 'b') is PluginState.FAILED
     assert _state(manager, 'c') is PluginState.BLOCKED
     assert ('load', 'a') not in events
-    assert f'Plugin dependency cycle: {_MODNAME}:a -> {_MODNAME}:b -> {_MODNAME}:a' in [r.getMessage() for r in caplog.records]
+    assert f'Plugin dependency cycle: {_MODNAME}:a -> {_MODNAME}:b -> {_MODNAME}:a' in [str(x.message) for x in caught]
 
 
 class _DeferringPlugin(_DepBase, name='Deferring', config=_DepConfig):
@@ -1782,7 +1788,7 @@ class _CleanupRegistry:
         return ()
 
 
-def test_tracked_registry_cleanup(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+def test_tracked_registry_cleanup(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
     '''Tracked registries MUST be cleaned up after plugins that fail to load or are unloaded, even if plugin_unload() raises.'''
     events: list[tuple[str, str]] = []
     registry, failing, dropped, untracked = _CleanupRegistry(), _CleanupRegistry(fail=True), _CleanupRegistry(), _CleanupRegistry()
@@ -1796,18 +1802,69 @@ def test_tracked_registry_cleanup(monkeypatch: pytest.MonkeyPatch, manager: Plug
     gc.collect()
     _install_module(monkeypatch, {'a': _dep(), 'b': _dep()})
     manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'b', a={'fail_load': True}, b={'fail_unload': True}))
-    manager.load_plugins(PluginKind.ROM)
+
+    with pytest.warns(PluginWarning, match='Exception encountered while loading plugin a'):
+        manager.load_plugins(PluginKind.ROM)
+
     failed = _plugin(manager, 'a', _DepBase)
     unloaded = _plugin(manager, 'b', _DepBase)
 
-    manager.unload_plugin(_MODNAME, 'b')
+    with pytest.warns(PluginWarning) as caught:
+        manager.unload_plugin(_MODNAME, 'b')
 
     assert registry.owners == [failed, unloaded]
     assert failing.owners == [failed, unloaded]
     assert untracked.owners == []
     assert len(manager._registries) == 2
-    assert 'Exception encountered while unloading plugin b' in caplog.text
-    assert 'Exception encountered while unregistering the formats of plugin Dep' in caplog.text
+    messages = [str(x.message) for x in caught]
+    assert len(messages) == 2
+    assert messages[0].startswith('Exception encountered while unloading plugin b')
+    assert messages[1].startswith('Exception encountered while unregistering the formats of plugin Dep')
+
+
+def test_warnings_as_errors(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Operations MUST be completed before a warning is raised as an error, which MUST keep the original exception.'''
+    events: list[tuple[str, str]] = []
+    failing, registry = _CleanupRegistry(fail=True), _CleanupRegistry()
+    manager.track_registry(failing)
+    manager.track_registry(registry)
+    _install_module(monkeypatch, {'a': _dep(), 'b': _dep('a')})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', 'b', a={'fail_unload': True}))
+    manager.load_plugins(PluginKind.ROM)
+    unloaded = _plugin(manager, 'a', _DepBase)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', PluginWarning)
+
+        with pytest.raises(PluginWarning, match='unregistering the formats of plugin Dep') as raised:
+            manager.unload_plugin(_MODNAME, 'a')
+
+    assert isinstance(raised.value.__cause__, Exception)
+    assert raised.value.__cause__.__traceback__ is not None
+    assert _state(manager, 'a') is PluginState.REMOVED
+    assert _state(manager, 'b') is PluginState.BLOCKED
+    assert registry.owners[-1] is unloaded
+
+    # The warnings were emitted, and are not emitted again by a later operation.
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', PluginWarning)
+        manager.load_plugins(PluginKind.ROM)
+
+
+def test_shutdown_failure_logged(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+    '''Failures while the manager is shut down MUST be logged with their traceback instead of causing a warning.'''
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'a': _dep()})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'a', a={'fail_unload': True}))
+    manager.load_plugins(PluginKind.ROM)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', PluginWarning)
+        manager.shutdown()
+
+    assert [record.levelname for record in caplog.records] == ['ERROR']
+    assert 'Exception encountered while unloading plugin a' in caplog.text
+    assert 'Traceback (most recent call last)' in caplog.text
 
 
 def test_shutdown_after_unload(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
@@ -2460,8 +2517,9 @@ def test_format_declarations_still_being_imported_errors(
         instance.plugin_load()
 
 
+@pytest.mark.parametrize('error', (False, True))
 def test_nested_load_plugin_module_deferred_and_error(
-    monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch, manager: PluginManager, error: bool,
 ) -> None:
     '''Calling load_plugin_module inside a nested operation defers loading until the outer operation settles.'''
     good_mod = f'{_MODNAME}_deferred_good'
@@ -2472,15 +2530,22 @@ def test_nested_load_plugin_module_deferred_and_error(
     bad_module.FRIT_PLUGINS = 42  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, bad_mod, bad_module)
 
-    with caplog.at_level(logging.ERROR):
-        with manager._operation():
-            manager.load_plugin_module(good_mod)
-            manager.load_plugin_module(bad_mod)
-            assert good_mod not in manager._modules
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('error' if error else 'always', PluginWarning)
+
+        with pytest.raises(PluginWarning) if error else nullcontext():
+            with manager._operation():
+                # Configuration for a plugin that does not exist causes a warning of its own.
+                manager.load_plugin_module(good_mod, config={'missing': {}})
+                manager.load_plugin_module(bad_mod)
+                assert good_mod not in manager._modules
 
     assert good_mod in manager._modules
     assert bad_mod not in manager._modules
-    assert any(bad_mod in rec.message for rec in caplog.records)
+    messages = [str(x.message) for x in caught]
+    assert len(messages) == (0 if error else 2)
+    assert error or 'does not provide a plugin with ID "missing"' in messages[0]
+    assert error or f'loading deferred plugin module {bad_mod}' in messages[1]
 
 
 def test_deferred_dependency_module_and_reload_while_incomplete(

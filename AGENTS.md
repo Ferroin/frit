@@ -382,8 +382,10 @@ package.
   `self.__dict__ or None` as the state, which preserves notes.
 - Custom warning classes MUST be subclasses of `frit.core.types.warnings.FRITWarning`, which itself MUST NOT be emitted.
 - `frit.core` and `frit.config` MUST report problems that can be fixed by changing Python code, such as those in plugins
-  or in how the API is used, with `warnings.warn()`, a subclass of `FRITWarning`, and `skip_file_prefixes` set to the
-  directory of the package. They MUST report problems with the environment, configuration files, user data, or missing
+  or in how the API is used, with a subclass of `FRITWarning`, using `frit.core.util.warn_with_cause()` or
+  `warnings.warn()` with `skip_file_prefixes` set to the directory of the package. An exception that caused the problem
+  MUST be attached as `__cause__`. As a warning can be raised as an error, it MUST only be emitted once the state of the
+  program is consistent. They MUST report problems with the environment, configuration files, user data, or missing
   optional packages with `logging`.
 - Dataclasses SHOULD use `slots=True` to meet the `__slots__` rule, `kw_only=True`, and `frozen=True` unless there is a
   specific need for mutability. Dataclass protocols MAY omit `frozen=True` when freezing would prevent recognizing

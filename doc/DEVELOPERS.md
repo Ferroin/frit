@@ -393,4 +393,5 @@ path, identifies the ROM in the results.
   `frit.core.types.warnings.FRITWarning`: `PluginWarning` for broken plugins, and `APIWarning` for incorrect use of the
   API. They can be filtered, or turned into errors, with the `warnings` module. Problems with the environment,
   configuration files, or user data, such as damaged ROMs, are logged with the `logging` module instead. The frontends
-  log Python warnings as well, as messages of the `py.warnings` logger.
+  log Python warnings as well, as messages of the `py.warnings` logger, including those of their worker processes, with
+  the traceback of the `__cause__` of a warning if it has one.

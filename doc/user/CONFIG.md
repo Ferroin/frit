@@ -340,8 +340,8 @@ module set to `true` or `{}` has all of its plugins loaded without configuration
 packages are also loaded unless disabled here. Plugin modules are loaded when the configuration is loaded, and the
 frontend exits with a configuration error if a listed module cannot be loaded; failures to load advertised modules that
 are not listed are logged as warnings. A plugin whose options it does not accept fails to load, which is logged as an
-error, and a plugin that its module does not provide is logged as a warning. `frit plugins` does not load plugin
-modules, so it lists modules that cannot be loaded instead of failing.
+error. A plugin that its module does not provide, or that fails because of a problem in its code, is logged as a
+warning. `frit plugins` does not load plugin modules, so it lists modules that cannot be loaded instead of failing.
 
 `frit config check` reports listed modules that cannot be loaded and plugin options that are not accepted as errors, and
 plugins that their module does not provide as warnings. It imports the modules that are not disabled to check them, and

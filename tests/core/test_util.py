@@ -15,14 +15,16 @@ lazy import os
 lazy import weakref
 
 lazy from annotationlib import Format
+lazy from collections.abc import Mapping
 lazy from zipfile import ZipFile
 
 import pytest
 
 lazy import frit.core.util as export_module
 
-lazy from frit.core.types.warnings import APIWarning
+lazy from frit.core.types.warnings import APIWarning, PluginWarning
 lazy from frit.core.util import (
+    CORE_PREFIX,
     ReflinkUnsupported,
     bytes_to_iec,
     copy_file_data,
@@ -49,6 +51,7 @@ lazy from frit.core.util import (
     stream_lock,
     track_path_dependencies,
     track_read_errors,
+    warn_with_cause,
     write_all,
 )
 lazy from tests.helpers import require_reflinks, require_symlinks
@@ -2064,3 +2067,23 @@ def test_note_read_errors(error: Exception, found: bool) -> None:
     # Without a block, errors are only raised.
     with pytest.raises(type(error)), note_read_errors():
         raise error
+
+
+def test_warn_with_cause_location() -> None:
+    '''Warnings MUST refer to external code, even if it calls frit.core through the standard library, and keep their cause.'''
+    cause = ValueError('original')
+
+    def getitem(self: object, key: str) -> str:
+        warn_with_cause('broken', PluginWarning, cause)
+        return key
+
+    # The method of the mapping is made to look like code of frit.core.
+    getitem.__code__ = getitem.__code__.replace(co_filename=f'{CORE_PREFIX}example.py')
+    example = type('_Example', (Mapping,), {'__getitem__': getitem, '__iter__': lambda _: iter(('key',)), '__len__': lambda _: 1})()
+
+    with pytest.warns(PluginWarning, match='broken') as caught:
+        assert list(example.items()) == [('key', 'key')]
+
+    assert caught[0].filename == __file__
+    assert isinstance(caught[0].message, PluginWarning)
+    assert caught[0].message.__cause__ is cause

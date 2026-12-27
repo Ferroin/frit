@@ -115,7 +115,8 @@ def detect(
             ignore_extensions=ignore_extensions,
         )
     except (OSError, IOError) as e:
-        ctx.fail(f'{e.filename}: {e.strerror}')
+        _LOGGER.error(f'Failed to open file {patchfile}: {e.strerror or e}')
+        ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
     if not quiet:
         if detected:

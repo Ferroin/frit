@@ -9,6 +9,7 @@ import logging
 import os
 
 from annotationlib import Format
+from collections.abc import Mapping
 from contextlib import contextmanager, nullcontext, suppress
 from contextvars import ContextVar
 from threading import Lock, RLock
@@ -36,17 +37,36 @@ if TYPE_CHECKING:
     from typing import BinaryIO
 
     from .types.file import ROBinary, WRBinary, WRBinaryFile
+    from .types.warnings import FRITWarning
 
 _LOGGER: Final = logging.getLogger(__name__)
 
 #: The directory of frit.core, for the `skip_file_prefixes` argument of `warnings.warn()`, so that warnings refer to external code.
 CORE_PREFIX: Final = os.path.join(os.path.dirname(os.path.abspath(__file__)), '')
 
+# Modules that call code of frit.core for external code are skipped as well: contextlib runs what follows the `yield` of a context manager,
+# and collections.abc provides the methods of registries that are not overridden, such as items().
+_SKIPPED_PREFIXES: Final = (CORE_PREFIX, contextmanager.__code__.co_filename, Mapping.get.__code__.co_filename)
+
 type PathFingerprint = tuple[Path, int, int, int, int, int] | None
 type PathDependency = tuple[Path, PathFingerprint]
 
 # The dependencies being recorded by the innermost track_path_dependencies() block of the current context, if any.
 _PATH_DEPENDENCIES: Final[ContextVar[set[PathDependency] | None]] = ContextVar('frit_path_dependencies', default=None)
+
+
+def warn_with_cause(
+    message: str, category: type[FRITWarning], cause: Exception | None = None, *, skip_file_prefixes: tuple[str, ...] = (),
+) -> None:
+    '''Emit a warning that refers to the first caller outside of `frit.core` and of files starting with `skip_file_prefixes`.
+
+       The exception that caused the problem is attached to the warning as
+       its `__cause__`, so that its traceback is available to whatever
+       handles the warning. Python does not show it by default, so the
+       message should describe it as well.'''
+    warning = category(message)
+    warning.__cause__ = cause
+    warnings.warn(warning, skip_file_prefixes=(*_SKIPPED_PREFIXES, *skip_file_prefixes))
 
 
 def is_power_of_two(v: int) -> bool:
@@ -1367,4 +1387,5 @@ __all__: Final = (
     'write_all',
     'raise_open_file_limit',
     'preserve_stream_position',
+    'warn_with_cause',
 )
