@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, cast
 lazy import compression.zstd
 lazy import hashlib
 lazy import struct
-lazy import warnings
 
 lazy from io import BytesIO
 lazy from zipfile import ZipFile
@@ -626,16 +625,15 @@ def _write_split_wbfs(directory: Path, stem: str = 'game', extension: str = '.wb
     return paths, iso_bytes, sec0, sec1
 
 
-def test_wii_wbfs_split(tmp_path: Path, wii_manager: PluginManager) -> None:
+def test_wii_wbfs_split(tmp_path: Path, wii_manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
     '''Split WBFS images MUST be read from all of their files, which MUST be exposed as parts and hashed.'''
     wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': DUMMY_COMMON_KEY_HEX})
     paths, iso_bytes, sec0, sec1 = _write_split_wbfs(tmp_path)
     assert WiiWBFS.META.multi_file
 
-    with warnings.catch_warnings():
-        warnings.simplefilter('error')
-        assert WiiWBFS.file_match(paths[0]) is FormatMatch.FULL_MATCH
-        rom = WiiWBFS(paths[0])
+    assert WiiWBFS.file_match(paths[0]) is FormatMatch.FULL_MATCH
+    rom = WiiWBFS(paths[0])
+    assert not caplog.records
 
     assert rom.game_id == 'RSTE01'
     data = rom['data']
@@ -671,29 +669,28 @@ def test_wii_wbfs_split_ten_files(tmp_path: Path) -> None:
     assert 'file10' not in rom
 
 
-def test_wii_wbfs_split_upper_case(tmp_path: Path) -> None:
+def test_wii_wbfs_split_upper_case(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     '''The files of a split WBFS image MUST be found with the case of the name of the opened file.'''
     paths, iso_bytes, _, _ = _write_split_wbfs(tmp_path, 'GAME', '.WBFS')
     assert [path.name for path in paths] == ['GAME.WBFS', 'GAME.WBF1', 'GAME.WBF2']
     rom = WiiWBFS(paths[0])
     assert rom['data'].read(len(iso_bytes)) == iso_bytes
 
-    with pytest.warns(UserWarning, match='reading the image from GAME.WBFS'):
-        assert WiiWBFS(paths[2])['data'].read(len(iso_bytes)) == iso_bytes
+    assert WiiWBFS(paths[2])['data'].read(len(iso_bytes)) == iso_bytes
+    assert 'reading the image from GAME.WBFS' in caplog.text
 
 
-def test_wii_wbfs_split_opened_from_later_file(tmp_path: Path, wii_manager: PluginManager) -> None:
+def test_wii_wbfs_split_opened_from_later_file(tmp_path: Path, wii_manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
     '''Opening a later file of a split WBFS image MUST warn and read the image from its first file.'''
     wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': DUMMY_COMMON_KEY_HEX})
     paths, iso_bytes, _, _ = _write_split_wbfs(tmp_path)
 
-    with warnings.catch_warnings():
-        warnings.simplefilter('error')
-        assert WiiWBFS.file_match(paths[1]) is FormatMatch.FULL_MATCH
-        assert NINTENDO_WII.file_match(paths[1]) is FormatMatch.FULL_MATCH
+    assert WiiWBFS.file_match(paths[1]) is FormatMatch.FULL_MATCH
+    assert NINTENDO_WII.file_match(paths[1]) is FormatMatch.FULL_MATCH
+    assert not caplog.records
 
-    with pytest.warns(UserWarning, match=r'game\.wbf1 is not the first file of a split WBFS image, reading the image from game\.wbfs'):
-        rom = WiiWBFS(paths[1])
+    rom = WiiWBFS(paths[1])
+    assert 'game.wbf1 is not the first file of a split WBFS image, reading the image from game.wbfs' in caplog.messages
 
     assert rom['data'].read(len(iso_bytes)) == iso_bytes
     _check_boot_file(rom)
@@ -709,11 +706,15 @@ def test_wii_wbfs_split_opened_from_later_file(tmp_path: Path, wii_manager: Plug
     paths[0].unlink()
     assert WiiWBFS.file_match(paths[1]) is FormatMatch.BAD_STRUCTURE
 
-    with pytest.warns(UserWarning, match='not the first file'), pytest.raises(InvalidFormat, match='Missing WBFS image file: game.wbfs'):
+    caplog.clear()
+
+    with pytest.raises(InvalidFormat, match='Missing WBFS image file: game.wbfs'):
         WiiWBFS(paths[1])
 
+    assert 'not the first file' in caplog.text
 
-def test_wii_wbfs_split_missing_files(tmp_path: Path, wii_manager: PluginManager) -> None:
+
+def test_wii_wbfs_split_missing_files(tmp_path: Path, wii_manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
     '''Split WBFS images with missing files MUST be detected and read with a warning, with the missing data unavailable.
 
        WBFS sectors are read whole, so a sector that is not held entirely by the files is unavailable.'''
@@ -726,15 +727,13 @@ def test_wii_wbfs_split_missing_files(tmp_path: Path, wii_manager: PluginManager
     paths[0].write_bytes(data[:2 * WBFS_SECTOR])
     paths[1].write_bytes(data[3 * WBFS_SECTOR + WBFS_SECTOR // 2:])
 
-    with warnings.catch_warnings():
-        warnings.simplefilter('error')
-        assert WiiWBFS.file_match(paths[0]) is FormatMatch.FULL_MATCH
-        assert NINTENDO_WII.file_match(paths[0]) is FormatMatch.FULL_MATCH
+    assert WiiWBFS.file_match(paths[0]) is FormatMatch.FULL_MATCH
+    assert NINTENDO_WII.file_match(paths[0]) is FormatMatch.FULL_MATCH
+    assert not caplog.records
 
-    message = rf'WBFS image game\.wbfs is missing {len(data) - 2 * WBFS_SECTOR} bytes of data, which are unavailable: game\.wbf1 is missing'
-
-    with pytest.warns(UserWarning, match=message):
-        rom = WiiWBFS(paths[0])
+    rom = WiiWBFS(paths[0])
+    message = f'WBFS image game.wbfs is missing {len(data) - 2 * WBFS_SECTOR} bytes of data, which are unavailable: game.wbf1 is missing'
+    assert message in caplog.text
 
     # The later file is not used, as the files are found in order until one is missing.
     assert 'file01' not in rom

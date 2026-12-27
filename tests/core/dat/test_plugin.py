@@ -37,6 +37,7 @@ from frit.core.plugin import PLUGIN_API_VERSION, FritPlugin, PluginException, Pl
 from frit.core.util import path_fingerprint
 lazy import frit.core.dat.plugin as plugin_module
 
+lazy from frit.core.types.warnings import PluginWarning
 lazy from frit.core.util import open_shared
 lazy from tests.helpers import require_hard_links, require_symlinks, wait_for_new_timestamp
 
@@ -894,7 +895,7 @@ class _Duplicate(
     __slots__ = ()
 
 
-def test_database_plugins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_database_plugins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     '''Loaded database plugins MUST be returned by database ID, and duplicates ignored with a warning.'''
     module = ModuleType(_MODNAME)
     vars(module).update(
@@ -907,13 +908,16 @@ def test_database_plugins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplo
     manager = PluginManager()
     manager.load_plugin_module(_MODNAME, {'b': {'extra': 1}})
 
-    plugins = database_plugins(manager)
+    with pytest.warns(PluginWarning, match='already provided database test-db'):
+        plugins = database_plugins(manager)
+
     assert list(plugins) == ['test-db']
     assert type(plugins['test-db']) is _TestDatabase
-    assert 'already provided database test-db' in caplog.text
-    assert database_plugin('test-db', manager) is plugins['test-db']
 
-    with pytest.raises(DatabaseError, match='available databases: test-db'):
+    with pytest.warns(PluginWarning):
+        assert database_plugin('test-db', manager) is plugins['test-db']
+
+    with pytest.warns(PluginWarning), pytest.raises(DatabaseError, match='available databases: test-db'):
         database_plugin('missing', manager)
 
     manager.load_plugins(PluginKind.ROM)

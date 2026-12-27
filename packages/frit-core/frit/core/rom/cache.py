@@ -56,6 +56,7 @@ lazy from itertools import batched
 lazy from pathlib import Path
 lazy from threading import Condition
 
+from ..types.exceptions import FRITException
 lazy from .helpers.playlist import PlaylistROM
 lazy from ..filelock import FileLock
 lazy from ..plugin import ROMInfoCacheAction
@@ -294,15 +295,15 @@ class ROMCachePruneResult:
 type EnvironmentCheck = Callable[[RecordEnvironment, RecordKind, str], ROMInfoCacheAction]
 
 
-class _Busy(Exception):
+class _Busy(FRITException):
     '''A lock could not be acquired in time.'''
 
 
-class _Damaged(Exception):
+class _Damaged(FRITException):
     '''The database does not have the expected tables.'''
 
 
-class _InUse(Exception):
+class _InUse(FRITException):
     '''A damaged database cannot be replaced, as something else uses it.'''
 
 

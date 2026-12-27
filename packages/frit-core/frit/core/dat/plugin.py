@@ -43,6 +43,7 @@ lazy import json
 lazy import os
 lazy import shutil
 lazy import uuid
+lazy import warnings
 lazy import weakref
 
 lazy from pathlib import Path
@@ -59,7 +60,8 @@ lazy from frit.core.util import path_dependencies_unchanged
 from .collection import DatabaseCollection
 lazy from .collection import ScanError
 lazy from .formats.frit_cache import HEADER, DATCache, write_cache
-lazy from ..util import read_shared_bytes, rename_path, replace_file
+lazy from ..types.warnings import PluginWarning
+lazy from ..util import CORE_PREFIX, read_shared_bytes, rename_path, replace_file
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -116,6 +118,9 @@ class DatabaseParseError(DatabaseError):
     def __init__(self: Self, message: str, errors: Sequence[ScanError], /) -> None:
         super().__init__(message)
         self.errors = tuple(errors)
+
+    def __reduce__(self: Self) -> tuple[type[Self], tuple[str, Sequence[ScanError]]]:
+        return type(self), (str(self), self.errors)
 
 
 class ProgressUnit(Enum):
@@ -1397,7 +1402,11 @@ def database_plugins(manager: PluginManager | None = None) -> frozendict[str, Da
         db_id = plugin.DB_INFO.db_id
 
         if db_id in plugins:
-            _LOGGER.warning(f'Ignoring plugin {info.plugin_id} from {info.module}, which manages the already provided database {db_id}.')
+            warnings.warn(
+                f'Ignoring plugin {info.plugin_id} from {info.module}, which manages the already provided database {db_id}.',
+                PluginWarning,
+                skip_file_prefixes=(CORE_PREFIX,),
+            )
             continue
 
         plugins[db_id] = plugin

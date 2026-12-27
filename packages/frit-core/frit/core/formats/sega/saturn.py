@@ -51,12 +51,12 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
+from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical.isz import isz_capacity, load_isz
 lazy from ...rom.systems.saturn import libretro_serial
-lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
@@ -105,7 +105,7 @@ _RA_IDENTIFIERS: Final = (b'SEGADISCSYSTEM  ', b'SEGA SEGASATURN ')
 _LIBRETRO_SCAN_SIZE: Final = 0x51
 
 
-class NotSaturnDisc(ValueError):
+class NotSaturnDisc(FRITException, ValueError):
     '''Raised when a disc image does not have the structure needed to boot on a Saturn.'''
     __slots__ = ()
 

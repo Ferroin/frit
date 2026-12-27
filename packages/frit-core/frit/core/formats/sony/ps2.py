@@ -56,6 +56,7 @@ from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrack, CUETrackType
 from ...rom.optical.retroarch import LibRetroBareImage
 from ...struct import FieldType
+from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ._ciso import load_ciso
 lazy from .ps1 import _lookup, parse_boot_path, parse_system_config, serial_from_executable
@@ -68,7 +69,6 @@ lazy from ...rom.optical.block import BlockImage
 lazy from ...rom.optical.chd.content import open_chd_file
 lazy from ...rom.optical.chd.dvd import CHDDVD
 lazy from ...rom.optical.isz import isz_capacity, load_isz
-lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import read_exact, stream_lock
 
@@ -109,7 +109,7 @@ _DATA_TRACK_TYPES: Final = frozenset((
 ))
 
 
-class NotPlayStation2Disc(ValueError):
+class NotPlayStation2Disc(FRITException, ValueError):
     '''Raised when a disc image does not have the structure needed to boot on a PlayStation 2.'''
     __slots__ = ()
 

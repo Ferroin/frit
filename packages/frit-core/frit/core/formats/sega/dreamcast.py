@@ -56,13 +56,13 @@ from ...rom.optical.base import (
 from ...rom.optical.chd.file import CHDTuning
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import HIGH_DENSITY_LBA, CUETrackType
+from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MEDIA, PRIORITY_MULTI_FILE, PRIORITY_STEP
 lazy from ...file import open_file, retain_opened_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.isz import isz_capacity, load_isz
 lazy from ...rom.systems.dreamcast import _LIBRETRO_SCAN_SIZE, _c_string, libretro_serial
-lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
@@ -127,7 +127,7 @@ _C_SPACE: Final = b' \t\n\v\f\r'
 _READ_SIZE: Final = 0x10_0000
 
 
-class NotDreamcastDisc(ValueError):
+class NotDreamcastDisc(FRITException, ValueError):
     '''Raised when a disc image does not have the structure needed to boot on a Dreamcast.'''
     __slots__ = ()
 

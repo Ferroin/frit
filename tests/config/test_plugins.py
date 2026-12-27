@@ -3,7 +3,6 @@
 
 '''Tests for frit.config.plugins.'''
 
-import logging
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final, Self, cast
@@ -23,6 +22,7 @@ lazy from frit.config import ConfigError
 lazy from frit.config.model import BASE_DIR_KEY, Config
 lazy from frit.config.plugins import load_plugin_modules, reload_plugin_modules
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginException, PluginKind, PluginManager, PluginState
+lazy from frit.core.types.warnings import PluginWarning
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -232,15 +232,15 @@ def test_configured_module_failure(manager: PluginManager, modname: str) -> None
         load_plugin_modules(Config.model_validate({'version': 1, 'plugins': {modname: True}}), manager)
 
 
-def test_discovered_module_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+def test_discovered_module_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
     '''An advertised module that is not configured and cannot be loaded MUST be warned about without stopping other modules.'''
-    caplog.set_level(logging.WARNING)
     monkeypatch.setattr(plugins_module, 'discover_plugin_modules', lambda: ('_frit_test_missing_module', _FIRST))
 
-    load_plugin_modules(Config.model_validate({'version': 1}), manager)
+    with pytest.warns(PluginWarning) as caught:
+        load_plugin_modules(Config.model_validate({'version': 1}), manager)
 
     assert [i.module for i in manager.modules()] == [_FIRST]
-    assert [r.getMessage().split(':')[0] for r in caplog.records if r.levelname == 'WARNING'] == [
+    assert [str(warning.message).split(':')[0] for warning in caught] == [
         'Failed to load advertised plugin module _frit_test_missing_module',
     ]
 
@@ -415,25 +415,24 @@ def test_reload_disable_plugin(manager: PluginManager, caplog: pytest.LogCapture
     assert f'Disabling {_FIRST}:configured' not in caplog.text
 
 
-def test_reload_unknown_plugin(manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+def test_reload_unknown_plugin(manager: PluginManager) -> None:
     '''Disabling a plugin that the module does not provide MUST only be warned about.'''
-    _reload(manager, {_FIRST: True}, {_FIRST: {'missing': False}})
+    with pytest.warns(PluginWarning, match=f'Failed to unload plugin missing from {_FIRST}: '):
+        _reload(manager, {_FIRST: True}, {_FIRST: {'missing': False}})
 
-    assert f'Failed to unload plugin missing from {_FIRST}: ' in caplog.text
 
-
-def test_reload_module_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+def test_reload_module_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
     '''A listed module that cannot be loaded MUST raise ConfigError, and an advertised one MUST only be warned about.'''
     with pytest.raises(ConfigError, match='Failed to load plugin module _frit_test_missing_module: '):
         reload_plugin_modules(_config({}), _config({'_frit_test_missing_module': True}), manager)
 
     monkeypatch.setattr(plugins_module, 'discover_plugin_modules', lambda: ('_frit_test_missing_module',))
-    reload_plugin_modules(_config({}), _config({}), manager)
 
-    assert 'Failed to load advertised plugin module _frit_test_missing_module: ' in caplog.text
+    with pytest.warns(PluginWarning, match='Failed to load advertised plugin module _frit_test_missing_module: '):
+        reload_plugin_modules(_config({}), _config({}), manager)
 
 
-def test_reload_plugin_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
+def test_reload_plugin_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
     '''A listed plugin that cannot be reloaded MUST raise ConfigError, and one of an advertised module MUST only be warned about.'''
     with pytest.raises(ConfigError, match='Failed to reload plugins: '):
         _reload(manager, {_FIRST: True}, {_FIRST: {'configured': {'unknown': 1}}})
@@ -444,9 +443,9 @@ def test_reload_plugin_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginM
     monkeypatch.setattr(plugins_module, 'discover_plugin_modules', lambda: (_DISCOVERED,))
     monkeypatch.setattr(PluginManager, 'reload_plugins', fail)
     load_plugin_modules(_config({_DISCOVERED: {'configured': {'value': 1}}}), manager)
-    reload_plugin_modules(_config({_DISCOVERED: {'configured': {'value': 1}}}), _config({}), manager)
 
-    assert 'Failed to reload plugins: broken' in caplog.text
+    with pytest.warns(PluginWarning, match='Failed to reload plugins: broken'):
+        reload_plugin_modules(_config({_DISCOVERED: {'configured': {'value': 1}}}), _config({}), manager)
 
     with pytest.raises(ConfigError, match='Failed to reload plugins: broken'):
         reload_plugin_modules(_config({_DISCOVERED: {'configured': {'value': 1}}}), _config({_DISCOVERED: True}), manager)
@@ -518,7 +517,7 @@ def test_concurrent_reload_is_serialized(monkeypatch: pytest.MonkeyPatch, manage
 
 @pytest.mark.parametrize('required_fails', (False, True))
 def test_mixed_reload_failure_attribution(
-    required_fails: bool, monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture,
+    required_fails: bool, monkeypatch: pytest.MonkeyPatch, manager: PluginManager,
 ) -> None:
     from frit.core.plugin import PluginReloadError
 
@@ -539,5 +538,5 @@ def test_mixed_reload_failure_attribution(
         with pytest.raises(ConfigError, match=f'{_FIRST}:database'):
             reload_plugin_modules(old, new, manager)
     else:
-        reload_plugin_modules(old, new, manager)
-        assert f'{_DISCOVERED}:configured' in caplog.text
+        with pytest.warns(PluginWarning, match=f'{_DISCOVERED}:configured'):
+            reload_plugin_modules(old, new, manager)

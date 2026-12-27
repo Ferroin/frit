@@ -52,9 +52,9 @@ from ...rom.optical.base import (
 from ...rom.optical.chd.file import CHDTuning
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
+from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ...file import open_file
-lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
@@ -96,7 +96,7 @@ _RA_TITLE: Final = slice(0x6a, 0x80)
 _RA_NOT_PCE_CD: Final = 'Hashing failed: Not a PC Engine CD'
 
 
-class NotCDROM2Disc(ValueError):
+class NotCDROM2Disc(FRITException, ValueError):
     '''Raised when a disc image does not have the boot structure of a CD-ROM² disc.'''
     __slots__ = ()
 

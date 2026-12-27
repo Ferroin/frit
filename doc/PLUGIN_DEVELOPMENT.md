@@ -83,6 +83,14 @@ in `config_requirements` on the plugin class. Describe the functionality users w
 Frontends can read each description and check whether the option was explicitly supplied through
 `PluginInfo.config_requirements`, returned by `PluginManager.plugins()`.
 
+### Exceptions and warnings
+
+Exceptions defined by a plugin should be subclasses of `frit.core.types.exceptions.FRITException`, or of one of its more
+specific subclasses, so that frontends can report them like those of the built-in plugins, and should be picklable, as
+plugins also run in worker processes. Problems with the code of a plugin, such as a plugin module that cannot be loaded,
+are reported as a `frit.core.types.warnings.PluginWarning`. Run Python with `-W error::UserWarning` while developing a
+plugin to turn them into errors. Plugins should use the `logging` module to report problems with the files they read.
+
 ## File format detection
 
 With the same file, plugins, and configuration, autodetection must return the same set of matching formats regardless

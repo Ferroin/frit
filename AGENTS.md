@@ -371,6 +371,17 @@ package.
 - Classes MUST use `__slots__` unless they are exception or warning classes (subclasses of `Exception` or `Warning`)
   or using slots would prevent the code from working correctly. `__dict__` MAY be included in `__slots__` when required
   by cached properties or another demonstrated runtime requirement. The reason MUST be documented.
+- Custom exception classes outside of `frit.native` MUST be subclasses of `frit.core.types.exceptions.FRITException`, and MAY
+  also derive from a built-in exception for compatibility. `FRITException` itself MUST NOT be raised. The only exemptions
+  are `BaseException` subclasses that cancel an operation, and private types that are used only for control flow and do not
+  represent errors.
+- Exceptions MUST round-trip through `pickle`. Exception classes with additional attributes, or whose `__init__()` takes
+  anything other than positional arguments passed on unchanged, MUST implement `__reduce__()`.
+- Custom warning classes MUST be subclasses of `frit.core.types.warnings.FRITWarning`, which itself MUST NOT be emitted.
+- `frit.core` and `frit.config` MUST report problems that can be fixed by changing Python code, such as those in plugins
+  or in how the API is used, with `warnings.warn()`, a subclass of `FRITWarning`, and `skip_file_prefixes` set to the
+  directory of the package. They MUST report problems with the environment, configuration files, user data, or missing
+  optional packages with `logging`.
 - Dataclasses SHOULD use `slots=True` to meet the `__slots__` rule, `kw_only=True`, and `frozen=True` unless there is a
   specific need for mutability. Dataclass protocols MAY omit `frozen=True` when freezing would prevent recognizing
   supported mutable dataclasses; tests MUST cover both mutable and frozen implementations.

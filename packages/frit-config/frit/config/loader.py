@@ -20,16 +20,19 @@ lazy import yaml
 lazy from pydantic import ValidationError
 lazy from yaml.error import MarkedYAMLError
 
+from frit.core.types.exceptions import FRITException
+
 lazy from .model import BASE_DIR_KEY, CONFIG_VERSION, Config
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from typing import Final
 
 #: Configuration file names in order of precedence.
 CONFIG_FILE_NAMES: Final = ('config.yaml', 'config.yml', 'config.toml', 'config.json')
 
 
-class ConfigError(Exception):
+class ConfigError(FRITException):
     '''Raised when a configuration file cannot be read, parsed, or validated.'''
     __slots__ = ('reason',)
 
@@ -37,6 +40,14 @@ class ConfigError(Exception):
         super().__init__(message)
         self.reason = reason
         '''The path-free diagnostic suitable for reporting a file submission error.'''
+
+    def __reduce__(self: Self) -> tuple[Callable[[type[ConfigError], str, str], ConfigError], tuple[type[Self], str, str]]:
+        return _restore_config_error, (type(self), str(self), self.reason)
+
+
+def _restore_config_error(cls: type[ConfigError], message: str, reason: str) -> ConfigError:
+    '''Reconstruct a pickled `ConfigError`, as pickle cannot pass keyword arguments to its class directly.'''
+    return cls(message, reason=reason)
 
 
 def _parse_reason(error: Exception, /) -> str:

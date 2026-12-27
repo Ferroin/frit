@@ -330,7 +330,6 @@ def test_split_images(library: Library) -> None:
     assert _detected(library, TargetRules(unsafe=frozenset('!'))) == ['G_/G_.part01.isz', 'G_/G_.part02.isz']
 
 
-@pytest.mark.filterwarnings('ignore:.* is not the first file of a split WBFS image:UserWarning')
 def test_split_wbfs(library: Library) -> None:
     '''The parts of a split WBFS image MUST share the name of the game.'''
     write_split_wbfs(library.roms, 'My Game')

@@ -269,7 +269,7 @@ _XBE_HEADER_OFFSET: Final = 0x104
 _CERTIFICATE: Final = struct.Struct('<III80s64sIIIII')
 
 
-class NotXboxDisc(ValueError):
+class NotXboxDisc(FRITException, ValueError):
     '''Raised when a disc image does not have the structure of an Xbox game disc.'''
     __slots__ = ()
 

@@ -114,10 +114,10 @@ lazy from pathlib import Path
 
 from frit.core.dat.formats.frit_cache import DEFAULT_MEM_ENTRIES, HEADER, INDEX, DATCache, write_cache
 from frit.core.types.cache import KeyedLock
+from frit.core.types.exceptions import FRITException
 lazy from frit.core.dat.base import FileDatabase, SourceChanged
 lazy from frit.core.filelock import FileLock
 lazy from frit.core.sqlite import clock_scan, connect
-lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint
 
 lazy from ..util import read_shared_bytes, replace_file
@@ -220,7 +220,7 @@ class _Entry:
         return self.path, self.format
 
 
-class _DamagedIndex(OSError):
+class _DamagedIndex(FRITException, OSError):
     '''The index of a disk cache is damaged. This is an OSError, so that callers treat it like an index that cannot be read.'''
 
 

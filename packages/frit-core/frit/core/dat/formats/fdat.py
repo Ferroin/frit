@@ -48,6 +48,7 @@ from frit.core.dat.base import FileDatabase
 from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind
 from frit.core.dat.write import WritableDatabase
 from frit.core.file.node import CreateFlag
+from frit.core.types.exceptions import FRITException
 from frit.core.types.format import PRIORITY_DEFAULT
 lazy from frit.core.dat.write import DATConversionError, LossKind, fallback_text, scalar_text
 lazy from frit.core.types.format import InvalidFormat
@@ -165,7 +166,7 @@ _WRITE_TABLES: Final = frozendict({
 })
 
 
-class _BadValue(Exception):
+class _BadValue(FRITException):
     '''A value of an FDAT file that is not valid, with a description of what is wrong with it.'''
 
 

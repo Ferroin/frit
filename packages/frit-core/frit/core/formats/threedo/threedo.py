@@ -45,12 +45,12 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
+from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ...file import open_file, retain_opened_file
 lazy from ...rom.fs.operafs import OperaFSImage
 lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.isz import isz_capacity, load_isz
-lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
@@ -96,7 +96,7 @@ _RA_NOT_3DO: Final = 'Hashing failed: Not a 3DO CD'
 _RA_NO_LAUNCHME: Final = 'Hashing failed: Could not find LaunchMe'
 
 
-class NotThreeDODisc(ValueError):
+class NotThreeDODisc(FRITException, ValueError):
     '''Raised when a disc image does not have the structure of a 3DO disc.'''
     __slots__ = ()
 
