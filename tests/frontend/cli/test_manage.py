@@ -535,3 +535,85 @@ def test_convert_completion() -> None:
 
     assert 'sega-dreamcast-cue=' in complete('sega-dreamcast-C')
     assert set(complete('x=sega-dreamcast-c')) == {'x=sega-dreamcast-cdi', 'x=sega-dreamcast-chd', 'x=sega-dreamcast-cue'}
+
+
+def _write_auxiliaries(library: Library) -> None:
+    '''Write a DOSBox Pure package with an overlay, and a ROM with two patches, of which the DAT lists the unpatched data.'''
+    library.zip('pack.dosc', {'SAVE.DAT': b'save'})
+    package = library.zip('pack.dosz', {'GAME.EXE': b'game'}).read_bytes()
+    data = synthetic_gb_rom(0)
+    library.write('rom.gb', data)
+    for name in ('rom.ips', 'rom.ips1'):
+        library.write(name, IPSPatch.generate(BytesIO(data), BytesIO(data[:-1] + b'?')))
+    library.dat('DAT', {'Pack': {'Pack.dosz': package}, 'Game': {'Game.gb': data}})
+
+
+@pytest.mark.parametrize(('args', 'expected'), (
+    ((), ['Pack.dosc']),
+    (('--auxiliary-files', 'none'), []),
+    (('--auxiliary-files=-.dosc',), []),
+    (('--auxiliary-files', 'all'), ['Game.ips', 'Game.ips1', 'Pack.dosc']),
+    (('--auxiliary-files', 'patch'), ['Game.ips']),
+    (('--auxiliary-files', '+autopatch, -ips'), ['Game.ips1', 'Pack.dosc']),
+    (('--auxiliary-files', 'none', '--dir-game-subdir', 'multi-aux'), []),
+    (('--dir-game-subdir', 'multi-aux'), ['Pack/Pack.dosc']),
+    (('--dir-game-subdir', 'multi-aux', '--container', 'zip', '--container-flag', 'type=zip'), ['Pack/Pack.dosc']),
+))
+def test_auxiliary_files(args: tuple[str, ...], expected: list[str], library: Library, target: Path) -> None:
+    '''The selected auxiliary files MUST be written with their ROM, and counted apart from the other files.'''
+    _write_auxiliaries(library)
+    summary = _manage(library, target, '--no-autopatch', '--no-dir-dat-name', *args)
+
+    assert summary['files_written'] == 2
+    assert summary.get('auxiliary_written', 0) == len(expected)
+    files = set(_files(target))
+    assert {name for name in files if not name.endswith(('.gb', '.dosz', '.zip'))} == set(expected)
+    folder = 'Pack/' if 'Pack/Pack.dosc' in expected else ''
+    assert f'{folder}Pack.{"zip" if "--container" in args else "dosz"}' in files
+
+
+@pytest.mark.parametrize('value', ('', 'dosc,', 'none,dosc', '-all', '+dosc,ips', 'a/b'))
+def test_bad_auxiliary_files(value: str, library: Library, target: Path) -> None:
+    '''A list of auxiliary files that is not valid MUST be an error that names the option.'''
+    result = _invoke(library, target, f'--auxiliary-files={value}', status=ExitStatus.BAD_ARGUMENTS)
+    (_, message), = log_messages(result.stderr)
+    assert message.startswith('--auxiliary-files: ')
+    assert not target.exists()
+
+
+def test_auxiliary_failure(library: Library, target: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An auxiliary file that cannot be written MUST give the exit status for a partial failure, and MUST keep the game.'''
+    _write_auxiliaries(library)
+    copy = write.copy_file_data
+
+    def fail(source: Any, output: Any) -> None:
+        if Path(str(getattr(source, 'name', ''))).name == 'pack.dosc':
+            raise OSError(errno.EIO, 'Broken')
+        copy(source, output)
+
+    monkeypatch.setattr(write, 'copy_file_data', fail)
+    summary = _manage(library, target, '--reflink', 'never', '--no-autopatch', status=ExitStatus.PARTIAL_FAILURE)
+
+    assert (summary['games_written'], [error['path'] for error in summary['errors']]) == (2, [str(target / 'DAT' / 'Pack.dosc')])
+    assert 'auxiliary_written' not in summary
+    assert set(_files(target)) == {'DAT/Pack.dosz', 'DAT/Game.gb'}
+
+
+@pytest.mark.parametrize('output_format', ('human', 'json', 'yaml'))
+def test_auxiliary_warnings(output_format: str, library: Library, target: Path) -> None:
+    '''An auxiliary file that is left out MUST be logged once, and MUST be part of the summary in every format.'''
+    games = {}
+    for name in ('one', 'two'):
+        library.zip(f'{name}/pack.dosc', {'SAVE.DAT': name.encode() * len(name)})
+        games[name] = {f'Pack.{name}': library.zip(f'{name}/pack.dosz', {'GAME.EXE': name.encode()}).read_bytes()}
+    library.dat('DAT', games)
+    result = _invoke(library, target, output_format=output_format)
+    text = result.stdout
+
+    (_, message), = log_messages(result.stderr)
+    assert 'already needs the path' in message
+    if output_format == 'human':
+        assert 'auxiliary_warnings' in text
+        return
+    summary = yaml.safe_load(text) if output_format == 'yaml' else json.loads(text)
+    assert (summary['auxiliary_written'], summary['auxiliary_skipped'], len(summary['auxiliary_warnings'])) == (1, 1, 1)

@@ -175,10 +175,10 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         dir_template: str | None = None, dir_mirror: bool = False, dir_dat_mirror: bool = False, dir_dat_name: bool | None = None,
         dir_dat_description: bool = False,
         dir_letter: bool = False, dir_letter_count: int | None = None,
-        dir_game_subdir: Literal['never', 'multiple', 'always'] = 'multiple', container: str | None = None,
+        dir_game_subdir: Literal['never', 'multiple', 'multi-aux', 'always'] = 'multiple', container: str | None = None,
         container_flags: dict[str, str | int | bool] | None = None, copy_containers: Literal['none', 'always', 'valid'] | None = None,
         container_exclude: list[str] | None = None, container_exclude_regex: list[str] | None = None,
-        convert: dict[str, str] | None = None,
+        convert: dict[str, str] | None = None, auxiliary_files: list[str] | None = None,
         portable_names: bool = False, reflink: Literal['auto', 'always', 'never'] = 'auto', space_check: bool = True,
         autopatch: bool = True, raw_fallback: bool | None = None,
         filters: DatFilters | None = None, exclude_rom_formats: list[str] | None = None,
@@ -219,7 +219,8 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         together. dir_dat_name adds the name of the DAT or platform, which is the default unless dir_template is given,
         and dir_dat_description the description of the DAT. dir_letter adds the first letter of the name, or the number of
         letters given as dir_letter_count, with # for other characters. dir_game_subdir adds the name of the game never,
-        for games with multiple files, or always; MAME disks and whole sets found without a DAT always get this folder.
+        for games with multiple files, or always; multi-aux is like multiple, but counts auxiliary files as well, also for
+        archives. MAME disks and whole sets found without a DAT always get this folder.
         dir_dat_mirror and dir_dat_description need a DAT.
 
         container writes each game to one archive named after the game instead of loose files. It is zip, 7z, or the ID of
@@ -235,6 +236,13 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         A ROM is converted for each game that uses all of its files, and otherwise copied, which not_converted counts in
         the summary. The result has the preferred extension of the new format, and is named after the game if the game has
         no other files. It usually does not match the DAT any more.
+
+        auxiliary_files selects the auxiliary files to copy beside the ROM they belong to, such as the DOSC overlay of a
+        DOSBox Pure package. They are renamed with the ROM if they have its name. The default is all that are not patches.
+        A list replaces it: only none, all, patch for all patches, autopatch for those that can be applied automatically,
+        including numbered ones, or extensions. Items that start with + or - change the default, or the items before them.
+        Patches that were applied, and files that match a DAT or, without DATs, have a format of their own, are never
+        auxiliary files. One is left out with a warning if another file needs its path, or if its ROM is converted.
 
         reflink selects whether files that are copied without any change, including archives, share their storage with
         those in source until one of them is changed. auto does this if both are on the same filesystem and it supports
@@ -281,6 +289,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
                 container_exclude=tuple(container_exclude or ()),
                 container_exclude_regex=tuple(container_exclude_regex or ()),
                 convert=convert or {},
+                auxiliary_files=None if auxiliary_files is None else tuple(auxiliary_files),
                 raw_fallback=raw_fallback,
                 autopatch=autopatch,
                 portable_names=portable_names,
@@ -336,7 +345,9 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
 
         In summary, skipped counts the files of source that were not used by reason, incomplete lists the games with
         missing files, clashes lists the paths that several games needed for different data, and stopped is disk-full,
-        cancelled, or worker-lost if the job ended early. Only the last job is kept, and jobs are lost when the server
+        cancelled, or worker-lost if the job ended early. Auxiliary files are only counted by auxiliary_written,
+        auxiliary_replaced, auxiliary_present, auxiliary_not_attempted, and auxiliary_skipped, and auxiliary_warnings says
+        why those in the last one were left out. Only the last job is kept, and jobs are lost when the server
         stops.
         '''
         check_local_files('job_status')
