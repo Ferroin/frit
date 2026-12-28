@@ -403,6 +403,48 @@ def test_later_volume_of_other_archive(tmp_path: Path) -> None:
     assert _failed(directory) == {left_over}
 
 
+def test_later_volume_without_inode_numbers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Volumes MUST be told apart on file systems without inode numbers, even if they have the same size and modification time.'''
+    from frit.core import util
+    from frit.core.file import node
+
+    original = util.path_fingerprint
+
+    def fingerprint(path: Path) -> util.PathFingerprint:
+        state = original(path)
+        return None if state is None else (*state[:2], 0, *state[3:])
+
+    for module in (util, node, scan_module):
+        monkeypatch.setattr(module, 'path_fingerprint', fingerprint)
+
+    source, directory = tmp_path / 'source', tmp_path / 'roms'
+    source.mkdir()
+    directory.mkdir()
+    other = _split_rar(source, 4_500)[3]
+    volumes = _split_rar(directory)
+    left_over = directory / other.name
+    assert left_over not in volumes
+    left_over.write_bytes(other.read_bytes())
+    assert left_over.stat().st_size == volumes[1].stat().st_size
+
+    for path in directory.iterdir():
+        os.utime(path, (1_000_000_000, 1_000_000_000))
+
+    assert _failed(directory) == {left_over}
+
+
+@pytest.mark.parametrize('version', ('rar20', 'rar40'))
+def test_later_legacy_volumes(version: str, tmp_path: Path) -> None:
+    '''The later volumes of an archive with the extensions `.r00` and so on MUST be ignored, as they are not detected as archives.'''
+    rars = pytest.importorskip('rars')
+    builder = rars.RarBuilder(version, level=0, volume_size=1_024)
+    builder.add_bytes(bytes(2_500), 'game.bin')
+    _, *others = builder.write(tmp_path / 'set.rar')
+    assert others[0].name == 'set.r00'
+    report = _scan_all(tmp_path)
+    assert (report.errors, report.ignored) == ((), len(others) + 1)
+
+
 def test_later_volume_as_first(tmp_path: Path) -> None:
     '''The later volumes of an archive MUST be errors if the file named as the first volume is a later volume too.'''
     first, *others = _split_rar(tmp_path)

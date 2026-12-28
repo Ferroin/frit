@@ -434,11 +434,15 @@ def _read_from_first_volume(path: Path, first: Path | None, options: ScanOptions
         # The scan of the first volume fails in the same way, so the error is reported for that. As for scan_path(), it can be of any kind.
         return True
 
-    # A file left over from another archive is not read. Files are compared by their state, as their names may be spelled differently.
     state = path_fingerprint(path)
-    return isinstance(node, Archive) and state is not None and any(
-        other is not None and other[1:] == state[1:] for _, other in dependencies
-    )
+
+    if state is None or not isinstance(node, Archive):
+        return False
+
+    # A file left over from another archive is not read. Files are compared by their state, as their names may be spelled differently,
+    # but file systems without inode numbers report 0 for every file, so that different volumes can have the same state.
+    start = 1 if state[2] else 0
+    return any(other is not None and other[start:] == state[start:] for _, other in dependencies)
 
 
 def scan_path[T](
