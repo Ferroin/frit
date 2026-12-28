@@ -1,0 +1,166 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+---
+name: Build and verify Docker images
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      uv-version:
+        required: true
+        type: string
+      python-version:
+        required: true
+        type: string
+      platforms:
+        required: true
+        type: string
+      native:
+        required: true
+        type: string
+    outputs:
+      artifact:
+        value: ${{ jobs.verified.outputs.artifact }}
+      digests:
+        value: ${{ jobs.assemble.outputs.digests }}
+
+permissions:
+  contents: read
+
+jobs:
+  assemble:
+    runs-on: ${{ fromJSON(inputs.platforms)[0].runner }}
+    outputs:
+      candidate: ${{ steps.archive.outputs.candidate }}
+      digests: ${{ steps.archive.outputs.digests }}
+    env:
+      VERSION: ${{ inputs.version }}
+      NATIVE: ${{ inputs.native }}
+      PLATFORMS: ${{ inputs.platforms }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ inputs.python-version }}
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: ${{ inputs.uv-version }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: pypi-common
+          path: dist/docker/common
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pypi-linux-*
+          path: dist/docker/native
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - name: Stage locked inputs for each target
+        run: |
+          base=$(awk '/^FROM .* AS build$/ {print $2}' Dockerfile)
+          digest=$(docker buildx imagetools inspect "$base" --format '{{json .Manifest}}' | jq -er .digest)
+          build_ref="$base@$digest"
+          sed -i "s|^FROM $base AS build$|FROM $build_ref AS build|" Dockerfile
+          uv export --locked --only-group docker --no-emit-workspace --format pylock.toml -o dist/docker/pylock.runtime.toml
+          uv export --locked --only-group docker-build --format pylock.toml -o dist/docker/pylock.build.toml
+          mkdir docker-inputs
+          while IFS=$'\t' read -r platform wheel; do
+            stage="$PWD/dist/docker"
+            mkdir "$stage/target"
+            cp "$stage/native/pypi-$wheel-"*/*.whl "$stage/target/"
+            docker run --rm --network none --platform "$platform" --user "$(id -u):$(id -g)" \
+              --mount "type=bind,src=$stage/common,dst=/inputs/common,readonly" \
+              --mount "type=bind,src=$stage/target,dst=/inputs/native,readonly" \
+              --mount "type=bind,src=$stage/pylock.runtime.toml,dst=/inputs/pylock.runtime.toml,readonly" \
+              --mount "type=bind,src=$stage/pylock.build.toml,dst=/inputs/pylock.build.toml,readonly" \
+              --mount "type=bind,src=$PWD/.github/scripts/stage-docker.py,dst=/stage.py,readonly" \
+              --mount "type=bind,src=$PWD/docker-inputs,dst=/staged" \
+              "$build_ref" python /stage.py select /inputs "/staged/${platform#linux/}" "$VERSION" "$NATIVE"
+            python .github/scripts/stage-docker.py download "docker-inputs/${platform#linux/}"
+            rm -r "$stage/target"
+          done < <(jq -r '.[] | [.platform, .wheel] | @tsv' <<< "$PLATFORMS")
+          mkdir image
+          printf '%s\n' "$build_ref" > image/builder-base.txt
+      - name: Export one OCI archive for both platforms
+        run: |
+          docker buildx build --platform "$(jq -r 'map(.platform) | join(",")' <<< "$PLATFORMS")" \
+            --build-arg "VERSION=$VERSION" --build-arg "REVISION=$GITHUB_SHA" \
+            --provenance=false --sbom=false --output type=oci,dest=image/frit.oci.tar \
+            --metadata-file "$RUNNER_TEMP/buildx.json" .
+      - name: Record the exported digests
+        id: archive
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y skopeo
+          python .github/scripts/publish-image.py image/frit.oci.tar image/digests.json "$VERSION" "$GITHUB_SHA"
+          test "$(jq -r '.index' image/digests.json)" = "$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/buildx.json")"
+          echo "candidate=docker-candidate-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          echo "digests=$(jq -c . image/digests.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.archive.outputs.candidate }}
+          path: image/
+          if-no-files-found: error
+          compression-level: 0
+
+  verify:
+    name: Verify Docker / ${{ matrix.platform }}
+    needs: assemble
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.platforms) }}
+    runs-on: ${{ matrix.runner }}
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      VERSION: ${{ inputs.version }}
+      NATIVE: ${{ inputs.native }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ inputs.python-version }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.assemble.outputs.candidate }}
+          path: image
+      - name: Load and check the archived platform
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y skopeo
+          expected=$(jq -er --arg platform "$PLATFORM" '.platforms[$platform]' image/digests.json)
+          local_oci="oci:$RUNNER_TEMP/frit-platform"
+          skopeo --override-os linux --override-arch "${PLATFORM#linux/}" copy --preserve-digests \
+            oci-archive:image/frit.oci.tar "$local_oci"
+          actual="sha256:$(skopeo inspect --raw "$local_oci" | sha256sum | cut -d' ' -f1)"
+          test "$actual" = "$expected"
+          skopeo copy "$local_oci" docker-daemon:frit-smoke:local
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' frit-smoke:local)" = "$PLATFORM"
+          python .github/scripts/check-docker.py frit-smoke:local "$VERSION" "$GITHUB_SHA" "$NATIVE"
+
+  verified:
+    needs: [assemble, verify]
+    runs-on: ${{ fromJSON(inputs.platforms)[0].runner }}
+    outputs:
+      artifact: ${{ steps.name.outputs.artifact }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.assemble.outputs.candidate }}
+          path: image
+      - id: name
+        run: echo "artifact=docker-verified-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.name.outputs.artifact }}
+          path: image/
+          if-no-files-found: error
+          compression-level: 0

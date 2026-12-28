@@ -51,3 +51,16 @@ workspace distributions to PyPI and opens a draft GitHub release with the execut
 
 Each PyPI project needs a trusted publisher for this repository, the workflow filename `build.yml`, and the GitHub
 environment `pypi`.
+
+### Publishing Docker images
+
+For stable releases, the workflow builds the Docker image from the release wheels and checks both platforms from the
+exported OCI archive. The Docker Hub and Quay.io publisher jobs run independently after PyPI and image verification succeed.
+Configure the `docker-hub` and `quay` GitHub environments with `REGISTRY_USERNAME` and `REGISTRY_TOKEN` secrets for their
+respective repositories. Give each credential read and write access to its FRIT repository so that the job can publish
+images and inspect existing tags.
+
+If one registry job fails, rerun that job on the original workflow run while its `docker-verified-*` artifact is retained.
+It reuses the exact image and checks any existing full-version tag before promoting aliases. If an older run defers an alias
+because a newer stable full-version tag is present, rerun the newer release's publisher for that registry to finish promotion.
+If the exact archive is unavailable, publish a corrective patch version to recover.

@@ -20,6 +20,17 @@ jobs:
   build:
     uses: ./.github/workflows/artifacts.yml
 
+  docker-image:
+    needs: build
+    if: needs.build.outputs.stable == 'true'
+    uses: ./.github/workflows/docker-image.yml
+    with:
+      version: ${{ needs.build.outputs.version }}
+      uv-version: ${{ needs.build.outputs.uv-version }}
+      python-version: ${{ needs.build.outputs.python-version }}
+      platforms: ${{ needs.build.outputs.docker-platforms }}
+      native: ${{ needs.build.outputs.docker-native }}
+
   publish:
     needs: build
     runs-on: ubuntu-slim
@@ -78,3 +89,75 @@ jobs:
             gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG" --notes-file release-notes.md
           fi
           gh release upload "$TAG" release/* --clobber
+
+  publish-docker-hub:
+    needs: [build, publish, docker-image]
+    runs-on: ${{ fromJSON(needs.build.outputs.docker-platforms)[0].runner }}
+    environment: docker-hub
+    concurrency:
+      group: publish-frit-docker-hub
+      queue: max
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      REPOSITORY: docker.io/ahferroin7/frit
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ needs.build.outputs.python-version }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.docker-image.outputs.artifact }}
+          path: image
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y skopeo
+      - name: Publish and verify the immutable tag and promote eligible aliases
+        env:
+          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          REGISTRY_AUTH_FILE: ${{ runner.temp }}/registry-auth.json
+        run: |
+          trap 'rm -f "$REGISTRY_AUTH_FILE"' EXIT
+          printf '%s' "$REGISTRY_TOKEN" | skopeo login --username "$REGISTRY_USERNAME" --password-stdin docker.io
+          unset REGISTRY_TOKEN REGISTRY_USERNAME
+          python .github/scripts/publish-image.py image/frit.oci.tar image/digests.json "$VERSION" "$GITHUB_SHA" \
+            --repository "$REPOSITORY"
+
+  publish-quay:
+    needs: [build, publish, docker-image]
+    runs-on: ${{ fromJSON(needs.build.outputs.docker-platforms)[0].runner }}
+    environment: quay
+    concurrency:
+      group: publish-frit-quay
+      queue: max
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      REPOSITORY: quay.io/ahferroin7/frit
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ needs.build.outputs.python-version }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.docker-image.outputs.artifact }}
+          path: image
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y skopeo
+      - name: Publish and verify the immutable tag and promote eligible aliases
+        env:
+          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          REGISTRY_AUTH_FILE: ${{ runner.temp }}/registry-auth.json
+        run: |
+          trap 'rm -f "$REGISTRY_AUTH_FILE"' EXIT
+          printf '%s' "$REGISTRY_TOKEN" | skopeo login --username "$REGISTRY_USERNAME" --password-stdin quay.io
+          unset REGISTRY_TOKEN REGISTRY_USERNAME
+          python .github/scripts/publish-image.py image/frit.oci.tar image/digests.json "$VERSION" "$GITHUB_SHA" \
+            --repository "$REPOSITORY"

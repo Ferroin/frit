@@ -67,6 +67,7 @@ jobs:
     needs: uv-cache
     outputs:
       run-pytest: ${{ steps.tests.outputs.pytest }}
+      run-docker: ${{ steps.docker.outputs.run }}
       run-build: ${{ steps.hooks.outputs.build }}
       hooks: ${{ steps.hooks.outputs.hooks }}
       prek-hooks: ${{ steps.hooks.outputs.prek-hooks }}
@@ -149,6 +150,7 @@ jobs:
               'cython-lint': ('cython-lint',),
               'detect-secrets': ('detect-secrets',),
               'gersemi': ('gersemi',),
+              'hadolint-bin': ('hadolint',),
               'mypy': ('mypy',),
               'reuse': ('reuse',),
               'ruff': ('ruff', 'ruff-config-imports', 'ruff-core-imports', 'ruff-native-imports', 'ruff-no-frontend-imports'),
@@ -245,6 +247,28 @@ jobs:
         env:
           HOOKS: ${{ steps.hooks.outputs.hooks }}
         run: uv run --no-sync .github/scripts/ci-config.py outputs --hooks "$HOOKS" --changed "$RUNNER_TEMP/changed"
+      - name: Select Docker image checks
+        id: docker
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          ALL_ARTIFACTS: >-
+            ${{ contains(github.event.pull_request.labels.*.name, 'ci/full') ||
+            contains(github.event.pull_request.labels.*.name, 'ci/artifacts') }}
+        run: |
+          run=false
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            if [[ "$ALL_ARTIFACTS" == true ]] || ! git diff --quiet "$BASE...$HEAD" -- \
+              Dockerfile .dockerignore uv.lock pyproject.toml packages native .gitmodules \
+              .github/ci.yml .github/scripts/ci-config.py .github/scripts/stage-docker.py \
+              .github/scripts/check-docker.py .github/scripts/check-standalone.py .github/scripts/publish-image.py \
+              .github/workflows/docker-image.yml .github/workflows/artifacts.yml \
+              .github/workflows/build.yml .github/workflows/review.yml
+            then
+              run=true
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       - name: Select pytest
         id: tests
         env:
@@ -847,7 +871,7 @@ jobs:
     needs: changes
     if: >-
       github.event_name == 'pull_request' &&
-      (needs.changes.outputs.run-build == 'true' ||
+      (needs.changes.outputs.run-build == 'true' || needs.changes.outputs.run-docker == 'true' ||
       contains(github.event.pull_request.labels.*.name, 'ci/full') ||
       contains(github.event.pull_request.labels.*.name, 'ci/artifacts'))
     name: build
@@ -857,3 +881,14 @@ jobs:
     with:
       werror: true
       sccache: true
+
+  docker-image:
+    needs: [changes, build]
+    if: needs.changes.outputs.run-docker == 'true'
+    uses: ./.github/workflows/docker-image.yml
+    with:
+      version: ${{ needs.build.outputs.version }}
+      uv-version: ${{ needs.build.outputs.uv-version }}
+      python-version: ${{ needs.build.outputs.python-version }}
+      platforms: ${{ needs.build.outputs.docker-platforms }}
+      native: ${{ needs.build.outputs.docker-native }}

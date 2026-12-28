@@ -22,8 +22,12 @@ tools:
   clang-tidy: '23.1.6'
 platforms:
   - {id: linux-x86_64, runner: ubuntu-24.04, arch: x86_64, standalone: true, pytest: ['3.15'], free-threaded: true}
+  - {id: linux-aarch64, runner: ubuntu-24.04-arm, arch: aarch64}
   - {id: windows-x86_64, runner: windows-2025, arch: AMD64, standalone: true}
   - {id: macos-aarch64, runner: macos-15, arch: arm64}
+docker:
+  linux/amd64: linux-x86_64
+  linux/arm64: linux-aarch64
 native:
   c: {rust: false, abi3t: false, module: c_engine}
   r: {rust: true, abi3t: true}
@@ -83,12 +87,28 @@ def test_invalid_config(script: dict[str, Any], tmp_path: Path) -> None:
         script['load'](path)
 
 
+@pytest.mark.parametrize(('wheel', 'error'), [
+    ('macos-aarch64', 'must map to a Linux wheel platform for aarch64'),
+    ('linux-x86_64', 'must map to a Linux wheel platform for aarch64'),
+    ('linux-missing', 'must map to a Linux wheel platform for aarch64'),
+])
+def test_invalid_docker_platform(script: dict[str, Any], tmp_path: Path, wheel: str, error: str) -> None:
+    path = make_repo(tmp_path, CONFIG.replace('linux/arm64: linux-aarch64', f'linux/arm64: {wheel}'))
+    with pytest.raises(SystemExit, match=error):
+        script['load'](path)
+
+
 def test_outputs(script: dict[str, Any], tmp_path: Path) -> None:
     '''The outputs MUST give the tool versions and the matrix of every job.'''
     outputs = script['outputs'](script['load'](make_repo(tmp_path)))
     assert outputs['python-tag'] == 'cp315'
     assert outputs['rust-msrv'] == '1.89.0'
-    assert len(outputs['wheels']) == 6
+    assert outputs['docker'] == [
+        {'platform': 'linux/amd64', 'wheel': 'linux-x86_64', 'runner': 'ubuntu-24.04'},
+        {'platform': 'linux/arm64', 'wheel': 'linux-aarch64', 'runner': 'ubuntu-24.04-arm'},
+    ]
+    assert outputs['docker-native'] == {'c': 'c_engine', 'r': 'r'}
+    assert len(outputs['wheels']) == 8
     assert {'package': 'r', 'rust': True, 'platform': 'macos-aarch64', 'runner': 'macos-15',
             'arch': 'arm64'} in outputs['wheels']
     assert outputs['standalone'] == [{'platform': 'linux-x86_64', 'runner': 'ubuntu-24.04', 'suffix': ''},
@@ -115,4 +135,4 @@ def test_select_native(script: dict[str, Any], tmp_path: Path, hooks: list[str],
     assert script['select_native'](config, hooks, changed) == selected
     outputs = script['outputs'](config, selected)
     assert [entry['package'] for entry in outputs['native-tsan']] == sorted(selected)
-    assert len(outputs['wheels']) == 6
+    assert len(outputs['wheels']) == 8

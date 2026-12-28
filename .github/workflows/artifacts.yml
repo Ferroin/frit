@@ -34,6 +34,14 @@ on:
         type: boolean
         default: false
     outputs:
+      stable:
+        value: ${{ jobs.distributions.outputs.stable }}
+      python-version:
+        value: ${{ jobs.config.outputs.python }}
+      docker-platforms:
+        value: ${{ jobs.config.outputs.docker-platforms }}
+      docker-native:
+        value: ${{ jobs.config.outputs.docker-native }}
       version:
         description: The version of the distributions.
         value: ${{ jobs.distributions.outputs.version }}
@@ -85,6 +93,8 @@ jobs:
       pex: ${{ steps.config.outputs.pex }}
       wheels: ${{ steps.config.outputs.wheels }}
       standalone: ${{ steps.config.outputs.standalone }}
+      docker-platforms: ${{ steps.config.outputs.docker }}
+      docker-native: ${{ steps.config.outputs.docker-native }}
     steps:
       - uses: actions/checkout@v7
       # The pattern MUST match BOOTSTRAP_REGEX in ci-config.py, which checks that it finds both versions.
@@ -110,6 +120,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      stable: ${{ steps.stable.outputs.stable }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -122,6 +133,16 @@ jobs:
           prune-cache: true
       - id: version
         run: echo "version=$(uv version --package frit-core --short)" >> "$GITHUB_OUTPUT"
+      - name: Check for a stable release version
+        id: stable
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          stable=false
+          if [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            stable=true
+          fi
+          echo "stable=$stable" >> "$GITHUB_OUTPUT"
       - run: |
           uv build --all-packages --sdist
           for package in packages/*; do

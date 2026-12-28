@@ -44,6 +44,40 @@ shutdown skips the DAT files that have not been started yet. Failures are logged
 
 When no tools are listed as disabled in the configuration, then all available tools will be registered.
 
+## Run with Docker
+
+Configure your MCP client to launch Docker over stdio. Use `-i` to keep stdin open and omit `-t` so Docker keeps stdout
+and stderr as separate pipes. Bind-mount existing host directories for the ROMs and any files the server will create.
+
+```sh
+docker run --rm -i \
+  --mount "type=bind,src=$PWD/roms,dst=/roms,readonly" \
+  --mount "type=bind,src=$PWD/output,dst=/output" \
+  ahferroin7/frit:latest mcp --transport stdio
+```
+
+For a client that accepts `mcpServers` configuration, substitute the absolute paths of your host directories.
+
+```json
+{
+  "mcpServers": {
+    "frit": {
+      "command": "docker",
+      "args": [
+        "run", "--rm", "-i",
+        "--mount", "type=bind,src=/home/user/roms,dst=/roms,readonly",
+        "--mount", "type=bind,src=/home/user/output,dst=/output",
+        "ahferroin7/frit:latest", "mcp", "--transport", "stdio"
+      ]
+    }
+  }
+}
+```
+
+Call `rom_info` with `{"file_path": "/roms/game.nes"}`. To write a report into the output mount, call `rom_report` with
+`{"directory": "/roms", "output_path": "/output/report.json"}`. See the [shared Docker instructions](../cli/README.md#run-with-docker)
+for image tags, registries, persistence, and file ownership.
+
 ## Submitting files and reading results
 
 When `features` reports `local_files: true`, pass `file_path` to open a file on the server. Relative paths
