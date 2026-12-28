@@ -14,7 +14,7 @@
 
 from dataclasses import dataclass, field, replace
 from enum import StrEnum, unique
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Protocol, cast
 lazy import os
 lazy import re
 
@@ -70,7 +70,7 @@ if TYPE_CHECKING:
 
     from .dat_load import DatSources
     from .rom_cache import CachedROM
-    from .scan import ChooseFormat, ScanFailure, ScanObserver, ScanOptions, ScanRequest
+    from .scan import ChooseFormat, ScanFailure, ScanObserver, ScanOptions, ScanReport, ScanRequest
 
 ACCEPTED_DERIVATIONS: Final = frozenset({ViewDerivation.PATCHED, ViewDerivation.EXTRACTED, ViewDerivation.DECOMPRESSED})
 '''The ways in which data may differ from the stored files and still supply a file of a DAT, as described for GameAssembler.'''
@@ -1198,11 +1198,46 @@ def select_by_detection(
     )
 
 
+class _MatchBatch[T](Protocol):
+    '''Function that scans a batch of paths and matches the ROMs at them against DATs, whose files and their states are `dats`.'''
+
+    def __call__(self: Self, requests: tuple[ScanRequest, ...], /, *, dats: tuple[PathDependency, ...]) -> tuple[ScanResult[T], ...]: ...
+
+
 def _check_dats(dats: Iterable[PathDependency]) -> None:
     '''Raise DatChanged if any of the files that the DATs were read from is no longer in its recorded state.'''
     for path, state in dats:
         if path_fingerprint(path) != state:
             raise DatChanged(path)
+
+
+def _scan_with_dats[T](
+    collection: DatabaseCollection,
+    scan_batch: _MatchBatch[T],
+    /,
+    *,
+    root: Path,
+    choose_format: ChooseFormat,
+    executor: Executor | None,
+    observer: ScanObserver | None,
+    max_pending: int,
+    cancelled: Callable[[], bool] | None,
+) -> tuple[ScanReport[T], tuple[PathDependency, ...]]:
+    '''Scan the paths under `root` with a function that matches them against DATs, which are given to it as `dats` with their states.
+
+       Returns the results with these states, for _check_dats(). Raises
+       DatChanged if a file that a DAT was read from changed until the end
+       of the scan.'''
+    dats = tuple(dict.fromkeys(
+        dependency for database in cast('Sequence[FileDatabase]', collection)
+        for dependency in ((database.path, database.source_fingerprint), *database.dependencies)
+    ))
+    report = run_scan(
+        root, None, executor, choose_format=choose_format, observer=observer, max_pending=max_pending, batch_size=SCAN_BATCH_SIZE,
+        cancelled=cancelled, scan_batch=partial(scan_batch, dats=dats),
+    )
+    _check_dats(dats)
+    return report, dats
 
 
 def _is_usable(record: MatchRecord) -> bool:
@@ -1635,18 +1670,12 @@ def select_with_dats(
 
        Raises DatChanged if a file that a DAT was read from changes before
        the games are selected.'''
-    dats = tuple(dict.fromkeys(
-        dependency for database in cast('Sequence[FileDatabase]', collection)
-        for dependency in ((database.path, database.source_fingerprint), *database.dependencies)
-    ))
-    report = run_scan(
-        options.root, None, executor, choose_format=choose_format, observer=observer, max_pending=max_pending, batch_size=SCAN_BATCH_SIZE,
-        cancelled=cancelled, scan_batch=partial(
-            _match_batch, options=options, sources=sources, dats=dats, hashes=tuple(hashes), collection=None if executor is not None else collection,
+    report, dats = _scan_with_dats(
+        collection, partial(
+            _match_batch, options=options, sources=sources, hashes=tuple(hashes), collection=None if executor is not None else collection,
             convert=frozenset(convert), aux_filter=aux_filter,
-        ),
+        ), root=options.root, choose_format=choose_format, executor=executor, observer=observer, max_pending=max_pending, cancelled=cancelled,
     )
-    _check_dats(dats)
     roms = {rom.source: rom for rom in _unique_roms(report.items)}
     assembler = GameAssembler(collection, ACCEPTED_DERIVATIONS)
 

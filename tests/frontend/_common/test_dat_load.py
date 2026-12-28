@@ -3,7 +3,7 @@
 
 '''Tests for the loading of DATs and managed databases shared by the frontends.'''
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 lazy import pickle
@@ -14,12 +14,17 @@ import pytest
 
 import frit.frontend._common.dat_load as load_module
 
+from frit.config import Config
+from frit.config.model import CONFIG_VERSION
 lazy from frit.core.dat import diskcache
 lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.dat.formats.logiqx import LogiqxDAT
 lazy from frit.core.dat.plugin import DatabaseParseError
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint
+lazy from frit.frontend._common.dat_filter import build_filter
+lazy from frit.frontend._common.dat_source import DatabaseID
+lazy from frit.frontend._common.scan import RunCancelled
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -264,3 +269,64 @@ def test_database_parse_failures() -> None:
 
     assert info.value.problem is load_module.DatabaseProblem.NOT_PARSED
     assert info.value.failure is failure
+
+
+def _load(*sources: Path | DatabaseID, config: Config, **options: Any) -> load_module.LoadedDats:
+    '''Load DATs without a frontend, with a managed database for the ID `test` that holds nothing.'''
+    def load_database(db_id: str) -> DatabaseCollection:
+        return load_module.DatabaseCollection()
+
+    return load_module.load_dats(sources, config=config, loading=nullcontext, load_database=load_database, check_cancelled=lambda: None, **options)
+
+
+@pytest.fixture
+def config(tmp_path: Path) -> Config:
+    config = Config(version=CONFIG_VERSION)
+    return config.model_copy(update={'cache': config.cache.model_copy(update={'path': tmp_path / 'cache'})})
+
+
+@pytest.mark.parametrize('cached', (False, True))
+def test_load_dats(cached: bool, dats: Path, config: Config) -> None:
+    '''The DATs MUST be described in the order of the sources, with the paths of their own files also if they come from the disk cache.'''
+    if cached:
+        _load(dats, config=config)
+    loaded = _load(dats / 'sub' / 'other.dat', dats, config=config, named=True)
+
+    assert [database.name for database in loaded.collection] == ['Other', 'Homebrew', 'Other']
+    assert loaded.paths == (dats / 'sub' / 'other.dat', dats / 'homebrew.dat', dats / 'sub' / 'other.dat')
+    assert loaded.folders == ('', '', 'sub')
+    assert loaded.file_names == ('other', 'homebrew', 'other')
+    assert _load(dats, config=config).file_names == ()
+
+
+@pytest.mark.parametrize('named', (False, True))
+def test_select_dats(named: bool, dats: Path, config: Config) -> None:
+    '''A selection of the DATs MUST be described for the workers in the same order, and keep the filter.'''
+    entry_filter = build_filter(filter_regex_exclude=['Game'])
+    loaded = _load(dats, config=config, named=named, entry_filter=entry_filter)
+    chosen = loaded.select((1,))
+
+    assert [database.name for database in chosen.collection] == ['Other']
+    assert [database.name for database in load_module.load_collection(chosen.sources)] == ['Other']
+    assert (chosen.paths, chosen.folders) == ((dats / 'sub' / 'other.dat',), ('sub',))
+    assert chosen.file_names == (('other',) if named else ())
+    assert [passed for *_, passed in chosen.collection.entries()] == [False]
+    assert [database.name for database in loaded.select((1, 0)).collection] == ['Other', 'Homebrew']
+
+
+def test_load_dats_errors(dats: Path, config: Config) -> None:
+    '''Each DAT that cannot be loaded MUST be an error that names it, and a cancelled run MUST NOT load any.'''
+    (dats / 'homebrew.dat').write_text('<?xml version="1.0"?><datafile><game name="cut">', encoding='utf-8')
+
+    with pytest.raises(load_module.DatLoadError, match=r'homebrew\.dat'):
+        _load(dats, config=config)
+    with pytest.raises(load_module.DatLoadError, match='No DATs found in the test database'):
+        _load(DatabaseID(id='test'), config=config)
+    with pytest.raises(load_module.DatLoadError, match='missing'):
+        _load(dats / 'missing.dat', config=config)
+
+    def stop() -> None:
+        raise RunCancelled
+
+    with pytest.raises(RunCancelled):
+        load_module.load_dats((dats,), config=config, loading=pytest.fail, load_database=pytest.fail, check_cancelled=stop)
