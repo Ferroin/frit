@@ -123,10 +123,6 @@ guide says so.
 - **ClrMamePro and placeholders:** whether ClrMamePro accepts a size of `-`, or a size of `0`, with hashes made of the
   letter `x`. This needs a manual test of both forms before PR 6, as its source is not public. "Items without data" says
   what follows from each result.
-- **CD+G and CD+EG images in CHD files:** how their canonical form lists the graphics, which are in subchannels R to W.
-  An SBI file can only hold corrections to subchannel Q, so BIN, CUE and SBI files would lose them. `frit rom convert`
-  keeps them by writing `CDG` tracks, whose BIN files have sectors of 2,448 bytes. Until this is decided, these images
-  are listed in stored form and reported.
 
 ## Critical User Journeys (CUJs)
 
@@ -341,7 +337,8 @@ Each format that uses the property therefore needs a test against known original
 | CD in a CHD | One BIN per track, and a `.cue` item without data. Subcode is not listed |
 | GD-ROM in a CHD | One BIN per track, and a `.gdi` item without data |
 | CD in a CHD with a stored pregap that extraction drops | `None` |
-| CD+G or CD+EG in a CHD | `None` for now: see "Open Questions" |
+| CD+G or CD+EG in a CHD | One BIN per track, with sectors of 2,448 bytes for tracks with graphics, and a `.cue` item without data |
+| CD+G or CD+EG in a CHD whose subcode is not stored in raw form | `None` |
 | DVD in a CHD, and CSO/ZSO images | One ISO |
 | GameCube and Wii images in RVZ, WIA or GCZ | One ISO |
 | GameCube and Wii images in CISO, WBFS, NKit or NFS | `None`: blocks can be missing, or the size is guessed |
@@ -355,6 +352,13 @@ ten or more tracks, as in Redump names. A disc with one track has no track numbe
 for other headers. The new view also lets these images match existing DATs that list the disks without the header, as
 `DERIVED`. As for other headers, `manage` refuses such a match. The Virtual Console format with a `TNES` header also
 holds a BIOS. It gets the same view but no canonical data, so it is listed in stored form and reported.
+
+**CD+G and CD+EG discs keep their graphics.** The graphics are in subchannels R to W. An SBI file could not hold them,
+as it only stores corrections to subchannel Q. Tracks with subcode are therefore listed as `CDG` tracks, whose BIN files
+hold the 96 bytes of subcode after the 2,352 bytes of each sector. `frit rom convert` writes the same files. FRIT only
+offers the audio of a CHD for matching today, so these images gain a view for each such track. The new views also let a
+CHD match existing DATs that list `CDG` tracks. A DAT made this way does not match BIN files that only hold the audio. A
+disc without graphics data is not recognized as CD+G at all, and is listed as an audio CD.
 
 **Compressed 3DS files** already match by their uncompressed data. Metadata that the compressing program added is not
 listed. Encrypted data stays encrypted.
@@ -848,7 +852,8 @@ that disc images are not covered yet, because the same command writes a differen
 - **Privacy:** a DAT MUST NOT hold an absolute path of the local system. The summary does.
 - **Rollback:** stages 1 to 4 do not change how existing DATs are read, or any exit status of existing commands. Stage 1
   adds warnings to commands that scan folders, and changes ClrMamePro output for names that are not valid UTF-8. Stage 4
-  lets fwNES images match by their data without the header. Stage 5 changes how existing DATs match, and raises cache
+  lets fwNES images match by their data without the header. Stage 5 lets CD+G images in CHD files match by tracks with
+  graphics, changes how existing DATs match, and raises cache
   revisions, so an older version of FRIT reads the affected DATs again after a downgrade.
 
 ## Risks & Mitigations
@@ -1391,19 +1396,28 @@ described under "Items without data".
   | `sony/ps2.py`, `sony/psp.py` | `PlayStation2CHD`, `PSPCHD` | `DiscSource(exact=True)` |
   | `media/_common.py` | `BDVideoCHD`, `DVDVideoCHD`, `SACDCHD`, `UMDVideoCHD` | `DiscSource(exact=True)` in `load_dvd_chd()`, which only these call |
   | `media/cd.py` | `AudioCDCHD`, and the CHD classes of video, photo and enhanced CDs | `DiscSource` in `_load_cd_chd()`, with the same test for pregaps as `load_chd()` |
+  | `media/cd.py` | `CDGCHD`, `CDEGCHD` | The same, with the views of item 4, and only if the subcode of every track that has any is `RW_RAW` |
   | `fallback/disc.py` | `GenericCHD` with a CD, GD-ROM or DVD | `DiscSource`, or its own `canonical_data` for a DVD |
   | `nintendo/gamecube.py` | `GameCubeRVZ`, `GameCubeWIA`, `GameCubeGCZ` | `_CANONICAL_IMAGE` |
   | `nintendo/wii.py` | `WiiRVZ`, `WiiWIA`, `WiiGCZ` | `_CANONICAL_IMAGE` |
   | All that call `load_chd()` | CD and GD-ROM images in CHD | `load_chd()`, no change to the file |
 
-- **Not declared:** `CDGCHD` and `CDEGCHD`, which share `_load_cd_chd()` and therefore have to turn `exact` off, until
-  the open question is decided; CISO, WBFS, NKit, NFS and TGC images of GameCube and Wii; ISZ, ECM, CBN, NRG, MDS, CCD,
-  CDI and PBP images; Atari Jaguar CD images in CHD, which do not load through `load_chd()`; and CHD files with a hard
-  disk, laserdisc or raw data.
+- **Not declared:** CISO, WBFS, NKit, NFS and TGC images of GameCube and Wii; ISZ, ECM, CBN, NRG, MDS, CCD, CDI and PBP
+  images; Atari Jaguar CD images in CHD, which do not load through `load_chd()`; and CHD files with a hard disk,
+  laserdisc or raw data.
 
 - **Why:** each declaration is a promise about data, so the list is explicit.
 
-#### 4. `packages/frit-core/frit/core/dat/formats/logiqx.py`, `clrmamepro.py` (Modify)
+#### 4. `packages/frit-core/frit/core/formats/media/cd.py`, `_plugin/chd.py` (Modify)
+
+- **Type / Scope:** views of the tracks with graphics, for `CDGCHD` and `CDEGCHD`.
+- **Proposed Changes:** for each track with `RW_RAW` subcode, `match_views` also offers the stream that
+  `_graphics_track()` builds for conversions, including the stored pregap, as `DERIVED` with the derivation `EXTRACTED`.
+  Existing views do not change. `canonical_data` lists these views, and those of the audio for tracks without subcode.
+  `rom_info_cache_action()` returns `REFRESH_ALL` for the two formats, for updates across this change.
+- **Why:** canonical data has to be one of the views, and the existing ones leave out the graphics.
+
+#### 5. `packages/frit-core/frit/core/dat/formats/logiqx.py`, `clrmamepro.py` (Modify)
 
 - **Type / Scope:** writers.
 - **Proposed Changes:** a `rom` item with status `good`, the extension `.cue` or `.gdi`, and neither size nor hashes is
@@ -1411,14 +1425,14 @@ described under "Items without data".
   repeated to the length of that hash. The FDAT writer does not change.
 - **Why:** `dat convert` and `dat generate` share the writers.
 
-#### 5. `packages/frit-frontend-common/frit/frontend/_common/generate.py` (Modify)
+#### 6. `packages/frit-frontend-common/frit/frontend/_common/generate.py` (Modify)
 
 - **Type / Scope:** canonical disc images.
 - **Proposed Changes:** add an item without data for each sheet that `canonical_data` names, and list the games that
   have one in `without_data`.
 - **Why:** the user must know which games other tools may call incomplete.
 
-#### 6. Tests and documentation (Modify)
+#### 7. Tests and documentation (Modify)
 
 - **Type / Scope:** `tests/core/rom/optical/test_base.py`, `test_loaders.py`, `tests/core/rom/optical/chd/` tests, the
   test module of each format in item 3, `tests/core/dat/formats/test_logiqx.py`, `test_clrmamepro.py`,
@@ -1430,8 +1444,10 @@ described under "Items without data".
   - For each declared format, compress a known image, and compare the canonical data with the original. The PlayStation
     fixture `240pTestSuitePS1` exists as BIN/CUE and as CHD, and must give the same track hashes. All other images are
     synthetic, and are made by the tests from generated data.
-  - A CHD with a dropped pregap, a CD+G and a CD+EG CHD, and one image of each kind that is not declared, must give
-    stored form.
+  - A CHD with a dropped pregap, a CD+G CHD with `RW` subcode, and one image of each kind that is not declared, must
+    give stored form.
+  - The canonical data of CD+G and CD+EG images must equal the BIN files that `frit rom convert` writes for them, with
+    the graphics intact. A disc in which only some tracks have subcode is tested as well.
   - Generate from a CHD, and match the BIN/CUE of the same disc, and the reverse.
   - The documentation names the first FRIT version that reads placeholders, and what other tools do with them.
 - **Why:** a wrong promise is not found by matching a DAT against its own source.
@@ -1445,7 +1461,8 @@ described under "Items without data".
 - **Windows:** the test suite of each pull request is run on the Windows test system. File names, links and time stamps
   behave differently there.
 - **ROM cache:** `rom_info_cache_action()` stays `KEEP`, as no change affects detection, hashes or reports, except for
-  the two FDS formats in PR 5. A test run with a cache from before the change confirms this for PR 1, PR 5 and PR 7.
+  the two FDS formats in PR 5 and the CD+G and CD+EG images in PR 7. A test run with a cache from before the change
+  confirms this for PR 1, PR 5 and PR 7.
 - **By hand, with the local collection, before PR 2 is merged:**
   - Generate a DAT for a folder of each platform, and run `dat report` and `manage` with it. Every game must match in
     the report. `manage` must accept every game, except for those in `refused_names`.
