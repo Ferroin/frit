@@ -9,7 +9,7 @@
    files are missing from each entry. Nothing in this module accesses
    files.'''
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING
 lazy from collections import defaultdict
@@ -131,13 +131,15 @@ class EntryCoverage:
        holds the positions of the files that are missing, and `uncheckable`
        those of the required files that cannot be checked, both in order.
        `checkable` is the number of the required files that can be checked.
-       `matched` is whether any record belongs to the entry.'''
+       `matched` is whether any record belongs to the entry. `data` is the
+       entry itself, which may have to be read again if it is not kept.'''
     database: int
     entry: int
     missing: tuple[int, ...]
     uncheckable: tuple[int, ...]
     checkable: int
     matched: bool
+    data: DatabaseEntry = field(compare=False, repr=False)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -380,6 +382,7 @@ class GameAssembler:
                 uncheckable=tuple(position for position in required if position not in suffixes),
                 checkable=len(checkable),
                 matched=bool(records),
+                data=entry,
             )
 
     def unused(self: Self) -> frozendict[Hashable, UnusedSource]:

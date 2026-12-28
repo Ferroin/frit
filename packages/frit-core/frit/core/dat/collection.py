@@ -432,11 +432,13 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         '''Yield every entry of the databases with the position of its database, its index, and whether it passes the filter.
 
            The filter is applied once to each entry, so the entries that
-           pass it and those it rejects can be handled in one pass.'''
+           pass it and those it rejects can be handled in one pass. The
+           entries are read with ROMDatabase.stream(), so that those of
+           many databases do not have to fit into memory together.'''
         entry_filter = self.__filter
 
         for position, database in enumerate(self.__databases):
-            for index, entry in enumerate(database):
+            for index, entry in enumerate(database.stream()):
                 yield position, index, entry, entry_filter is None or entry_filter(entry)
 
     @property

@@ -554,6 +554,8 @@ def convert_collection(
        database with output_name(), using output_extension(). If `names` is
        given, it holds the name of the file for each database instead, and
        ValueError is raised if two of them are equal without regard to case.
+       Each database is then only taken from `databases` once the one before
+       it has been written, so an iterator can make them as they are needed.
        FileExistsError is raised before anything is written if any of
        these files exists. Every database is written to a temporary
        directory inside the directory first, and the files are only moved
@@ -566,14 +568,15 @@ def convert_collection(
 
     if names is None:
         used: set[str] = set()
-        targets = tuple((database, directory / output_name(database.name, extension, used)) for database in databases)
+        databases = tuple(databases)
+        paths = tuple(directory / output_name(database.name, extension, used) for database in databases)
     else:
-        targets = tuple((database, directory / name) for database, name in zip(databases, names, strict=True))
+        paths = tuple(directory / name for name in names)
 
-        if len({path.name.lower() for _, path in targets}) != len(targets):
+        if len({path.name.lower() for path in paths}) != len(paths):
             raise ValueError('The names of the files have to be different, without regard to case')
 
-    for _, path in targets:
+    for path in paths:
         refuse_existing_path(path)
 
     created = not os.path.lexists(directory)
@@ -583,7 +586,7 @@ def convert_collection(
         with TemporaryDirectory(prefix='.frit-', dir=directory) as staging:
             reports = []
 
-            for database, path in targets:
+            for database, path in zip(databases, paths, strict=True):
                 with (Path(staging) / path.name).open('xb') as target:
                     report = fmt.write(database, target, flags, strict=strict, entry_filter=entry_filter)
 

@@ -28,6 +28,7 @@ lazy import os
 
 lazy from collections import Counter, defaultdict
 lazy from datetime import datetime
+lazy from functools import partial
 lazy from pathlib import Path
 
 from frit.core.dat.types import FILE_HASHES
@@ -48,7 +49,7 @@ lazy from .scan import RunCancelled, ScanOptions, directory_contains, scan_root
 lazy from .selection import DatChanged, check_dats, collect_records
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
     from concurrent.futures import Executor
     from contextlib import AbstractContextManager
     from typing import Final, Self
@@ -58,7 +59,7 @@ if TYPE_CHECKING:
     from frit.core.dat.base import ROMDatabase
     from frit.core.dat.collection import DatabaseCollection
     from frit.core.dat.filter import EntryFilter
-    from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem
+    from frit.core.dat.types import DatabaseEntry, DatabaseMetadata
     from frit.core.dat.write import WritableDatabase, WriteReport
     from frit.core.file.node import CreateFlagValue
     from frit.core.types.info import InfoProp
@@ -409,22 +410,33 @@ def _resolve_references(entries: Sequence[DatabaseEntry], /) -> tuple[DatabaseEn
 class _Findings:
     '''What is known about a source DAT while its entries are gone through.
 
-       `missing` maps the positions of entries to those of their missing files.'''
+       `missing` maps the positions of entries to those of their missing
+       files. `unrecordable` holds the names of the missing files, by game,
+       without any of the hashes that a fixdat can hold, and `recordable` is
+       whether there is any other missing file.'''
     missing: dict[int, tuple[int, ...]] = field(default_factory=dict)
+    unrecordable: defaultdict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
+    recordable: bool = False
     files_uncheckable: int = 0
     games_uncheckable: list[str] = field(default_factory=list)
     checked: int = 0
     absent: bool = True
 
-    def add(self: Self, database: ROMDatabase, found: EntryCoverage, /) -> None:
+    def add(self: Self, found: EntryCoverage, recorded: Sequence[str], /) -> None:
+        '''Add what is missing from an entry, where `recorded` are the selected hashes that a fixdat can hold.'''
         self.checked += 1
         self.absent = self.absent and not found.matched
 
         if found.missing:
             self.missing[found.entry] = found.missing
+        for item in (found.data.items[position] for position in found.missing):
+            if is_checkable(item, recorded):
+                self.recordable = True
+            else:
+                self.unrecordable[found.data.name].append(item.name)
         if found.uncheckable:
             self.files_uncheckable += len(found.uncheckable)
-            self.games_uncheckable.append(database[found.entry].name)
+            self.games_uncheckable.append(found.data.name)
 
     def result(self: Self, database: ROMDatabase, status: DatStatus, /) -> DatResult:
         '''Return the result for the DAT, without what only writing it finds out.'''
@@ -438,47 +450,32 @@ class _Findings:
             files_uncheckable=self.files_uncheckable,
             games_uncheckable=tuple(self.games_uncheckable),
             filtered=len(database) - self.checked,
+            unrecordable=frozendict(
+                (game, tuple(files)) for game, files in self.unrecordable.items()
+            ) if status in {DatStatus.WRITTEN, DatStatus.UNWRITABLE} else frozendict(),
         )
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class _Fixdat:
-    '''A fixdat to write, with the missing files, by game, that it cannot hold.'''
-    database: MemoryDatabase
-    unrecordable: frozendict[str, tuple[str, ...]]
-
-
-def _reduce(database: ROMDatabase, missing: Mapping[int, tuple[int, ...]], recorded: Sequence[str], metadata: DatabaseMetadata, /) -> _Fixdat:
+def _reduce(database: ROMDatabase, missing: Mapping[int, tuple[int, ...]], recorded: Sequence[str], metadata: DatabaseMetadata, /) -> MemoryDatabase:
     '''Return a fixdat with the missing files of a DAT, leaving out those without any of the hashes that are `recorded`.'''
     entries = []
-    unrecordable: defaultdict[str, list[str]] = defaultdict(list)
 
-    for index, positions in missing.items():
-        entry = database[index]
-        items: list[EntryItem] = []
-
-        for item in (entry.items[position] for position in positions):
-            if is_checkable(item, recorded):
-                items.append(item)
-            else:
-                unrecordable[entry.name].append(item.name)
+    for index, entry in enumerate(database.stream()):
+        items = tuple(item for item in (entry.items[position] for position in missing.get(index, ())) if is_checkable(item, recorded))
 
         if items:
-            entries.append(replace(entry, items=tuple(items)))
+            entries.append(replace(entry, items=items))
 
-    return _Fixdat(
-        database=MemoryDatabase(_resolve_references(entries), metadata),
-        unrecordable=frozendict((name, tuple(files)) for name, files in unrecordable.items()),
-    )
+    return MemoryDatabase(_resolve_references(entries), metadata)
 
 
-def _written(result: DatResult, fixdat: _Fixdat, report: WriteReport, /) -> DatResult:
-    '''Add what writing a fixdat found out to the result for its source DAT.'''
-    unrecordable = {game: list(files) for game, files in fixdat.unrecordable.items()}
+def _written(result: DatResult, report: WriteReport, fixdat: Callable[[], ROMDatabase], /) -> DatResult:
+    '''Add what writing a fixdat found out to the result for its source DAT, using `fixdat` to make it again if entries were omitted.'''
+    unrecordable = {game: list(files) for game, files in result.unrecordable.items()}
     omitted = {loss.entry for loss in report.losses if loss.kind is LossKind.OMITTED_ENTRY}
 
     if omitted:
-        for entry in fixdat.database:
+        for entry in fixdat():
             if entry.name in omitted:
                 unrecordable.setdefault(entry.name, []).extend(item.name for item in entry.items)
 
@@ -557,7 +554,7 @@ class _Runner:
         files = selected = 0
         games = []
 
-        for entry in database:
+        for entry in database.stream():
             if entry_filter is not None and not entry_filter(entry):
                 continue
 
@@ -637,55 +634,62 @@ class _Runner:
             extra=_without(metadata.extra, ('email',)),
         )
 
-    def __write(self: Self, fixdats: Sequence[_Fixdat], names: Sequence[str]) -> tuple[WriteReport, ...]:
-        '''Write all fixdats, which cannot be cancelled.'''
+    def __write(
+        self: Self, fixdats: Sequence[Callable[[], ROMDatabase]], names: Sequence[str], check: Callable[[], None],
+    ) -> tuple[WriteReport, ...]:
+        '''Write all fixdats, which cannot be cancelled.
+
+           Each is only made when it is written, as together they may not fit
+           into memory. `check` is called before the files are put in place.'''
         if not fixdats:
             return ()
 
         with self.__frontend.writing(len(fixdats)) as advance:
-            reports = convert_collection(
-                (fixdat.database for fixdat in fixdats), self.__checked.format, self.__options.output, self.__options.flags, names=names,
-            )
+            def databases() -> Iterator[ROMDatabase]:
+                for fixdat in fixdats:
+                    yield fixdat()
 
-            if advance is not None:
-                for _ in reports:
-                    advance()
+                    if advance is not None:
+                        advance()
 
-        return reports
+                check()
+
+            return convert_collection(databases(), self.__checked.format, self.__options.output, self.__options.flags, names=names)
 
     def __finish(self: Self, dats: LoadedDats, found: CollectedRecords, names: Sequence[str]) -> tuple[DatResult, ...]:
         '''Find out what is missing from the DATs, and write the fixdats, whose files get the given names if they are needed.'''
         assembler = GameAssembler(dats.collection)
         assembler.add(found.records)
         findings = tuple(_Findings() for _ in dats.collection)
+        recorded = self.__checked.recorded
 
         for coverage in assembler.coverage(self.__options.match_hashes):
-            findings[coverage.database].add(dats.collection[coverage.database], coverage)
+            findings[coverage.database].add(coverage, recorded)
 
         results: list[DatResult] = []
-        fixdats: dict[int, _Fixdat] = {}
+        fixdats: dict[int, Callable[[], ROMDatabase]] = {}
 
         for position, (database, finding) in enumerate(zip(dats.collection, findings, strict=True)):
             if not finding.missing:
-                results.append(finding.result(database, DatStatus.COMPLETE))
+                status = DatStatus.COMPLETE
             elif finding.absent and self.__options.skip_absent_dats:
-                results.append(finding.result(database, DatStatus.SKIPPED))
+                status = DatStatus.SKIPPED
+            elif finding.recordable:
+                status = DatStatus.WRITTEN
+                fixdats[position] = partial(_reduce, database, finding.missing, recorded, self.__header(database, len(found.errors)))
             else:
-                fixdat = _reduce(database, finding.missing, self.__checked.recorded, self.__header(database, len(found.errors)))
+                status = DatStatus.UNWRITABLE
 
-                if len(fixdat.database):
-                    fixdats[position] = fixdat
-                    results.append(finding.result(database, DatStatus.WRITTEN))
-                else:
-                    results.append(replace(finding.result(database, DatStatus.UNWRITABLE), unrecordable=fixdat.unrecordable))
+            results.append(finding.result(database, status))
 
         check_dats(found.states)
         self.__check_cancelled(found.errors)
+        reports = self.__write(
+            tuple(fixdats.values()), tuple(names[position] for position in fixdats), partial(check_dats, found.states),
+        )
 
-        for (position, fixdat), report in zip(
-            fixdats.items(), self.__write(tuple(fixdats.values()), tuple(names[position] for position in fixdats)), strict=True,
-        ):
-            results[position] = _written(results[position], fixdat, report)
+        for (position, fixdat), report in zip(fixdats.items(), reports, strict=True):
+            results[position] = _written(results[position], report, fixdat)
 
         return tuple(results)
 
