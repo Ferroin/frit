@@ -7,7 +7,10 @@
    directory complete, and select_by_detection() selects every ROM that
    FRIT recognizes. Both return a SelectionResult, which says where the
    data of each file of each game comes from without holding any of the
-   data, so that the later steps do not depend on how a game was found.'''
+   data, so that the later steps do not depend on how a game was found.
+
+   detect_roms() does the part of select_by_detection() that finds the
+   ROMs, for callers that need the ROMs themselves.'''
 
 from dataclasses import dataclass, field, replace
 from enum import StrEnum, unique
@@ -76,7 +79,10 @@ ACCEPTED_DERIVATIONS: Final = frozenset({ViewDerivation.PATCHED, ViewDerivation.
 _NAMING_SHEETS: Final = frozenset({'.cue', '.gdi', '.mds', '.toc'})
 
 #: The ID of the format of files that no other format recognizes.
-_RAW_FORMAT: Final = 'unknown-raw'
+RAW_FORMAT: Final = 'unknown-raw'
+
+#: What each raw sector of a data track of a CD starts with, according to ECMA-130.
+_SECTOR_SYNC: Final = b'\0' + b'\xff' * 10 + b'\0'
 
 
 class DatChanged(FRITException):
@@ -325,7 +331,22 @@ class _LoadedROM:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class _FoundROM:
+class FoundView:
+    '''One of the ROM.match_views of a ROM, without its data.
+
+       `path` is the path of the file that the view presents, which may be
+       that of a compressed file whose decompressed data it presents, or
+       None if it does not present a file.'''
+    name: str
+    role: ROMViewRole
+    derivations: frozenset[ViewDerivation]
+    size: int
+    part: str | None
+    path: Path | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FoundROM:
     '''What a scan returns for a ROM, which can be sent between processes.
 
        `path` is the path the ROM was loaded from, and `source` its primary
@@ -337,7 +358,15 @@ class _FoundROM:
        of a compressed file to the path of that file. `reference` refers to
        the file at `path`. `records` and `filtered` hold the matches with
        the entries that pass the filter, and with those that do not.
-       `auxiliaries` and `auxiliary_skips` are those of the _LoadedROM.'''
+       `auxiliaries` and `auxiliary_skips` are those of the _LoadedROM.
+
+       `file_name` is the name of the primary file without the extension of
+       its compression, or that of the directory or archive that holds a
+       whole set. `extension` is its extension in lowercase, which is empty
+       for a directory. `views` describes the ROM.match_views, and
+       `raw_sectors` is True if the only file of the ROM is a track of a CD
+       with the headers of its sectors. These four are only set by
+       detect_roms().'''
     path: Path
     source: Path
     location: Path
@@ -353,6 +382,10 @@ class _FoundROM:
     filtered: tuple[MatchRecord, ...] = ()
     auxiliaries: tuple[_FoundAuxiliary, ...] = ()
     auxiliary_skips: tuple[_AuxiliarySkip, ...] = ()
+    file_name: str = ''
+    extension: str = ''
+    views: tuple[FoundView, ...] = ()
+    raw_sectors: bool = False
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -362,7 +395,20 @@ class _SkippedFile:
     reason: SkipReason
 
 
-type _Item = _FoundROM | _SkippedFile
+type _Item = FoundROM | _SkippedFile
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DetectedROMs:
+    '''What detect_roms() finds in a directory or archive.
+
+       `roms` is sorted by the paths of the primary files, and lists each ROM
+       once. `skipped` maps the paths of the files that are no ROMs to the
+       reason, and `errors` holds the paths that could not be scanned. None of
+       these include the other files of the ROMs.'''
+    roms: tuple[FoundROM, ...]
+    skipped: frozendict[Path, SkipReason]
+    errors: tuple[ScanFailure, ...] = ()
 
 
 def disk_folders(root: Path, /) -> Callable[[Path], str]:
@@ -546,6 +592,16 @@ def _has_extension(name: str, extensions: Collection[str]) -> bool:
     return PurePath(name).suffix.lower() in extensions
 
 
+def keep_referenced_names(files: tuple[SelectedFile, ...], /) -> tuple[SelectedFile, ...]:
+    '''Mark the files of a DAT entry that have to keep their names, as a sheet among them holds these names.'''
+    if not any(file.convert is None and _has_extension(file.name, _NAMING_SHEETS) for file in files):
+        return files
+
+    return tuple(
+        replace(file, fixed=file.convert is None and not (file.disk or _has_extension(file.name, SHEET_EXTENSIONS))) for file in files
+    )
+
+
 def _stored_size(path: Path, skip_container_formats: frozenset[str]) -> int:
     '''Return the size of a file on disk, or of a member of an archive, without reading it if the archive records it.'''
     node = get_node(path, skip_container_formats=skip_container_formats)
@@ -657,7 +713,7 @@ def _extensions(format_id: str, /) -> frozenset[str]:
     return cast('type[ROM]', FORMAT_REGISTRY[format_id]).META.file_extensions
 
 
-def _converted_file(name: str, rom: _FoundROM, originals: tuple[SelectedFile, ...], target: str) -> SelectedFile:
+def _converted_file(name: str, rom: FoundROM, originals: tuple[SelectedFile, ...], target: str) -> SelectedFile:
     '''Return the file that stands for a ROM that is converted to the format `target`, given its name without the extension.'''
     ending = FORMAT_REGISTRY.output_extension(cast('type[ROM]', FORMAT_REGISTRY[target]))
     return SelectedFile(
@@ -672,7 +728,7 @@ def _converted_file(name: str, rom: _FoundROM, originals: tuple[SelectedFile, ..
     )
 
 
-def _convert_game(game: SelectedGame, rom: _FoundROM, convert: Mapping[str, str]) -> SelectedGame:
+def _convert_game(game: SelectedGame, rom: FoundROM, convert: Mapping[str, str]) -> SelectedGame:
     '''Return a game that consists of all files of a ROM, with the ROM converted if its format is in `convert`.'''
     target = convert.get(rom.reference.format)
 
@@ -682,10 +738,57 @@ def _convert_game(game: SelectedGame, rom: _FoundROM, convert: Mapping[str, str]
     return replace(game, kind=GameKind.IMAGE, files=(_converted_file(game.name.rpartition('/')[2], rom, game.files, target),))
 
 
+def describe_views(rom: ROM, files: Mapping[str, Path], /) -> tuple[FoundView, ...]:
+    '''Describe the ROM.match_views of a ROM, in order. `files` maps parts to compressed files, as for FoundROM.parts.'''
+    return tuple(
+        FoundView(
+            name=view.name, role=view.role, derivations=view.derivations, size=view.data.size, part=view.part,
+            path=view.path if view.path is not None or view.part is None else files.get(view.part),
+        )
+        for view in rom.match_views
+    )
+
+
+def file_views(views: Sequence[FoundView], files: Iterable[SelectedFile], /) -> tuple[int | None, ...]:
+    '''Return the position of the view that presents the data of each file of a ROM, or None for files that no view presents.
+
+       The data of a file that another file refers to is that of the file
+       itself, even if it is compressed and the view presents the
+       decompressed data. If several views fit, the first one is used.'''
+    def find(source: SourceRef) -> int | None:
+        return next((
+            position for position, view in enumerate(views)
+            if (view.path == source.path if source.part is None else view.part == source.part)
+        ), None)
+
+    return tuple(find(file.sources[0]) for file in files)
+
+
+def _has_raw_sectors(rom: ROM) -> bool:
+    '''Return whether a ROM is a single file with the raw sectors of a data track of a CD.'''
+    views = rom.match_views
+
+    # Other formats may match a small track by its size alone, so the format is not checked.
+    if len(views) != 1 or views[0].role is not ROMViewRole.STORED:
+        return False
+
+    data = views[0].data
+    data.seek(0)
+    return data.read(len(_SECTOR_SYNC)) == _SECTOR_SYNC
+
+
+def _full_name(rom: ROM) -> tuple[str, str]:
+    '''Return FoundROM.file_name and FoundROM.extension for a ROM.'''
+    root = _set_root(rom) if rom.whole_set else rom.primary_path
+    node = get_node(root, skip_container_formats=rom.skip_container_formats)
+    name = node.file_name if isinstance(node, CompressedFile) else os.path.basename(os.path.abspath(root))
+    return name, '' if isinstance(node, DirectoryBase) and not isinstance(node, Archive) else PurePath(name).suffix.lower()
+
+
 def _describe(
-    loaded: _LoadedROM, *, whole: bool, records: tuple[MatchRecord, ...] = (), filtered: tuple[MatchRecord, ...] = (),
-) -> _FoundROM:
-    '''Describe a loaded ROM without keeping it open, including its files if it may be copied `whole`.'''
+    loaded: _LoadedROM, *, whole: bool, records: tuple[MatchRecord, ...] = (), filtered: tuple[MatchRecord, ...] = (), views: bool = False,
+) -> FoundROM:
+    '''Describe a loaded ROM without keeping it open, including its files if it may be copied `whole`, and its `views` if asked for.'''
     rom = loaded.rom
     node = get_node(rom.path, skip_container_formats=rom.skip_container_formats)
     archived = isinstance(node, (Archive, ArchiveMemberBase))
@@ -717,7 +820,9 @@ def _describe(
     if whole:
         files = _set_files(rom, reference, archived) if rom.whole_set else _rom_files(rom, loaded.paths, reference, archived)
 
-    return _FoundROM(
+    file_name, extension = _full_name(rom) if views else ('', '')
+
+    return FoundROM(
         path=rom.path,
         source=rom.primary_path,
         location=_set_root(rom) if rom.whole_set else rom.primary_path,
@@ -733,6 +838,10 @@ def _describe(
         filtered=filtered,
         auxiliaries=loaded.auxiliaries,
         auxiliary_skips=loaded.auxiliary_skips,
+        file_name=file_name,
+        extension=extension,
+        views=describe_views(rom, parts) if views else (),
+        raw_sectors=views and _has_raw_sectors(rom),
     )
 
 
@@ -790,7 +899,7 @@ class _AuxiliaryBinder:
 
         return path
 
-    def bind(self: Self, game: SelectedGame, roms: Iterable[tuple[int | None, _FoundROM]]) -> SelectedGame:
+    def bind(self: Self, game: SelectedGame, roms: Iterable[tuple[int | None, FoundROM]]) -> SelectedGame:
         '''Return a game with the auxiliary files of the given ROMs, each with the position of the first file it supplies.'''
         files: list[SelectedAuxiliary] = []
         skipped: dict[Path, str] = {}
@@ -859,31 +968,37 @@ def group_skipped(reasons: Mapping[Path, SkipReason]) -> frozendict[SkipReason, 
     return frozendict((reason, tuple(grouped[reason])) for reason in SkipReason if reason in grouped)
 
 
-def _unique_roms(items: Iterable[_Item]) -> tuple[_FoundROM, ...]:
+def _unique_roms(items: Iterable[_Item]) -> tuple[FoundROM, ...]:
     '''Return the ROMs found, sorted by primary path, listing a ROM that was loaded from several of its files once.'''
-    roms: dict[Path, _FoundROM] = {}
+    roms: dict[Path, FoundROM] = {}
 
-    for rom in sorted((item for item in items if isinstance(item, _FoundROM)), key=lambda x: (x.source, x.path != x.source, x.path)):
+    for rom in sorted((item for item in items if isinstance(item, FoundROM)), key=lambda x: (x.source, x.path != x.source, x.path)):
         roms.setdefault(rom.source, rom)
 
     return tuple(roms.values())
 
 
 def _detect_batch(
-    requests: tuple[ScanRequest, ...], /, *, options: ScanOptions, aux_filter: AuxiliaryFilter,
+    requests: tuple[ScanRequest, ...], /, *, options: ScanOptions, aux_filter: AuxiliaryFilter, tie_key: Callable[[FoundROM], object] | None,
 ) -> tuple[ScanResult[_Item], ...]:
-    '''Scan paths for select_by_detection().'''
+    '''Scan paths for detect_roms().'''
     with cached_scan(options) as cache:
-        return tuple(
-            _detect_path(path, options, chosen, cached, aux_filter)
-            for (path, chosen), cached in zip(requests, cache.look_up(requests), strict=True)
-        )
+        def detect(path: Path, chosen: str | None, cached: CachedROM) -> ScanResult[_Item]:
+            result = _detect_path(path, options, chosen, cached, aux_filter, views=tie_key is not None)
+
+            if tie_key is None or not result.tied:
+                return result
+
+            alternatives = tuple((fmt, detect(path, fmt, cache.chosen(path))) for fmt in result.tied)
+            return _resolve_tie(alternatives, partial(_detected_equivalence, tie_key))
+
+        return tuple(detect(path, chosen, cached) for (path, chosen), cached in zip(requests, cache.look_up(requests), strict=True))
 
 
 def _detect_path(
-    path: Path, options: ScanOptions, chosen: str | None, cached: CachedROM, aux_filter: AuxiliaryFilter,
+    path: Path, options: ScanOptions, chosen: str | None, cached: CachedROM, aux_filter: AuxiliaryFilter, *, views: bool,
 ) -> ScanResult[_Item]:
-    '''Scan a path for select_by_detection().'''
+    '''Scan a path for detect_roms().'''
     result = _scan(path, options, chosen, cached, aux_filter)
 
     if not result.items:
@@ -895,10 +1010,43 @@ def _detect_path(
         return _convert(path, result, (_SkippedFile(path=loaded.rom.path, reason=SkipReason.PLAYLIST),))
 
     try:
-        return _convert(path, result, (_describe(loaded, whole=True),))
+        return _convert(path, result, (_describe(loaded, whole=True, views=views),))
     except Exception as exc:
         # As for scan_path(), the data may be damaged.
         return ScanResult(error=describe_error(path, exc), claims=result.claims)
+
+
+def detect_roms(
+    *,
+    options: ScanOptions,
+    choose_format: ChooseFormat,
+    executor: Executor | None = None,
+    observer: ScanObserver | None = None,
+    max_pending: int = 16,
+    cancelled: Callable[[], bool] | None = None,
+    aux_filter: AuxiliaryFilter = AuxiliaryFilter(),
+    tie_key: Callable[[FoundROM], object] | None = None,
+) -> DetectedROMs:
+    '''Find every ROM under `options.root` that FRIT recognizes, without hashing any data.
+
+       If `tie_key` is given, a path that several formats match equally well
+       is loaded in each of them, and `choose_format` is only called if the
+       values that it returns for the ROMs, or the files that these claim,
+       differ. Otherwise, the format whose ID sorts first is used. The
+       function MUST be picklable if `executor` is a process pool. The ROMs
+       then have the fields that FoundROM says are only set by this function.
+
+       The other arguments are those of select_by_detection() and
+       run_scan().'''
+    report = run_scan(
+        options.root, None, executor, choose_format=choose_format, observer=observer, max_pending=max_pending, cancelled=cancelled,
+        scan_batch=partial(_detect_batch, options=options, aux_filter=aux_filter, tie_key=tie_key), batch_size=SCAN_BATCH_SIZE,
+    )
+    return DetectedROMs(
+        roms=_unique_roms(report.items),
+        skipped=frozendict((item.path, item.reason) for item in report.items if isinstance(item, _SkippedFile)),
+        errors=report.errors,
+    )
 
 
 def select_by_detection(
@@ -937,14 +1085,14 @@ def select_by_detection(
        recognizes, as they are ROMs of their own.
 
        The other arguments are those of run_scan().'''
-    report = run_scan(
-        options.root, None, executor, choose_format=choose_format, observer=observer, max_pending=max_pending, cancelled=cancelled,
-        scan_batch=partial(_detect_batch, options=options, aux_filter=aux_filter), batch_size=SCAN_BATCH_SIZE,
+    detected = detect_roms(
+        options=options, choose_format=choose_format, executor=executor, observer=observer, max_pending=max_pending, cancelled=cancelled,
+        aux_filter=aux_filter,
     )
-    reasons = {item.path: item.reason for item in report.items if isinstance(item, _SkippedFile)}
+    reasons = dict(detected.skipped)
     folder = disk_folders(options.root)
-    roms = _unique_roms(report.items)
-    regular = {path for rom in roms if rom.reference.format != _RAW_FORMAT for path in rom.paths}
+    roms = detected.roms
+    regular = {path for rom in roms if rom.reference.format != RAW_FORMAT for path in rom.paths}
     regular.update(path for path, reason in reasons.items() if reason is SkipReason.PLAYLIST)
     binder = _AuxiliaryBinder(options.root, regular, (*reasons, *(path for rom in roms for path in rom.paths)))
     games = []
@@ -968,7 +1116,7 @@ def select_by_detection(
     return SelectionResult(
         games=tuple(games),
         skipped=group_skipped({path: reason for path, reason in reasons.items() if path not in used}),
-        errors=report.errors,
+        errors=detected.errors,
     )
 
 
@@ -984,7 +1132,7 @@ def _is_usable(record: MatchRecord) -> bool:
     return record.path is not None or record.part is not None or record.image
 
 
-def _match(loaded: tuple[_LoadedROM, ...], hashes: tuple[str, ...], collection: DatabaseCollection) -> Iterator[_FoundROM | Exception]:
+def _match(loaded: tuple[_LoadedROM, ...], hashes: tuple[str, ...], collection: DatabaseCollection) -> Iterator[FoundROM | Exception]:
     '''Match ROMs together, or one by one if that fails, so that one bad ROM does not affect the others.'''
     subjects = tuple(MatchSubject(found.rom, hashes) for found in loaded)
     together: tuple[FilteredMatches, ...] | None
@@ -1013,24 +1161,35 @@ def _equivalence(result: ScanResult[_Item]) -> tuple[frozenset[MatchRecord], fro
 
        These are the records that are accepted, the files claimed, and the
        auxiliary files, which only matter if there are any such records.'''
-    roms = tuple(item for item in result.items if isinstance(item, _FoundROM))
+    roms = tuple(item for item in result.items if isinstance(item, FoundROM))
     records = frozenset(record for rom in roms for record in rom.records if record_refusal(record, ACCEPTED_DERIVATIONS) is None)
     auxiliaries = tuple(sorted((found.path, found.role) for rom in roms for found in rom.auxiliaries)) if records else ()
     return records, frozenset(result.claims), auxiliaries
 
 
-def _resolve_tie(alternatives: tuple[tuple[str, ScanResult[_Item]], ...], convert: frozenset[str]) -> ScanResult[_Item]:
+def _detected_equivalence(tie_key: Callable[[FoundROM], object], result: ScanResult[_Item], /) -> object:
+    '''Return what must be equal for two formats of a file to be equivalent for detect_roms().'''
+    return tuple(tie_key(item) if isinstance(item, FoundROM) else item for item in result.items), frozenset(result.claims)
+
+
+def _resolve_tie(
+    alternatives: tuple[tuple[str, ScanResult[_Item]], ...], equivalence: Callable[[ScanResult[_Item]], object],
+    convert: frozenset[str] = frozenset(),
+) -> ScanResult[_Item]:
     '''Combine the results of a path in each of several formats that match it equally well, sorted by ID.
 
        Formats that the file cannot be loaded or matched in are left out.
-       If only one is left, or if the others are equivalent and none of
-       them is in `convert`, the first of them is used. Otherwise, one of
-       them has to be chosen.'''
+       If only one is left, or if `equivalence` returns equal values for the
+       others and none of them is in `convert`, the first of them is used.
+       Otherwise, one of them has to be chosen.'''
     usable = tuple((fmt, result) for fmt, result in alternatives if result.error is None)
 
     if not usable:
         return alternatives[0][1]
-    if len(usable) == 1 or (convert.isdisjoint(fmt for fmt, _ in usable) and len({_equivalence(result) for _, result in usable}) == 1):
+    if len(usable) == 1:
+        return usable[0][1]
+    first, *others = (equivalence(result) for _, result in usable)
+    if convert.isdisjoint(fmt for fmt, _ in usable) and all(other == first for other in others):
         return usable[0][1]
     return ScanResult(tied=tuple(fmt for fmt, _ in usable), alternatives=usable)
 
@@ -1049,7 +1208,7 @@ def _match_batch(
 ) -> tuple[ScanResult[_Item], ...]:
     '''Scan paths for select_with_dats(), matching the ROMs at them together. Paths with tied formats are loaded in all of them.'''
     scanned: list[tuple[tuple[str, ScanResult[_LoadedROM]], ...]] = []
-    found: tuple[_FoundROM | Exception, ...] = ()
+    found: tuple[FoundROM | Exception, ...] = ()
 
     with cached_scan(options) as cache:
         for (path, chosen), cached in zip(requests, cache.look_up(requests), strict=True):
@@ -1087,7 +1246,7 @@ def _match_batch(
 
     for (path, _), group in zip(requests, scanned, strict=True):
         finished = tuple((fmt, finish(path, result)) for fmt, result in group)
-        results.append(finished[0][1] if len(finished) == 1 else _resolve_tie(finished, convert))
+        results.append(finished[0][1] if len(finished) == 1 else _resolve_tie(finished, _equivalence, convert))
 
     return tuple(results)
 
@@ -1100,7 +1259,7 @@ def _preference(source: SourceRef, member: Path | None = None) -> tuple[bool, bo
     return source.part is not None or source.path != member, source.contained, source.path, source.part or ''
 
 
-def _record_source(rom: _FoundROM, record: MatchRecord) -> SourceRef:
+def _record_source(rom: FoundROM, record: MatchRecord) -> SourceRef:
     '''Return how to read the data of a record that supplies a file on its own.'''
     reference = rom.reference
 
@@ -1116,7 +1275,7 @@ def _record_source(rom: _FoundROM, record: MatchRecord) -> SourceRef:
     )
 
 
-def _record_paths(rom: _FoundROM, record: MatchRecord) -> tuple[Path, ...]:
+def _record_paths(rom: FoundROM, record: MatchRecord) -> tuple[Path, ...]:
     '''Return the files of a ROM that the data of a record comes from, which are all of them for data inside a disc image.'''
     if record.path in rom.paths:
         return (record.path,)
@@ -1129,7 +1288,7 @@ def _record_paths(rom: _FoundROM, record: MatchRecord) -> tuple[Path, ...]:
 class _Chosen:
     '''A file of a game with the ROM that its preferred source belongs to, and the paths that its data comes from.'''
     file: SelectedFile
-    rom: _FoundROM
+    rom: FoundROM
     paths: tuple[Path, ...]
 
 
@@ -1147,7 +1306,7 @@ class _Selector:
     )
 
     def __init__(
-        self: Self, collection: DatabaseCollection, dat_folders: Sequence[str], roms: Mapping[Path, _FoundROM], root: Path,
+        self: Self, collection: DatabaseCollection, dat_folders: Sequence[str], roms: Mapping[Path, FoundROM], root: Path,
         convert: Mapping[str, str], tokens: Collection[PathToken], dat_file_names: Sequence[str | None], binder: _AuxiliaryBinder,
     ) -> None:
         self.__binder = binder
@@ -1159,7 +1318,7 @@ class _Selector:
         self.__roms = roms
         self.__tokens = tokens
 
-    def __rom(self: Self, source: object) -> _FoundROM:
+    def __rom(self: Self, source: object) -> FoundROM:
         return self.__roms[cast('Path', source)]
 
     def forms(self: Self, game: AssembledGame) -> tuple[SelectedGame, ...]:
@@ -1183,7 +1342,7 @@ class _Selector:
 
         return forms[0]
 
-    def __conversions(self: Self, game: AssembledGame) -> dict[int, tuple[_FoundROM, tuple[int, ...]]]:
+    def __conversions(self: Self, game: AssembledGame) -> dict[int, tuple[FoundROM, tuple[int, ...]]]:
         '''Return the ROMs to convert for a game that is put together from files.
 
            A ROM is only converted if each of its files supplies a file of
@@ -1200,7 +1359,7 @@ class _Selector:
                 if rom.reference.format in self.__convert:
                     supplied[rom.source][position].update(_record_paths(rom, record))
 
-        conversions: dict[int, tuple[_FoundROM, tuple[int, ...]]] = {}
+        conversions: dict[int, tuple[FoundROM, tuple[int, ...]]] = {}
         taken: set[int] = set()
 
         for rom in sorted(map(self.__rom, supplied), key=lambda x: _preference(x.reference)):
@@ -1213,7 +1372,7 @@ class _Selector:
 
         return conversions
 
-    def __converted_item(self: Self, game: AssembledGame, rom: _FoundROM, positions: tuple[int, ...]) -> _Chosen:
+    def __converted_item(self: Self, game: AssembledGame, rom: FoundROM, positions: tuple[int, ...]) -> _Chosen:
         '''Return the file for a ROM that is converted instead of copying the files at the given positions of the entry.
 
            It is named after the file that its primary file matches, or
@@ -1254,11 +1413,7 @@ class _Selector:
             files = (replace(files[0], name=files[0].name.rpartition('/')[2]),)
 
         # The names of the files that a sheet lists are part of the sheet, so they are the ones in the DAT.
-        if any(file.convert is None and _has_extension(file.name, _NAMING_SHEETS) for file in files):
-            files = tuple(
-                replace(file, fixed=file.convert is None and not (file.disk or _has_extension(file.name, SHEET_EXTENSIONS)))
-                for file in files
-            )
+        files = keep_referenced_names(files)
 
         selected = replace(
             self.__game(game, GameKind.ITEMS, files, tuple(dict.fromkeys(path for each in chosen for path in each.paths))),
@@ -1268,14 +1423,14 @@ class _Selector:
             )),
         )
         # Only the ROMs that the data is taken from count, each with the first file it supplies.
-        owners: dict[Path, tuple[int | None, _FoundROM]] = {}
+        owners: dict[Path, tuple[int | None, FoundROM]] = {}
 
         for index, each in enumerate(chosen):
             owners.setdefault(each.rom.source, (None if alone else index, each.rom))
 
         return self.__binder.bind(selected, owners.values())
 
-    def __image_game(self: Self, game: AssembledGame, rom: _FoundROM) -> SelectedGame:
+    def __image_game(self: Self, game: AssembledGame, rom: FoundROM) -> SelectedGame:
         '''Return a game that is a copy of a whole ROM.'''
         matched = frozenset(name for record in game.images[rom.source] for name in record.matched)
         files = tuple(replace(file, matched=matched) for file in rom.files)
@@ -1293,7 +1448,7 @@ class _Selector:
         )
 
     def __item(
-        self: Self, item: EntryItem, records: Iterable[MatchRecord], member: Path | None = None, *, preferred: _FoundROM | None = None,
+        self: Self, item: EntryItem, records: Iterable[MatchRecord], member: Path | None = None, *, preferred: FoundROM | None = None,
     ) -> _Chosen:
         '''Choose the source of a file listed by a DAT. The files of the ROM `preferred` come first, if it is given.'''
         found = sorted(
@@ -1313,7 +1468,7 @@ class _Selector:
         ))
 
 
-def _skip_reasons(rom: _FoundROM, games: Mapping[tuple[int, int], AssembledGame]) -> Iterator[tuple[Path, SkipReason]]:
+def _skip_reasons(rom: FoundROM, games: Mapping[tuple[int, int], AssembledGame]) -> Iterator[tuple[Path, SkipReason]]:
     '''Return the reasons that apply to each file of a ROM if it is not used, given the complete games by position.'''
     matched: set[Path] = set()
 
@@ -1455,8 +1610,12 @@ def select_with_dats(
 
 __all__: Final = (
     'ACCEPTED_DERIVATIONS',
+    'RAW_FORMAT',
     'DatChanged',
+    'DetectedROMs',
     'FindArchive',
+    'FoundROM',
+    'FoundView',
     'GameKind',
     'SelectedAuxiliary',
     'SelectedFile',
@@ -1465,8 +1624,12 @@ __all__: Final = (
     'SkipReason',
     'SourceRef',
     'UnselectedGame',
+    'describe_views',
+    'detect_roms',
     'disk_folders',
+    'file_views',
     'group_skipped',
+    'keep_referenced_names',
     'rom_name',
     'select_by_detection',
     'select_with_dats',

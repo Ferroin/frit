@@ -22,6 +22,7 @@ from frit.frontend._common.dat_filter import KINDS
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.dat.plugin import DatabaseError
+lazy from frit.core.dat.write import DATConversionError, writable_format
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import read_shared_text
 lazy from frit.frontend._common.dat_filter import build_filter, dat_only_filters
@@ -34,13 +35,15 @@ from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, get_config
 lazy from .._databases import database_collection, databases_progress, get_database
 lazy from .._status import awaiting_input
-lazy from ..util import make_progress, show_progress
+lazy from ..util import make_progress, parse_flags, show_progress
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
     from typing import Any, Final, Literal, Self, TypeVar
 
     from frit.core.dat.base import FileDatabase
+    from frit.core.dat.write import WritableDatabase, WriteReport
+    from frit.core.file.node import CreateFlagValue
     from frit.frontend._common.dat_source import DatSource
 
     _F = TypeVar('_F', bound=Callable[..., Any])
@@ -53,6 +56,46 @@ DAT_ID_TYPE: Final = FormatIDType(lambda: DATABASE_REGISTRY, 'dat')
 EXCLUDE_DAT_FORMATS: Final = exclude_formats_option(
     lambda: DATABASE_REGISTRY, 'dat', lambda config: config.exclude_formats.dat,
 )
+
+
+#: Decorator adding the `--flags` option for the write flags of a DAT format to a command, as for write_options().
+WRITE_FLAGS_OPTION: Final = click.option(
+    '--flags', '--flag', 'flags', multiple=True, metavar='NAME[=VALUE]',
+    help='Set a format-specific write flag. May be given multiple times. Run `frit dat format info FORMAT` to list supported flags.',
+)
+
+#: Decorator adding the `--strict` option to a command that writes DATs.
+STRICT_OPTION: Final = click.option(
+    '--strict', is_flag=True, default=False,
+    help='Fail without writing anything if any data would be lost or changed in the conversion.',
+)
+
+
+def write_options(
+    fmt: str, values: Sequence[str], /, *, param_hint: str,
+) -> tuple[type[WritableDatabase], frozendict[str, CreateFlagValue]]:
+    '''Get the writable DAT format with the given ID, and parse the flags it declares.
+
+       `param_hint` names the parameter that `fmt` was given with, for the
+       usage error if the format cannot be written.'''
+    try:
+        cls = writable_format(fmt)
+    except DATConversionError as error:
+        raise click.BadParameter(str(error), param_hint=param_hint) from error
+
+    flags = parse_flags(cls._meta().write_flags, values, f'{fmt} DAT files')
+
+    try:
+        return cls, cls.check_flags(flags)
+    except ValueError as error:
+        raise click.BadParameter(str(error), param_hint='--flags') from error
+
+
+def log_losses(reports: Sequence[WriteReport], /) -> None:
+    '''Log a warning for all data that the DATs written could not hold.'''
+    for report in reports:
+        for loss in report.losses:
+            _LOGGER.warning(f'{report.name}: {loss}')
 
 
 _DAT_ARCHIVE_PATH: Final = ArchivePath(exists=True, file_okay=True, dir_okay=True, readable=True, allow_dash=False, path_type=Path)
@@ -142,38 +185,38 @@ _REGEX_HELP: Final = (
 )
 
 
-def _name_options() -> tuple[Callable[[_F], _F], ...]:
+def _name_options(subject: str) -> tuple[Callable[[_F], _F], ...]:
     return (
         click.option(
             '-x', '--filter-regex', 'filter_regex', multiple=True, metavar='PATTERN|FILE', panel=DAT_FILTER_PANEL,
-            help=f'Only use DAT entries whose names match any of these regular expressions. {_REGEX_HELP}',
+            help=f'Only use {subject} whose names match any of these regular expressions. {_REGEX_HELP}',
         ),
         click.option(
             '-X', '--filter-regex-exclude', 'filter_regex_exclude', multiple=True, metavar='PATTERN|FILE', panel=DAT_FILTER_PANEL,
-            help=f'Leave out DAT entries whose names match any of these regular expressions. {_REGEX_HELP}',
+            help=f'Leave out {subject} whose names match any of these regular expressions. {_REGEX_HELP}',
         ),
     )
 
 
-def _other_options(category: bool, kinds: Sequence[str]) -> tuple[Callable[[_F], _F], ...]:
+def _other_options(category: bool, kinds: Sequence[str], subject: str) -> tuple[Callable[[_F], _F], ...]:
     options = [
         click.option(
             '-L', '--filter-language', 'filter_language', multiple=True, metavar='LANGUAGES', panel=DAT_FILTER_PANEL,
-            help='Only use DAT entries in any of these comma-separated languages, compared without regard to case. Languages '
+            help=f'Only use {subject} in any of these comma-separated languages, compared without regard to case. Languages '
                  'are found from a group of language codes in the entry name, such as `(En,Fr)` or `(Eng-Fre)`, or else from its '
                  'releases, or else from the main languages of its regions, which are found as for `--filter-region`. '
                  f'Supported: {", ".join(LANGUAGE_CODES)}. May be given more than once.',
         ),
         click.option(
             '-R', '--filter-region', 'filter_region', multiple=True, metavar='REGIONS', panel=DAT_FILTER_PANEL,
-            help='Only use DAT entries for any of these comma-separated regions, compared without regard to case. Regions are '
+            help=f'Only use {subject} for any of these comma-separated regions, compared without regard to case. Regions are '
                  'found from a group of region names in the entry name, such as `(USA, Europe)`, in which unknown names are ignored, '
                  'or else from a region tag in it, such as `(U)`, or else from its releases. '
                  f'Supported: {", ".join(REGION_CODES)}. May be given more than once.',
         ),
         click.option(
             '--only-retail', 'only_retail', is_flag=True, default=False, panel=DAT_FILTER_PANEL,
-            help='Only use DAT entries for retail releases, leaving out debug, demo, beta, sample, prototype, program, '
+            help=f'Only use {subject} for retail releases, leaving out debug, demo, beta, sample, prototype, program, '
                  'aftermarket, homebrew, and bad releases, and alphas, bootlegs, cracked, fixed, missing, overdumped, '
                  'pending, pirated, translated, hacked, and trained releases, as igir does.',
         ),
@@ -188,17 +231,17 @@ def _other_options(category: bool, kinds: Sequence[str]) -> tuple[Callable[[_F],
     if category:
         options.insert(2, click.option(
             '--filter-category-regex', 'filter_category_regex', multiple=True, metavar='PATTERN|FILE', panel=DAT_FILTER_PANEL,
-            help=f'Only use DAT entries with a category matching any of these regular expressions. {_REGEX_HELP}',
+            help=f'Only use {subject} with a category matching any of these regular expressions. {_REGEX_HELP}',
         ))
 
     for kind in kinds:
         options.append(click.option(
             f'--no-{kind}', f'no_{kind}', is_flag=True, default=False, panel=DAT_FILTER_PANEL,
-            help=f'Leave out DAT entries for {descriptions[kind]}.',
+            help=f'Leave out {subject} for {descriptions[kind]}.',
         ))
         options.append(click.option(
             f'--only-{kind}', f'only_{kind}', is_flag=True, default=False, panel=DAT_FILTER_PANEL,
-            help=f'Only use DAT entries for {descriptions[kind]}.',
+            help=f'Only use {subject} for {descriptions[kind]}.',
         ))
 
     return tuple(options)
@@ -206,6 +249,7 @@ def _other_options(category: bool, kinds: Sequence[str]) -> tuple[Callable[[_F],
 
 def dat_filter_options(
     *, name_only: bool = False, category: bool = True, kinds: Sequence[str] = KINDS, report_dat_only: bool = False,
+    subject: str = 'DAT entries',
 ) -> Callable[[_F], _F]:
     '''Return a decorator adding the ROM filtering options of igir to a command.
 
@@ -219,9 +263,9 @@ def dat_filter_options(
        `entry_filter` parameter, which is None if no option selects any
        entries. With `report_dat_only`, it is also passed the names of the
        given options that need data from a DAT, as for dat_only_filters(),
-       as the `dat_only_filters` parameter. Invalid values are usage
-       errors.'''
-    options = _name_options() if name_only else (*_name_options(), *_other_options(category, kinds))
+       as the `dat_only_filters` parameter. `subject` is what the help
+       calls the things that are filtered. Invalid values are usage errors.'''
+    options = _name_options(subject) if name_only else (*_name_options(subject), *_other_options(category, kinds, subject))
 
     def decorator(function: _F) -> _F:
         @functools.wraps(function)

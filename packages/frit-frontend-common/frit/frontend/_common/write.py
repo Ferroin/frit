@@ -56,7 +56,7 @@ lazy from .rom_cache import LoadSettings, cached_roms, open_rom_cache
 lazy from .scan import ScanFailure, directory_contains
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator, Mapping
+    from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
     from concurrent.futures import Executor
     from contextlib import AbstractContextManager
     from typing import Final, Self
@@ -65,6 +65,7 @@ if TYPE_CHECKING:
     from frit.core.file.node import Archive, WritableArchive
     from frit.core.file.patch import PatchLimits
     from frit.core.rom.base import ROM
+    from frit.core.rom.cache import ROMDiskCache
     from frit.core.types.file import ROBinary
     from frit.core.util import PathDependency
 
@@ -297,20 +298,51 @@ def _describe(error: BaseException, /) -> str:
     return '; '.join((message or type(error).__name__, *getattr(error, '__notes__', ())))
 
 
-def _load_source(source: SourceRef, options: WriteOptions, /) -> ROM:
-    '''Load the ROM that a source belongs to.'''
+def load_source(
+    source: SourceRef, /, *, skip_patch_formats: Collection[str], skip_container_formats: Collection[str], patch_limits: PatchLimits,
+) -> ROM:
+    '''Load the ROM that a source belongs to, with the options that the scan used.'''
     load = cast('Callable[..., ROM]', FORMAT_REGISTRY[source.format])
     return load(
         source.path,
         # The patches are those found by the scan, not those that would be found now.
         patches=source.patches,
-        skip_patch_formats=options.skip_patch_formats,
-        skip_container_formats=options.skip_container_formats,
+        skip_patch_formats=skip_patch_formats,
+        skip_container_formats=skip_container_formats,
+        patch_limits=patch_limits,
+    )
+
+
+def _load(source: SourceRef, options: WriteOptions, /) -> ROM:
+    return load_source(
+        source, skip_patch_formats=options.skip_patch_formats, skip_container_formats=options.skip_container_formats,
         patch_limits=options.patch_limits,
     )
 
 
-def _check_unchanged(source: SourceRef, /) -> None:
+@contextmanager
+def cached_source(
+    source: SourceRef, rom_path: Path, cache: ROMDiskCache | None, /, *, skip_patch_formats: Collection[str],
+    skip_container_formats: Collection[str], patch_limits: PatchLimits,
+) -> Iterator[ROM]:
+    '''Load the ROM at `rom_path` that a source belongs to, with the hashes that `cache` knows, and store those that the block computes.
+
+       The settings of the cache lookup include whether checksums recorded by
+       archives are verified, as get_verify_recorded_hashes() returns it when
+       this is entered.'''
+    settings = LoadSettings(
+        path=rom_path, format=source.format, skip_patch_formats=frozenset(skip_patch_formats),
+        skip_container_formats=frozenset(skip_container_formats), patches=source.patches, patch_limits=patch_limits,
+    )
+
+    with cached_roms(cache) as roms:
+        yield roms.chosen(settings).load(lambda: load_source(
+            replace(source, path=rom_path), skip_patch_formats=skip_patch_formats, skip_container_formats=skip_container_formats,
+            patch_limits=patch_limits,
+        ))
+
+
+def check_unchanged(source: SourceRef, /) -> None:
     '''Raise WriteError if any of the files that a source is read from changed since the scan.'''
     if not path_dependencies_unchanged(source.fingerprints):
         raise WriteError(f'{source.path} or a file that belongs to it changed since it was scanned')
@@ -319,10 +351,10 @@ def _check_unchanged(source: SourceRef, /) -> None:
 @contextmanager
 def _open_source(source: SourceRef, options: WriteOptions) -> Iterator[ROBinary]:
     '''Open the data of a source, checking when it is opened and closed that no file it is read from changed since the scan.'''
-    _check_unchanged(source)
+    check_unchanged(source)
 
     if source.part is not None:
-        yield _load_source(source, options)[source.part]
+        yield _load(source, options)[source.part]
     elif source.path.is_file():
         with open_shared(source.path) as stream:
             yield stream
@@ -335,7 +367,7 @@ def _open_source(source: SourceRef, options: WriteOptions) -> Iterator[ROBinary]
         with node.open('r') as member:
             yield member
 
-    _check_unchanged(source)
+    check_unchanged(source)
 
 
 def _cached_hashes(source: SourceRef, options: WriteOptions, algorithms: tuple[str, ...]) -> Mapping[str, str] | None:
@@ -348,15 +380,13 @@ def _cached_hashes(source: SourceRef, options: WriteOptions, algorithms: tuple[s
     if cache is None or source.rom_path is None:
         return None
 
-    _check_unchanged(source)
-    settings = LoadSettings(
-        path=source.rom_path, format=source.format, skip_patch_formats=frozenset(options.skip_patch_formats),
-        skip_container_formats=frozenset(options.skip_container_formats), patches=source.patches, patch_limits=options.patch_limits,
-    )
+    check_unchanged(source)
 
     try:
-        with cached_roms(cache) as roms:
-            rom = roms.chosen(settings).load(lambda: _load_source(replace(source, path=settings.path), options))
+        with cached_source(
+            source, source.rom_path, cache, skip_patch_formats=options.skip_patch_formats,
+            skip_container_formats=options.skip_container_formats, patch_limits=options.patch_limits,
+        ) as rom:
             view = next((
                 view for view in rom.match_views
                 if (view.path == source.path if source.part is None else view.part == source.part)
@@ -367,7 +397,7 @@ def _cached_hashes(source: SourceRef, options: WriteOptions, algorithms: tuple[s
         return None
 
     cache.flush()
-    _check_unchanged(source)
+    check_unchanged(source)
     return digests
 
 
@@ -466,14 +496,14 @@ def _open_member(member: PlannedOutput, options: WriteOptions) -> Iterator[ROBin
 
 def _convert(output: PlannedConversion, directory: Path, options: WriteOptions, /) -> tuple[str, ...]:
     '''Convert a ROM, writing its files to an empty directory, and return their names, with that of the primary file last.'''
-    _check_unchanged(output.source)
+    check_unchanged(output.source)
     name = output.path.name
-    result = cast('type[ROM]', FORMAT_REGISTRY[output.format]).convert(_load_source(output.source, options), directory / name)
+    result = cast('type[ROM]', FORMAT_REGISTRY[output.format]).convert(_load(output.source, options), directory / name)
 
     if result is NotImplemented or not (directory / name).is_file():
         raise WriteError(f'The ROM could not be converted to {output.format}')
 
-    _check_unchanged(output.source)
+    check_unchanged(output.source)
     return staged_outputs(directory, name)
 
 
@@ -574,10 +604,10 @@ def reflink_output(output: PlannedOutput, options: WriteOptions, /) -> BuiltOutp
         folder = output_folder(output, options)
         folder.mkdir(parents=True, exist_ok=True)
         candidate = folder / f'{TEMPORARY_PREFIX}{uuid4().hex}'
-        _check_unchanged(output.source)
+        check_unchanged(output.source)
         reflink_file(output.source.path, candidate)
         temporary = candidate
-        _check_unchanged(output.source)
+        check_unchanged(output.source)
         _check_size(candidate.stat().st_size, output)
     except BaseException as error:
         if isinstance(error, ReflinkUnsupported):
@@ -1485,10 +1515,13 @@ __all__: Final = (
     'WriteObserver',
     'WriteOptions',
     'build_output',
+    'cached_source',
     'check_directories',
     'check_space',
+    'check_unchanged',
     'compare_output',
     'hash_source',
+    'load_source',
     'output_folder',
     'publish_output',
     'reflink_output',

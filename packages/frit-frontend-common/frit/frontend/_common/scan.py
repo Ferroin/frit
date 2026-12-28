@@ -22,6 +22,7 @@ lazy from collections import deque
 lazy from concurrent.futures import FIRST_COMPLETED, wait
 lazy from contextlib import nullcontext
 lazy from functools import partial
+lazy from pathlib import Path
 
 from frit.core.types.exceptions import FRITException
 lazy from frit.core.file.node import Archive, Directory, DirectoryBase, get_node
@@ -33,7 +34,6 @@ lazy from .rom_cache import LoadSettings, cached_roms, open_rom_cache
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
     from concurrent.futures import Executor, Future
-    from pathlib import Path
     from typing import Final, Self
 
     from frit.config.model import CacheConfig
@@ -65,6 +65,7 @@ __all__: Final = (
     'run_scan',
     'scan_batch',
     'scan_path',
+    'scan_root',
 )
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -233,6 +234,17 @@ def directory_contains(directory: Path, path: Path, /) -> bool:
             return True
 
     return False
+
+
+def scan_root(source: Path, /) -> Path:
+    '''Return the absolute path of the source without `..` components.
+
+       The files that belong to a ROM have such paths if another of its
+       files gives them by an absolute path. They have to be the same as
+       those that the scan finds, or the files are scanned again on their own.'''
+    normal, resolved = Path(os.path.abspath(source)), source.resolve()
+    # Leaving out `..` gives another directory if it follows a symbolic link.
+    return normal if normal.resolve() == resolved else resolved
 
 
 def raw_fallback_exclusions(skip_formats: Sequence[str], last_resort: bool | None) -> tuple[str, ...]:
