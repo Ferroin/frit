@@ -436,6 +436,22 @@ def test_convert_collection(memory_database: Callable[..., ROMDatabase], tmp_pat
     assert (tmp_path / 'other' / 'One.wr').read_bytes() == b'kept'
 
 
+def test_convert_collection_names(memory_database: Callable[..., ROMDatabase], tmp_path: Path) -> None:
+    '''Files MUST have the given names, and nothing MUST be written unless there is one for each database and all of them differ.'''
+    databases = (memory_database((_GOOD,), name='One'), memory_database((_GOOD,), name='One'))
+    reports = convert_collection(databases, _Writable, tmp_path / 'dir', names=iter(('b.x', 'a.x')))
+    assert [report.path for report in reports] == [tmp_path / 'dir' / 'b.x', tmp_path / 'dir' / 'a.x']
+
+    for names, message in ((('a.x', 'A.X'), 'have to be different'), (('a.x',), 'shorter')):
+        with pytest.raises(ValueError, match=message):
+            convert_collection(databases, _Writable, tmp_path / 'other', names=names)
+    with pytest.raises(FileExistsError):
+        convert_collection(databases, _Writable, tmp_path / 'dir', names=('c.x', 'a.x'))
+
+    assert sorted(os.listdir(tmp_path)) == ['dir']
+    assert sorted(os.listdir(tmp_path / 'dir')) == ['a.x', 'b.x']
+
+
 def test_convert_collection_failure(memory_database: Callable[..., ROMDatabase], tmp_path: Path) -> None:
     '''If any database fails, none of the files MUST be left in place, and a directory the call created MUST be removed.'''
     databases = (memory_database((_GOOD,), name='One'), memory_database((_EMULATOR, _GOOD), name='Two'))

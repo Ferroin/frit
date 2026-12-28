@@ -545,12 +545,15 @@ def convert_collection(
     *,
     strict: bool = False,
     entry_filter: EntryFilter | None = None,
+    names: Iterable[str] | None = None,
 ) -> tuple[WriteReport, ...]:
     '''Write each of a collection of ROM databases in a DAT format to its own new file in a directory.
 
        The directory is created if it does not exist. Each database is
        written as with convert_database() to a file named after the
-       database with output_name(), using output_extension().
+       database with output_name(), using output_extension(). If `names` is
+       given, it holds the name of the file for each database instead, and
+       ValueError is raised if two of them are equal without regard to case.
        FileExistsError is raised before anything is written if any of
        these files exists. Every database is written to a temporary
        directory inside the directory first, and the files are only moved
@@ -560,8 +563,15 @@ def convert_collection(
        the call is then removed again. Only the entries that pass
        `entry_filter` are written.'''
     extension = output_extension(fmt)
-    used: set[str] = set()
-    targets = tuple((database, directory / output_name(database.name, extension, used)) for database in databases)
+
+    if names is None:
+        used: set[str] = set()
+        targets = tuple((database, directory / output_name(database.name, extension, used)) for database in databases)
+    else:
+        targets = tuple((database, directory / name) for database, name in zip(databases, names, strict=True))
+
+        if len({path.name.lower() for _, path in targets}) != len(targets):
+            raise ValueError('The names of the files have to be different, without regard to case')
 
     for _, path in targets:
         refuse_existing_path(path)
