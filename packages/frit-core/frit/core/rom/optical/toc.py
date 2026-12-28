@@ -249,6 +249,17 @@ def _parse(text: str) -> tuple[list[_Track], int, bool]:
     return tracks, first_number, high_density
 
 
+def toc_file_names(file: ROBinary, /, *, encoding: str = 'utf-8-sig') -> tuple[str, ...]:
+    '''Return the names of the files that a cdrdao TOC descriptor refers to, without needing the files.
+
+       Descriptors are read as TOCSheet reads them, and raise the same exceptions if they cannot be parsed.'''
+    file.seek(0)
+    data = file.read()
+    _reject_null_bytes(data, encoding, 'TOC sheet')
+    tracks, _first_number, _high_density = _parse(data.decode(encoding))
+    return tuple(dict.fromkeys(segment.name for track in tracks for segment in track.segments if segment.name))
+
+
 class _ZeroBytes:
     '''Seekable zero padding with an independent cursor.'''
     __slots__ = ('size', '_position', '__weakref__')

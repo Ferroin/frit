@@ -63,7 +63,7 @@ from .cue import CUETrack, CUETrackType, _iter_sector_data
 lazy from .subchannel import interleaved_subchannel
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterator, Mapping
     from typing import Self
 
     from ...types.file import ROBinary
@@ -189,6 +189,62 @@ def _file_name(data: bytes, offset: int, wide: bool, mds_name: str) -> tuple[str
     return name, None
 
 
+def _read(file: ROBinary) -> tuple[bytes, int, int]:
+    '''Read an MDS file, returning its data, its medium type, and its number of sessions.'''
+    size = file.seek(0, 2)
+    if size > _MAX_SIZE:
+        raise ValueError('File is too large to be an MDS file')
+    file.seek(0)
+    data = file.read()
+    file.seek(0)
+    if len(data) < _HEADER_SIZE:
+        raise ValueError('File is too small to be an MDS file')
+    signature, major, _minor, medium, session_count = _HEADER.unpack_from(data)
+    if signature != MDS_SIGNATURE:
+        raise ValueError('File is not an MDS file')
+    if major != 1:
+        raise NotImplementedError(f'MDS version {major} files are not supported')
+    if medium not in CD_MEDIA | DVD_MEDIA:
+        raise NotImplementedError(f'MDS medium type 0x{medium:02X} is not supported')
+    if not session_count:
+        raise ValueError('MDS file has no sessions')
+    return data, medium, session_count
+
+
+def _sessions(data: bytes, session_count: int) -> Iterator[list[tuple[int, ...]]]:
+    '''Yield the track blocks of each session of an MDS file.'''
+    (sessions_offset,) = struct.unpack_from('<I', data, _SESSIONS_OFFSET)
+    for index in range(session_count):
+        _start, _end, _number, block_count, _first, _last, blocks_offset = _unpack(
+            _SESSION, data, sessions_offset + index * _SESSION.size, 'session block')
+        yield [_unpack(_TRACK, data, blocks_offset + block * _TRACK.size, 'track block') for block in range(block_count)]
+
+
+def mds_file_names(file: ROBinary, /, *, name: str = 'disc.mds') -> tuple[str, ...]:
+    '''Return the names of the data files that an MDS file refers to, without needing the files.
+
+       `name` is the name of the MDS file, which `*.ext` names are expanded with. This includes the names of tracks that are
+       split into several files, which MDSDescriptor does not support. Files whose structure is invalid raise ValueError, and
+       unsupported versions and medium types raise NotImplementedError.'''
+    data, _medium, session_count = _read(file)
+    footers: dict[int, str] = {}
+    numbers = set()
+    for blocks in _sessions(data, session_count):
+        for _mode, _subchannel, _control, point, *_other, file_count, footer in blocks:
+            if not 1 <= point <= 99:
+                continue
+            if point in numbers:
+                raise ValueError('MDS track numbers are not unique')
+            numbers.add(point)
+            for position in range(footer, footer + file_count * _FOOTER.size, _FOOTER.size):
+                if position not in footers:
+                    offset, wide = _unpack(_FOOTER, data, position, 'footer')
+                    footers[position] = _file_name(data, offset, bool(wide), name)[0]
+    if not footers:
+        raise ValueError('MDS file names no data files')
+    return tuple(dict.fromkeys(footers.values()))
+
+
 class MDSDescriptor:
     '''Expose the tracks of an MDS file, sorted by track number, and their LBAs.
 
@@ -202,33 +258,12 @@ class MDSDescriptor:
     __slots__ = ('_tracks', '_lbas', '_dvd', '_files_used', '_wildcard_files')
 
     def __init__(self: Self, file: ROBinary, *, files: Mapping[str, ROBinary], name: str = 'disc.mds') -> None:
-        size = file.seek(0, 2)
-        if size > _MAX_SIZE:
-            raise ValueError('File is too large to be an MDS file')
-        file.seek(0)
-        data = file.read()
-        file.seek(0)
-        if len(data) < _HEADER_SIZE:
-            raise ValueError('File is too small to be an MDS file')
-        signature, major, _minor, medium, session_count = _HEADER.unpack_from(data)
-        if signature != MDS_SIGNATURE:
-            raise ValueError('File is not an MDS file')
-        if major != 1:
-            raise NotImplementedError(f'MDS version {major} files are not supported')
-        if medium not in CD_MEDIA | DVD_MEDIA:
-            raise NotImplementedError(f'MDS medium type 0x{medium:02X} is not supported')
-        if not session_count:
-            raise ValueError('MDS file has no sessions')
+        data, medium, session_count = _read(file)
         self._dvd = medium in DVD_MEDIA
-        (sessions_offset,) = struct.unpack_from('<I', data, _SESSIONS_OFFSET)
         tracks: dict[int, tuple[CUETrack, int]] = {}
         used: dict[str, str | None] = {}
         end = None
-        for index in range(session_count):
-            _start, _end, _number, block_count, _first, _last, blocks_offset = _unpack(
-                _SESSION, data, sessions_offset + index * _SESSION.size, 'session block')
-            blocks = [_unpack(_TRACK, data, blocks_offset + block * _TRACK.size, 'track block')
-                      for block in range(block_count)]
+        for blocks in _sessions(data, session_count):
             cd_i = any(block[3] == 0xA0 and block[5] == _CD_I for block in blocks)
             for mode, subchannel, adr_ctl, point, _pmin, _psec, _pframe, extra_offset, stored_size, lba, start, file_count, footer in blocks:
                 if not 1 <= point <= 99:
