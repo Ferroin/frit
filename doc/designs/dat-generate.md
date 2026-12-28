@@ -445,6 +445,12 @@ with status 0. From the second step on, the item therefore gets the same additio
 with several files, keep their names, because `manage` gives such games a folder, and sheets refer to their files by
 name.
 
+**Files with the same name.** The only files of two games can have the same name although their games do not. In
+canonical form, `game.nds` and a `game.srl` with a SuperCard header are both listed with a file `game.nds`, and
+`a/game.nds`, `a/game.srl` and `b/game.nds` have this problem in stored form too. Such games are renamed as if their own
+names were the same. For games from the same folder, only the number helps, as in `game.srl - 2` with the file
+`game - 2.nds`.
+
 **Merging with only CRC32.** If CRC32 is the only selected hash, different ROMs with the same name, size and CRC32 are
 merged into one entry. A warning before the scan says so, and that selecting another hash as well avoids it. The warning
 does not depend on whether anything is merged, and does not change the exit status. The help text of `--hashes` says the
