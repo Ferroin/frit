@@ -26,7 +26,7 @@ lazy from ...types.format import FormatMatch
 lazy from ...util import note_read_errors, open_shared, record_path_dependency
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Sequence
+    from collections.abc import Collection, Iterable, Iterator, Sequence
     from os import PathLike
 
     from .. import FileObjectInfo
@@ -38,6 +38,8 @@ _SIGNATURES: Final = (b'Rar!\x1a\x07\x00', b'Rar!\x1a\x07\x01\x00')
 _COPIES: Final = (4, 5)
 #: The parts of a file name before, in, and after its last number, which is the number of the volume.
 _VOLUME_NAME: Final = re.compile(r'(.*?)([0-9]+)([^0-9]*)', re.DOTALL)
+#: The extensions of the later volumes of legacy archives, which start with `.r00`, and continue with `.s00` after `.r99`.
+_LEGACY_SUFFIX: Final = re.compile(r'\.[r-z][0-9]{2}', re.IGNORECASE)
 _TOOLS_LOCK: Final = Lock()
 _tools_available: bool | None = None
 
@@ -76,24 +78,39 @@ def _record_volumes(paths: Iterable[str | PathLike[str]]) -> None:
         record_path_dependency(Path(path))
 
 
+def _first_volume_names(path: Path, index: int | None) -> Iterator[Path]:
+    '''Yield the paths that the first volume of an archive can have, given a later volume and its position as for _not_first_volume().'''
+    if _LEGACY_SUFFIX.fullmatch(path.suffix) is not None:
+        for extension in ('.rar', '.RAR', '.exe', '.EXE'):
+            yield path.with_suffix(extension)
+        return
+
+    if (match := _VOLUME_NAME.fullmatch(path.name)) is None:
+        return
+
+    prefix, digits, ending = match.groups()
+    number = 1 if index is None else int(digits) - index
+
+    if number >= 0:
+        for width in range(len(digits), 0, -1):
+            candidate = path.with_name(f'{prefix}{number:0{width}d}{ending}')
+            yield candidate
+            yield candidate.with_suffix('.exe')
+            yield candidate.with_suffix('.EXE')
+
+
 def _not_first_volume(path: Path, index: int | None) -> NotFirstVolume:
     '''Return the error for opening a later volume of an archive, looking for the first volume by its name.
 
        `index` is the position of the volume in the archive, counting the
-       first volume as 0, or None if it is not known. The first volume is
-       then the one with the number 1. It may have fewer digits than later
-       volumes, and may be a self-extracting archive.'''
-    if (match := _VOLUME_NAME.fullmatch(path.name)) is not None:
-        prefix, digits, ending = match.groups()
-        number = 1 if index is None else int(digits) - index
-
-        if number >= 0:
-            for width in range(len(digits), 0, -1):
-                candidate = path.with_name(f'{prefix}{number:0{width}d}{ending}')
-
-                for first in (candidate, candidate.with_suffix('.exe'), candidate.with_suffix('.EXE')):
-                    if first != path and first.is_file():
-                        return NotFirstVolume(f'This is a later volume of a split RAR archive, open the first volume instead: {first.name}', first)
+       first volume as 0, or None if it is not known. If the names of the
+       volumes are numbered, the first volume is then the one with the
+       number 1, and it may have fewer digits than later volumes. In
+       legacy archives, only the extensions of later volumes are numbered.
+       The first volume may be a self-extracting archive.'''
+    for first in _first_volume_names(path, index):
+        if first != path and first.is_file():
+            return NotFirstVolume(f'This is a later volume of a split RAR archive, open the first volume instead: {first.name}', first)
 
     return NotFirstVolume('This is a later volume of a split RAR archive, and the first volume, which is needed to read it, was not found')
 
