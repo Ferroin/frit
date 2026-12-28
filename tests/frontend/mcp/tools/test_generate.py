@@ -17,6 +17,7 @@ lazy import frit.frontend._common.generate as common
 lazy import frit.frontend.mcp.tools._job as job_module
 lazy import frit.frontend.mcp.tools.generate as generate_module
 
+lazy from frit.frontend.mcp._jobs import Job
 lazy from tests.frontend.mcp.helpers import TIMEOUT, call, finished
 lazy from tests.helpers import synthetic_gb_rom, synthetic_sms_rom
 
@@ -161,25 +162,36 @@ def test_cancel(phase: str, expected: tuple[str, int | None], server: Server, mo
 def test_wait_progress(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
     '''With wait, progress MUST increase over the phases, and name the phase.'''
     monkeypatch.setattr(job_module, '_PROGRESS_INTERVAL', 0.01)
-    gate = PhaseGate(monkeypatch, 'writing')
+    advance = Job.advance
+    reported = Event()
     reports: list[tuple[float, float | None, str | None]] = []
+
+    def advance_and_wait(job: Job) -> None:
+        reported.clear()
+        advance(job)
+        assert reported.wait(TIMEOUT)
 
     async def progress(value: float, total: float | None, message: str | None) -> None:
         reports.append((value, total, message))
-        if message is not None and message.startswith('Writing'):
-            gate.release.set()
+        reported.set()
 
     async def scenario(client: Client) -> None:
         status = await call(client, 'dat_generate', server.arguments(wait=True), progress_callback=progress)
         assert status['state'] == 'done'
         assert await call(client, 'job_status', {'job_id': status['job_id']}) == status
 
-    # The gate only opens once the message of the last phase was sent, whose progress includes that of the others.
+    # The job is held after each step until it was reported, so the reports do not depend on when the progress is polled. It MUST NOT
+    # be held at the start of a phase, which is not reported if the last step before it was, as the progress is still the same.
+    monkeypatch.setattr(Job, 'advance', advance_and_wait)
     server.run(scenario)
-    values = [value for value, *_ in reports]
-    assert values == sorted(set(values))
-    assert reports[-1][2] == 'Writing files: 0 of 1 done'
-    assert reports[-1][1] == reports[-1][0] + 1
+    scanned = len(reports) - 3
+    assert scanned > 0
+    assert reports == [
+        *((count, None, f'Scanning the source: {count} paths checked') for count in range(1, scanned + 1)),
+        (scanned + 1, scanned + 2, 'Hashing ROMs: 1 of 2 done'),
+        (scanned + 2, scanned + 2, 'Hashing ROMs: 2 of 2 done'),
+        (scanned + 3, scanned + 3, 'Writing files: 1 of 1 done'),
+    ]
 
 
 def test_failed_files(server: Server, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
