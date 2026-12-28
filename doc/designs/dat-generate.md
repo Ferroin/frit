@@ -1,7 +1,7 @@
 # DAT Generation (`frit dat generate`)
 
 - **Author:** Austin S. Hemmelgarn
-- **Status:** Draft
+- **Status:** Accepted
 - **Date:** 2026-12-27
 
 --------------------------------------------------------------------------------
