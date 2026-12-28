@@ -120,9 +120,7 @@ guide says so.
 
 ## Open Questions
 
-- **ClrMamePro and placeholders:** whether ClrMamePro accepts a size of `-`, or a size of `0`, with hashes made of the
-  letter `x`. This needs a manual test of both forms before PR 6, as its source is not public. "Items without data" says
-  what follows from each result.
+None at present.
 
 ## Critical User Journeys (CUJs)
 
@@ -619,9 +617,11 @@ normally counts the game as incomplete. The `0` form was not checked for them. T
 placeholders. The FDAT specification stays at version 1.0, with a dated note that an item of any status may lack size
 and hashes, and that this means its data is not recorded.
 
-**ClrMamePro test.** Both forms are tested by hand, in both formats, before PR 6. If ClrMamePro accepts `-`, nothing
-changes. If it only accepts `0`, or neither form, the author decides which form FRIT writes before PR 6 starts. The
-result is added to this document.
+**ClrMamePro handles neither form cleanly.** It treats a size of `0` as a valid file with a length of zero, and reports
+a size of `-` as a schema validation error. Both results are considered acceptable. There is no clean way to represent
+an item whose size and hashes are not known in these formats, and most other ROM managers handle such items in the way
+that this design uses. Only DATs that contain placeholders are affected. The user guide describes this behavior for
+users who load such DATs in ClrMamePro.
 
 ### Release stages
 
@@ -790,8 +790,8 @@ that disc images are not covered yet, because the same command writes a differen
 
 - **Pros**: Older FRIT versions load the file, and existing DATs use this form.
 - **Cons**: It looks like an empty file. A reader has to look at the hashes to tell the two apart.
-- **Reason for rejection**: Rejected by author: `-` says clearly that the size is unknown. Both forms are read. The
-  ClrMamePro test can still change this.
+- **Reason for rejection**: Rejected by author: `-` says clearly that the size is unknown, while ClrMamePro takes a size
+  of `0` for a real empty file. That ClrMamePro reports `-` as an error is accepted. Both forms are read.
 
 #### A new version of the FDAT format
 
@@ -864,7 +864,7 @@ that disc images are not covered yet, because the same command writes a differen
 | A damaged collection is cataloged as good | A DAT only records what was there. The user guide recommends checking against a published DAT first |
 | Checksums or cached hashes do not reflect the data | Recorded checksums are verified. The known limit of the ROM cache is accepted ("Hashing and checking") |
 | Different ROMs are merged with only CRC32 | Warning before the scan, and the summary lists merged paths |
-| Another tool, or an older FRIT version, rejects placeholders | Only canonical disc images have them, and the summary says so. ClrMamePro is tested before PR 6 |
+| Another tool, or an older FRIT version, rejects placeholders | Accepted: there is no clean way to represent these items. Only canonical disc images have them, and the summary says so ("Items without data") |
 | Existing DATs match differently after stage 5 | Only sheets without data are affected, and only from `PARTIAL` to `DERIVED`. Release note |
 | Large solid archives take very long | Accepted and documented for this version. The hashes are kept in the ROM cache |
 | A job that hashes a very large file cannot be stopped at once | Accepted and documented for this version ("MCP tool") |
@@ -1286,9 +1286,6 @@ its own, as it does not depend on this feature. Every other commit contains the 
 
 ### PR 6: Reading and matching items without data (stage 5)
 
-ClrMamePro has to be tested by hand with both forms of the placeholder before work on this pull request starts, as
-described under "Items without data".
-
 #### 1. `packages/frit-core/frit/core/dat/match.py` (Modify)
 
 - **Type / Scope:** matching rules.
@@ -1471,8 +1468,7 @@ described under "Items without data".
     as the sum of the times for its scan and for reading each file once.
   - Generate a DAT with 100,000 small files, and check the memory limit.
 - **By hand, with other tools:** before PR 2 is merged, load the Logiqx output in RomVault and igir, and the ClrMamePro
-  output in ClrMamePro. Before PR 6 is started, load placeholders in both forms in ClrMamePro. Before PR 7 is merged,
-  load DATs with placeholders in all three.
+  output in ClrMamePro. Before PR 7 is merged, load DATs with placeholders in RomVault and igir.
 
 --------------------------------------------------------------------------------
 
