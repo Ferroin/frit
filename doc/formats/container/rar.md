@@ -14,7 +14,8 @@ RAR archives are read through `rars` when the `frit-core[rars]` extra is install
 - **Reading multi-volume archives**: Open the lowest-numbered `name.partNN.rar` and keep the remaining parts
   with the same prefix and numbering width beside it. For legacy sets, open `name.rar` with `name.r00`,
   `name.r01`, … beside it. Opening a later `name.partNN.rar` is an error. When a folder is scanned, the later parts are
-  ignored if the archive is read from its first part, which may also be a self-extracting `name.partNN.exe`.
+  ignored if the archive is read from its first part, which may also be a self-extracting `name.partNN.exe`. The files
+  `name.r00`, `name.r01`, … are not detected as archives, so scans ignore them even if `name.rar` is missing.
 - **File Extensions**: `.rar`
 - **Format ID**: `rar-rars`
 
@@ -30,7 +31,8 @@ RAR archives are read through `rars` when the `frit-core[rars]` extra is install
 - **Reading multi-volume archives**: Open the lowest-numbered `name.partNN.rar` and keep the remaining parts
   with the same prefix and numbering width beside it. For legacy sets, open `name.rar` with `name.r00`,
   `name.r01`, … beside it. Opening a later `name.partNN.rar` is an error. When a folder is scanned, the later parts are
-  ignored if the archive is read from its first part, which may also be a self-extracting `name.partNN.exe`.
+  ignored if the archive is read from its first part, which may also be a self-extracting `name.partNN.exe`. The files
+  `name.r00`, `name.r01`, … are not detected as archives, so scans ignore them even if `name.rar` is missing.
 - **File Extensions**: `.rar`
 - **Format ID**: `rar`
 

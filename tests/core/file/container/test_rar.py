@@ -267,6 +267,35 @@ def test_later_volume(
         assert (None if info.value.first is None else info.value.first.name.lower()) == (None if expected is None else expected.lower())
 
 
+@pytest.mark.parametrize('version', ('rar20', 'rar40'))
+@pytest.mark.parametrize('first_name', ('set.rar', 'set.exe', None))
+def test_later_legacy_volume(version: str, first_name: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The first volume MUST be found for the volumes of an archive named `.rar`, `.r00`, and so on, whether their position is known or not.'''
+    rars = pytest.importorskip('rars')
+
+    from frit.core.file.container.rar import RarsRAR
+
+    builder = rars.RarBuilder(version, level=0, volume_size=1_024)
+    builder.add_bytes(bytes(2_500), 'spanning.bin')
+    first, *others = builder.write(tmp_path / 'set.rar')
+    assert [path.name for path in others[:2]] == ['set.r00', 'set.r01']
+    expected = None if first_name is None else tmp_path / first_name
+
+    if expected is None:
+        first.unlink()
+    elif expected != first:
+        first.rename(expected)
+
+    # Later volumes have the extensions `.s00` and so on after `.r99`.
+    others.append(others[-1].rename(tmp_path / 'set.s00'))
+
+    for reader in (RarsRAR, load_backend(monkeypatch).RAR):
+        for path in others[:1] + others[-1:]:
+            with pytest.raises(NotFirstVolume) as info:
+                reader(path)
+            assert info.value.first == expected
+
+
 @pytest.mark.parametrize('present', (False, True))
 def test_later_volume_unknown_position(present: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''The first volume MUST be taken to have the number 1 if rarfile cannot tell which volume was opened.'''
