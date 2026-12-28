@@ -453,6 +453,7 @@ the same command again. Files that are already present are kept.
   continues with the next copy, or the next game.
 - If a game with several files is replaced, its old files are restored if one of the new files cannot be written. If one
   of the files of a converted ROM cannot be written, the others are deleted again.
+- A broken symbolic link in SOURCE is logged as a warning. It does not change the exit status.
 - If the disk is full, the run stops. The free space is checked before each file. `--no-space-check` turns the check
   off, for filesystems that report their free space wrongly. The size of an archive or a converted ROM is not known
   before it is created, so there is no check for it, but the run also stops if the disk becomes full in the meantime.
