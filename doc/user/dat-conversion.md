@@ -51,6 +51,9 @@ loss reported are:
   as its serial number.
 - Data of an entry that does not belong to the Logiqx DTD or its SabreTools extensions is written as child elements in
   Logiqx XML DAT files, so a nonstandard attribute of an entry is read back as an element.
+- A CUE or GDI sheet without a size and hashes is written with a size of `-` and hashes made of the letter `x` in Logiqx
+  XML and ClrMamePro DAT files, as Redump used to do. See [Sheets without data](cli/dat-generate.md#sheets-without-data)
+  for what other tools do with it.
 - ClrMamePro `resource` entries are written as Logiqx `game` elements with `isbios="yes"`.
 - None of the formats can hold whether a database supports a ROM, so support information is dropped.
 - FDAT files hold only the hashes in the FDAT hash registry, and only extra data listed in its namespace tables, data

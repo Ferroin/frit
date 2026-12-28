@@ -503,6 +503,7 @@ class PSPCHD(
         return DiscSource(
             raw=ROMFile(file=file.unpatched_file, name=file.path.name), files=frozendict({file.path.name: view}),
             separate_files=False, tracks=(track,), libretro_source=str(file.path), lbas=(0,), chd=view.chd,
+            exact=True,
         )
 
 

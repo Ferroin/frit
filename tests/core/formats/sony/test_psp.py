@@ -26,7 +26,7 @@ lazy from frit.core.rom.fs.iso9660 import ISO9660File
 lazy from frit.core.rom.optical.base import OPTICAL_MEDIA_TYPES, OpticalMedia
 lazy from frit.core.rom.optical.chd._native import NativeHunks
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
-lazy from tests.helpers import require_sparse_files
+lazy from tests.helpers import canonical_files, require_sparse_files
 
 from .ciso_builder import ciso
 from .psp_builder import EXECUTABLE, chd, image, sfo
@@ -109,6 +109,8 @@ def test_game(tmp_path: Path, backend: str, kind: str, fmt: type[PSPDisc]) -> No
     else:
         assert rom.hashes['libretro_crc'] == 'UCUS-00001-1|serial'
     assert rom.info['parameters'] == rom.parameters
+    # A CD holds the sectors as a BIN file, and an ISO image is in this form already.
+    assert canonical_files(rom) == (None if kind == 'iso' else {'.bin' if kind == 'chd-cd' else '.iso': expected_data})
     assert PLAYSTATION_PORTABLE.file_match(path) is FormatMatch.FULL_MATCH
     path2 = path.with_suffix('.unknown')
     path.rename(path2)

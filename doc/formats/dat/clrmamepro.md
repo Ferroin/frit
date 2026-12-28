@@ -24,6 +24,8 @@ Quoted values have no escape syntax.
 
 A file whose hashes are all made of the letter `x`, repeated to the length of the hash, with a size of `-`, or of `0` next to
 at least one such hash, is a placeholder, and is read as a file whose size and hashes are not recorded.
+A CUE or GDI sheet that is listed as a good file without a size and hashes is written as such a placeholder, with a size of
+`-`, and a value for each of these hashes that any file in the DAT has. FRIT 0.3.0 and older cannot read these files.
 
 Files are written as UTF-8 text, with values in the order SabreTools writes them. Values other than sizes and hashes are
 quoted, and double quotes in values are replaced with two single quotes, as SabreTools does. Only the first `serial`

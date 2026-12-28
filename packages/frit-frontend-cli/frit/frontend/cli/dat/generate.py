@@ -108,9 +108,9 @@ def _split_list(ctx: click.Context, param: click.Parameter, value: tuple[str, ..
 )
 @click.option(
     '--form', type=click.Choice(tuple(form.value for form in ROMForm), case_sensitive=False), default=ROMForm.STORED.value, show_default=True,
-    help='List ROMs as they are stored (`stored`), or without copier and emulator headers and with 3DS files uncompressed (`canonical`). ROMs '
-         'without an exact canonical form are still listed as stored. This includes all disc images for now. `frit manage` does not write ROMs '
-         'with a header for such a DAT.',
+    help='List ROMs as they are stored (`stored`), or without copier and emulator headers, with 3DS files uncompressed, and with disc '
+         'images as BIN or ISO files (`canonical`). ROMs without an exact canonical form are still listed as stored. `frit manage` does not write '
+         'ROMs with a header for such a DAT.',
 )
 @click.option(
     '--split-by-platform', is_flag=True, default=False,

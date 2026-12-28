@@ -418,7 +418,9 @@ These arguments are accepted:
 - `archives` is `contents` (the default) or `files`, which lists
   [archives as files](../cli/dat-generate.md#archives-as-files).
 - `form` is `stored` (the default) or `canonical`, which lists ROMs in
-  [canonical form](../cli/dat-generate.md#canonical-form), for example without copier headers.
+  [canonical form](../cli/dat-generate.md#canonical-form), for example without copier headers, or with the
+  tracks of a CHD file. `without_data` in the summary names games with a
+  [sheet without data](../cli/dat-generate.md#sheets-without-data).
 - `header` maps `name`, `description`, `version`, `date`, `author`, `homepage`, `url`, `comment`, and `category` to values
   for the header of the DAT.
 - `include_extensions` and `exclude_extensions` list extensions of primary files, such as `["nes", "sfc"]`.

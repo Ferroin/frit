@@ -127,10 +127,11 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         instead of the ROMs in it. The filters still apply to the ROMs in it. Such a DAT only matches with the arguments that
         match_options in summary gives. source cannot be in an archive then.
 
-        With canonical as form, ROMs are listed without copier and emulator headers, and compressed 3DS files as the
-        uncompressed ones. ROMs without an exact canonical form are still listed as stored, which includes all disc images
-        for now; stored_instead in summary lists them. dat_report matches ROMs with a header to such a DAT, but manage does
-        not write them. This cannot be combined with files as archives.
+        With canonical as form, ROMs are listed without copier and emulator headers, compressed 3DS files as the
+        uncompressed ones, and disc images such as CHD, CSO, and RVZ as BIN or ISO files. ROMs without an exact canonical
+        form are still listed as stored; stored_instead in summary lists them. The CUE or GDI sheet of a CHD is not known, so
+        it is listed without a size and hashes; without_data in summary lists these games. dat_report matches ROMs with a
+        header to such a DAT, but manage does not write them. This cannot be combined with files as archives.
 
         hashes selects the hashes to record, like match_hashes of dat_report. With only crc32, different ROMs with the same
         name, size, and hash are listed as one. header sets values of the header of the DAT. Its name defaults to

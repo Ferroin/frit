@@ -507,6 +507,7 @@ class GameCubeRVZ(
 ):
     '''GameCube disc images in RVZ format.'''
     __slots__ = ()
+    _CANONICAL_IMAGE = True
 
     @classmethod
     def _load(cls: type[GameCubeRVZ], file: FileObjectInfo) -> ROBinary:
@@ -534,6 +535,7 @@ class GameCubeGCZ(
 ):
     '''GameCube disc images in Dolphin's GCZ format.'''
     __slots__ = ()
+    _CANONICAL_IMAGE = True
 
     @classmethod
     def _load(cls: type[GameCubeGCZ], file: FileObjectInfo) -> ROBinary:
@@ -561,6 +563,7 @@ class GameCubeWIA(
 ):
     '''GameCube disc images in WIA format.'''
     __slots__ = ()
+    _CANONICAL_IMAGE = True
 
     @classmethod
     def _load(cls: type[GameCubeWIA], file: FileObjectInfo) -> ROBinary:

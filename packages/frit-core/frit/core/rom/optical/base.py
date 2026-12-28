@@ -19,7 +19,7 @@ lazy import zlib
 lazy from pathlib import Path
 
 from .cue import CUESheet, CUETrack, CUETrackType, _iter_sector_data
-from ..base import ROM, ROMConverter, ROMFile, ROMPart, ROMView, ROMViewRole, ViewDerivation, _ROMMeta
+from ..base import ROM, CanonicalData, CanonicalFile, ROMConverter, ROMFile, ROMPart, ROMView, ROMViewRole, ViewDerivation, _ROMMeta
 from ..hash import DeferredHash, FullHash
 lazy from .ccd import CCDImage
 lazy from .cdi import read_cdi
@@ -681,10 +681,15 @@ class OpticalROM(
        - `disc_regions`: Allows lookup of tracks by index within the region of the disc containing them.
     '''
     __slots__ = (
+        '__extracted',
         '_disc_source',
     )
 
     META: ClassVar[_OpticalROMMeta]
+
+    # Whether the `data` part of a format that does not load its image as a DiscSource is exactly the ISO image it was
+    # made from, as is needed for canonical_data.
+    _CANONICAL_IMAGE: ClassVar[bool] = False
 
     def __init__(self: Self, path: Path, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
         super().__init__(path, skip_container_formats=skip_container_formats, **kwargs)
@@ -692,6 +697,8 @@ class OpticalROM(
         # The DiscSource the image was loaded from, used by match_views. Subclasses that load their image as a DiscSource
         # should set this to it after calling this method.
         self._disc_source: DiscSource | None = None
+        # The parts used for the files of the image, so that match_views always gives the same ones.
+        self.__extracted: dict[str, ROMFile] = {}
 
     @classmethod
     def __init_subclass__(
@@ -877,7 +884,7 @@ class OpticalROM(
                 ))
             elif raw_source is None or file_source(stream) != raw_source:
                 views.append(ROMView(
-                    name=name, role=ROMViewRole.DERIVED, data=ROMFile(file=stream, name=name),
+                    name=name, role=ROMViewRole.DERIVED, data=self._extracted_part(name, stream),
                     derivations=frozenset({ViewDerivation.EXTRACTED}),
                 ))
 
@@ -895,6 +902,38 @@ class OpticalROM(
                     views.append(self._separate_file_view(source, name, ROMFile(file=stream, name=name, size=file_size(stream))))
 
         return tuple(views)
+
+    def _extracted_part(self: Self, name: str, stream: ROBinary) -> ROMFile:
+        '''Return the part for a file extracted from the image, which is the same one each time.'''
+        return self.__extracted.get(name) or self.__extracted.setdefault(name, ROMFile(file=stream, name=name))
+
+    def _canonical_image(self: Self) -> CanonicalData | None:
+        '''The canonical form of an image whose `data` part is exactly the ISO image it was made from.'''
+        return next((
+            CanonicalData(files=(CanonicalFile(view=view, ending='.iso'),))
+            for view in self.match_views if view.part == 'data' and view.role is ROMViewRole.DERIVED
+        ), None)
+
+    @property
+    def canonical_data(self: Self) -> CanonicalData | None:
+        '''The files the image was made from, as described for frit.core.rom.base.ROM.
+
+           An image is only described if its format declares that its data
+           is exact, with `exact` of its DiscSource, or with
+           `_CANONICAL_IMAGE` if it has none. The files are the ISO image,
+           or one BIN file for each track.'''
+        source = self._disc_source
+
+        if source is None:
+            return self._canonical_image() if self._CANONICAL_IMAGE else None
+
+        views = tuple(view for view in self.match_views if view.name in source.files and ViewDerivation.EXTRACTED in view.derivations)
+
+        # Every file needs a view, as the entry would otherwise lack it.
+        if not source.exact or source.separate_files or not views or len(views) != len(source.files):
+            return None
+
+        return canonical_tracks(views, source)
 
     def _separate_file_view(self: Self, source: DiscSource, name: str, data: ROMPart, part: str | None = None) -> ROMView:
         '''The view of a file separate from the one the image was loaded from.'''
@@ -981,7 +1020,11 @@ class DiscSource:
        `shared_names` maps the names of the files that can be renamed together to the ends of their names, as described
        for frit.core.rom.base.ROM.renamable_files.
        `chd` is the CHD reader when the image was loaded from a CHD.
-       `has_raw_sectors` indicates that the tracks expose sector data.'''
+       `has_raw_sectors` indicates that the tracks expose sector data.
+       `exact` indicates that the files are exactly those the image was made from, as is needed for
+       frit.core.rom.base.ROM.canonical_data. It has to be set explicitly, as nothing can find a wrong value.
+       `sheet` is the extension of the sheet that described the files, such as `.cue`, if the image does not hold
+       that sheet, and None if they are a single ISO image without one.'''
     raw: ROMPart
     files: frozendict[str, ROBinary]
     separate_files: bool
@@ -996,6 +1039,32 @@ class DiscSource:
     shared_names: frozendict[str, str] = frozendict()
     chd: CHDFile | None = None
     has_raw_sectors: bool = True
+    exact: bool = False
+    sheet: str | None = None
+
+
+def canonical_tracks(views: Sequence[ROMView], source: DiscSource) -> CanonicalData | None:
+    '''Return the canonical form of an image, given the views of its files in order, or None if they are not one for each track.
+
+       The names of the files end as those of Redump do. A disc with a single
+       track has no track number in its name, and the numbers have two
+       digits if there are ten or more tracks.'''
+    if len(views) != len(source.tracks):
+        return None
+
+    if source.sheet is None:
+        return CanonicalData(files=(CanonicalFile(view=views[0], ending='.iso'),)) if len(views) == 1 else None
+
+    if len(views) == 1:
+        return CanonicalData(files=(CanonicalFile(view=views[0], ending='.bin'),), sheets=(source.sheet,))
+
+    digits = 2 if len(views) >= 10 else 1
+    return CanonicalData(
+        files=tuple(
+            CanonicalFile(view=view, ending=f' (Track {track.number:0{digits}}).bin') for view, track in zip(views, source.tracks, strict=True)
+        ),
+        sheets=(source.sheet,),
+    )
 
 
 def retain_disc_sources(*sources: DiscSource, borrowed: tuple[object, ...] = ()) -> AbstractContextManager[None]:
@@ -1331,6 +1400,8 @@ def load_chd(file: FileObjectInfo, *, gd_rom: bool = False, tuning: CHDTuning | 
         libretro_source=str(file.path),
         lbas=view.lbas,
         chd=view.chd,
+        exact=view.pregaps_exposed,
+        sheet=view.sheet_extension,
     )
 
 

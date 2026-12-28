@@ -42,6 +42,7 @@ lazy from frit.core.dat.write import LossKind, fallback_text, scalar_text
 lazy from frit.core.util import write_all
 
 lazy from ._logiqx import _HASHES, _ITEM_ATTRIBUTES, _ROOT, _children, _Element, _elements, _item, _load_xml_entries
+lazy from ._placeholder import PlaceholderWriter
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -137,9 +138,10 @@ class _XMLWriter:
 
        A writer belongs to a single write, and is not meant to be used from
        several threads at once.'''
-    __slots__ = ('__entry', '__item', '__recorder')
+    __slots__ = ('__entry', '__item', '__recorder', 'placeholders')
 
-    def __init__(self: Self, recorder: LossRecorder) -> None:
+    def __init__(self: Self, recorder: LossRecorder, entries: Sequence[DatabaseEntry]) -> None:
+        self.placeholders = PlaceholderWriter(entries)
         self.__recorder = recorder
         self.__entry: str | None = None
         self.__item: str | None = None
@@ -298,8 +300,10 @@ def _item_lines(entry: str, item: EntryItem, xml: _XMLWriter) -> Iterator[str]:
         for name in dropped:
             xml.lose(LossKind.DROPPED_FIELD, name, 'Samples only have a name in Logiqx XML DAT files')
     else:
-        pairs.append(('size', item.size))
-        pairs.extend((attribute, item.hashes.get(name)) for name, attribute in _WRITTEN_HASHES)
+        placeholder = xml.placeholders.hashes(item)
+        pairs.append(('size', item.size if placeholder is None else '-'))
+        hashes = item.hashes if placeholder is None else placeholder
+        pairs.extend((attribute, hashes.get(name)) for name, attribute in _WRITTEN_HASHES)
 
         for name, value in item.hashes.items():
             if name not in _HASHES.values():
@@ -475,7 +479,7 @@ class LogiqxDAT(
         recorder: LossRecorder,
         /,
     ) -> None:
-        xml = _XMLWriter(recorder)
+        xml = _XMLWriter(recorder, entries)
         lines = ['<?xml version="1.0" encoding="UTF-8"?>']
 
         if flags['doctype']:

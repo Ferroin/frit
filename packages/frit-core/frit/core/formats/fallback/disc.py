@@ -54,7 +54,7 @@ if TYPE_CHECKING:
 
     from ...file import FileObjectInfo
     from ...file.patch import Patch
-    from ...rom.base import ROMFSImage, ROMPart
+    from ...rom.base import CanonicalData, ROMFSImage, ROMPart
     from ...rom.optical.chd.file import CHDFile
     from ...rom.optical.cue import CUETrack
     from ...types.file import ROBinary
@@ -318,6 +318,8 @@ class GenericCHD(
                 libretro_source=str(path),
                 lbas=self.__view.lbas,
                 chd=self.__view.chd,
+                exact=self.__view.pregaps_exposed,
+                sheet=self.__view.sheet_extension,
             )
         else:
             self._parts['data'] = ROMFile(file=self.__view, name='ROM data')
@@ -330,6 +332,11 @@ class GenericCHD(
     @property
     def _hash_chds(self: Self) -> tuple[CHDFile, ...]:
         return (self.__view.chd,)
+
+    @property
+    def canonical_data(self: Self) -> CanonicalData | None:
+        '''The files the image was made from, as described for OpticalROM. Hard disks, laserdiscs, and raw images have none.'''
+        return self._canonical_image() if isinstance(self.__view, CHDDVD) else super().canonical_data
 
     @classmethod
     def _match_format(

@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for reading the placeholders of files whose data is not recorded, with and without the native parser.'''
+'''Tests for reading and writing the placeholders of files whose data is not recorded, with and without the native parser.'''
 
 from typing import TYPE_CHECKING
 lazy import sys
@@ -10,12 +10,13 @@ lazy from unittest.mock import patch
 
 import pytest
 
+from frit.core.dat.formats.clrmamepro import ClrMameProDAT
+from frit.core.dat.formats.logiqx import LogiqxDAT
 from tests.helpers import requires_native
-lazy from frit.core.dat.formats.clrmamepro import ClrMameProDAT
+lazy from frit.core.dat.base import MemoryDatabase
 lazy from frit.core.dat.formats.doscenter import DOSCenterDAT
-lazy from frit.core.dat.formats.logiqx import LogiqxDAT
 lazy from frit.core.dat.formats.mame_listxml import MAMEListXML
-lazy from frit.core.dat.types import DumpStatus, EntryItem
+lazy from frit.core.dat.types import DatabaseEntry, DumpStatus, EntryItem, ItemKind
 lazy from frit.core.types.format import InvalidFormat
 
 if TYPE_CHECKING:
@@ -140,3 +141,40 @@ def test_other_formats(kind: str, native: bool, tmp_path: Path, monkeypatch: pyt
     assert (item.size, item.hashes) == (0, {'crc32': MASKED[0][1]})
     with pytest.raises(InvalidFormat, match='Invalid size'):
         len(_load(kind, (('size', '-'), MASKED[0]), tmp_path))
+
+
+#: The files of an entry, of which only the sheets are written as placeholders.
+WRITTEN: Final = (
+    ('game.cue', None), ('game.GDI', None), ('game.bin', None), ('track.cue', 5), ('nodump.cue', None),
+)
+
+
+@pytest.mark.parametrize(('fmt', 'hashes', 'expected'), (
+    (LogiqxDAT, ('crc32', 'sha1'), 'name="game.cue" size="-" crc="{0}" sha1="{2}"/>'),
+    (LogiqxDAT, (), 'name="game.cue" size="-"/>'),
+    (ClrMameProDAT, ('crc32', 'md5', 'sha1', 'sha256'), 'name "game.cue" size - crc {0} md5 {1} sha1 {2} sha256 {3} )'),
+    (ClrMameProDAT, ('md5',), 'name "game.cue" size - md5 {1} )'),
+))
+def test_write_placeholder(fmt: type[LogiqxDAT | ClrMameProDAT], hashes: tuple[str, ...], expected: str, tmp_path: Path) -> None:
+    '''Sheets without data MUST be written with a placeholder for each hash of the DAT, and MUST be read back without data.'''
+    lengths = {'crc32': 8, 'md5': 32, 'sha1': 40, 'sha256': 64}
+    entries = (
+        DatabaseEntry(name='Game', items=tuple(
+            EntryItem(name=name, size=size, dump_status=DumpStatus.NODUMP if name == 'nodump.cue' else DumpStatus.GOOD) for name, size in WRITTEN
+        )),
+        # The hashes are those of any entry, and not only of the one with the sheet.
+        DatabaseEntry(name='Other', items=(
+            EntryItem(name='other.bin', size=1, hashes=frozendict({name: 'a' * lengths[name] for name in hashes})),
+            EntryItem(name='sample.cue', kind=ItemKind.SAMPLE),
+        )),
+    )
+    path = tmp_path / 'test.dat'
+    with path.open('w+b') as file:
+        report = fmt.write(MemoryDatabase(entries), file)
+
+    assert not report.losses
+    text = path.read_text(encoding='utf-8')
+    assert expected.format(*('x' * length for length in lengths.values())) in text
+    # Only the two sheets without data that are not marked as missing have a size of `-`.
+    assert (text.count('size="-"') + text.count('size - '), text.count('size - )')) == (2, 0)
+    assert fmt(path)[0].items == entries[0].items

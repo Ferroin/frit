@@ -43,7 +43,7 @@ lazy from frit.core.rom.optical.chd._native import NativeHunks
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, build_v5_uncompressed, cht2, deflate
 lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_mds
-lazy from tests.helpers import wait_for_new_timestamp
+lazy from tests.helpers import canonical_files, wait_for_new_timestamp
 
 from .ciso_builder import ciso
 
@@ -256,6 +256,7 @@ def test_chd_dvd(tmp_path: Path, backend: str, compressed: bool) -> None:
     )
     views[1].data.seek(0)
     assert views[1].data.read() == iso_data
+    assert canonical_files(rom) == {'.iso': iso_data}
     assert rom.match_unreproducible == frozenset({'.cue', '.gdi'})
 
     renamed = chd_path.with_suffix('.unknown')
@@ -331,6 +332,7 @@ def test_cso_zso(tmp_path: Path, lz4: bool) -> None:
     assert set(rom) == {'raw', 'data', 'track01', 'fs0'}
     rom['data'].seek(0)
     assert rom['data'].read() == iso_data
+    assert canonical_files(rom) == {'.iso': iso_data}
     assert rom.hashes['md5'] == hashlib.md5(iso_data, usedforsecurity=False).hexdigest()
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'SLUS_200.01' + ELF_EXECUTABLE, usedforsecurity=False).hexdigest()
     # RetroArch does not decode CSO or ZSO images, and identifies them by the CRC32 of the whole file.

@@ -35,6 +35,7 @@ lazy from tests.dolphin_images import (
     build_decrypted_wii_partition_sectors as _build_decrypted_partition_sectors,
     build_gamecube_image as build_gc_image,
 )
+lazy from tests.helpers import canonical_files
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -176,11 +177,15 @@ def test_convert_wii_formats_to_rvz(tmp_path: Path, monkeypatch: pytest.MonkeyPa
             ('wbfs', WiiWBFS(wbfs_path)),
             ('wia', WiiWIA(wia_path)),
         ):
+            assert canonical_files(src) == ({'.iso': disc} if name in ('gcz', 'wia') else None)
             out = tmp_path / f'{name}.rvz'
             WiiRVZ.convert(src, out)
             rvz_rom = WiiRVZ(out)
             assert rvz_rom['data'].read(len(disc)) == disc
             assert 'fs0' in rvz_rom
+            if name in ('iso', 'gcz', 'wia'):
+                # The others are read, and so converted, as a full disc.
+                assert canonical_files(rvz_rom) == {'.iso': disc}
 
         nfs_out = tmp_path / 'nfs.rvz'
         WiiRVZ.convert(WiiNFS(nfs_path), nfs_out)

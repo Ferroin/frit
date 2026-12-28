@@ -247,6 +247,11 @@ def canonical_data(self):
 Formats based on `HeaderROM` can set the class parameter `canonical_extension` instead, for example to `'.sfc'`. The
 data after the header is then the canonical data.
 
+Formats based on `OpticalROM` that load a `DiscSource` can set its field `exact` instead, and `sheet` to the extension of
+the sheet that the image was made from, such as `'.cue'`. Each track is then a BIN file. Without `sheet`, the only track
+is an ISO image. `load_chd()` sets both. In your own `canonical_data`, name sheets that the image does not hold with the
+argument `sheets` of `CanonicalData`, for example `sheets=('.cue',)`. They are listed without a size and hashes.
+
 A plugin module with such a format must set `FRIT_PLUGIN_API_MIN_VERSION = (1, 4)`.
 
 ## ROM format tuning

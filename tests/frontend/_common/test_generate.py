@@ -30,6 +30,7 @@ lazy from frit.core.dat.write import DATWriteLossError, writable_format
 lazy from frit.core.file.container.zip import _ZipReader
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom import CanonicalData, CanonicalFile
+lazy from frit.core.rom.optical.chd.codec import CD_FRAME_SIZE
 lazy from frit.frontend._common import generate
 lazy from frit.frontend._common.dat_filter import build_filter
 lazy from frit.frontend._common.generate import ArchiveMode, GenerateOptions, GenerateUsageError, ROMForm, check_options, run_generate
@@ -38,6 +39,7 @@ lazy from frit.frontend._common.rom_cache import close_rom_caches
 lazy from frit.frontend._common.scan import ScanFailure
 lazy from frit.frontend._common.selection import DetectedROMs, SkipReason
 lazy from frit.frontend._common.write import Reflink, StopReason
+lazy from tests.core.rom.optical.chd.builder import build_legacy, cht2, compressed_hunk
 lazy from tests.disc_descriptors import write_companion_cue
 lazy from tests.frontend.rom_library import Library
 lazy from tests.helpers import require_file_name, require_permissions, synthetic_gb_rom, synthetic_n64_rom, synthetic_sms_rom, wait_for_new_timestamp
@@ -1041,10 +1043,20 @@ def test_canonical_form_merges_dumps(run: Run) -> None:
     }
 
 
+def _dropped_pregap() -> bytes:
+    '''Return a CHD file of a CD with a pregap that its files cannot hold.'''
+    data = bytes(CD_FRAME_SIZE * 8)
+    return build_legacy(4, hunk_bytes=len(data), hunks=(compressed_hunk(data),), metadata=(
+        cht2(1, 'AUDIO', 4), cht2(2, 'AUDIO', 4, pregap=2, pgtype='VMODE1'),
+    ))
+
+
 def test_canonical_form_falls_back_to_stored(run: Run, game: bytes, get_test_data: Callable[[str], Path]) -> None:
     '''ROMs without exact canonical data MUST be listed as stored, and MUST be named if they are not in canonical form already.'''
     trainer = _nes(bytes(0x200) + NES_BODY, 4)
-    image = get_test_data('chd-dvd-zstd.chd').read_bytes()
+    image = get_test_data('chd-hard-disk.chd').read_bytes()
+    disc = _dropped_pregap()
+    run.library.write('gap.chd', disc)
     run.library.write('trainer.nes', trainer)
     run.library.write('image.chd', image)
     write_companion_cue(run.library.roms)
@@ -1053,13 +1065,52 @@ def test_canonical_form_falls_back_to_stored(run: Run, game: bytes, get_test_dat
     summary = _canonical(run)
 
     assert not summary.incomplete
-    assert summary.data['stored_instead'] == ['image', 'trainer']
+    assert summary.data['stored_instead'] == ['gap', 'image', 'trainer']
+    assert summary.without_data == ()
     games = run.games()
     assert games['trainer'] == {'trainer.nes': _md5(trainer)}
     assert games['image'] == {'image.chd': _md5(image)}
+    assert games['gap'] == {'gap.chd': _md5(disc)}
     assert games['game'] == {'game.gb': _md5(game)}
     assert games['packed'] == {'packed.cue': _md5(_sheet('track.bin.gz')), 'track.bin.gz': _md5(_track())}
     assert run().stored_instead == ()
+
+
+def test_canonical_disc(run: Run, get_test_data: Callable[[str], Path]) -> None:
+    '''CUJ 3: an image MUST give the same tracks as its original, and either MUST match a DAT made from the other.'''
+    track = get_test_data('240pTestSuitePS1.bin').read_bytes()
+    chd = run.library.write('image.chd', get_test_data('240pTestSuitePS1.chd').read_bytes())
+    summary = _canonical(run)
+    assert (summary.incomplete, summary.stored_instead, summary.data['without_data']) == (False, (), ['image'])
+    entry, = run.load()
+    assert [(item.name, item.size) for item in entry.items] == [('image.cue', None), ('image.bin', len(track))]
+    assert (entry.items[0].hashes, entry.items[1].hashes['md5']) == ({}, _md5(track))
+
+    cue = run.directory / 'original' / 'original.cue'
+    cue.parent.mkdir()
+    cue.write_text('FILE "original.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding='ascii')
+    (cue.parent / 'original.bin').write_bytes(track)
+
+    def kinds(path: Path) -> list[MatchKind]:
+        (fmt, _), *_ = FORMAT_REGISTRY.detect_format(path)
+        return [match.kind for match in DatabaseCollection((run.load(),)).match(fmt(path), minimum=MatchKind.PARTIAL)]
+
+    assert kinds(cue) == kinds(chd) == [MatchKind.DERIVED]
+
+    run(source=cue.parent)
+    assert (kinds(cue), kinds(chd)) == ([MatchKind.EXACT], [MatchKind.DERIVED])
+
+
+@pytest.mark.parametrize('name', ('logiqx-xml', 'clrmamepro-txt', 'fdat'))
+def test_canonical_disc_formats(name: str, run: Run, get_test_data: Callable[[str], Path]) -> None:
+    '''A sheet that is not known MUST be read back as such from every format.'''
+    run.library.write('image.chd', get_test_data('dreamcast-synthetic.chd').read_bytes())
+    summary = _canonical(run, dat_format=name, output=run.directory / 'out.dat')
+    assert summary.without_data == ('image',)
+    (fmt, _), *_ = DATABASE_REGISTRY.detect_format(run.directory / 'out.dat')
+    entry, = fmt(run.directory / 'out.dat')
+    assert [item.name for item in entry.items] == ['image.gdi', *(f'image (Track {number}).bin' for number in range(1, 6))]
+    assert [item.size is None and not item.hashes for item in entry.items] == [True, *[False] * 5]
 
 
 def test_canonical_form_needs_opened_archives(run: Run) -> None:

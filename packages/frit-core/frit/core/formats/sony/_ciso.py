@@ -85,7 +85,7 @@ def load_ciso(file: FileObjectInfo, *, max_size: int, lz4: bool = False) -> Disc
        The decoded image is a single track of cooked 2048-byte sectors. Block sizes must be powers of two from 2 KiB
        through 16 MiB. Raises ValueError for invalid headers and block indexes when loading, and for invalid blocks
        when they are read.'''
-    return block_disc_source(file, load_ciso_image(file, max_size=max_size, lz4=lz4))
+    return block_disc_source(file, load_ciso_image(file, max_size=max_size, lz4=lz4), exact=True)
 
 
 def load_ciso_image(file: FileObjectInfo, *, max_size: int, lz4: bool = False, cbn: bool = False) -> BlockImage:

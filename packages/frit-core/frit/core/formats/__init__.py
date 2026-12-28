@@ -216,6 +216,11 @@ _CHD_PLUGINS: Final = frozendict({
     ('sony', 'ps2'): (True, True),
     ('threedo', 'threedo'): (True, False),
 })
+_CHD_CHANGES: Final = frozendict({
+    ('fallback', 'disc'): frozendict({'unknown-chd': (0, 2, 0)}),
+    # The tracks are also offered with their graphics.
+    ('media', 'cd'): frozendict({'media-cdg-chd': (0, 3, 0), 'media-cdeg-chd': (0, 3, 0)}),
+})
 
 
 class _AppleIIPlugin(
@@ -535,7 +540,7 @@ _CONFIGURED_PLUGINS: Final = frozendict({
             target_module=f'{__name__}.{key[0]}.{key[1]}',
             cd=cd,
             dvd=dvd,
-            changed_formats=('unknown-chd',) if key == ('fallback', 'disc') else (),
+            changed_formats=_CHD_CHANGES.get(key, frozendict()),
         )
         for key, (cd, dvd) in _CHD_PLUGINS.items()
     },

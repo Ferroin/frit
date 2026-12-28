@@ -30,6 +30,7 @@ lazy from frit.core.plugin import BUILTIN_MODULES, PLUGIN_MANAGER, FormatPlugin,
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
 lazy from frit.core.rom.base import ROM, CompoundROMFormat, ROMViewRole
 lazy from frit.core.rom.flat import HeaderROM
+lazy from frit.core.rom.optical.base import OpticalROM
 lazy from frit.core.types.format import FormatMatch
 lazy from tests.helpers import SYNTHETIC_ROMS
 
@@ -492,3 +493,21 @@ def test_cache_refreshes_disks_with_headers(format_id: str) -> None:
     assert plugin.rom_info_cache_action(format_id, '0.3.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
     assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
     assert plugin.rom_info_cache_action('nintendo-fds', '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
+
+
+@pytest.mark.parametrize('format_id', ('media-cdg-chd', 'media-cdeg-chd'))
+def test_cache_refreshes_cds_with_graphics(format_id: str) -> None:
+    '''Cached reports that lack the tracks with their graphics MUST NOT be used.'''
+    plugin_type = FRIT_PLUGINS['media_cd']
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    plugin = plugin_type(None)
+    assert plugin.rom_info_cache_action(format_id, '0.3.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
+    assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
+    assert plugin.rom_info_cache_action('media-audio-cd-chd', '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
+
+
+def test_canonical_images() -> None:
+    '''Only disc images that hold all data of the original MUST be declared to be exact.'''
+    assert {
+        fmt.META.id for fmt in FORMAT_REGISTRY.formats.values() if issubclass(fmt, OpticalROM) and fmt._CANONICAL_IMAGE
+    } == {f'nintendo-{platform}-{kind}' for platform in ('gamecube', 'wii') for kind in ('gcz', 'rvz', 'wia')}
