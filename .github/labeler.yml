@@ -504,6 +504,8 @@ infra/packaging:
               - .github/workflows/build.yml
               - uv.lock
               - build-pex.py
+              - Dockerfile
+              - .dockerignore
               - pyproject.toml
               - native/**
               - packages/*/CMakeLists.txt

@@ -184,7 +184,7 @@ repos:
           exec uv run --no-group pex-bootstrap --locked hadolint Dockerfile ;;
           *) echo "Hadolint has no wheel for this host. The Linux CI job runs the check." ;;
           esac'
-        files: ^(Dockerfile|\.pre-commit-config\.yaml)$
+        files: ^(Dockerfile|\.pre-commit-config\.yaml|pyproject\.toml|uv\.lock)$
       - <<: *required
         id: ruff
         name: ruff
