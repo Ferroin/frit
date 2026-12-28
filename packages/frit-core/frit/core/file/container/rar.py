@@ -7,6 +7,7 @@
    for each backend.'''
 
 from io import BytesIO
+from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING, Final, Self, cast
 
@@ -20,11 +21,11 @@ lazy from ..expansion import LimitedExpansionReader, check_expanded_size, get_ma
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...types.exceptions import InvalidPath
 lazy from ...types.format import FormatMatch
-lazy from ...util import note_read_errors, open_shared
+lazy from ...util import note_read_errors, open_shared, record_path_dependency
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
-    from pathlib import Path
+    from collections.abc import Collection, Iterable, Sequence
+    from os import PathLike
 
     from .. import FileObjectInfo
     from ...types.file import ROBinaryFile
@@ -63,6 +64,12 @@ def _have_tools() -> bool:
             _tools_available = available
 
     return available
+
+
+def _record_volumes(paths: Iterable[str | PathLike[str]]) -> None:
+    '''Record the volumes that an archive was read from for frit.core.util.track_path_dependencies().'''
+    for path in paths:
+        record_path_dependency(Path(path))
 
 
 class _MemberStream(ROFileBase):
@@ -119,7 +126,9 @@ class _RarfileReader(Archive, base=True):
         super().__init__(path, skip_container_formats=skip_container_formats)
 
         with self._handle() as handle:
-            self.__members = tuple(cast(list[str], cast(rarfile.RarFile, handle).namelist()))
+            archive = cast(rarfile.RarFile, handle)
+            self.__members = tuple(cast(list[str], archive.namelist()))
+            _record_volumes(cast(list[str], archive.volumelist()))
 
     def _open_handle(self: Self) -> rarfile.RarFile:
         with note_read_errors():
@@ -248,10 +257,11 @@ try:
         def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = frozenset()) -> None:
             super().__init__(path, skip_container_formats=skip_container_formats)
             with self._handle() as handle:
+                archive = cast(rars.RarFile, handle)
                 self.__members = frozendict({
-                    entry.filename.rstrip('/') + '/' if entry.is_dir() else entry.filename: entry
-                    for entry in cast(rars.RarFile, handle).infolist()
+                    entry.filename.rstrip('/') + '/' if entry.is_dir() else entry.filename: entry for entry in archive.infolist()
                 })
+                _record_volumes(archive.volume_paths())
 
         def _open_handle(self: Self) -> rars.RarFile:
             with note_read_errors():

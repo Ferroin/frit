@@ -22,6 +22,7 @@ lazy import rarfile
 
 from tests.helpers import executable_stub
 lazy from frit.core.types.format import FormatMatch
+lazy from frit.core.util import track_path_dependencies
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -150,6 +151,7 @@ def test_rar_delegation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     stream.name = 'member'
     backend.open.return_value = stream
     backend.getinfo.return_value = Mock(file_size=8, filename='member', file_redir=None)
+    backend.volumelist.return_value = ['archive.rar']
     constructor = Mock(return_value=backend)
     monkeypatch.setattr(rarfile, 'RarFile', constructor)
     archive = module.RAR(path)
@@ -217,6 +219,13 @@ def test_split_rar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert archive.members == ('spanning.bin', 'later.bin')
     with archive.open_member('spanning.bin') as source:
         assert source.read() == payload
+
+    # A change to any of the volumes changes what was read.
+    for reader in (RarsRAR, fallback.RAR):
+        with track_path_dependencies() as dependencies:
+            reader(paths[0])
+        assert {state[0] for _, state in dependencies if state is not None} == set(paths)
+
     paths[1].unlink()
     with pytest.raises(rars.MissingVolume):
         RarsRAR(paths[0])
