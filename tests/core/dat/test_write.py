@@ -43,7 +43,7 @@ lazy from frit.core.dat.write import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterator, Sequence
     from pathlib import Path
     from typing import Final, Self
 
@@ -442,13 +442,25 @@ def test_convert_collection_names(memory_database: Callable[..., ROMDatabase], t
     reports = convert_collection(databases, _Writable, tmp_path / 'dir', names=iter(('b.x', 'a.x')))
     assert [report.path for report in reports] == [tmp_path / 'dir' / 'b.x', tmp_path / 'dir' / 'a.x']
 
+    made: list[int] = []
+
+    def make() -> Iterator[ROMDatabase]:
+        for number, database in enumerate(databases):
+            written = tuple((tmp_path / 'lazy').glob('*/*'))
+            assert len(written) == number, 'A database was taken before the one before it was written'
+            made.append(number)
+            yield database
+
+    convert_collection(make(), _Writable, tmp_path / 'lazy', names=('a.x', 'b.x'))
+    assert made == [0, 1]
+
     for names, message in ((('a.x', 'A.X'), 'have to be different'), (('a.x',), 'shorter')):
         with pytest.raises(ValueError, match=message):
             convert_collection(databases, _Writable, tmp_path / 'other', names=names)
     with pytest.raises(FileExistsError):
         convert_collection(databases, _Writable, tmp_path / 'dir', names=('c.x', 'a.x'))
 
-    assert sorted(os.listdir(tmp_path)) == ['dir']
+    assert sorted(os.listdir(tmp_path)) == ['dir', 'lazy']
     assert sorted(os.listdir(tmp_path / 'dir')) == ['a.x', 'b.x']
 
 

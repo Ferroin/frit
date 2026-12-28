@@ -326,6 +326,15 @@ def test_chunks_loaded_lazily(test_format: type[FileDatabase], get_test_data: Ca
     cache[0]
     assert len(reads) == 4
 
+    reads.clear()
+    assert len(tuple(cache.stream())) == 7
+    assert len(reads) == 2
+    assert tuple(cache.stream()) == tuple(DATCache(header))
+    reads.clear()
+    cache[0]
+    cache[4]
+    assert reads == []
+
     assert DATCache(header, mem_entries=None).mem_entries is None
     assert DATCache(header).mem_entries == 16
 

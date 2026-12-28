@@ -505,8 +505,8 @@ Each stage is one pull request.
 
 - **Pros**: Only the positions of missing items would be held in memory until a fixdat is written.
 - **Cons**: One more class, although `MemoryDatabase` already does the rest. The gain was not measured.
-- **Reason for Rejection**: The source DATs are held in memory or in the disk cache anyway. If the measurements of PR 3
-  show a need, the entries can be built late without a change for the user.
+- **Reason for Rejection**: Not needed. The measurements of PR 3 did show that all reduced DATs together need too much
+  memory, but it is enough to make each `MemoryDatabase` only when it is written.
 
 ### What counts as present
 
@@ -606,9 +606,13 @@ Each stage is one pull request.
   whole. The first run reads every archive member in full. Members of a solid archive are unpacked from its start for
   each of them, so the time for such an archive can grow with the square of the number of its members. The ROM cache
   avoids both in later runs.
-- **Scale:** `--dat db:all` compares the collection with every managed database. Its time and memory are not known yet,
-  and are measured before the command is merged.
-- **Memory:** the main process holds the source DATs, the match records and the entries of all fixdats.
+- **Scale:** `--dat db:all` compares the collection with every managed database. For 291 files and the 5,432 DATs of
+  seven databases, a run took 9 minutes and up to 1.5 GiB in the main process, and wrote 1.4 GiB of fixdats. With
+  `--skip-absent-dats` it took 3 minutes and 0.9 GiB. `manage` took half a minute and 0.2 GiB with the same DATs, once
+  they were cached, as it does not have to read every entry.
+- **Memory:** the main process holds the match records and the positions of all missing files, but only the entries of
+  one fixdat at a time. Source DATs in the disk cache are read with `ROMDatabase.stream()`, which does not keep their
+  entries. Those that are not cached are held in memory.
 - **Security:** DATs, ROMs and archives can come from anywhere. They are read with the existing readers and their
   limits. File names are made from the names in DATs, so they MUST go through `portable_component()`, which removes
   path separators. No file is run, and nothing is downloaded.
@@ -841,13 +845,14 @@ the behavior they cover. These short names are used in paths:
     `matched` is false for every entry of the DAT. `filtered` is the number of its entries minus those that `coverage()`
     returned.
   - *Reduced DATs:* a private function makes a `MemoryDatabase` from a source DAT, the positions of its missing items
-    and the new header. It leaves out items of which the format can hold none of the selected hashes, and removes
+    and the new header, when the fixdat is written. It leaves out items of which the format can hold none of the selected hashes, and removes
     references:
     - `parent`, `romof` and `sampleof` are kept if an entry in the result has that name.
     - `cloneofid` is kept if an entry in the result has that ID.
     - `merge` is kept if the entry named by `romof`, or else by `parent`, still lists a file with that name.
   - *Write:* `check_dats()` runs once more, and cancelling is checked for the last time. `convert_collection()` then
-    writes all databases, without a way to stop it. As in `run_generate()`, the observer advances after it returns.
+    writes all databases, without a way to stop it. It takes them from an iterator, which makes each reduced DAT when it
+    is needed, and advances the observer after each. `check_dats()` runs again before the files are put in place.
   - *Losses:* `unrecordable` holds the items that were left out, and the items of entries with an `OMITTED_ENTRY` loss.
     All others are counted by field.
   - *Errors:* `DatLoadError`, `DatChanged` and `SourceChanged` become `FixdatDatError` in every step. `OSError`,

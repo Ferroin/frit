@@ -61,6 +61,11 @@ class LRUCache[K: Hashable, V]:
 
         return value
 
+    def peek(self: Self, key: K, /) -> V | None:
+        '''Return the value for `key` if it is cached, or else None, without marking it as used.'''
+        with self.__lock:
+            return self.__data.get(key)
+
     def clear(self: Self) -> None:
         '''Discard every cached value.'''
         with self.__lock:

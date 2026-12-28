@@ -431,6 +431,7 @@ def test_coverage(items: tuple[EntryItem, ...], records: tuple[MatchRecord, ...]
     required = sum(1 for found in items if found.kind is not ItemKind.SAMPLE and found.dump_status is not DumpStatus.NODUMP)
     expected = EntryCoverage(
         database=0, entry=0, missing=missing, uncheckable=uncheckable, checkable=required - len(uncheckable), matched=bool(records),
+        data=DatabaseEntry(name='Not compared'),
     )
 
     for ordered in permutations(records):

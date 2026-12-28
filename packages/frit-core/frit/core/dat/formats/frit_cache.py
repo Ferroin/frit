@@ -758,6 +758,14 @@ class DATCache(
                 for number in numbers:
                     yield from self.__chunk(number, index)
 
+    def stream(self: Self) -> Iterator[DatabaseEntry]:
+        numbers = range(chunk_count(len(self), self.chunk_size))
+        if numbers:
+            with self._open_index() as index:
+                for number in numbers:
+                    chunk = self.__chunks.peek(number)
+                    yield from self.__load_chunk(number, index) if chunk is None else chunk
+
     def entries_named(self: Self, name: str) -> tuple[DatabaseEntry, ...]:
         return tuple(entry for entry in self if entry.name == name)
 

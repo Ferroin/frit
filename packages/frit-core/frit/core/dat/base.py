@@ -305,6 +305,15 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
     def __iter__(self: Self) -> Iterator[DatabaseEntry]:
         return iter(self._entries)
 
+    def stream(self: Self) -> Iterator[DatabaseEntry]:
+        '''Yield the entries in order, without keeping in memory what is only read for this.
+
+           Use it to go through many databases once. Iterating over the
+           database is better if its entries are needed again soon. The
+           default does the same as that, for databases that hold all of
+           their entries in memory anyway.'''
+        return iter(self)
+
     def entries_named(self: Self, name: str) -> tuple[DatabaseEntry, ...]:
         '''Return the entries with the given name, in order.'''
         return tuple(entry for entry in self._entries if entry.name == name)
