@@ -82,6 +82,16 @@ def _parse(text: str) -> tuple[tuple[int, int, CUETrackType, str, int], ...]:
     return tuple(entries[number] for number in sorted(entries))
 
 
+def gdi_file_names(file: ROBinary, /, *, encoding: str = 'utf-8-sig') -> tuple[str, ...]:
+    '''Return the names of the files that a GDI sheet refers to, without needing the files.
+
+       Sheets are read as GDISheet reads them, and raise the same exceptions if they cannot be parsed.'''
+    file.seek(0)
+    data = file.read()
+    _reject_null_bytes(data, encoding, 'GDI sheet')
+    return tuple(dict.fromkeys(entry[3] for entry in _parse(data.decode(encoding))))
+
+
 class GDISheet:
     '''Expose the tracks of a GDI sheet, sorted by track number, and their LBAs.
 

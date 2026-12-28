@@ -382,6 +382,17 @@ def _parse(text: str) -> tuple[tuple[_File, ...], tuple[str, ...]]:
     return tuple(groups), tuple(dict.fromkeys(cd_text_files))
 
 
+def cue_file_names(file: ROBinary, /, *, encoding: str = 'utf-8-sig') -> tuple[str, ...]:
+    '''Return the names of the files that a CUE sheet refers to, including CD-Text files, without needing the files.
+
+       Sheets are read as CUESheet reads them, and raise the same exceptions if they cannot be parsed.'''
+    file.seek(0)
+    data = file.read()
+    _reject_null_bytes(data, encoding, 'CUE sheet')
+    groups, cd_text_files = _parse(data.decode(encoding))
+    return tuple(dict.fromkeys((*(group.name for group in groups), *cd_text_files)))
+
+
 def _control(spec: _Track) -> int:
     '''The control field of a track, from its type and FLAGS commands. Unknown flags are ignored.'''
     control = 0 if spec.track_type in (CUETrackType.AUDIO, CUETrackType.CDG) else _DATA_CONTROL
