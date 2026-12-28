@@ -40,13 +40,13 @@ Individual domain tool families (`features`/`plugins`, `config`, `autopatch`, `f
   set supplied as `files` (mapping plain filenames to Base64 strings) + primary `filename`, stored in `SubmissionStore`.
 - **DAT:** a catalog of known ROMs with their sizes and hashes (such as No-Intro, Redump, or TOSEC databases) used to
   identify and match ROM collections.
-- **Job (`Job`, `JobManager`):** a long-running background operation (`manage` or `dat_generate`) that runs in a daemon thread
-  of the server process, outlives the starting tool call, reports monotonic progress across phases (`scan`, `write`),
-  and can be polled (`job_status`) or cancelled (`job_cancel`).
+- **Job (`Job`, `JobManager`):** a long-running background operation (`manage`, `dat_generate`, or `dat_fixdat`) that
+  runs in a daemon thread of the server process, outlives the starting tool call, reports monotonic progress across
+  phases (`scan`, `write`), and can be polled (`job_status`) or cancelled (`job_cancel`).
 - **Local files (`mcp.local-files`):** the configuration gate controlling whether MCP tools may read or write
   server-local filesystem paths and whether `LOCAL_ONLY_TOOLS` are registered. Defaults to `True` on `stdio` and `False`
   on network transports unless explicitly set in the configuration file.
-- **Local-only tool (`LOCAL_ONLY_TOOLS`):** one of the 17 MCP tools that operate on server-local files, directories,
+- **Local-only tool (`LOCAL_ONLY_TOOLS`):** one of the 19 MCP tools that operate on server-local files, directories,
   configuration, databases, or jobs and are only registered when `mcp.local-files` is enabled.
 - **Submission cache (`SubmissionStore`):** the cross-process, lock-protected, content-addressed LRU disk cache holding
   decoded Base64 file submissions so repeated calls reuse on-disk paths and core caches.
@@ -306,22 +306,22 @@ overrides across reloads:
 
 #### Tool Assembly and Filtering (`tools/__init__.py`, `_dispatch.py`)
 
-- `TOOL_NAMES` enumerates all registered tool names: 62 static tools (58 domain tools in `_TOOL_ORDER`, plus
-  `config_setup`, `manage`, `job_status`, and `job_cancel`) plus dynamic `HASH_TOOL_NAMES` generated from
-  `available_file_hashes()`.
-- `LOCAL_ONLY_TOOLS` lists the 17 tools gated on `mcp.local-files`: `cache_prune`, `container_cp`, `rom_fs_cp`,
+- `TOOL_NAMES` enumerates all registered tool names: 64 static tools (58 domain tools in `_TOOL_ORDER`, plus
+  `config_setup`, `manage`, `dat_generate`, `dat_fixdat`, `job_status`, and `job_cancel`) plus dynamic `HASH_TOOL_NAMES`
+  generated from `available_file_hashes()`.
+- `LOCAL_ONLY_TOOLS` lists the 19 tools gated on `mcp.local-files`: `cache_prune`, `container_cp`, `rom_fs_cp`,
   `config_get`, `config_set`, `config_setup`, `db_clean`, `db_update`, `patch_auto_apply`, `patch_auto_list`,
-  `rom_report`, `dat_report`, `lr_report`, `ra_report`, `manage`, `dat_generate`, `job_status`, and
-  `job_cancel`.
+  `rom_report`, `dat_report`, `lr_report`, `ra_report`, `manage`, `dat_generate`, `dat_fixdat`,
+  `job_status`, and `job_cancel`.
 - `create_tools()` builds tools from 8 family modules (`_config`, `_hash`, `_rom`, `_patch`, `_container`, `_dat`,
   `_report`, `_lookup`) sharing a `ToolContext(state)`, orders them by `_TOOL_ORDER`, and wraps each with
   `wrap_tool(state, name, fn)`.
-- `create_job_tools(state)` returns the async job tools (`manage`, `dat_generate`, `job_status`, `job_cancel`) from
-  `tools/manage.py`, `tools/generate.py`, and `tools/_job.py`,
-  which run in the server process rather than in workers. `manage` acquires `ToolState.read_lock()` and checks
-  `local_files` before calling `ToolState.start_job()`; per `packages/frit-frontend-mcp/AGENTS.md`, `job_status` and
-  `job_cancel` do not acquire `ToolState.read_lock()` so they stay responsive during reloads (they still enforce
-  `local_files` from `ToolState.snapshot`).
+- `create_job_tools(state)` returns the async job tools (`manage`, `dat_generate`, `dat_fixdat`, `job_status`,
+  `job_cancel`) from `tools/manage.py`, `tools/generate.py`, `tools/fixdat.py`, and `tools/_job.py`, which run in the
+  server process rather than in workers. `manage` acquires `ToolState.read_lock()` and checks `local_files` before
+  calling `ToolState.start_job()`; per `packages/frit-frontend-mcp/AGENTS.md`, `job_status` and `job_cancel` do not
+  acquire `ToolState.read_lock()` so they stay responsive during reloads (they still enforce `local_files` from
+  `ToolState.snapshot`).
 
 #### Concurrency, Worker Pool, and Dispatch (`_dispatch.py`)
 

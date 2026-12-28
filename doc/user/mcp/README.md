@@ -91,10 +91,10 @@ arguments = {'files': files, 'filename': 'game.cue'}
 ## ROM cache
 
 `rom_info`, `dat_match`, `lr_crc`, `lr_lookup`, `ra_hash`, `ra_lookup`, the report tools (`rom_report`, `dat_report`,
-`lr_report`, and `ra_report`), `manage`, and `dat_generate` take the formats and hashes of files on the server from the
-[ROM cache](../CONFIG.md#rom-cache), which they share with the CLI, and add what is missing. Nothing is stored there about
-files that a client submits as Base64 data. `rom_verify` and the `hash_<algorithm>` tools always read the
-files.
+`lr_report`, and `ra_report`), `manage`, `dat_generate`, and `dat_fixdat` take the formats and hashes of files on the
+server from the [ROM cache](../CONFIG.md#rom-cache), which they share with the CLI, and add what is missing. Nothing is
+stored there about files that a client submits as Base64 data. `rom_verify` and the `hash_<algorithm>` tools always read
+the files.
 
 ## Tools
 
@@ -162,14 +162,16 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `rom_report`, `dat_report`, `lr_report`, `ra_report` | Local `directory` | Scan summary and report text (`json`, `yaml`, or `csv`), or the selected `output_path`. JSON and YAML reports hold the rows under `rows`. `lr_report` and `ra_report` include a row for each ROM without matches, as the CLI does, while `dat_report` counts such ROMs as `ignored`. Each report scans its directory in the worker handling the call, one file at a time. The other files of a ROM made up of several files, such as the tracks named by a CUE sheet, are not reported or counted on their own. |
 | `manage` | Local `source` and `target` directories | Status of a new job that [organizes a collection](#organizing-collections). |
 | `dat_generate` | Local `source` and new local `output_path` | Status of a new job that [writes a DAT listing the ROMs in `source`](#generating-dats). |
+| `dat_fixdat` | Local `source` and `output_path` directories | Status of a new job that [writes DATs of the files that `source` lacks](#listing-missing-files). |
 | `job_status` | `job_id` | Status of the job, with its summary once it has ended. |
 | `job_cancel` | `job_id` | Status of the job after telling it to stop. |
 
-The server registers `cache_prune`, `config_get`, `config_set`, `config_setup`, `container_cp`,
+The server registers `cache_prune`, `config_get`, `config_set`, `config_setup`, `container_cp`, `dat_fixdat`,
 `dat_generate`, `db_clean`, `db_update`, `job_cancel`, `job_status`, `manage`, both `patch_auto` tools, `rom_fs_cp`, and
-the four report tools only when local files are enabled. The tool list updates when the configuration reloads. When local files are disabled,
-`cache_stat` and `db_status` leave out the paths of files on the server, and `dat_match` against the configured `dats`
-shows the paths of DAT files relative to the configured directory, or only the file name when `dats` names a file.
+the four report tools only when local files are enabled. The tool list updates when the configuration reloads. When
+local files are disabled, `cache_stat` and `db_status` leave out the paths of files on the server, and `dat_match`
+against the configured `dats` shows the paths of DAT files relative to the configured directory, or only the file name
+when `dats` names a file.
 
 For patch operations with multiple inputs, the original uses `data` and `filename` or `file_path`. The patch uses
 `patch_data` and `patch_filename` or `patch_path`. The modified file for `patch_create` uses `target_data` and
@@ -314,7 +316,8 @@ Problems with the arguments, such as a `target` inside `source`, are errors of t
 A job is `done` when it ended by itself, even if some files could not be read or written. Check `errors` and `stopped` in
 the summary for these.
 
-One job runs at a time, counting those of [`dat_generate`](#generating-dats) too. The server keeps the status of the last
+One job runs at a time, counting those of [`dat_generate`](#generating-dats) and
+[`dat_fixdat`](#listing-missing-files) too. The server keeps the status of the last
 job until another one is started, and loses it when it stops. `manage` accepts these arguments:
 
 - `dats` lists DAT files or directories, `db:ID` for a [managed database](#databases), `db:all` for all of them,
@@ -432,6 +435,40 @@ These arguments are accepted:
 `dat_report` and `manage` match the DAT with the arguments given by `match_options` in the summary. `dat_match` does not
 apply patches, and so does not match games that `patched` lists.
 
+## Listing missing files
+
+`dat_fixdat` compares the collection in the server-local directory `source` with one or more DATs. For each DAT that
+lists files which `source` lacks, it writes a DAT with only these files to the directory `output_path`, as [`frit dat
+fixdat`](../cli/dat-fixdat.md) does. That page describes how to use such a fixdat, which files count as present, and
+what the values in the summary mean. Give the `path` of a fixdat as `dat_path` to [`dat_report`](#reports) or
+`dat_match` to check files that were found.
+
+It runs as a job, like [`manage`](#organizing-collections). It accepts `wait` as well, and `job_status` and `job_cancel`
+work in the same way, with these differences:
+
+- `completed` and `total` count DATs in the `write` phase.
+- `summary` is the one that `frit dat fixdat` gives as JSON, except that `games_uncheckable` is the number of games, and
+  not a list of their names. Missing files are only listed in the fixdats.
+- If a DAT cannot be loaded, `source` cannot be read, or a fixdat cannot be written, the job is `failed`, `reason` says
+  why, and there are no fixdats.
+- If none of the DATs can be checked, the job is `done`, and the status of each of them in the summary is `unchecked`.
+- Nothing is written if the job is cancelled during the `scan` phase. Fixdats that are already being written are
+  finished, and the job is then `done`.
+
+These arguments are accepted:
+
+- `output_path` is a directory, which is created if it does not exist. It may be inside `source`, but may not be `source`
+  or contain it, and may not be inside a directory of source DATs.
+- `dats` and `db_ids` select the DATs, as for [`manage`](#organizing-collections). If both are omitted, the configured
+  DATs are used, and it is an error if there are none.
+- `dat_format` is `fdat` (the default), `logiqx-xml`, or `clrmamepro-txt`. `flags` works as for
+  [`dat_convert`](#dat-conversion).
+- `skip_absent_dats` (default `false`) writes nothing for a DAT if no file in `source` matched it.
+- `match_hashes`, `filters`, and `autopatch` work as for [`dat_report`](#reports).
+- `raw_fallback` defaults to the [`raw-fallback`](../CONFIG.md#raw-fallback) configuration key.
+- `exclude_rom_formats`, `exclude_patch_formats`, `exclude_container_formats`, and `exclude_dat_formats` work as for
+  other tools.
+
 ## Reports
 
 `rom_report`, `dat_report`, `lr_report`, and `ra_report` scan a server-local `directory` and report on the ROMs in it,
@@ -454,8 +491,8 @@ others.
 The report tools scan in the same way as the CLI commands:
 
 - A directory is scanned level by level: the files in it are reported before those in its subdirectories and archives.
-- Broken symbolic links are left out, with a warning in the log of the server. This also applies to `manage` and
-  `dat_generate`.
+- Broken symbolic links are left out, with a warning in the log of the server. This also applies to `manage`,
+  `dat_generate`, and `dat_fixdat`.
 - If a ROM cannot be loaded as the format that matches it best, the next format that matches it equally well is tried, in
   order of priority. If none of them can load it, `dat_report` uses the `unknown-raw` format when `raw_fallback` is
   enabled, and reports a `format_match` of `POSSIBLE_MATCH`. Otherwise, it is listed in `errors`.

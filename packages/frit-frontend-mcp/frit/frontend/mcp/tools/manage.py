@@ -13,7 +13,6 @@ lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.frontend._common.archive_output import CopyContainers
 lazy from frit.frontend._common.dat_filter import dat_only_filters
-lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection, parse_dat_source
 lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, check_options, first_format, run_manage
 lazy from frit.frontend._common.match_hashes import select_match_hashes
 lazy from frit.frontend._common.output_path import GameSubdir
@@ -22,9 +21,9 @@ lazy from mcp.server.mcpserver import Context
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 from ._job import StepProgress
-lazy from ._context import _database, _database_collection
+lazy from ._context import _database_collection
 lazy from ._filter import DatFilters, entry_filter
-lazy from ._job import ScanProgress, job_result, start_job
+lazy from ._job import ScanProgress, check_databases, dat_sources, job_result, start_job, uses_configured_dats
 lazy from .._io import excluded
 lazy from .._jobs import JobPhase
 
@@ -35,7 +34,6 @@ if TYPE_CHECKING:
     from typing import Final, Self
 
     from frit.core.dat.collection import DatabaseCollection
-    from frit.frontend._common.dat_source import DatSource
     from frit.frontend._common.scan import ChooseFormat, ScanObserver
     from frit.frontend._common.write import ManageSummary
 
@@ -73,36 +71,13 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
     '''Return the tool that starts jobs, using the state and helpers of `context`.'''
     state = context.state
 
-    def dat_sources(dats: list[str] | None, db_ids: list[str] | None) -> tuple[DatSource, ...]:
-        if dats and db_ids:
-            raise ToolError('dats and db_ids cannot be given together')
-
-        sources: list[DatSource] = [DatabaseID(id=db_id) for db_id in db_ids or ()]
-
-        for value in dats or ():
-            source = parse_dat_source(value, allow_none=True)
-
-            if not isinstance(source, (DatabaseID, DatSelection)):
-                source = context.inputs.local_path(value)
-
-                if not source.exists():
-                    raise ToolError(f'No such file or directory: {source}')
-
-            sources.append(source)
-
-        return tuple(sources)
-
     def start(options: Callable[[], ManageOptions]) -> Job:
         '''Check the options, and start a job with the current configuration.'''
         config = state.snapshot.config
         checked = options()
 
-        for source in check_options(checked, config=config):
-            if isinstance(source, DatabaseID):
-                # An ID that is not known would otherwise only be found by the job.
-                _database(source.id)
-
-        configured = DatSelection.DEFAULT in checked.dats or (not checked.dats and config.dats is not None)
+        check_databases(check_options(checked, config=config))
+        configured = uses_configured_dats(checked.dats, config)
 
         def run(job: Job, executor: Executor | None, cancelled: Callable[[], bool]) -> ManageSummary:
             if configured:
@@ -132,7 +107,8 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
 
         This starts a job and returns its job_id at once. Call job_status with it to follow the job and to get the
         summary, and job_cancel to stop it. With wait, the call returns when the job ends, and sends progress
-        notifications until then. The job continues if a waiting client gives up. Only one job runs at a time.
+        notifications until then. The job continues if a waiting client gives up. Only one job runs at a time, which
+        includes those of dat_generate and dat_fixdat.
 
         Every game in the selected DATs whose files are all found under source, in any mix of loose files, archives, and
         disc images, is written to target under the name of its DAT, with the names given in the DAT. Without DATs, each
@@ -215,7 +191,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
             return ManageOptions(
                 source=root,
                 target=destination,
-                dats=dat_sources(dats, db_ids),
+                dats=dat_sources(context, dats, db_ids),
                 match_hashes=select_match_hashes(match_hashes),
                 overwrite=Overwrite(overwrite),
                 dir_mirror=dir_mirror,

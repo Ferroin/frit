@@ -110,7 +110,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         This starts a job and returns its job_id at once. Call job_status with it to follow the job and to get the
         summary, and job_cancel to stop it. With wait, the call returns when the job ends, and sends progress
         notifications until then. The job continues if a waiting client gives up. Only one job runs at a time, which
-        includes those of manage.
+        includes those of manage and dat_fixdat.
 
         The DAT shows what was in source when it was made, so dat_report and manage can use it to find missing, damaged,
         or renamed files later. It does not show that a ROM is a good dump. Every ROM becomes a game named after its file,
