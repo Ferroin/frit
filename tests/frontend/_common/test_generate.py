@@ -909,6 +909,19 @@ def test_archives_by_platform(run: Run) -> None:
     assert [(report.name or '').rpartition(' - ')[2] for report in summary.reports] == ['Nintendo Game Boy', 'Unknown']
 
 
+def test_platform_of_filtered_archive(run: Run) -> None:
+    '''The filters MUST decide whether an archive is listed, but not which platform it is for.'''
+    run.library.zip('one.zip', {'a.gb': synthetic_gb_rom(1), 'readme.txt': b'text'})
+    run.library.zip('two.zip', {'a.gb': synthetic_gb_rom(1), 'c.sms': synthetic_sms_rom()})
+    for index, raw_fallback in enumerate((False, True)):
+        summary = run(
+            output=run.directory / f'dats{index}', archives=ArchiveMode.FILES, split_by_platform=True, include_extensions=('gb',),
+            raw_fallback=raw_fallback,
+        )
+        # Files that no format recognizes have no platform, and do not matter if there are others.
+        assert [(report.name or '').rpartition(' - ')[2] for report in summary.reports] == ['Nintendo Game Boy', 'Unknown']
+
+
 def test_archives_with_filters(run: Run) -> None:
     '''An archive MUST be listed if any ROM in it passes the filters, which are applied to these ROMs.'''
     run.library.zip('one.zip', {'a.gb': synthetic_gb_rom(1), 'c.sms': synthetic_sms_rom()})

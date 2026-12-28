@@ -505,7 +505,9 @@ def _unlistable(rom: FoundROM, /) -> str | None:
 def _container_entry(container: Path, name: str, roms: Sequence[FoundROM], found: FoundROM | None, /) -> FoundROM | str:
     '''Return an archive or compressed file that holds `roms` as a ROM of its own with the given name, or why it cannot be listed.
 
-       `found` is what a scan returned for the file with its format excluded.'''
+       `roms` are all ROMs that the first scan found in it, including those
+       that the filters leave out. `found` is what a scan returned for the
+       file with its format excluded.'''
     if roms[0].volumes:
         return 'the archive is split into several files'
     if found is None:
@@ -517,28 +519,32 @@ def _container_entry(container: Path, name: str, roms: Sequence[FoundROM], found
     if [file.sources[0].path for file in found.files] != [container] or found.files[0].sources[0].part is not None:
         return 'it is recognized as a ROM with other files if its format is excluded'
 
-    groups = {rom.group for rom in roms}
-    platform = roms[0].group if len(groups) == 1 else FORMAT_REGISTRY[RAW_FORMAT].META.platform
+    # Files that are only listed because of raw fallback have no platform, and say nothing about that of the ROMs.
+    groups = {rom.group for rom in roms if rom.reference.format != RAW_FORMAT}
+    platform = groups.pop() if len(groups) == 1 else FORMAT_REGISTRY[RAW_FORMAT].META.platform
     return replace(found, name=name, group=platform)
 
 
-def _list_containers(selection: _Selection, found: DetectedROMs, skip_container_formats: Collection[str], /) -> _Selection:
+def _list_containers(
+    selection: _Selection, first: DetectedROMs, found: DetectedROMs, skip_container_formats: Collection[str], /,
+) -> _Selection:
     '''Return a selection with the files on disk in place of the ROMs in archives and compressed files.
 
+       `selection` was chosen from `first`, the result of the first scan, and
        `found` is the result of a scan in which all container formats of
        these files are excluded, as they have to be to match the DAT. ROMs
        that are different then are left out. `skip_container_formats` holds
        the formats that were already excluded in the first scan.'''
     second = {rom.source: rom for rom in found.roms}
     errors = {failure.path: failure.error for failure in found.errors}
-    containers: dict[Path, list[FoundROM]] = {}
+    selected: dict[Path, FoundROM] = {}
     roms: list[FoundROM] = []
     left_out: list[LeftOutGame] = []
     volumes: set[Path] = set()
 
     for rom in selection.roms:
         if rom.container is not None:
-            containers.setdefault(rom.container, []).append(rom)
+            selected.setdefault(rom.container, rom)
             continue
 
         same = second.get(rom.source)
@@ -556,10 +562,16 @@ def _list_containers(selection: _Selection, found: DetectedROMs, skip_container_
             files=tuple(path for path in rom.paths if path != rom.source),
         ))
 
+    containers: dict[Path, list[FoundROM]] = {container: [] for container in selected}
+
+    for rom in first.roms:
+        if rom.container in containers:
+            containers[rom.container].append(rom)
+
     for container, members in containers.items():
         node = get_node(container, skip_container_formats=frozenset(skip_container_formats))
         # The name of a compressed file is that of the ROM in it, without the extensions of both.
-        name = strip_extension(container.name, node.META.file_extensions) if isinstance(node, Archive) else members[0].name
+        name = strip_extension(container.name, node.META.file_extensions) if isinstance(node, Archive) else selected[container].name
         entry = errors[container] if container in errors else _container_entry(container, name, members, second.get(container))
 
         if not isinstance(entry, str):
@@ -1078,7 +1090,7 @@ class _Generator:
         self.__containers = frozenset[str]().union(*(rom.container_formats for rom in found.roms))
 
         # Without any archives or compressed files, everything is already listed as it is on disk.
-        return _list_containers(selection, self.__scan(), self.__options.exclude_container_formats) if self.__containers else selection
+        return _list_containers(selection, found, self.__scan(), self.__options.exclude_container_formats) if self.__containers else selection
 
     def __hash(self: Self, roms: tuple[FoundROM, ...]) -> dict[Path, _HashedROM | str]:
         settings = _HashSettings(
