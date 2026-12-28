@@ -57,7 +57,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
   --mount "type=bind,src=$PWD/frit-config,dst=/etc/frit" \
   --mount "type=bind,src=$PWD/roms,dst=/roms,readonly" \
   --mount "type=bind,src=$PWD/reports,dst=/reports" \
-  ahferroin7/frit:latest --output-format json rom report /roms /reports/roms.json
+  ahferroin7/frit:latest rom report --report-format json /roms /reports/roms.json
 ```
 
 ## Inspect a ROM

@@ -174,6 +174,13 @@ Check older releases in scope first. When exactly one matches, inspect the remai
 across aliases within the same publish attempt. If promotion requires an alias or historical tag that cannot be read, leave the affected alias
 unchanged, process the other eligible aliases, and fail the job so it can be retried. Copy the current index without digest conversion and verify
 each updated alias against the artifact's expected digest.
+
+For Docker Hub, look up historical manifest digests with OCI Distribution `HEAD` requests. Reuse a pull-only token for the public repository and
+read `Docker-Content-Digest` with OCI and Docker v2 media types in `Accept`. Docker Hub counts manifest downloads toward its pull quota and
+exempts `HEAD` requests. If a historical digest cannot be obtained, apply the read-failure policy above. Historical lookup MUST NOT fall back
+to `GET` on Docker Hub. Skopeo still copies and verifies the current release and the updated aliases.
+[Docker Hub pull limits](https://docs.docker.com/docker-hub/usage/pulls/)
+
 [GitHub Actions concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 
 Record the image's build revision, version, and index and platform digests with the artifact. A retry during the artifact's retention period can
