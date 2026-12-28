@@ -11,7 +11,7 @@ import logging
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum, unique
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 lazy from threading import Condition, Thread
 lazy from uuid import uuid4
 
@@ -22,7 +22,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from typing import Final, Self
 
-    from frit.frontend._common.write import ManageSummary
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -39,9 +38,23 @@ class JobState(StrEnum):
 
 @unique
 class JobPhase(StrEnum):
-    '''What a job is doing. Loading the DATs is part of the scan.'''
+    '''What a job is doing. Loading the DATs is part of the scan. Not every job has all phases.'''
     SCAN = 'scan'
+    HASH = 'hash'
     WRITE = 'write'
+
+
+class JobSummary(Protocol):
+    '''What the function that does the work of a job returns.'''
+    __slots__ = ()
+
+    @property
+    def data(self: Self) -> dict[str, object]:
+        '''The summary as plain data for the result of a tool.'''
+
+    @property
+    def stopped(self: Self) -> StopReason | None:
+        '''Why the work ended early, or None if it did not.'''
 
 
 class JobError(FRITException):
@@ -53,9 +66,9 @@ class JobStatus:
     '''The state of a job at one moment.
 
        `reason` says why the job was cancelled or failed. `completed` and
-       `total` count files in the current phase, and `total` is None if it
-       is not known. `scanned` is the final count of the scan during the
-       phase after it, and 0 before. `summary` is what the job did, once it
+       `total` count files, ROMs, or DATs in the current phase, and `total`
+       is None if it is not known. `earlier` is the sum of the final counts
+       of all earlier phases. `summary` is what the job did, once it
        has ended, or None if an error left no summary.'''
     job_id: str
     state: JobState
@@ -63,8 +76,8 @@ class JobStatus:
     phase: JobPhase
     completed: int
     total: int | None
-    scanned: int
-    summary: ManageSummary | None
+    earlier: int
+    summary: JobSummary | None
 
     @property
     def ended(self: Self) -> bool:
@@ -73,8 +86,8 @@ class JobStatus:
 
     @property
     def overall(self: Self) -> tuple[int, int | None]:
-        '''The progress and total over both phases. Unlike `completed`, the progress never decreases, as MCP requires.'''
-        return self.scanned + self.completed, None if self.total is None else self.scanned + self.total
+        '''The progress and total over all phases so far. Unlike `completed`, the progress never decreases, as MCP requires.'''
+        return self.earlier + self.completed, None if self.total is None else self.earlier + self.total
 
     @property
     def data(self: Self) -> dict[str, object]:
@@ -102,7 +115,7 @@ class Job:
         '__on_cancel',
         '__phase',
         '__reason',
-        '__scanned',
+        '__earlier',
         '__state',
         '__summary',
         '__total',
@@ -116,9 +129,9 @@ class Job:
         self.__on_cancel: Callable[[], None] | None = None
         self.__phase = JobPhase.SCAN
         self.__reason: str | None = None
-        self.__scanned = 0
+        self.__earlier = 0
         self.__state = JobState.RUNNING
-        self.__summary: ManageSummary | None = None
+        self.__summary: JobSummary | None = None
         self.__total: int | None = None
 
     @property
@@ -127,7 +140,7 @@ class Job:
         with self.__changed:
             return JobStatus(
                 job_id=self.job_id, state=self.__state, reason=self.__reason, phase=self.__phase, completed=self.__completed,
-                total=self.__total, scanned=self.__scanned, summary=self.__summary,
+                total=self.__total, earlier=self.__earlier, summary=self.__summary,
             )
 
     @property
@@ -136,11 +149,11 @@ class Job:
         with self.__changed:
             return self.__state is JobState.CANCELLING
 
-    def begin_writing(self: Self, total: int) -> None:
-        '''Start the phase of writing `total` files.'''
+    def begin(self: Self, phase: JobPhase, total: int) -> None:
+        '''Start a phase after the scan, in which `total` things are counted.'''
         with self.__changed:
-            self.__scanned = self.__completed
-            self.__phase, self.__completed, self.__total = JobPhase.WRITE, 0, total
+            self.__earlier += self.__completed
+            self.__phase, self.__completed, self.__total = phase, 0, total
 
     def advance(self: Self) -> None:
         '''Count one more file in the current phase.'''
@@ -170,7 +183,7 @@ class Job:
         if function is not None:
             function()
 
-    def end(self: Self, state: JobState, reason: str | None = None, summary: ManageSummary | None = None) -> None:
+    def end(self: Self, state: JobState, reason: str | None = None, summary: JobSummary | None = None) -> None:
         '''Set the final state of the job. A job that was cancelled keeps the reason for that.'''
         with self.__changed:
             if state is not JobState.CANCELLED:
@@ -187,7 +200,7 @@ class Job:
             return self.status
 
 
-def _run(job: Job, function: Callable[[Job], ManageSummary]) -> None:
+def _run(job: Job, function: Callable[[Job], JobSummary]) -> None:
     '''Run a job in the current thread, and record how it ended.'''
     try:
         summary = function(job)
@@ -220,7 +233,7 @@ class JobManager:
         self.__job: Job | None = None
         self.__paused = 0
 
-    def start(self: Self, function: Callable[[Job], ManageSummary]) -> Job:
+    def start(self: Self, function: Callable[[Job], JobSummary]) -> Job:
         '''Start a job that calls `function` in a new thread.
 
            Raises JobError if another job is running, or while no jobs can

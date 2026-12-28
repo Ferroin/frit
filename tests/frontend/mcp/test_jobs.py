@@ -88,13 +88,17 @@ def test_progress(jobs: JobManager) -> None:
         job.advance()
         overall.append(job.status.overall)
 
-    job.begin_writing(2)
+    job.begin(JobPhase.WRITE, 2)
     assert (job.status.phase, job.status.completed, job.status.total) == (JobPhase.WRITE, 0, 2)
     overall.append(job.status.overall)
     job.advance()
     assert (job.status.completed, job.status.total) == (1, 2)
     overall.append(job.status.overall)
     assert overall == [(0, None), (1, None), (2, None), (3, None), (3, 5), (4, 5)]
+
+    # The counts of all earlier phases are added up.
+    job.begin(JobPhase.HASH, 4)
+    assert (job.status.data['phase'], job.status.overall) == ('hash', (4, 8))
 
 
 def test_one_job(jobs: JobManager) -> None:
@@ -160,7 +164,7 @@ def test_cancel(jobs: JobManager) -> None:
     stop.set()
     status = job.wait(TIMEOUT)
     assert (status.state, status.reason) == (JobState.CANCELLED, 'job-cancel')
-    assert status.summary is not None
+    assert isinstance(status.summary, ManageSummary)
 
     job.cancel('reload')
     assert job.status == status
@@ -313,7 +317,7 @@ def test_run(workers: int, make_runner: MakeRunner) -> None:
     runner = make_runner(workers, False)
     runner.release.set()
     status = runner.start().wait(TIMEOUT)
-    assert status.summary is not None
+    assert isinstance(status.summary, ManageSummary)
     assert (status.state, status.reason, status.summary.files_written) == (JobState.DONE, None, 5)
     assert runner.files() == ['a', 'b', 'c', 'x', 'y']
 
@@ -327,7 +331,7 @@ def test_cancel_copy(workers: int, make_runner: MakeRunner) -> None:
     job.cancel('job-cancel')
     status = job.wait(TIMEOUT)
     assert (status.state, status.reason) == (JobState.CANCELLED, 'job-cancel')
-    assert status.summary is not None
+    assert isinstance(status.summary, ManageSummary)
     assert (status.summary.files_written, status.summary.files_not_attempted, status.summary.errors) == (0, 5, ())
     assert runner.files() == []
 
@@ -355,7 +359,7 @@ def test_crash(make_runner: MakeRunner) -> None:
     status = runner.start().wait(TIMEOUT)
     assert runner.entered.is_set()
     assert (status.state, status.reason) == (JobState.FAILED, 'A worker process stopped unexpectedly')
-    assert status.summary is not None
+    assert isinstance(status.summary, ManageSummary)
     assert (status.summary.files_not_attempted, status.summary.stopped) == (5, StopReason.WORKER_LOST)
 
     runner.release.set()
