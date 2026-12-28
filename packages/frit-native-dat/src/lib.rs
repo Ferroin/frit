@@ -308,33 +308,33 @@ struct Constructors<'py> {
 }
 
 impl<'py> Constructors<'py> {
-    fn item(&self, node: Element) -> PyResult<(Bound<'py, PyAny>, Option<String>)> {
+    fn item(&self, node: Element, logiqx: bool) -> PyResult<(Bound<'py, PyAny>, Option<String>)> {
         let py = self.item.py();
         let kwargs = PyDict::new(py);
         let hashes = PyDict::new(py);
         let extra = PyDict::new(py);
         let mut status = String::from("good");
         let mut serial = None;
+        let mut size = None;
+        // Whether every hash is made of the letter x, repeated to its length.
+        let mut masked = true;
         kwargs.set_item(intern!(py, "name"), "")?;
         for (key, value) in node.attributes {
             match key.as_str() {
                 "name" => kwargs.set_item(intern!(py, "name"), value)?,
-                "size" => {
-                    // Let the Python parser handle unusual sizes and preserve its exact errors.
-                    let size = value
-                        .parse::<u64>()
-                        .ok()
-                        .filter(|_| value.bytes().all(|c| c.is_ascii_digit()))
-                        .ok_or_else(unsupported)?;
-                    kwargs.set_item(intern!(py, "size"), size)?;
-                }
+                "size" => size = Some(value),
                 "crc" | "md5" | "sha1" | "sha256" => {
                     let value = value.trim_matches(python_space);
                     if !value.is_empty() {
-                        hashes.set_item(
-                            if key == "crc" { "crc32" } else { &key },
-                            value.to_lowercase(),
-                        )?;
+                        let value = value.to_lowercase();
+                        let length = match key.as_str() {
+                            "crc" => 8,
+                            "md5" => 32,
+                            "sha1" => 40,
+                            _ => 64,
+                        };
+                        masked &= value.len() == length && value.bytes().all(|c| c == b'x');
+                        hashes.set_item(if key == "crc" { "crc32" } else { &key }, value)?;
                     }
                 }
                 "status" => status = value.to_lowercase(),
@@ -343,6 +343,20 @@ impl<'py> Constructors<'py> {
                     serial = Some(value);
                 }
                 _ => extra.set_item(key, value)?,
+            }
+        }
+        if let Some(value) = size {
+            // The size can come before the hashes, so placeholders are only known here.
+            if logiqx && masked && (value == "-" || (value == "0" && !hashes.is_empty())) {
+                hashes.clear();
+            } else {
+                // Let the Python parser handle unusual sizes and preserve its exact errors.
+                let size = value
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|_| value.bytes().all(|c| c.is_ascii_digit()))
+                    .ok_or_else(unsupported)?;
+                kwargs.set_item(intern!(py, "size"), size)?;
             }
         }
         let status = match status.as_str() {
@@ -384,7 +398,7 @@ impl<'py> Constructors<'py> {
         for child in entry.children {
             match child.tag.as_str() {
                 "rom" | "disk" | "sample" => {
-                    let (item, serial) = self.item(child)?;
+                    let (item, serial) = self.item(child, logiqx)?;
                     items.push(item);
                     if let Some(serial) = serial.filter(|value| logiqx && !value.is_empty()) {
                         serials.insert(serial);

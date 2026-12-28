@@ -41,6 +41,9 @@ are dropped, and values FDAT can only hold in another form, such as repeated com
 each loss recorded. Entries are written when one of their files has a size or a valid hash from the registry. A header
 larger than the 16 MiB that FRIT reads to find it cannot be written, and the conversion fails.
 
+A file without `size` and `hashes` is one whose data is not recorded, such as the CUE sheet of a disc that was only available as
+a CHD. It is still a required file of its entry, unless its status is `nodump`.
+
 For `disk` items, FRIT matches the recorded SHA-1 to the overall SHA-1 in the header of a stored CHD. A complete
 match that uses a CHD header is `DERIVED`. This checks only the header, so a damaged CHD can match.
 Use `frit rom verify` to check the data of a CHD FRIT can decode.

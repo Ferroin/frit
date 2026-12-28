@@ -55,7 +55,9 @@
                             }
                         ],
                         "kind": "IDENTIFIER",
+                        "missing": [],
                         "support": "supported",
+                        "unverified": [],
                         "weak": false
                     }
                 ],
@@ -107,7 +109,9 @@
                             }
                         ],
                         "kind": "IDENTIFIER",
+                        "missing": [],
                         "support": "supported",
+                        "unverified": [],
                         "weak": false
                     }
                 ],
@@ -159,7 +163,9 @@
                             }
                         ],
                         "kind": "IDENTIFIER",
+                        "missing": [],
                         "support": "supported",
+                        "unverified": [],
                         "weak": false
                     }
                 ],
@@ -223,7 +229,9 @@
                             }
                         ],
                         "kind": "IDENTIFIER",
+                        "missing": [],
                         "support": "supported",
+                        "unverified": [],
                         "weak": false
                     }
                 ],

@@ -28,6 +28,7 @@ lazy from frit.core.dat.formats import _bizhawk
 lazy from frit.core.dat.formats.bizhawk_gamedb import BizHawkGameDB
 lazy from frit.core.dat.formats.frit_cache import HEADER, INDEX, DATCache
 lazy from frit.core.dat.formats.logiqx import LogiqxDAT
+lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.sqlite import clock_scan
 lazy from frit.core.util import replace_file
 lazy from tests.helpers import query_dat_index, read_dat_index, require_file_name, require_permissions
@@ -188,6 +189,26 @@ def test_outdated_disk_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert isinstance(reloaded, DATCache)
     with reloaded._open_index() as index:
         assert not index.unsized
+
+
+@pytest.mark.parametrize(('fmt', 'previous', 'text'), (
+    ('logiqx-xml', 1, '<datafile><game name="Game"><rom name="Game.cue" size="0" crc="xxxxxxxx"/></game></datafile>'),
+    ('clrmamepro-txt', 2, 'clrmamepro ( name x )\ngame ( name Game rom ( name Game.cue size 0 crc xxxxxxxx ) )\n'),
+))
+def test_outdated_placeholders(fmt: str, previous: int, text: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Files cached before placeholders were recognized MUST be read again.'''
+    path = tmp_path / 'test.dat'
+    path.write_text(text, encoding='utf-8')
+    database = DATABASE_REGISTRY[fmt]
+    cache = DiskCache(tmp_path / 'cache')
+
+    with monkeypatch.context() as old:
+        old.setattr(diskcache, '_FORMAT_REVISIONS', frozendict({fmt: previous}))
+        cache.store(database(path))
+
+    assert cache.lookup(path, fmt) is None
+    cache.store(database(path))
+    assert cache.lookup(path, fmt) is not None
 
 
 @pytest.mark.parametrize('missing', ('header.json', 'index.sqlite'))

@@ -155,6 +155,13 @@ def match(
        of them. A logged warning names each DAT that records none of
        them, even with --quiet.
 
+       Each match lists the names of required files that the ROM does not
+       have, or has with other data, as `missing`, and those that could
+       not be checked as `unverified`. The latter are the sheets, such as
+       a CUE sheet, of discs in images that cannot reproduce them, and
+       sheets for which the DAT records neither a size nor hashes. A ROM
+       with a sheet of the same kind still matches as DERIVED.
+
        The ROM filtering options select the DAT entries to match against,
        as the options of the same names of igir do; see
        https://igir.io/roms/filtering/. Regular expressions use Python

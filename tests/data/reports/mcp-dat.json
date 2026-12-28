@@ -51,7 +51,9 @@
                             }
                         ],
                         "kind": "EXACT",
+                        "missing": [],
                         "support": "recognized",
+                        "unverified": [],
                         "weak": false
                     }
                 ],
@@ -99,7 +101,9 @@
                             }
                         ],
                         "kind": "DERIVED",
+                        "missing": [],
                         "support": "recognized",
+                        "unverified": [],
                         "weak": false
                     }
                 ],
@@ -145,7 +149,9 @@
                             }
                         ],
                         "kind": "EXACT",
+                        "missing": [],
                         "support": "recognized",
+                        "unverified": [],
                         "weak": false
                     }
                 ],
@@ -217,7 +223,9 @@
                             }
                         ],
                         "kind": "EXACT",
+                        "missing": [],
                         "support": "recognized",
+                        "unverified": [],
                         "weak": false
                     }
                 ],
@@ -263,7 +271,9 @@
                             }
                         ],
                         "kind": "EXACT",
+                        "missing": [],
                         "support": "recognized",
+                        "unverified": [],
                         "weak": false
                     }
                 ],

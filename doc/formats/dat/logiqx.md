@@ -21,6 +21,9 @@ category, No-Intro `id`, and `rom`, `disk`, and `sample` files with their sizes,
 and serial numbers. Other attributes and elements are kept as extra data. Entity definitions and external references are
 rejected.
 
+A file whose hashes are all made of the letter `x`, repeated to the length of the hash, with a size of `-`, or of `0` next to
+at least one such hash, is a placeholder, and is read as a file whose size and hashes are not recorded.
+
 Files are written as UTF-8 XML 1.0, with the Logiqx document type declaration unless the `doctype` write flag is turned
 off. Data is placed by name, following the DTD and the extensions written by SabreTools: unknown entry data is written as
 child elements and unknown file data as attributes, so a nonstandard entry attribute is read back as an element.

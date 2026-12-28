@@ -199,7 +199,9 @@ loss-tracked conversion in `frit.core.dat`, bridged to CLI and MCP frontends by 
   (integrating with `ROM.hashes` and the ROM disk cache) and supporting CHD header SHA-1 matching for MAME disks.
   `entry_kind()` ranks matches across five `MatchKind` values (`NAME` < `IDENTIFIER` < `PARTIAL` < `DERIVED` <
   `EXACT`). Callers can restrict hash algorithms via `match-hashes` config, CLI `--match-hashes`, or MCP `match_hashes`
-  (bridged by `frit.frontend._common.match_hashes`).
+  (bridged by `frit.frontend._common.match_hashes`). `unmatched_items()` gives the required files that are missing, and
+  the sheets that cannot be checked, which limit a match to `DERIVED` (see
+  [doc/designs/dat-generate.md](dat-generate.md#items-without-data)).
 - **Entry filtering (`filter.py`, `flags.py`, `intl.py`):** `EntryFilter` composes `FieldPattern`, `AnyOf`, `AllOf`,
   and `Not` predicates over normalized release flags (`flags.py`) and region/language codes (`intl.py`), matching
   `igir` filtering semantics with Python regular expressions, except for some regions:

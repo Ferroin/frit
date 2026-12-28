@@ -151,6 +151,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         xxh3_128. Its items are applied as for hashes in rom_info, starting from sha256, sha1, md5, and crc32, which are
         also used if it is omitted. Every selected hash that a DAT records for a file must be equal. warnings in the
         result names the DATs that record none of the selected hashes.
+        Each match lists required files that the ROM lacks or has with other data in missing, and sheets such as CUE that
+        could not be checked in unverified: those a disc image cannot reproduce, or whose data the DAT does not record.
         filters selects the DAT entries to match against, with the ROM filtering options of igir
         (https://igir.io/roms/filtering/) as keys. Matches of the other entries are counted in filtered. Regular
         expressions in filters use Python syntax (https://docs.python.org/3/library/re.html), not the JavaScript syntax

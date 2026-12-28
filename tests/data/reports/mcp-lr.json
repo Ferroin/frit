@@ -86,7 +86,9 @@
                             }
                         ],
                         "kind": "DERIVED",
+                        "missing": [],
                         "support": "recognized",
+                        "unverified": [],
                         "weak": true
                     }
                 ],
@@ -167,7 +169,9 @@
                             }
                         ],
                         "kind": "EXACT",
+                        "missing": [],
                         "support": "recognized",
+                        "unverified": [],
                         "weak": true
                     }
                 ],

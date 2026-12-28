@@ -63,7 +63,7 @@ _PROBE: Final = re.compile(rb'\A(?:\xef\xbb\xbf)?\s*(?:<!--.*?-->\s*|<[?!][^>]*>
 def _entry(element: _Element) -> DatabaseEntry:
     fields, extra = _children(element, _ENTRY_FIELDS)
     attrib = element.attrib
-    items = tuple(_item(child) for child in element if child.tag in ('rom', 'disk', 'sample'))
+    items = tuple(_item(child, placeholders=True) for child in element if child.tag in ('rom', 'disk', 'sample'))
 
     if element.tag != 'game':
         extra['type'] = element.tag

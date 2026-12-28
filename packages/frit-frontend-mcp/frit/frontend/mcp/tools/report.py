@@ -182,6 +182,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         xxh3_128. Its items are applied as for hashes in rom_info, starting from sha256, sha1, md5, and crc32, which are
         also used if it is omitted. Every selected hash that a DAT records for a file must be equal. warnings in the
         result names the DATs that record none of the selected hashes.
+        Each match lists required files that the ROM lacks or has with other data in missing, and sheets such as CUE that
+        could not be checked in unverified: those a disc image cannot reproduce, or whose data the DAT does not record.
         filters selects the DAT entries that ROMs are matched against and that are listed as missing, with the ROM
         filtering options of igir (https://igir.io/roms/filtering/) as keys. ROMs whose only matches are of the other
         entries are counted in filtered instead of ignored, and the entries left out in filtered_entries. Regular
@@ -276,6 +278,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
     ) -> dict[str, Any]:
         '''Scan a local directory and report libretro database matches as JSON, YAML, or CSV.
 
+        Each match lists required files that the ROM lacks in missing, and files that could not be checked in unverified.
+        Both are empty for matches by an identifier.
+
         JSON and YAML reports hold the rows under rows. ROMs without matches get a row with no matches.
 
         Patches found beside a ROM are applied to it, unless autopatch is false.
@@ -318,6 +323,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         filters: NameFilters | None = None, autopatch: bool = True,
     ) -> dict[str, Any]:
         '''Scan a local directory and report RetroAchievements matches as JSON, YAML, or CSV.
+
+        Each match lists required files that the ROM lacks in missing, and files that could not be checked in unverified.
+        Both are empty for matches by an identifier.
 
         JSON and YAML reports hold the rows under rows. ROMs without matches get a row with no matches.
 

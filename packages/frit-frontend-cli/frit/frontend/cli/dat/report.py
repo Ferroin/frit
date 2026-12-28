@@ -294,6 +294,9 @@ def report(
        that tie at NO_MATCH or worse are resolved by using the format
        with the lexically first ID.
 
+       A ROM listed as DERIVED may have a sheet, such as a CUE sheet, that
+       could not be checked. `frit dat match` names these files.
+
        The report is written to REPORTFILE, which must not exist. If it
        is omitted, the report is written to `frit-dat-report.csv`,
        `frit-dat-report.yaml`, or `frit-dat-report.json` in the current
