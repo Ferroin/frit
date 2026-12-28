@@ -8,6 +8,7 @@ import os
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import nullcontext
 from dataclasses import replace
+from functools import partial
 from threading import Event
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
@@ -23,7 +24,7 @@ lazy from frit.core.file.patch import DEFAULT_LIMITS
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.frontend._common import rom_environment
 lazy from frit.frontend._common.rom_cache import close_rom_caches
-lazy from tests.helpers import require_named_pipes, require_symlinks
+lazy from tests.helpers import executable_stub, require_named_pipes, require_symlinks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterator
@@ -327,6 +328,86 @@ def test_scan_path_unexpected_error(tmp_path: Path, caplog: pytest.LogCaptureFix
     with caplog.at_level('DEBUG', logger='frit'):
         assert scan_module.scan_path(path, replace(_options(path), last_resort=True), FormatMatch.NO_MATCH, fail).error == 'EOFError'
     assert [record.exc_info is not None for record in caplog.records if 'Unexpected error' in record.message] == [True]
+
+
+def _split_rar(directory: Path, size: int = 2_500) -> tuple[Path, ...]:
+    '''Write a RAR archive that is split into volumes of 1 KiB, and return their paths.'''
+    rars = pytest.importorskip('rars')
+    builder = rars.RarBuilder(level=0, volume_size=1_024)
+    builder.add_bytes(bytes(size), 'game.bin')
+    return tuple(builder.write(directory / 'set.rar'))
+
+
+def _scan_all(root: Path) -> scan_module.ScanReport[Path]:
+    '''Scan a path, ignoring all ROMs.'''
+    def describe(path: Path, _level: FormatMatch, _formats: tuple[type[ROM], ...], /, *, chosen: str | None) -> tuple[Path, ...]:
+        return ()
+
+    return scan_module.run_scan(
+        root, partial(scan_module.scan_path, options=_options(root), minimum=FormatMatch.POSSIBLE_MATCH, describe=describe), None,
+        choose_format=_never,
+    )
+
+
+def _failed(root: Path) -> set[Path]:
+    '''Scan a path, and return the paths with errors.'''
+    return {failure.path for failure in _scan_all(root).errors}
+
+
+@pytest.mark.parametrize('sfx', (False, True))
+def test_later_volumes(sfx: bool, tmp_path: Path) -> None:
+    '''The later volumes of an archive MUST be ignored if it is read from its first volume, but not if one is scanned on its own.'''
+    first, *others = _split_rar(tmp_path)
+    assert len(others) == 2
+
+    if sfx:
+        first.with_suffix('.exe').write_bytes(executable_stub('pe') + first.read_bytes())
+        first.unlink()
+
+    report = _scan_all(tmp_path)
+    assert report.errors == ()
+    # The member of the archive is ignored as well.
+    assert report.ignored == len(others) + 1
+
+    (failure,) = _scan_all(others[0]).errors
+    assert failure.path == others[0]
+    assert 'open the first volume' in failure.error
+
+
+def test_later_volumes_without_first(tmp_path: Path) -> None:
+    '''The later volumes of an archive MUST be errors if the first volume is missing, or is not a RAR archive.'''
+    first, *others = _split_rar(tmp_path)
+    first.unlink()
+    assert _failed(tmp_path) == set(others)
+    first.write_bytes(b'not an archive')
+    assert _failed(tmp_path) >= set(others)
+
+
+def test_later_volumes_of_incomplete_archive(tmp_path: Path) -> None:
+    '''An archive with a missing volume MUST be one error, for its first volume.'''
+    first, second, _ = _split_rar(tmp_path)
+    second.unlink()
+    assert _failed(tmp_path) == {first}
+
+
+def test_later_volume_of_other_archive(tmp_path: Path) -> None:
+    '''A volume that is left over from another archive MUST be an error, as it is not read.'''
+    source, directory = tmp_path / 'source', tmp_path / 'roms'
+    source.mkdir()
+    directory.mkdir()
+    *_, last = _split_rar(source)
+    volumes = _split_rar(directory, 1_500)
+    left_over = directory / last.name
+    assert left_over not in volumes
+    left_over.write_bytes(last.read_bytes())
+    assert _failed(directory) == {left_over}
+
+
+def test_later_volume_as_first(tmp_path: Path) -> None:
+    '''The later volumes of an archive MUST be errors if the file named as the first volume is a later volume too.'''
+    first, *others = _split_rar(tmp_path)
+    first.write_bytes(others[0].read_bytes())
+    assert _failed(tmp_path) == {first, *others}
 
 
 def test_scan_path_error(tmp_path: Path) -> None:
