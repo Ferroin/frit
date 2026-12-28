@@ -27,6 +27,7 @@ SOURCE is scanned completely before anything is written. Archives are searched l
 are read as the data they contain. Games are written as loose files, unless you ask for [archives](#archives).
 
 To give several copies of a collection the same names, [generate a DAT](dat-generate.md) from one of them.
+To list the files that a collection lacks, [make a fixdat](dat-fixdat.md).
 
 ## Choosing DATs
 

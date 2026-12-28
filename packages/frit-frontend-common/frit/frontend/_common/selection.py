@@ -10,7 +10,11 @@
    data, so that the later steps do not depend on how a game was found.
 
    detect_roms() does the part of select_by_detection() that finds the
-   ROMs, for callers that need the ROMs themselves.'''
+   ROMs, for callers that need the ROMs themselves. collect_records()
+   matches all data against DATs without selecting any games, to find out
+   what is missing.'''
+
+import logging
 
 from dataclasses import dataclass, field, replace
 from enum import StrEnum, unique
@@ -43,17 +47,19 @@ lazy from frit.core.file.node import (
     join_archive_member,
     join_sibling,
 )
+lazy from frit.core.file.patch import autopatch_candidates
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY
 lazy from frit.core.rom.base import AuxiliaryRole, ROMViewRole
+lazy from frit.core.rom.hash import verify_recorded_hashes
 lazy from frit.core.rom.helpers.playlist import PlaylistROM
 lazy from frit.core.types.format import FormatMatch
 lazy from frit.core.util import file_size, path_fingerprint, record_path_dependency, track_path_dependencies
 
 from .auxiliary import AuxiliaryFilter
-lazy from .dat_load import worker_collection
+lazy from .dat_load import DatLoadError, worker_collection
 lazy from .output_path import path_key
 lazy from .path_template import PathToken
-lazy from .scan import SCAN_BATCH_SIZE, ScanResult, cached_scan, describe_error, directory_contains, load_rom, run_scan, scan_path
+lazy from .scan import SCAN_BATCH_SIZE, ScanFailure, ScanResult, cached_scan, describe_error, directory_contains, load_rom, run_scan, scan_path
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
@@ -70,7 +76,9 @@ if TYPE_CHECKING:
 
     from .dat_load import DatSources
     from .rom_cache import CachedROM
-    from .scan import ChooseFormat, ScanFailure, ScanObserver, ScanOptions, ScanReport, ScanRequest
+    from .scan import ChooseFormat, ScanObserver, ScanOptions, ScanReport, ScanRequest
+
+_LOGGER: Final = logging.getLogger(__name__)
 
 ACCEPTED_DERIVATIONS: Final = frozenset({ViewDerivation.PATCHED, ViewDerivation.EXTRACTED, ViewDerivation.DECOMPRESSED})
 '''The ways in which data may differ from the stored files and still supply a file of a DAT, as described for GameAssembler.'''
@@ -1204,7 +1212,7 @@ class _MatchBatch[T](Protocol):
     def __call__(self: Self, requests: tuple[ScanRequest, ...], /, *, dats: tuple[PathDependency, ...]) -> tuple[ScanResult[T], ...]: ...
 
 
-def _check_dats(dats: Iterable[PathDependency]) -> None:
+def check_dats(dats: Iterable[PathDependency]) -> None:
     '''Raise DatChanged if any of the files that the DATs were read from is no longer in its recorded state.'''
     for path, state in dats:
         if path_fingerprint(path) != state:
@@ -1225,7 +1233,7 @@ def _scan_with_dats[T](
 ) -> tuple[ScanReport[T], tuple[PathDependency, ...]]:
     '''Scan the paths under `root` with a function that matches them against DATs, which are given to it as `dats` with their states.
 
-       Returns the results with these states, for _check_dats(). Raises
+       Returns the results with these states, for check_dats(). Raises
        DatChanged if a file that a DAT was read from changed until the end
        of the scan.'''
     dats = tuple(dict.fromkeys(
@@ -1236,8 +1244,248 @@ def _scan_with_dats[T](
         root, None, executor, choose_format=choose_format, observer=observer, max_pending=max_pending, batch_size=SCAN_BATCH_SIZE,
         cancelled=cancelled, scan_batch=partial(scan_batch, dats=dats),
     )
-    _check_dats(dats)
+    check_dats(dats)
     return report, dats
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _PathRecords:
+    '''What was found at a path, whatever form of the ROM at it was loaded.
+
+       `records` holds the matches of its data, `files` the files whose data
+       matched any entry, also if the filter leaves it out, and `errors` the
+       files that could not be read.'''
+    records: tuple[MatchRecord, ...] = ()
+    files: frozenset[Path] = frozenset()
+    errors: tuple[ScanFailure, ...] = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CollectedRecords:
+    '''The matches of all ROMs that a scan found, as returned by collect_records().
+
+       `records` holds one record for each file of an entry and the data
+       that matched it. `matched` is the number of files whose data matched
+       any entry. `errors` holds the files that could not be read. `states`
+       holds the states of the files of the DATs, for check_dats().'''
+    records: tuple[MatchRecord, ...]
+    matched: int
+    errors: tuple[ScanFailure, ...]
+    states: tuple[PathDependency, ...]
+
+
+def _collect_matches(found: _LoadedROM, subject: MatchSubject, together: FilteredMatches | None, collection: DatabaseCollection) -> _PathRecords:
+    '''Return the matches of a ROM, or of those of its files that can be read. `together` holds the matches if they are known.'''
+    path = found.rom.primary_path
+    errors: dict[Path, str] = {}
+
+    try:
+        matches = collection.match_subject_filtered(subject, minimum=MatchKind.PARTIAL) if together is None else together
+    except Exception as failure:
+        try:
+            subject, unreadable = subject.readable()
+
+            for view, error in unreadable:
+                errors.setdefault(view.path or path, describe_error(view.path or path, error))
+
+            matches = collection.match_subject_filtered(subject, minimum=MatchKind.PARTIAL)
+        except Exception as error:
+            return _PathRecords(errors=(ScanFailure(path=path, error=describe_error(path, error)),))
+
+        if not errors:
+            # Only the identifiers of the ROM cannot be determined, which do not count as matches of its data.
+            _LOGGER.info(f'Matching only the data of {path}: {describe_error(path, failure)}')
+
+    records, filtered = (match_records(subject, group, collection, path) for group in (matches.matches, matches.filtered))
+    return _PathRecords(
+        records=records, files=frozenset(record.path or path for record in (*records, *filtered)),
+        errors=tuple(ScanFailure(path=file, error=error) for file, error in errors.items()),
+    )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Form:
+    '''The result of scanning a path in one of the ways that a ROM at it can be loaded, and the matches if there is one.'''
+    result: ScanResult[_LoadedROM]
+    found: _PathRecords = _PathRecords()
+
+
+def _scan_forms(
+    paths: tuple[Path, ...], options: ScanOptions, hashes: tuple[str, ...], load_collection: Callable[[], DatabaseCollection],
+) -> tuple[tuple[_Form, ...], ...]:
+    '''Scan paths in one pass, matching the ROMs at them together. Paths with tied formats have a form for each of these.'''
+    scanned: list[tuple[ScanResult[_LoadedROM], ...]] = []
+    found: Iterator[_PathRecords] = iter(())
+    aux_filter = AuxiliaryFilter(include_non_patch=False)
+
+    with cached_scan(options) as cache:
+        for path, cached in zip(paths, cache.look_up(tuple((path, None) for path in paths)), strict=True):
+            result = _scan(path, options, None, cached, aux_filter)
+            scanned.append(tuple(_scan(path, options, fmt, cache.chosen(path), aux_filter) for fmt in result.tied) or (result,))
+
+        if loaded := tuple(result.items[0] for group in scanned for result in group if result.items):
+            collection = load_collection()
+            subjects = tuple(MatchSubject(item.rom, hashes) for item in loaded)
+            together: tuple[FilteredMatches | None, ...]
+
+            try:
+                together = collection.match_subjects_filtered(subjects, minimum=MatchKind.PARTIAL)
+            except Exception:
+                # The data of one of the ROMs may be damaged, so they are matched one by one.
+                together = (None,) * len(loaded)
+
+            found = iter(tuple(
+                _collect_matches(item, subject, matches, collection)
+                for item, subject, matches in zip(loaded, subjects, together, strict=True)
+            ))
+
+        return tuple(
+            tuple(_Form(result=result, found=next(found)) if result.items else _Form(result=result) for result in group) for group in scanned
+        )
+
+
+def _has_patches(path: Path, forms: tuple[_Form, ...], options: ScanOptions) -> bool:
+    '''Return whether patches may have changed the result for a path, or kept a ROM at it from being loaded.'''
+    if any(form.result.error is not None or any(getattr(item.rom, 'patches', ()) for item in form.result.items) for form in forms):
+        return True
+
+    try:
+        return bool(autopatch_candidates(path, options.skip_patch_formats, skip_container_formats=options.skip_container_formats))
+    except (FRITException, OSError, ValueError) as error:
+        _LOGGER.info(f'Not looking for patches for {path}: {describe_error(path, error)}')
+        return False
+
+
+def _merge_forms(path: Path, forms: tuple[_Form, ...]) -> ScanResult[_PathRecords]:
+    '''Combine all that was found at a path, using only the first error for each file.
+
+       Only paths that all forms of the ROM claim are left out of the scan.
+       If the path is not a ROM in one form, what is in it is scanned too.'''
+    loaded = tuple(form for form in forms if form.result.items)
+    errors: dict[Path, str] = {}
+
+    for form in forms:
+        if form.result.error is not None:
+            errors.setdefault(path, form.result.error)
+        for failure in form.found.errors:
+            errors.setdefault(failure.path, failure.error)
+
+    failures = tuple(ScanFailure(path=file, error=error) for file, error in errors.items())
+    container = next((
+        form.result for form in forms
+        if form.result.error is None and not (form.result.items or form.result.ignored or form.result.filtered)
+    ), None)
+    children = () if container is None else container.children
+    directory = None if container is None else container.directory
+
+    if loaded:
+        first, *others = (form.result.claims for form in loaded)
+        item = _PathRecords(
+            records=tuple(dict.fromkeys(record for form in loaded for record in form.found.records)),
+            files=frozenset().union(*(form.found.files for form in loaded)),
+            errors=failures,
+        )
+        return ScanResult(
+            items=(item,), claims=tuple(claim for claim in first if all(claim in other for other in others)), children=children,
+            directory=directory,
+        )
+
+    if container is not None:
+        return ScanResult(items=(_PathRecords(errors=failures),) if failures else (), children=children, directory=directory)
+
+    return ScanResult(error=errors[path]) if errors else ScanResult(ignored=True)
+
+
+def _collect_batch(
+    requests: tuple[ScanRequest, ...],
+    /,
+    *,
+    options: ScanOptions,
+    sources: DatSources,
+    dats: tuple[PathDependency, ...],
+    hashes: tuple[str, ...],
+    collection: DatabaseCollection | None,
+) -> tuple[ScanResult[_PathRecords], ...]:
+    '''Scan paths for collect_records(), once as `options` say, and those that patches may belong to again without them.'''
+    def load_collection() -> DatabaseCollection:
+        # The positions of entries are only the same as in the main process if the DATs are.
+        check_dats(dats)
+
+        try:
+            return worker_collection(sources, dats) if collection is None else collection
+        except (FRITException, OSError, ValueError) as error:
+            raise DatLoadError(f'Failed to load the DATs in a worker process: {error}') from error
+
+    paths = tuple(path for path, _ in requests)
+
+    # The cache is looked up with this setting, so it has to enclose everything.
+    with verify_recorded_hashes():
+        forms = dict(zip(paths, _scan_forms(paths, options, hashes, load_collection), strict=True))
+
+        if options.autopatch and (patched := tuple(path for path in paths if _has_patches(path, forms[path], options))):
+            unpatched = _scan_forms(patched, replace(options, autopatch=False), hashes, load_collection)
+
+            for path, others in zip(patched, unpatched, strict=True):
+                # The errors without patches come first, as they say what is wrong with the file itself.
+                forms[path] = (*others, *forms[path])
+
+    check_dats(dats)
+    return tuple(_merge_forms(path, forms[path]) for path in paths)
+
+
+def collect_records(
+    collection: DatabaseCollection,
+    /,
+    *,
+    options: ScanOptions,
+    sources: DatSources,
+    hashes: Iterable[str] = FILE_HASHES,
+    executor: Executor | None = None,
+    observer: ScanObserver | None = None,
+    max_pending: int = 16,
+    cancelled: Callable[[], bool] | None = None,
+) -> CollectedRecords:
+    '''Match all data that is found under `options.root` against DATs, for GameAssembler.coverage().
+
+       The arguments are those of select_with_dats(). Unlike with that, all
+       data counts, whether or not it can be written:
+
+       - Files with patches are matched with and without them.
+       - Files that several formats match equally well are matched in each of
+         them, so that no format ever has to be chosen.
+       - If a file of a ROM cannot be read, its other files are matched.
+       - Checksums that archives record are never trusted.
+
+       The errors of all of these are returned, also for ROMs of which other
+       data matched. If a file cannot be read with and without patches, only
+       the error without them is given.
+
+       Raises DatChanged if a file that a DAT was read from changes during
+       the scan, and DatLoadError if a worker process cannot load them.'''
+    def choose_format(path: Path, _formats: tuple[str, ...], /) -> str:
+        raise AssertionError(f'No format has to be chosen for {path}')
+
+    report, states = _scan_with_dats(
+        collection,
+        partial(_collect_batch, options=options, sources=sources, hashes=tuple(hashes), collection=None if executor is not None else collection),
+        root=options.root, choose_format=choose_format, executor=executor, observer=observer, max_pending=max_pending, cancelled=cancelled,
+    )
+    items = report.items
+    errors = {failure.path: failure for failure in report.errors}
+
+    for failure in (failure for item in items for failure in item.errors):
+        if failure.path not in errors:
+            errors[failure.path] = failure
+
+            if observer is not None:
+                observer.error(failure.path, failure.error)
+
+    return CollectedRecords(
+        records=tuple(record for item in items for record in item.records),
+        matched=len(frozenset().union(*(item.files for item in items))),
+        errors=tuple(errors[path] for path in sorted(errors)),
+        states=states,
+    )
 
 
 def _is_usable(record: MatchRecord) -> bool:
@@ -1335,7 +1583,7 @@ def _match_batch(
 
         if loaded:
             # The positions of entries are only the same as in the main process if the DATs are.
-            _check_dats(dats)
+            check_dats(dats)
 
             try:
                 databases = worker_collection(sources, dats) if collection is None else collection
@@ -1344,7 +1592,7 @@ def _match_batch(
             else:
                 found = tuple(_match(loaded, hashes, databases))
 
-            _check_dats(dats)
+            check_dats(dats)
 
     remaining = iter(found)
 
@@ -1697,7 +1945,7 @@ def select_with_dats(
             for game in assembler.incomplete() for entry in (collection[game.database][game.entry],)
         )
     except SourceChanged:
-        _check_dats(dats)
+        check_dats(dats)
         raise
 
     used = {path for game in games for path in game.paths}
@@ -1718,6 +1966,7 @@ def select_with_dats(
 __all__: Final = (
     'ACCEPTED_DERIVATIONS',
     'RAW_FORMAT',
+    'CollectedRecords',
     'DatChanged',
     'DetectedROMs',
     'FindArchive',
@@ -1731,6 +1980,8 @@ __all__: Final = (
     'SkipReason',
     'SourceRef',
     'UnselectedGame',
+    'check_dats',
+    'collect_records',
     'describe_canonical_data',
     'describe_views',
     'detect_roms',

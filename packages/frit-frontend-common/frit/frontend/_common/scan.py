@@ -179,7 +179,8 @@ class ScanResult[T]:
     '''The result of scanning a path with scan_path().
 
        At most one of `items`, `ignored`, `filtered`, `error`, and `tied`
-       is set. `filtered` marks a ROM that matched only DAT entries left
+       is set, and `children` only together with `items`, if the path is a
+       ROM only when it is loaded in another way. `filtered` marks a ROM that matched only DAT entries left
        out by a filter, which is otherwise ignored. If none are, the path
        is a directory or archive that did not match as a ROM, `children` lists the paths in it to scan, and `directory`
        identifies it by its device and inode numbers if it is a
@@ -625,7 +626,11 @@ class ScanReport[T]:
 
         if result.error is not None or result.items or result.ignored or result.filtered:
             self.__results[path] = result
-        elif result.directory in self.__seen:
+
+            if not result.children:
+                return ()
+
+        if result.directory is not None and result.directory in self.__seen:
             _LOGGER.info(f'Skipping directory already scanned: {result.directory}')
         else:
             if result.directory is not None:

@@ -14,6 +14,7 @@ DAT: Final = Group(
     lazy_commands=frozendict({
         'cache': 'frit.frontend.cli.dat.cache.cache',
         'convert': 'frit.frontend.cli.dat.convert.convert',
+        'fixdat': 'frit.frontend.cli.dat.fixdat.fixdat',
         'format': 'frit.frontend.cli.dat.format.FORMAT_CMD',
         'generate': 'frit.frontend.cli.dat.generate.generate',
         'info': 'frit.frontend.cli.dat.info.info',

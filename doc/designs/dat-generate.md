@@ -116,7 +116,7 @@ guide says so.
 - **Listing files that only accompany a ROM**, such as playlists, patches and the configuration overlays that
   [manage-aux.md](manage-aux.md) covers.
 - **Generating fixdats**, which list what a collection lacks compared with a DAT. Issue
-  [#26](https://github.com/Ferroin/frit/issues/26) covers them.
+  [#26](https://github.com/Ferroin/frit/issues/26) and [fixdat.md](fixdat.md) cover them.
 
 ## Open Questions
 
