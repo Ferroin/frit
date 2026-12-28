@@ -444,6 +444,16 @@ def test_damaged_sheet(run: Run, game: bytes, monkeypatch: pytest.MonkeyPatch) -
     assert sorted(path.name for path in summary.left_out[0].files) == ['GAME (track 02).bin', 'game (Track 1).bin']
 
 
+def test_damaged_sheet_with_other_files(run: Run) -> None:
+    '''Files that cannot be tracks MUST be listed although a sheet with their name cannot be read, but those that may be MUST NOT.'''
+    run.library.write('info.cue', b'damaged')
+    for name in ('info.txt', 'info.jpg', 'info', 'info.bin', 'info (Track 2).WAV', 'info.iso.gz'):
+        data = name.encode() * 100
+        run.library.write(name, gzip.compress(data) if name.endswith('.gz') else data)
+    run(raw_fallback=True)
+    assert sorted(name for items in run.games().values() for name in items) == ['info', 'info.jpg', 'info.txt']
+
+
 def test_excluded_sheet(run: Run, game: bytes) -> None:
     '''A sheet whose format is excluded MUST be skipped, and not fail, while others still do.'''
     sheet = write_companion_cue(run.library.roms)
