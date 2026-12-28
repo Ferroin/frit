@@ -52,6 +52,31 @@ whole disc is left out. `left_out` gives each such game with the reason. This ha
 
 The DAT is still written without these games, and the command exits with status 15.
 
+## Archives as files
+
+With `--archives files`, every archive or compressed file that holds at least one ROM is listed as the file that it is on
+disk, and not what is in it. Use this for archives that must not change, for example because another tool checks them.
+Loose ROMs are listed as usual.
+
+```sh
+frit dat generate --archives files ~/zips zips.fdat
+```
+
+- FRIT looks into archives when it uses a DAT, so such a DAT only matches with more options. The summary gives them under
+  `match_options`, such as `exclude_container_formats: [zip]` and `raw_fallback: true`, which stand for
+  `--exclude-container-formats zip --raw-fallback`. A system with other archive formats installed can need another list.
+- A game is named after its archive. When splitting by platform, an archive with ROMs for several platforms is in the DAT
+  for `Unknown`.
+- The filters below apply to the ROMs in an archive. It is listed if any of them passes.
+- FRIT does not open archives in archives, so an archive that only holds other archives is not listed.
+- An archive that is split into several files is left out, with an error. So is a disc image with a sheet that is not
+  compressed, but names compressed tracks, and an archive that a patch beside it would be applied to.
+- SOURCE cannot be a folder in an archive.
+- Of the other tools that such DATs were loaded in, igir 5.8.1 and oxyromon 0.26.0 matched the archives. RomVault 3.7.6
+  did not, as it always looks into them.
+
+The source is scanned a second time with these options, so that only files that match with them are listed.
+
 ## Choosing ROMs
 
 `--include-extensions` and `--exclude-extensions` take lists such as `nes,.sfc`. Only the extension of the primary file

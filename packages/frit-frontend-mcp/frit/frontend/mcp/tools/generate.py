@@ -4,7 +4,7 @@
 '''The tool that generates DATs from ROMs, as a job that outlives the call that starts it.'''
 
 from contextlib import nullcontext
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
 lazy from functools import partial
 
 from pydantic import ConfigDict, with_config
@@ -13,7 +13,7 @@ from frit.frontend._common.generate import GenerateFrontend, GenerateObserver
 lazy from frit.core.dat.types import DatabaseMetadata
 lazy from frit.core.file.node import ArchiveMemberBase, get_node
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.frontend._common.generate import GenerateOptions, check_options, run_generate
+lazy from frit.frontend._common.generate import ArchiveMode, GenerateOptions, check_options, run_generate
 lazy from frit.frontend._common.manage import first_format
 lazy from frit.frontend._common.match_hashes import select_match_hashes
 lazy from mcp.server.mcpserver import Context
@@ -97,7 +97,8 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
 
     async def dat_generate(
         ctx: Context[Any, Any], source: str, output_path: str, dat_format: str = 'fdat', *, wait: bool = False,
-        hashes: list[str] | None = None, split_by_platform: bool = False, header: DatHeader | None = None,
+        hashes: list[str] | None = None, archives: Literal['contents', 'files'] = 'contents',
+        split_by_platform: bool = False, header: DatHeader | None = None,
         include_extensions: list[str] | None = None, exclude_extensions: list[str] | None = None,
         flags: dict[str, str | int | bool] | None = None, strict: bool = False, autopatch: bool = True, raw_fallback: bool = False,
         filters: LibretroFilters | None = None, exclude_rom_formats: list[str] | None = None,
@@ -120,6 +121,10 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         is created if it does not exist. dat_format is fdat, logiqx-xml, which other ROM managers read as well, or
         clrmamepro-txt. flags sets its write flags, as listed by dat_format_info. With strict, the job fails without
         writing anything if the format cannot hold all of the data.
+
+        With files as archives, every archive or compressed file that holds a ROM is listed as the file that it is on disk,
+        instead of the ROMs in it. The filters still apply to the ROMs in it. Such a DAT only matches with the arguments that
+        match_options in summary gives. source cannot be in an archive then.
 
         hashes selects the hashes to record, like match_hashes of dat_report. With only crc32, different ROMs with the same
         name, size, and hash are listed as one. header sets values of the header of the DAT. Its name defaults to
@@ -157,6 +162,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
                 flags=flags or {},
                 strict=strict,
                 hashes=select_match_hashes(hashes),
+                archives=ArchiveMode(archives),
                 split_by_platform=split_by_platform,
                 header=DatabaseMetadata(**(header or {})),
                 include_extensions=tuple(include_extensions or ()),
