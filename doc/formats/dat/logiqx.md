@@ -23,6 +23,8 @@ rejected.
 
 A file whose hashes are all made of the letter `x`, repeated to the length of the hash, with a size of `-`, or of `0` next to
 at least one such hash, is a placeholder, and is read as a file whose size and hashes are not recorded.
+A CUE or GDI sheet that is listed as a good file without a size and hashes is written as such a placeholder, with a size of
+`-`, and a value for each of these hashes that any file in the DAT has. FRIT 0.3.0 and older cannot read these files.
 
 Files are written as UTF-8 XML 1.0, with the Logiqx document type declaration unless the `doctype` write flag is turned
 off. Data is placed by name, following the DTD and the extensions written by SabreTools: unknown entry data is written as

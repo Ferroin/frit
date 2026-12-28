@@ -76,14 +76,16 @@ def raw_part(file: FileObjectInfo) -> ROMFile:
 
 
 def block_disc_source(
-    file: FileObjectInfo, image: ROMPart, *, track_type: CUETrackType = CUETrackType.MODE1_2048,
+    file: FileObjectInfo, image: ROMPart, *, track_type: CUETrackType = CUETrackType.MODE1_2048, exact: bool = False,
 ) -> DiscSource:
-    '''Describe a single-file image holding one track of cooked 2048-byte sectors, decoded as `image`.'''
+    '''Describe a single-file image holding one track of cooked 2048-byte sectors, decoded as `image`.
+
+       `exact` is as described for frit.core.rom.optical.base.DiscSource.'''
     name = file.path.name
     track = CUETrack(image, start=0, size=image.size, number=1, track_type=track_type, file_name=name)
     return DiscSource(
         raw=raw_part(file), files=frozendict({name: image}), separate_files=False,
-        tracks=(track,), libretro_source=str(file.path), lbas=(0,),
+        tracks=(track,), libretro_source=str(file.path), lbas=(0,), exact=exact,
     )
 
 

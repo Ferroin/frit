@@ -31,8 +31,9 @@ lazy from frit.core.formats.sony import PlayStationCHD, PlayStationCUE
 lazy from frit.core.rom.hash import select_hashes
 lazy from frit.core.rom.optical.cue import CUETrack
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
-lazy from tests.core.rom.optical.chd.builder import LegacyHunk, build_legacy
+lazy from tests.core.rom.optical.chd.builder import TRACK1_SHA1, TRACK2_SHA1, TRACK3_SHA1, LegacyHunk, build_legacy
 lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, tracks_from_cue, write_ccd, write_mds, write_toc
+lazy from tests.helpers import canonical_files
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -298,6 +299,14 @@ def test_chd_cd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     )
     rom['data'].seek(0)
     assert b''.join(view.data.read() for view in rom.match_views[1:]) == rom['data'].read()
+    files = canonical_files(rom)
+    assert files is not None
+    # The SHA-1 digests of the original tracks, from tests/data/chd.md. That of track 2 leaves out its pregap.
+    files[' (Track 2).bin'] = files[' (Track 2).bin'][5 * AUDIO_SECTOR:]
+    assert {name: hashlib.sha1(data, usedforsecurity=False).hexdigest() for name, data in files.items()} == {
+        ' (Track 1).bin': TRACK1_SHA1, ' (Track 2).bin': TRACK2_SHA1, ' (Track 3).bin': TRACK3_SHA1,
+    }
+    assert rom.canonical_data is not None and rom.canonical_data.sheets == ('.cue',)
     assert rom.match_unreproducible == frozenset({'.cue', '.gdi'})
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
     assert rom.hashes['libretro_crc'] == 'Not Supported'
@@ -314,6 +323,7 @@ def test_chd_gd_rom(get_test_data: Callable[[str], Path]) -> None:
     assert rom.media is OpticalMedia.GD_ROM
     assert set(rom.disc_regions) == {'single_density', 'high_density'}
     assert rom.disc_regions['high_density']
+    assert rom.canonical_data is not None and rom.canonical_data.sheets == ('.gdi',)
 
 
 def test_chd_specific_format_preferred(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
@@ -338,6 +348,10 @@ def test_chd_dvd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     rom['track01'].seek(0)
     rom['data'].seek(0)
     assert rom['track01'].read() == rom['data'].read()
+    rom['data'].seek(0)
+    # The SHA-1 digest of the original image, from tests/data/chd.md.
+    assert hashlib.sha1((canonical_files(rom) or {})['.iso'], usedforsecurity=False).hexdigest() == \
+        '0bf2ac64efe992e8a45836941c11a0aecd8eb89f'  # pragma: allowlist secret
     assert rom['data'].size % 0x800 == 0
     assert 'fs0' not in rom
     assert tuple((view.role, view.part) for view in rom.match_views) == (
@@ -515,3 +529,9 @@ def test_descriptor_image_base(tmp_path: Path) -> None:
 
     with open_file(path) as opened, pytest.raises(NotImplementedError):
         _GenericDescriptorImage._load(opened)
+
+
+@pytest.mark.parametrize('name', ('chd-raw.chd', 'chd-hard-disk.chd', 'chd-laserdisc.chd'))
+def test_chd_without_canonical_data(name: str, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''CHD files that do not hold a disc image MUST NOT have canonical data.'''
+    assert GenericCHD(_copy(get_test_data, tmp_path, name, 'disc.chd')).canonical_data is None

@@ -50,7 +50,7 @@ lazy from tests.dolphin_images import (
     build_wia,
     write_nfs,
 )
-lazy from tests.helpers import private_rom_plugin
+lazy from tests.helpers import canonical_files, private_rom_plugin
 lazy from tests.isz_images import build_isz
 lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_serial
 
@@ -592,6 +592,7 @@ def test_wii_encrypted_container_formats(
     assert data.seek(0, 2) == size
     data.seek(0)
     assert data.read(len(iso_bytes)) == iso_bytes
+    assert canonical_files(rom) == ({'.iso': iso_bytes} if cls is WiiGCZ else None)
     # RetroArch identifies GCZ images by their CRC32, reads WBFS images as stored, and decodes the start of CISO images.
     stored = path.read_bytes()
     if suffix == '.gcz':

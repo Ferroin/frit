@@ -14,6 +14,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import write_iso_toc
+lazy from tests.helpers import canonical_files
 lazy from tests.upstream_ids import check_ids, check_libretro_id, retroarch_single_track_id
 
 lazy from ._builder import SECTOR_SIZE, build_cd_chd, build_dvd_chd, write_cue
@@ -71,6 +72,7 @@ def test_sacd_formats(tmp_path: Path, kind: str, fmt: type[SACDCUE | SACDCHD | S
     assert rom.media is OpticalMedia.DVD_5
     assert rom.serial is None
     assert rom.disc_regions['whole_disc'] == (rom['track01'],)
+    assert canonical_files(rom) == {'chd': {'.iso': image}, 'chd-cd': {'.bin': image}}.get(kind)
     check_libretro_id(rom, retroarch_single_track_id(kind, path, image))
 
     detected = FORMAT_REGISTRY.detect_format(path)

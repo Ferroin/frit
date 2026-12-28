@@ -64,6 +64,7 @@ def load_dvd_chd(file: FileObjectInfo) -> DiscSource:
         libretro_source=str(file.path),
         lbas=(0,),
         chd=view.chd,
+        exact=True,
     )
 
 

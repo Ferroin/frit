@@ -44,9 +44,12 @@ lazy from frit.core.file.container.zip import Zip
 lazy from frit.core.formats.media import cd
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.hash import ContainerHash, RecordedDigest, set_verify_recorded_hashes
-lazy from frit.core.rom.optical.base import OpticalMedia
+lazy from frit.core.rom.optical.base import OpticalMedia, disc_track_stream
+lazy from frit.core.rom.optical.cue import CUETrack, CUETrackType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.core.rom.optical.chd.builder import build_legacy, cht2, compressed_hunk
 lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_ccd, write_mds, write_nrg, write_toc
+lazy from tests.helpers import LockCheckedStream, canonical_files
 lazy from tests.upstream_ids import check_libretro_id, retroarch_chd_crc, retroarch_cue_crc
 
 lazy from ._builder import CHD_FRAME_SIZE, RAW_SECTOR_SIZE, build_cd_chd, build_iso9660, write_cue
@@ -153,6 +156,65 @@ def test_cdg_and_cdeg(
         # RetroArch reads the CDG track of the BIN/CUE image as a data track, but finds none in the CHD image.
         check_libretro_id(rom, retroarch_cue_crc(cue) if path == cue else retroarch_chd_crc([('AUDIO', audio), ('AUDIO', audio)]))
         assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
+
+    # The type `RW` does not promise raw subcode.
+    assert expected_chd(chd).canonical_data is None
+    chd.write_bytes(build_cd_chd([('AUDIO', 'NONE', audio, None), ('AUDIO', 'RW_RAW', audio, sub)]))
+    rom = expected_chd(chd)
+    # The track without subcode is an ordinary audio track, and the other one is the same as in the BIN/CUE image.
+    assert canonical_files(rom) == {' (Track 1).bin': audio, ' (Track 2).bin': cdg_bin}
+    assert rom.canonical_data is not None and rom.canonical_data.sheets == ('.cue',)
+    assert [(view.name, view.data.size) for view in rom.match_views] == [
+        ('karaoke.chd', chd.stat().st_size), ('track01.bin', len(audio)), ('track02.bin', len(audio)), ('track02-cdg.bin', len(cdg_bin)),
+    ]
+    assert expected_cue(cue).canonical_data is None
+
+
+@pytest.mark.parametrize(('subtypes', 'exact'), ((('RW_RAW', 'RW_RAW'), True), (('RW', 'RW'), False), (('RW_RAW', 'RW'), False)))
+def test_cdg_canonical_data(subtypes: tuple[str, str], exact: bool, tmp_path: Path) -> None:
+    '''CD+G images MUST only have canonical data if all of their subcode is raw, and it MUST be what `frit rom convert` writes.'''
+    tracks: list[tuple[str, str, bytes, bytes | None]] = []
+
+    for number, subtype in enumerate(subtypes, 1):
+        audio = bytes((number * index) & 0xff for index in range(4 * RAW_SECTOR_SIZE))
+        # The packs differ, so that a wrong order would be noticed.
+        subcode = b''.join(_subcode_pack(mode=1, item=1)[:4] + bytes((number * 16 + index,)) + bytes(19) for index in range(16))
+        tracks.append(('AUDIO', subtype, audio, subcode))
+
+    chd = tmp_path / 'karaoke.chd'
+    chd.write_bytes(build_cd_chd(tracks))
+    rom = CDGCHD(chd)
+
+    if not exact:
+        assert rom.canonical_data is None
+        return
+
+    CDGCUE.convert(rom, tmp_path / 'karaoke.cue')
+    files = canonical_files(rom)
+    assert files == {f' (Track {number}).bin': (tmp_path / f'karaoke (Track {number:02}).bin').read_bytes() for number in (1, 2)}
+    assert {len(data) for data in files.values()} == {4 * CHD_FRAME_SIZE}
+
+
+def test_graphics_lock_streams() -> None:
+    '''The streams of a track and its subcode are shared with other views, so they MUST be locked while they are read.'''
+    audio, subcode = bytes(range(256)) * (2 * RAW_SECTOR_SIZE // 256) + bytes(96), bytes(range(96)) * 2
+    track = CUETrack(LockCheckedStream(audio), start=0, size=2 * RAW_SECTOR_SIZE, number=1, track_type=CUETrackType.AUDIO)
+    graphics = disc_track_stream(cd._graphics_track(track, LockCheckedStream(subcode)))
+    assert graphics.read() == b''.join(
+        audio[index * RAW_SECTOR_SIZE:(index + 1) * RAW_SECTOR_SIZE] + subcode[index * 96:(index + 1) * 96] for index in range(2)
+    )
+
+
+def test_cdg_dropped_pregap(tmp_path: Path) -> None:
+    '''CD+G images that lack a pregap MUST NOT have canonical data.'''
+    subcode = _subcode_pack(mode=1, item=1) * 4
+    data = b''.join(bytes(RAW_SECTOR_SIZE) + subcode for _ in range(4))
+    chd = tmp_path / 'karaoke.chd'
+    chd.write_bytes(build_legacy(4, hunk_bytes=len(data), hunks=(compressed_hunk(data),), metadata=(
+        cht2(1, 'AUDIO', 4, subtype='RW_RAW', pregap=2, pgtype='VMODE1'),
+    )))
+    rom = CDGCHD(chd)
+    assert (len(rom.match_views), rom.canonical_data) == (3, None)
 
 
 @pytest.mark.parametrize('files,cue_fmt,chd_fmt', (

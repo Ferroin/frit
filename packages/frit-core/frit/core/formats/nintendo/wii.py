@@ -707,6 +707,7 @@ class WiiGCZ(
 ):
     '''Nintendo Wii Optical Disc images in Dolphin's GCZ format.'''
     __slots__ = ()
+    _CANONICAL_IMAGE = True
 
     @classmethod
     def _load(cls: type[WiiGCZ], file: FileObjectInfo) -> ROBinary:
@@ -920,6 +921,7 @@ class WiiRVZ(
 ):
     '''Nintendo Wii Optical Disc images in RVZ format.'''
     __slots__ = ()
+    _CANONICAL_IMAGE = True
 
     @classmethod
     def _load(cls: type[WiiRVZ], file: FileObjectInfo) -> ROBinary:
@@ -954,6 +956,7 @@ class WiiWIA(
 ):
     '''Nintendo Wii Optical Disc images in WIA format.'''
     __slots__ = ()
+    _CANONICAL_IMAGE = True
 
     @classmethod
     def _load(cls: type[WiiWIA], file: FileObjectInfo) -> ROBinary:

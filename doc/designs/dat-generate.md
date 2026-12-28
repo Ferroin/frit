@@ -618,9 +618,10 @@ out, as today.
 
 **Compatibility.** FRIT versions before this change reject a whole Logiqx or ClrMamePro file that contains a placeholder
 with the size `-`, while they load the `0` form, and an FDAT. FRIT still writes `-`, because it says that the size is
-unknown, while `0` looks like an empty file. According to their source, RomVault and igir load a file with `-`, but igir
-normally counts the game as incomplete. The `0` form was not checked for them. The summary says when a DAT contains
-placeholders. The FDAT specification stays at version 1.0, with a dated note that an item of any status may lack size
+unknown, while `0` looks like an empty file. In a test with a one-track disc, igir, RomVault and oxyromon all loaded a
+file with `-`, but none of them accepted the original CUE sheet. igir did not write the BIN/CUE at all, although it wrote
+the CHD. RomVault and oxyromon found the BIN file, but not the CHD. The `0` form was not checked for them. The summary
+says when a DAT contains placeholders. The FDAT specification stays at version 1.0, with a dated note that an item of any status may lack size
 and hashes, and that this means its data is not recorded.
 
 **ClrMamePro handles neither form cleanly.** It treats a size of `0` as a valid file with a length of zero, and reports

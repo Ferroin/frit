@@ -15,6 +15,7 @@ from ...rom.optical.chd.codec import CD_FRAME_SIZE, CODECS
 from ...rom.optical.chd.dvd import DEFAULT_DVD_CODECS, DEFAULT_DVD_HUNK_SIZE, DVD_SECTOR_SIZE
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from typing import Self
 
 
@@ -146,9 +147,11 @@ def chd_plugin(
     target_module: str,
     cd: bool = False,
     dvd: bool = False,
-    changed_formats: tuple[str, ...] = (),
+    changed_formats: Mapping[str, tuple[int, int, int]] = frozendict(),
 ) -> type[FormatPlugin[FormatPluginConfig]]:
-    '''Build a FormatPlugin subclass whose configuration holds the CHD write options returned by get_cd_options() and get_dvd_options().'''
+    '''Build a FormatPlugin subclass whose configuration holds the CHD write options returned by get_cd_options() and get_dvd_options().
+
+       `changed_formats` maps the IDs of formats whose data for hashing changed to the last release before the change.'''
     config_cls: type[FormatPluginConfig]
     if cd and dvd:
         config_cls = CHDPluginConfig
@@ -172,7 +175,7 @@ def chd_plugin(
         def rom_info_cache_action(
             self: Self, format_id: str, previous_version: str, current_version: str,
         ) -> ROMInfoCacheAction:
-            if format_id in changed_formats and crossed_release(previous_version, current_version, (0, 2, 0)):
+            if format_id in changed_formats and crossed_release(previous_version, current_version, changed_formats[format_id]):
                 return ROMInfoCacheAction.REFRESH_ALL
             return super().rom_info_cache_action(format_id, previous_version, current_version)
 

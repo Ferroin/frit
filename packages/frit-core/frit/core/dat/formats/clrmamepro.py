@@ -32,6 +32,7 @@ lazy from frit.core.types.format import InvalidFormat
 lazy from frit.core.util import write_all
 
 lazy from ._clrmamepro import _HASHES, _ITEM_FIELDS, _decode, _entry, _metadata, _parse, _tokens
+lazy from ._placeholder import PlaceholderWriter
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -74,9 +75,10 @@ class _BlockWriter:
 
        A writer belongs to a single write, and is not meant to be used from
        several threads at once.'''
-    __slots__ = ('__entry', '__item', '__recorder')
+    __slots__ = ('__entry', '__item', '__recorder', 'placeholders')
 
-    def __init__(self: Self, recorder: LossRecorder) -> None:
+    def __init__(self: Self, recorder: LossRecorder, entries: Sequence[DatabaseEntry]) -> None:
+        self.placeholders = PlaceholderWriter(entries)
         self.__recorder = recorder
         self.__entry: str | None = None
         self.__item: str | None = None
@@ -197,10 +199,13 @@ def _item_line(entry: str, item: EntryItem, cmp: _BlockWriter) -> str:
         return f'\tsample {cmp.quote(item.name, "name")}'
 
     parts = [f'name {cmp.quote(item.name, "name")}']
-    parts.extend(cmp.bare('size', None if item.size is None else str(item.size)))
+    placeholder = cmp.placeholders.hashes(item)
+    hashes = item.hashes if placeholder is None else placeholder
+    size = None if item.size is None else str(item.size)
+    parts.extend(cmp.bare('size', size if placeholder is None else '-'))
 
     for name, key in _WRITTEN_HASHES:
-        parts.extend(cmp.bare(key, item.hashes.get(name)))
+        parts.extend(cmp.bare(key, hashes.get(name)))
 
     if item.dump_status is not DumpStatus.GOOD:
         parts.append(f'status {item.dump_status.value}')
@@ -347,7 +352,7 @@ class ClrMameProDAT(
         recorder: LossRecorder,
         /,
     ) -> None:
-        cmp = _BlockWriter(recorder)
+        cmp = _BlockWriter(recorder, entries)
         write_all(target, ''.join(f'{line}\n' for line in _header_lines(metadata, cmp)).encode('utf-8'))
 
         for entry in entries:

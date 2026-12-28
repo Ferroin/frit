@@ -20,8 +20,12 @@ import pytest
 
 from frit.core.rom.optical.cue import CUETrackType
 lazy from frit.core.file import open_file
+lazy from frit.core.formats.fallback.disc import GenericCHD
+lazy from frit.core.formats.media.cd import AudioCDCHD
 lazy from frit.core.rom.optical.base import MAX_CUE_SIZE, SiblingFiles, load_ccd, load_chd, load_cue, load_gdi, load_iso, load_mds, load_toc
+lazy from frit.core.rom.optical.chd.codec import CD_FRAME_SIZE
 lazy from frit.core.rom.optical.subchannel import channels_to_interleaved, interleaved_channel, q_crc, q_frame, sbi_data
+lazy from tests.core.rom.optical.chd.builder import build_legacy, cht2, compressed_hunk
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_mds
 
 if TYPE_CHECKING:
@@ -143,6 +147,7 @@ def test_load_chd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
         assert len(source.files) == len(source.tracks)
         assert source.libretro_source == str(path)
         assert len(source.lbas) == len(source.tracks)
+        assert (source.exact, source.sheet) == (True, '.cue')
 
     with open_file(path) as opened, pytest.raises(ValueError, match='does not contain a GD-ROM'):
         load_chd(opened, gd_rom=True)
@@ -158,9 +163,26 @@ def test_load_gd_rom_chd(get_test_data: Callable[[str], Path], tmp_path: Path) -
 
         assert [track.number for track in source.tracks] == [1, 2, 3, 4, 5]
         assert source.lbas == (0, 20, 45000, 45020, 45024)
+        assert (source.exact, source.sheet) == (True, '.gdi')
 
     with open_file(path) as opened, pytest.raises(ValueError, match='does not contain a CD'):
         load_chd(opened)
+
+
+@pytest.mark.parametrize(('pregap_type', 'exact'), (('VAUDIO', True), ('VMODE1', False), ('AUDIO', True)))
+def test_load_chd_pregap(pregap_type: str, exact: bool, tmp_path: Path) -> None:
+    '''An image MUST NOT be exact if a pregap stored in it is dropped, as an audio track cannot hold one of data.'''
+    data = bytes(CD_FRAME_SIZE * 8)
+    path = tmp_path / 'disc.chd'
+    path.write_bytes(build_legacy(4, hunk_bytes=len(data), hunks=(compressed_hunk(data),), metadata=(
+        cht2(1, 'AUDIO', 4), cht2(2, 'AUDIO', 4, pregap=2, pgtype=pregap_type),
+    )))
+
+    with open_file(path) as opened:
+        assert load_chd(opened).exact is exact
+
+    assert (GenericCHD(path).canonical_data is not None) is exact
+    assert (AudioCDCHD(path).canonical_data is not None) is exact
 
 
 def test_load_gdi(tmp_path: Path) -> None:

@@ -92,15 +92,41 @@ frit dat generate --form canonical ~/roms roms.fdat
 | ROMs with a copier or emulator header, such as SWC, iNES, A78, LNX, CAR, or a SuperCard header | The data after the header |
 | Famicom Disk System images with a fwNES header | The disk sides after the header |
 | Compressed 3DS files (ZCCI, ZCXI, Z3DSX, ZCIA) | The uncompressed CCI, CXI, 3DSX, or CIA file |
-| Everything else, including all disc images | The files as they are stored |
+| CDs in CHD files | One BIN file for each track, and a CUE sheet without a size and hashes |
+| CD+G and CD+EG discs in CHD files | The same, with the graphics after each sector in the BIN files |
+| GD-ROMs in CHD files | One BIN file for each track, and a GDI sheet without a size and hashes |
+| DVDs, Blu-ray discs, and UMDs in CHD files, and CSO and ZSO images | An ISO image |
+| GameCube and Wii discs in RVZ, WIA, and GCZ files | An ISO image |
+| Everything else | The files as they are stored |
 
 - The files get the extension of the canonical form, such as `game.sfc` for `game.smc`.
 - FRIT only lists data as canonical if it is certain to be exact. Other ROMs are listed as they are stored. If they
-  are not in canonical form, `stored_instead` names them. Examples are CHD files, iNES files with a trainer, and dumps
-  from a Game Doctor. Disc images will be unpacked in a later version.
+  are not in canonical form, `stored_instead` names them. Examples are iNES files with a trainer, dumps from a
+  Game Doctor, and disc images whose original data is not certain. Those are CISO, WBFS, NKit, and NFS images, CHD files
+  that store a gap between tracks which a CUE sheet cannot describe, and CD+G discs in CHD files whose graphics are not
+  stored in raw form.
+- Tracks are named as Redump does, such as `game (Track 1).bin`, or `game (Track 01).bin` if there are ten or more. A
+  disc with one track is `game.bin`.
 - `dat match` and `dat report` match a ROM with a header to such a DAT, as `DERIVED`. `manage` does not copy these ROMs,
   as they are not the files that the DAT describes. It does match ROMs without a header.
 - This cannot be combined with `--archives files`.
+
+### Sheets without data
+
+A disc image such as a CHD does not hold the CUE or GDI sheet that it was made from, and any sheet that FRIT could write
+would have other hashes than the original. The sheet is therefore listed without a size and hashes, and `without_data`
+names the games that have one. FRIT accepts any sheet with the same extension for it, and the match is at most `DERIVED`.
+
+In Logiqx XML and ClrMamePro DATs, such a sheet has a size of `-` and hashes made of the letter `x`, as Redump used to
+write them:
+
+| Tool | What it does with such a sheet |
+| --- | --- |
+| FRIT 0.3.0 and older | Rejects the whole DAT. FDAT files are not affected, but no disc with such a sheet matches completely. |
+| igir 5.8.1 | Loads the DAT. A disc as BIN and CUE files counts as incomplete and is not written, but a CHD file is. |
+| RomVault 3.7.6 | Loads the DAT and finds the BIN files, but not the sheet, which it leaves in ToSort. It does not match CHD files. |
+| oxyromon 0.26.0 | Loads the DAT and finds the BIN files, but not the sheet. It did not match a CHD file. |
+| ClrMamePro | Reports the size as an error in the DAT |
 
 ## Choosing ROMs
 

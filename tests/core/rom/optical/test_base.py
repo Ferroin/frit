@@ -41,7 +41,8 @@ from frit.core.rom.optical.base import (
 from frit.core.rom.optical.cue import CUETrack, CUETrackType
 lazy from frit.core.formats.fallback.disc import GenericCUE
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.base import ROM, ROMFile, ROMPart, ROMViewRole, ViewDerivation
+lazy from frit.core.rom.base import ROM, ROMFile, ROMPart, ROMView, ROMViewRole, ViewDerivation
+lazy from frit.core.rom.optical.base import canonical_tracks
 lazy from frit.core.rom.optical.chd import _native
 lazy from frit.core.types.format import FormatMatch
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_companion_cue, write_mds, write_toc
@@ -789,3 +790,32 @@ def test_optical_multi_source_and_single_pregap_hashes(tmp_path: Path, monkeypat
 
     with open_file(tmp_path / 'a.bin') as fobj, pytest.raises(ValueError, match='Unsupported raw CD sector size'):
         load_raw_cd(fobj, sector_size=2048)
+
+
+@pytest.mark.parametrize(('count', 'sheet', 'endings'), (
+    (1, None, ('.iso',)),
+    (1, '.cue', ('.bin',)),
+    (2, '.gdi', (' (Track 1).bin', ' (Track 2).bin')),
+    (10, '.cue', tuple(f' (Track {number:02}).bin' for number in range(1, 11))),
+    (2, None, None),
+))
+def test_canonical_tracks(count: int, sheet: str | None, endings: tuple[str, ...] | None) -> None:
+    '''The files MUST be named like those of Redump, with a sheet if the image was made from one.'''
+    tracks = tuple(
+        CUETrack(BytesIO(bytes(2352)), start=0, size=2352, number=number, track_type=CUETrackType.AUDIO) for number in range(1, count + 1)
+    )
+    source = DiscSource(
+        raw=ROMFile(file=BytesIO(b'1'), name='disc.chd'), tracks=tracks, lbas=(0,) * count, files=frozendict(), libretro_source='disc.chd',
+        separate_files=False, exact=True, sheet=sheet,
+    )
+    views = tuple(ROMView(name=f'{track.number}', role=ROMViewRole.DERIVED, data=track) for track in tracks)
+    canonical = canonical_tracks(views, source)
+
+    if endings is None:
+        assert canonical is None
+    else:
+        assert canonical is not None
+        assert (tuple(file.ending for file in canonical.files), canonical.sheets) == (endings, () if sheet is None else (sheet,))
+        assert tuple(file.view for file in canonical.files) == views
+
+    assert canonical_tracks(views[1:], source) is None

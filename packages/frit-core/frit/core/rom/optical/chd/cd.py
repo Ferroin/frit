@@ -416,6 +416,16 @@ class CHDCD:
         return self._tag in _GD_TAGS
 
     @property
+    def pregaps_exposed(self: Self) -> bool:
+        '''Whether the files hold every stored pregap, so that they are exactly those the image was made from.'''
+        return all(track.pregap_exposed or not (track.pregap_stored and track.pregap) for track in self._tracks)
+
+    @property
+    def sheet_extension(self: Self) -> str:
+        '''The extension of the sheet that such an image is made from, which it does not hold.'''
+        return '.gdi' if self.gd_rom else '.cue'
+
+    @property
     def name(self: Self) -> str:
         return self._name
 

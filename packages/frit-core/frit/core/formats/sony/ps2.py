@@ -698,6 +698,7 @@ class PlayStation2CHD(
             libretro_source=str(file.path),
             lbas=(0,),
             chd=view.chd,
+            exact=True,
         )
 
     @property

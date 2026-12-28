@@ -448,6 +448,8 @@ def check_descriptor_formats(
         ignored = {'path': None, 'paths': None, 'format': None, 'hashes': None}
         assert rom.info | ignored == expected.info | ignored
         assert rom.media == expected.media
+        # Nothing is known about how the program that wrote the image changed the data.
+        assert rom.canonical_data is None
         assert rom._disc_source is not None
         if data_file is None:
             assert 'file01' not in rom

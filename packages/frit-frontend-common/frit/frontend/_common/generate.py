@@ -219,8 +219,8 @@ class GenerateSummary:
        `renamed` holds the path, original name and final name of games,
        `patched` the names of those with applied patches, `stored_instead`
        the names of those that were to be listed in canonical form, but have
-       no exact one, and
-       `decoded_names` the names of games and of their files that have the
+       no exact one, `without_data` the names of those with a sheet that is
+       listed without a size and hashes, and `decoded_names` the names of games and of their files that have the
        name of a compressed file, but the hashes of its unpacked data.
        `refused_names` holds the names of games that run_manage() may skip,
        and the reasons. `settings` holds the options that were used, and
@@ -236,6 +236,7 @@ class GenerateSummary:
     renamed: tuple[tuple[Path, str, str], ...] = ()
     patched: tuple[str, ...] = ()
     stored_instead: tuple[str, ...] = ()
+    without_data: tuple[str, ...] = ()
     decoded_names: tuple[tuple[str, str], ...] = ()
     refused_names: tuple[tuple[str, str], ...] = ()
     settings: frozendict[str, object] = frozendict()
@@ -260,6 +261,7 @@ class GenerateSummary:
             'renamed': [{'path': str(path), 'from': old, 'to': new} for path, old, new in self.renamed],
             'patched': list(self.patched),
             'stored_instead': list(self.stored_instead),
+            'without_data': list(self.without_data),
             'decoded_names': [{'game': game, 'file': name} for game, name in self.decoded_names],
             'refused_names': [{'game': game, 'reason': reason} for game, reason in self.refused_names],
             'reports': [report.serializable_info for report in self.reports],
@@ -766,7 +768,7 @@ def _verified_digests(
 def _hash_rom(found: FoundROM, disk_cache: ROMDiskCache | None, settings: _HashSettings, /) -> _HashedROM:
     '''Hash the files of a ROM, and check that an entry with these hashes matches it.'''
     check_unchanged(found.reference)
-    items = []
+    items: list[EntryItem] = []
     decoded = []
 
     with cached_source(
@@ -785,6 +787,9 @@ def _hash_rom(found: FoundROM, disk_cache: ROMDiskCache | None, settings: _HashS
         if settings.form is ROMForm.CANONICAL and found.canonical is not None:
             for file, view in stored:
                 _verified_digests(rom, view, file, (), settings)
+
+            # FRIT does not make up a sheet, as other tools would report the original as wrong.
+            items.extend(EntryItem(name=f'{found.name}{sheet}') for sheet in found.canonical.sheets)
 
             for index, ending in found.canonical.files:
                 data = views[index].data
@@ -1158,6 +1163,7 @@ class _Generator:
             stored_instead=tuple(
                 entry.name for entry in entries if self.__options.form is ROMForm.CANONICAL and _is_converted(found[entry.game.path])
             ),
+            without_data=tuple(entry.name for entry in entries if any(item.size is None for item in entry.items)),
             patched=tuple(entry.name for entry in entries if found[entry.game.path].reference.patches),
             decoded_names=tuple(decoded),
             refused_names=refused,

@@ -40,6 +40,7 @@ lazy from frit.core.rom.optical.gcwii import GAMECUBE_DISC_SIZE
 lazy from frit.core.rom.optical.rvz import RVZCompression, RVZDiscType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.dolphin_images import build_ciso, build_gamecube_image as build_image, build_gcz, build_wia
+lazy from tests.helpers import canonical_files
 lazy from tests.isz_images import build_isz
 
 if TYPE_CHECKING:
@@ -309,6 +310,8 @@ def test_gamecube_rvz_and_compound(tmp_path: Path) -> None:
     target = tmp_path / 'decoded.iso'
     GameCubeISO.convert(rom, target)
     assert target.read_bytes() == iso_data
+    assert canonical_files(rom) == {'.iso': iso_data}
+    assert GameCubeISO(target).canonical_data is None
 
     for alias in ('nintendo-gamecube-rvz', 'gamecube-rvz', 'gc-rvz'):
         assert FORMAT_REGISTRY[alias] is GameCubeRVZ
@@ -363,6 +366,8 @@ def test_gamecube_container_formats(fmt: str, suffix: str, build: Callable[[byte
     data.seek(0)
     assert data.read(IMAGE_SIZE) == iso_data
     assert data.read(0x10) == (bytes(0x10) if size > IMAGE_SIZE else b'')
+    # Blocks can be missing from a CISO image, and its size is not that of the original.
+    assert canonical_files(rom) == (None if fmt == 'ciso' else {'.iso': iso_data})
 
 
 def test_gamecube_container_formats_reject_other_images(tmp_path: Path) -> None:

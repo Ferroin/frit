@@ -11,7 +11,7 @@ lazy from pathlib import Path
 
 from ._common import DATA_TRACK_TYPES, ERRORS, MODE2_TRACK_TYPES, PRIORITY, fs_file, open_filesystem
 from ..platform import Platform
-from ...rom.base import CompoundROMFormat, ROMFile
+from ...rom.base import CompoundROMFormat, ROMFile, ROMView, ROMViewRole, ViewDerivation
 from ...rom.hash import RANotSupported
 from ...rom.optical.base import (
     CDUserData,
@@ -35,21 +35,22 @@ lazy from ...file import open_file, retain_opened_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
 lazy from ...rom.optical import retroarch
-lazy from ...rom.optical.base import retain_disc_sources
+lazy from ...rom.optical.base import disc_track_stream, retain_disc_sources
 lazy from ...rom.optical.chd.cd import CHDCD
 lazy from ...rom.optical.chd.codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
 lazy from ...rom.optical.chd.content import open_chd_file
 lazy from ...rom.optical.gcwii import BlockStream
 lazy from ...rom.optical.mds import InterleavedTrack
 lazy from ...types.format import FormatMatch, InvalidFormat
+lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence
-    from typing import Any, Final, Self
+    from typing import Any, ClassVar, Final, Self
 
     from ...file import FileObjectInfo
     from ...file.patch import Patch
-    from ...rom.base import ROMPart
+    from ...rom.base import CanonicalData, ROMPart
     from ...types.file import ROBinary
 
 _SUBCODE_PACK_SIZE: Final = 24
@@ -79,6 +80,8 @@ def _load_cd_chd(file: FileObjectInfo) -> tuple[DiscSource, frozendict[int, ROBi
         libretro_source=str(file.path),
         lbas=view.lbas,
         chd=view.chd,
+        exact=view.pregaps_exposed,
+        sheet=view.sheet_extension,
     )
     return source, frozendict(view.subcodes)
 
@@ -224,12 +227,15 @@ def _graphics_block(track: CUETrack, sub: ROBinary, *, index: int) -> bytes:
     '''Interleave a batch of audio sectors with their complete R-W graphics data.'''
     first = index * 64
     count = min(64, track.size // CD_SECTOR_SIZE + track.stored_pregap - first)
-    sub.seek(first * CD_SUBCODE_SIZE)
-    graphics = sub.read(count * CD_SUBCODE_SIZE)
+    # Other views of the ROM read the same streams.
+    with stream_lock(sub):
+        sub.seek(first * CD_SUBCODE_SIZE)
+        graphics = sub.read(count * CD_SUBCODE_SIZE)
     if len(graphics) != count * CD_SUBCODE_SIZE:
         raise InvalidFormat('Truncated CD graphics subchannel data')
-    track.file.seek(track.start + (first - track.stored_pregap) * CD_SECTOR_SIZE)
-    audio = track.file.read(count * CD_SECTOR_SIZE)
+    with stream_lock(track.file):
+        track.file.seek(track.start + (first - track.stored_pregap) * CD_SECTOR_SIZE)
+        audio = track.file.read(count * CD_SECTOR_SIZE)
     if len(audio) != count * CD_SECTOR_SIZE:
         raise InvalidFormat('Truncated CD audio data')
     return b''.join(
@@ -257,7 +263,10 @@ def _graphics_track(track: CUETrack, sub: ROBinary) -> CUETrack:
 
 class _CDMediaDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
     '''Base class for CD-based generic media disc images.'''
-    __slots__ = ('__source', '__track_parts', '__subcodes')
+    __slots__ = ('__graphics', '__source', '__track_parts', '__subcodes')
+
+    # Whether tracks with raw subcode data are also offered for matching together with that data.
+    _GRAPHICS_VIEWS: ClassVar[bool] = False
 
     def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
         super().__init__(path, skip_container_formats=skip_container_formats)
@@ -278,6 +287,13 @@ class _CDMediaDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
                 self._parts[f'file{index:02}'] = ROMFile(file=stream, name=name)
         self._parts['data'] = ConcatenatedROMPart(tuple(self.__source.files.values()), name='ROM data')
         self._parts |= self.__track_parts
+        self.__graphics = frozendict({
+            track.number: ROMView(
+                name=f'track{track.number:02}-cdg.bin', role=ROMViewRole.DERIVED, derivations=frozenset({ViewDerivation.EXTRACTED}),
+                data=ROMFile(file=disc_track_stream(_graphics_track(track, track.subchannel)), name=f'track{track.number:02}-cdg.bin'),
+            )
+            for track in self.__source.tracks if self._GRAPHICS_VIEWS and track.subchannel is not None
+        })
 
     @classmethod
     def _load(cls: type[_CDMediaDisc], file: FileObjectInfo) -> tuple[DiscSource, frozendict[int, ROBinary]]:
@@ -334,6 +350,35 @@ class _CDMediaDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
             for track in self.__source.tracks
         )
         return replace(self.__source, tracks=tracks)
+
+    @property
+    def match_views(self: Self) -> tuple[ROMView, ...]:
+        '''The data of the ROM that may be compared against records of individual files, as described for OpticalROM.
+
+           Tracks with raw subcode data in a CHD are followed by views of
+           the same tracks with that data after each sector, as it is
+           stored in the BIN files of CD+G tracks.'''
+        return (*super().match_views, *self.__graphics.values())
+
+    @property
+    def canonical_data(self: Self) -> CanonicalData | None:
+        '''The files the image was made from, as described for OpticalROM.
+
+           Tracks with subcode data in a CD+G or CD+EG image include it. If
+           any of it is not stored as raw data, its original form is not
+           known, so there is no canonical form.'''
+        canonical = super().canonical_data
+
+        if canonical is None or not self._GRAPHICS_VIEWS:
+            return canonical
+
+        if any(number not in self.__graphics for number in self.__subcodes):
+            return None
+
+        return replace(canonical, files=tuple(
+            replace(file, view=self.__graphics.get(track.number, file.view))
+            for file, track in zip(canonical.files, self.__source.tracks, strict=True)
+        ))
 
     @property
     def _hash_data(self: Self) -> ROMPart:
@@ -561,6 +606,7 @@ class CDGCHD(
 ):
     '''CD+G disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
+    _GRAPHICS_VIEWS = True
 
 
 CDG: Final = CompoundROMFormat(
@@ -637,6 +683,7 @@ class CDEGCHD(
 ):
     '''CD+EG disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
+    _GRAPHICS_VIEWS = True
 
 
 CDEG: Final = CompoundROMFormat(
