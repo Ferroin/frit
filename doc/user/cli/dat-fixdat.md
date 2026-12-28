@@ -58,6 +58,10 @@ One copy is enough for all games that need the file, such as a parent and its cl
 
 If in doubt, a file is listed: it is better to be told about a file that you have than to miss one that you lack.
 
+Some GD-ROMs in images are listed although nothing is missing. A CHD that was made from a GDI dump can divide the disc
+into tracks differently from the BIN/CUE dump that Redump lists, as the gap between two tracks can belong to either of
+them. The tracks next to such a gap then have other lengths and hashes, and are listed along with the `.cue`.
+
 Items that the DAT marks as `nodump` are ignored, as nobody has them, and so are audio samples.
 
 ### What can be missing without being listed
