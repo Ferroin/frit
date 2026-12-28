@@ -211,7 +211,7 @@ parses them itself when [`cache.dat.disk-entries`](../CONFIG.md#cache) is `0`. T
 
 ## Filter DAT entries
 
-`dat match`, `dat report`, `dat convert`, `lr lookup`, and `lr report` accept the
+`dat match`, `dat report`, `dat convert`, `dat fixdat`, `lr lookup`, and `lr report` accept the
 [ROM filtering options of igir](https://igir.io/roms/filtering/), which select the DAT entries that ROMs are matched
 against, listed as missing, or written. `ra lookup` and `ra report` accept only `--filter-regex` and
 `--filter-regex-exclude`, which select RetroAchievements games by title, since their titles do not follow the naming
@@ -343,7 +343,8 @@ Commands that write files generally print nothing on success. Check the exit sta
 `frit manage` prints a summary, and exits with status 15 if it could only do part of its work, because some files could
 not be read or written or the run ended early, such as when the disk is full. See [its guide](manage.md) for what each
 result means. `frit dat generate` does the same if games are missing from the DAT, as [its guide](dat-generate.md)
-explains.
+explains. For `frit dat fixdat`, status 15 means that files could not be read, so that they are listed as missing, or that
+a missing file could not be recorded. See [its guide](dat-fixdat.md).
 
 `--config-file FILE` (`-c FILE`) selects a configuration file; otherwise FRIT searches its user configuration folder for one.
 Command-line options override configuration values. See the [configuration guide](../CONFIG.md) for how configuration
@@ -484,6 +485,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `dat info DATFILE` | Dump DAT metadata. |
 | `dat convert SOURCE OUTPUTFORMAT OUTPUT` | Convert a DAT file, or a managed database with `--db`, to a Logiqx XML, ClrMamePro, or FDAT file. |
 | `dat generate SOURCE [OUTPUT]` | Write a [DAT that lists the ROMs](dat-generate.md) in a directory or archive. |
+| `dat fixdat SOURCE OUTPUT` | Write [DATs that list only the files that a collection lacks](dat-fixdat.md), one for each DAT that it is compared with. |
 | `dat cache [DATPATH]` | Pre-populate the DAT cache with a DAT file or directory of DAT files. |
 | `dat match [DATPATH] ROMFILE` | Match a ROM against DAT files, configured DATs, or managed databases, optionally [filtering the entries](#filter-dat-entries). When several entries match the ROM, the order of the matches is not guaranteed. |
 | `dat report [DATPATH] DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DAT files, configured DATs, or managed databases. |
@@ -538,7 +540,8 @@ in your installation. Use `frit ra hash` and `frit lr crc` for the corresponding
 By default, `rom info` uses the `unknown-raw` format for an unrecognized file. It reports `Unrecognized file`
 and exits successfully. This includes empty files
 and archives containing exactly one file. Scripts that use the exit status to check for a recognized ROM should pass
-`--no-raw-fallback`. The `dat match` and `dat report` commands also accept `--raw-fallback/--no-raw-fallback`.
+`--no-raw-fallback`. The `dat match`, `dat report`, and `dat fixdat` commands also accept
+`--raw-fallback/--no-raw-fallback`.
 When omitted, the option follows the [raw-fallback setting](../CONFIG.md#raw-fallback).
 
 With the fallback enabled, `dat report` also uses `unknown-raw` for a file that matches other formats but cannot be
@@ -752,7 +755,7 @@ These commands take the formats and hashes of ROMs from the [ROM cache](../CONFI
 changed, and add what is missing:
 
 - `rom info`, which also keeps the metadata, and `rom report`;
-- `dat match` and `dat report`;
+- `dat match`, `dat report`, and `dat fixdat`;
 - `lr crc`, `lr lookup`, and `lr report`;
 - `ra hash`, `ra lookup`, and `ra report`;
 - `manage`, for the files in the source directory. Files in the target are always read.

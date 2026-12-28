@@ -133,7 +133,7 @@ of the range of those defaults.
 
 A default DAT file or directory of DAT files, used by the CLI `dat match` and `dat cache` commands when `DATPATH` is
 omitted and by `dat report` as described in the [CLI documentation](cli/README.md#report-on-a-directory-of-roms-against-dats),
-and by the MCP `dat_match`, `dat_cache`, and `dat_report` tools when no DAT is given. The MCP server caches it
+by `dat fixdat`, and by the MCP `dat_match`, `dat_cache`, and `dat_report` tools when no DAT is given. The MCP server caches it
 in the background when it starts and after each reload, as described in the [MCP documentation](mcp/README.md). Defaults to `null` (unset).
 
 ### `logging`
@@ -196,7 +196,7 @@ available hashes with `all`. Unlike those, this option does not accept `+` or `-
 ### `raw-fallback`
 
 Defaults to `true`. Use the `unknown-raw` format for unrecognized files in the CLI commands `rom info`, `dat match`,
-and `dat report` and the corresponding MCP tools. A command's explicit option overrides this setting. Disabling it
+`dat report`, and `dat fixdat` and the corresponding MCP tools. A command's explicit option overrides this setting. Disabling it
 excludes `unknown-raw` from autodetection even if its plugin priority was lowered. `dat generate`, and `manage` without a
 DAT, only use it if their option is given.
 
@@ -212,6 +212,8 @@ When this is `false`, the default, the recorded CRC32 is used without reading th
 reported with `valid` set to `null`, because it was not checked. A damaged member can then report the CRC32 it should
 have instead of the one it has. When this is `true`, the CRC32 is computed from the member data, in the same pass as
 the other digests of the ROM, and the container checksum reports whether the two match.
+
+`dat generate` and `dat fixdat` always verify the recorded digests, whatever this option is set to.
 
 Set this option to the boolean `true` or `false`.
 

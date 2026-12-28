@@ -4,7 +4,8 @@ FRIT can convert DAT files, and the databases it manages, to Logiqx XML (`logiqx
 FRIT FDAT (`fdat`) DAT files. Use `frit dat convert` from the [CLI](cli/README.md#convert-dat-files), or the `dat_convert` tool of the
 [MCP server](mcp/README.md#dat-conversion). This page describes what a conversion keeps, and what it can lose.
 
-To make a new DAT from a directory of ROMs, see [Generating a DAT from ROMs](cli/dat-generate.md).
+To make a new DAT from a directory of ROMs, see [Generating a DAT from ROMs](cli/dat-generate.md). To
+make one that lists only the files that a collection lacks, see [its guide](cli/dat-fixdat.md).
 
 ## What can be converted
 

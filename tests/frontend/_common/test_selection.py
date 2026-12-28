@@ -35,6 +35,7 @@ lazy from tests.dolphin_images import build_gamecube_image
 lazy from tests.frontend.rom_library import Library, never_choose
 lazy from tests.helpers import (
     require_named_pipes,
+    require_permissions,
     require_symlinks,
     synthetic_gb_rom,
     synthetic_n64_rom,
@@ -835,6 +836,19 @@ def test_unreadable_track(library: Library) -> None:
     assert result.games == ()
     assert [(failure.path, 'Bad CRC-32' in failure.error) for failure in result.errors] == [(archive, True)]
     assert result.skipped == {}
+
+
+def test_unreadable_file_of_set(library: Library) -> None:
+    '''A set of files MUST be an error as a whole if one of them cannot be read, and MUST NOT supply the others.'''
+    require_permissions(library.roms)
+    for name in ARCADE:
+        library.write(name, name.encode())
+    library.dat('dat', {'Set': {name: name.encode() for name in ARCADE}, 'First': {'first': ARCADE[0].encode()}})
+    (library.roms / ARCADE[1]).chmod(0)
+    result = library.select()
+
+    assert result.games == ()
+    assert [(failure.path, 'Permission denied' in failure.error) for failure in result.errors] == [(library.roms, True)]
 
 
 def test_member_without_recorded_size(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
