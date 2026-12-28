@@ -3,6 +3,8 @@
 
 '''Tests for the scanning of directories shared by the frontends.'''
 
+import os
+
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import nullcontext
 from dataclasses import replace
@@ -21,7 +23,7 @@ lazy from frit.core.file.patch import DEFAULT_LIMITS
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.frontend._common import rom_environment
 lazy from frit.frontend._common.rom_cache import close_rom_caches
-lazy from tests.helpers import require_symlinks
+lazy from tests.helpers import require_named_pipes, require_symlinks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterator
@@ -494,6 +496,62 @@ def test_scan_path_excluded(tmp_path: Path) -> None:
     assert seen == {'.', 'folder', 'other', 'other/d', 'sub', 'sub/a', 'target'}
     assert report.ignored == 2
     assert not report.errors
+
+
+def _scan_directory(path: Path) -> tuple[Path, ...]:
+    '''Return the children that scan_path() lists for a directory that is not a ROM.'''
+    result: scan_module.ScanResult[None] = scan_module.scan_path(path, _options(path), FormatMatch.FULL_MATCH, lambda *_, chosen: ())
+    assert result.error is None
+    return result.children
+
+
+def test_scan_path_broken_links(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''Links that lead nowhere MUST be logged as warnings, without changing which paths are scanned.'''
+    require_symlinks(tmp_path)
+    (tmp_path / 'file').touch()
+    (tmp_path / 'link').symlink_to(tmp_path / 'file')
+    (tmp_path / 'broken').symlink_to(tmp_path / 'missing')
+    (tmp_path / 'loop').symlink_to(tmp_path / 'loop')
+
+    with caplog.at_level('INFO', logger=scan_module.__name__):
+        assert _scan_directory(tmp_path) == (tmp_path / 'file', tmp_path / 'link')
+
+    assert [record.levelname for record in caplog.records] == ['WARNING', 'WARNING']
+    assert caplog.messages[0] == f'Skipping {tmp_path / "broken"}: it is a broken symbolic link'
+    assert caplog.messages[1].startswith(f'Skipping {tmp_path / "loop"}: ')
+
+
+def test_scan_path_unknown_entry(tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Entries that the system fails to describe MUST be logged as warnings with its reason.'''
+    entry = tmp_path / 'entry'
+    entry.touch()
+    path_type = type(entry)
+    stat = path_type.stat
+
+    def failing(self: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+        if self == entry:
+            raise PermissionError(13, 'Permission denied')
+        return stat(self, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(path_type, 'stat', failing)
+    monkeypatch.setattr(path_type, 'is_file', lambda self: self != entry)
+    monkeypatch.setattr(path_type, 'is_dir', lambda self: self == tmp_path)
+
+    assert _scan_directory(tmp_path) == ()
+    assert caplog.messages == [f'Skipping {entry}: Permission denied']
+
+
+def test_scan_path_special_files(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''Special files MUST be left out, and only be logged as information.'''
+    require_named_pipes(tmp_path)
+    os.mkfifo(tmp_path / 'pipe')
+
+    with caplog.at_level('INFO', logger=scan_module.__name__):
+        assert _scan_directory(tmp_path) == ()
+
+    assert [(record.levelname, record.getMessage()) for record in caplog.records] == [
+        ('INFO', f'Skipping {tmp_path / "pipe"}: it is neither a file nor a directory'),
+    ]
 
 
 def test_directory_contains(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

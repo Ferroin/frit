@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, cast
+lazy import errno
 lazy import os
 
 lazy from collections import deque
@@ -387,6 +388,23 @@ def _detect(
     return level, formats
 
 
+def _log_left_out(path: Path) -> None:
+    '''Log why an entry of a directory that is neither a directory nor a regular file is not scanned.'''
+    try:
+        path.stat()
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            reason = 'it is a symbolic link that leads back to itself'
+        elif isinstance(exc, FileNotFoundError) and path.is_symlink():
+            reason = 'it is a broken symbolic link'
+        else:
+            reason = exc.strerror or str(exc)
+
+        _LOGGER.warning(f'Skipping {path}: {reason}')
+    else:
+        _LOGGER.info(f'Skipping {path}: it is neither a file nor a directory')
+
+
 def scan_path[T](
     path: Path, options: ScanOptions, minimum: FormatMatch, describe: Describe[T], *, chosen: str | None = None,
     cached: CachedROM | None = None,
@@ -412,7 +430,9 @@ def scan_path[T](
        matches are not worth asking about.
 
        Only directories and regular files are listed as children of a
-       directory, so that special files are never opened. A directory in
+       directory, so that special files are never opened. Broken symbolic
+       links and other entries that cannot be examined are logged as
+       warnings, and special files as information. A directory in
        `options.excluded` has no children. The secondary
        paths of the ROMs loaded with load_rom() while describing the path
        are returned in ScanResult.claims.
@@ -450,7 +470,16 @@ def scan_path[T](
 
         if isinstance(node, Directory):
             stat = path.stat()
-            children = tuple(sorted(filter(lambda x: x.is_dir() or x.is_file(), path.iterdir())))
+            entries = sorted(path.iterdir())
+            children = tuple(entry for entry in entries if entry.is_dir() or entry.is_file())
+
+            if len(children) != len(entries):
+                found = frozenset(children)
+
+                for entry in entries:
+                    if entry not in found:
+                        _log_left_out(entry)
+
             return ScanResult(children=children, directory=(stat.st_dev, stat.st_ino))
 
         return ScanResult(children=tuple(sorted(child.path for child in node.children)))

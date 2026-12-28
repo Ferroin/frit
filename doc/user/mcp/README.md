@@ -411,6 +411,7 @@ others.
 The report tools scan in the same way as the CLI commands:
 
 - A directory is scanned level by level: the files in it are reported before those in its subdirectories and archives.
+- Broken symbolic links are left out, with a warning in the log of the server. This also applies to `manage`.
 - If a ROM cannot be loaded as the format that matches it best, the next format that matches it equally well is tried, in
   order of priority. If none of them can load it, `dat_report` uses the `unknown-raw` format when `raw_fallback` is
   enabled, and reports a `format_match` of `POSSIBLE_MATCH`. Otherwise, it is listed in `errors`.

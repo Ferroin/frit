@@ -61,6 +61,9 @@ archives are only listed as ROMs when they match at least as well as `POSSIBLE_M
 the files inside them. Special files such as named pipes are skipped, and a directory reached again through a symbolic
 link is not scanned twice.
 
+Every command that scans a directory logs a warning for each broken symbolic link in it, and for each entry whose type
+the system does not report. These warnings do not change the exit status.
+
 `--report-format` selects `csv` (the default), `yaml`, or `json`. A CSV report uses the Excel dialect with UTF-8
 encoding, a header row, and one row per ROM. YAML and JSON reports hold a single array with one object per ROM, keyed by
 the CSV column names:
