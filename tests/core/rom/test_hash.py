@@ -18,6 +18,7 @@ lazy import zlib
 lazy from concurrent.futures import ThreadPoolExecutor
 lazy from functools import partial
 lazy from threading import Event, get_ident
+lazy from zipfile import ZipFile
 
 import pytest
 lazy import blake3
@@ -51,13 +52,16 @@ from frit.core.rom.hash import (
     select_hashes,
     set_verify_recorded_hashes,
     update_hashes,
+    verify_recorded_hashes,
 )
+lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
 lazy from frit.core.rom.cache import HashValue
 lazy from frit.core.threads import reserve_threads, set_max_threads
 
 if TYPE_CHECKING:
-    from collections.abc import Buffer, Generator
+    from collections.abc import Buffer, Callable, Generator
+    from pathlib import Path
     from typing import Final, Literal
 
     from frit.core.rom.base import ROM
@@ -954,6 +958,57 @@ def test_trusted_digest_reverified() -> None:
     finally:
         set_verify_recorded_hashes(False)
     assert hashes['crc32'] == f'{zlib.crc32(b"data"):08x}'
+
+
+def test_verify_recorded_hashes_block(verify_recorded: None) -> None:
+    '''The setting of a block MUST replace that of the process, and that of any block around it, until the block is left.'''
+    with verify_recorded_hashes(False):
+        assert not get_verify_recorded_hashes()
+        with verify_recorded_hashes():
+            assert get_verify_recorded_hashes()
+        set_verify_recorded_hashes(True)
+        assert not get_verify_recorded_hashes()
+        with pytest.raises(KeyError), verify_recorded_hashes():
+            raise KeyError
+        assert not get_verify_recorded_hashes()
+    assert get_verify_recorded_hashes()
+
+
+def test_verify_recorded_hashes_threads() -> None:
+    '''A block in one thread MUST NOT change the setting of another thread.'''
+    entered, checked = Event(), Event()
+
+    def verify() -> bool:
+        with verify_recorded_hashes():
+            entered.set()
+            assert checked.wait(10)
+            return get_verify_recorded_hashes()
+
+    with ThreadPoolExecutor(1) as executor:
+        future = executor.submit(verify)
+        assert entered.wait(10)
+        try:
+            assert not get_verify_recorded_hashes()
+        finally:
+            checked.set()
+        assert future.result()
+
+
+def test_verify_recorded_hashes_archive(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''A wrong CRC32 recorded by a ZIP archive MUST be trusted outside of a block, and MUST NOT be returned in one.'''
+    path = tmp_path / 'game.zip'
+    # The header is far from the end of the data, as reading that far would already check the CRC32.
+    data = get_test_data('synthetic.sms').read_bytes() + bytes(0x20_0000)
+    recorded = zlib.crc32(data)
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('game.sms', data)
+    path.write_bytes(path.read_bytes().replace(recorded.to_bytes(4, 'little'), (recorded ^ 1).to_bytes(4, 'little')))
+
+    with select_hashes(('crc32',)):
+        assert SMSModern(path / 'game.sms').hashes['crc32'] == f'{recorded ^ 1:08x}'
+
+        with verify_recorded_hashes(), pytest.raises(Exception, match='CRC'):
+            SMSModern(path / 'game.sms').hashes['crc32']
 
 
 def test_recorded_digest_unknown_type() -> None:

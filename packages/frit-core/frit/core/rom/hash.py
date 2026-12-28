@@ -777,6 +777,9 @@ def _hash_stream(stream: ROBinary, digests: Collection[FullHash], *, size: int |
 #: set_verify_recorded_hashes().
 _VERIFY_RECORDED = False
 
+#: The setting of the innermost verify_recorded_hashes() block, or None outside of any.
+_VERIFY_OVERRIDE: Final[ContextVar[bool | None]] = ContextVar('_VERIFY_OVERRIDE', default=None)
+
 
 def set_verify_recorded_hashes(enabled: bool) -> None:
     '''Set whether digests recorded by containers are verified against the data they describe.
@@ -795,8 +798,30 @@ def set_verify_recorded_hashes(enabled: bool) -> None:
 
 
 def get_verify_recorded_hashes() -> bool:
-    '''Return whether digests recorded by containers are verified, as set by set_verify_recorded_hashes().'''
-    return _VERIFY_RECORDED
+    '''Return whether digests recorded by containers are verified.
+
+       This is the value of the innermost verify_recorded_hashes() block that
+       the caller is in, or else the one set by set_verify_recorded_hashes().'''
+    override = _VERIFY_OVERRIDE.get()
+
+    return _VERIFY_RECORDED if override is None else override
+
+
+@contextlib.contextmanager
+def verify_recorded_hashes(enabled: bool = True) -> Generator[None, None, None]:
+    '''Context manager setting whether digests recorded by containers are verified for the code in its block.
+
+       This has the effect of set_verify_recorded_hashes(), but only for the
+       current context, as described for the contextvars module, so that it
+       does not affect other threads. Blocks can be nested. Hashes that were
+       already computed keep their values, so ROMs should be loaded in the
+       block, and results from a cache should be looked up in it.'''
+    token = _VERIFY_OVERRIDE.set(bool(enabled))
+
+    try:
+        yield
+    finally:
+        _VERIFY_OVERRIDE.reset(token)
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -988,7 +1013,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
 
     def __use_recorded_components(self: Self) -> None:
         '''Take the component digests that archives record from them instead of computing them, unless verifying.'''
-        if _VERIFY_RECORDED:
+        if get_verify_recorded_hashes():
             return
         for name, digests in self.__component_recorded_digests().items():
             cached = self.__components.setdefault(name, {})
@@ -999,7 +1024,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
 
     def __use_recorded(self: Self) -> None:
         '''Take the digests of the whole stream that a container records from it instead of computing them, unless verifying.'''
-        if _VERIFY_RECORDED:
+        if get_verify_recorded_hashes():
             return
         for recorded in self.__recorded_digests().values():
             if recorded.type in _DIGESTS and recorded.type in self.__factories:
@@ -1231,7 +1256,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
         with self.__lock, self.__computing():
             if self.__container is None:
                 result = dict(self.__rom._hash_container)
-                verify = _VERIFY_RECORDED
+                verify = get_verify_recorded_hashes()
                 for name, digest in self.__recorded_digests().items():
                     if verify and isinstance(self.__computed.get(digest.type), _RecordedValue):
                         # A value trusted before verification was enabled is not evidence of validity.

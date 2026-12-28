@@ -99,6 +99,8 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
   - `frit.core.rom.fs`: embedded filesystem implementations (ISO 9660, UDF, FAT, Nitro, CTR, XDVDFS, OperaFS, CD-RTOS,
     CP/M, and N88-BASIC) and virtual-root path resolution (`frit.core.rom.fs.access`).
   - `frit.core.rom.hash`: `Hashes`, `FullHash`, `DeferredHash`, `select_hashes()`, and `available_hashes()`.
+    `verify_recorded_hashes()` verifies the checksums recorded by archives for one block of code, and
+    `set_verify_recorded_hashes()` for the whole process.
     `Hashes.known()` returns the hashes computed so far as `HashValue` objects, and `Hashes.preload()` uses such values
     for the same data instead of computing them again. `Hashes.match_digests()` returns the digests of one of
     `ROM.match_views` and keeps them with the others. `Hashes.compute_within()` runs all computations in a given context
