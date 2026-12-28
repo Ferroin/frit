@@ -35,7 +35,7 @@ lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom import hash as hash_module
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.frontend._common import manage, write as write_module
+lazy from frit.frontend._common import dat_load, manage, write as write_module
 lazy from frit.frontend._common.dat_filter import build_filter
 lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, check_options, run_manage
 lazy from frit.frontend._common.output_path import TargetRules
@@ -335,7 +335,7 @@ def test_template_dat_disappears(run: Run, monkeypatch: pytest.MonkeyPatch) -> N
     def fail(*_: object, **__: object) -> None:
         raise FileNotFoundError(errno.ENOENT, 'Gone')
 
-    monkeypatch.setattr(manage, 'get_node', fail)
+    monkeypatch.setattr(dat_load, 'get_node', fail)
     with pytest.raises(ManageDatError, match=r'Failed to load .*Gone'):
         run(run.library.dats, dir_template='{datFileName}')
 

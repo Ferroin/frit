@@ -14,19 +14,17 @@ import logging
 from concurrent.futures import BrokenExecutor, CancelledError
 from contextlib import nullcontext
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 lazy from functools import partial
-lazy from pathlib import Path, PurePath
+lazy from pathlib import Path
 
 from frit.core.dat.types import FILE_HASHES
 from frit.core.types.exceptions import FRITException
 lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.collection import DatabaseCollection
-lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.dat.filter import parse_regex
-lazy from frit.core.dat.formats.frit_cache import DATCache
 lazy from frit.core.dat.plugin import database_plugin
-lazy from frit.core.file.node import get_node, join_archive_member
+lazy from frit.core.file.node import join_archive_member
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import CompoundFormat
 
@@ -34,14 +32,14 @@ from .output_path import GameSubdir
 from .write import Overwrite, Reflink, WriteObserver
 lazy from .archive_output import CopyContainers, Packer, archive_format, glob_pattern
 lazy from .auxiliary import parse_auxiliary_files
-lazy from .dat_load import DatSources, database_collection
+lazy from .dat_load import DatLoadError, database_collection, load_dats
 lazy from .dat_source import DatSelection, resolve_dat_sources
 lazy from .match_hashes import match_hash_warnings
 lazy from .output_path import PathLayout, UnsafePath, member_paths, name_characters, portable_rules, probe_target
 lazy from .path_template import DAT_TOKENS, PathTemplate, PathToken
 lazy from .plan import make_plan
 lazy from .scan import RunCancelled, ScanOptions, describe_error, scan_root
-lazy from .selection import DatChanged, disk_folders, select_by_detection, select_with_dats
+lazy from .selection import DatChanged, select_by_detection, select_with_dats
 lazy from .write import ManageSummary, StopReason, WriteError, WriteOptions, check_directories, hash_source, run_plan
 
 if TYPE_CHECKING:
@@ -51,11 +49,11 @@ if TYPE_CHECKING:
     from typing import Final, Self
 
     from frit.config import Config
-    from frit.core.dat.base import FileDatabase
     from frit.core.dat.filter import EntryFilter
     from frit.core.file.node import CreateFlagValue
 
     from .auxiliary import AuxiliaryFilter
+    from .dat_load import LoadedDats
     from .dat_source import DatSource, ResolvedDatSource
     from .output_path import TargetRules
     from .scan import ChooseFormat, ScanFailure, ScanObserver
@@ -338,110 +336,8 @@ def _check_cancelled(cancelled: Callable[[], bool] | None, errors: tuple[ScanFai
         raise RunCancelled(errors)
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class _LoadedDats:
-    '''The DATs of a run, with their description for worker processes, and the folder of each below the directory given for it.
-
-       `file_names` holds the name of the file of each without its
-       extension, or None if it is not known. It is empty unless the
-       template needs these names.'''
-    collection: DatabaseCollection
-    sources: DatSources
-    folders: tuple[str, ...]
-    file_names: tuple[str | None, ...] = ()
-
-
-def _original_path(database: FileDatabase, /) -> Path:
-    '''Return the absolute path of the DAT that a database was loaded from, also if that was done through the disk cache.'''
-    source = database.source if isinstance(database, DATCache) else None
-    recorded = None if source is None else source.get('path')
-    return database.path.absolute() if recorded is None else Path(recorded)
-
-
-def _file_name(database: FileDatabase, managed: bool, options: ManageOptions, /) -> str | None:
-    '''Return the name of the file that a DAT was read from, without its extension, or None if parsed data does not have it.'''
-    if managed:
-        source = database.source if isinstance(database, DATCache) else None
-        name = None if source is None else source.get('file_name')
-    else:
-        # This leaves out the extension of the compression.
-        name = get_node(_original_path(database), skip_container_formats=options.exclude_container_formats).file_name
-
-    return None if name is None else PurePath(name).stem
-
-
-def _load_dats(
-    dats: Sequence[ResolvedDatSource], options: ManageOptions, config: Config, frontend: ManageFrontend, executor: Executor | None,
-    cancelled: Callable[[], bool] | None, *, named: bool,
-) -> _LoadedDats:
-    '''Load the DATs, with the names of their files if they are to be `named`. Raises ManageDatError if any of them cannot be loaded.'''
-    cache = DiskCache(config.cache.dat_path, max_entries=config.cache.dat.disk_entries)
-    databases: list[FileDatabase] = []
-    direct: set[Path] = set()
-    folders: list[str] = []
-    file_names: list[str | None] = []
-
-    for source in dats:
-        _check_cancelled(cancelled)
-        name = str(source) if isinstance(source, Path) else f'the {source.id} database'
-
-        try:
-            if isinstance(source, Path):
-                with frontend.loading() as progress:
-                    found = DatabaseCollection.scan(
-                        source,
-                        skip_formats=options.exclude_dat_formats,
-                        skip_container_formats=options.exclude_container_formats,
-                        read_entries=True,
-                        mem_entries=config.cache.dat.mem_entries,
-                        disk_cache=cache,
-                        executor=executor if source.is_dir() else None,
-                        progress=progress,
-                    )
-            else:
-                found = frontend.load_database(source.id)
-        except (FRITException, OSError, ValueError) as error:
-            raise ManageDatError(f'Failed to load {name}: {error}') from error
-
-        if found.errors:
-            details = '; '.join(f'{failure.path}: {failure.error}' for failure in found.errors)
-            raise ManageDatError(f'Failed to load DATs from {name}: {details}')
-        if not found:
-            raise ManageDatError(f'No DATs found in {name}')
-
-        loaded = cast('Sequence[FileDatabase]', found)
-        databases.extend(loaded)
-
-        if not isinstance(source, Path):
-            # The parsed data of managed databases is already in the format of the cache.
-            direct.update(database.path for database in loaded)
-
-        if isinstance(source, Path) and source.is_dir():
-            # The paths recorded in the disk cache are absolute.
-            folder = disk_folders(source.absolute())
-            folders.extend(folder(_original_path(database)) for database in loaded)
-        else:
-            folders.extend('' for _ in loaded)
-
-        if named:
-            try:
-                file_names.extend(_file_name(database, not isinstance(source, Path), options) for database in loaded)
-            except (FRITException, OSError, ValueError) as error:
-                raise ManageDatError(f'Failed to load {name}: {error}') from error
-
-    collection = DatabaseCollection(databases, entry_filter=options.entry_filter)
-    return _LoadedDats(collection=collection, folders=tuple(folders), file_names=tuple(file_names), sources=DatSources(
-        databases=tuple((database.path, database.META.id) for database in databases),
-        skip_container_formats=options.exclude_container_formats,
-        mem_entries=config.cache.dat.mem_entries,
-        disk_cache=(cache.directory, cache.max_entries) if cache.max_entries > 0 else None,
-        entry_filter=options.entry_filter,
-        direct_paths=frozenset(direct),
-    ))
-
-
 def _select(
-    dats: _LoadedDats | None, options: ManageOptions, config: Config, frontend: ManageFrontend,
+    dats: LoadedDats | None, options: ManageOptions, config: Config, frontend: ManageFrontend,
     executor: Executor | None, max_pending: int, cancelled: Callable[[], bool] | None,
     archive_finder: Callable[[Sequence[SelectedGame]], FindArchive] | None, tokens: Collection[PathToken],
 ) -> SelectionResult:
@@ -570,7 +466,15 @@ def _run(
     tokens = () if layout.template is None else layout.template.tokens
 
     if resolved:
-        dats = _load_dats(resolved, options, config, frontend, executor, cancelled, named=PathToken.DAT_FILE_NAME in tokens)
+        try:
+            dats = load_dats(
+                resolved, config=config, loading=frontend.loading, load_database=frontend.load_database,
+                check_cancelled=lambda: _check_cancelled(cancelled), executor=executor, entry_filter=options.entry_filter,
+                exclude_dat_formats=options.exclude_dat_formats, exclude_container_formats=options.exclude_container_formats,
+                named=PathToken.DAT_FILE_NAME in tokens,
+            )
+        except DatLoadError as error:
+            raise ManageDatError(str(error)) from error
 
         for message in match_hash_warnings(dats.collection, options.match_hashes):
             frontend.warn(message)
