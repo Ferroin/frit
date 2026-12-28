@@ -624,12 +624,14 @@ def exclude_formats_option(
     )
 
 
-def match_hashes_option() -> Callable[[_F], _F]:
-    '''Return a decorator adding the `--match-hashes` option to a command.
+def hash_selection_option(name: str, purpose: str, details: str, /) -> Callable[[_F], _F]:
+    '''Return a decorator adding an option to select some of the MATCH_HASHES to a command.
 
-       The names of the selected hashes are passed to the command as the
-       `match_hashes` parameter. Invalid and empty selections are usage
-       errors.'''
+       `name` is that of the option, and `purpose` says in the help what the
+       hashes are for. `details` holds further sentences for the
+       help. The names of the selected hashes are passed to the command
+       as the parameter named after the option. Invalid and empty
+       selections are usage errors.'''
     def parse(ctx: click.Context, param: click.Parameter, value: str | None) -> tuple[str, ...]:
         try:
             return select_match_hashes(None if value is None else [item for item in value.split(',') if item.strip()])
@@ -637,15 +639,22 @@ def match_hashes_option() -> Callable[[_F], _F]:
             raise click.BadParameter(str(e)) from e
 
     return click.option(
-        '--match-hashes', 'match_hashes', default=None, callback=parse, metavar='[+|-]HASH[,...]',
+        f'--{name}', name.replace('-', '_'), default=None, callback=parse, metavar='[+|-]HASH[,...]',
         help=(
-            f'Comma-separated list of the hashes to match files by, from {", ".join(MATCH_HASHES)}. '
+            f'Comma-separated list of the hashes to {purpose}, from {", ".join(MATCH_HASHES)}. '
             f'{", ".join(OPTIONAL_HASHES)} need optional packages; run `frit features` to see which hashes are available. '
-            'Every selected hash that a DAT records for a file must be equal. '
             f'Prefix a hash with + to add it to the default hashes ({", ".join(FILE_HASHES)}), or with - to remove it, '
             f'use {DEFAULT_SELECTION!r} to select the default hashes, and use {ALL_SELECTION!r} to select all available hashes. '
-            'DAT disk items only match if sha1 is selected.'
+            f'{details}'
         ),
+    )
+
+
+def match_hashes_option() -> Callable[[_F], _F]:
+    '''Return a decorator adding the `--match-hashes` option to a command, as for hash_selection_option().'''
+    return hash_selection_option(
+        'match-hashes', 'match files by',
+        'Every selected hash that a DAT records for a file must be equal. DAT disk items only match if sha1 is selected.',
     )
 
 

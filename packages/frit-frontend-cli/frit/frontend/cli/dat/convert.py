@@ -11,23 +11,16 @@ from typing import TYPE_CHECKING
 import rich_click as click
 
 lazy from frit.core.dat.base import SourceChanged
-lazy from frit.core.dat.write import (
-    DATConversionError,
-    DATWriteLossError,
-    check_source_format,
-    convert_collection,
-    convert_database,
-    output_file,
-    writable_format,
-)
+lazy from frit.core.dat.write import DATConversionError, DATWriteLossError, check_source_format, convert_collection, convert_database, output_file
 lazy from frit.core.types.exceptions import FRITException
 
-from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_filter_options, get_dat
+from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, STRICT_OPTION, WRITE_FLAGS_OPTION, dat_filter_options
 from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..util import progress_option
+lazy from .util import get_dat, log_losses, write_options
 lazy from .._databases import database_collection, get_database
-lazy from ..util import CLIError, ExitStatus, emit_output, parse_flags
+lazy from ..util import CLIError, ExitStatus, emit_output
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -35,31 +28,8 @@ if TYPE_CHECKING:
 
     from frit.core.dat.base import ROMDatabase
     from frit.core.dat.filter import EntryFilter
-    from frit.core.dat.write import WritableDatabase, WriteReport
-    from frit.core.file.node import CreateFlagValue
 
 _LOGGER: Final = logging.getLogger(__name__)
-
-
-def _write_options(fmt: str, values: Sequence[str]) -> tuple[type[WritableDatabase], frozendict[str, CreateFlagValue]]:
-    '''Get the writable DAT format and parse the flags it declares.'''
-    try:
-        cls = writable_format(fmt)
-    except DATConversionError as error:
-        raise click.BadParameter(str(error), param_hint='OUTPUTFORMAT') from error
-
-    flags = parse_flags(cls._meta().write_flags, values, f'{fmt} DAT files')
-
-    try:
-        return cls, cls.check_flags(flags)
-    except ValueError as error:
-        raise click.BadParameter(str(error), param_hint='--flags') from error
-
-
-def _log_losses(reports: Sequence[WriteReport]) -> None:
-    for report in reports:
-        for loss in report.losses:
-            _LOGGER.warning(f'{report.name}: {loss}')
 
 
 def _managed_databases(ctx: click.Context, db_id: str, dat_name: str | None) -> tuple[ROMDatabase, ...]:
@@ -109,14 +79,8 @@ def _managed_databases(ctx: click.Context, db_id: str, dat_name: str | None) -> 
     '--dat', 'dat_name', default=None, metavar='NAME',
     help='With --db, convert only the DAT of the database with this name, to a file, instead of every DAT to a directory.',
 )
-@click.option(
-    '--flags', '--flag', 'flags', multiple=True, metavar='NAME[=VALUE]',
-    help='Set a format-specific write flag. May be given multiple times. Run `frit dat format info FORMAT` to list supported flags.',
-)
-@click.option(
-    '--strict', is_flag=True, default=False,
-    help='Fail without writing anything if any data would be lost or changed in the conversion.',
-)
+@WRITE_FLAGS_OPTION
+@STRICT_OPTION
 @EXCLUDE_DAT_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
 @dat_filter_options()
@@ -168,7 +132,7 @@ def convert(
        conversions that FRIT does not support.
 
        For a list of supported DAT formats, run `frit dat format list`.'''
-    cls, options = _write_options(outputformat, flags)
+    cls, options = write_options(outputformat, flags, param_hint='OUTPUTFORMAT')
 
     if dat_name is not None and not managed:
         raise click.BadParameter('--dat requires --db', param_hint='--dat')
@@ -192,7 +156,7 @@ def convert(
             check_source_format(dat.META.id)
             reports = (convert_database(dat, cls, output_file(output, dat.name, cls), options, strict=strict, entry_filter=entry_filter),)
     except DATWriteLossError as error:
-        _log_losses((error.report,))
+        log_losses((error.report,))
         _LOGGER.error(f'{error}; nothing was written for it')
         ctx.exit(ExitStatus.NOT_SUPPORTED)
     except DATConversionError as error:
@@ -206,5 +170,5 @@ def convert(
     except OSError as error:
         raise CLIError(f'Could not write {output}: {error}') from error
 
-    _log_losses(reports)
+    log_losses(reports)
     emit_output([report.serializable_info for report in reports] if managed and dat_name is None else reports[0].serializable_info)

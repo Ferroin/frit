@@ -900,15 +900,15 @@ def test_clash_of_rom_that_does_not_load(cached_run: Run, monkeypatch: pytest.Mo
     '''If the ROM of a file cannot be loaded to use its hashes from the cache, the data of the file itself MUST be compared.'''
     cached_run.library.write('sub/source.gb', (cached_run.library.roms / 'source.gb').read_bytes())
     failed: list[object] = []
-    load = write_module._load_source
+    load = write_module.load_source
 
-    def fail(source: Any, options: Any) -> Any:
+    def fail(source: Any, **options: Any) -> Any:
         if not failed:
             failed.append(source)
             raise ValueError('Damaged')
-        return load(source, options)
+        return load(source, **options)
 
-    monkeypatch.setattr(write_module, '_load_source', fail)
+    monkeypatch.setattr(write_module, 'load_source', fail)
     summary = cached_run(DatSelection.NONE)
     assert failed
     assert (summary.clashes, summary.errors) == ((), ())

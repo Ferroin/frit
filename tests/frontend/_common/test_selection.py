@@ -831,7 +831,7 @@ def test_later_part_found_first() -> None:
     '''A ROM that was loaded from two of its files MUST be one game, and prefer the one loaded from its primary file.'''
     reference = selection.SourceRef(path=Path('b'), format='x')
     first, primary = (
-        selection._FoundROM(
+        selection.FoundROM(
             path=Path(path), source=Path('b'), location=Path('b'), paths=(), reference=reference, group='', name='', kind=GameKind.ROM,
         ) for path in ('a', 'b')
     )
@@ -1487,7 +1487,7 @@ def test_auxiliary_file_with_other_case(library: Library) -> None:
         ) for each in (other, missing)
     )
     reference = selection.SourceRef(path=source, format='raw')
-    rom = selection._FoundROM(
+    rom = selection.FoundROM(
         path=source, source=source, location=source, paths=(source,), reference=reference, group='', name='rom', kind=GameKind.ROM,
         auxiliaries=found,
     )
