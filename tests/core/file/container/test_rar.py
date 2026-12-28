@@ -21,6 +21,7 @@ import pytest
 lazy import rarfile
 
 from tests.helpers import executable_stub
+lazy from frit.core.types.exceptions import NotFirstVolume
 lazy from frit.core.types.format import FormatMatch
 lazy from frit.core.util import track_path_dependencies
 
@@ -210,9 +211,6 @@ def test_split_rar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert archive.members == ('spanning.bin', 'later.bin')
     with archive.open_member('spanning.bin') as source:
         assert source.read() == payload
-    with pytest.raises(rars.VolumeOrderError):
-        RarsRAR(paths[1])
-
     # Stored members can be read by rarfile directly without an external tool.
     fallback = load_backend(monkeypatch)
     archive = fallback.RAR(paths[0])
@@ -231,6 +229,59 @@ def test_split_rar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         RarsRAR(paths[0])
     with pytest.raises(rarfile.BadRarFile, match='Cannot open next volume'):
         fallback.RAR(paths[0])
+
+
+@pytest.mark.parametrize('names, opened, expected', (
+    (('set.part01.rar', 'set.part02.rar'), 'set.part02.rar', 'set.part01.rar'),
+    (('set.part1.exe', 'set.part2.rar'), 'set.part2.rar', 'set.part1.exe'),
+    (('SET.PART1.EXE', 'SET.PART2.RAR'), 'SET.PART2.RAR', 'SET.PART1.EXE'),
+    # The numbers of later volumes can have more digits, and the archive does not have to start with 1.
+    (('disc 2.part9.rar', 'disc 2.part10.rar'), 'disc 2.part10.rar', 'disc 2.part9.rar'),
+    (('set.part0.rar', 'set.part1.rar'), 'set.part1.rar', 'set.part0.rar'),
+    ((None, 'set.part2.rar'), 'set.part2.rar', None),
+    # The names of these files do not give the name of the first volume.
+    (('first.rar', 'second.rar'), 'second.rar', None),
+    (('set.part1.rar', 'set.part0.rar'), 'set.part0.rar', None),
+))
+def test_later_volume(
+    names: tuple[str | None, str], opened: str, expected: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Opening a later volume MUST be an error that gives the first volume if there is one.'''
+    rars = pytest.importorskip('rars')
+
+    from frit.core.file.container.rar import RarsRAR
+
+    builder = rars.RarBuilder(level=0, volume_size=1_024)
+    builder.add_bytes(bytes(1_500), 'spanning.bin')
+    directory = tmp_path / 'renamed'
+    directory.mkdir()
+
+    for source, name in zip(builder.write(tmp_path / 'set.rar'), names, strict=True):
+        if name is not None:
+            (directory / name).write_bytes(source.read_bytes())
+
+    for reader in (RarsRAR, load_backend(monkeypatch).RAR):
+        with pytest.raises(NotFirstVolume, match='was not found' if expected is None else 'open the first volume') as info:
+            reader(directory / opened)
+        # File systems that ignore case may find the file by another spelling of its name.
+        assert (None if info.value.first is None else info.value.first.name.lower()) == (None if expected is None else expected.lower())
+
+
+@pytest.mark.parametrize('present', (False, True))
+def test_later_volume_unknown_position(present: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The first volume MUST be taken to have the number 1 if rarfile cannot tell which volume was opened.'''
+    module = load_backend(monkeypatch)
+    monkeypatch.setattr(rarfile, 'RarFile', Mock(side_effect=rarfile.NeedFirstVolume('test', None)))
+    first, later = tmp_path / 'set.part01.rar', tmp_path / 'set.part03.rar'
+    later.write_bytes(RAR4)
+
+    if present:
+        first.write_bytes(RAR4)
+
+    with pytest.raises(NotFirstVolume) as info:
+        module.RAR(later)
+
+    assert info.value.first == (first if present else None)
 
 
 def _rar(tmp_path: Path) -> bytes:

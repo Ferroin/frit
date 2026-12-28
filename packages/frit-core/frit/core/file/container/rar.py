@@ -6,6 +6,8 @@
    Self-extracting RAR archives are read by read-only formats of their own
    for each backend.'''
 
+import re
+
 from io import BytesIO
 from pathlib import Path
 from threading import Lock
@@ -19,7 +21,7 @@ from ...types.file import ROFileBase
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_STEP
 lazy from ..expansion import LimitedExpansionReader, check_expanded_size, get_max_expanded_size
 lazy from ..sequential import SpooledSequentialFile
-lazy from ...types.exceptions import InvalidPath
+lazy from ...types.exceptions import InvalidPath, NotFirstVolume
 lazy from ...types.format import FormatMatch
 lazy from ...util import note_read_errors, open_shared, record_path_dependency
 
@@ -34,6 +36,8 @@ if TYPE_CHECKING:
 _SIGNATURES: Final = (b'Rar!\x1a\x07\x00', b'Rar!\x1a\x07\x01\x00')
 #: The types of the RAR 5.0 entries that have the data of another entry, which are hard links and copies.
 _COPIES: Final = (4, 5)
+#: The parts of a file name before, in, and after its last number, which is the number of the volume.
+_VOLUME_NAME: Final = re.compile(r'(.*?)([0-9]+)([^0-9]*)', re.DOTALL)
 _TOOLS_LOCK: Final = Lock()
 _tools_available: bool | None = None
 
@@ -70,6 +74,28 @@ def _record_volumes(paths: Iterable[str | PathLike[str]]) -> None:
     '''Record the volumes that an archive was read from for frit.core.util.track_path_dependencies().'''
     for path in paths:
         record_path_dependency(Path(path))
+
+
+def _not_first_volume(path: Path, index: int | None) -> NotFirstVolume:
+    '''Return the error for opening a later volume of an archive, looking for the first volume by its name.
+
+       `index` is the position of the volume in the archive, counting the
+       first volume as 0, or None if it is not known. The first volume is
+       then the one with the number 1. It may have fewer digits than later
+       volumes, and may be a self-extracting archive.'''
+    if (match := _VOLUME_NAME.fullmatch(path.name)) is not None:
+        prefix, digits, ending = match.groups()
+        number = 1 if index is None else int(digits) - index
+
+        if number >= 0:
+            for width in range(len(digits), 0, -1):
+                candidate = path.with_name(f'{prefix}{number:0{width}d}{ending}')
+
+                for first in (candidate, candidate.with_suffix('.exe'), candidate.with_suffix('.EXE')):
+                    if first != path and first.is_file():
+                        return NotFirstVolume(f'This is a later volume of a split RAR archive, open the first volume instead: {first.name}', first)
+
+    return NotFirstVolume('This is a later volume of a split RAR archive, and the first volume, which is needed to read it, was not found')
 
 
 class _MemberStream(ROFileBase):
@@ -132,7 +158,10 @@ class _RarfileReader(Archive, base=True):
 
     def _open_handle(self: Self) -> rarfile.RarFile:
         with note_read_errors():
-            return rarfile.RarFile(self.path, mode='r', errors='strict')
+            try:
+                return rarfile.RarFile(self.path, mode='r', errors='strict')
+            except rarfile.NeedFirstVolume as exc:
+                raise _not_first_volume(self.path, cast('int | None', exc.current_volume)) from exc
 
     @staticmethod
     def _close_handle(handle: object) -> None:
@@ -269,10 +298,10 @@ try:
                 archive = rars.RarFile(self.path, first_volume_only=True)
                 if not archive.is_volume:
                     return archive
-                is_first_volume = archive.is_first_volume
+                is_first_volume, index = archive.is_first_volume, archive.volume_index
                 archive.close()
                 if is_first_volume is False:
-                    raise rars.VolumeOrderError('Open the first RAR volume to read the archive')
+                    raise _not_first_volume(self.path, index)
                 return rars.RarFile(self.path)
 
         @staticmethod

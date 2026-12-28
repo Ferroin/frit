@@ -9,6 +9,7 @@ lazy import pickle  # nosec B403
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
 
 # The key of the pickled causes of an exception in the state that it is pickled with.
 _CAUSES: Final = '__cause__'
@@ -111,6 +112,21 @@ class FRITException(Exception):
 class InvalidPath(FRITException):
     '''Raised when trying to open an invalid path.'''
     __slots__ = ()
+
+
+class NotFirstVolume(FRITException):
+    '''Raised when opening a volume of a split archive that can only be read by opening its first volume.
+
+       `first` is the path of the file that appears to be the first volume,
+       going by its name, or None if there is no such file.'''
+    __slots__ = ('first',)
+
+    def __init__(self: Self, message: str, first: Path | None = None) -> None:
+        super().__init__(message)
+        self.first = first
+
+    def __reduce__(self: Self) -> tuple[type[Self], tuple[str, Path | None], dict[str, object] | None]:
+        return type(self), (str(self), self.first), self.__dict__ or None
 
 
 class SoftPatchFailed(FRITException):

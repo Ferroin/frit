@@ -517,7 +517,7 @@ these reasons that applies:
 | `patched` | patches beside the ROM were applied, and the DATs do not list the patched data |
 | `unmatched` | the DATs do not list the data |
 | `playlist` | the file is a playlist, such as an M3U file, and there is no DAT |
-| `unrecognized` | FRIT does not know the format, and the raw fallback is off |
+| `unrecognized` | FRIT does not know the format, and the raw fallback is off, or the file is a later volume of a split RAR archive, which is read from its first volume |
 
 Patches found beside a ROM are applied before it is compared and copied. Use `--no-autopatch` to ignore them.
 

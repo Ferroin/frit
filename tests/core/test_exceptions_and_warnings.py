@@ -22,7 +22,7 @@ from frit.config.keys import ConfigKeyError
 from frit.config.loader import ConfigError, load_config_file
 from frit.core.dat.write import WriteReport
 from frit.core.file.exceptions import ContainerError
-from frit.core.types.exceptions import FRITException, InvalidPath
+from frit.core.types.exceptions import FRITException, InvalidPath, NotFirstVolume
 from frit.core.types.warnings import FRITWarning
 from frit.frontend._common.dat_load import DatabaseProblem
 from frit.frontend._common.scan import ScanFailure
@@ -197,6 +197,7 @@ def _causes(error: BaseException | None) -> list[tuple[type[BaseException], str]
 
 @pytest.mark.parametrize('error', (
     InvalidPath('message'),
+    NotFirstVolume('message', Path('first.rar')),
     ConfigError('message', reason='reason'),
     ContainerError(5, 'message', 'file.bin'),
 ), ids=lambda error: type(error).__name__)

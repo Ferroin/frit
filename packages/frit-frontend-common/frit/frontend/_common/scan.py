@@ -24,10 +24,11 @@ lazy from contextlib import nullcontext
 lazy from functools import partial
 lazy from pathlib import Path
 
-from frit.core.types.exceptions import FRITException
+from frit.core.types.exceptions import FRITException, NotFirstVolume
 lazy from frit.core.file.node import Archive, Directory, DirectoryBase, get_node
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import PRIORITY_LAST_RESORT, FormatMatch, InvalidFormat
+lazy from frit.core.util import path_fingerprint, track_path_dependencies
 
 lazy from .rom_cache import LoadSettings, cached_roms, open_rom_cache
 
@@ -418,6 +419,28 @@ def _log_left_out(path: Path) -> None:
         _LOGGER.info(f'Skipping {path}: it is neither a file nor a directory')
 
 
+def _read_from_first_volume(path: Path, first: Path | None, options: ScanOptions) -> bool:
+    '''Return whether scanning the first volume of a split archive covers a later volume of it, including any error with the archive.'''
+    # A volume that is scanned on its own was chosen by the user, so there is no scan of the first volume.
+    if first is None or path == options.root:
+        return False
+
+    try:
+        with track_path_dependencies() as dependencies:
+            node = get_node(first, skip_container_formats=options.skip_container_formats)
+    except NotFirstVolume:
+        return False
+    except Exception:  # noqa: BLE001
+        # The scan of the first volume fails in the same way, so the error is reported for that. As for scan_path(), it can be of any kind.
+        return True
+
+    # A file left over from another archive is not read. Files are compared by their state, as their names may be spelled differently.
+    state = path_fingerprint(path)
+    return isinstance(node, Archive) and state is not None and any(
+        other is not None and other[1:] == state[1:] for _, other in dependencies
+    )
+
+
 def scan_path[T](
     path: Path, options: ScanOptions, minimum: FormatMatch, describe: Describe[T], *, chosen: str | None = None,
     cached: CachedROM | None = None,
@@ -449,6 +472,11 @@ def scan_path[T](
        `options.excluded` has no children. The secondary
        paths of the ROMs loaded with load_rom() while describing the path
        are returned in ScanResult.claims.
+
+       A later volume of a split archive is ignored if the archive is read
+       from its first volume, which is scanned on its own. It is an error
+       if there is no first volume that it belongs to, or if it is
+       `options.root` itself.
 
        `cached` is what cached_scan() provides for the path. If the ROM
        cache knows its format, the format is not detected again, and is
@@ -496,6 +524,12 @@ def scan_path[T](
             return ScanResult(children=children, directory=(stat.st_dev, stat.st_ino))
 
         return ScanResult(children=tuple(sorted(child.path for child in node.children)))
+    except NotFirstVolume as exc:
+        if _read_from_first_volume(path, exc.first, options):
+            _LOGGER.info(f'Skipping {path}: it is read as part of the archive that starts with {exc.first}')
+            return ScanResult(ignored=True)
+
+        return ScanResult(error=describe_error(path, exc))
     except Exception as exc:
         # The libraries that read archives and compressed files raise many kinds of errors for damaged data.
         return ScanResult(error=describe_error(path, exc))

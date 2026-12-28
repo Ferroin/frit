@@ -617,3 +617,21 @@ def test_auxiliary_warnings(output_format: str, library: Library, target: Path) 
         return
     summary = yaml.safe_load(text) if output_format == 'yaml' else json.loads(text)
     assert (summary['auxiliary_written'], summary['auxiliary_skipped'], len(summary['auxiliary_warnings'])) == (1, 1, 1)
+
+
+def test_split_rar(library: Library, target: Path) -> None:
+    '''The later volumes of a split RAR archive MUST only be errors if its first volume is missing.'''
+    rars = pytest.importorskip('rars')
+    game = synthetic_gb_rom(1)
+    builder = rars.RarBuilder(level=0, volume_size=16_384)
+    builder.add_bytes(game, 'game.gb')
+    first, *others = builder.write(library.roms / 'set.rar')
+    assert others
+    result = _manage(library, target, '--dat', 'none')
+    assert 'errors' not in result
+    assert (result['games_written'], result['skipped']) == (1, {'unrecognized': len(others)})
+    assert list(_files(target).values()) == [game]
+
+    first.unlink()
+    result = _manage(library, target, '--dat', 'none', status=ExitStatus.PARTIAL_FAILURE)
+    assert [error['path'] for error in result['errors']] == [str(path) for path in others]
