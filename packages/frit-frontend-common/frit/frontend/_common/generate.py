@@ -98,6 +98,11 @@ _LOGGER: Final = logging.getLogger(__name__)
 #: The size of data up to which several ROMs are hashed by one task, so that a run can be cancelled between large ROMs.
 _BATCH_BYTES: Final = 64 * 1024 * 1024
 
+#: The extensions of files that may hold the tracks, the subchannel data or the CD-TEXT of a disc.
+_TRACK_EXTENSIONS: Final = frozenset({
+    '.aif', '.aiff', '.ape', '.bin', '.cdt', '.flac', '.img', '.iso', '.mdf', '.mp3', '.ogg', '.raw', '.sub', '.wav', '.wv',
+})
+
 #: What follows the name of a disc in the name of one of its tracks, without the extension.
 _TRACK_NUMBER: Final = r'(?i)\s*\(track \d+\)\Z'
 
@@ -655,7 +660,8 @@ class _Selector:
             stem = _path_key(sheet.with_name(PurePath(name).stem))
             withheld = {
                 rom.source for rom in self.__roms.values()
-                if (rom.raw_sectors or rom.reference.format == RAW_FORMAT) and rom.source.parent == sheet.parent
+                if (rom.raw_sectors or rom.reference.format == RAW_FORMAT and rom.extension in _TRACK_EXTENSIONS)
+                and rom.source.parent == sheet.parent
                 and _path_key(sheet.with_name(re.sub(_TRACK_NUMBER, '', PurePath(rom.file_name).stem) or rom.file_name)) == stem
             }
         else:

@@ -257,8 +257,9 @@ sheet extension (`.ccd`, `.cue`, `.gdi`, `.mds`, `.toc`) are therefore checked:
 - **The names are read from the sheet**, without opening the files. MDS sheets hold them in a footer. For CCD sheets,
   they follow from the name of the sheet. The CD-TEXT files of a CUE sheet count as well.
 - **If the sheet cannot be read or parsed**, the files in its folder that have its name are withheld, ignoring the
-  extension and a trailing track number such as `(Track 2)`. This only applies to raw track data, so a damaged
-  `game.toc` does not withhold `game.nes` or `game.chd`.
+  extension and a trailing track number such as `(Track 2)`. This only applies to raw track data, and to unrecognized
+  files with an extension that tracks, subchannel data or CD-TEXT can have. A damaged `game.toc` does therefore not
+  withhold `game.nes`, `game.chd` or `game.txt`.
 - **The summary** lists the sheet, and everything withheld for it, as one failed game.
 
 This step runs before the filters. A failed sheet that a filter leaves out does not count as a failure, but its files
