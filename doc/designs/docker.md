@@ -83,15 +83,17 @@ Each registry job takes the same image index and blobs, pushes the full-version 
 saved artifact. A failed job can retry with the original artifact. It succeeds when a matching full-version tag is already present and reports a
 conflict if that tag points to different content. Record the release version, commit, and expected and published digests.
 
-Protect each moving-tag decision against concurrent releases. Compare versions numerically within the applicable major or minor series, or across all
-stable releases for `latest`. Do the version check and tag update under the same serialization rule, even when the workflow runs from different refs.
-An older rerun can fill a missing full-version tag while leaving a newer alias in place.
-
 ### Promote moving tags per registry
 
-After verifying its full-version tag, each job advances the applicable major, minor, and `latest` tags on its own registry. If one registry fails,
-the other can finish publishing. The registries can temporarily serve different versions under moving tags. Retrying the failed job verifies the same
-full-version image and re-evaluates each alias against the versions then available on that registry.
+Each publishing job can advance a moving tag only to its own release image, after verifying the full-version tag against that run's artifact. Hold
+the same per-registry lock for full-version publication and for moving-tag checks and updates, including runs from different refs.
+
+Skip a moving tag if a newer stable full-version tag exists in that tag's scope, even if the moving tag is missing or still points to an older
+release. The newer tag's presence is enough to defer promotion. Only the newer release's own job can verify and promote that image. For example, a
+`v1.2.0` retry can restore its full-version tag, but it leaves `v1.2` alone if `v1.2.1` is present. Retry the `v1.2.1` job to finish promotion.
+
+Each registry makes this decision independently. One registry can finish publishing while the other needs a retry, so their moving tags can
+temporarily point to different releases.
 
 ## Alternatives Considered
 
@@ -146,7 +148,7 @@ keeps existing full-version tags in place and advances moving tags only to highe
 | [`.pre-commit-config.yaml`](../../.pre-commit-config.yaml) | Add the required Hadolint hook for `Dockerfile`. Invoke the locked tool on supported hosts and report that the Linux CI job runs the check when the local host has no wheel. |
 | `.github/scripts/publish-image.py` | Share the registry logic between jobs. Validate the release version, read the expected OCI digests, copy all manifests with digest preservation, and apply the tag rules below. Use Skopeo from the Ubuntu publishing runner. [Skopeo copy options](https://github.com/podman-container-tools/skopeo/blob/main/docs/skopeo-copy.1.md) |
 | `.github/scripts/check-docker.py` | Verify the release version and expected native and optional features, exercise MCP over stdio, and test the mount and volume behavior of the final image. Reuse the existing native module import check and compare the installed distributions with the CI native inventory so a missing wheel cannot pass. |
-| `tests/test_publish_image.py` | Exercise version selection and publish decisions against simulated registry responses. Cover missing and conflicting full-version tags, retries, stable tag scopes, incomplete tag updates, and an older release following a newer one. |
+| `tests/test_publish_image.py` | Exercise version selection and publish decisions against simulated registry responses. Cover missing and conflicting full-version tags, partial retries, stable tag scopes, paginated lists, unreadable or unknown alias targets, and older jobs deferring to a newer full-version tag even when an alias is absent. |
 | [`README.md`](../../README.md) and [`doc/user/cli/README.md`](../../doc/user/cli/README.md) | Link to both image repositories from the installation instructions. Give an example CLI invocation, tag and architecture choices, volume locations, and the UID/GID and writable mount requirements. |
 | [`doc/user/mcp/README.md`](../../doc/user/mcp/README.md) | Show the stdio Docker invocation and equivalent client command and arguments. Include a read-only ROM mount, a tool call using its container path, and a writable output mount for operations that create files. Link to the shared container instructions for persistence and ownership. |
 
@@ -157,10 +159,18 @@ Set the Linux XDG cache, state, and config base directories to `/var/cache`, `/v
 must supply writable mounts for directories it needs to write. Use the same defaults for the CLI and MCP server.
 
 Derive `vMAJOR.MINOR.PATCH` from a stable three-component release version. Each registry job uses its own concurrency group across release refs and
-queues pending publishers rather than replacing them. Under that lock, verify or create the full-version tag, then find the highest verified stable
-version on that registry for each alias. Before moving an alias, verify that the target has both platform manifests and skip updates that would move
-an existing alias backward. Distinguish a missing manifest from authentication or connection failure. Copy the index without digest conversion and
-verify the remote tag resolves to the expected index.
+queues pending publishers rather than replacing them. Under that lock, publish or check the current full-version tag and verify its index and both
+platform digests against the current artifact.
+
+Read every page of the registry's tag list and consider only canonical stable full-version tags. Compare the numeric version components within the
+same major series for `vMAJOR`, the same major and minor series for `vMAJOR.MINOR`, and all stable releases for `latest`. For each alias, skip if
+any listed full-version tag in scope is newer than the current release. Log the newer tag so the maintainer can retry the run that owns it. Leave
+aliases alone when listing is incomplete or fails.
+
+When no newer full-version tag blocks promotion, inspect the alias. If the alias already points to the expected digest, the update is complete. If
+it is absent, or its digest can be associated unambiguously with an older full-version tag in scope, point it to the current verified index. Leave
+aliases with an unknown, ambiguous, out-of-scope, or newer target unchanged and report the reason. Treat only a confirmed missing alias as absent.
+Copy the current index without digest conversion and verify that each updated alias resolves to the artifact's expected digest.
 [GitHub Actions concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 
 Record the image's build revision, version, and index and platform digests with the artifact. A retry during the artifact's retention period can
@@ -176,9 +186,10 @@ corrective patch instead of replacing any published full-version tag.
 3. Use an MCP client to launch Docker over pipes, initialize, list tools, and inspect a mounted synthetic ROM. Verify protocol-only stdout. Check
    read-only input and writable output, anonymous volume defaults, and reuse of named volumes after recreating the container. Exercise the documented
    UID/GID override with pre-owned mounts.
-4. Use disposable registry repositories or tags to demonstrate digest parity, independent promotion, recovery after one registry push fails, and
-   unchanged aliases after an older rerun. Verify that a prerelease skips Docker publishing. Use the released platform images in both registries for
-   the final pull and digest checks.
+4. Use disposable registry repositories or tags to demonstrate digest parity, independent promotion, and recovery after one registry push fails.
+   Publish a newer full-version tag and interrupt its alias update. Retry an older release and check that absent and stale aliases stay untouched in
+   the newer tag's scope, then retry the newer job and verify that it advances those aliases to its own digest. Verify that a prerelease skips Docker
+   publishing. Use the released platform images in both registries for the final pull and digest checks.
 
 <!-- rumdl-disable-next-line MD036 -->
 *Drafted with EGM*
