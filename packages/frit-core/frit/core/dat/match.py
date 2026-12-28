@@ -7,6 +7,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import IntEnum, auto, unique
 from typing import TYPE_CHECKING
+lazy from pathlib import PurePath
 lazy from threading import Lock
 
 from frit.core.types.info import ObjectInfo
@@ -37,6 +38,9 @@ INVALID_IDENTIFIERS: Final = frozenset({'', 'Not Supported', 'Requires Encryptio
 WEAK_HASHES: Final = frozenset({'crc32', 'xxh3_64', 'xxh3_128'})
 '''Names of the MATCH_HASHES that are not cryptographic hashes, so that a match by them alone is weak.'''
 
+SHEET_EXTENSIONS: Final = frozenset({'.ccd', '.cue', '.gdi', '.mds', '.toc'})
+'''Extensions of the sheets that describe a disc image whose data is in separate files.'''
+
 
 @unique
 class MatchKind(IntEnum):
@@ -49,9 +53,11 @@ class MatchKind(IntEnum):
        entry matched. `DERIVED` means the data of all of the files of the
        entry matched, but at least one only through data derived from the
        stored files, such as patched or header-stripped data, or files
-       extracted from a disc image, or through a CHD header SHA-1. `EXACT`
-       means the data of all of the files of the entry matched the files
-       of the ROM as they are stored.'''
+       extracted from a disc image, or through a CHD header SHA-1. It is
+       also used if all files matched except those that cannot be checked,
+       as described for unmatched_items(). `EXACT` means the data of all of
+       the files of the entry matched the files of the ROM as they are
+       stored.'''
     NAME = auto()
     IDENTIFIER = auto()
     PARTIAL = auto()
@@ -260,8 +266,10 @@ class DatabaseMatch(ObjectInfo):
        matched. `identifiers` holds the names of the identifiers of the ROM
        as a whole that matched the entry or its files. `weak` is True if
        every file that matched by its data matched only by WEAK_HASHES.
-       `bad_dump` is True if any matched file is recorded as a bad dump. `details` holds information specific
-       to the type of database.'''
+       `bad_dump` is True if any matched file is recorded as a bad dump.
+       `missing` and `unverified` hold the names of files as described for
+       unmatched_items(), and are empty if no file matched by its data.
+       `details` holds information specific to the type of database.'''
     database: ROMDatabase
     entry: DatabaseEntry
     index: int
@@ -271,6 +279,8 @@ class DatabaseMatch(ObjectInfo):
     support: SupportStatus = SupportStatus.RECOGNIZED
     weak: bool = False
     bad_dump: bool = False
+    missing: tuple[str, ...] = ()
+    unverified: tuple[str, ...] = ()
     details: frozendict[str, InfoProp] = field(default_factory=frozendict)
 
     @property
@@ -283,6 +293,8 @@ class DatabaseMatch(ObjectInfo):
             'support': self.support,
             'weak': self.weak,
             'bad_dump': self.bad_dump,
+            'missing': self.missing,
+            'unverified': self.unverified,
             'items': tuple(item.info for item in self.items),
             'identifiers': self.identifiers,
             'details': info_mapping(self.details),
@@ -337,27 +349,82 @@ def required_items(entry: DatabaseEntry) -> tuple[EntryItem, ...]:
     return tuple(item for item in entry.items if item.dump_status is not DumpStatus.NODUMP and item.kind is not ItemKind.SAMPLE)
 
 
-def entry_kind(entry: DatabaseEntry, matches: tuple[ItemMatch, ...], unreproducible: frozenset[str]) -> MatchKind | None:
+def own_sheet(subject: MatchSubject) -> tuple[int, str] | None:
+    '''Return the identity of the view of the sheet of a ROM with separate files, and its extension, or None if it has none.'''
+    if len(subject.views) < 2:
+        return None
+
+    view = subject.views[0]
+    suffixes = [suffix.lower() for suffix in PurePath(view.name).suffixes]
+
+    # The data of a compressed sheet, such as `disc.cue.gz`, does not have a path.
+    if view.path is None and suffixes and suffixes[-1] not in SHEET_EXTENSIONS:
+        suffixes.pop()
+
+    if view.role is not ROMViewRole.STORED or not suffixes or suffixes[-1] not in SHEET_EXTENSIONS:
+        return None
+
+    return id(view), suffixes[-1]
+
+
+def _is_unrecorded(item: EntryItem) -> bool:
+    '''Return whether an entry lists a file as a good one without recording anything about its data.'''
+    return item.kind is ItemKind.ROM and item.dump_status is DumpStatus.GOOD and item.size is None and not item.hashes
+
+
+def unmatched_items(
+    entry: DatabaseEntry, matches: tuple[ItemMatch, ...], unreproducible: frozenset[str], sheet: str | None = None,
+) -> tuple[tuple[EntryItem, ...], tuple[EntryItem, ...]]:
+    '''Return the required files of an entry that the ROM lacks or has with other data, and those that cannot be checked.
+
+       `matches` holds the files that matched. Files that cannot be checked
+       are those with an extension in `unreproducible`, and the sheet that
+       belongs to the ROM itself. `sheet` is the extension of that sheet,
+       as given by own_sheet(), if it did not match any file of the entry.
+       It stands for the first file with that extension for which the entry
+       records neither a size nor hashes.'''
+    matched = {id(match.item) for match in matches if match.view is not None}
+    missing = []
+    unverified = []
+
+    for item in required_items(entry):
+        if id(item) in matched:
+            continue
+
+        name = item.name.lower()
+
+        if any(name.endswith(ext) for ext in unreproducible):
+            unverified.append(item)
+        elif sheet is not None and name.endswith(sheet) and _is_unrecorded(item):
+            unverified.append(item)
+            sheet = None
+        else:
+            missing.append(item)
+
+    return tuple(missing), tuple(unverified)
+
+
+def entry_kind(
+    entry: DatabaseEntry, matches: tuple[ItemMatch, ...], unreproducible: frozenset[str], sheet: str | None = None,
+) -> MatchKind | None:
     '''Determine how strongly the files of an entry matched a ROM, given the files of the entry that matched.
 
        Only files matched by their data count, and only the files given by
-       required_items() are required. Files with an extension in
-       `unreproducible` are not required if they did not match, but then
-       the match is at most DERIVED. Returns None if no file matched by its
-       data.'''
+       required_items() are required. Files that cannot be checked, as
+       described for unmatched_items(), are not required if they did not
+       match, but then the match is at most DERIVED. Returns None if no file
+       matched by its data.'''
     by_data = [match for match in matches if match.view is not None]
 
     if not by_data:
         return None
 
-    matched = {id(match.item) for match in by_data}
-    missing = [item for item in required_items(entry) if id(item) not in matched]
-    skipped = [item for item in missing if any(item.name.lower().endswith(ext) for ext in unreproducible)]
+    missing, unverified = unmatched_items(entry, matches, unreproducible, sheet)
 
-    if len(skipped) != len(missing):
+    if missing:
         return MatchKind.PARTIAL
 
-    if skipped or any(
+    if unverified or any(
         match.item.kind is ItemKind.DISK or match.view.role is not ROMViewRole.STORED
         for match in by_data if match.view is not None
     ):
@@ -369,6 +436,7 @@ def entry_kind(entry: DatabaseEntry, matches: tuple[ItemMatch, ...], unreproduci
 __all__: Final = (
     'IDENTIFIERS',
     'INVALID_IDENTIFIERS',
+    'SHEET_EXTENSIONS',
     'WEAK_HASHES',
     'DatabaseMatch',
     'ItemMatch',
@@ -378,5 +446,7 @@ __all__: Final = (
     'SubjectView',
     'entry_kind',
     'item_matches_view',
+    'own_sheet',
     'required_items',
+    'unmatched_items',
 )

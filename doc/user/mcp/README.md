@@ -485,6 +485,12 @@ the `.sbi` file and CD-TEXT files of a BIN/CUE image. An entry that lists such a
 file matches too. A track that FRIT decodes from another format, such as a CBN image named by a CUE sheet, gives at most a
 `DERIVED` match.
 
+A sheet, such as a CUE sheet, cannot always be checked. A disc image such as a CHD does not contain the original, and some
+DATs list a sheet without a size and hashes, for example with a size of `-` and hashes made of `x`. Such a file does not
+make a match `PARTIAL` if the ROM is an image, or has a sheet of its own with the same extension, but the match is at most
+`DERIVED`. The matches of `dat_match`, `dat_report`, `lr_report`, and `ra_report` list these files in `unverified`, and
+files that the ROM does not have, or has with other data, in `missing`.
+
 A DAT `disk` item matches the overall SHA-1 recorded in the header of a stored CHD. A complete entry matched this
 way is reported as `DERIVED`. FRIT reads only the header for this match, so a damaged CHD can still match.
 Use `frit rom verify` to check the data of a CHD FRIT can decode. Disk items cannot match if `match_hashes` leaves out

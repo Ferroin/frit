@@ -136,13 +136,14 @@ _LOGGER: Final = logging.getLogger(__name__)
 # RetroAchievements snapshots cached before revision 1 did not track their chunk files.
 # ClrMamePro and DOSCenter caches written before revision 1 lack the nested blocks of headers and entries.
 # ClrMamePro revision 2 and FDAT, Logiqx XML, and MAME listxml revision 1 exclude disks from the unsized flag.
+# ClrMamePro revision 3 and Logiqx XML revision 2 read placeholders as files without a size and hashes.
 _FORMAT_REVISIONS: Final = frozendict({
-    'clrmamepro-txt': 2,
+    'clrmamepro-txt': 3,
     'doscenter': 1,
     'fdat': 1,
     'frit-ra-json': 1,
     'libretro-rdb': 1,
-    'logiqx-xml': 1,
+    'logiqx-xml': 2,
     'mame-listxml': 1,
 })
 

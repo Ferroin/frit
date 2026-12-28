@@ -9,12 +9,14 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 lazy import errno
 lazy import gzip
+lazy import hashlib
 lazy import logging
 lazy import re
 
 lazy from concurrent.futures import BrokenExecutor, Future, ThreadPoolExecutor
 lazy from io import BytesIO
 lazy from pathlib import Path
+lazy from shutil import copyfile
 lazy from types import SimpleNamespace
 lazy from zipfile import ZipFile
 
@@ -28,6 +30,7 @@ lazy from frit.config.model import CONFIG_VERSION, CacheConfig, Config
 lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.collection import DatabaseCollection, ScanError
 lazy from frit.core.dat.formats.frit_cache import DATCache, write_cache
+lazy from frit.core.dat.match import MatchKind
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom import hash as hash_module
@@ -40,7 +43,14 @@ lazy from frit.frontend._common.rom_cache import close_rom_caches
 lazy from frit.frontend._common.selection import DatChanged, SkipReason
 lazy from frit.frontend._common.write import Overwrite, Reflink, StopReason, WriteObserver
 lazy from tests.frontend.rom_library import Library
-lazy from tests.helpers import require_file_name, require_symlinks, synthetic_gb_rom, synthetic_n64_rom, wait_for_new_timestamp
+lazy from tests.helpers import (
+    require_file_name,
+    require_symlinks,
+    synthetic_gb_rom,
+    synthetic_n64_rom,
+    wait_for_new_timestamp,
+    write_dreamcast_sheet,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -505,6 +515,46 @@ def test_relative_source(source: str, folder: str, run: Run, tmp_path: Path, mon
 
     assert summary.data['skipped'] == {'fixed-name': 2}
     assert (summary.errors, run.files()) == ((), [])
+
+
+@pytest.mark.parametrize('size', ('-', '0', None))
+@pytest.mark.parametrize(('source', 'written'), (
+    ('cue', ('Game.cue', *(f'disc (Track 0{number}).trk' for number in range(1, 6)))),
+    ('chd', ('Game.chd',)),
+    ('tracks', ()),
+    ('damaged', ()),
+))
+def test_sheet_without_data(
+    source: str, written: tuple[str, ...], size: str | None, run: Run, get_test_data: Callable[[str], Path], tmp_path: Path,
+) -> None:
+    '''A disc MUST be copied if the DAT lists its sheet without any data, and what was written MUST match the same DAT.'''
+    chd = get_test_data('dreamcast-synthetic.chd')
+    target = run.library.roms if source != 'chd' else tmp_path
+    files = write_dreamcast_sheet(chd, target)
+    tracks = [data for name, data in files.items() if not name.endswith('.cue')]
+
+    if source == 'chd':
+        copyfile(chd, run.library.roms / 'disc.chd')
+    elif source == 'tracks':
+        (target / 'disc.cue').unlink()
+    elif source == 'damaged':
+        (target / 'disc (Track 01).trk').write_bytes(tracks[0][:-1] + b'?')
+
+    masked = '' if size is None else f'size="{size}" crc="xxxxxxxx" sha1="{"x" * 40}"'
+    items = ''.join(
+        f'<rom name="Track {number}.bin" size="{len(data)}" sha1="{hashlib.sha1(data, usedforsecurity=False).hexdigest()}"/>'
+        for number, data in enumerate(tracks, 1)
+    )
+    dat = run.library.dats / 'disc.dat'
+    dat.write_text(f'<datafile><game name="Game"><rom name="Game.cue" {masked}/>{items}</game></datafile>', encoding='utf-8')
+    run(dat)
+
+    assert sorted(path.rpartition('/')[2] for path in run.files()) == sorted(written)
+    primary = next((path for path in run.files() if path.endswith(('.cue', '.chd'))), None)
+    if primary is not None:
+        copy = FORMAT_REGISTRY['sega-dreamcast-chd' if source == 'chd' else 'sega-dreamcast-cue'](run.target / primary)
+        match, = DatabaseCollection.scan(dat).match(copy)
+        assert (match.kind, match.missing, match.unverified) == (MatchKind.DERIVED, (), ('Game.cue',))
 
 
 def test_skipped_log(run: Run, caplog: pytest.LogCaptureFixture) -> None:

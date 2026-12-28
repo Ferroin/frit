@@ -437,7 +437,8 @@ A ROM that consists of a sheet and separate files is treated as a disc image if 
 does not. Sheets for the same disc often differ, for example in the names they use. The ROM must supply every required
 item by itself, except for one item with the extension of its own sheet, and it is copied with its own sheet. A `.ccd`
 sheet therefore cannot take the place of a `.cue` item. Tracks without any sheet are not enough if the DAT lists one.
-`dat match` and `dat report` do not change, and still call such a match `PARTIAL`.
+`dat match` and `dat report` call such a match `PARTIAL`, unless the DAT records neither a size nor hashes for the sheet.
+They then call it `DERIVED`, as described in [the design of `dat generate`](dat-generate.md#items-without-data).
 
 #### B4. Order
 

@@ -26,6 +26,7 @@ lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.dat.match import match
 lazy from frit.frontend.cli.util import ExitStatus
+lazy from tests.helpers import write_dreamcast_sheet
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -52,6 +53,23 @@ def test_match_structured_output(output_format: str, load: Callable[[str], objec
     assert isinstance(data, dict)
     assert data['matched'] is True
     assert data['matches'][0]['database'] == 'Test System'
+
+
+def test_match_unchecked_files(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''The match command MUST name the files that a ROM lacks and those that could not be checked.'''
+    files = write_dreamcast_sheet(get_test_data('dreamcast-synthetic.chd'), tmp_path)
+    data = files['disc (Track 01).trk']
+    dat = tmp_path / 'test.dat'
+    dat.write_text(
+        '<datafile><game name="Disc"><rom name="Disc.cue" size="-" crc="xxxxxxxx"/><rom name="Other.bin" size="1" crc="00000000"/>'
+        f'<rom name="Track 1.bin" size="{len(data)}" crc="{zlib.crc32(data):08x}"/></game></datafile>',
+        encoding='utf-8',
+    )
+    command = ('--output-format', 'yaml', 'dat', 'match', '--format', 'sega-dreamcast-cue')
+    result = CliRunner().invoke(CLI, (*command, str(dat), str(tmp_path / 'disc.cue')))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    match, = yaml.safe_load(result.stdout)['matches']
+    assert (match['kind'], match['missing'], match['unverified']) == ('PARTIAL', ['Other.bin'], ['Disc.cue'])
 
 
 def test_match_no_match(dat_file: Path, tmp_path: Path) -> None:

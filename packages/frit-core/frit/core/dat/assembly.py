@@ -12,11 +12,10 @@ from dataclasses import dataclass
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING
 lazy from collections import defaultdict
-lazy from pathlib import PurePath
 
 lazy from frit.core.rom.base import ROMViewRole, ViewDerivation
 
-lazy from .match import required_items
+lazy from .match import SHEET_EXTENSIONS, own_sheet, required_items
 lazy from .types import ItemKind
 
 if TYPE_CHECKING:
@@ -27,9 +26,6 @@ if TYPE_CHECKING:
     from .collection import DatabaseCollection
     from .match import DatabaseMatch, MatchSubject
     from .types import DatabaseEntry
-
-SHEET_EXTENSIONS: Final = frozenset({'.ccd', '.cue', '.gdi', '.mds', '.toc'})
-'''Extensions of the sheets that describe a disc image whose data is in separate files.'''
 
 
 @unique
@@ -128,24 +124,6 @@ class UnusedSource:
     entries: frozenset[tuple[int, int]]
 
 
-def _own_sheet(subject: MatchSubject) -> tuple[int, str] | None:
-    '''Return the identity of the view of the sheet of a ROM with separate files, and its extension, or None if it has none.'''
-    if len(subject.views) < 2:
-        return None
-
-    view = subject.views[0]
-    suffixes = [suffix.lower() for suffix in PurePath(view.name).suffixes]
-
-    # The data of a compressed sheet, such as `disc.cue.gz`, does not have a path.
-    if view.path is None and suffixes and suffixes[-1] not in SHEET_EXTENSIONS:
-        suffixes.pop()
-
-    if view.role is not ROMViewRole.STORED or not suffixes or suffixes[-1] not in SHEET_EXTENSIONS:
-        return None
-
-    return id(view), suffixes[-1]
-
-
 def match_records(
     subject: MatchSubject, matches: Iterable[DatabaseMatch], collection: DatabaseCollection, source: Hashable,
 ) -> tuple[MatchRecord, ...]:
@@ -156,7 +134,7 @@ def match_records(
        stored in each record as it is.'''
     positions = {id(database): position for position, database in enumerate(collection)}
     unreproducible = subject.unreproducible
-    own_sheet = _own_sheet(subject)
+    own = own_sheet(subject)
     records: dict[MatchRecord, None] = {}
 
     for match in matches:
@@ -167,8 +145,8 @@ def match_records(
 
         sheet = None
 
-        if own_sheet is not None and all(id(found.view) != own_sheet[0] for found in match.items):
-            sheet = own_sheet[1]
+        if own is not None and all(id(found.view) != own[0] for found in match.items):
+            sheet = own[1]
 
         for found in match.items:
             if (view := found.view) is None:

@@ -22,6 +22,9 @@ SHA-1, and SHA-256 hashes, and dump status, and `sample` values. Other values ar
 nested in the header or in entries, such as `release`, `video`, or `dipswitch`. Other top-level blocks are ignored.
 Quoted values have no escape syntax.
 
+A file whose hashes are all made of the letter `x`, repeated to the length of the hash, with a size of `-`, or of `0` next to
+at least one such hash, is a placeholder, and is read as a file whose size and hashes are not recorded.
+
 Files are written as UTF-8 text, with values in the order SabreTools writes them. Values other than sizes and hashes are
 quoted, and double quotes in values are replaced with two single quotes, as SabreTools does. Only the first `serial`
 value of an entry is read back as its serial number.

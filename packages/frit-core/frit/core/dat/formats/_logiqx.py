@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, Protocol, cast
 from frit.core.dat.types import DatabaseEntry, DumpStatus, EntryItem, ItemKind, normalize_hashes
 lazy from frit.core.types.format import InvalidFormat
 
+lazy from ._placeholder import is_placeholder
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from typing import Final, Literal, Self
@@ -77,9 +79,15 @@ def _children(element: _Element, known: frozenset[str] | tuple[str, ...]) -> tup
     return fields, {k: v[0] if len(v) == 1 else tuple(v) for k, v in extra.items()}
 
 
-def _item(element: _Element) -> EntryItem:
+def _item(element: _Element, *, placeholders: bool = False) -> EntryItem:
+    '''Convert a file element. With `placeholders`, files whose data is not recorded are recognized, as described for is_placeholder().'''
     attrib = element.attrib
     size = attrib.get('size')
+    hashes = normalize_hashes({_HASHES[k]: v for k, v in attrib.items() if k in _HASHES})
+
+    if placeholders and is_placeholder(size, hashes):
+        size = None
+        hashes = frozendict()
 
     if size is not None and not size.isdigit():
         raise InvalidFormat(f'Invalid size {size!r}')
@@ -87,7 +95,7 @@ def _item(element: _Element) -> EntryItem:
     return EntryItem(
         name=attrib.get('name', ''),
         size=None if size is None else int(size),
-        hashes=normalize_hashes({_HASHES[k]: v for k, v in attrib.items() if k in _HASHES}),
+        hashes=hashes,
         kind=ItemKind(element.tag),
         dump_status=_STATUSES.get(attrib.get('status', 'good').lower(), DumpStatus.GOOD),
         serial=attrib.get('serial'),

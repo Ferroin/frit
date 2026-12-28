@@ -22,6 +22,7 @@ lazy from frit.core.util import has_extension, path_fingerprint, record_path_dep
 
 from .match import IDENTIFIERS, WEAK_HASHES, DatabaseMatch, ItemMatch, MatchKind, MatchSubject, ROMMatcher, entry_kind, item_matches_view
 from .types import DatabaseEntry, DatabaseMetadata, DumpStatus, ItemKind, SupportStatus
+lazy from .match import own_sheet, unmatched_items
 lazy from .write import WritableDatabase
 lazy from ..util import open_shared
 
@@ -394,12 +395,14 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
                 identified[e].add('serial')
 
         named = set(index.name_entries(subject.rom.path.stem.casefold())) if minimum <= MatchKind.NAME else set()
+        own = own_sheet(subject)
         ret = []
 
         for e in sorted(by_data.keys() | identified.keys() | named):
             entry = entry_at(e)
             items = tuple(by_data.get(e, ()))
-            kind = entry_kind(entry, items, subject.unreproducible)
+            sheet = None if own is None or any(id(match.view) == own[0] for match in items) else own[1]
+            kind = entry_kind(entry, items, subject.unreproducible, sheet)
 
             if kind is None:
                 kind = MatchKind.IDENTIFIER if e in identified else MatchKind.NAME
@@ -408,6 +411,7 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
                 continue
 
             data_matches = [match for match in items if match.view is not None]
+            missing, unverified = unmatched_items(entry, items, subject.unreproducible, sheet) if data_matches else ((), ())
             support = next((match.item.support for match in items if match.item.support is not None), entry.support)
             ret.append(DatabaseMatch(
                 database=self,
@@ -419,6 +423,8 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
                 support=SupportStatus.RECOGNIZED if support is None else support,
                 weak=bool(data_matches) and all(match.matched <= WEAK_HASHES for match in data_matches),
                 bad_dump=any(match.item.dump_status is DumpStatus.BAD for match in items),
+                missing=tuple(item.name for item in missing),
+                unverified=tuple(item.name for item in unverified),
             ))
 
         return tuple(sorted(ret, key=lambda match: -match.kind))

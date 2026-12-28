@@ -328,7 +328,7 @@ class ClrMameProDAT(
 
     def _load_entries(self: Self, file: ROBinary) -> tuple[DatabaseEntry, ...]:
         return tuple(
-            _entry(key, value)
+            _entry(key, value, placeholders=True)
             for key, value in _parse(_tokens(_decode(file.read())), top=True)
             if key in _ENTRY_BLOCKS and isinstance(value, list)
         )

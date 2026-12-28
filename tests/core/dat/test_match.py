@@ -30,6 +30,7 @@ lazy from frit.core.dat.match import (
     entry_kind,
     item_matches_view,
     required_items,
+    unmatched_items,
 )
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.hash import OPTIONAL_HASHES
@@ -363,6 +364,18 @@ def test_entry_kind() -> None:
     assert entry_kind(entry, _matches(entry, (1, stored)), frozenset({'.cue'})) is MatchKind.DERIVED
     assert entry_kind(entry, _matches(entry, (1, derived)), frozenset({'.cue'})) is MatchKind.DERIVED
     assert entry_kind(entry, _matches(entry, (0, stored)), frozenset({'.cue'})) is MatchKind.PARTIAL
+
+
+def test_entry_kind_sheet() -> None:
+    '''A sheet without recorded data MUST only be replaced by the sheet of the ROM itself, and only if other data matched.'''
+    stored = view()
+    entry = DatabaseEntry(name='Game', items=(EntryItem(name='Game.CUE'), EntryItem(name='game.bin')))
+
+    assert entry_kind(entry, (), frozenset(), '.cue') is None
+    assert entry_kind(entry, _matches(entry, (1, stored)), frozenset(), '.cue') is MatchKind.DERIVED
+    assert entry_kind(entry, _matches(entry, (1, stored)), frozenset(), '.ccd') is MatchKind.PARTIAL
+    assert unmatched_items(entry, _matches(entry, (1, stored)), frozenset(), '.cue') == ((), (entry.items[0],))
+    assert unmatched_items(entry, _matches(entry, (1, stored)), frozenset()) == ((entry.items[0],), ())
 
 
 def test_required_items() -> None:

@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING
 from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, normalize_hashes
 lazy from frit.core.types.format import InvalidFormat
 
+lazy from ._placeholder import is_placeholder
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from typing import Final
@@ -130,9 +132,14 @@ def _fields(
     return fields, _combine(extra)
 
 
-def _item(block: _Block, kind: ItemKind) -> EntryItem:
+def _item(block: _Block, kind: ItemKind, *, placeholders: bool) -> EntryItem:
     fields, extra = _fields(block, _ITEM_FIELDS)
     size = fields.get('size')
+    hashes = normalize_hashes({_HASHES[k]: v for k, v in fields.items() if k in _HASHES})
+
+    if placeholders and is_placeholder(size, hashes):
+        size = None
+        hashes = frozendict()
 
     if size is not None and not size.isdigit():
         raise InvalidFormat(f'Invalid size {size!r}')
@@ -140,7 +147,7 @@ def _item(block: _Block, kind: ItemKind) -> EntryItem:
     return EntryItem(
         name=fields.get('name', ''),
         size=None if size is None else int(size),
-        hashes=normalize_hashes({_HASHES[k]: v for k, v in fields.items() if k in _HASHES}),
+        hashes=hashes,
         kind=kind,
         dump_status=_STATUSES.get(fields.get('status', 'good').lower(), DumpStatus.GOOD),
         serial=fields.get('serial'),
@@ -148,13 +155,14 @@ def _item(block: _Block, kind: ItemKind) -> EntryItem:
     )
 
 
-def _entry(key: str, block: _Block) -> DatabaseEntry:
+def _entry(key: str, block: _Block, *, placeholders: bool = False) -> DatabaseEntry:
+    '''Convert an entry. With `placeholders`, files whose data is not recorded are recognized, as described for is_placeholder().'''
     fields, extra = _fields(block, _ENTRY_FIELDS, _ITEM_BLOCKS)
     items = []
 
     for item_key, value in block:
         if isinstance(value, list) and item_key in ('rom', 'disk'):
-            items.append(_item(value, ItemKind(item_key)))
+            items.append(_item(value, ItemKind(item_key), placeholders=placeholders))
         elif isinstance(value, str) and item_key == 'sample':
             items.append(EntryItem(name=value, kind=ItemKind.SAMPLE))
 

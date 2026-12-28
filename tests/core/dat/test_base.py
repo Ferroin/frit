@@ -28,16 +28,18 @@ lazy from frit.core.file import open_file
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.arcade.arcade import ArcadeROM
 lazy from frit.core.formats.sega.sms import SMSModern
+lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
 lazy from frit.core.rom.hash import hash_data
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from frit.core.util import path_fingerprint, replace_file
-lazy from tests.helpers import ViewHashes
+lazy from tests.disc_descriptors import DescriptorTrack, write_ccd
+lazy from tests.helpers import ViewHashes, write_dreamcast_sheet
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Self
+    from typing import Final, Self
 
     from frit.core.rom.base import ROM
     from frit.core.types.file import ROBinary
@@ -472,6 +474,89 @@ def test_match_unreproducible(test_format: type[FileDatabase], tmp_path: Path) -
     assert database.match_subject(MatchSubject(cast('ROM', _FakeROM(tmp_path / 'disc.chd', (track,)))))[0].kind is MatchKind.PARTIAL
     assert database.match_subject(MatchSubject(cast('ROM', _FakeROM(tmp_path / 'disc.chd', (track,), frozenset({'.cue'})))))[0].kind is \
         MatchKind.DERIVED
+
+
+#: What an entry records about the sheet of a disc, the ROM, the kind of the match, and whether files are missing or unverified.
+SHEETS: Final = (
+    ('none', 'cue', 'DERIVED', (), ('sheet',)),
+    ('none', 'chd', 'DERIVED', (), ('sheet',)),
+    ('none', 'track', 'PARTIAL', ('sheet', 'track 1'), ()),
+    ('none', 'damaged', 'PARTIAL', ('track 1',), ('sheet',)),
+    ('none', 'ccd', 'PARTIAL', ('sheet',), ()),
+    ('same', 'cue', 'EXACT', (), ()),
+    ('same', 'damaged', 'PARTIAL', ('track 1',), ()),
+    ('other', 'cue', 'PARTIAL', ('sheet',), ()),
+    ('other', 'chd', 'DERIVED', (), ('sheet',)),
+    ('size', 'cue', 'PARTIAL', ('sheet',), ()),
+    ('baddump', 'cue', 'PARTIAL', ('sheet',), ()),
+    ('nodump', 'cue', 'EXACT', (), ()),
+    ('nodump', 'chd', 'DERIVED', (), ()),
+    ('two', 'cue', 'PARTIAL', ('sheet 2',), ('sheet',)),
+)
+
+
+@pytest.mark.parametrize(('recorded', 'source', 'kind', 'missing', 'unverified'), SHEETS)
+def test_match_sheet(
+    recorded: str,
+    source: str,
+    kind: str,
+    missing: tuple[str, ...],
+    unverified: tuple[str, ...],
+    get_test_data: Callable[[str], Path],
+    tmp_path: Path,
+) -> None:
+    '''A sheet without a size and hashes MUST be required, but not checked if the ROM has a sheet of the same kind.'''
+    if source == 'ccd':
+        path = write_ccd(tmp_path, (DescriptorTrack(number=1, mode='MODE1', data=bytes(2352), lba=0),))
+        sheet, tracks = path.read_bytes(), [path.with_suffix('.img').read_bytes()]
+        rom = FORMAT_REGISTRY['unknown-ccd'](path)
+    else:
+        chd = get_test_data('dreamcast-synthetic.chd')
+        files = write_dreamcast_sheet(chd, tmp_path)
+        sheet = files.pop('disc.cue')
+        tracks = list(files.values())
+        first, last = min(files), max(files)
+
+        if source == 'damaged':
+            (tmp_path / first).write_bytes(tracks[0][:-1] + b'?')
+
+        rom = {
+            'chd': lambda: FORMAT_REGISTRY['sega-dreamcast-chd'](chd),
+            'track': lambda: FORMAT_REGISTRY['unknown-raw'](tmp_path / last),
+        }.get(source, lambda: FORMAT_REGISTRY['sega-dreamcast-cue'](tmp_path / 'disc.cue'))()
+
+    items = [EntryItem(name=f'track {number}', size=len(data), hashes=frozendict(_hashes(data))) for number, data in enumerate(tracks, 1)]
+    items[:0] = {
+        'none': (EntryItem(name='sheet.cue'),),
+        'same': (EntryItem(name='sheet.cue', size=len(sheet), hashes=frozendict(_hashes(sheet))),),
+        'other': (EntryItem(name='sheet.cue', size=3, hashes=frozendict(_hashes(b'???'))),),
+        'size': (EntryItem(name='sheet.cue', size=len(sheet)),),
+        'baddump': (EntryItem(name='sheet.cue', dump_status=DumpStatus.BAD),),
+        'nodump': (EntryItem(name='sheet.cue', dump_status=DumpStatus.NODUMP),),
+        'two': (EntryItem(name='sheet.cue'), EntryItem(name='sheet 2.CUE')),
+    }[recorded]
+
+    if source == 'track':
+        missing = ('sheet', *(item.name for item in items[1:-1]))
+
+    match, = MemoryDatabase((DatabaseEntry(name='Disc', items=tuple(items)),)).match(rom, minimum=MatchKind.PARTIAL)
+    assert match.kind is MatchKind[kind]
+    assert tuple(name.partition('.')[0] for name in match.missing) == missing
+    assert tuple(name.partition('.')[0] for name in match.unverified) == unverified
+    assert (match.info['missing'], match.info['unverified']) == (match.missing, match.unverified)
+
+
+def test_match_without_data(tmp_path: Path) -> None:
+    '''Matches only by name or serial number MUST NOT list any file as missing or unverified.'''
+    rom = cast('ROM', _FakeROM(tmp_path / 'Disc.chd', (), frozenset({'.cue'})))
+    entries = (
+        DatabaseEntry(name='Disc', items=(EntryItem(name='Disc.cue'), EntryItem(name='Disc.bin', size=1))),
+        DatabaseEntry(name='Other', serials=frozenset({'SLUS-00001'}), items=(EntryItem(name='Other.cue'),)),
+    )
+    matches = MemoryDatabase(entries).match(rom, minimum=MatchKind.NAME)
+    assert [(match.kind, match.missing, match.unverified) for match in matches] == [
+        (MatchKind.IDENTIFIER, (), ()), (MatchKind.NAME, (), ()),
+    ]
 
 
 def test_rom_database() -> None:
