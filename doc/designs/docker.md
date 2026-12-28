@@ -43,9 +43,14 @@ Users who pass ROM or DAT paths need examples that show how to mount host direct
 
 ### Build and verify one image
 
-The release workflow already builds common wheels and native wheels for Linux x86-64 and AArch64. Use those exact artifacts as the first-party inputs
-for the Docker image. Use the matching `manylinux` wheels for the Debian images and include the MCP frontend and all core extras. Fail the build if a
-required wheel is missing. [Wheel artifacts and standalone staging](../../.github/workflows/artifacts.yml#L208)
+The release workflow already builds common wheels and native wheels for Linux x86-64 and AArch64. Use those exact artifacts as the first-party
+inputs for the Docker image, selecting the matching `manylinux` wheels for Debian. Fail if a required first-party wheel is missing. Include the MCP
+frontend and all core extras. [Wheel artifacts and standalone staging](../../.github/workflows/artifacts.yml#L208)
+
+Resolve third-party inputs from the lockfile. When there is no compatible wheel for a locked dependency, build one in the first Docker stage from
+its locked source distribution for the target architecture. Constrain and record the build inputs for those wheels. Install the resulting wheels
+into the virtual environment in that stage. Only the assembled runtime and its required runtime libraries go into the slim image. The current
+lockfile requires this source-build path for `lz4`, `inflate64`, and `pybcj`.
 
 The Dockerfile assembles the FRIT installation in the full Python image and copies it to the slim Python image. Use an exec-form entrypoint for the
 FRIT CLI so Docker passes the MCP subcommand and its standard streams directly to FRIT. Use separate writable locations for cache, state, and
@@ -102,7 +107,7 @@ explicit container paths for file access. The July 2026 MCP revision deprecated 
 A narrow MCP image could be smaller if it omitted CLI-specific dependencies. Two images would add another set of tags, publishing jobs, and user
 instructions. The author approved one image with a shared CLI entrypoint so the same release supports both uses.
 
-### Rebuild FRIT's native packages in the Docker builder
+### Rebuild FRIT's first-party native packages in the Docker builder
 
 Building from source inside Docker could support an architecture without published wheels. It would duplicate native build work and make it possible
 for the container build to differ from the PyPI release. The plan uses wheels from the same release run, then verifies the native extensions in the
@@ -131,11 +136,11 @@ keeps existing full-version tags in place and advances moving tags only to highe
 
 | File | Change |
 | --- | --- |
-| `Dockerfile` | Create the two-stage build. Install locked third-party wheels and the exact first-party release wheels into a virtual environment at `/opt/frit`. Copy it at the same path into the slim runtime and use its `frit` executable as the entrypoint. Keep the default root identity. |
+| `Dockerfile` | Create the two-stage build. In the first stage, build wheels for locked third-party dependencies that lack compatible wheels. Install the locked third-party wheels and the exact first-party release wheels into a virtual environment at `/opt/frit`. Copy it at the same path into the slim runtime and use its `frit` executable as the entrypoint. Keep the default root identity. |
 | `.dockerignore` | Limit the build context to the Dockerfile and staged wheel and dependency inputs. Exclude source checkouts, local environments, and credentials. |
 | [`pyproject.toml`](../../pyproject.toml) and [`uv.lock`](../../uv.lock) | Add a Docker dependency group for `frit-frontend-cli[mcp]` and `frit-core[all]`. This retains optional hash and RAR support in addition to native extensions and network access. Keep the Docker group out of default development groups. Add `hadolint-bin==2.15.1` to the development group with markers matching its supported Linux and macOS wheels. |
 | [`.github/ci.yml`](../../.github/ci.yml) and [`.github/scripts/ci-config.py`](../../.github/scripts/ci-config.py) | Add and validate the mapping from OCI platform to the existing Linux wheel artifact and native verification runner. Export it for the image workflow. Use the existing tool-version configuration for uv. |
-| `.github/workflows/docker-image.yml` | Create a reusable build and verification workflow. Download the common and mapped platform wheels and export the third-party dependency set from the lockfile. Build once for both platforms with Buildx and export an OCI archive. Verify the platform images from that archive in parallel on the native Linux runners. Expose the artifact name and expected digests to successful callers. |
+| `.github/workflows/docker-image.yml` | Create a reusable build and verification workflow. Download the common and mapped platform wheels and export the locked third-party dependency set and stage pinned wheel or source distribution inputs for the Docker builder. Build once for both platforms with Buildx and export an OCI archive. Verify the platform images from that archive in parallel on the native Linux runners. Expose the artifact name and expected digests to successful callers. |
 | [`.github/workflows/build.yml`](../../.github/workflows/build.yml) | Keep the existing PyPI and GitHub draft jobs and add the Docker image workflow plus distinct Docker Hub and Quay.io jobs. Skip Docker release jobs for a non-stable version. Each publishing job requires successful PyPI publishing and image verification. Use distinct GitHub Actions environments and each environment's `REGISTRY_USERNAME` and `REGISTRY_TOKEN` secrets. Scope credentials to the destination repository. |
 | [`.github/workflows/review.yml`](../../.github/workflows/review.yml) | Build and verify images without registry credentials when a pull request changes image inputs or requests all artifact checks. Ensure the existing wheel build runs for those inputs. Map `hadolint-bin` changes to the Hadolint hook. |
 | [`.pre-commit-config.yaml`](../../.pre-commit-config.yaml) | Add the required Hadolint hook for `Dockerfile`. Invoke the locked tool on supported hosts and report that the Linux CI job runs the check when the local host has no wheel. |
@@ -166,7 +171,8 @@ corrective patch instead of replacing any published full-version tag.
 
 1. Run Hadolint through Prek, validate the CI configuration and workflows, and run the repository checks required by the files changed.
 2. Build from the release wheel artifacts and check both final images on their native Linux architectures. Check the CLI and MCP help, full release
-   version, native imports, and optional feature inventory.
+   version, native imports, and optional feature inventory. Exercise the first-stage source build for the locked dependencies without compatible
+   wheels and confirm their packages load in the slim image.
 3. Use an MCP client to launch Docker over pipes, initialize, list tools, and inspect a mounted synthetic ROM. Verify protocol-only stdout. Check
    read-only input and writable output, anonymous volume defaults, and reuse of named volumes after recreating the container. Exercise the documented
    UID/GID override with pre-owned mounts.
