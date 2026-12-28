@@ -26,14 +26,14 @@ NAMED_EXTENSIONS: Final = frozenset({'.ccd', '.cue', '.gdi', '.mds', '.toc'})
 def referenced_names(file: FileObjectInfo) -> tuple[str, ...]:
     '''Return the names of the files that a disc image descriptor opened by frit.core.file.open_file() refers to.
 
-       The kind of descriptor is chosen by the extension of the file, which MUST be one of NAMED_EXTENSIONS. The files are
-       neither opened nor looked for, and the names are those written in the descriptor, without duplicates. CUE, GDI,
-       and TOC files are read as UTF-8, or as Latin-1 if they are not valid UTF-8, and may be no larger than
-       frit.core.rom.optical.base.MAX_CUE_SIZE. CCD files do not name their files, so the names are those that follow from
-       the name of the CCD file, whatever it contains.
+       The kind of descriptor is chosen by the extension of the file, or of the file in it if it is compressed, which
+       MUST be one of NAMED_EXTENSIONS. The files are neither opened nor looked for, and the names are those written in
+       the descriptor, without duplicates. CUE, GDI, and TOC files are read as UTF-8, or as Latin-1 if they are not valid
+       UTF-8, and may be no larger than frit.core.rom.optical.base.MAX_CUE_SIZE. CCD files do not name their files, so the
+       names are those that follow from the name of the CCD file, whatever it contains.
 
        Raises InvalidFormat if the names cannot be read.'''
-    name = file.path.name
+    name = file.node.file_name
     extension = PurePath(name).suffix.lower()
 
     if extension == '.ccd':

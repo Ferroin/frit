@@ -6,6 +6,7 @@
    The descriptors follow the sources named by the tests of each kind of descriptor, such as
    tests/core/rom/optical/test_cue.py. None of the files that they name exist, unless a test says so.'''
 
+import gzip
 import struct
 
 from typing import TYPE_CHECKING
@@ -50,6 +51,12 @@ def _names(path: Path, data: bytes | None = None) -> tuple[str, ...]:
 def test_text_descriptors(name: str, text: str, expected: tuple[str, ...], tmp_path: Path) -> None:
     '''Every file named by a text descriptor is returned once, whether or not it exists.'''
     assert _names(tmp_path / name, text.encode('ascii')) == expected
+
+
+def test_compressed_descriptor(tmp_path: Path) -> None:
+    '''The extension of a compression format does not hide that of the descriptor.'''
+    assert _names(tmp_path / 'disc.ccd.gz', gzip.compress(b'')) == ('disc.img', 'disc.sub')
+    assert _names(tmp_path / 'disc.gdi.gz', gzip.compress(b'1\n1 0 4 2352 track01.bin 0\n')) == ('track01.bin',)
 
 
 @pytest.mark.parametrize('encoding', ('utf-8', 'utf-8-sig', 'latin-1'))
