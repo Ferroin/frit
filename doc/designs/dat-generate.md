@@ -371,7 +371,8 @@ is hashed:
 - An archive that is split into several files is left out and reported, because one item cannot cover all of its files.
 - Every other recognized ROM is listed as it is on disk. Loose ROMs are listed as usual, and `game.nes.gz` is hashed as
   a compressed file and keeps its full name.
-- The platform is that of the ROMs inside, or `Unknown` if they differ.
+- The platform is that of the ROMs inside, or `Unknown` if they differ. ROMs that the filters leave out count as well.
+  Files that are only found through raw fallback do not, unless there are no others.
 - FRIT only matches these entries if the container formats are excluded and raw fallback is on. The summary prints the
   options needed, such as `--exclude-container-formats zip,gzip --raw-fallback`. Several formats can fit one archive, as
   FRIT can have two readers for RAR files. Detection is therefore repeated until no container format accepts the

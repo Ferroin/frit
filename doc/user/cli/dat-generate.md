@@ -67,7 +67,8 @@ frit dat generate --archives files ~/zips zips.fdat
   `--exclude-container-formats zip --raw-fallback`. A system with other archive formats installed can need another list.
 - A game is named after its archive. When splitting by platform, an archive with ROMs for several platforms is in the DAT
   for `Unknown`.
-- The filters below apply to the ROMs in an archive. It is listed if any of them passes.
+- The filters below apply to the ROMs in an archive. It is listed if any of them passes. All ROMs in it count for its
+  platform, whether they pass or not.
 - FRIT does not open archives in archives, so an archive that only holds other archives is not listed.
 - An archive that is split into several files is left out, with an error. So is a disc image with a sheet that is not
   compressed, but names compressed tracks, and an archive that a patch beside it would be applied to.
