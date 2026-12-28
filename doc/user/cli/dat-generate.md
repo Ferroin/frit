@@ -149,6 +149,9 @@ A game has the name of its primary file, without the extension. If several games
    not enough. Archives count as folders. A ROM directly in SOURCE has no folder to add, and keeps its name.
 4. If names are still the same, a number is added.
 
+Games whose only files would have the same name are renamed in the same way, even if their own names differ. In canonical
+form, for example, `game.nds` and `game.srl` can both become `game.nds`.
+
 If a game has only one file, the file gets the same addition as the game, because ROM managers may write the files of
 all games to one folder. The files of other games keep their names, as CUE sheets refer to them. `renamed` lists all of
 these games.

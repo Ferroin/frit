@@ -90,6 +90,29 @@ def test_full_file_name_item() -> None:
     }
 
 
+@pytest.mark.parametrize(('games', 'expected'), (
+    # The files have the same name, which is not that of their games.
+    (('game.nds', 'game.srl'), {'game.nds': ('game.nds', 'game.nds'), 'game.srl': ('game.srl - 2', 'game - 2.nds')}),
+    (('a/game.nds', 'a/game.srl', 'b/game.srl'), {
+        'a/game.nds': ('game.nds - a', 'game - a.nds'), 'a/game.srl': ('game.srl - a - 2', 'game - a - 2.nds'),
+        'b/game.srl': ('game - b', 'game - b.nds'),
+    }),
+    # A number whose file name is already used is skipped, also if that game comes later.
+    (('game.nds', 'game.srl', 'x/game - 2.srl'), {
+        'game.nds': ('game.nds', 'game.nds'), 'game.srl': ('game.srl - 3', 'game - 3.nds'), 'x/game - 2.srl': ('game - 2', 'game - 2.nds'),
+    }),
+))
+def test_same_item_name(games: tuple[str, ...], expected: Mapping[str, tuple[str, str]]) -> None:
+    '''The only files of different games MUST get different names, as they may be written to the same folder.'''
+    assert _names(*(_game(path, '', files={f'{PurePosixPath(path).stem}.nds': str(index)}) for index, path in enumerate(games))) == expected
+
+
+def test_item_named_like_other_folder() -> None:
+    '''The only file of a game MUST NOT get the name of another game with several files, which is that of its folder.'''
+    names = _names(_game('a.x', '', files={'b.bin': '1'}), _game('c/b.bin.cue', '', files={'x.cue': '2', 'x.bin': '3'}))
+    assert names == {'a.x': ('a', 'b.bin'), 'c/b.bin.cue': ('b.bin - c', 'x.cue', 'x.bin')}
+
+
 def test_duplicates() -> None:
     '''Only the first of identical games with the same name MUST get an entry, whatever its files are named.'''
     games = (

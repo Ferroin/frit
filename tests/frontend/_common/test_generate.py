@@ -42,7 +42,16 @@ lazy from frit.frontend._common.write import Reflink, StopReason
 lazy from tests.core.rom.optical.chd.builder import build_legacy, cht2, compressed_hunk
 lazy from tests.disc_descriptors import write_companion_cue
 lazy from tests.frontend.rom_library import Library
-lazy from tests.helpers import require_file_name, require_permissions, synthetic_gb_rom, synthetic_n64_rom, synthetic_sms_rom, wait_for_new_timestamp
+lazy from tests.helpers import (
+    require_file_name,
+    require_permissions,
+    synthetic_gb_rom,
+    synthetic_n64_rom,
+    synthetic_nds_rom,
+    synthetic_sms_rom,
+    synthetic_supercard_header,
+    wait_for_new_timestamp,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
@@ -1067,6 +1076,22 @@ def test_canonical_header(kind: str, run: Run) -> None:
     matches = DatabaseCollection((run.load(),)).match(fmt(path), minimum=MatchKind.DERIVED)
     assert [match.kind for match in matches] == [MatchKind.DERIVED]
     assert run.manage().games_written == 0
+
+
+def test_canonical_form_with_same_file_name(run: Run) -> None:
+    '''Different ROMs whose files get the same name without their headers MUST be listed so that `manage` can copy both.'''
+    first, second = synthetic_nds_rom(0, b'AAAE'), synthetic_nds_rom(0, b'BBBE')
+    run.library.write('game.nds', first)
+    run.library.write('game.srl', synthetic_supercard_header() + second)
+    _canonical(run)
+    assert run.games() == {'game.nds': {'game.nds': _md5(first)}, 'game.srl - 2': {'game - 2.nds': _md5(second)}}
+
+    shutil.rmtree(run.library.roms)
+    run.library.write('x.nds', first)
+    run.library.write('y.nds', second)
+    summary = run.manage()
+    assert (summary.games_written, summary.clashes) == (2, ())
+    assert run.copied() == {'game.nds': first, 'game - 2.nds': second}
 
 
 def test_canonical_form_merges_dumps(run: Run) -> None:
