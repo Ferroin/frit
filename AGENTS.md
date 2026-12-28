@@ -530,6 +530,8 @@ package.
   - `uv run --no-group pex-bootstrap --locked prek run detect-secrets --all-files` for all changes
   - `uv run --no-group pex-bootstrap --locked yamllint .` if YAML files have changed
   - `uv run --no-group pex-bootstrap --locked prek run actionlint --all-files` if any file under `.github/workflows/` has changed
+  - `uv run --no-group pex-bootstrap --locked prek run hadolint --all-files` if `Dockerfile`, `pyproject.toml`, or
+    `uv.lock` has changed. Hosts without a `hadolint-bin` wheel MUST report that Linux CI runs the check.
   - `uv run --no-group pex-bootstrap --locked rumdl check .` if Markdown files have changed
   - `uv run --no-group pex-bootstrap --locked typos .` for all changes
   - `uv run --no-group pex-bootstrap --locked .github/scripts/check-labels.py` if `.github/labels.yml`, `.github/labeler.yml`,

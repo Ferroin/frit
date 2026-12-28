@@ -259,7 +259,9 @@ jobs:
           run=false
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             if [[ "$ALL_ARTIFACTS" == true ]] || ! git diff --quiet "$BASE...$HEAD" -- \
-              Dockerfile .dockerignore uv.lock pyproject.toml packages native .gitmodules \
+              Dockerfile .dockerignore uv.lock pyproject.toml native .gitmodules \
+              ':(glob)packages/*/pyproject.toml' ':(glob)packages/*/CMakeLists.txt' \
+              ':(glob)packages/*/Cargo.toml' ':(glob)packages/*/Cargo.lock' ':(glob)packages/*/vendor/*' \
               .github/ci.yml .github/scripts/ci-config.py .github/scripts/stage-docker.py \
               .github/scripts/check-docker.py .github/scripts/check-standalone.py .github/scripts/publish-image.py \
               .github/workflows/docker-image.yml .github/workflows/artifacts.yml \

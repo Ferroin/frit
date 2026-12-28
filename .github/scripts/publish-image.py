@@ -25,7 +25,7 @@ PLATFORMS: Final = frozenset(('linux/amd64', 'linux/arm64'))
 REPOSITORIES: Final = ('docker.io/ahferroin7/frit', 'quay.io/ahferroin7/frit')
 STABLE: Final = r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
 DIGEST: Final = r'sha256:[0-9a-f]{64}'
-MISSING: Final = r': manifest unknown(?:: [^\n]+)?$'
+MISSING: Final = r': manifest unknown(?:: [^\r\n]+)?"?$'
 
 
 def stable_version(version: str) -> Version | None:
@@ -134,6 +134,24 @@ def promote(registry: Registry, image: Image, current: Version, source: str) -> 
         raise RuntimeError(f'registry tag list did not include {full_tag}; aliases left unchanged')
     versions = {version: tag for tag in tags if tag.startswith('v') and (version := stable_version(tag[1:])) is not None}
     inspected: dict[str, str | None] = {full_tag: image.index}
+    historical_tags = sorted(versions.values())
+    failures = []
+
+    def inspect_full_tag(tag: str) -> str:
+        if tag not in inspected:
+            inspected[tag] = registry.inspect(tag)
+        result = inspected[tag]
+        if result is None:
+            raise RuntimeError(f'{tag} disappeared after listing')
+        return result
+
+    def matches_older_release(target: str, eligible: set[str]) -> bool:
+        # Only a unique match among eligible releases needs checking against other scopes.
+        matches = (tag for tag in historical_tags if tag in eligible and inspect_full_tag(tag) == target)
+        if next(matches, None) is None or next(matches, None) is not None:
+            return False
+        return not any(inspect_full_tag(tag) == target for tag in historical_tags if tag not in eligible)
+
     for alias, width in ((f'v{current[0]}', 1), (f'v{current[0]}.{current[1]}', 2), ('latest', 0)):
         candidates = [version for version in versions if version[:width] == current[:width]]
         if (newest := max(candidates)) > current:
@@ -142,30 +160,33 @@ def promote(registry: Registry, image: Image, current: Version, source: str) -> 
         try:
             target = registry.inspect(alias)
         except RuntimeError as error:
-            sys.stderr.write(f'{alias}: could not read alias, leaving it unchanged: {error}\n')
+            failures.append(f'{alias}: could not read alias, leaving it unchanged: {error}')
             continue
         if target == image.index:
             sys.stdout.write(f'{alias}: already points to {image.index}\n')
             continue
         if target is not None:
+            eligible = {versions[version] for version in candidates if version < current}
             try:
-                for tag in sorted(versions.values()):
-                    if tag not in inspected:
-                        inspected[tag] = registry.inspect(tag)
-                    if inspected[tag] is None:
-                        raise RuntimeError(f'{tag} disappeared after listing')
+                can_promote = matches_older_release(target, eligible)
             except RuntimeError as error:
-                sys.stderr.write(f'{alias}: could not resolve target, leaving it unchanged: {error}\n')
+                failures.append(f'{alias}: could not resolve target, leaving it unchanged: {error}')
                 continue
-            matches = [version for version, tag in versions.items() if inspected[tag] == target]
-            if len(matches) != 1 or matches[0] not in candidates or matches[0] >= current:
+            if not can_promote:
                 sys.stdout.write(f'{alias}: target {target} is not uniquely associated with an older release in scope\n')
                 continue
         registry.copy(source, alias)
-        actual = registry.inspect(alias)
+        try:
+            actual = registry.inspect(alias)
+        except RuntimeError as error:
+            failures.append(f'{alias}: could not verify the copied alias: {error}')
+            continue
         if actual != image.index:
             raise RuntimeError(f'{alias} resolves to {actual}, expected {image.index}')
         sys.stdout.write(f'{alias}: published {actual}\n')
+
+    if failures:
+        raise RuntimeError('registry alias checks failed; retry publication:\n' + '\n'.join(failures))
 
 
 def publish(registry: Registry, image: Image, source: str) -> None:

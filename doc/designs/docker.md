@@ -1,7 +1,7 @@
 # FRIT Docker images
 
 - **Author:** Austin S. Hemmelgarn
-- **Status:** Draft
+- **Status:** Accepted
 - **Date:** 2026-12-28
 
 --------------------------------------------------------------------------------
@@ -170,7 +170,10 @@ aliases alone when listing is incomplete or fails.
 When no newer full-version tag blocks promotion, inspect the alias. If the alias already points to the expected digest, the update is complete. If
 it is absent, or its digest can be associated unambiguously with an older full-version tag in scope, point it to the current verified index. Leave
 aliases with an unknown, ambiguous, out-of-scope, or newer target unchanged and report the reason. Treat only a confirmed missing alias as absent.
-Copy the current index without digest conversion and verify that each updated alias resolves to the artifact's expected digest.
+Check older releases in scope first. When exactly one matches, inspect the remaining full-version tags to confirm uniqueness. Reuse the results
+across aliases within the same publish attempt. If promotion requires an alias or historical tag that cannot be read, leave the affected alias
+unchanged, process the other eligible aliases, and fail the job so it can be retried. Copy the current index without digest conversion and verify
+each updated alias against the artifact's expected digest.
 [GitHub Actions concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 
 Record the image's build revision, version, and index and platform digests with the artifact. A retry during the artifact's retention period can
