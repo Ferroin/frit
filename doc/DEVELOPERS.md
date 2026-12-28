@@ -121,8 +121,8 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
   - `frit.core.formats._plugin`: the plugin classes and configuration of the built-in ROM format plugins that take
     configuration (CHD, DS, NeoSD, PSP, RVZ, and Wii).
 - `frit.core.dat`: ROM database parsing, caching, and matching (`REMOTE_AVAILABLE`).
-  - `frit.core.dat.base` and `frit.core.dat.types`: `ROMDatabase`, `FileDatabase`, `DatabaseEntry`, `EntryItem`, and
-    metadata types.
+  - `frit.core.dat.base` and `frit.core.dat.types`: `ROMDatabase`, `FileDatabase`, `MemoryDatabase` for databases made
+    from entries in memory, `DatabaseEntry`, `EntryItem`, and metadata types.
   - `frit.core.dat.registry`: `DATABASE_REGISTRY` for DAT format detection and lookup.
   - `frit.core.dat.filter` and `frit.core.dat.intl`: `EntryFilter`, which selects entries of ROM databases with lists of
     patterns to include and to exclude, the `FieldPattern`, `AnyOf`, `AllOf`, and `Not` patterns it is built from, and

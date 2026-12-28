@@ -19,11 +19,11 @@ lazy from zipfile import ZipFile
 import pytest
 
 from frit.core.dat import collection
-lazy from frit.core.dat.base import FileDatabase, ROMDatabase, SourceChanged
+lazy from frit.core.dat.base import FileDatabase, MemoryDatabase, SourceChanged
 lazy from frit.core.dat.lru import LRUCache
 lazy from frit.core.dat.match import MatchKind, MatchSubject, SubjectView
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
-lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, ItemKind, SupportStatus
+lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus
 lazy from frit.core.file import open_file
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.arcade.arcade import ArcadeROM
@@ -478,26 +478,27 @@ def test_rom_database() -> None:
     '''Databases not loaded from files MUST provide the same sequence, naming, and info behavior.'''
     entries = (DatabaseEntry(name='Game'),)
 
-    class Memory(ROMDatabase):
-        __slots__ = ()
-
-        @property
-        def metadata(self: Self) -> DatabaseMetadata:
-            return DatabaseMetadata()
-
-        @property
-        def _entries(self: Self) -> tuple[DatabaseEntry, ...]:
-            return entries
-
-        @property
-        def _fallback_name(self: Self) -> str:
-            return 'In Memory'
-
-    database = Memory()
+    database = MemoryDatabase(entries, name='In Memory')
 
     assert database.name == 'In Memory'
     assert database[0] is entries[0]
     assert database.info == {'name': 'In Memory', 'metadata': DatabaseMetadata().info, 'entries': 1}
+
+
+def test_memory_database(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Databases held in memory MUST match ROMs, and use the name in their metadata before the one given for them.'''
+    path = _rom(get_test_data, tmp_path)
+    data = path.read_bytes()
+    entries = [DatabaseEntry(name='Game', items=(EntryItem(name='x.sms', size=len(data), hashes=frozendict(_hashes(data))),))]
+    database = MemoryDatabase(entries, DatabaseMetadata(name='Named'), name='Other')
+    entries.clear()
+
+    assert database.name == 'Named'
+    assert len(database) == 1
+    assert database.recorded_hashes == frozenset(_hashes(data))
+    assert [match.kind for match in database.match_subject(MatchSubject(SMSModern(path)))] == [MatchKind.EXACT]
+    assert MemoryDatabase().name == 'memory'
+    assert not MemoryDatabase().match_subject(MatchSubject(SMSModern(path)))
 
 
 def test_entry_cache(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
