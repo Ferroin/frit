@@ -1,28 +1,16 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tools that copy ROMs into an organized directory, as jobs that outlive the call that starts them.
-
-   Unlike the other tools, these run in the server process, which holds
-   the state of the jobs, and are asynchronous. They are therefore not
-   passed through wrap_tool(), and check for themselves whether local
-   files are enabled. job_status and job_cancel do not wait for the
-   configuration lock, so that they answer at any time.'''
-
-import logging
+'''The tool that copies ROMs into an organized directory, as a job that outlives the call that starts it.'''
 
 from contextlib import nullcontext
 from typing import TYPE_CHECKING, Any, Literal
 lazy from functools import partial
 
-lazy import anyio
-
 from frit.frontend._common.manage import ManageFrontend
-from frit.frontend._common.scan import ScanObserver
 from frit.frontend._common.write import WriteObserver
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common.archive_output import CopyContainers
 lazy from frit.frontend._common.dat_filter import dat_only_filters
 lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection, parse_dat_source
@@ -33,8 +21,10 @@ lazy from frit.frontend._common.write import Overwrite, Reflink
 lazy from mcp.server.mcpserver import Context
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
+from ._job import StepProgress
 lazy from ._context import _database, _database_collection
 lazy from ._filter import DatFilters, entry_filter
+lazy from ._job import ScanProgress, job_result, start_job
 lazy from .._io import excluded
 lazy from .._jobs import JobPhase
 
@@ -42,47 +32,20 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
     from concurrent.futures import Executor
     from contextlib import AbstractContextManager
-    from pathlib import Path
     from typing import Final, Self
 
     from frit.core.dat.collection import DatabaseCollection
     from frit.frontend._common.dat_source import DatSource
-    from frit.frontend._common.scan import ChooseFormat
+    from frit.frontend._common.scan import ChooseFormat, ScanObserver
     from frit.frontend._common.write import ManageSummary
 
     from ._context import ToolContext
-    from .._jobs import Job, JobStatus
-
-#: The number of seconds between the progress notifications of a call that waits for its job.
-_PROGRESS_INTERVAL: Final = 1.0
-
-# Messages keep the logger of the tools module, which logging configurations may name.
-_LOGGER: Final = logging.getLogger('frit.frontend.mcp.tools')
+    from .._jobs import Job
 
 
-class _ScanProgress(ScanObserver):
-    '''Counts the paths scanned as the progress of a job.'''
-    __slots__ = ('__job',)
-
-    def __init__(self: Self, job: Job) -> None:
-        self.__job = job
-
-    def advance(self: Self, found: int, /) -> None:
-        self.__job.advance()
-
-
-class _WriteProgress(WriteObserver):
+class _WriteProgress(StepProgress, WriteObserver):
     '''Counts the files finished as the progress of a job, and logs errors.'''
-    __slots__ = ('__job',)
-
-    def __init__(self: Self, job: Job) -> None:
-        self.__job = job
-
-    def advance(self: Self) -> None:
-        self.__job.advance()
-
-    def error(self: Self, path: Path, error: str, /) -> None:
-        _LOGGER.error(f'Failed to write {path}: {error}')
+    __slots__ = ()
 
 
 class _Frontend(ManageFrontend):
@@ -99,27 +62,16 @@ class _Frontend(ManageFrontend):
             raise ManageDatError(str(error)) from error
 
     def scanning(self: Self) -> AbstractContextManager[tuple[ChooseFormat, ScanObserver | None]]:
-        return nullcontext((first_format, _ScanProgress(self.__job)))
+        return nullcontext((first_format, ScanProgress(self.__job)))
 
     def writing(self: Self, total: int, /) -> AbstractContextManager[WriteObserver | None]:
-        self.__job.begin_writing(total)
-        return nullcontext(_WriteProgress(self.__job))
-
-
-def _progress_message(status: JobStatus, /) -> str:
-    if status.phase is JobPhase.SCAN:
-        return f'Scanning the source: {status.completed} paths checked'
-
-    return f'Writing files: {status.completed} of {status.total} done'
+        self.__job.begin(JobPhase.WRITE, total)
+        return nullcontext(_WriteProgress(self.__job, 'write'))
 
 
 def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict[str, Any]]]]:
-    '''Return the tools that start and control jobs, using the state and helpers of `context`.'''
+    '''Return the tool that starts jobs, using the state and helpers of `context`.'''
     state = context.state
-
-    def check_local_files(name: str) -> None:
-        if not state.snapshot.local_files:
-            raise ToolError(f'{name} requires mcp.local-files')
 
     def dat_sources(dats: list[str] | None, db_ids: list[str] | None) -> tuple[DatSource, ...]:
         if dats and db_ids:
@@ -142,32 +94,23 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
 
     def start(options: Callable[[], ManageOptions]) -> Job:
         '''Check the options, and start a job with the current configuration.'''
-        with state.read_lock():
-            check_local_files('manage')
-            config = state.snapshot.config
+        config = state.snapshot.config
+        checked = options()
 
-            try:
-                checked = options()
+        for source in check_options(checked, config=config):
+            if isinstance(source, DatabaseID):
+                # An ID that is not known would otherwise only be found by the job.
+                _database(source.id)
 
-                for source in check_options(checked, config=config):
-                    if isinstance(source, DatabaseID):
-                        # An ID that is not known would otherwise only be found by the job.
-                        _database(source.id)
-            except (FRITException, OSError, ValueError) as error:
-                raise ToolError(str(error)) from error
+        configured = DatSelection.DEFAULT in checked.dats or (not checked.dats and config.dats is not None)
 
-            configured = DatSelection.DEFAULT in checked.dats or (not checked.dats and config.dats is not None)
+        def run(job: Job, executor: Executor | None, cancelled: Callable[[], bool]) -> ManageSummary:
+            if configured:
+                state.wait_for_dats(cancelled)
 
-            def run(job: Job, executor: Executor | None, cancelled: Callable[[], bool]) -> ManageSummary:
-                if configured:
-                    state.wait_for_dats(cancelled)
+            return run_manage(checked, config=config, frontend=_Frontend(job), executor=executor, cancelled=cancelled, shared=True)
 
-                return run_manage(checked, config=config, frontend=_Frontend(job), executor=executor, cancelled=cancelled, shared=True)
-
-            try:
-                return state.start_job(run)
-            except FRITException as error:
-                raise ToolError(str(error)) from error
+        return state.start_job(run)
 
     async def manage(
         ctx: Context[Any, Any], source: str, target: str, dats: list[str] | None = None, db_ids: list[str] | None = None, *,
@@ -307,66 +250,9 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
                 exclude_dat_formats=excluded(DATABASE_REGISTRY, exclude_dat_formats, snapshot.default_exclude_dat),
             )
 
-        job = await anyio.to_thread.run_sync(start, options)
+        return await job_result(ctx, await start_job(state, 'manage', partial(start, options)), wait=wait)
 
-        if not wait:
-            return {'result': job.status.data}
-
-        reported = 0
-
-        while True:
-            # The thread is left behind if the client gives up, and ends by itself.
-            status = await anyio.to_thread.run_sync(partial(job.wait, _PROGRESS_INTERVAL), abandon_on_cancel=True)
-
-            if status.ended:
-                return {'result': status.data}
-
-            progress, total = status.overall
-
-            # MCP requires that the progress increases with each notification.
-            if progress > reported:
-                reported = progress
-                await ctx.report_progress(progress, total, _progress_message(status))
-
-    def find(job_id: str) -> Job:
-        try:
-            return state.jobs.get(job_id)
-        except FRITException as error:
-            raise ToolError(str(error)) from error
-
-    async def job_status(job_id: str) -> dict[str, Any]:
-        '''Return the state of a job started with manage, and its summary once it has ended.
-
-        state is running, cancelling, cancelled, failed, or done. done means that the job ended by itself, also if some
-        files could not be read or written, so check errors and stopped in summary. reason says why the job was cancelled
-        or failed: job-cancel, reload when the server reloaded its configuration, shutdown, or an error message. phase is
-        scan or write, and completed and total count files in it. total is null during the scan. To complete a job that
-        did not finish, call manage again with the same arguments.
-
-        In summary, skipped counts the files of source that were not used by reason, incomplete lists the games with
-        missing files, clashes lists the paths that several games needed for different data, and stopped is disk-full,
-        cancelled, or worker-lost if the job ended early. Auxiliary files are only counted by auxiliary_written,
-        auxiliary_replaced, auxiliary_present, auxiliary_not_attempted, and auxiliary_skipped, and auxiliary_warnings says
-        why those in the last one were left out. Only the last job is kept, and jobs are lost when the server
-        stops.
-        '''
-        check_local_files('job_status')
-        return {'result': find(job_id).status.data}
-
-    async def job_cancel(job_id: str) -> dict[str, Any]:
-        '''Stop a job started with manage, returning at once. Its state is cancelling until it has stopped.
-
-        Nothing has been written if the job is stopped during the scan. Otherwise, the files that are finished are kept,
-        the file being written is deleted, and the old files of a game that was being replaced are put back. An archive
-        that is being created or a ROM that is being converted is finished first. Call job_status to see when the job has
-        stopped, and for the summary. A job that has ended is not changed.
-        '''
-        check_local_files('job_cancel')
-        job = find(job_id)
-        job.cancel('job-cancel')
-        return {'result': job.status.data}
-
-    return {'manage': manage, 'job_status': job_status, 'job_cancel': job_cancel}
+    return {'manage': manage}
 
 
 __all__: Final = ('job_tools',)

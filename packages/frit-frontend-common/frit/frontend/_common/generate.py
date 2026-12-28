@@ -910,6 +910,8 @@ class _Generator:
         )
 
         with self.__frontend.writing(len(databases)) as observer:
+            _check_cancelled(self.__cancelled)
+
             if options.split_by_platform:
                 reports = convert_collection(databases, checked.format, checked.output, options.flags, strict=options.strict)
             else:

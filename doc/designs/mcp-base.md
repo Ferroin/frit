@@ -40,7 +40,7 @@ Individual domain tool families (`features`/`plugins`, `config`, `autopatch`, `f
   set supplied as `files` (mapping plain filenames to Base64 strings) + primary `filename`, stored in `SubmissionStore`.
 - **DAT:** a catalog of known ROMs with their sizes and hashes (such as No-Intro, Redump, or TOSEC databases) used to
   identify and match ROM collections.
-- **Job (`Job`, `JobManager`):** a long-running background operation (currently `manage`) that runs in a daemon thread
+- **Job (`Job`, `JobManager`):** a long-running background operation (`manage` or `dat_generate`) that runs in a daemon thread
   of the server process, outlives the starting tool call, reports monotonic progress across phases (`scan`, `write`),
   and can be polled (`job_status`) or cancelled (`job_cancel`).
 - **Local files (`mcp.local-files`):** the configuration gate controlling whether MCP tools may read or write
@@ -311,11 +311,13 @@ overrides across reloads:
   `available_file_hashes()`.
 - `LOCAL_ONLY_TOOLS` lists the 17 tools gated on `mcp.local-files`: `cache_prune`, `container_cp`, `rom_fs_cp`,
   `config_get`, `config_set`, `config_setup`, `db_clean`, `db_update`, `patch_auto_apply`, `patch_auto_list`,
-  `rom_report`, `dat_report`, `lr_report`, `ra_report`, `manage`, `job_status`, and `job_cancel`.
+  `rom_report`, `dat_report`, `lr_report`, `ra_report`, `manage`, `dat_generate`, `job_status`, and
+  `job_cancel`.
 - `create_tools()` builds tools from 8 family modules (`_config`, `_hash`, `_rom`, `_patch`, `_container`, `_dat`,
   `_report`, `_lookup`) sharing a `ToolContext(state)`, orders them by `_TOOL_ORDER`, and wraps each with
   `wrap_tool(state, name, fn)`.
-- `create_job_tools(state)` returns the async job tools (`manage`, `job_status`, `job_cancel`) from `tools/manage.py`,
+- `create_job_tools(state)` returns the async job tools (`manage`, `dat_generate`, `job_status`, `job_cancel`) from
+  `tools/manage.py`, `tools/generate.py`, and `tools/_job.py`,
   which run in the server process rather than in workers. `manage` acquires `ToolState.read_lock()` and checks
   `local_files` before calling `ToolState.start_job()`; per `packages/frit-frontend-mcp/AGENTS.md`, `job_status` and
   `job_cancel` do not acquire `ToolState.read_lock()` so they stay responsive during reloads (they still enforce
@@ -340,7 +342,7 @@ overrides across reloads:
   `apply_core_settings()` and sets `workers` to `0` inside the worker). Worker logs still reuse `_common.workers`'s
   `send_logs_to_queue()` and parent-side `ForwardHandler`.
 - **Broken-pool recovery:** if `ProcessPoolExecutor` raises `BrokenProcessPool` (in `run_tool()`, `start_job()`, or
-  `__cache_dats()`), or if a job returns `ManageSummary` with `stopped is StopReason.WORKER_LOST` (when `run_manage()`
+  `__cache_dats()`), or if a job returns a summary with `stopped is StopReason.WORKER_LOST` (when `run_manage()`
   catches `BrokenProcessPool` internally to preserve partial progress), `ToolState` discards the broken pool without
   waiting (`wait=False, cancel_futures=True`) so the next call lazily starts a fresh pool.
 - **Background DAT cache warming (`start_caching_dats()`):** when `config.dats` exists and
@@ -364,10 +366,11 @@ Module-level helpers in `_context.py` (`_database()`, `_database_collection()`, 
   starts with `JobError` while another job is running, while `paused()` is active (e.g., during reload), or after
   `close()`.
 - **`Job` and `JobStatus`:** tracks `job_id` (UUID4 hex), `state` (`JobState`: `running`, `cancelling`, `cancelled`,
-  `failed`, `done`), `reason`, `phase` (`JobPhase`: `scan`, `write`), `completed`, `total`, `scanned` (`0` during
-  `scan`, holding the final scan count during `write`), and `summary` (`ManageSummary | None`). `JobStatus.overall`
-  returns `(scanned + completed, None if total is None else scanned + total)` so reported progress never decreases
-  across the `scan` -> `write` transition, as required by MCP progress notifications.
+  `failed`, `done`), `reason`, `phase` (`JobPhase`: `scan`, `hash`, `write`), `completed`, `total`, `earlier` (the
+  sum of the final counts of all earlier phases), and `summary` (`JobSummary | None`, a protocol with `data` and
+  `stopped`). `Job.begin(phase, total)` starts a phase after the scan. `JobStatus.overall` returns
+  `(earlier + completed, None if total is None else earlier + total)` so reported progress never decreases when a phase
+  begins, as required by MCP progress notifications.
 - **Cross-process and inline cancellation:** when `concurrency.workers` is `0`, `ToolState.start_job()` invokes the job
   function directly with `executor=None` and an in-process `_JobCancelled(job)` callable. When workers are enabled,
   `_WorkerPool` allocates a lock-free `c_byte` shared-memory value (`cancel_flag`); `_JobCancelled.__reduce__()`

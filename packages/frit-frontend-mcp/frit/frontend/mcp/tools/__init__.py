@@ -14,9 +14,11 @@ from typing import TYPE_CHECKING, TypedDict
 from ._context import ToolContext
 from .._dispatch import HASH_TOOL_NAMES, LOCAL_ONLY_TOOLS, TOOL_NAMES, ToolState, wrap_tool
 lazy from . import (
+    _job,
     config as _config,
     container as _container,
     dat as _dat,
+    generate as _generate,
     hash as _hash,
     lookup as _lookup,
     manage as _manage,
@@ -119,7 +121,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
 
 def create_job_tools(state: ToolState) -> dict[str, Callable[..., Awaitable[dict[str, Any]]]]:
     '''Create the MCP tool functions that start and control the jobs of `state`, which MUST be that of the server process.'''
-    return _manage.job_tools(ToolContext(state))
+    context = ToolContext(state)
+    return {**_manage.job_tools(context), **_generate.job_tools(context), **_job.control_tools(context)}
 
 
 __all__: Final = ('LOCAL_ONLY_TOOLS', 'TOOL_NAMES', 'SubmittedPatch', 'ToolState', 'create_job_tools', 'create_tools')

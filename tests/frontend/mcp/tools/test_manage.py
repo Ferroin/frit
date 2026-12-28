@@ -11,64 +11,38 @@ import pytest
 lazy import anyio
 
 lazy from mcp import Client
-lazy from mcp.types import TextContent
 
+from tests.frontend.mcp.helpers import JobServer
+lazy import frit.frontend.mcp.tools._job as job_module
 lazy import frit.frontend.mcp.tools.manage as manage_module
 
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import ReflinkUnsupported
 lazy from frit.frontend._common import write
-lazy from frit.frontend.mcp.server import create_server_controller
-lazy from tests.frontend.mcp.helpers import TIMEOUT, CopyGate, gate_workers
-lazy from tests.frontend.rom_library import Library
+lazy from tests.frontend.mcp.helpers import TIMEOUT, CopyGate, call, finished, gate_workers
 lazy from tests.helpers import synthetic_gb_rom, synthetic_n64_rom
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Iterator
+    from collections.abc import Iterator
     from pathlib import Path
     from typing import Self
 
-    from frit.frontend.mcp.server import MCPServerController
 
 
-class Server:
-    '''A server with a library of the games A, with one file, and B, with two.
-
-       It has no worker processes unless `workers` is changed before configure().'''
-    __slots__ = ('config_file', 'controller', 'directory', 'library', 'target', 'workers')
+class Server(JobServer):
+    '''A server with a library of the games A, with one file, and B, with two.'''
+    __slots__ = ('target',)
 
     def __init__(self: Self, directory: Path) -> None:
-        self.directory = directory
-        self.library = Library(directory)
+        super().__init__(directory)
         games = {'A': {'a': b'1'}, 'B': {'x': b'2', 'y': b'3'}}
         self.library.dat('dat', games)
         for items in games.values():
             for data in items.values():
                 self.library.write(data.decode(), data)
         self.target = directory / 'target'
-        self.config_file = directory / 'config.yaml'
-        self.workers = 0
-        self.controller: MCPServerController
         self.configure()
-
-    def configure(self: Self, text: str = '') -> None:
-        self.write_config(text)
-        self.controller = create_server_controller(config_file=self.config_file)
-
-    def write_config(self: Self, text: str = '') -> None:
-        self.config_file.write_text(
-            f"version: 1\nconcurrency:\n  workers: {self.workers}\ncache:\n  path: '{self.directory / 'cache'}'\n{text}", encoding='utf-8',
-        )
-
-    def run[T](self: Self, function: Callable[[Client], Awaitable[T]]) -> T:
-        '''Call `function` with a client that is connected to the server.'''
-        async def connect() -> T:
-            with anyio.fail_after(TIMEOUT):
-                async with Client(self.controller.server) as client:
-                    return await function(client)
-
-        return anyio.run(connect)
 
     def arguments(self: Self, **arguments: Any) -> dict[str, Any]:
         return {'source': str(self.library.roms), 'target': str(self.target), 'dats': [str(self.library.dats)], **arguments}
@@ -79,34 +53,10 @@ class Server:
 
     def error(self: Self, name: str = 'manage', **arguments: Any) -> str:
         '''Return the error of a call that MUST fail.'''
-        async def fail(client: Client) -> str:
-            result = await client.call_tool(name, self.arguments(**arguments) if name == 'manage' else arguments)
-            assert result.is_error
-            assert isinstance(result.content[0], TextContent)
-            return result.content[0].text
-
-        return self.run(fail)
+        return self.call_error(name, self.arguments(**arguments) if name == 'manage' else arguments)
 
     def files(self: Self) -> list[str]:
         return sorted(path.relative_to(self.target).as_posix() for path in self.target.rglob('*') if path.is_file())
-
-
-async def call(client: Client, name: str, arguments: dict[str, Any], **options: Any) -> dict[str, Any]:
-    result = await client.call_tool(name, arguments, **options)
-    assert not result.is_error, result.content
-    assert result.structured_content is not None
-    value = result.structured_content['result']
-    assert isinstance(value, dict)
-    return value
-
-
-async def finished(client: Client, job_id: str) -> dict[str, Any]:
-    '''Ask for the state of a job until it has ended.'''
-    while True:
-        status = await call(client, 'job_status', {'job_id': job_id})
-        if status['state'] not in {'running', 'cancelling'}:
-            return status
-        await anyio.sleep(0.01)
 
 
 async def stopping(client: Client, job_id: str) -> None:
@@ -122,7 +72,7 @@ async def stopping(client: Client, job_id: str) -> None:
 def server(tmp_path: Path) -> Iterator[Server]:
     server = Server(tmp_path)
     yield server
-    server.controller._MCPServerController__tool_state.close()  # type: ignore[attr-defined]
+    server.close()
 
 
 def test_job(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -208,7 +158,7 @@ def test_workers(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_wait_progress(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
     '''With wait, progress MUST be reported in increasing order, and the result MUST be that of job_status.'''
-    monkeypatch.setattr(manage_module, '_PROGRESS_INTERVAL', 0.01)
+    monkeypatch.setattr(job_module, '_PROGRESS_INTERVAL', 0.01)
     gate = CopyGate(monkeypatch)
     reports: list[tuple[float, str | None]] = []
 
@@ -233,11 +183,12 @@ def test_progress_message() -> None:
     from frit.frontend.mcp._jobs import JobPhase, JobState, JobStatus
 
     def message(phase: JobPhase, total: int | None) -> str:
-        return manage_module._progress_message(JobStatus(
-            job_id='', state=JobState.RUNNING, reason=None, phase=phase, completed=2, total=total, scanned=0, summary=None,
+        return job_module._progress_message(JobStatus(
+            job_id='', state=JobState.RUNNING, reason=None, phase=phase, completed=2, total=total, earlier=0, summary=None,
         ))
 
     assert message(JobPhase.SCAN, None) == 'Scanning the source: 2 paths checked'
+    assert message(JobPhase.HASH, 5) == 'Hashing ROMs: 2 of 5 done'
     assert message(JobPhase.WRITE, 5) == 'Writing files: 2 of 5 done'
 
 
