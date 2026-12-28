@@ -1267,6 +1267,34 @@ def test_match_digests(hashlib_names: list[str]) -> None:
     }
 
 
+def test_match_digests_beside_unreadable_view() -> None:
+    '''A view whose data cannot be read MUST NOT affect the digests of the others, which are kept only once all views can be read.'''
+    class Unreadable(ROMFile):
+        __slots__ = ()
+        broken = True
+
+        @property
+        def size(self: Self) -> int:
+            if self.broken:
+                raise OSError('unreadable')
+            return super().size
+
+    rom = _ViewROM(('a', b'a'))
+    broken = ROMView(name='b', role=ROMViewRole.DERIVED, data=Unreadable(file=BytesIO(b'b'), name='b'))
+    rom.match_views = (*rom.match_views, broken)
+    view = rom.match_views[1]
+
+    for _ in range(2):
+        assert rom.hashes.match_digests(view, ('sha1',)) == _digests(b'a', ('sha1',))
+        assert _rows(rom.hashes) == {}
+        with pytest.raises(OSError, match='unreadable'):
+            rom.hashes.match_digests(broken, ('sha1',))
+
+    Unreadable.broken = False
+    assert rom.hashes.match_digests(view, ('sha1',)) == _digests(b'a', ('sha1',))
+    assert list(_rows(rom.hashes)) == [('match//derived/1/a', 'sha1')]
+
+
 def test_match_digests_of_whole_stream(hashlib_names: list[str]) -> None:
     '''The digests of a view of the whole byte stream MUST be shared with those of the ROM.'''
     rom = _ViewROM()

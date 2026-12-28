@@ -1076,9 +1076,12 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
 
             view_id = _match_view_id(view)
             if self.__shared_match_views is None:
-                counts = Counter(map(_match_view_id, self.__rom.match_views))
-                self.__shared_match_views = frozenset(other for other, count in counts.items() if count > 1)
-            if view_id in self.__shared_match_views:
+                # If the data of another view cannot be read, its size may not be known either, for which the libraries that read
+                # archives raise many kinds of errors. This does not affect the data of this view.
+                with contextlib.suppress(Exception):
+                    counts = Counter(map(_match_view_id, self.__rom.match_views))
+                    self.__shared_match_views = frozenset(other for other, count in counts.items() if count > 1)
+            if self.__shared_match_views is None or view_id in self.__shared_match_views:
                 # It is not known which of the views a digest belongs to.
                 with self.__computing():
                     return hash_data(view.data, names)
