@@ -72,8 +72,8 @@ frit dat generate --archives files ~/zips zips.fdat
 - An archive that is split into several files is left out, with an error. So is a disc image with a sheet that is not
   compressed, but names compressed tracks, and an archive that a patch beside it would be applied to.
 - SOURCE cannot be a folder in an archive.
-- Of the other tools that such DATs were loaded in, igir 5.8.1 and oxyromon 0.26.0 matched the archives. RomVault 3.7.6
-  did not, as it always looks into them.
+- Of the other tools that such DATs were loaded in, igir 5.8.1 matched the archives. oxyromon 0.26.0 only does so if its
+  `--as-is` option is given, and RomVault 3.7.6 did not, as it always looks into them.
 
 The source is scanned a second time with these options, so that only files that match with them are listed.
 
@@ -127,7 +127,7 @@ write them:
 | FRIT 0.3.0 and older | Rejects the whole DAT. FDAT files are not affected, but no disc with such a sheet matches completely. |
 | igir 5.8.1 | Loads the DAT. A disc as BIN and CUE files counts as incomplete and is not written, but a CHD file is. |
 | RomVault 3.7.6 | Loads the DAT and finds the BIN files, but not the sheet, which it leaves in ToSort. It does not match CHD files. |
-| oxyromon 0.26.0 | Loads the DAT and finds the BIN files, but not the sheet. It did not match a CHD file. |
+| oxyromon 0.26.0 | Loads the DAT and finds the BIN files, but not the sheet. It matches CHD files, unless `--as-is` is given. |
 | ClrMamePro | Reports the size as an error in the DAT |
 
 ## Choosing ROMs
