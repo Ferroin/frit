@@ -43,7 +43,7 @@ lazy from frit.core.file.node import (
     join_archive_member,
     join_sibling,
 )
-lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY
 lazy from frit.core.rom.base import AuxiliaryRole, ROMViewRole
 lazy from frit.core.rom.helpers.playlist import PlaylistROM
 lazy from frit.core.types.format import FormatMatch
@@ -365,8 +365,16 @@ class FoundROM:
        whole set. `extension` is its extension in lowercase, which is empty
        for a directory. `views` describes the ROM.match_views, and
        `raw_sectors` is True if the only file of the ROM is a track of a CD
-       with the headers of its sectors. These four are only set by
-       detect_roms().'''
+       with the headers of its sectors.
+
+       `container` is the archive or compressed file on disk that holds all
+       files of the ROM, or None if there is no such file, and `volumes`
+       lists the other files of a split archive. `container_formats` holds
+       the IDs of all container formats that accept any of the files on disk
+       that the ROM was loaded from.
+
+       The fields from `file_name` on are only set by detect_roms() with
+       `tie_key`, and those about containers only with `containers`.'''
     path: Path
     source: Path
     location: Path
@@ -386,6 +394,9 @@ class FoundROM:
     extension: str = ''
     views: tuple[FoundView, ...] = ()
     raw_sectors: bool = False
+    container: Path | None = None
+    volumes: tuple[Path, ...] = ()
+    container_formats: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -785,6 +796,45 @@ def _full_name(rom: ROM) -> tuple[str, str]:
     return name, '' if isinstance(node, DirectoryBase) and not isinstance(node, Archive) else PurePath(name).suffix.lower()
 
 
+def _accepting_formats(path: Path, skip_container_formats: Collection[str], /) -> frozenset[str]:
+    '''Return the IDs of all container formats that get_node() would open a file with, if those before it were excluded.'''
+    found: frozenset[str] = frozenset()
+
+    while accepting := [
+        fmt.META.id for fmt, match in CONTAINER_REGISTRY.detect_format(path, skip_formats={*skip_container_formats, *found})
+        if match >= FormatMatch.PARTIAL_STRUCTURE_MATCH
+    ]:
+        found = found.union(accepting)
+
+    return found
+
+
+def _with_containers(found: FoundROM, skip_container_formats: Collection[str], /) -> FoundROM:
+    '''Return a ROM with the fields that describe the archives and compressed files that hold it.'''
+    skip = frozenset(skip_container_formats)
+    files = tuple(dict.fromkeys(next((file for file in (path, *path.parents) if file.is_file()), path) for path in found.paths))
+    container = None
+    volumes: tuple[Path, ...] = ()
+    formats: frozenset[str] = frozenset()
+
+    for file in files:
+        with track_path_dependencies() as dependencies:
+            node = get_node(file, skip_container_formats=skip)
+
+        if not isinstance(node, (Archive, CompressedFile)):
+            continue
+
+        formats |= _accepting_formats(file, skip)
+
+        if len(files) == 1:
+            container = file
+            volumes = tuple(sorted({
+                path for path, state in dependencies if state is not None and state[0] == path != file and S_ISREG(state[3])
+            }))
+
+    return replace(found, container=container, volumes=volumes, container_formats=formats)
+
+
 def _describe(
     loaded: _LoadedROM, *, whole: bool, records: tuple[MatchRecord, ...] = (), filtered: tuple[MatchRecord, ...] = (), views: bool = False,
 ) -> FoundROM:
@@ -980,11 +1030,12 @@ def _unique_roms(items: Iterable[_Item]) -> tuple[FoundROM, ...]:
 
 def _detect_batch(
     requests: tuple[ScanRequest, ...], /, *, options: ScanOptions, aux_filter: AuxiliaryFilter, tie_key: Callable[[FoundROM], object] | None,
+    containers: bool,
 ) -> tuple[ScanResult[_Item], ...]:
     '''Scan paths for detect_roms().'''
     with cached_scan(options) as cache:
         def detect(path: Path, chosen: str | None, cached: CachedROM) -> ScanResult[_Item]:
-            result = _detect_path(path, options, chosen, cached, aux_filter, views=tie_key is not None)
+            result = _detect_path(path, options, chosen, cached, aux_filter, views=tie_key is not None, containers=containers)
 
             if tie_key is None or not result.tied:
                 return result
@@ -996,7 +1047,7 @@ def _detect_batch(
 
 
 def _detect_path(
-    path: Path, options: ScanOptions, chosen: str | None, cached: CachedROM, aux_filter: AuxiliaryFilter, *, views: bool,
+    path: Path, options: ScanOptions, chosen: str | None, cached: CachedROM, aux_filter: AuxiliaryFilter, *, views: bool, containers: bool,
 ) -> ScanResult[_Item]:
     '''Scan a path for detect_roms().'''
     result = _scan(path, options, chosen, cached, aux_filter)
@@ -1010,7 +1061,8 @@ def _detect_path(
         return _convert(path, result, (_SkippedFile(path=loaded.rom.path, reason=SkipReason.PLAYLIST),))
 
     try:
-        return _convert(path, result, (_describe(loaded, whole=True, views=views),))
+        found = _describe(loaded, whole=True, views=views)
+        return _convert(path, result, (_with_containers(found, options.skip_container_formats) if containers else found,))
     except Exception as exc:
         # As for scan_path(), the data may be damaged.
         return ScanResult(error=describe_error(path, exc), claims=result.claims)
@@ -1026,6 +1078,7 @@ def detect_roms(
     cancelled: Callable[[], bool] | None = None,
     aux_filter: AuxiliaryFilter = AuxiliaryFilter(),
     tie_key: Callable[[FoundROM], object] | None = None,
+    containers: bool = False,
 ) -> DetectedROMs:
     '''Find every ROM under `options.root` that FRIT recognizes, without hashing any data.
 
@@ -1034,13 +1087,15 @@ def detect_roms(
        values that it returns for the ROMs, or the files that these claim,
        differ. Otherwise, the format whose ID sorts first is used. The
        function MUST be picklable if `executor` is a process pool. The ROMs
-       then have the fields that FoundROM says are only set by this function.
+       then have the fields that FoundROM says are only set by this function,
+       which include those about containers if `containers` is True.
 
        The other arguments are those of select_by_detection() and
        run_scan().'''
     report = run_scan(
         options.root, None, executor, choose_format=choose_format, observer=observer, max_pending=max_pending, cancelled=cancelled,
-        scan_batch=partial(_detect_batch, options=options, aux_filter=aux_filter, tie_key=tie_key), batch_size=SCAN_BATCH_SIZE,
+        scan_batch=partial(_detect_batch, options=options, aux_filter=aux_filter, tie_key=tie_key, containers=containers),
+        batch_size=SCAN_BATCH_SIZE,
     )
     return DetectedROMs(
         roms=_unique_roms(report.items),

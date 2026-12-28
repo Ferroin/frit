@@ -15,7 +15,7 @@ import rich_click as click
 lazy from rich.progress import MofNCompleteColumn
 
 from frit.frontend._common.dat_filter import KINDS
-from frit.frontend._common.generate import GenerateFrontend, GenerateObserver
+from frit.frontend._common.generate import ArchiveMode, GenerateFrontend, GenerateObserver
 lazy from frit.core.dat.types import DatabaseMetadata
 lazy from frit.core.dat.write import DATWriteLossError
 lazy from frit.frontend._common.generate import GenerateOptions, GenerateUsageError, run_generate
@@ -101,6 +101,12 @@ def _split_list(ctx: click.Context, param: click.Parameter, value: tuple[str, ..
     'With only `crc32`, different ROMs with the same name, size and hash are listed as one.',
 )
 @click.option(
+    '--archives', type=click.Choice(tuple(mode.value for mode in ArchiveMode), case_sensitive=False), default=ArchiveMode.CONTENTS.value,
+    show_default=True,
+    help='List the ROMs in archives and compressed files (`contents`), or each archive and compressed file that holds a ROM as the file that '
+         'it is on disk (`files`). Such a DAT only matches with the options that the summary gives under `match_options`.',
+)
+@click.option(
     '--split-by-platform', is_flag=True, default=False,
     help='Write one DAT for each platform, to the directory OUTPUT, with the platform added to its name and description.',
 )
@@ -143,6 +149,7 @@ def generate(
     output: Path | None,
     dat_format: str,
     hashes: tuple[str, ...],
+    archives: str,
     split_by_platform: bool,
     name: str | None,
     description: str | None,
@@ -168,9 +175,9 @@ def generate(
 
        Every ROM becomes a game of its own, named after its file, or after
        its folder or archive if it is a set such as an arcade game. ROMs in
-       archives are listed one by one. Each file is listed as it is stored,
-       including any copier header, but a compressed file such as
-       `game.nes.gz` is listed as the file in it. Files that no format
+       archives are listed one by one, unless `--archives files` is given.
+       Each file is listed as it is stored, including any copier header, but
+       a compressed file such as `game.nes.gz` is listed as the file in it. Files that no format
        recognizes are counted, but not listed.
 
        The DAT is written to OUTPUT, or to a file named after the DAT if
@@ -214,6 +221,7 @@ def generate(
         flags=write_options(dat_format, flags, param_hint='--dat-format')[1],
         strict=strict,
         hashes=hashes,
+        archives=ArchiveMode(archives.lower()),
         split_by_platform=split_by_platform,
         header=DatabaseMetadata(
             name=name or None, description=description or None, version=version, date=date, author=author, homepage=homepage, url=url,

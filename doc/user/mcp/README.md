@@ -415,6 +415,8 @@ These arguments are accepted:
 - `dat_format` is `fdat` (the default), `logiqx-xml`, or `clrmamepro-txt`. `flags` and `strict` work as for
   [`dat_convert`](#dat-conversion).
 - `hashes` selects the hashes to record, with the same items as `match_hashes` of [`dat_report`](#reports).
+- `archives` is `contents` (the default) or `files`, which lists
+  [archives as files](../cli/dat-generate.md#archives-as-files).
 - `header` maps `name`, `description`, `version`, `date`, `author`, `homepage`, `url`, `comment`, and `category` to values
   for the header of the DAT.
 - `include_extensions` and `exclude_extensions` list extensions of primary files, such as `["nes", "sfc"]`.

@@ -104,7 +104,7 @@ def test_options(library: Library, output: Path) -> None:
         'unknown-cue', '--version', '1', '--date', '2026', '--homepage', 'h', '--url', 'u', '--comment', 'c', '--category', 'k', '--strict',
     ).stdout)
     assert data['settings'] == {
-        'dat_format': 'logiqx-xml', 'hashes': ['sha1', 'crc32'], 'split_by_platform': False,
+        'dat_format': 'logiqx-xml', 'hashes': ['sha1', 'crc32'], 'archives': 'contents', 'split_by_platform': False,
         'include_extensions': ['.gb', '.sms', '.xyz'], 'exclude_extensions': ['.sms'], 'autopatch': False, 'raw_fallback': True,
         'exclude_rom_formats': ['unknown-cue'], 'exclude_patch_formats': [], 'exclude_container_formats': [],
     }
@@ -117,6 +117,20 @@ def test_split(library: Library, tmp_path: Path) -> None:
     library.write('other.sms', synthetic_sms_rom())
     data = json.loads(_invoke(library, tmp_path / 'dats', '--split-by-platform', '--name', 'N').stdout)
     assert len(data['reports']) == len(list((tmp_path / 'dats').glob('N - *.fdat'))) == 2
+
+
+def test_archives(library: Library, output: Path) -> None:
+    '''With `--archives files`, archives MUST be listed as files, and MUST match with the options in the summary.'''
+    pack = library.zip('pack.zip', {'other.sms': synthetic_sms_rom()})
+    data = json.loads(_invoke(library, output, '--archives', 'files').stdout)
+    assert (data['entries'], data['settings']['archives']) == (2, 'files')
+    assert data['match_options'] == {'exclude_container_formats': ['zip'], 'raw_fallback': True}
+    assert [[item.name for item in entry.items] for entry in _load(output)] == [['game.gb'], ['pack.zip']]
+
+    result = CliRunner().invoke(CLI, (
+        '--output-format', 'json', 'dat', 'match', '--exclude-container-formats', 'zip', '--raw-fallback', str(output), str(pack),
+    ))
+    assert json.loads(result.stdout)['matches'][0]['kind'] == 'EXACT'
 
 
 def test_partial_failure(library: Library, output: Path) -> None:

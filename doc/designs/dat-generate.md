@@ -375,8 +375,12 @@ is hashed:
   options needed, such as `--exclude-container-formats zip,gzip --raw-fallback`. Several formats can fit one archive, as
   FRIT can have two readers for RAR files. Detection is therefore repeated until no container format accepts the
   archive, and all formats found this way are printed. A system with other readers installed can need another list.
-- Every ROM is detected again with these options before it is hashed. A loose ROM whose files or views then differ from
-  those of the scan is left out and reported. An example is a CUE sheet that names `track.bin.gz`.
+- The source is scanned again with these options before anything is hashed, in the same way as by a check. An archive
+  is listed as the second scan found it. A loose ROM whose files or views differ between the scans is left out and
+  reported. An example is a CUE sheet that names `track.bin.gz`. The user is only asked once about a format. There is no
+  second scan if the source has no archives and compressed files.
+- An archive is left out and reported if the second scan would apply a patch to it, or takes it for another ROM.
+- `SOURCE` cannot be a folder in an archive, as that archive is not opened by a check.
 - Combining this with `--form canonical` is a usage error, because one asks for files as they are on disk, and the other
   for data that is not.
 
@@ -1168,19 +1172,20 @@ its own, as it does not depend on this feature. Every other commit contains the 
 
 - **Type / Scope:** `archives='files'`.
 - **Proposed Changes:** group the ROMs found by their archive on disk, and make one entry per archive. Collect the IDs
-  of all container formats seen. For each archive and compressed file, repeat detection with these formats excluded, and
-  add the ID of any other container format that accepts it, until none does. The hashing pass then detects every ROM of
-  the run again, with all of these formats excluded and raw fallback on, as a check with the options in `match_options`
-  would. A loose ROM whose files or views differ from those of the scan goes to `left_out`, as does an archive in
-  several files. Refuse `form='canonical'`.
+  of all container formats that accept the files on disk. Scan the source again with these formats excluded and raw
+  fallback on, as a check with the options in `match_options` would, and use what it finds for the entries. A loose ROM
+  whose files or views differ from those of the first scan goes to `left_out`, as does an archive in several files.
+  Refuse `form='canonical'`.
 - **Why:** the check of an entry must use the settings that the summary tells the user to use.
 
 #### 2. `packages/frit-frontend-common/frit/frontend/_common/selection.py` (Modify)
 
 - **Type / Scope:** `FoundROM`.
-- **Proposed Changes:** record the archive or compressed file on disk, whether it consists of several files, and the IDs
-  of all container formats that the ROM is in, including that of the file on disk.
-- **Why:** these are only known while the ROM is open.
+- **Proposed Changes:** record the archive or compressed file on disk, the other files of an archive in several files,
+  and the IDs of all container formats that accept the file on disk. To find these, detection is repeated with the
+  formats found so far excluded, until none accepts it. The RAR readers record the files of a split archive as
+  dependencies, as other formats do, in a commit of its own.
+- **Why:** this way, the work is done by the tasks of the scan.
 
 #### 3. The CLI command, the MCP tool, tests and documentation (Modify)
 

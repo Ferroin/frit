@@ -230,6 +230,27 @@ def test_usage_errors(arguments: dict[str, Any], message: str, server: Server) -
     assert message in server.usage_error(**arguments)
 
 
+def test_archives(server: Server) -> None:
+    '''Archives MUST be listed as files if asked for, and MUST match with the arguments in the summary.'''
+    summary = server.generate(archives='files')['summary']
+    options = summary['match_options']
+    assert (summary['entries'], options) == (2, {'exclude_container_formats': ['zip'], 'raw_fallback': True})
+
+    async def scenario(client: Client) -> None:
+        target = server.directory / 'target'
+        status = await call(client, 'manage', {
+            'source': str(server.library.roms), 'target': str(target), 'dats': [str(server.output)], 'wait': True, 'dir_dat_name': False,
+            **options,
+        })
+        assert status['summary']['games_written'] == 2
+        assert (target / 'pack.zip').read_bytes() == (server.library.roms / 'pack.zip').read_bytes()
+
+    server.run(scenario)
+    source = str(server.library.roms / 'pack.zip' / 'x')
+    server.library.zip('pack.zip', {'x/other.sms': synthetic_sms_rom()})
+    assert 'not in an archive' in server.call_error('dat_generate', server.arguments(archives='files', source=source, output_path='second.dat'))
+
+
 def test_source_in_archive(server: Server) -> None:
     '''The source MAY be a directory in an archive.'''
     server.library.zip('set.zip', {'a/one.gb': synthetic_gb_rom(1), 'b/two.gb': synthetic_gb_rom(2)})

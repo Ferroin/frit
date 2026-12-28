@@ -31,9 +31,11 @@ lazy from frit.core.file.container.zip import _ZipReader
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.frontend._common import generate
 lazy from frit.frontend._common.dat_filter import build_filter
-lazy from frit.frontend._common.generate import GenerateOptions, GenerateUsageError, check_options, run_generate
+lazy from frit.frontend._common.generate import ArchiveMode, GenerateOptions, GenerateUsageError, check_options, run_generate
 lazy from frit.frontend._common.manage import ManageFrontend, ManageOptions, run_manage
 lazy from frit.frontend._common.rom_cache import close_rom_caches
+lazy from frit.frontend._common.scan import ScanFailure
+lazy from frit.frontend._common.selection import DetectedROMs, SkipReason
 lazy from frit.frontend._common.write import Reflink, StopReason
 lazy from tests.disc_descriptors import write_companion_cue
 lazy from tests.frontend.rom_library import Library
@@ -48,6 +50,7 @@ if TYPE_CHECKING:
     from frit.core.rom.hash import RecordedDigest
     from frit.frontend._common.generate import GenerateSummary
     from frit.frontend._common.scan import ChooseFormat, ScanObserver
+    from frit.frontend._common.selection import FoundROM
     from frit.frontend._common.write import ManageSummary
 
 STARTED: Final = datetime(2026, 12, 27, 14, 38, 0, 999999)
@@ -813,3 +816,171 @@ def test_paths_of_system(run: Run) -> None:
     run.library.write('sub/game.gb', synthetic_gb_rom(0))
     run()
     assert os.fsencode(run.directory.name) not in run.output.read_bytes()
+
+
+class ArchiveRun:
+    '''Generates DATs that list archives as files, and uses them with the options that the summary gives.'''
+    __slots__ = ('run', 'summary')
+
+    def __init__(self: Self, run: Run, **options: Any) -> None:
+        self.run = run
+        self.summary = run(archives=ArchiveMode.FILES, **options)
+
+    @property
+    def left_out(self: Self) -> dict[str, str]:
+        return {game.path.relative_to(self.run.library.roms).as_posix(): game.reason for game in self.summary.left_out}
+
+    def check(self: Self) -> None:
+        '''Check that every listed game matches as the scan of a report would, and that `manage` copies its files unchanged.'''
+        options = dict(self.summary.match_options)
+        summary = self.run.manage(**{name: tuple(value) if isinstance(value, list) else value for name, value in options.items()})
+        assert (summary.errors, summary.clashes, summary.incomplete) == ((), (), ())
+        assert summary.games_written == self.summary.entries
+        copied = {_md5(data) for data in self.run.copied().values()}
+        assert copied == {md5 for items in self.run.games().values() for md5 in items.values()}
+
+
+def test_archives_as_files(run: Run, game: bytes) -> None:
+    '''CUJ 4: archives with ROMs MUST be listed as the files that they are, beside loose ROMs, and MUST match.'''
+    pack = run.library.zip('pack.zip', {'a.gb': synthetic_gb_rom(1), 'b.gb': synthetic_gb_rom(2), 'readme.txt': b'text'})
+    mixed = run.library.zip('sub/mixed.zip', {'a.gb': synthetic_gb_rom(1), 'c.sms': synthetic_sms_rom()})
+    run.library.zip('empty.zip', {'readme.txt': b'text'})
+    inner = run.library.zip('inner.zip', {'d.gb': synthetic_gb_rom(3)})
+    run.library.zip('nested.zip', {'inner.zip': inner.read_bytes()})
+    compressed = run.library.write('packed.sms.gz', gzip.compress(synthetic_sms_rom(), mtime=0))
+    result = ArchiveRun(run)
+
+    assert run.games() == {
+        'game': {'game.gb': _md5(game)}, 'pack': {'pack.zip': _md5(pack.read_bytes())}, 'mixed': {'mixed.zip': _md5(mixed.read_bytes())},
+        'inner': {'inner.zip': _md5(inner.read_bytes())}, 'packed': {'packed.sms.gz': _md5(compressed.read_bytes())},
+    }
+    assert (result.summary.incomplete, result.summary.decoded_names) == (False, ())
+    assert result.summary.match_options == {'exclude_container_formats': ['gzip', 'zip'], 'raw_fallback': True}
+    # What is in a listed archive is not counted as skipped.
+    assert {path.relative_to(run.library.roms).as_posix() for path in result.summary.skipped[SkipReason.UNRECOGNIZED]} == {
+        'empty.zip/readme.txt', 'nested.zip/inner.zip',
+    }
+    result.check()
+
+
+def test_archives_by_platform(run: Run) -> None:
+    '''An archive MUST be listed under the platform of its ROMs, or as unknown if they differ.'''
+    run.library.zip('one.zip', {'a.gb': synthetic_gb_rom(1)})
+    run.library.zip('two.zip', {'a.gb': synthetic_gb_rom(1), 'c.sms': synthetic_sms_rom()})
+    run.output = run.directory / 'dats'
+    summary = run_generate(
+        GenerateOptions(source=run.library.roms, output=run.output, archives=ArchiveMode.FILES, split_by_platform=True), config=run.config,
+    )
+    assert [(report.name or '').rpartition(' - ')[2] for report in summary.reports] == ['Nintendo Game Boy', 'Unknown']
+
+
+def test_archives_with_filters(run: Run) -> None:
+    '''An archive MUST be listed if any ROM in it passes the filters, which are applied to these ROMs.'''
+    run.library.zip('one.zip', {'a.gb': synthetic_gb_rom(1), 'c.sms': synthetic_sms_rom()})
+    run.library.zip('two.zip', {'c.sms': synthetic_sms_rom()})
+    ArchiveRun(run, include_extensions=('gb',)).check()
+    assert list(run.games()) == ['one']
+
+
+def test_archives_without_containers(run: Run, game: bytes) -> None:
+    '''Without archives, nothing MUST change, and no other options MUST be needed.'''
+    result = ArchiveRun(run)
+    assert (run.games(), result.summary.match_options) == ({'game': {'game.gb': _md5(game)}}, {})
+
+
+def test_archive_as_source(run: Run) -> None:
+    '''The source MAY be an archive, but MUST NOT be a directory in one.'''
+    source = run.library.zip('pack.zip', {'x/a.gb': synthetic_gb_rom(1)})
+    ArchiveRun(run, source=source)
+    assert run.games() == {'pack': {'pack.zip': _md5(source.read_bytes())}}
+
+    with pytest.raises(GenerateUsageError, match='not in an archive'):
+        run(archives=ArchiveMode.FILES, source=source / 'x')
+
+
+def test_set_in_archive(run: Run) -> None:
+    '''An archive that is an arcade set MUST be listed as one file, and a set in a directory with its files.'''
+    archive = run.library.zip('mslug.zip', ARCADE)
+    for name, data in ARCADE.items():
+        run.library.write(f'other/{name}', data)
+    result = ArchiveRun(run)
+    assert run.games()['mslug'] == {'mslug.zip': _md5(archive.read_bytes())}
+    assert run.games()['other'] == {name: _md5(data) for name, data in ARCADE.items()}
+    result.check()
+
+
+def test_loose_sheet_of_compressed_track(run: Run) -> None:
+    '''A loose ROM that needs a compressed file MUST be left out, as it does not match if these are not opened.'''
+    run.library.write('disc.cue', _sheet('track.bin.gz'))
+    run.library.write('track.bin.gz', gzip.compress(_track(), mtime=0))
+    result = ArchiveRun(run)
+    assert 'recognized differently' in result.left_out['disc.cue']
+    assert (result.summary.entries, result.summary.reports) == (0, ())
+
+
+def test_patched_archive(run: Run) -> None:
+    '''An archive that a patch beside it would be applied to MUST be left out, unless patches are not applied.'''
+    run.library.zip('pack.zip', {'a.gb': synthetic_gb_rom(1)})
+    run.library.write('pack.ips', _ips(0, b'x'))
+    assert 'pack.ips' in ArchiveRun(run).left_out['pack.zip']
+    result = ArchiveRun(run, autopatch=False)
+    assert (result.summary.entries, result.summary.match_options['autopatch']) == (1, False)
+    result.check()
+
+
+def test_split_archive(run: Run) -> None:
+    '''An archive in several files MUST be left out once, with all of its files, whose own errors do not matter.'''
+    rars = pytest.importorskip('rars')
+    builder = rars.RarBuilder(level=0, volume_size=16_384)
+    builder.add_bytes(synthetic_gb_rom(1), 'a.gb')
+    first, *others = builder.write(run.library.roms / 'set.rar')
+    assert others
+    result = ArchiveRun(run)
+    (left_out,) = result.summary.left_out
+    assert (left_out.name, left_out.path, sorted(left_out.files)) == (first.name.removesuffix('.rar'), first, sorted(others))
+    assert 'split' in left_out.reason
+    assert (result.summary.errors, result.summary.skipped, result.summary.entries) == ((), {}, 0)
+
+
+def test_formats_with_two_readers(run: Run) -> None:
+    '''Every container format that accepts an archive MUST be excluded, as FRIT has two readers for RAR archives.'''
+    rars = pytest.importorskip('rars')
+    builder = rars.RarBuilder(level=0)
+    builder.add_bytes(synthetic_gb_rom(1), 'a.gb')
+    builder.write(run.library.roms / 'set.rar')
+    result = ArchiveRun(run)
+    assert result.summary.match_options['exclude_container_formats'] == ['rar', 'rar-rars']
+    result.check()
+
+
+def test_archive_taken_for_other_rom(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An archive that the second scan does not find as a file of its own MUST be left out with the reason.'''
+    path = run.library.zip('pack.zip', {'a.gb': synthetic_gb_rom(1)})
+    detect = generate.detect_roms
+    failure = ScanFailure(path=path, error='broken')
+
+    def change(roms: Callable[[FoundROM], tuple[FoundROM, ...]], errors: tuple[ScanFailure, ...] = ()) -> None:
+        def second(*, containers: bool, **options: Any) -> DetectedROMs:
+            found = detect(containers=containers, **options)
+            return found if containers else DetectedROMs(roms=roms(found.roms[0]), skipped=frozendict(), errors=errors)
+
+        monkeypatch.setattr(generate, 'detect_roms', second)
+
+    for roms, errors, reason in (
+        (lambda _: (), (), 'not recognized'),
+        (lambda _: (), (failure,), 'broken'),
+        (lambda rom: (replace(rom, files=rom.files * 2),), (), 'with other files'),
+        (lambda rom: (replace(rom, views=()),), (), 'does not present'),
+    ):
+        change(roms, errors)
+        assert reason in ArchiveRun(run).left_out['pack.zip']
+
+
+def test_format_is_chosen_once(run: Run) -> None:
+    '''A format MUST only be asked for once although there are two scans, and not at all if it does not matter.'''
+    run.library.write('loose.bin', bytes(0x4000))
+    run.library.zip('pack.zip', {'member.bin': bytes(0x4000)})
+    assert ArchiveRun(run).summary.entries == 2
+    assert run.frontend.chosen == []
+    ArchiveRun(run, split_by_platform=True, output=run.directory / 'split')
+    assert len(run.frontend.chosen) == 2

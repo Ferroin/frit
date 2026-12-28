@@ -18,6 +18,7 @@ import logging
 from concurrent.futures import BrokenExecutor, CancelledError
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
+from enum import StrEnum, unique
 from typing import TYPE_CHECKING
 lazy import os
 lazy import re
@@ -108,6 +109,13 @@ class _LeftOutError(FRITException):
     '''Raised for a ROM that cannot be listed, with the reason.'''
 
 
+@unique
+class ArchiveMode(StrEnum):
+    '''What is listed for archives and compressed files.'''
+    CONTENTS = 'contents'
+    FILES = 'files'
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class GenerateOptions:
     '''The options of a run.
@@ -127,6 +135,9 @@ class GenerateOptions:
        name, one is made from the time the run was started. If it has no
        description, that is the same as the name.
 
+       With ArchiveMode.FILES as `archives`, every archive or compressed
+       file that holds a ROM is listed as the file that it is on disk.
+
        `include_extensions` and `exclude_extensions` hold extensions of
        primary files, with or without the dot and in any case. If the first
        is not empty, only ROMs with these extensions are listed.
@@ -141,6 +152,7 @@ class GenerateOptions:
     flags: Mapping[str, CreateFlagValue] = frozendict()
     strict: bool = False
     hashes: tuple[str, ...] = FILE_HASHES
+    archives: ArchiveMode = ArchiveMode.CONTENTS
     split_by_platform: bool = False
     header: DatabaseMetadata = field(default_factory=DatabaseMetadata)
     include_extensions: tuple[str, ...] = ()
@@ -262,7 +274,9 @@ class GenerateFrontend:
     __slots__ = ()
 
     def scanning(self: Self) -> AbstractContextManager[tuple[ChooseFormat, ScanObserver | None]]:
-        '''Return a context manager for the scan, yielding the function that chooses formats and the observer of the scan.'''
+        '''Return a context manager for the scan, yielding the function that chooses formats and the observer of the scan.
+
+           This is called twice if archives are listed as files.'''
         return nullcontext((first_format, None))
 
     def hashing(self: Self, total: int, /) -> AbstractContextManager[GenerateObserver | None]:
@@ -375,6 +389,13 @@ def check_options(options: GenerateOptions, /, *, started: datetime | None = Non
     except (DATConversionError, ValueError) as error:
         raise GenerateUsageError(str(error)) from error
 
+    if options.archives is ArchiveMode.FILES and not options.source.exists():
+        # The archive that holds the source is not opened if its format is excluded.
+        raise GenerateUsageError(
+            f'{options.option_name("archives")}: archives can only be listed as files if the source is on disk, and not in an archive: '
+            f'{options.source}'
+        )
+
     time = _start_time() if started is None else started
     name = options.header.name or f'frit-dat-generate-{time:%Y-%m-%dT%H-%M-%S}'
     header = replace(options.header, name=name, description=options.header.description or name)
@@ -384,6 +405,10 @@ def check_options(options: GenerateOptions, /, *, started: datetime | None = Non
 
 def _tie_key(rom: FoundROM, /, *, split: bool) -> object:
     '''Return what has to be equal for two formats of a file to give the same entry.'''
+    if rom.container is not None:
+        # The container is listed, whatever is in it.
+        return rom.container, rom.name, rom.group if split else None
+
     return (
         rom.name,
         rom.kind,
@@ -417,6 +442,92 @@ class _Selection:
     skipped: Mapping[Path, SkipReason]
     errors: tuple[GenerateFailure, ...]
     left_out: tuple[LeftOutGame, ...]
+
+
+def _source_key(rom: FoundROM, /) -> object:
+    '''Return what has to be equal for a ROM to be the same in two scans.'''
+    return tuple((file.name, file.size, file.sources[0].path, file.sources[0].part) for file in rom.files), rom.views, rom.reference.patches
+
+
+def _unlistable(rom: FoundROM, /) -> str | None:
+    '''Return why a ROM cannot be listed, or None if it can.'''
+    if unmovable := [file.name for file in rom.files if file.unmovable]:
+        return f'it refers to files outside of its folder: {", ".join(unmovable)}'
+    if hidden := [file.name for file, view in zip(rom.files, file_views(rom.views, rom.files), strict=True) if view is None]:
+        return f'its format does not present the data of these files: {", ".join(hidden)}'
+
+    return None
+
+
+def _container_entry(container: Path, name: str, roms: Sequence[FoundROM], found: FoundROM | None, /) -> FoundROM | str:
+    '''Return an archive or compressed file that holds `roms` as a ROM of its own with the given name, or why it cannot be listed.
+
+       `found` is what a scan returned for the file with its format excluded.'''
+    if roms[0].volumes:
+        return 'the archive is split into several files'
+    if found is None:
+        return 'it is not recognized as a file of its own if its format is excluded'
+    if found.reference.patches:
+        return f'this patch would be applied to it when it is matched: {found.reference.patches[0]}'
+    if [file.sources[0].path for file in found.files] != [container] or found.files[0].sources[0].part is not None:
+        return 'it is recognized as a ROM with other files if its format is excluded'
+
+    groups = {rom.group for rom in roms}
+    platform = roms[0].group if len(groups) == 1 else FORMAT_REGISTRY[RAW_FORMAT].META.platform
+    return replace(found, name=name, group=platform)
+
+
+def _list_containers(selection: _Selection, found: DetectedROMs, skip_container_formats: Collection[str], /) -> _Selection:
+    '''Return a selection with the files on disk in place of the ROMs in archives and compressed files.
+
+       `found` is the result of a scan in which all container formats of
+       these files are excluded, as they have to be to match the DAT. ROMs
+       that are different then are left out. `skip_container_formats` holds
+       the formats that were already excluded in the first scan.'''
+    second = {rom.source: rom for rom in found.roms}
+    errors = {failure.path: failure.error for failure in found.errors}
+    containers: dict[Path, list[FoundROM]] = {}
+    roms: list[FoundROM] = []
+    left_out: list[LeftOutGame] = []
+    volumes: set[Path] = set()
+
+    for rom in selection.roms:
+        if rom.container is not None:
+            containers.setdefault(rom.container, []).append(rom)
+        elif (same := second.get(rom.source)) is not None and _source_key(same) == _source_key(rom):
+            roms.append(same)
+        else:
+            left_out.append(LeftOutGame(
+                name=rom.name, path=rom.source, phase='scan',
+                reason='it is recognized differently if archives and compressed files are not opened, as when the DAT is used',
+                files=tuple(path for path in rom.paths if path != rom.source),
+            ))
+
+    for container, members in containers.items():
+        node = get_node(container, skip_container_formats=frozenset(skip_container_formats))
+        # The name of a compressed file is that of the ROM in it, without the extensions of both.
+        name = strip_extension(container.name, node.META.file_extensions) if isinstance(node, Archive) else members[0].name
+        entry = errors[container] if container in errors else _container_entry(container, name, members, second.get(container))
+
+        if not isinstance(entry, str):
+            entry = _unlistable(entry) or entry
+        if isinstance(entry, str):
+            left_out.append(LeftOutGame(name=name, path=container, phase='scan', reason=entry, files=members[0].volumes))
+            volumes.update(members[0].volumes)
+        else:
+            roms.append(entry)
+
+    def covered(path: Path) -> bool:
+        '''Return whether a path belongs to an archive or compressed file that was dealt with.'''
+        return path in volumes or not containers.keys().isdisjoint((path, *path.parents))
+
+    return _Selection(
+        roms=tuple(sorted(roms, key=lambda rom: rom.source)),
+        skipped={path: reason for path, reason in selection.skipped.items() if not covered(path)},
+        # A member that could not be read is still worth reporting.
+        errors=tuple(failure for failure in selection.errors if failure.path not in volumes),
+        left_out=(*(game for game in selection.left_out if not covered(game.path)), *left_out),
+    )
 
 
 class _Selector:
@@ -543,15 +654,6 @@ class _Selector:
 
             self.__left_out.append(LeftOutGame(name=PurePath(name).stem, path=sheet, phase='scan', reason=reason, files=files))
 
-    def __check(self: Self, rom: FoundROM) -> str | None:
-        '''Return why a ROM cannot be listed, or None if it can.'''
-        if unmovable := [file.name for file in rom.files if file.unmovable]:
-            return f'it refers to files outside of its folder: {", ".join(unmovable)}'
-        if hidden := [file.name for file, view in zip(rom.files, file_views(rom.views, rom.files), strict=True) if view is None]:
-            return f'its format does not present the data of these files: {", ".join(hidden)}'
-
-        return None
-
     def select(self: Self) -> _Selection:
         self.__withhold()
         roms = []
@@ -559,7 +661,7 @@ class _Selector:
         for rom in self.__roms.values():
             if not self.__passes(rom.name, rom.extension):
                 self.__skipped.update(dict.fromkeys(rom.paths, SkipReason.FILTERED))
-            elif (reason := self.__check(rom)) is not None:
+            elif rom.container is None and (reason := _unlistable(rom)) is not None:
                 self.__left_out.append(LeftOutGame(name=rom.name, path=rom.source, phase='scan', reason=reason))
             else:
                 roms.append(rom)
@@ -796,8 +898,13 @@ def _refusal(entry: NamedEntry, /) -> str | None:
     return refused_name(SelectedGame(group='', name=entry.name, kind=GameKind.ITEMS, files=keep_referenced_names(files)))
 
 
-def _settings(options: GenerateOptions, checked: CheckedOptions, /) -> tuple[frozendict[str, object], frozendict[str, object]]:
-    '''Return the settings of a run, and the options that a check of the source against its DAT needs.'''
+def _settings(
+    options: GenerateOptions, checked: CheckedOptions, containers: Collection[str], /,
+) -> tuple[frozendict[str, object], frozendict[str, object]]:
+    '''Return the settings of a run, and the options that a check of the source against its DAT needs.
+
+       `containers` holds the IDs of the container formats that were excluded
+       to list files in them as they are on disk.'''
     excluded: dict[str, object] = {
         'exclude_rom_formats': list(options.exclude_rom_formats),
         'exclude_patch_formats': list(options.exclude_patch_formats),
@@ -806,6 +913,7 @@ def _settings(options: GenerateOptions, checked: CheckedOptions, /) -> tuple[fro
     settings: dict[str, object] = {
         'dat_format': checked.format._meta().id,
         'hashes': list(checked.hashes),
+        'archives': options.archives.value,
         'split_by_platform': options.split_by_platform,
         'include_extensions': sorted(_extensions(options.include_extensions)),
         'exclude_extensions': sorted(_extensions(options.exclude_extensions)),
@@ -817,7 +925,9 @@ def _settings(options: GenerateOptions, checked: CheckedOptions, /) -> tuple[fro
 
     if not options.autopatch:
         needed['autopatch'] = False
-    if options.raw_fallback:
+    if containers:
+        needed['exclude_container_formats'] = sorted({*options.exclude_container_formats, *containers})
+    if options.raw_fallback or containers:
         needed['raw_fallback'] = True
     if not set(checked.hashes).intersection(FILE_HASHES):
         needed['match_hashes'] = list(checked.hashes)
@@ -827,7 +937,10 @@ def _settings(options: GenerateOptions, checked: CheckedOptions, /) -> tuple[fro
 
 class _Generator:
     '''Does the work of run_generate(), collecting the warnings.'''
-    __slots__ = ('__cancelled', '__checked', '__config', '__executor', '__frontend', '__max_pending', '__options', '__root', 'warnings')
+    __slots__ = (
+        '__cancelled', '__checked', '__chosen', '__config', '__containers', '__executor', '__frontend', '__max_pending', '__options', '__root',
+        'warnings',
+    )
 
     def __init__(
         self: Self, options: GenerateOptions, checked: CheckedOptions, config: Config, frontend: GenerateFrontend,
@@ -835,7 +948,9 @@ class _Generator:
     ) -> None:
         self.__cancelled = cancelled
         self.__checked = checked
+        self.__chosen: dict[Path, str] = {}
         self.__config = config
+        self.__containers: frozenset[str] = frozenset()
         self.__executor = executor
         self.__frontend = frontend
         self.__max_pending = max(1, (1 if shared else 4) * config.concurrency.worker_processes)
@@ -847,31 +962,53 @@ class _Generator:
         self.warnings.append(message)
         self.__frontend.warn(message)
 
+    @property
+    def __excluded_containers(self: Self) -> tuple[str, ...]:
+        return (*self.__options.exclude_container_formats, *sorted(self.__containers))
+
     def __scan(self: Self) -> DetectedROMs:
+        '''Scan the source without the container formats that are excluded so far. Raw fallback is on if any were excluded by the run.'''
         options = self.__options
         scan_options = ScanOptions(
             root=self.__root,
             autopatch=options.autopatch,
             skip_formats=options.exclude_rom_formats,
             skip_patch_formats=options.exclude_patch_formats,
-            skip_container_formats=options.exclude_container_formats,
+            skip_container_formats=self.__excluded_containers,
             patch_limits=self.__config.limits.patch.to_patch_limits(),
-            last_resort=options.raw_fallback,
+            last_resort=options.raw_fallback or bool(self.__containers),
             cache=self.__config.cache,
         )
 
         with self.__frontend.scanning() as (choose_format, observer):
+            def choose(path: Path, formats: tuple[str, ...], /) -> str:
+                # The user is only asked once if there are two scans.
+                if self.__chosen.get(path) not in formats:
+                    self.__chosen[path] = choose_format(path, formats)
+
+                return self.__chosen[path]
+
             return detect_roms(
-                options=scan_options, choose_format=choose_format, executor=self.__executor, observer=observer,
+                options=scan_options, choose_format=choose, executor=self.__executor, observer=observer,
                 max_pending=self.__max_pending, cancelled=self.__cancelled, aux_filter=AuxiliaryFilter(include_non_patch=False),
                 tie_key=partial(_tie_key, split=options.split_by_platform),
+                containers=options.archives is ArchiveMode.FILES and not self.__containers,
             )
+
+    def __select(self: Self) -> _Selection:
+        '''Scan the source, and choose what is listed.'''
+        found = self.__scan()
+        selection = _Selector(found, self.__options).select()
+        self.__containers = frozenset[str]().union(*(rom.container_formats for rom in found.roms))
+
+        # Without any archives or compressed files, everything is already listed as it is on disk.
+        return _list_containers(selection, self.__scan(), self.__options.exclude_container_formats) if self.__containers else selection
 
     def __hash(self: Self, roms: tuple[FoundROM, ...]) -> dict[Path, _HashedROM | str]:
         settings = _HashSettings(
             hashes=self.__checked.hashes,
             skip_patch_formats=self.__options.exclude_patch_formats,
-            skip_container_formats=self.__options.exclude_container_formats,
+            skip_container_formats=self.__excluded_containers,
             patch_limits=self.__config.limits.patch.to_patch_limits(),
             cache=self.__config.cache,
         )
@@ -924,13 +1061,12 @@ class _Generator:
         return reports
 
     def run(self: Self) -> GenerateSummary:
-        settings, match_options = _settings(self.__options, self.__checked)
-
         for message in self.__checked.warnings:
             self.warn(message)
 
         _check_cancelled(self.__cancelled)
-        selection = _Selector(self.__scan(), self.__options).select()
+        selection = self.__select()
+        settings, match_options = _settings(self.__options, self.__checked, self.__containers)
         skipped = group_skipped(selection.skipped)
 
         for skip_reason, paths in skipped.items():
@@ -1031,6 +1167,7 @@ def run_generate(
 
 
 __all__: Final = (
+    'ArchiveMode',
     'CheckedOptions',
     'GenerateFailure',
     'GenerateFrontend',
