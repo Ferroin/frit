@@ -375,10 +375,11 @@ is hashed:
   options needed, such as `--exclude-container-formats zip,gzip --raw-fallback`. Several formats can fit one archive, as
   FRIT can have two readers for RAR files. Detection is therefore repeated until no container format accepts the
   archive, and all formats found this way are printed. A system with other readers installed can need another list.
-- The source is scanned again with these options before anything is hashed, in the same way as by a check. An archive
-  is listed as the second scan found it. A loose ROM whose files or views differ between the scans is left out and
-  reported. An example is a CUE sheet that names `track.bin.gz`. The user is only asked once about a format. There is no
-  second scan if the source has no archives and compressed files.
+- The source is scanned again with these options before anything is hashed, in the same way as by a check. An archive is
+  listed as the second scan found it. Archives and loose ROMs whose files changed after the first scan are left out and
+  reported, as is a loose ROM whose files or views differ between the scans. An example is a CUE sheet that names
+  `track.bin.gz`. The user is only asked once about a format. There is no second scan if the source has no archives and
+  compressed files.
 - An archive is left out and reported if the second scan would apply a patch to it, or takes it for another ROM.
 - `SOURCE` cannot be a folder in an archive, as that archive is not opened by a check.
 - Combining this with `--form canonical` is a usage error, because one asks for files as they are on disk, and the other
