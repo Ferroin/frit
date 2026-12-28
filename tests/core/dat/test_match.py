@@ -28,12 +28,13 @@ lazy from frit.core.dat.match import (
     ROMMatcher,
     SubjectView,
     entry_kind,
+    is_checkable,
     item_matches_view,
     required_items,
     unmatched_items,
 )
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.hash import OPTIONAL_HASHES
+lazy from frit.core.rom.hash import OPTIONAL_HASHES, hash_data
 lazy from tests.disc_descriptors import DescriptorTrack, cbn_image, write_ccd, write_companion_cue
 
 if TYPE_CHECKING:
@@ -302,6 +303,55 @@ def test_match_subject_missing_package() -> None:
     '''Selecting a hash whose package is not installed MUST fail with an error naming the package.'''
     with pytest.raises(ValueError, match=r'frit-core\[blake3\]'):
         MatchSubject(cast('ROM', FakeROM()), ('md5', 'blake3'))
+
+
+@pytest.mark.parametrize('recorded', (*MATCH_HASHES, 'retroachievements_hash', None))
+@pytest.mark.parametrize('selected', (FILE_HASHES, ('sha1',), ('crc32', 'md5'), ()))
+def test_is_checkable(selected: tuple[str, ...], recorded: str | None) -> None:
+    '''A file MUST be checkable exactly if data with the recorded values would match it.'''
+    value = digest(recorded) if recorded in selected else '0' * 32
+    item = EntryItem(name='a', size=len(DATA), hashes=frozendict({} if recorded is None else {recorded: value}))
+
+    assert is_checkable(item, selected) is (item_matches_view(item, view(hashes=selected)) is not None)
+
+
+@pytest.mark.parametrize('recorded', ('sha1', 'md5'))
+@pytest.mark.parametrize('selected', (FILE_HASHES, ('md5',)))
+def test_is_checkable_disk(selected: tuple[str, ...], recorded: str, get_test_data: Callable[[str], Path]) -> None:
+    '''A disk MUST only be checkable if its SHA-1 is recorded and selected.'''
+    data = get_test_data('chd-raw.chd').read_bytes()
+    value = bytes.fromhex('6c96e06d b071f85d a8bb601b e46c1e67 974a65c5').hex() if recorded == 'sha1' else hashlib.md5(data).hexdigest()
+    disk = EntryItem(name='disk', kind=ItemKind.DISK, hashes=frozendict({recorded: value}))
+
+    assert is_checkable(disk, selected) is (item_matches_view(disk, view(data, hashes=selected)) is not None)
+
+
+@pytest.mark.parametrize('broken', ((), ('b',), ('a', 'b')))
+def test_readable(broken: tuple[str, ...], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Only the views that cannot be read MUST be left out, and no data MUST be hashed twice, or used for identifiers.'''
+    hashed = []
+
+    def compute(stream: ROMFile, names: tuple[str, ...]) -> frozendict[str, str]:
+        hashed.append(stream.name)
+        if stream.name in broken:
+            raise OSError(f'{stream.name} is damaged')
+        return hash_data(stream, names)
+
+    views = tuple(ROMView(name=name, role=ROMViewRole.STORED, data=ROMFile(file=BytesIO(name.encode()), name=name)) for name in ('a', 'b'))
+    rom = FakeROM(views=views, hashes=ViewHashes({'retroachievements_hash': '0' * 32}), serial='SLUS-00001', unreproducible=frozenset({'.cue'}))
+    monkeypatch.setattr('tests.helpers.hash_data', compute)
+    subject = MatchSubject(cast('ROM', rom), ('sha1',))
+    readable, errors = subject.readable()
+
+    assert [found.name for found in readable.views] == [name for name in ('a', 'b') if name not in broken]
+    assert [(found.name, str(error)) for found, error in errors] == [(name, f'{name} is damaged') for name in broken]
+    assert [found.hashes['sha1'] for found in readable.views] == [
+        hashlib.sha1(found.name.encode(), usedforsecurity=False).hexdigest() for found in readable.views
+    ]
+    assert hashed == ['a', 'b']
+    assert (readable.hashes, readable.unreproducible) == (subject.hashes, subject.unreproducible)
+    assert (readable.serial, readable.identifier('retroachievements_hash')) == (None, None)
+    assert (subject.serial, subject.identifier('retroachievements_hash')) == ('SLUS-00001', '0' * 32)
 
 
 def test_disk_item_needs_sha1(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:

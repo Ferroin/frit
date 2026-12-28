@@ -220,7 +220,9 @@ loss-tracked conversion in `frit.core.dat`, bridged to CLI and MCP frontends by 
   and returns `CachePopulateResult`.
 - **Multi-file set assembly (`assembly.py`):** `GameAssembler` is a shared core primitive that consumes `MatchRecord`s
   to group multi-file sets into `AssembledGame`, `IncompleteGame`, and `UnusedSource` (tagged with `UnusedReason`); its
-  collection-management workflow lives in [doc/designs/manage.md](manage.md).
+  collection-management workflow lives in [doc/designs/manage.md](manage.md). Its `coverage()` instead yields an
+  `EntryCoverage` with the missing files of every entry, for the fixdats described in
+  [doc/designs/fixdat.md](fixdat.md).
 
 ### Two-Tier Persistent DAT Disk Cache
 
