@@ -26,7 +26,7 @@ lazy from .write import WritableDatabase
 lazy from ..util import open_shared
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterator
+    from collections.abc import Callable, Collection, Iterable, Iterator
     from typing import Any, ClassVar, Final, Self
 
     from frit.core.file.node import CreateFlag, Node
@@ -424,6 +424,33 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
         return tuple(sorted(ret, key=lambda match: -match.kind))
 
 
+class MemoryDatabase(ROMDatabase):
+    '''A ROM database held in memory, such as one made from the files of a collection.
+
+       `entries` are the entries of the database, in order, and `metadata`
+       describes it. `name` is the name of the database if its metadata
+       does not name it. Instances are immutable, and are safe to use from
+       several threads at once.'''
+    __slots__ = ('__entries', '__metadata', '__name')
+
+    def __init__(self: Self, entries: Iterable[DatabaseEntry] = (), /, metadata: DatabaseMetadata | None = None, *, name: str = 'memory') -> None:
+        self.__entries = tuple(entries)
+        self.__metadata = DatabaseMetadata() if metadata is None else metadata
+        self.__name = name
+
+    @property
+    def metadata(self: Self) -> DatabaseMetadata:
+        return self.__metadata
+
+    @property
+    def _entries(self: Self) -> tuple[DatabaseEntry, ...]:
+        return self.__entries
+
+    @property
+    def _fallback_name(self: Self) -> str:
+        return self.__name
+
+
 @dataclass(kw_only=True, frozen=True, slots=True)
 class _DatabaseMeta(_FormatMeta):
     '''Meta information about a ROM database file format.
@@ -716,6 +743,7 @@ class FileDatabase(
 
 __all__: Final = (
     'FileDatabase',
+    'MemoryDatabase',
     'ROMDatabase',
     'SourceChanged',
 )

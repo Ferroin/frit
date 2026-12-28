@@ -30,7 +30,7 @@ lazy from socketserver import TCPServer
 import pytest
 
 lazy from frit.core.dat import collection
-lazy from frit.core.dat.base import FileDatabase, ROMDatabase
+lazy from frit.core.dat.base import FileDatabase, MemoryDatabase
 lazy from frit.core.dat.registry import DatabaseRegistry
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus, normalize_hashes
 lazy from frit.core.types.format import InvalidFormat
@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
     from typing import Final, Self
 
+    from frit.core.dat.base import ROMDatabase
     from frit.core.types.file import ROBinary
 
 MAGIC: Final = b'FRITTESTDB'
@@ -120,30 +121,10 @@ def memory_database() -> MemoryDatabaseFactory:
        The factory takes the entries of the database, and optionally its
        `metadata` and the `name` it falls back to when its metadata has no
        name.'''
-    class MemoryDatabase(ROMDatabase):
-        __slots__ = ('__entries', '__fallback', '__metadata')
-
-        def __init__(self: Self, entries: Iterable[DatabaseEntry], metadata: DatabaseMetadata, name: str) -> None:
-            self.__entries = tuple(entries)
-            self.__metadata = metadata
-            self.__fallback = name
-
-        @property
-        def metadata(self: Self) -> DatabaseMetadata:
-            return self.__metadata
-
-        @property
-        def _entries(self: Self) -> tuple[DatabaseEntry, ...]:
-            return self.__entries
-
-        @property
-        def _fallback_name(self: Self) -> str:
-            return self.__fallback
-
     def factory(
         entries: Iterable[DatabaseEntry] = (), *, metadata: DatabaseMetadata | None = None, name: str = 'memory',
     ) -> ROMDatabase:
-        return MemoryDatabase(entries, DatabaseMetadata() if metadata is None else metadata, name)
+        return MemoryDatabase(entries, metadata, name=name)
 
     return factory
 
