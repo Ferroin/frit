@@ -26,6 +26,8 @@ frit manage --dat ~/dats --overwrite mismatch ~/unsorted ~/roms
 SOURCE is scanned completely before anything is written. Archives are searched like directories, and compressed files
 are read as the data they contain. Games are written as loose files, unless you ask for [archives](#archives).
 
+To give several copies of a collection the same names, [generate a DAT](dat-generate.md) from one of them.
+
 ## Choosing DATs
 
 `--dat` can be given more than once. The order counts, both for the order in which games are written and for

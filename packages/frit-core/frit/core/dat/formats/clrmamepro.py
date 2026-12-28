@@ -334,6 +334,10 @@ class ClrMameProDAT(
         )
 
     @classmethod
+    def stored_hashes(cls: type[ClrMameProDAT]) -> frozenset[str]:
+        return frozenset(name for name, _ in _WRITTEN_HASHES)
+
+    @classmethod
     def _write(
         cls: type[ClrMameProDAT],
         metadata: DatabaseMetadata,

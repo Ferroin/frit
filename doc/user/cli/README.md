@@ -336,7 +336,8 @@ Filesystem `cat` always emits raw bytes; configuration dump commands always emit
 Commands that write files generally print nothing on success. Check the exit status; errors are reported on stderr.
 `frit manage` prints a summary, and exits with status 15 if it could only do part of its work, because some files could
 not be read or written or the run ended early, such as when the disk is full. See [its guide](manage.md) for what each
-result means.
+result means. `frit dat generate` does the same if games are missing from the DAT, as [its guide](dat-generate.md)
+explains.
 
 `--config-file FILE` (`-c FILE`) selects a configuration file; otherwise FRIT searches its user configuration folder for one.
 Command-line options override configuration values. See the [configuration guide](../CONFIG.md) for how configuration
@@ -476,6 +477,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `dat format detect DATFILE` | Detect DAT formats. |
 | `dat info DATFILE` | Dump DAT metadata. |
 | `dat convert SOURCE OUTPUTFORMAT OUTPUT` | Convert a DAT file, or a managed database with `--db`, to a Logiqx XML, ClrMamePro, or FDAT file. |
+| `dat generate SOURCE [OUTPUT]` | Write a [DAT that lists the ROMs](dat-generate.md) in a directory or archive. |
 | `dat cache [DATPATH]` | Pre-populate the DAT cache with a DAT file or directory of DAT files. |
 | `dat match [DATPATH] ROMFILE` | Match a ROM against DAT files, configured DATs, or managed databases, optionally [filtering the entries](#filter-dat-entries). When several entries match the ROM, the order of the matches is not guaranteed. |
 | `dat report [DATPATH] DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DAT files, configured DATs, or managed databases. |

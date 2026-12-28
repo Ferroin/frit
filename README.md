@@ -41,6 +41,7 @@ similar systems.
 - Support for parsing of a number of common DAT and database formats, and matching of ROMs against those DATs and databases.
 - Support for organizing ROM collections. The [`frit manage`](./doc/user/cli/manage.md) command copies ROMs into a new directory with the names
   from DATs or databases, or sorted by platform without either.
+- Support for making DAT files that list the ROMs in a directory, with [`frit dat generate`](./doc/user/cli/dat-generate.md).
 - Support for management of DAT files and databases for matching against. FRIT knows about a number of commonly used DAT collections and ROM
   databases, and has support for fetching/updating them for you so you don't have to manage the files yourself.
 - Support for accessing files within embedded filesystems in ROM formats that embed filesystems (it's like ninfs, chdmounter, or fuse-wiiu,

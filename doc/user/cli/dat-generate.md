@@ -1,0 +1,148 @@
+# Generating a DAT from ROMs
+
+`frit dat generate SOURCE [OUTPUT]` writes a DAT that lists the ROMs in SOURCE, which is a directory or an archive. Use
+it to check a collection for damage or missing files later, or to give another copy of the same files the same names.
+SOURCE is never changed.
+
+```sh
+# Catalog a collection in an FDAT file.
+frit dat generate ~/roms roms.fdat
+
+# Check the collection against it later.
+frit dat report roms.fdat ~/roms report.csv
+
+# Give an unsorted copy of the same files the same names.
+frit manage --dat roms.fdat ~/unsorted ~/sorted
+
+# Write one Logiqx XML DAT for each platform, for use with other ROM managers.
+frit dat generate --dat-format logiqx-xml --split-by-platform --version 1 ~/roms ~/dats
+```
+
+A generated DAT shows what the files were like when it was made. It does not show that they are good dumps. For that, use
+a DAT from a group that verifies dumps, such as No-Intro or Redump.
+
+## What is listed
+
+Every ROM that FRIT recognizes becomes a game of its own. Archives are searched like directories, and folders never
+group files. A disc image with a CUE sheet or another descriptor is one game with all of its files, and an arcade set is
+one game that is named after its folder or archive.
+
+- Files are listed as they are stored, including any copier header. A compressed file is the exception: `game.nes.gz`
+  is listed as `game.nes`, with the hashes of the data in it. A compressed track of a disc keeps the name that the sheet
+  gives it, such as `track.bin.gz`, but also has the hashes of the unpacked data. The summary lists such files under
+  `decoded_names`, as other tools do not match them.
+- Patches beside a ROM are applied first, so the patched data is listed. Use
+  `--no-autopatch` to list the ROM without them. `patched` lists these games.
+- Files that no format recognizes are only counted, under `skipped`. With `--raw-fallback`, each of them is listed as a
+  game too. This includes DATs that you generated in SOURCE before, so write DATs somewhere else if you use it. Unlike
+  for `dat match`, the [`raw-fallback`](../CONFIG.md#raw-fallback) configuration key has no effect.
+- `--exclude-rom-formats`, `--exclude-patch-formats`, and `--exclude-container-formats` work as for
+  [`manage`](manage.md).
+
+### Games that are left out
+
+A game is only listed if all of its files could be read, and match the DAT. If one track of a disc cannot be read, the
+whole disc is left out. `left_out` gives each such game with the reason. This happens if:
+
+- a file cannot be read, is damaged, or changes during the run,
+- the checksum that an archive records for a file is not that of its data, which is always checked,
+- a CUE sheet or another descriptor cannot be loaded, for example because a track is missing. The files that it names
+  are left out as well, and are listed under `files`, or
+- a descriptor refers to files outside of the folder it is in.
+
+The DAT is still written without these games, and the command exits with status 15.
+
+## Choosing ROMs
+
+`--include-extensions` and `--exclude-extensions` take lists such as `nes,.sfc`. Only the extension of the primary file
+of a ROM counts, so use `cue` for discs with a CUE sheet, and not `bin`. For a compressed file, it is that of the file in
+it. An arcade set in an archive has the extension of the archive, and one in a folder has none.
+
+The [ROM filtering options](README.md#filter-dat-entries) are applied to the names of the ROMs, before any of them is
+renamed. `--filter-category` and the options for devices are not available, as only DATs have this data.
+
+## Names
+
+A game has the name of its primary file, without the extension. If several games have the same name, ignoring case:
+
+1. Games whose data is identical are listed once. `duplicates` lists the others.
+2. Games in the same folder get their full file name, such as `game.nes` and `game.sfc`.
+3. Other games get the name of their folder, as in `game - folder`, and those of further folders above it if this is
+   not enough. Archives count as folders. A ROM directly in SOURCE has no folder to add, and keeps its name.
+4. If names are still the same, a number is added.
+
+If a game has only one file, the file gets the same addition as the game, because ROM managers may write the files of
+all games to one folder. The files of other games keep their names, as CUE sheets refer to them. `renamed` lists all of
+these games.
+
+`refused_names` lists games with a file whose name cannot be stored on every system, such as a track named `NUL.bin`.
+They are in the DAT, but `manage` may skip them.
+
+## Hashes
+
+`--hashes` selects the hashes to record. It takes the same values as
+[`--match-hashes`](README.md#report-on-a-directory-of-roms-against-dats), and defaults to SHA256, SHA1, MD5, and CRC32.
+Logiqx XML and ClrMamePro DATs can hold no others.
+
+- With only `crc32`, different ROMs with the same name, size, and CRC32 are listed as one. The command warns about this.
+- DATs without any of the default hashes only match if you select the hashes with `--match-hashes`.
+
+## Output
+
+OUTPUT is the file to write, or an existing directory. Without it, the current directory is used. In a directory, the
+file is named after the DAT. An existing file is never replaced.
+
+With `--split-by-platform`, OUTPUT is a directory, which is created if it does not exist. The platform is added to the
+name and description of each DAT, as in `roms - Nintendo Game Boy`. ROMs without a known platform are in a DAT for
+`Unknown`. Names only have to differ within each DAT.
+
+The name of the DAT defaults to `frit-dat-generate-` followed by the date and time that the command was started, and the
+description to the name. Set them with `--name` and `--description`, and other values of the header with `--version`,
+`--date`, `--author`, `--homepage`, `--url`, `--comment`, and `--category`. `manage` uses the name as a folder by default,
+so give the same `--name` each time that you generate a DAT again.
+
+### Formats for other tools
+
+The default format, FDAT, is made for FRIT. Use `--dat-format logiqx-xml` for other ROM managers. Such DATs were loaded
+in these tools, which also found all of the listed ROMs:
+
+| Tool | Notes |
+| --- | --- |
+| igir 5.8.1 | |
+| RomVault 3.7.6 | replaces characters in names that some systems cannot store |
+| oxyromon 0.26.0 | only loads DATs with a version, so add `--version` |
+
+See [Converting DAT files](../dat-conversion.md) for what each format can hold. Anything that the format cannot hold is
+logged. With `--strict`, nothing is written in this case.
+
+## Checking a collection
+
+`dat match`, `dat report`, and `manage` match the DAT if they are given the same options that change what FRIT reads. The
+summary lists the options that are needed under `match_options`, for example `raw_fallback: true`.
+
+- The MCP tool `dat_match` does not apply patches, so it does not match patched games.
+- FRIT may take the CRC32 of a file from its archive without reading the file, and hashes of unchanged files from the
+  [ROM cache](README.md#rom-cache). Neither shows damage to a disk. For a full check, set
+  [`verify-container-hashes`](../CONFIG.md#verify-container-hashes) to `true`, and turn off the ROM cache.
+- `manage` skips games in the DAT whose files it cannot find without counting this as an error. Use `dat report` with
+  `--min-match missing` to list missing games.
+
+## Large collections
+
+The source is scanned completely before any ROM is hashed, and each ROM is opened again to hash it. Hashes are kept in
+the ROM cache, so generating a DAT again only reads the files that changed. Large solid 7z archives take long, as each
+file in them is unpacked from the start of the archive. The time grows with the square of the number of files.
+
+When several formats match a ROM equally well, FRIT only asks which one to use if the DAT depends on it, which is mostly
+the case with `--split-by-platform`. It can only ask with human output and stdin attached to a terminal. Otherwise, such
+ROMs are errors.
+
+## Exit statuses
+
+| Status | Meaning |
+| --- | --- |
+| 0 | The DAT was written, and nothing is missing from it. |
+| 1 | An option cannot be used, OUTPUT exists or cannot be written, or a worker process was lost. There is no DAT. |
+| 3 | There was nothing to list, so there is no DAT. |
+| 10 | The format cannot hold all of the data, and `--strict` was given. There is no DAT. |
+| 15 | The DAT was written, but games were left out, or files could not be read. |

@@ -197,7 +197,8 @@ available hashes with `all`. Unlike those, this option does not accept `+` or `-
 
 Defaults to `true`. Use the `unknown-raw` format for unrecognized files in the CLI commands `rom info`, `dat match`,
 and `dat report` and the corresponding MCP tools. A command's explicit option overrides this setting. Disabling it
-excludes `unknown-raw` from autodetection even if its plugin priority was lowered.
+excludes `unknown-raw` from autodetection even if its plugin priority was lowered. `dat generate`, and `manage` without a
+DAT, only use it if their option is given.
 
 ### `verify-container-hashes`
 

@@ -237,6 +237,9 @@ FRIT uses a two-tier on-disk cache (`frit.core.dat.diskcache` + `frit_cache.py`)
 
 ### DAT Writing and Loss-Tracked Conversion
 
+DATs that list the ROMs in a directory are written by the same code. [dat-generate.md](dat-generate.md) describes how they
+are made.
+
 `WritableDatabase` (`write.py`) is implemented by three formats: `clrmamepro-txt`, `fdat`, and `logiqx-xml`.
 
 - **Conversion pipeline:** `convert_database()` and `convert_collection()` reject internal FRIT formats

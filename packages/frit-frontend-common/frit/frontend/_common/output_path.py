@@ -464,6 +464,19 @@ def member_paths(game: SelectedGame, rules: TargetRules, /) -> tuple[PurePosixPa
     return tuple(None if file.disk else PurePosixPath(*_member_name(game, file, rules)) for file in game.files)
 
 
+def refused_name(game: SelectedGame, /) -> str | None:
+    '''Return why a game may be skipped on some platform because of the name of one of its files, or None if it never is.
+
+       The names are checked by the rules of all platforms. The length of
+       whole paths is not checked, as it depends on the target.'''
+    try:
+        member_paths(game, TargetRules().portable())
+    except UnsafePath as error:
+        return str(error)
+
+    return None
+
+
 def archive_paths(
     game: SelectedGame, rules: TargetRules, extension: str, layout: PathLayout | None = None, folders: Sequence[str] = (), /,
 ) -> tuple[PurePosixPath, tuple[PurePosixPath | None, ...]]:
@@ -578,5 +591,6 @@ __all__: Final = (
     'path_key',
     'portable_rules',
     'probe_target',
+    'refused_name',
     'template_folders',
 )

@@ -462,6 +462,10 @@ class LogiqxDAT(
         return _load_xml_entries(file, _ROOT, _entry)
 
     @classmethod
+    def stored_hashes(cls: type[LogiqxDAT]) -> frozenset[str]:
+        return frozenset(name for name, _ in _WRITTEN_HASHES)
+
+    @classmethod
     def _write(
         cls: type[LogiqxDAT],
         metadata: DatabaseMetadata,
