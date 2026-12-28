@@ -40,6 +40,8 @@ loss reported are:
 
 - ClrMamePro DAT files have no way to write a double quote inside a value. Double quotes are replaced with two single
   quotes, as SabreTools does.
+- ClrMamePro DAT files cannot hold characters that UTF-8 cannot encode, which stand for the invalid bytes of file names
+  that are not valid UTF-8. They are replaced with U+FFFD.
 - Logiqx XML DAT files cannot hold characters that XML 1.0 does not allow, such as most control characters. They are
   replaced with U+FFFD.
 - Logiqx XML DAT files read the serial numbers of an entry from its files. Serial numbers that an entry has but none of

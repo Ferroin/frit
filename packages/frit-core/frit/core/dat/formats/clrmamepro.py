@@ -16,7 +16,9 @@
    Files are written as UTF-8 text, with the values in the order SabreTools
    writes them. Values are quoted, apart from sizes and hashes, and as
    there is no escape syntax, double quotes in values are replaced with two
-   single quotes, as SabreTools does.'''
+   single quotes, as SabreTools does. Characters that UTF-8 cannot encode,
+   such as those standing for the invalid bytes of a file name, are
+   replaced with U+FFFD.'''
 
 import re
 
@@ -45,7 +47,8 @@ _ENTRY_BLOCKS: Final = frozenset({'game', 'machine', 'resource'})
 _HEADER_BLOCK: Final = 'clrmamepro'
 
 
-_BARE_KEY: Final = re.compile(r'\A[^\s()"]+\Z')
+_BARE_KEY: Final = re.compile(r'\A[^\s()"\ud800-\udfff]+\Z')
+_SURROGATE: Final = re.compile(r'[\ud800-\udfff]')
 _WRITTEN_HASHES: Final = (('crc32', 'crc'), ('md5', 'md5'), ('sha1', 'sha1'), ('sha256', 'sha256'))
 # Values of the header, in the order SabreTools writes them. Other header data is written after them.
 _HEADER_ORDER: Final = (
@@ -87,10 +90,16 @@ class _BlockWriter:
         self.__recorder.record(kind, field, detail, entry=self.__entry, item=self.__item)
 
     def quote(self: Self, text: str, field: str) -> str:
-        '''Return text as a quoted value, replacing double quotes with two single quotes as SabreTools does.'''
+        '''Return text as a quoted value, replacing double quotes with two single quotes as SabreTools does.
+
+           Surrogates, which UTF-8 cannot encode, are replaced with U+FFFD.'''
         if '"' in text:
             self.lose(LossKind.CHANGED_VALUE, field, 'Double quotes were replaced with two single quotes')
             text = text.replace('"', "''")
+
+        if _SURROGATE.search(text) is not None:
+            self.lose(LossKind.CHANGED_VALUE, field, 'Characters that UTF-8 cannot encode were replaced with U+FFFD')
+            text = _SURROGATE.sub('\ufffd', text)
 
         return f'"{text}"'
 
