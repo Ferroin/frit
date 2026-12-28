@@ -107,6 +107,8 @@ frit dat generate --form canonical ~/roms roms.fdat
   stored in raw form.
 - Tracks are named as Redump does, such as `game (Track 1).bin`, or `game (Track 01).bin` if there are ten or more. A
   disc with one track is `game.bin`.
+- The tracks are those of the files that an image was made from. A CHD made from a GDI dump of a GD-ROM can have other
+  hashes than the BIN/CUE dump of the same disc in Redump, as the gap between two tracks can belong to either of them.
 - `dat match` and `dat report` match a ROM with a header to such a DAT, as `DERIVED`. `manage` does not copy these ROMs,
   as they are not the files that the DAT describes. It does match ROMs without a header.
 - This cannot be combined with `--archives files`.
@@ -196,6 +198,8 @@ logged. With `--strict`, nothing is written in this case.
 `dat match`, `dat report`, and `manage` match the DAT if they are given the same options that change what FRIT reads. The
 summary lists the options that are needed under `match_options`, for example `raw_fallback: true`.
 
+- If several formats match a ROM equally well, `dat report` has to ask which one to use, and leaves the ROM out if it
+  cannot ask, for example because stdin is not a terminal. `dat generate` and `manage` do not need to know the format.
 - The MCP tool `dat_match` does not apply patches, so it does not match patched games.
 - FRIT may take the CRC32 of a file from its archive without reading the file, and hashes of unchanged files from the
   [ROM cache](README.md#rom-cache). Neither shows damage to a disk. For a full check, set
