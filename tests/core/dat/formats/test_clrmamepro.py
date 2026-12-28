@@ -389,6 +389,23 @@ def test_write_quotes(memory_database: Callable[..., ROMDatabase]) -> None:
         _written(memory_database((entry,)), strict=True)
 
 
+def test_write_surrogates(memory_database: Callable[..., ROMDatabase], tmp_path: Path) -> None:
+    '''Characters that UTF-8 cannot encode MUST be replaced with U+FFFD and reported, instead of making the write fail.
+
+       Python uses lone surrogates for the bytes of file names that are not valid UTF-8.'''
+    name = 'Game\udcff'
+    entry = DatabaseEntry(name=name, items=(EntryItem(name=f'{name}.bin', size=1),), extra=frozendict({'key\udcff': 'value'}))
+    text, report = _written(memory_database((entry,)))
+    database = ClrMameProDAT(_write(tmp_path / 'db.dat', text))
+
+    assert [(entry.name, [item.name for item in entry.items]) for entry in database] == [('Game\ufffd', ['Game\ufffd.bin'])]
+    assert _losses(report) == {
+        (LossKind.CHANGED_VALUE, name, None, 'name'),
+        (LossKind.CHANGED_VALUE, name, f'{name}.bin', 'name'),
+        (LossKind.DROPPED_FIELD, name, None, 'extra.key\udcff'),
+    }
+
+
 def test_write_header_clrmamepro(memory_database: Callable[..., ROMDatabase], tmp_path: Path) -> None:
     '''The attributes of the clrmamepro element of Logiqx XML DAT files MUST be written as values of the header.'''
     metadata = DatabaseMetadata(name='n', extra=frozendict({
