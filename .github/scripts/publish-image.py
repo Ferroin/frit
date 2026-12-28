@@ -5,6 +5,7 @@
 
 '''Record OCI image digests and publish a verified stable release to one registry.'''
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Protocol, Self
 lazy import hashlib
@@ -14,10 +15,15 @@ lazy import subprocess  # nosec B404
 lazy import sys
 
 lazy from argparse import ArgumentParser
+lazy from contextlib import closing, nullcontext
+lazy from http import HTTPStatus
+lazy from http.client import HTTPException, HTTPSConnection
 lazy from pathlib import Path
+lazy from urllib.parse import urlencode
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Iterator, Sequence
+    from contextlib import AbstractContextManager
 
 type Version = tuple[int, ...]
 
@@ -25,6 +31,12 @@ PLATFORMS: Final = frozenset(('linux/amd64', 'linux/arm64'))
 REPOSITORIES: Final = ('docker.io/ahferroin7/frit', 'quay.io/ahferroin7/frit')
 STABLE: Final = r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
 DIGEST: Final = r'sha256:[0-9a-f]{64}'
+MANIFEST_TYPES: Final = ', '.join((
+    'application/vnd.oci.image.index.v1+json',
+    'application/vnd.oci.image.manifest.v1+json',
+    'application/vnd.docker.distribution.manifest.list.v2+json',
+    'application/vnd.docker.distribution.manifest.v2+json',
+))
 MISSING: Final = r': manifest unknown(?:: [^\r\n]+)?"?$'
 
 
@@ -63,7 +75,7 @@ def skopeo(*args: str) -> bytes:
     return command.stdout
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, kw_only=True, slots=True)
 class Image:
     version: str
     revision: str
@@ -73,7 +85,7 @@ class Image:
     @classmethod
     def read(cls: type[Self], archive: Path, version: str, revision: str) -> Self:
         raw = skopeo('inspect', '--raw', f'oci-archive:{archive}')
-        return cls(version, revision, digest(raw), platform_digests(raw))
+        return cls(version=version, revision=revision, index=digest(raw), platforms=platform_digests(raw))
 
     def write(self: Self, path: Path) -> None:
         path.write_text(json.dumps({
@@ -81,16 +93,64 @@ class Image:
         }, indent=2, sort_keys=True) + '\n')
 
 
+def docker_hub_pull_token(repository: str) -> str:
+    '''Get a read-only token for the public repository without using publishing credentials.'''
+    query = urlencode({'service': 'registry.docker.io', 'scope': f'repository:{repository}:pull'})
+    with closing(HTTPSConnection('auth.docker.io', timeout=15)) as connection:
+        connection.request('GET', f'/token?{query}')
+        with connection.getresponse() as response:
+            if response.status != HTTPStatus.OK:
+                raise RuntimeError(f'Docker Hub token request returned HTTP {response.status}')
+            payload = json.loads(response.read())
+    token = payload.get('token') if isinstance(payload, dict) else None
+    if not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9._~+/=-]+', token):
+        raise RuntimeError('Docker Hub did not return a valid pull token')
+    return token
+
+
+@contextmanager
+def docker_hub_history(repository: str) -> Iterator[Callable[[str], str | None]]:
+    '''Look up manifest digests without consuming the Docker Hub pull quota.'''
+    token = None
+    throttled = False
+    with closing(HTTPSConnection('registry-1.docker.io', timeout=15)) as connection:
+        def inspect(tag: str) -> str | None:
+            nonlocal token, throttled
+            if throttled:
+                raise RuntimeError('Docker Hub rate limited historical tag inspection')
+            try:
+                if token is None:
+                    token = docker_hub_pull_token(repository)
+                connection.request('HEAD', f'/v2/{repository}/manifests/{tag}',
+                                   headers={'Accept': MANIFEST_TYPES, 'Authorization': f'Bearer {token}'})
+                with connection.getresponse() as response:
+                    status = response.status
+                    value = response.getheader('Docker-Content-Digest')
+            except (OSError, HTTPException, ValueError) as error:
+                raise RuntimeError(f'could not read Docker Hub manifest metadata for {tag}: {error}') from error
+            if status == HTTPStatus.NOT_FOUND:
+                return None
+            if status != HTTPStatus.OK:
+                throttled = status == HTTPStatus.TOO_MANY_REQUESTS
+                raise RuntimeError(f'Docker Hub manifest metadata for {tag} returned HTTP {status}')
+            if value is None or not re.fullmatch(DIGEST, value):
+                raise RuntimeError(f'Docker Hub did not report a valid manifest digest for {tag}')
+            return value
+
+        yield inspect
+
+
 class Registry(Protocol):
     __slots__ = ()
 
     def tags(self: Self) -> Sequence[str]: ...
     def inspect(self: Self, tag: str) -> str | None: ...
+    def historical_inspector(self: Self) -> AbstractContextManager[Callable[[str], str | None]]: ...
     def verify(self: Self, tag: str, image: Image) -> None: ...
     def copy(self: Self, source: str, tag: str) -> None: ...
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, kw_only=True, slots=True)
 class SkopeoRegistry:
     repository: str
 
@@ -109,6 +169,11 @@ class SkopeoRegistry:
                 return None
             raise
 
+    def historical_inspector(self: Self) -> AbstractContextManager[Callable[[str], str | None]]:
+        if self.repository.startswith('docker.io/'):
+            return docker_hub_history(self.repository.removeprefix('docker.io/'))
+        return nullcontext(self.inspect)
+
     def verify(self: Self, tag: str, image: Image) -> None:
         ref = f'docker://{self.repository}'
         raw = skopeo('inspect', '--raw', f'{ref}:{tag}')
@@ -126,7 +191,9 @@ class SkopeoRegistry:
         skopeo('copy', '--all', '--preserve-digests', source, f'docker://{self.repository}:{tag}')
 
 
-def promote(registry: Registry, image: Image, current: Version, source: str) -> None:
+def promote(
+    registry: Registry, image: Image, current: Version, source: str, inspect_history: Callable[[str], str | None],
+) -> None:
     '''Update aliases whose current target and release scope permit promotion.'''
     full_tag = f'v{image.version}'
     tags = set(registry.tags())
@@ -139,7 +206,7 @@ def promote(registry: Registry, image: Image, current: Version, source: str) -> 
 
     def inspect_full_tag(tag: str) -> str:
         if tag not in inspected:
-            inspected[tag] = registry.inspect(tag)
+            inspected[tag] = inspect_history(tag)
         result = inspected[tag]
         if result is None:
             raise RuntimeError(f'{tag} disappeared after listing')
@@ -201,7 +268,8 @@ def publish(registry: Registry, image: Image, source: str) -> None:
     elif actual != image.index:
         raise RuntimeError(f'{full_tag} already points to {actual}, expected {image.index}')
     registry.verify(full_tag, image)
-    promote(registry, image, version, source)
+    with registry.historical_inspector() as inspect_history:
+        promote(registry, image, version, source, inspect_history)
 
 
 def main() -> None:
@@ -221,7 +289,7 @@ def main() -> None:
         if image != expected:
             raise RuntimeError(f'archive differs from verified release metadata: expected {expected}, got {image}')
         sys.stdout.write(f'Publishing {image.version} at {image.revision}: {image.index}, platforms {image.platforms}\n')
-        publish(SkopeoRegistry(args.repository), image, f'oci-archive:{args.archive}')
+        publish(SkopeoRegistry(repository=args.repository), image, f'oci-archive:{args.archive}')
 
 
 if __name__ == '__main__':

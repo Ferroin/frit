@@ -19,6 +19,7 @@ lazy from tempfile import TemporaryDirectory
 VOLUMES: Final = ('/var/cache/frit', '/var/lib/frit', '/etc/frit')
 SAMPLE: Final = b'NES\x1a\x04\x01' + bytes(10 + 0x12000)
 PYTHON: Final = '/opt/frit/bin/python'
+DIAGNOSTIC_TOOL: Final = 'frit_docker_smoke_unknown_tool'
 HERE: Final = Path(__file__).resolve().parent
 
 
@@ -121,7 +122,7 @@ async def check_stdio(image: str, mounts: tuple[str, ...], name: str) -> None:
                 require(response.get('jsonrpc') == '2.0' and 'method' in response, f'unexpected stdout: {line!r}')
             require(await proc.wait() == 0, 'MCP process exited with an error')
             diagnostics = (await stderr).decode(errors='replace')
-            require('Collecting autodetected patches for softpatching of /roms/sample.nes' in diagnostics, f'missing MCP diagnostics: {diagnostics}')
+            require(DIAGNOSTIC_TOOL in diagnostics, 'missing diagnostic for the unknown tool in the smoke configuration')
     finally:
         if proc.returncode is None:
             proc.kill()
@@ -166,12 +167,14 @@ def check_mounts(image: str, root: Path) -> None:
     (roms / 'sample.nes').write_bytes(SAMPLE)
     args = ['--user', f'{uid}:{gid}', '--mount', f'type=bind,src={roms},dst=/roms,readonly',
             '--mount', f'type=bind,src={output},dst=/output']
-    for index, path in enumerate(VOLUMES):
-        directory = root / str(index)
-        directory.mkdir()
+    for path in VOLUMES:
+        directory = root / path.lstrip('/')
+        directory.mkdir(parents=True)
         if os.getuid() == 0:
             os.chown(directory, uid, gid)
         args.extend(('--mount', f'type=bind,src={directory},dst={path}'))
+    # An unknown disabled tool produces a startup warning containing this test-controlled name.
+    (root / 'etc/frit/config.yaml').write_text(json.dumps({'version': 1, 'mcp': {'disabled-tools': [DIAGNOSTIC_TOOL]}}))
     if os.getuid() == 0:
         os.chown(output, uid, gid)
     probe = '''
