@@ -11,6 +11,55 @@ Use a slash to address a file or directory inside an archive, such as
 `frit rom info 'collection.zip#nes/game.nes'` selects the same member. Reports use slash-separated paths,
 and report scans can start at an archive or a directory inside it.
 
+## Run with Docker
+
+FRIT publishes stable images for Linux AMD64 and ARM64. Docker selects the platform automatically, or you can specify
+`--platform linux/amd64` or `--platform linux/arm64`. Use `latest` for the highest stable release, `vMAJOR` or
+`vMAJOR.MINOR` for a release series, and `vMAJOR.MINOR.PATCH` to pin a release. The same image is available from
+[Docker Hub](https://hub.docker.com/r/ahferroin7/frit) as `ahferroin7/frit` and from
+[Quay.io](https://quay.io/repository/ahferroin7/frit) as `quay.io/ahferroin7/frit`.
+
+```sh
+docker run --rm ahferroin7/frit:latest version
+docker run --rm --mount "type=bind,src=$PWD/roms,dst=/roms,readonly" \
+  ahferroin7/frit:latest rom info /roms/game.nes
+```
+
+Use the paths inside the container for ROMs, DATs, and output. The example assumes that the host directory `roms`
+already exists. FUSE mounting through `frit rom fs mount` is outside the container's supported commands.
+
+Docker creates anonymous volumes for the directories below. Use named volumes or bind mounts to preserve their contents
+across containers. The same locations apply to the [MCP server](../mcp/README.md#run-with-docker).
+
+| Contents | Container path |
+| --- | --- |
+| Cache | `/var/cache/frit` |
+| State | `/var/lib/frit` |
+| Configuration | `/etc/frit` |
+
+```sh
+docker run --rm \
+  --mount type=volume,src=frit-cache,dst=/var/cache/frit \
+  --mount type=volume,src=frit-state,dst=/var/lib/frit \
+  --mount type=volume,src=frit-config,dst=/etc/frit \
+  ahferroin7/frit:latest features
+```
+
+The container runs as root by default. On Linux, files written to a host bind mount can be owned by root. Use
+`--user "$(id -u):$(id -g)"` to run as your host identity, and provide mounts writable by that identity for output and
+any cache, state, or configuration directories FRIT needs to write.
+
+```sh
+mkdir -p frit-cache frit-state frit-config reports
+docker run --rm --user "$(id -u):$(id -g)" \
+  --mount "type=bind,src=$PWD/frit-cache,dst=/var/cache/frit" \
+  --mount "type=bind,src=$PWD/frit-state,dst=/var/lib/frit" \
+  --mount "type=bind,src=$PWD/frit-config,dst=/etc/frit" \
+  --mount "type=bind,src=$PWD/roms,dst=/roms,readonly" \
+  --mount "type=bind,src=$PWD/reports,dst=/reports" \
+  ahferroin7/frit:latest --output-format json rom report /roms /reports/roms.json
+```
+
 ## Inspect a ROM
 
 ```sh

@@ -27,6 +27,7 @@ SRC_DIR: Final = Path(__file__).resolve().parent.parent.parent
 CONFIG_PATH: Final = SRC_DIR / '.github' / 'ci.yml'
 PACKAGES_DIR: Final = SRC_DIR / 'packages'
 NATIVE_PREFIX: Final = 'frit-native-'
+DOCKER_ARCHES: Final = frozendict({'linux/amd64': 'x86_64', 'linux/arm64': 'aarch64'})
 
 # The tools that the jobs running this script read from the configuration with sed, to install the tools that run it.
 # The pattern MUST match the one the workflows use.
@@ -79,6 +80,7 @@ class Native(Model):
 class Config(Model):
     tools: Tools
     platforms: Annotated[Sequence[Platform], Field(min_length=1)]
+    docker: Mapping[str, Name]
     native: Annotated[Mapping[Annotated[str, Field(pattern=r'^[a-z0-9]+$')], Native], Field(min_length=1)]
 
     @model_validator(mode='after')
@@ -86,6 +88,13 @@ class Config(Model):
         ids = [platform.id for platform in self.platforms]
         if len(ids) != len(set(ids)):
             raise ValueError('platform ids must be unique')
+        if self.docker.keys() != DOCKER_ARCHES.keys():
+            raise ValueError('docker must map linux/amd64 and linux/arm64')
+        platforms = {platform.id: platform for platform in self.platforms}
+        for oci, wheel in self.docker.items():
+            platform = platforms.get(wheel)
+            if platform is None or not wheel.startswith('linux-') or platform.arch != DOCKER_ARCHES[oci]:
+                raise ValueError(f'docker {oci} must map to a Linux wheel platform for {DOCKER_ARCHES[oci]}')
         return self
 
 
@@ -149,9 +158,12 @@ def select_native(config: Config, hooks: Collection[str], changed: Sequence[str]
 def outputs(config: Config, selected: Collection[str] | None = None) -> dict[str, Any]:
     '''Return the step outputs for *config*, with the native jobs limited to the *selected* distributions.'''
     native = {name: entry for name, entry in sorted(config.native.items()) if selected is None or name in selected}
+    runners = {platform.id: platform.runner for platform in config.platforms}
     tools = config.tools.model_dump(by_alias=True)
     return {
         **tools,
+        'docker': [{'platform': oci, 'wheel': wheel, 'runner': runners[wheel]} for oci, wheel in config.docker.items()],
+        'docker-native': {name: entry.module or name for name, entry in config.native.items()},
         'python-tag': 'cp' + tools['python'].replace('.', ''),
         'wheels': [{'package': name, 'rust': entry.rust, 'platform': platform.id, 'runner': platform.runner,
                     'arch': platform.arch}

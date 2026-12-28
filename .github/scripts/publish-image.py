@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Record OCI image digests and publish a verified stable release to one registry.'''
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final, Protocol, Self
+lazy import hashlib
+lazy import json
+lazy import re
+lazy import subprocess  # nosec B404
+lazy import sys
+
+lazy from argparse import ArgumentParser
+lazy from pathlib import Path
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+type Version = tuple[int, ...]
+
+PLATFORMS: Final = frozenset(('linux/amd64', 'linux/arm64'))
+REPOSITORIES: Final = ('docker.io/ahferroin7/frit', 'quay.io/ahferroin7/frit')
+STABLE: Final = r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
+DIGEST: Final = r'sha256:[0-9a-f]{64}'
+MISSING: Final = r': manifest unknown(?:: [^\n]+)?$'
+
+
+def stable_version(version: str) -> Version | None:
+    '''Parse a canonical stable version without a tag prefix.'''
+    if re.fullmatch(STABLE, version):
+        return tuple(map(int, version.split('.')))
+    return None
+
+
+def digest(content: bytes) -> str:
+    return f'sha256:{hashlib.sha256(content).hexdigest()}'
+
+
+def platform_digests(raw: bytes) -> dict[str, str]:
+    index = json.loads(raw)
+    if index['mediaType'] != 'application/vnd.oci.image.index.v1+json':
+        raise ValueError('expected an OCI image index')
+    platforms = {}
+    for manifest in index['manifests']:
+        platform = manifest['platform']
+        name = f'{platform["os"]}/{platform["architecture"]}'
+        if (name in platforms or manifest['mediaType'] != 'application/vnd.oci.image.manifest.v1+json'
+                or not re.fullmatch(DIGEST, manifest['digest'])):
+            raise ValueError(f'invalid or repeated platform descriptor for {name}')
+        platforms[name] = manifest['digest']
+    if platforms.keys() != PLATFORMS:
+        raise ValueError(f'expected exactly {sorted(PLATFORMS)}, got {sorted(platforms)}')
+    return platforms
+
+
+def skopeo(*args: str) -> bytes:
+    command = subprocess.run(('skopeo', '--command-timeout', '10m', *args), capture_output=True, check=False)  # nosec B603
+    if command.returncode:
+        raise RuntimeError(command.stderr.decode(errors='replace').strip())
+    return command.stdout
+
+
+@dataclass(frozen=True, slots=True)
+class Image:
+    version: str
+    revision: str
+    index: str
+    platforms: dict[str, str]
+
+    @classmethod
+    def read(cls: type[Self], archive: Path, version: str, revision: str) -> Self:
+        raw = skopeo('inspect', '--raw', f'oci-archive:{archive}')
+        return cls(version, revision, digest(raw), platform_digests(raw))
+
+    def write(self: Self, path: Path) -> None:
+        path.write_text(json.dumps({
+            'version': self.version, 'revision': self.revision, 'index': self.index, 'platforms': self.platforms,
+        }, indent=2, sort_keys=True) + '\n')
+
+
+class Registry(Protocol):
+    __slots__ = ()
+
+    def tags(self: Self) -> Sequence[str]: ...
+    def inspect(self: Self, tag: str) -> str | None: ...
+    def verify(self: Self, tag: str, image: Image) -> None: ...
+    def copy(self: Self, source: str, tag: str) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class SkopeoRegistry:
+    repository: str
+
+    def tags(self: Self) -> Sequence[str]:
+        # Skopeo follows the registry's pagination links, failing if a later page cannot be read.
+        tags = json.loads(skopeo('list-tags', f'docker://{self.repository}'))['Tags']
+        if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
+            raise ValueError('unexpected registry tag list')
+        return tuple(tags)
+
+    def inspect(self: Self, tag: str) -> str | None:
+        try:
+            return digest(skopeo('inspect', '--raw', f'docker://{self.repository}:{tag}'))
+        except RuntimeError as error:
+            if re.search(MISSING, str(error), re.IGNORECASE):
+                return None
+            raise
+
+    def verify(self: Self, tag: str, image: Image) -> None:
+        ref = f'docker://{self.repository}'
+        raw = skopeo('inspect', '--raw', f'{ref}:{tag}')
+        actual = digest(raw)
+        if actual != image.index or platform_digests(raw) != image.platforms:
+            raise RuntimeError(f'{self.repository}:{tag} serves {actual}, expected {image.index}')
+        for platform, expected in sorted(image.platforms.items()):
+            actual = digest(skopeo('inspect', '--raw', f'{ref}@{expected}'))
+            if actual != expected:
+                raise RuntimeError(f'{self.repository}:{tag} serves {actual} for {platform}, expected {expected}')
+            sys.stdout.write(f'{self.repository}:{tag} {platform} {actual}\n')
+        sys.stdout.write(f'{self.repository}:{tag} index {image.index}\n')
+
+    def copy(self: Self, source: str, tag: str) -> None:
+        skopeo('copy', '--all', '--preserve-digests', source, f'docker://{self.repository}:{tag}')
+
+
+def promote(registry: Registry, image: Image, current: Version, source: str) -> None:
+    '''Update aliases whose current target and release scope permit promotion.'''
+    full_tag = f'v{image.version}'
+    tags = set(registry.tags())
+    if full_tag not in tags:
+        raise RuntimeError(f'registry tag list did not include {full_tag}; aliases left unchanged')
+    versions = {version: tag for tag in tags if tag.startswith('v') and (version := stable_version(tag[1:])) is not None}
+    inspected: dict[str, str | None] = {full_tag: image.index}
+    for alias, width in ((f'v{current[0]}', 1), (f'v{current[0]}.{current[1]}', 2), ('latest', 0)):
+        candidates = [version for version in versions if version[:width] == current[:width]]
+        if (newest := max(candidates)) > current:
+            sys.stdout.write(f'{alias}: deferred to newer release {versions[newest]}\n')
+            continue
+        try:
+            target = registry.inspect(alias)
+        except RuntimeError as error:
+            sys.stderr.write(f'{alias}: could not read alias, leaving it unchanged: {error}\n')
+            continue
+        if target == image.index:
+            sys.stdout.write(f'{alias}: already points to {image.index}\n')
+            continue
+        if target is not None:
+            try:
+                for tag in sorted(versions.values()):
+                    if tag not in inspected:
+                        inspected[tag] = registry.inspect(tag)
+                    if inspected[tag] is None:
+                        raise RuntimeError(f'{tag} disappeared after listing')
+            except RuntimeError as error:
+                sys.stderr.write(f'{alias}: could not resolve target, leaving it unchanged: {error}\n')
+                continue
+            matches = [version for version, tag in versions.items() if inspected[tag] == target]
+            if len(matches) != 1 or matches[0] not in candidates or matches[0] >= current:
+                sys.stdout.write(f'{alias}: target {target} is not uniquely associated with an older release in scope\n')
+                continue
+        registry.copy(source, alias)
+        actual = registry.inspect(alias)
+        if actual != image.index:
+            raise RuntimeError(f'{alias} resolves to {actual}, expected {image.index}')
+        sys.stdout.write(f'{alias}: published {actual}\n')
+
+
+def publish(registry: Registry, image: Image, source: str) -> None:
+    '''Verify or create the immutable tag before making any promotion decisions.'''
+    version = stable_version(image.version)
+    if version is None:
+        raise ValueError(f'not a canonical stable release: {image.version}')
+    full_tag = f'v{image.version}'
+    actual = registry.inspect(full_tag)
+    if actual is None:
+        registry.copy(source, full_tag)
+    elif actual != image.index:
+        raise RuntimeError(f'{full_tag} already points to {actual}, expected {image.index}')
+    registry.verify(full_tag, image)
+    promote(registry, image, version, source)
+
+
+def main() -> None:
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument('archive', type=Path)
+    parser.add_argument('metadata', type=Path)
+    parser.add_argument('version')
+    parser.add_argument('revision')
+    parser.add_argument('--repository', choices=REPOSITORIES)
+    args = parser.parse_args()
+
+    image = Image.read(args.archive, args.version, args.revision)
+    if args.repository is None:
+        image.write(args.metadata)
+    else:
+        expected = Image(**json.loads(args.metadata.read_text()))
+        if image != expected:
+            raise RuntimeError(f'archive differs from verified release metadata: expected {expected}, got {image}')
+        sys.stdout.write(f'Publishing {image.version} at {image.revision}: {image.index}, platforms {image.platforms}\n')
+        publish(SkopeoRegistry(args.repository), image, f'oci-archive:{args.archive}')
+
+
+if __name__ == '__main__':
+    main()

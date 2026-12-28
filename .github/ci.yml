@@ -52,6 +52,11 @@ platforms:
     pytest: ['3.15']
     standalone: true
 
+# OCI platforms use the manylinux wheels and native runner of the referenced wheel platform.
+docker:
+  linux/amd64: linux-x86_64
+  linux/arm64: linux-aarch64
+
 # Native distributions by distribution suffix, with an import name when it differs from the suffix.
 # The abi3t flag indicates whether free-threaded builds can load the wheels.
 native:

@@ -176,6 +176,16 @@ repos:
         pass_filenames: false
         priority: 10
       - <<: *required
+        id: hadolint
+        name: Hadolint
+        entry: >-
+          sh -c 'case "$(uname -s):$(uname -m)" in
+          Linux:x86_64|Linux:aarch64|Darwin:x86_64|Darwin:arm64)
+          exec uv run --no-group pex-bootstrap --locked hadolint Dockerfile ;;
+          *) echo "Hadolint has no wheel for this host. The Linux CI job runs the check." ;;
+          esac'
+        files: ^(Dockerfile|\.pre-commit-config\.yaml)$
+      - <<: *required
         id: ruff
         name: ruff
         entry: uv run --no-group pex-bootstrap --locked ruff check

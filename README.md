@@ -72,6 +72,10 @@ For those who don’t want to deal with installing Python and uv, standalone bui
 page](https://github.com/Ferroin/frit/releases). These bundle all of FRIT's runtime dependencies including a Python interpreter into a single
 executable, so you can just download and run them directly.
 
+FRIT also runs in Docker on Linux AMD64 and ARM64. The same image provides the CLI and the MCP server. See the
+[Docker CLI instructions](doc/user/cli/README.md#run-with-docker) and [MCP client setup](doc/user/mcp/README.md#run-with-docker).
+Images are available on [Docker Hub](https://hub.docker.com/r/ahferroin7/frit) and [Quay.io](https://quay.io/repository/ahferroin7/frit).
+
 FRIT also provides a standalone MCP server frontend via the `frit-frontend-mcp` package, which avoids some of the overhead of the CLI tool.
 
 If you want to use FRIT from Python, you can usually skip the frontend packages and directly pull in `frit-core`. Note that by default

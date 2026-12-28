@@ -1,0 +1,7 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+**
+!Dockerfile
+!docker-inputs/
+!docker-inputs/**
