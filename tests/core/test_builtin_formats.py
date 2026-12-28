@@ -29,6 +29,7 @@ lazy from frit.core.formats import FRIT_PLUGINS
 lazy from frit.core.plugin import BUILTIN_MODULES, PLUGIN_MANAGER, FormatPlugin, FritPluginModule, ROMInfoCacheAction, validate_plugin_module
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
 lazy from frit.core.rom.base import ROM, CompoundROMFormat, ROMViewRole
+lazy from frit.core.rom.flat import HeaderROM
 lazy from frit.core.types.format import FormatMatch
 lazy from tests.helpers import SYNTHETIC_ROMS
 
@@ -451,3 +452,43 @@ def test_cache_refreshes_format_reports_across_dos_release(plugin_id: str, forma
     plugin = plugin_type(None)
     assert plugin.rom_info_cache_action(format_id, '0.2.0', '0.2.1') is ROMInfoCacheAction.REFRESH_ALL
     assert plugin.rom_info_cache_action(format_id, '0.2.1', '0.2.2') is ROMInfoCacheAction.KEEP
+
+
+def test_canonical_extensions() -> None:
+    '''The extension of data without a header MUST be one that the format of such data uses, if there is one.'''
+    headerless = {
+        'atari-lynx-lnx': 'atari-lynx-raw', 'atari-lynx-lnx2': 'atari-lynx-raw', 'atari-5200-car': 'atari-5200-raw',
+        'atari-7800-a78': 'atari-7800-raw', 'atari-st-cart-stc': 'atari-st-cart-raw', 'bandai-sufami-turbo-copier': 'bandai-sufami-turbo-raw',
+        'nec-pc-engine-copier': 'nec-pc-engine-raw', 'nec-supergrafx-copier': 'nec-supergrafx-raw',
+        'nintendo-satellaview-swc': 'nintendo-satellaview-raw', 'nintendo-ds-decrypted-supercard': 'nintendo-ds-decrypted',
+        'nintendo-dsi-decrypted-supercard': 'nintendo-dsi-decrypted',
+        'nintendo-dsi-digital-decrypted-supercard': 'nintendo-dsi-digital-decrypted',
+        'super-nintendo-entertainment-system-swc': 'super-nintendo-entertainment-system-raw',
+        'nintendo-entertainment-system-ines': 'nintendo-entertainment-system-raw',
+        'nintendo-entertainment-system-nes2.0': 'nintendo-entertainment-system-raw',
+        'nintendo-entertainment-system-tnes': 'nintendo-entertainment-system-raw',
+        # There are no formats for these without a header.
+        'atari-8bit-car': None, 'ibm-pcjr-jrc': None,
+    }
+    declared = {
+        fmt.META.id: fmt.META.canonical_extension for fmt in FORMAT_REGISTRY.formats.values()
+        if issubclass(fmt, HeaderROM) and fmt.META.canonical_extension is not None
+    }
+    assert declared.keys() == headerless.keys()
+    assert [
+        (format_id, extension) for format_id, extension in declared.items()
+        if (raw := headerless[format_id]) is not None and extension not in FORMAT_REGISTRY[raw].META.file_extensions
+    ] == []
+    # These headers do not only precede an exact dump.
+    assert {'super-nintendo-entertainment-system-gdsf', 'amstrad-gx4000-cpr', 'nintendo-gameboy-gbx'}.isdisjoint(declared)
+
+
+@pytest.mark.parametrize('format_id', ('nintendo-fds-fwnes', 'nintendo-fds-qd-tnes'))
+def test_cache_refreshes_disks_with_headers(format_id: str) -> None:
+    '''Cached reports that lack the view without the header MUST NOT be used.'''
+    plugin_type = FRIT_PLUGINS['nintendo_fds']
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    plugin = plugin_type(None)
+    assert plugin.rom_info_cache_action(format_id, '0.3.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
+    assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
+    assert plugin.rom_info_cache_action('nintendo-fds', '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP

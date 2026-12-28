@@ -346,6 +346,17 @@ class FoundView:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class FoundCanonicalData:
+    '''The ROM.canonical_data of a ROM, without its data.
+
+       `files` holds the position of the view that presents each file among
+       the views of the ROM, and what follows the name of the ROM in the
+       name of the file. `sheets` is that of the CanonicalData.'''
+    files: tuple[tuple[int, str], ...]
+    sheets: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class FoundROM:
     '''What a scan returns for a ROM, which can be sent between processes.
 
@@ -363,7 +374,8 @@ class FoundROM:
        `file_name` is the name of the primary file without the extension of
        its compression, or that of the directory or archive that holds a
        whole set. `extension` is its extension in lowercase, which is empty
-       for a directory. `views` describes the ROM.match_views, and
+       for a directory. `views` describes the ROM.match_views, `canonical`
+       the ROM.canonical_data, and
        `raw_sectors` is True if the only file of the ROM is a track of a CD
        with the headers of its sectors.
 
@@ -393,6 +405,7 @@ class FoundROM:
     file_name: str = ''
     extension: str = ''
     views: tuple[FoundView, ...] = ()
+    canonical: FoundCanonicalData | None = None
     raw_sectors: bool = False
     container: Path | None = None
     volumes: tuple[Path, ...] = ()
@@ -760,6 +773,15 @@ def describe_views(rom: ROM, files: Mapping[str, Path], /) -> tuple[FoundView, .
     )
 
 
+def describe_canonical_data(rom: ROM, /) -> FoundCanonicalData | None:
+    '''Describe the ROM.canonical_data of a ROM. Raises ValueError if it has data that is not in the ROM.match_views.'''
+    if (canonical := rom.canonical_data) is None:
+        return None
+
+    views = rom.match_views
+    return FoundCanonicalData(files=tuple((views.index(file.view), file.ending) for file in canonical.files), sheets=canonical.sheets)
+
+
 def file_views(views: Sequence[FoundView], files: Iterable[SelectedFile], /) -> tuple[int | None, ...]:
     '''Return the position of the view that presents the data of each file of a ROM, or None for files that no view presents.
 
@@ -891,6 +913,7 @@ def _describe(
         file_name=file_name,
         extension=extension,
         views=describe_views(rom, parts) if views else (),
+        canonical=describe_canonical_data(rom) if views else None,
         raw_sectors=views and _has_raw_sectors(rom),
     )
 
@@ -1679,6 +1702,7 @@ __all__: Final = (
     'SkipReason',
     'SourceRef',
     'UnselectedGame',
+    'describe_canonical_data',
     'describe_views',
     'detect_roms',
     'disk_folders',

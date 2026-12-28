@@ -417,6 +417,8 @@ These arguments are accepted:
 - `hashes` selects the hashes to record, with the same items as `match_hashes` of [`dat_report`](#reports).
 - `archives` is `contents` (the default) or `files`, which lists
   [archives as files](../cli/dat-generate.md#archives-as-files).
+- `form` is `stored` (the default) or `canonical`, which lists ROMs in
+  [canonical form](../cli/dat-generate.md#canonical-form), for example without copier headers.
 - `header` maps `name`, `description`, `version`, `date`, `author`, `homepage`, `url`, `comment`, and `category` to values
   for the header of the DAT.
 - `include_extensions` and `exclude_extensions` list extensions of primary files, such as `["nes", "sfc"]`.

@@ -29,6 +29,7 @@ import pytest
 from frit.core.types.format import FormatMatch
 lazy from frit.core.formats.atari import ATARI_LYNX, AtariLynxHeadered, AtariLynxHeaderless, LNXHeader, lynx
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from tests.helpers import canonical_files
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -166,6 +167,7 @@ def test_synthetic_headered_cartridge(tmp_path: Path) -> None:
     assert rom.copier_header['ROM Size'].value == 0x1_0000
     assert rom.headers_ok is True
     assert rom['data'].size == 0x1_0000
+    assert canonical_files(rom) == {'.lyx': data}
     assert rom.hashes['md5'] == hashlib.md5(raw).hexdigest()
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(data).hexdigest()
     assert rom.hashes['libretro_crc'] == f'{zlib.crc32(raw):08X}|crc'
@@ -382,6 +384,7 @@ def test_lnx2_cartridge_and_convert(tmp_path: Path) -> None:
     assert rom.copier_header['Manufacturer'].value == 'frit'
     assert rom.copier_header['Rotation'].value == 'Left'
     assert rom.copier_header['Hardware Flags'].value == 0x02
+    assert canonical_files(rom) == {'.lyx': payload}
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(raw, usedforsecurity=False).hexdigest()
     assert rom.hashes['libretro_crc'] == f'{zlib.crc32(raw):08X}|crc'
 

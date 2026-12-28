@@ -77,6 +77,31 @@ frit dat generate --archives files ~/zips zips.fdat
 
 The source is scanned a second time with these options, so that only files that match with them are listed.
 
+## Canonical form
+
+With `--form canonical`, ROMs are listed as they would be without the changes that copiers, emulators, and compression
+make to a dump. DATs from groups that verify dumps mostly list this form, and dumps that only differ in their headers
+are listed as one.
+
+```sh
+frit dat generate --form canonical ~/roms roms.fdat
+```
+
+| Kind of ROM | What is listed |
+| --- | --- |
+| ROMs with a copier or emulator header, such as SWC, iNES, A78, LNX, CAR, or a SuperCard header | The data after the header |
+| Famicom Disk System images with a fwNES header | The disk sides after the header |
+| Compressed 3DS files (ZCCI, ZCXI, Z3DSX, ZCIA) | The uncompressed CCI, CXI, 3DSX, or CIA file |
+| Everything else, including all disc images | The files as they are stored |
+
+- The files get the extension of the canonical form, such as `game.sfc` for `game.smc`.
+- FRIT only lists data as canonical if it is certain to be exact. Other ROMs are listed as they are stored. If they
+  are not in canonical form, `stored_instead` names them. Examples are CHD files, iNES files with a trainer, and dumps
+  from a Game Doctor. Disc images will be unpacked in a later version.
+- `dat match` and `dat report` match a ROM with a header to such a DAT, as `DERIVED`. `manage` does not copy these ROMs,
+  as they are not the files that the DAT describes. It does match ROMs without a header.
+- This cannot be combined with `--archives files`.
+
 ## Choosing ROMs
 
 `--include-extensions` and `--exclude-extensions` take lists such as `nes,.sfc`. Only the extension of the primary file

@@ -1006,6 +1006,7 @@ class SNESHeadered(
         alignment_offset=0x200,
     ),
     copier_header=SWCHeader,
+    canonical_extension='.sfc',
     ra_hash=SNESRAHash,
     lr_crc=LibRetroCRC,
 ):

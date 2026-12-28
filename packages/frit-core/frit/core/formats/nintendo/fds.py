@@ -36,6 +36,7 @@ from ...rom.header.data import HeaderDataMeta, parse_ascii, validate_via_header_
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
 lazy from ...file.tempfile import SpooledCompressedTempFile
+lazy from ...rom.base import CanonicalData, CanonicalFile, ROMFile, ROMView, ROMViewRole, ViewDerivation
 lazy from ...util import copy_file_data, new_output
 
 if TYPE_CHECKING:
@@ -360,7 +361,7 @@ class _FDSDisk(
     base=True,
 ):
     '''Base class for Famicom Disk System images, exposing their sides as the `data` part.'''
-    __slots__ = ('_filesystem',)
+    __slots__ = ('_filesystem', '_sides')
 
     _START: ClassVar[int] = 0
     _SIDE: ClassVar[int] = QD_SIDE
@@ -376,11 +377,28 @@ class _FDSDisk(
         if self._filesystem is not None:
             self._parts['data'] = self._filesystem
             self._parts['fs0'] = self._filesystem
+        patched = self._parts['patched']
+        self._sides = ROMFile(file=patched, name='Disk sides', start=self._START, size=patched.size - self._START) if self._START else None
 
     @property
     def filesystem(self: Self) -> FDSImage | None:
         '''The sides of the disk, or None if a side is invalid.'''
         return self._filesystem
+
+    @property
+    def match_views(self: Self) -> tuple[ROMView, ...]:
+        '''The data of the ROM that may be compared against records of individual files, as described for ROM.
+
+           In addition to the views provided by FlatROM, the disk sides are
+           provided as a DERIVED view if there is anything in front of them.'''
+        sides = self._sides_view()
+        return super().match_views if sides is None else (*super().match_views, sides)
+
+    def _sides_view(self: Self) -> ROMView | None:
+        if self._sides is None:
+            return None
+        derivations = {ViewDerivation.HEADER_REMOVED, *((ViewDerivation.PATCHED,) if self.patches else ())}
+        return ROMView(name=self._sides.name, role=ROMViewRole.DERIVED, data=self._sides, derivations=frozenset(derivations))
 
     @property
     def info(self: Self) -> InfoDict:
@@ -510,6 +528,13 @@ class FDSFWNES(
     _START: ClassVar[int] = FWNES_HEADER
     _SIDE: ClassVar[int] = FDS_SIDE
     _CRC: ClassVar[bool] = False
+
+    @property
+    def canonical_data(self: Self) -> CanonicalData | None:
+        '''The disk sides without the fwNES header, as described for ROM.'''
+        view = self._sides_view()
+        assert view is not None
+        return CanonicalData(files=(CanonicalFile(view=view, ending='.fds'),))
 
 
 class FDSQD(

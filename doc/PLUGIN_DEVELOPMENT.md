@@ -219,6 +219,36 @@ Only report files that exist. `ROM.auxiliary_files` returns the files with their
 their paths. Formats that override `auxiliary_paths`, as was necessary before plugin API 1.3, still work, and the files
 that only this property returns get the role `OTHER`.
 
+## Canonical data of a ROM
+
+Starting with plugin API 1.4, a ROM format class can say what the files of a ROM are in their canonical form: without
+copier and emulator headers, or unpacked from a disc image or compressed file. `frit dat generate --form canonical`
+lists these files. The `canonical_data` property returns a `CanonicalData`, or `None`, which is the default and means
+that the format makes no promise:
+
+```python
+from frit.core.rom import CanonicalData, CanonicalFile
+
+@property
+def canonical_data(self):
+    if not self._is_exact:
+        return None
+    view = next(view for view in self.match_views if view.part == 'data')
+    return CanonicalData(files=(CanonicalFile(view=view, ending='.sfc'),))
+```
+
+- `view` MUST be equal to one of the views in `match_views`, so keep the objects that hold the data instead of creating
+  new ones each time.
+- `ending` is what follows the name of the ROM in the name of the file.
+- The data MUST be that of the original file, byte by byte. Return `None` for every ROM for which this is not certain,
+  and for one that is stored in this form already. **No check finds a wrong promise**, because the wrong data still
+  matches the ROM that it was made from. Test each format against known original data.
+
+Formats based on `HeaderROM` can set the class parameter `canonical_extension` instead, for example to `'.sfc'`. The
+data after the header is then the canonical data.
+
+A plugin module with such a format must set `FRIT_PLUGIN_API_MIN_VERSION = (1, 4)`.
+
 ## ROM format tuning
 
 ROM format classes can declare a `tuning` metadata key with a `frit.core.rom.base.ROMTuning` value. For a

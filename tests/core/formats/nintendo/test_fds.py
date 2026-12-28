@@ -19,11 +19,16 @@ lazy from io import BytesIO
 import pytest
 
 from frit.core.formats.nintendo.fds import FDS, FDSFWNES, FDSQD, FDSQDTNES
+lazy from frit.core.dat.base import MemoryDatabase
+lazy from frit.core.dat.match import MatchKind, MatchSubject
+lazy from frit.core.dat.types import DatabaseEntry, EntryItem
 lazy from frit.core.formats import REGISTRY
 lazy from frit.core.formats.nintendo.fds import FDSFile, FDSImage, FDSSideDirectory, kermit_crc
+lazy from frit.core.rom.base import ViewDerivation
 lazy from frit.core.rom.fs.access import stat_entry
 lazy from frit.core.rom.magnetic.base import MagneticMedia
 lazy from frit.core.types.format import FormatMatch
+lazy from tests.helpers import canonical_files
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -122,6 +127,10 @@ def test_fds(header: bool, tmp_path: Path) -> None:
     assert _file(_side(rom.filesystem, 2), 'DATA').read() == b'd'
     assert rom.filesystem is not None and rom.filesystem.fs_image is rom.filesystem
     assert rom.hashes['retroachievements_hash'] == md5(sides).hexdigest()
+    assert canonical_files(rom) == ({'.fds': sides} if header else None)
+    assert [view.derivations for view in rom.match_views if ViewDerivation.HEADER_REMOVED in view.derivations] == (
+        [{ViewDerivation.HEADER_REMOVED}] if header else []
+    )
 
 
 def test_side_b_info(tmp_path: Path) -> None:
@@ -195,6 +204,27 @@ def test_tnes_qd(tmp_path: Path) -> None:
     assert rom.info['bad_block_crcs'] == 0
     cartridge = _write(tmp_path, 'cart.qd', b'TNES\x01' + bytes(11) + bytes(0x2000) + qd_side(side_blocks(())))
     assert FDSQDTNES.file_match(cartridge) == FormatMatch.BAD_STRUCTURE
+    # The data also leaves out a modified BIOS, so it is only offered for matching.
+    assert canonical_files(rom) is None
+    sides = next(view for view in rom.match_views if ViewDerivation.HEADER_REMOVED in view.derivations)
+    assert sides.data.read() == qd_side(side_blocks(((b'MAIN', b'abc'),)))
+
+
+def test_fwnes_matches_dat_without_header(tmp_path: Path) -> None:
+    '''A disk with a fwNES header MUST match a DAT that lists its sides, also if a patch is applied, and MUST NOT count as an exact match.'''
+    side = fds_side(side_blocks(((b'MAIN', b'abc'),)))
+    path = _write(tmp_path, 'game.fds', b'FDS\x1a\x01' + bytes(11) + side)
+
+    def match(rom: FDSFWNES, data: bytes) -> list[MatchKind]:
+        item = EntryItem(name='game.fds', size=len(data), hashes=frozendict(md5=md5(data).hexdigest()))
+        database = MemoryDatabase((DatabaseEntry(name='game', items=(item,)),))
+        return [match.kind for match in database.match_subject(MatchSubject(rom), minimum=MatchKind.DERIVED)]
+
+    assert match(FDSFWNES(path), side) == [MatchKind.DERIVED]
+    patch = _write(tmp_path, 'fix.ips', b'PATCH' + (len(side) + 15).to_bytes(3, 'big') + b'\0\1x' + b'EOF')
+    patched = FDSFWNES(path, patches=(patch,))
+    assert match(patched, side[:-1] + b'x') == [MatchKind.DERIVED]
+    assert patched.match_views[-1].derivations == {ViewDerivation.HEADER_REMOVED, ViewDerivation.PATCHED}
 
 
 @pytest.mark.parametrize('source_cls,target_cls', (

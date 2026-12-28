@@ -15,7 +15,7 @@ lazy from compression.zstd import CompressionParameter, ZstdDecompressor, ZstdEr
 lazy from pathlib import Path
 
 from ..platform import Platform
-from ...rom.base import ROM, ROMFile, ROMMedia, ViewDerivation
+from ...rom.base import ROM, CanonicalData, CanonicalFile, ROMFile, ROMMedia, ViewDerivation
 from ...rom.convert import ROMConverter
 from ...rom.hash import DeferredHash, RANotSupported
 from ...types.format import PRIORITY_DIRECTORY
@@ -711,6 +711,12 @@ class Nintendo3DSCCI(
     __slots__ = ()
 
 
+def _uncompressed(rom: ROM, ending: str, /) -> CanonicalData:
+    '''Return the canonical data of a ROM in a Z3DS wrapper, whose reader checks the size of the uncompressed file.'''
+    view = next(view for view in rom.match_views if view.part == 'data')
+    return CanonicalData(files=(CanonicalFile(view=view, ending=ending),))
+
+
 class Nintendo3DSZCCI(
     _Cartridge,
     name='Nintendo 3DS Cartridge Dump (ZCCI)',
@@ -729,6 +735,11 @@ class Nintendo3DSZCCI(
     __slots__ = ()
 
     _DATA_DERIVATION = ViewDerivation.DECOMPRESSED
+
+    @property
+    def canonical_data(self: Self) -> CanonicalData | None:
+        '''The uncompressed file, as described for ROM.'''
+        return _uncompressed(self, '.cci')
 
     @classmethod
     def _load(cls: type[Nintendo3DSZCCI], file: ROBinary) -> ROBinary:
@@ -771,6 +782,11 @@ class Nintendo3DSZCXI(
 
     _DATA_DERIVATION = ViewDerivation.DECOMPRESSED
 
+    @property
+    def canonical_data(self: Self) -> CanonicalData | None:
+        '''The uncompressed file, as described for ROM.'''
+        return _uncompressed(self, '.cxi')
+
     @classmethod
     def _load(cls: type[Nintendo3DSZCXI], file: ROBinary) -> ROBinary:
         return _Z3DSStream(file, b'NCCH')
@@ -810,6 +826,11 @@ class Nintendo3DSZ3DSX(
     __slots__ = ()
 
     _DATA_DERIVATION = ViewDerivation.DECOMPRESSED
+
+    @property
+    def canonical_data(self: Self) -> CanonicalData | None:
+        '''The uncompressed file, as described for ROM.'''
+        return _uncompressed(self, '.3dsx')
 
     @classmethod
     def _load(cls: type[Nintendo3DSZ3DSX], file: ROBinary) -> ROBinary:
@@ -856,6 +877,11 @@ class Nintendo3DSZCIA(
     __slots__ = ()
 
     _DATA_DERIVATION = ViewDerivation.DECOMPRESSED
+
+    @property
+    def canonical_data(self: Self) -> CanonicalData | None:
+        '''The uncompressed file, as described for ROM.'''
+        return _uncompressed(self, '.cia')
 
     @classmethod
     def _load(cls: type[Nintendo3DSZCIA], file: ROBinary) -> ROBinary:

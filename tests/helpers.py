@@ -634,6 +634,19 @@ def synthetic_nds_rom(unit_code: int, game_code: bytes, file_type: int | None = 
     return bytes(data)
 
 
+def canonical_files(rom: ROM) -> dict[str, bytes] | None:
+    '''Map what follows the name of a ROM in the names of its canonical files to their data, or return None if it has no canonical data.'''
+    if (canonical := rom.canonical_data) is None:
+        return None
+
+    files = {}
+    for file in canonical.files:
+        assert file.view in rom.match_views
+        file.view.data.seek(0)
+        files[file.ending] = file.view.data.read()
+    return files
+
+
 def synthetic_supercard_header() -> bytes:
     '''Build a 512-byte SuperCard header.
 

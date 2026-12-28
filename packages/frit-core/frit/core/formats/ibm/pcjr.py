@@ -48,6 +48,7 @@ class PCjrCartridge(
     platform=Platform.IBM_PCJR,
     media_types=(ROMMedia.CARTRIDGE,),
     copier_header=JRCHeader,
+    canonical_extension='.bin',
     file_size=FileSizeConstraint(minimum=0x201, maximum=0x10200),
     ra_hash=RANotSupported,
     lr_crc=RANotSupported,

@@ -17,6 +17,7 @@ import pytest
 
 lazy from frit.core.formats.nintendo.satellaview import Satellaview, SatellaviewHeader, SatellaviewRaw, SatellaviewSWC
 lazy from frit.core.types.format import FormatMatch
+lazy from tests.helpers import canonical_files
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -47,6 +48,7 @@ def test_pack(tmp_path: Path, offset: int, copier: bool) -> None:
     assert cls.file_match(path) > FormatMatch.EXTENSION_MATCH
     assert Satellaview.file_match(path) > FormatMatch.EXTENSION_MATCH
     rom = cls(path)
+    assert canonical_files(rom) == ({'.bs': _pack(offset)} if copier else None)
     header = rom.headers[SatellaviewHeader.META.name]
     assert header['Title'].value == 'テスト'
     assert header['Map Mode'].value == ('HiROM' if offset == 0xffb0 else 'LoROM')

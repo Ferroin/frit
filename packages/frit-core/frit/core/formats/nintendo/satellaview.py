@@ -110,6 +110,7 @@ class SatellaviewSWC(
     file_extensions=frozenset({'.bs', '.smc', '.swc', '.sfc'}),
     headers=(SatellaviewHeader,),
     copier_header=SWCHeader,
+    canonical_extension='.bs',
     file_size=FileSizeConstraint(minimum=0x8200, maximum=0x400200, alignment=0x2000, alignment_offset=0x200),
 ):
     '''Satellaview dump with a 512-byte SWC copier header.'''

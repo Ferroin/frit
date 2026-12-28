@@ -478,6 +478,28 @@ class ROMView:
     path: Path | None = None
 
 
+@dataclass(kw_only=True, frozen=True, slots=True)
+class CanonicalFile:
+    '''A file of the canonical form of a ROM.
+
+       `view` is one of the ROM.match_views, and presents the data of the
+       file. `ending` is what follows the name of the ROM in the name of
+       the file, such as `.sfc` or ` (Track 2).bin`.'''
+    view: ROMView
+    ending: str
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class CanonicalData:
+    '''The canonical form of a ROM, as returned by ROM.canonical_data.
+
+       `files` lists its files in order. `sheets` holds the extensions of
+       sheets that belong to it, but whose original contents are not known,
+       such as `.cue`.'''
+    files: tuple[CanonicalFile, ...]
+    sheets: tuple[str, ...] = ()
+
+
 def _is_file_part(name: str) -> bool:
     '''Return True if a ROM part name is one of `file01` through `file99`.'''
     return len(name) == 6 and name.startswith('file') and name[4:].isdigit()
@@ -903,6 +925,20 @@ class ROM(
             ))
 
         return tuple(views)
+
+    @property
+    def canonical_data(self: Self) -> CanonicalData | None:
+        '''The files of the ROM in their canonical form, or None if its format makes no promise about it.
+
+           This is the data without copier or emulator headers, or unpacked
+           from a disc image or compressed file. The data of each file MUST
+           be exactly that of the original file, as DATs are generated from
+           it, and no check can find wrong data. A format has to return None
+           for an individual ROM for which this is not the case, and for one
+           that is stored in this form already.
+
+           The default implementation returns None.'''
+        return None
 
     @property
     def match_unreproducible(self: Self) -> frozenset[str]:

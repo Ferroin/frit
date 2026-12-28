@@ -924,6 +924,7 @@ class AtariSTCartSTC(
     platform=PLATFORM,
     media_types=(ROMMedia.CARTRIDGE,),
     copier_header=AtariSTCartSTCDummyHeader,
+    canonical_extension='.img',
     headers=(AtariSTCartSTCDummyHeader, AtariSTCartSTCMagicHeader),
     file_size=FileSizeConstraint(
         minimum=_CART_STC_SIZE,

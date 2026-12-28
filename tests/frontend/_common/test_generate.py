@@ -29,9 +29,10 @@ lazy from frit.core.dat.types import DatabaseMetadata
 lazy from frit.core.dat.write import DATWriteLossError, writable_format
 lazy from frit.core.file.container.zip import _ZipReader
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom import CanonicalData, CanonicalFile
 lazy from frit.frontend._common import generate
 lazy from frit.frontend._common.dat_filter import build_filter
-lazy from frit.frontend._common.generate import ArchiveMode, GenerateOptions, GenerateUsageError, check_options, run_generate
+lazy from frit.frontend._common.generate import ArchiveMode, GenerateOptions, GenerateUsageError, ROMForm, check_options, run_generate
 lazy from frit.frontend._common.manage import ManageFrontend, ManageOptions, run_manage
 lazy from frit.frontend._common.rom_cache import close_rom_caches
 lazy from frit.frontend._common.scan import ScanFailure
@@ -47,6 +48,7 @@ if TYPE_CHECKING:
     from typing import Any, Final, Self
 
     from frit.core.dat.base import FileDatabase
+    from frit.core.rom.base import ROM
     from frit.core.rom.hash import RecordedDigest
     from frit.frontend._common.generate import GenerateSummary
     from frit.frontend._common.scan import ChooseFormat, ScanObserver
@@ -78,6 +80,14 @@ def _sheet(*tracks: str) -> bytes:
 def _ips(offset: int, data: bytes) -> bytes:
     '''Return an IPS patch that replaces the data at an offset.'''
     return b'PATCH' + offset.to_bytes(3, 'big') + len(data).to_bytes(2, 'big') + data + b'EOF'
+
+
+def _nes(body: bytes, flags: int = 0) -> bytes:
+    return b'NES\x1a' + bytes((1, 1, flags)) + bytes(9) + body
+
+
+#: The contents of a NES cartridge.
+NES_BODY: Final = bytes(range(256)) * 0x60
 
 
 def _md5(data: bytes) -> str:
@@ -338,10 +348,13 @@ def test_wrong_recorded_checksum(hashes: tuple[str, ...], cached: bool, cached_r
 
 
 @pytest.mark.parametrize('damaged', (False, True))
-@pytest.mark.parametrize('kind', ('stored', 'disc'))
+@pytest.mark.parametrize('kind', ('stored', 'disc', 'header'))
 def test_recorded_digests(kind: str, damaged: bool, run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
     '''The digests that an archive records MUST be compared with the data of its files, whatever hashes are selected.'''
-    files = {'game.gb': synthetic_gb_rom(0)} if kind == 'stored' else {'disc.cue': _sheet('disc.bin'), 'disc.bin': _track()}
+    files = {
+        'stored': {'game.gb': synthetic_gb_rom(0)}, 'disc': {'disc.cue': _sheet('disc.bin'), 'disc.bin': _track()},
+        'header': {'game.nes': _nes(NES_BODY)},
+    }[kind]
     name = next(reversed(files))
     run.library.zip('pack.zip', files)
     digests = _ZipReader.member_digests
@@ -351,21 +364,22 @@ def test_recorded_digests(kind: str, damaged: bool, run: Run, monkeypatch: pytes
         return {key: replace(digest, value='0' * 8) if damaged and member == name else digest for key, digest in found.items()}
 
     monkeypatch.setattr(_ZipReader, 'member_digests', wrong)
-    summary = run(hashes=('sha1',))
+    summary = run(hashes=('sha1',), form=ROMForm.CANONICAL if kind == 'header' else ROMForm.STORED)
     assert [left.name for left in summary.left_out] == ([PurePath(name).stem] if damaged else [])
     assert all('is damaged: its crc32 is' in left.reason and left.phase == 'hash' for left in summary.left_out)
     assert run.output.exists() is not damaged
 
 
-def test_second_run_uses_cache(cached_run: Run, game: bytes, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize('form', ('stored', 'canonical'))
+def test_second_run_uses_cache(form: str, cached_run: Run, game: bytes, monkeypatch: pytest.MonkeyPatch) -> None:
     '''A second run MUST NOT hash unchanged files again, including those whose checksum was verified.'''
-    archive = cached_run.library.zip('pack.zip', {'other.gb': synthetic_gb_rom(0x80)})
+    archive = cached_run.library.zip('pack.zip', {'other.gb': synthetic_gb_rom(0x80), 'other.nes': _nes(NES_BODY)})
     # Results for files that were just written are not kept.
     wait_for_new_timestamp(archive)
-    cached_run()
+    cached_run(form=ROMForm(form))
     expected = cached_run.games()
     monkeypatch.setattr('frit.core.rom.hash._hash_stream', lambda *_, **__: pytest.fail('Data was hashed again'))
-    assert cached_run().left_out == ()
+    assert cached_run(form=ROMForm(form)).left_out == ()
     assert cached_run.games() == expected
 
 
@@ -984,3 +998,86 @@ def test_format_is_chosen_once(run: Run) -> None:
     assert run.frontend.chosen == []
     ArchiveRun(run, split_by_platform=True, output=run.directory / 'split')
     assert len(run.frontend.chosen) == 2
+
+
+def _canonical(run: Run, **options: Any) -> GenerateSummary:
+    return run(form=ROMForm.CANONICAL, **options)
+
+
+@pytest.mark.parametrize('kind', ('plain', 'zip', 'gzip'))
+def test_canonical_header(kind: str, run: Run) -> None:
+    '''CUJ 3: a ROM with a header MUST be listed without it, which MUST match, but MUST NOT be organized by `manage`.'''
+    data = _nes(NES_BODY)
+    match kind:
+        case 'plain':
+            path = run.library.write('game.nes', data)
+        case 'zip':
+            path = run.library.zip('pack.zip', {'game.nes': data}) / 'game.nes'
+        case _:
+            path = run.library.write('game.nes.gz', gzip.compress(data))
+    summary = _canonical(run)
+    assert (summary.incomplete, summary.stored_instead, summary.decoded_names) == (False, (), ())
+    assert run.games() == {'game': {'game.nes': _md5(NES_BODY)}}
+    assert [item.size for entry in run.load() for item in entry.items] == [len(NES_BODY)]
+    assert (summary.settings['form'], summary.match_options) == ('canonical', {})
+
+    (fmt, _), *_ = FORMAT_REGISTRY.detect_format(path)
+    matches = DatabaseCollection((run.load(),)).match(fmt(path), minimum=MatchKind.DERIVED)
+    assert [match.kind for match in matches] == [MatchKind.DERIVED]
+    assert run.manage().games_written == 0
+
+
+def test_canonical_form_merges_dumps(run: Run) -> None:
+    '''Dumps that only differ in their headers MUST be listed once in canonical form, and others MUST be renamed like any ROM.'''
+    run.library.write('a/game.nes', _nes(NES_BODY))
+    run.library.write('b/game.nes', _nes(NES_BODY, 1))
+    summary = _canonical(run)
+    assert (list(run.games()), len(summary.duplicates)) == (['game'], 1)
+
+    run.library.write('b/game.nes', _nes(NES_BODY[::-1]))
+    _canonical(run)
+    assert run.games() == {
+        'game - a': {'game - a.nes': _md5(NES_BODY)}, 'game - b': {'game - b.nes': _md5(NES_BODY[::-1])},
+    }
+
+
+def test_canonical_form_falls_back_to_stored(run: Run, game: bytes, get_test_data: Callable[[str], Path]) -> None:
+    '''ROMs without exact canonical data MUST be listed as stored, and MUST be named if they are not in canonical form already.'''
+    trainer = _nes(bytes(0x200) + NES_BODY, 4)
+    image = get_test_data('chd-dvd-zstd.chd').read_bytes()
+    run.library.write('trainer.nes', trainer)
+    run.library.write('image.chd', image)
+    write_companion_cue(run.library.roms)
+    run.library.write('track.bin.gz', gzip.compress(_track()))
+    run.library.write('packed.cue', _sheet('track.bin.gz'))
+    summary = _canonical(run)
+
+    assert not summary.incomplete
+    assert summary.data['stored_instead'] == ['image', 'trainer']
+    games = run.games()
+    assert games['trainer'] == {'trainer.nes': _md5(trainer)}
+    assert games['image'] == {'image.chd': _md5(image)}
+    assert games['game'] == {'game.gb': _md5(game)}
+    assert games['packed'] == {'packed.cue': _md5(_sheet('track.bin.gz')), 'track.bin.gz': _md5(_track())}
+    assert run().stored_instead == ()
+
+
+def test_canonical_form_needs_opened_archives(run: Run) -> None:
+    '''Archives MUST NOT be listed as files in canonical form.'''
+    with pytest.raises(GenerateUsageError, match='archives and form: '):
+        _canonical(run, archives=ArchiveMode.FILES)
+
+
+def test_undeclared_canonical_view(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A format whose canonical data is not among its views MUST be reported, and MUST NOT end the run.'''
+    run.library.write('game.nes', _nes(NES_BODY))
+    fmt = FORMAT_REGISTRY['nintendo-entertainment-system-ines']
+
+    def broken(self: ROM) -> CanonicalData:
+        view = replace(self.match_views[0], name='other')
+        return CanonicalData(files=(CanonicalFile(view=view, ending='.nes'),))
+
+    monkeypatch.setattr(fmt, 'canonical_data', property(broken))
+    summary = _canonical(run)
+    assert (summary.entries, [failure.path.name for failure in summary.errors]) == (0, ['game.nes'])
+

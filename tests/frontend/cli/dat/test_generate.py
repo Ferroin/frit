@@ -104,7 +104,7 @@ def test_options(library: Library, output: Path) -> None:
         'unknown-cue', '--version', '1', '--date', '2026', '--homepage', 'h', '--url', 'u', '--comment', 'c', '--category', 'k', '--strict',
     ).stdout)
     assert data['settings'] == {
-        'dat_format': 'logiqx-xml', 'hashes': ['sha1', 'crc32'], 'archives': 'contents', 'split_by_platform': False,
+        'dat_format': 'logiqx-xml', 'hashes': ['sha1', 'crc32'], 'archives': 'contents', 'form': 'stored', 'split_by_platform': False,
         'include_extensions': ['.gb', '.sms', '.xyz'], 'exclude_extensions': ['.sms'], 'autopatch': False, 'raw_fallback': True,
         'exclude_rom_formats': ['unknown-cue'], 'exclude_patch_formats': [], 'exclude_container_formats': [],
     }
@@ -117,6 +117,19 @@ def test_split(library: Library, tmp_path: Path) -> None:
     library.write('other.sms', synthetic_sms_rom())
     data = json.loads(_invoke(library, tmp_path / 'dats', '--split-by-platform', '--name', 'N').stdout)
     assert len(data['reports']) == len(list((tmp_path / 'dats').glob('N - *.fdat'))) == 2
+
+
+def test_canonical_form(library: Library, output: Path) -> None:
+    '''With `--form canonical`, headers MUST be left out, which MUST NOT be combined with `--archives files`.'''
+    body = bytes(0x6000)
+    library.write('nes.nes', b'NES\x1a\1\1' + bytes(10) + body)
+    data = json.loads(_invoke(library, output, '--form', 'canonical', '--include-extensions', 'nes').stdout)
+    assert (data['settings']['form'], data['stored_instead']) == ('canonical', [])
+    assert [(item.name, item.size) for entry in _load(output) for item in entry.items] == [('nes.nes', len(body))]
+
+    result = CliRunner().invoke(CLI, ('dat', 'generate', '--form', 'canonical', '--archives', 'files', str(library.roms), str(output) + '2'))
+    assert result.exit_code == 1
+    assert '--archives and --form' in ' '.join(result.stderr.split())
 
 
 def test_archives(library: Library, output: Path) -> None:

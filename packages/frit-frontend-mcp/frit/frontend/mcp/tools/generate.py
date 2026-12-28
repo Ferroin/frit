@@ -13,7 +13,7 @@ from frit.frontend._common.generate import GenerateFrontend, GenerateObserver
 lazy from frit.core.dat.types import DatabaseMetadata
 lazy from frit.core.file.node import ArchiveMemberBase, get_node
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.frontend._common.generate import ArchiveMode, GenerateOptions, check_options, run_generate
+lazy from frit.frontend._common.generate import ArchiveMode, GenerateOptions, ROMForm, check_options, run_generate
 lazy from frit.frontend._common.manage import first_format
 lazy from frit.frontend._common.match_hashes import select_match_hashes
 lazy from mcp.server.mcpserver import Context
@@ -98,6 +98,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
     async def dat_generate(
         ctx: Context[Any, Any], source: str, output_path: str, dat_format: str = 'fdat', *, wait: bool = False,
         hashes: list[str] | None = None, archives: Literal['contents', 'files'] = 'contents',
+        form: Literal['stored', 'canonical'] = 'stored',
         split_by_platform: bool = False, header: DatHeader | None = None,
         include_extensions: list[str] | None = None, exclude_extensions: list[str] | None = None,
         flags: dict[str, str | int | bool] | None = None, strict: bool = False, autopatch: bool = True, raw_fallback: bool = False,
@@ -125,6 +126,11 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         With files as archives, every archive or compressed file that holds a ROM is listed as the file that it is on disk,
         instead of the ROMs in it. The filters still apply to the ROMs in it. Such a DAT only matches with the arguments that
         match_options in summary gives. source cannot be in an archive then.
+
+        With canonical as form, ROMs are listed without copier and emulator headers, and compressed 3DS files as the
+        uncompressed ones. ROMs without an exact canonical form are still listed as stored, which includes all disc images
+        for now; stored_instead in summary lists them. dat_report matches ROMs with a header to such a DAT, but manage does
+        not write them. This cannot be combined with files as archives.
 
         hashes selects the hashes to record, like match_hashes of dat_report. With only crc32, different ROMs with the same
         name, size, and hash are listed as one. header sets values of the header of the DAT. Its name defaults to
@@ -163,6 +169,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
                 strict=strict,
                 hashes=select_match_hashes(hashes),
                 archives=ArchiveMode(archives),
+                form=ROMForm(form),
                 split_by_platform=split_by_platform,
                 header=DatabaseMetadata(**(header or {})),
                 include_extensions=tuple(include_extensions or ()),

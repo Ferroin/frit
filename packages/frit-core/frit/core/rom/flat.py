@@ -16,6 +16,8 @@ from .base import (
     ROM,
     AuxiliaryFile,
     AuxiliaryRole,
+    CanonicalData,
+    CanonicalFile,
     FileSizeConstraint,
     ROMConverter,
     ROMFile,
@@ -569,15 +571,20 @@ class FlatROM(
 class _HeaderROMMeta(_FlatROMMeta):
     '''Dataclass providing information about a HeaderROM format.
 
-       Supports all the properties of the FlatROMMeta class, plus one
-       additional property.
+       Supports all the properties of the FlatROMMeta class, plus two
+       additional properties.
 
        `copier_header` is a FixedHeader or VariableHeader class describing the actual
        copier header.
 
+       `canonical_extension` is the extension of a file that only has the
+       data after the copier header, or None if that data is not promised to
+       be an exact dump, as described for ROM.canonical_data.
+
        The `headers` property should not include the `copier_header`,
        it will be automatically added if not already included.'''
     copier_header: type[FixedHeader | VariableHeader]
+    canonical_extension: str | None = None
 
     def __post_init__(self: Self) -> None:
         if self.copier_header not in self.headers:
@@ -604,7 +611,10 @@ class HeaderROM(
 
        In addition to the subclass properties of FlatROM, `copier_header`
        is the FixedHeader or VariableHeader class, one of `headers`, of the
-       copier header that the `data` part leaves out.'''
+       copier header that the `data` part leaves out, and the optional
+       `canonical_extension` the extension of a file without that header.
+       Only set it if the `data` part is an exact dump for every ROM, or
+       override `canonical_data` to return None for the others.'''
     __slots__ = ()
     META: ClassVar[_HeaderROMMeta]
 
@@ -657,6 +667,7 @@ class HeaderROM(
         file_size: FileSizeConstraint = FileSizeConstraint(),
         headers: tuple[type[FixedHeader | VariableHeader], ...] | tuple[Never] = tuple(),
         copier_header: type[FixedHeader | VariableHeader] | None = None,
+        canonical_extension: str | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init_subclass__(
@@ -673,6 +684,7 @@ class HeaderROM(
             file_size=file_size,
             headers=headers,
             copier_header=copier_header,
+            canonical_extension=canonical_extension,
             **kwargs,
         )
 
@@ -700,6 +712,16 @@ class HeaderROM(
             views += (self._headerless_view(),)
 
         return views
+
+    @property
+    def canonical_data(self: Self) -> CanonicalData | None:
+        '''The data without the copier header, as described for ROM, if the format declares a `canonical_extension` and the header is not empty.'''
+        ending = self.META.canonical_extension
+
+        if ending is None or self._parts['data'].size == self._parts['patched'].size:
+            return None
+
+        return CanonicalData(files=(CanonicalFile(view=self._headerless_view(), ending=ending),))
 
     @property
     def copier_header(self: Self) -> FixedHeader | VariableHeader:

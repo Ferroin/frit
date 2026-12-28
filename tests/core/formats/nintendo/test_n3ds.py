@@ -32,6 +32,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage, ROMViewRole, ViewDerivation
 lazy from frit.core.rom.fs.access import resolve_path
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.helpers import canonical_files
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -701,6 +702,8 @@ def test_view_derivations(tmp_path: Path, format_id: str, image_type: bytes | No
     assert (stored.role, stored.derivations, stored.path) == (ROMViewRole.STORED, frozenset(), path)
     assert (derived.role, derived.derivations, derived.path) == (ROMViewRole.DERIVED, {derivation}, None)
     assert derived.data.read() == data
+    endings = {b'NCSD': '.cci', b'NCCH': '.cxi', b'3DSX': '.3dsx', b'CIA\0': '.cia'}
+    assert canonical_files(FORMAT_REGISTRY[format_id](path)) == (None if image_type is None else {endings[image_type]: data})
 
 
 def test_invalid_bundles(tmp_path: Path) -> None:

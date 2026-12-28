@@ -3,6 +3,7 @@
 
 '''Tests for frit.core.rom.flat.'''
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 lazy import gzip
 lazy import hashlib
@@ -29,7 +30,9 @@ lazy from frit.core.formats.bandai.wonderswan import WonderSwanWSR
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom import flat
 lazy from frit.core.rom.base import ROMViewRole, ViewDerivation
+lazy from frit.core.rom.flat import HeaderROM
 lazy from frit.core.rom.hash import ContainerHash, RecordedDigest
+lazy from tests.helpers import canonical_files
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -244,12 +247,26 @@ def test_match_views_copier_header(get_test_data: Callable[[str], Path]) -> None
 
 
 
+def test_canonical_data(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Only ROMs of a format that declares an extension, and that have a header, MUST have canonical data.'''
+    fmt = FORMAT_REGISTRY['nintendo-entertainment-system-ines']
+    assert isinstance(fmt, type) and issubclass(fmt, HeaderROM)
+    path = get_test_data('240pee.nes')
+    assert canonical_files(fmt(path)) == {'.nes': path.read_bytes()[0x10:]}
+
+    rom = fmt(path)
+    rom._parts['data'] = rom['patched']
+    assert rom.canonical_data is None
+
+    monkeypatch.setattr(fmt, 'META', replace(fmt.META, canonical_extension=None))
+    assert fmt(path).canonical_data is None
+
+
 def test_header_rom_forwards_patch_limits(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
     '''HeaderROM MUST pass keyword arguments such as patch_limits on to FlatROM.'''
     import frit.core.rom.flat as flat_module
 
     from frit.core.file.patch import PatchLimits
-    from frit.core.rom.flat import HeaderROM
 
     seen: list[object] = []
     real = flat_module.open_file
