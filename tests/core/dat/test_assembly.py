@@ -14,12 +14,22 @@ lazy from itertools import permutations
 
 import pytest
 
-from frit.core.dat.assembly import SHEET_EXTENSIONS, GameAssembler, IncompleteGame, MatchRecord, UnusedReason, UnusedSource, match_records
-from frit.core.dat.types import DatabaseEntry, DumpStatus, EntryItem, ItemKind
+from frit.core.dat.assembly import (
+    SHEET_EXTENSIONS,
+    EntryCoverage,
+    GameAssembler,
+    IncompleteGame,
+    MatchRecord,
+    UnusedReason,
+    UnusedSource,
+    match_records,
+)
+from frit.core.dat.types import FILE_HASHES, DatabaseEntry, DumpStatus, EntryItem, ItemKind
 from frit.core.rom.base import ROMFile, ROMView, ROMViewRole, ViewDerivation
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.frontend._common.dat_filter import build_filter
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_companion_cue, write_mds, write_toc
 lazy from tests.helpers import ViewHashes
 
@@ -367,3 +377,83 @@ def test_disk_record(get_test_data: Callable[[str], Path], memory_database: Memo
 
     assert [(found.disk, found.size) for found in records] == [(True, len(data))]
     assert [game.direct for game in assembler.games()] == [True]
+
+
+def _bare(name: str, **hashes: str) -> EntryItem:
+    '''Return a file of an entry that is recorded with its size and only the given hashes.'''
+    return EntryItem(name=name, size=1, hashes=frozendict(hashes))
+
+
+SBI: Final = item('Game.sbi')
+HEADERLESS: Final = frozenset({ViewDerivation.HEADER_REMOVED})
+SHEETLESS: Final = frozenset({'.cue', '.gdi'})
+
+
+@pytest.mark.parametrize(('items', 'records', 'missing', 'uncheckable'), (
+    pytest.param(DISC, (), (0, 1, 2), (), id='nothing'),
+    pytest.param(DISC, (record('a', 0), record('b', 1), record('c', 2)), (), (), id='loose'),
+    pytest.param((item('a'),), (record('a', 0, derivations=frozenset({ViewDerivation.PATCHED})),), (), (), id='patched'),
+    pytest.param((item('a'),), (record('a', 0, derivations=HEADERLESS),), (), (), id='headered'),
+    pytest.param((item('a'),), (record('a', 0, derivations=frozenset()),), (), (), id='no-derivation'),
+    pytest.param(DISC, (track('chd', 1), track('chd', 2)), (), (), id='image'),
+    pytest.param((*DISC, SBI), (track('chd', 1), track('chd', 2)), (3,), (), id='image-without-sbi'),
+    pytest.param((item('1.cue'), item('1.bin'), item('2.cue'), item('2.bin')), (track('one', 1), track('two', 3)), (), (), id='two-images'),
+    pytest.param((item('1.cue'), item('1.bin'), item('2.cue'), item('2.bin')), (track('one', 1), record('two', 3)), (0, 2), (),
+                 id='image-and-loose-disc'),
+    pytest.param(DISC, (track('chd', 1), record('bin', 2)), (0,), (), id='partial-image-and-loose-track'),
+    pytest.param(DISC, (track('chd', 1), record('bin', 2), record('cue', 0)), (), (), id='partial-image-and-loose-files'),
+    pytest.param(DISC, (track('chd', 1),), (0, 2), (), id='partial-image'),
+    pytest.param(DISC, (track('chd', 1), track('chd', 2), record('bin', 2)), (), (), id='image-and-loose-track'),
+    pytest.param(DISC, (track('chd', 1), replace(track('iso', 2), unreproducible=frozenset())), (0,), (), id='one-image-can-reproduce'),
+    pytest.param(DISC, (track('chd', 1), track('chd', 2), replace(track('iso', 2), unreproducible=frozenset())), (0,), (),
+                 id='also-image-that-can-reproduce'),
+    pytest.param((item('Game.CUE'), item('Game.bin')), (track('chd', 1),), (), (), id='upper-case'),
+    pytest.param((DISC[0],), (), (0,), (), id='only-sheet'),
+    pytest.param((DISC[0], SBI), (replace(track('chd', 1), unreproducible=SHEETLESS),), (0,), (), id='image-without-track'),
+    # A loose sheet that differs is no record of the sheet itself, but is given by the records of the tracks it describes.
+    pytest.param(DISC, (record('cue', 1, sheet='.cue'), record('cue', 2, sheet='.cue')), (0,), (), id='other-sheet'),
+    pytest.param((_bare('Game.cue'), *DISC[1:]), (record('a', 1), record('b', 2)), (), (0,), id='sheet-without-hashes'),
+    pytest.param((_bare('Game.cue'), *DISC[1:]), (record('a', 1),), (2,), (0,), id='sheet-without-hashes-and-gap'),
+    pytest.param((_bare('Game.cue'), _bare('Game.bin')), (), (), (0, 1), id='only-sizes'),
+    pytest.param((_bare('a', xxh3_64='0' * 16), item('b')), (), (1,), (0,), id='other-hash'),
+    pytest.param((item('disk', kind=ItemKind.DISK),), (record('chd', 0, disk=True),), (), (), id='disk'),
+    pytest.param((item('disk', kind=ItemKind.DISK),), (), (0,), (), id='absent-disk'),
+    pytest.param((item('a', dump_status=DumpStatus.BAD), item('b')), (record('b', 1),), (0,), (), id='bad-dump'),
+    pytest.param((replace(item('a'), extra=frozendict({'optional': 'yes'})), item('b')), (record('b', 1),), (0,), (), id='optional'),
+    pytest.param((item('a', dump_status=DumpStatus.NODUMP), item('b')), (), (1,), (), id='nodump'),
+    pytest.param((item('a', kind=ItemKind.SAMPLE), item('b')), (), (1,), (), id='sample'),
+    pytest.param((item('a', dump_status=DumpStatus.NODUMP),), (), (), (), id='only-nodump'),
+    pytest.param((), (), (), (), id='empty'),
+))
+def test_coverage(items: tuple[EntryItem, ...], records: tuple[MatchRecord, ...], missing: tuple[int, ...], uncheckable: tuple[int, ...],
+                  assemble: Assemble) -> None:
+    '''Exactly the checkable files that no data supplies MUST be missing, in whatever order the records are added.'''
+    required = sum(1 for found in items if found.kind is not ItemKind.SAMPLE and found.dump_status is not DumpStatus.NODUMP)
+    expected = EntryCoverage(
+        database=0, entry=0, missing=missing, uncheckable=uncheckable, checkable=required - len(uncheckable), matched=bool(records),
+    )
+
+    for ordered in permutations(records):
+        assert tuple(assemble((items,), *ordered, accepted=frozenset()).coverage(FILE_HASHES)) == (expected,)
+
+
+def test_coverage_entries(memory_database: MemoryDatabaseFactory) -> None:
+    '''Each entry that passes the filter MUST be covered once, in order, whether or not anything matched it.'''
+    first = memory_database((DatabaseEntry(name='Parent', items=(item('a'), item('b'))), DatabaseEntry(name='Clone', items=(item('a'),))))
+    second = memory_database((DatabaseEntry(name='Left out', items=(item('c'),)), DatabaseEntry(name='Other', items=(item('d'),))))
+    assembler = GameAssembler(DatabaseCollection((first, second), entry_filter=build_filter(filter_regex_exclude=['Left out'])))
+    assembler.add((record('rom', 0), record('rom', 0, entry=1), record('other', 0, database=1)))
+
+    assert [(found.database, found.entry, found.missing, found.matched) for found in assembler.coverage(('sha1',))] == [
+        (0, 0, (1,), True), (0, 1, (), True), (1, 1, (0,), False),
+    ]
+
+
+def test_coverage_selected_hashes(assemble: Assemble) -> None:
+    '''A file without any of the selected hashes MUST NOT be missing, and the other results MUST NOT depend on coverage().'''
+    assembler = assemble(((item('a'), _bare('b', md5='0' * 32)),), record('rom', 0))
+    before = (assembler.games(), assembler.incomplete(), assembler.unused())
+
+    assert [(found.missing, found.uncheckable) for found in assembler.coverage(('md5',))] == [((1,), (0,))]
+    assert [(found.missing, found.uncheckable) for found in assembler.coverage(('sha1',))] == [((), (1,))]
+    assert (assembler.games(), assembler.incomplete(), assembler.unused()) == before

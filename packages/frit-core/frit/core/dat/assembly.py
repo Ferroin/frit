@@ -5,27 +5,33 @@
 
    match_records() turns the matches of one ROM into small records that can
    be sent between processes, and a GameAssembler combines the records of
-   any number of ROMs into the entries that are complete. Nothing in this
-   module accesses files.'''
+   any number of ROMs into the entries that are complete, or says which
+   files are missing from each entry. Nothing in this module accesses
+   files.'''
 
 from dataclasses import dataclass
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING
 lazy from collections import defaultdict
+lazy from pathlib import PurePath
 
 lazy from frit.core.rom.base import ROMViewRole, ViewDerivation
 
-lazy from .match import SHEET_EXTENSIONS, own_sheet, required_items
+from .match import SHEET_EXTENSIONS
+lazy from .match import is_checkable, own_sheet, required_items
 lazy from .types import ItemKind
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Hashable, Iterable
+    from collections.abc import Collection, Hashable, Iterable, Iterator
     from pathlib import Path
     from typing import Final, Self
 
     from .collection import DatabaseCollection
     from .match import DatabaseMatch, MatchSubject
     from .types import DatabaseEntry
+
+#: Extensions of the files that accompany the tracks of a disc: the sheets, and the files with subchannel data and CD-TEXT.
+_COMPANION_EXTENSIONS: Final = SHEET_EXTENSIONS | {'.cdt', '.sbi', '.sub'}
 
 
 @unique
@@ -118,6 +124,23 @@ class IncompleteGame:
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
+class EntryCoverage:
+    '''Which files of an entry of a ROM database are missing from a collection of ROMs, as described for GameAssembler.coverage().
+
+       `database` and `entry` are positions as in a MatchRecord. `missing`
+       holds the positions of the files that are missing, and `uncheckable`
+       those of the required files that cannot be checked, both in order.
+       `checkable` is the number of the required files that can be checked.
+       `matched` is whether any record belongs to the entry.'''
+    database: int
+    entry: int
+    missing: tuple[int, ...]
+    uncheckable: tuple[int, ...]
+    checkable: int
+    matched: bool
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
 class UnusedSource:
     '''Why a source is not used for any complete game, and the positions of the databases and entries its records matched.'''
     reasons: frozenset[UnusedReason]
@@ -193,7 +216,9 @@ class GameAssembler:
 
        `accepted` holds the derivations that derived data may have. Stored
        files and MAME disks are always accepted, and derived data only if it
-       states at least one derivation and all of them are accepted.
+       states at least one derivation and all of them are accepted. This and
+       the following applies to all methods but coverage(), which answers
+       whether data is present, and not whether a game can be put together.
 
        An entry is complete if every file given by
        frit.core.dat.match.required_items() is supplied. An entry without
@@ -218,7 +243,7 @@ class GameAssembler:
         '__records',
     )
 
-    def __init__(self: Self, collection: DatabaseCollection, accepted: Collection[ViewDerivation], /) -> None:
+    def __init__(self: Self, collection: DatabaseCollection, accepted: Collection[ViewDerivation] = (), /) -> None:
         self.__collection = collection
         self.__accepted = frozenset(accepted)
         self.__records: dict[tuple[int, int], set[MatchRecord]] = {}
@@ -307,6 +332,56 @@ class GameAssembler:
         '''Return the entries that accepted records matched but that are not complete, in the same order as games().'''
         return tuple(game for game in self.__games() if isinstance(game, IncompleteGame))
 
+    @staticmethod
+    def __replaced_extensions(tracks: Collection[int], records: Collection[MatchRecord]) -> frozenset[str]:
+        '''Return the extensions of the files that the disc images holding every track of an entry stand in for.'''
+        images = tuple(record for record in records if record.image and record.item in tracks)
+
+        if not tracks or {record.item for record in images} != set(tracks):
+            return frozenset()
+
+        return frozenset.intersection(*(record.unreproducible for record in images))
+
+    def coverage(self: Self, hashes: Collection[str], /) -> Iterator[EntryCoverage]:
+        '''Yield what is missing from each entry that passes the filter of the collection, in the order of the entries.
+
+           `hashes` are those that the files were matched by. Only files
+           given by frit.core.dat.match.required_items() for which
+           frit.core.dat.match.is_checkable() is True can be missing.
+
+           Every record counts, whatever derivations are accepted, and also
+           if it belongs to a disc image that lacks other files. A file is
+           missing if there is no record for it, with one exception. If
+           records from disc images match every track of the entry, and each
+           of these images states that it cannot reproduce files with some
+           extension, a sheet or other companion file with that extension is
+           not missing, as the images stand in for it. All files but the
+           companions of a disc count as tracks. A sheet that differs from the
+           recorded one is therefore missing beside separate tracks, although
+           games() accepts it.'''
+        selected = frozenset(hashes)
+
+        for database, index, entry, passed in self.__collection.entries():
+            if not passed:
+                continue
+
+            needed = {id(item) for item in required_items(entry)}
+            required = tuple(position for position, item in enumerate(entry.items) if id(item) in needed)
+            checkable = tuple(position for position in required if is_checkable(entry.items[position], selected))
+            suffixes = {position: PurePath(entry.items[position].name).suffix.lower() for position in checkable}
+            records: Collection[MatchRecord] = self.__records.get((database, index), ())
+            present = {record.item for record in records}
+            tracks = frozenset(position for position, suffix in suffixes.items() if suffix not in _COMPANION_EXTENSIONS)
+            replaced = _COMPANION_EXTENSIONS & self.__replaced_extensions(tracks, records)
+            yield EntryCoverage(
+                database=database,
+                entry=index,
+                missing=tuple(position for position in checkable if position not in present and suffixes[position] not in replaced),
+                uncheckable=tuple(position for position in required if position not in suffixes),
+                checkable=len(checkable),
+                matched=bool(records),
+            )
+
     def unused(self: Self) -> frozendict[Hashable, UnusedSource]:
         '''Return why each source that can supply nothing to any complete game is not used.
 
@@ -339,6 +414,7 @@ class GameAssembler:
 __all__: Final = (
     'SHEET_EXTENSIONS',
     'AssembledGame',
+    'EntryCoverage',
     'GameAssembler',
     'IncompleteGame',
     'MatchRecord',

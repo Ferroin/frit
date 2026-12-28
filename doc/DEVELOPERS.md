@@ -136,9 +136,10 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
   - `frit.core.dat.write`: `WritableDatabase`, `WriteReport`, `convert_database()`, `convert_collection()`, and
     `filter_entries()` for writing ROM databases as DAT files, optionally only the entries an `EntryFilter` selects, and
     converting them between DAT formats.
-  - `frit.core.dat.match`: `MatchSubject`, `ROMMatcher`, `DatabaseMatch`, `MatchKind`, and `required_items()`.
+  - `frit.core.dat.match`: `MatchSubject`, `ROMMatcher`, `DatabaseMatch`, `MatchKind`, `required_items()`, and
+    `is_checkable()`, which returns whether a file of an entry can match any data by the selected hashes.
   - `frit.core.dat.assembly`: `GameAssembler`, `match_records()`, `MatchRecord`, and `AssembledGame` for finding the DAT
-    entries that several ROMs complete together.
+    entries that several ROMs complete together, and `EntryCoverage` for the files that are missing from each entry.
   - `frit.core.dat.collection` and `frit.core.dat.diskcache`: `DatabaseCollection` (scanning directories or archives of
     DATs and matching against them together, optionally only against the entries an `EntryFilter` selects, with
     `FilteredMatches` holding the matches it leaves out) and `DiskCache` (persistent `frit-dat-cache-v1` cache, with an
@@ -372,6 +373,13 @@ for game in assembler.games():
 `AssembledGame.items` lists the records that can supply each file on its own, and `AssembledGame.images` the ROMs, such
 as disc images, that supply the whole game but only as a whole. The value passed as the source of the records, here the
 path, identifies the ROM in the results.
+
+`GameAssembler.coverage(hashes)` instead yields an `EntryCoverage` for every entry that passes the filter of the
+collection, with the positions of the files that are missing. It only asks whether the data is present, so unlike the
+other results, it does not depend on the accepted derivations, and also counts the tracks of a disc image that lacks
+others. `hashes` are those that the ROMs were matched by. Files that record none of them cannot be checked, and are
+listed separately. If some files of a ROM cannot be read, `MatchSubject.readable()` returns a subject with only the
+others, and the errors.
 
 ### Concurrency, resource limits, exceptions, and warnings
 

@@ -18,7 +18,7 @@ lazy from frit.core.rom.optical.chd.file import read_header_sha1
 from .types import FILE_HASHES, MATCH_HASHES, DumpStatus, ItemKind, SupportStatus, info_mapping
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable
     from pathlib import Path
     from typing import Final, Literal, Self
 
@@ -186,6 +186,7 @@ class MatchSubject:
        MATCH_HASHES, or one whose optional dependency is not installed.'''
     __slots__ = (
         '__hashes',
+        '__identified',
         '__identifiers',
         '__lock',
         '__rom',
@@ -197,8 +198,35 @@ class MatchSubject:
         self.__hashes = tuple(name for name in MATCH_HASHES if name in selected)
         self.__rom = rom
         self.__views = tuple(SubjectView(view, self.__hashes, rom_hashes=rom.hashes) for view in rom.match_views)
+        self.__identified = True
         self.__identifiers: dict[str, str | None] = {}
         self.__lock = Lock()
+
+    def readable(self: Self) -> tuple[MatchSubject, tuple[tuple[SubjectView, Exception], ...]]:
+        '''Return a subject with only the views whose data can be read, and the other views with the errors from reading them.
+
+           This is for a ROM that could not be matched, because some of its
+           data is damaged or cannot be read. The hashes of every view are
+           computed, except for those that are already known, and are kept in
+           the views, which both subjects share. As the identifiers and the
+           serial number may need the data that cannot be read, the new
+           subject has none.'''
+        views = []
+        errors = []
+
+        for view in self.__views:
+            try:
+                view.hashes, view.disk_sha1  # noqa: B018
+            except Exception as error:
+                # The libraries that read archives and compressed files raise many kinds of errors for damaged data.
+                errors.append((view, error))
+            else:
+                views.append(view)
+
+        ret = MatchSubject(self.__rom, self.__hashes)
+        ret.__views = tuple(views)
+        ret.__identified = False
+        return ret, tuple(errors)
 
     @property
     def rom(self: Self) -> ROM:
@@ -221,13 +249,15 @@ class MatchSubject:
     @property
     def serial(self: Self) -> str | None:
         '''The serial number of the ROM, if the ROM type provides one and it is known.'''
-        serial = getattr(self.__rom, 'serial', None)
+        serial = getattr(self.__rom, 'serial', None) if self.__identified else None
         return serial if isinstance(serial, str) and serial else None
 
     def identifier(self: Self, name: str, /) -> str | None:
         '''Return the value of one of the IDENTIFIERS of the ROM, or None if the ROM has no usable value for it.'''
         if name not in IDENTIFIERS:
             raise KeyError(name)
+        if not self.__identified:
+            return None
 
         with self.__lock:
             if name not in self.__identifiers:
@@ -342,6 +372,18 @@ def item_matches_view(item: EntryItem, view: SubjectView) -> frozenset[str] | No
     return frozenset(names)
 
 
+def is_checkable(item: EntryItem, hashes: Collection[str]) -> bool:
+    '''Return whether a recorded file can match any data if files are matched by the given hashes.
+
+       This is whether item_matches_view() can return a match for it. For
+       disk items, SHA-1 has to be both selected and recorded. For any
+       other item, at least one of the hashes has to be recorded.'''
+    if item.kind is ItemKind.DISK:
+        return 'sha1' in hashes and 'sha1' in item.hashes
+
+    return any(name in item.hashes for name in hashes)
+
+
 def required_items(entry: DatabaseEntry) -> tuple[EntryItem, ...]:
     '''Return the files of an entry that are needed for it to be complete, in the order they are recorded.
 
@@ -445,6 +487,7 @@ __all__: Final = (
     'ROMMatcher',
     'SubjectView',
     'entry_kind',
+    'is_checkable',
     'item_matches_view',
     'own_sheet',
     'required_items',
