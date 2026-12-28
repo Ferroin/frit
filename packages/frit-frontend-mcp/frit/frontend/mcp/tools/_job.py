@@ -18,15 +18,20 @@ lazy import anyio
 
 from frit.frontend._common.scan import ScanObserver
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.frontend._common.dat_source import DatabaseID, DatSelection, parse_dat_source
 lazy from mcp.server.mcpserver import Context
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
+lazy from ._context import _database
 lazy from .._jobs import JobPhase
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Iterable
     from pathlib import Path
     from typing import Final, Self
+
+    from frit.config import Config
+    from frit.frontend._common.dat_source import DatSource
 
     from ._context import ToolContext
     from .._dispatch import ToolState
@@ -98,6 +103,39 @@ async def start_job(state: ToolState, name: str, start: Callable[[], Job], /) ->
     return await anyio.to_thread.run_sync(run)
 
 
+def dat_sources(context: ToolContext, dats: Iterable[str] | None, db_ids: Iterable[str] | None, /) -> tuple[DatSource, ...]:
+    '''Return the DATs to use for the arguments `dats` and `db_ids` of a tool, whose paths MUST exist.'''
+    if dats and db_ids:
+        raise ToolError('dats and db_ids cannot be given together')
+
+    sources: list[DatSource] = [DatabaseID(id=db_id) for db_id in db_ids or ()]
+
+    for value in dats or ():
+        source = parse_dat_source(value, allow_none=True)
+
+        if not isinstance(source, (DatabaseID, DatSelection)):
+            source = context.inputs.local_path(value)
+
+            if not source.exists():
+                raise ToolError(f'No such file or directory: {source}')
+
+        sources.append(source)
+
+    return tuple(sources)
+
+
+def check_databases(sources: Iterable[DatSource], /) -> None:
+    '''Raise ToolError if the ID of a managed database is not known, which would otherwise only be found by the job.'''
+    for source in sources:
+        if isinstance(source, DatabaseID):
+            _database(source.id)
+
+
+def uses_configured_dats(dats: tuple[DatSource, ...], config: Config, /) -> bool:
+    '''Return whether a job with the given DATs uses the configured ones, and so has to wait until these are cached.'''
+    return DatSelection.DEFAULT in dats or (not dats and config.dats is not None)
+
+
 async def job_result(ctx: Context[Any, Any], job: Job, /, *, wait: bool) -> dict[str, Any]:
     '''Return the result of the call that started a job, once the job has ended if `wait` is True.'''
     if not wait:
@@ -131,7 +169,7 @@ def control_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[
             raise ToolError(str(error)) from error
 
     async def job_status(job_id: str) -> dict[str, Any]:
-        '''Return the state of a job started with manage or dat_generate, and its summary once it has ended.
+        '''Return the state of a job started with manage, dat_generate, or dat_fixdat, and its summary once it has ended.
 
         state is running, cancelling, cancelled, failed, or done. done means that the job ended by itself, also if some
         files could not be read or written, so check errors and stopped in summary. reason says why the job was cancelled
@@ -139,24 +177,26 @@ def control_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[
         scan, hash (only for dat_generate), or write, and completed and total count files, ROMs, or DATs in it. total is
         null during the scan. To complete a job that did not finish, call its tool again with the same arguments.
 
-        stopped in summary is cancelled, worker-lost, or for manage also disk-full if the job ended early. The description
-        of dat_generate explains the rest of its summary. In that of manage, skipped counts the files of source that were
-        not used by reason, incomplete lists the games with missing files, and clashes lists the paths that several games
-        needed for different data. Auxiliary files are only counted by auxiliary_written, auxiliary_replaced,
-        auxiliary_present, auxiliary_not_attempted, and auxiliary_skipped, and auxiliary_warnings says why those in the
-        last one were left out. Only the last job is kept, and jobs are lost when the server stops.
+        stopped in summary is cancelled, worker-lost, or for manage also disk-full if the job ended early. The
+        descriptions of dat_generate and dat_fixdat explain the rest of their summaries. In that of manage, skipped
+        counts the files of source that were not used by reason, incomplete lists the games with missing files, and
+        clashes lists the paths that several games needed for different data. Auxiliary files are only counted by
+        auxiliary_written, auxiliary_replaced, auxiliary_present, auxiliary_not_attempted, and auxiliary_skipped, and
+        auxiliary_warnings says why those in the last one were left out. Only the last job is kept, and jobs are lost
+        when the server stops.
         '''
         check_local_files(state, 'job_status')
         return {'result': find(job_id).status.data}
 
     async def job_cancel(job_id: str) -> dict[str, Any]:
-        '''Stop a job started with manage or dat_generate, returning at once. Its state is cancelling until it has stopped.
+        '''Stop a job started with manage, dat_generate, or dat_fixdat, returning at once.
 
-        Nothing has been written if the job is stopped during the scan. The writing of a DAT by dat_generate cannot be
-        stopped any more, and a ROM that is being hashed is finished first. For manage, the files that are finished are
-        kept, the file being written is deleted, and the old files of a game that was being replaced are put back. An
-        archive that is being created or a ROM that is being converted is finished first. Call job_status to see when the
-        job has stopped, and for the summary. A job that has ended is not changed.
+        Its state is cancelling until it has stopped. Nothing has been written if the job is stopped during the scan.
+        The writing of DATs by dat_generate and dat_fixdat cannot be stopped any more, and a ROM that is being hashed
+        is finished first. For manage, the files that are finished are kept, the file being written is deleted, and
+        the old files of a game that was being replaced are put back. An archive that is being created or a ROM that
+        is being converted is finished first. Call job_status to see when the job has stopped, and for the summary. A
+        job that has ended is not changed.
         '''
         check_local_files(state, 'job_cancel')
         job = find(job_id)
@@ -166,4 +206,14 @@ def control_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[
     return {'job_status': job_status, 'job_cancel': job_cancel}
 
 
-__all__: Final = ('ScanProgress', 'StepProgress', 'check_local_files', 'control_tools', 'job_result', 'start_job')
+__all__: Final = (
+    'ScanProgress',
+    'StepProgress',
+    'check_databases',
+    'check_local_files',
+    'control_tools',
+    'dat_sources',
+    'job_result',
+    'start_job',
+    'uses_configured_dats',
+)

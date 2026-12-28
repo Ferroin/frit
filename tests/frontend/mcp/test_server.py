@@ -61,7 +61,7 @@ _DAT_TOOL_NAMES: Final = frozenset({
 })
 
 _LOCAL_TOOLS: Final = frozenset({
-    'cache_prune', 'config_get', 'config_set', 'config_setup', 'container_cp', 'dat_generate', 'dat_report', 'db_clean',
+    'cache_prune', 'config_get', 'config_set', 'config_setup', 'container_cp', 'dat_fixdat', 'dat_generate', 'dat_report', 'db_clean',
     'db_update', 'job_cancel', 'job_status', 'lr_report', 'manage', 'patch_auto_apply', 'patch_auto_list', 'ra_report',
     'rom_fs_cp', 'rom_report',
 })

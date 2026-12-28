@@ -51,7 +51,7 @@ if TYPE_CHECKING:
 LOCAL_ONLY_TOOLS: Final = frozenset({
     'cache_prune', 'container_cp', 'rom_fs_cp', 'config_get', 'config_set', 'config_setup', 'db_clean', 'db_update',
     'patch_auto_apply', 'patch_auto_list', 'rom_report', 'dat_report', 'lr_report', 'ra_report', 'manage', 'job_status', 'job_cancel',
-    'dat_generate',
+    'dat_generate', 'dat_fixdat',
 })
 
 HASH_TOOL_NAMES: Final = frozendict({f'hash_{name}': name for name in available_file_hashes()})
@@ -62,8 +62,8 @@ TOOL_NAMES: Final = frozenset({
     'cache_prune', 'cache_stat', 'config_dump', 'config_get', 'config_set', 'config_setup', 'container_cat',
     'container_convert', 'container_cp', 'container_create', 'container_format_detect', 'container_format_info',
     'container_format_list', 'container_info', 'container_ls', 'container_stat', 'container_verify', 'dat_cache',
-    'dat_convert', 'dat_format_detect', 'dat_format_info', 'dat_format_list', 'dat_generate', 'dat_info', 'dat_match',
-    'dat_report', 'db_clean', 'db_export', 'db_list', 'db_status', 'db_update', 'features', 'job_cancel', 'job_status',
+    'dat_convert', 'dat_fixdat', 'dat_format_detect', 'dat_format_info', 'dat_format_list', 'dat_generate', 'dat_info',
+    'dat_match', 'dat_report', 'db_clean', 'db_export', 'db_list', 'db_status', 'db_update', 'features', 'job_cancel', 'job_status',
     'lr_crc', 'lr_lookup', 'lr_report', 'manage', 'patch_apply', 'patch_auto_apply', 'patch_auto_list', 'patch_check',
     'patch_convert', 'patch_create', 'patch_format_detect', 'patch_format_info', 'patch_format_list', 'patch_info',
     'plugins', 'ra_hash', 'ra_lookup', 'ra_report', 'rom_convert', 'rom_format_detect', 'rom_format_info',

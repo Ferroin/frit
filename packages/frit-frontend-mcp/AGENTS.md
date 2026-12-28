@@ -9,8 +9,8 @@ These rules apply to the `frit-frontend-mcp` distribution in addition to the rul
   as `local_files`.
 - Tools that require files to be specified MUST also accept each file as Base64 encoded binary data holding the file
   contents, together with a mandatory filename for that file. This does not apply to tools that work on whole
-  directories on the server, such as the report tools, `manage`, and `dat_generate`, which MUST be listed in
-  `LOCAL_ONLY_TOOLS`.
+  directories on the server, such as the report tools, `manage`, `dat_generate`, and `dat_fixdat`, which MUST be listed
+  in `LOCAL_ONLY_TOOLS`.
 - Tools that return binary data SHOULD return it as Base64 encoded binary data.
 
 ## Logging

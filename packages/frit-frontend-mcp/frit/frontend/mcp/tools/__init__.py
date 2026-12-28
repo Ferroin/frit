@@ -18,6 +18,7 @@ lazy from . import (
     config as _config,
     container as _container,
     dat as _dat,
+    fixdat as _fixdat,
     generate as _generate,
     hash as _hash,
     lookup as _lookup,
@@ -122,7 +123,9 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
 def create_job_tools(state: ToolState) -> dict[str, Callable[..., Awaitable[dict[str, Any]]]]:
     '''Create the MCP tool functions that start and control the jobs of `state`, which MUST be that of the server process.'''
     context = ToolContext(state)
-    return {**_manage.job_tools(context), **_generate.job_tools(context), **_job.control_tools(context)}
+    return {
+        **_manage.job_tools(context), **_generate.job_tools(context), **_fixdat.job_tools(context), **_job.control_tools(context),
+    }
 
 
 __all__: Final = ('LOCAL_ONLY_TOOLS', 'TOOL_NAMES', 'SubmittedPatch', 'ToolState', 'create_job_tools', 'create_tools')
