@@ -818,6 +818,25 @@ def test_damaged_archive(dat: bool, library: Library) -> None:
     assert [(failure.path, 'Bad CRC-32' in failure.error) for failure in result.errors] == [(archive / 'game.gb', True)]
 
 
+def test_unreadable_track(library: Library) -> None:
+    '''A ROM of several files MUST be an error as a whole if one of them cannot be read, and MUST NOT supply the others.'''
+    tracks = {f'disc{number}.bin': bytes((number,)) * 2352 for number in (1, 2)}
+    sheet = ''.join(
+        f'FILE "{name}" BINARY\n  TRACK 0{number} MODE1/2352\n    INDEX 01 00:00:00\n' for number, name in enumerate(tracks, 1)
+    ).encode()
+    archive = library.zip('disc.zip', {'disc.cue': sheet, **tracks})
+    content = bytearray(archive.read_bytes())
+    # Members are not compressed, so this only makes the checksum of the second track wrong.
+    content[content.index(tracks['disc2.bin'])] ^= 0xff
+    archive.write_bytes(content)
+    library.dat('dat', {'First': {'first': tracks['disc1.bin']}, 'Disc': {'Disc.cue': sheet, **tracks}})
+    result = library.select()
+
+    assert result.games == ()
+    assert [(failure.path, 'Bad CRC-32' in failure.error) for failure in result.errors] == [(archive, True)]
+    assert result.skipped == {}
+
+
 def test_member_without_recorded_size(library: Library, monkeypatch: pytest.MonkeyPatch) -> None:
     '''The size of an archive member MUST be determined from its data if the archive does not record it.'''
     data = synthetic_gb_rom(0)
