@@ -466,6 +466,7 @@ class Atari7800Headered(
     platform=Platform.ATARI_7800,
     media_types=(ROMMedia.CARTRIDGE,),
     copier_header=A78Header,
+    canonical_extension='.bin',
     file_size=FileSizeConstraint(
         minimum=(4 * 1024) + 128,
         maximum=(1024 * 1024) + 128,

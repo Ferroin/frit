@@ -38,6 +38,7 @@ lazy from tests.helpers import (
     SYNTHETIC_NDS_ARM9,
     SYNTHETIC_NDS_ICON,
     SYNTHETIC_NDS_SIZE,
+    canonical_files,
     gbatek_crc16,
     synthetic_nds_rom,
     synthetic_supercard_header,
@@ -111,6 +112,8 @@ def test_instantiate(name: str, cls: type[FlatROM], get_test_data: Callable[[str
     '''Creating ROM instances MUST work, the headers MUST validate, and RetroArch MUST identify them by the CRC32 of the file.'''
     path = get_test_data(name)
     rom = cls(path)
+    ending = '.nds' if 'dsi' not in name else '.dsi'
+    assert canonical_files(rom) == ({ending: path.read_bytes()[0x200:]} if 'supercard' in name else None)
     assert rom.headers_ok is True
     check_ids(rom, path.read_bytes())
 

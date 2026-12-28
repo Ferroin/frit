@@ -16,6 +16,7 @@ from frit.core.formats.nintendo import snes
 lazy from frit.core.formats.nintendo.snes import SNES, SNESHeadered, SNESRaw
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import FormatMatch
+lazy from tests.helpers import canonical_files
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -90,6 +91,7 @@ def test_SNESHeadered_instantiate(n: str, get_test_data: Callable[[str], Path]) 
     assert header['External Cartridge Memory Image'].value is False
     assert rom['data'].size == len(path.read_bytes()) - 0x200
     assert rom['data'].read() == path.read_bytes()[0x200:]
+    assert canonical_files(rom) == {'.sfc': path.read_bytes()[0x200:]}
     # rc_hash_snes() ignores the 512 bytes past a multiple of 8 KiB, and RetroArch's scanner CRCs the whole file.
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(path.read_bytes()[0x200:], usedforsecurity=False).hexdigest()
     assert rom.hashes['libretro_crc'] == f'{zlib.crc32(path.read_bytes()):08X}|crc'
@@ -381,6 +383,7 @@ def test_game_doctor_lorom(tmp_path: Path, get_test_data: Callable[[str], Path])
     assert SNES.file_match(path) == FormatMatch.FULL_MATCH
     rom = snes.SNESGameDoctor(path)
     assert rom.copier_header['Copier ID'].value == 'GAME DOCTOR SF 3'
+    assert canonical_files(rom) is None
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(payload, usedforsecurity=False).hexdigest()
     assert rom.hashes['libretro_crc'] == f'{zlib.crc32(path.read_bytes()):08X}|crc'
     SNESRaw.convert(rom, target)

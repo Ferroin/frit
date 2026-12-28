@@ -30,6 +30,7 @@ lazy from frit.core.formats.atari.a8bit import (
     decode_dcm_to_atr,
 )
 lazy from frit.core.rom.magnetic.base import MagneticMedia
+lazy from tests.helpers import canonical_files
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -69,6 +70,7 @@ def test_car_valid(cart_type: int, expected_name: str, size: int, tmp_path: Path
     assert header['ROM Size'].value == size
     assert header['Checksum'].value == (sum(payload) & 0xffff_ffff)
     check_ids(rom, data)
+    assert canonical_files(rom) == {'.rom': payload}
 
 
 @pytest.mark.parametrize('cart_type, payload_size, magic, expected', (

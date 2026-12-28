@@ -194,6 +194,7 @@ class Atari5200CAR(
     platform=PLATFORM,
     media_types=(ROMMedia.CARTRIDGE,),
     copier_header=Atari5200CARHeader,
+    canonical_extension='.a52',
     file_size=FileSizeConstraint(
         minimum=16 + 4 * 1024,
         maximum=16 + 1024 * 1024,

@@ -5,9 +5,11 @@
 
 from typing import Final
 
-lazy from .base import AuxiliaryFile, AuxiliaryRole
+lazy from .base import AuxiliaryFile, AuxiliaryRole, CanonicalData, CanonicalFile
 
 __all__: Final = (
     'AuxiliaryFile',
     'AuxiliaryRole',
+    'CanonicalData',
+    'CanonicalFile',
 )

@@ -31,6 +31,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFile
 lazy from frit.core.rom.header.exceptions import BadHeader
 lazy from frit.core.types.format import FormatMatch
+lazy from tests.helpers import canonical_files
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -99,7 +100,8 @@ def test_iNES_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
 @pytest.mark.parametrize('n', INES_ROMS)
 def test_iNES_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that creating iNES ROM instances works.'''
-    iNES(get_test_data(n))
+    path = get_test_data(n)
+    assert canonical_files(iNES(path)) == {'.nes': path.read_bytes()[0x10:]}
 
 
 @pytest.mark.romtest
@@ -113,7 +115,9 @@ def test_NES2_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
 @pytest.mark.parametrize('n', NES2_ROMS)
 def test_NES2_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that creating NES2 ROM instances works.'''
-    rom = NES2(get_test_data(n))
+    path = get_test_data(n)
+    rom = NES2(path)
+    assert canonical_files(rom) == {'.nes': path.read_bytes()[0x10:]}
     assert rom.copier_header['NES 2.0'].value is True
     assert rom.copier_header['PRG ROM Size'].value == (NES2_ROMS.index(n) + 1) * 0x4000
     assert rom.copier_header['CHR ROM Size'].value == 0x2000
@@ -335,6 +339,22 @@ def test_nes2_trainer(tmp_path: Path) -> None:
     rom = NES2(path)
     assert nes._parse_is_nes2(rom.copier_header, rom['raw']) is True
     assert nes._parse_is_nes2(rom.copier_header, BytesIO(raw[:-1])) is False
+
+
+@pytest.mark.parametrize('fmt', (iNES, NES2))
+def test_trainer_has_no_canonical_data(fmt: type[iNES | NES2], tmp_path: Path) -> None:
+    '''The data after the header MUST NOT be called canonical if a trainer comes first, as that is not in the cartridge.'''
+    path = tmp_path / 'trainer.nes'
+    path.write_bytes(b'NES\x1a' + bytes((1, 1, 0x04, 0x08 if fmt is NES2 else 0)) + b'\0' * 8 + b'T' * 0x200 + b'\0' * 0x6000)
+    assert canonical_files(fmt(path)) is None
+
+
+def test_tnes_canonical_data(tmp_path: Path) -> None:
+    '''The canonical data of a TNES cartridge MUST be what follows the header.'''
+    raw = _make_tnes()
+    path = tmp_path / 'game.tnes'
+    path.write_bytes(raw)
+    assert canonical_files(TNES(path)) == {'.nes': raw[0x10:]}
 
 
 @pytest.mark.parametrize('n', NES_ROMS)

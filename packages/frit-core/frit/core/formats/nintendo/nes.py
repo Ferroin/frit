@@ -71,7 +71,7 @@ if TYPE_CHECKING:
     from typing import Self
 
     from ...file import FileObjectInfo
-    from ...rom.base import ROM
+    from ...rom.base import ROM, CanonicalData
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
@@ -2168,6 +2168,10 @@ class iNESRAHash(
     __slots__ = ()
 
 
+def _has_trainer(rom: HeaderROM, /) -> bool:
+    return rom.copier_header.fields.get_value(bool, 'Flags 6', '512-Byte Trainer at 0x7000')
+
+
 class iNES(
     HeaderROM,
     name='Nintendo Entertainment System / Family Computer Cartridge Dump (iNES Format)',
@@ -2182,6 +2186,7 @@ class iNES(
     platform=Platform.NINTENDO_ENTERTAINMENT_SYSTEM,
     media_types=(ROMMedia.CARTRIDGE,),
     copier_header=iNESHeader,
+    canonical_extension='.nes',
     file_size=FileSizeConstraint(
         minimum=1024 + 16,
         maximum=(1024 * 1024) + 16,
@@ -2195,6 +2200,11 @@ class iNES(
 ):
     '''Class for NES ROMs with classic iNES headers.'''
     __slots__ = ()
+
+    @property
+    def canonical_data(self: Self) -> CanonicalData | None:
+        '''The data without the iNES header, as described for ROM, or None if there is a trainer, which is not part of the dump.'''
+        return None if _has_trainer(self) else super().canonical_data
 
 
 class NES2(
@@ -2213,6 +2223,7 @@ class NES2(
     platform=Platform.NINTENDO_ENTERTAINMENT_SYSTEM,
     media_types=(ROMMedia.CARTRIDGE,),
     copier_header=iNESHeader,
+    canonical_extension='.nes',
     file_size=FileSizeConstraint(
         minimum=1024 + 16,
         maximum=(1024 * 1024) + 16,
@@ -2226,6 +2237,11 @@ class NES2(
 ):
     '''Class for NES ROMs with NES 2.0 headers.'''
     __slots__ = ()
+
+    @property
+    def canonical_data(self: Self) -> CanonicalData | None:
+        '''The data without the iNES header, as described for ROM, or None if there is a trainer, which is not part of the dump.'''
+        return None if _has_trainer(self) else super().canonical_data
 
     @classmethod
     def _extra_match_checks(
@@ -2258,6 +2274,7 @@ class TNES(
     platform=Platform.NINTENDO_ENTERTAINMENT_SYSTEM,
     media_types=(ROMMedia.CARTRIDGE,),
     copier_header=TNESHeader,
+    canonical_extension='.nes',
     file_size=FileSizeConstraint(
         minimum=1024 + 16,
         maximum=(1024 * 1024) + 16,

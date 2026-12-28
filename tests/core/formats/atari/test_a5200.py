@@ -20,6 +20,7 @@ from tests.upstream_ids import check_ids
 lazy from frit.core.formats.atari import a5200
 lazy from frit.core.formats.atari.a5200 import ATARI_5200, Atari5200CAR, Atari5200Headerless
 lazy from frit.core.types.format import FormatMatch
+lazy from tests.helpers import canonical_files
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -134,6 +135,7 @@ def test_car_valid(cart_type: int, expected_name: str, size: int, tmp_path: Path
     assert header['ROM Size'].value == size
     assert header['Checksum'].value == (sum(payload) & 0xffff_ffff)
     check_ids(rom, car_data, ra_data=car_data)
+    assert canonical_files(rom) == {'.a52': payload}
 
     raw_path = tmp_path / 'out.a52'
     Atari5200Headerless.convert(rom, raw_path)

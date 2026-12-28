@@ -50,6 +50,7 @@ from frit.core.rom.magnetic.base import MagneticMedia
 from frit.core.rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_SIZE, MFM_TRACK_ENTRY_STRUCT
 from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.upstream_ids import check_ids
+lazy from tests.helpers import canonical_files
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -130,8 +131,7 @@ def test_st_cart_stc_valid(tmp_path: Path) -> None:
     rom = AtariSTCartSTC(path)
     assert rom.media == ROMMedia.CARTRIDGE
     assert rom.headers['Atari ST Cartridge Header']['Cartridge Type'].value == 'Application'
-    rom['data'].seek(0)
-    assert rom['data'].read() == payload
+    assert canonical_files(rom) == {'.img': payload}
     check_ids(rom, data)
 
 

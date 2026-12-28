@@ -213,7 +213,8 @@ block is parsed, and the files of every side, including hidden files, are expose
 - **Converts From**: `nintendo-fds`, `nintendo-fds-qd`, `nintendo-fds-qd-tnes`
 
 A 16-byte fwNES header precedes one or more whole 65,500-byte FDS sides. The header signature and first disk information
-block identify the image. The declared side count is exposed alongside the standard FDS disk metadata and files.
+block identify the image. The declared side count is exposed alongside the standard FDS disk metadata and files. The
+image also matches DATs that list the disk sides without the header, as `DERIVED`.
 
 ## `nintendo_gameboy` plugin
 

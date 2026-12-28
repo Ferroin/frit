@@ -260,6 +260,24 @@ class _DOSPlugin(
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
+class _FDSPlugin(
+    FormatPlugin,
+    name='Built-in nintendo fds ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.nintendo.fds',),
+):
+    __slots__ = ()
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        # The disk sides without the header were not offered for matching.
+        if format_id in ('nintendo-fds-fwnes', 'nintendo-fds-qd-tnes') and crossed_release(previous_version, current_version, (0, 3, 0)):
+            return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
+
+
 class _MSXPlugin(
     FormatPlugin,
     name='Built-in MSX ROM formats',
@@ -499,6 +517,7 @@ _CONFIGURED_PLUGINS: Final = frozendict({
     ('microsoft', 'msx'): _MSXPlugin,
     ('nec', 'pc88'): _PC88Plugin,
     ('nintendo', 'ds'): DSPlugin,
+    ('nintendo', 'fds'): _FDSPlugin,
     ('nintendo', 'gameboy'): _GameBoyPlugin,
     ('nintendo', 'gamecube'): GameCubePlugin,
     ('nintendo', 'wii'): WiiPlugin,

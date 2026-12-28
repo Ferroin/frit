@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from frit.core.formats.ibm.pcjr import PCjrCartridge
 from frit.core.types.format import FormatMatch
+lazy from tests.helpers import canonical_files
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,6 +25,7 @@ def test_jrc_payload_and_load_segment(tmp_path: Path) -> None:
     rom = PCjrCartridge(path)
     assert rom.headers['JrRipCart header']['Load Segment'].value == 0xd000
     assert rom['data'].read() == payload
+    assert canonical_files(rom) == {'.bin': payload}
 
 
 def test_jrc_bad_signature_and_truncated_payload(tmp_path: Path) -> None:

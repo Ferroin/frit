@@ -354,6 +354,7 @@ class AtariLynxHeadered(
     platform=PLATFORM,
     media_types=(ROMMedia.CARTRIDGE,),
     copier_header=LNXHeader,
+    canonical_extension='.lyx',
     file_size=FileSizeConstraint(
         minimum=LNXHeader.META.size + 1,
         maximum=LNXHeader.META.size + _MAX_ROM_SIZE,
@@ -593,6 +594,7 @@ class AtariLynxLNX2(
     platform=PLATFORM,
     media_types=(ROMMedia.CARTRIDGE,),
     copier_header=LNX2Header,
+    canonical_extension='.lyx',
     file_size=FileSizeConstraint(
         minimum=LNX2Header.META.size + 1,
         maximum=LNX2Header.META.size + _MAX_ROM_SIZE,

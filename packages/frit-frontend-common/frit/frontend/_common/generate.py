@@ -46,7 +46,7 @@ lazy from frit.core.dat.write import (
 lazy from frit.core.file import open_file
 lazy from frit.core.file.node import Archive, ArchiveMemberFile, CompressedFile, get_node, join_sibling
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.base import ROMViewRole
+lazy from frit.core.rom.base import ROMViewRole, ViewDerivation
 lazy from frit.core.rom.hash import hash_data, verify_recorded_hashes
 lazy from frit.core.rom.optical.sheet import NAMED_EXTENSIONS, referenced_names
 lazy from frit.core.util import refuse_existing_path
@@ -64,6 +64,7 @@ lazy from .selection import (
     SelectedFile,
     SelectedGame,
     SkipReason,
+    describe_canonical_data,
     describe_views,
     detect_roms,
     file_views,
@@ -116,6 +117,13 @@ class ArchiveMode(StrEnum):
     FILES = 'files'
 
 
+@unique
+class ROMForm(StrEnum):
+    '''The form of the ROMs whose hashes are listed.'''
+    STORED = 'stored'
+    CANONICAL = 'canonical'
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class GenerateOptions:
     '''The options of a run.
@@ -137,6 +145,9 @@ class GenerateOptions:
 
        With ArchiveMode.FILES as `archives`, every archive or compressed
        file that holds a ROM is listed as the file that it is on disk.
+       With ROMForm.CANONICAL as `form`, ROMs are listed as described by
+       ROM.canonical_data, if their formats have it. The two cannot be used
+       together.
 
        `include_extensions` and `exclude_extensions` hold extensions of
        primary files, with or without the dot and in any case. If the first
@@ -153,6 +164,7 @@ class GenerateOptions:
     strict: bool = False
     hashes: tuple[str, ...] = FILE_HASHES
     archives: ArchiveMode = ArchiveMode.CONTENTS
+    form: ROMForm = ROMForm.STORED
     split_by_platform: bool = False
     header: DatabaseMetadata = field(default_factory=DatabaseMetadata)
     include_extensions: tuple[str, ...] = ()
@@ -205,7 +217,9 @@ class GenerateSummary:
        to none of the games in `left_out`. `duplicates` maps the path of
        each game that is identical to a listed one to the path of that one.
        `renamed` holds the path, original name and final name of games,
-       `patched` the names of those with applied patches, and
+       `patched` the names of those with applied patches, `stored_instead`
+       the names of those that were to be listed in canonical form, but have
+       no exact one, and
        `decoded_names` the names of games and of their files that have the
        name of a compressed file, but the hashes of its unpacked data.
        `refused_names` holds the names of games that run_manage() may skip,
@@ -221,6 +235,7 @@ class GenerateSummary:
     duplicates: frozendict[Path, Path] = frozendict()
     renamed: tuple[tuple[Path, str, str], ...] = ()
     patched: tuple[str, ...] = ()
+    stored_instead: tuple[str, ...] = ()
     decoded_names: tuple[tuple[str, str], ...] = ()
     refused_names: tuple[tuple[str, str], ...] = ()
     settings: frozendict[str, object] = frozendict()
@@ -244,6 +259,7 @@ class GenerateSummary:
             'duplicates': [{'path': str(path), 'same_as': str(listed)} for path, listed in self.duplicates.items()],
             'renamed': [{'path': str(path), 'from': old, 'to': new} for path, old, new in self.renamed],
             'patched': list(self.patched),
+            'stored_instead': list(self.stored_instead),
             'decoded_names': [{'game': game, 'file': name} for game, name in self.decoded_names],
             'refused_names': [{'game': game, 'reason': reason} for game, reason in self.refused_names],
             'reports': [report.serializable_info for report in self.reports],
@@ -389,6 +405,10 @@ def check_options(options: GenerateOptions, /, *, started: datetime | None = Non
     except (DATConversionError, ValueError) as error:
         raise GenerateUsageError(str(error)) from error
 
+    if options.archives is ArchiveMode.FILES and options.form is ROMForm.CANONICAL:
+        raise GenerateUsageError(
+            f'{options.option_name("archives")} and {options.option_name("form")}: archives can only be listed as files in stored form'
+        )
     if options.archives is ArchiveMode.FILES and not options.source.exists():
         # The archive that holds the source is not opened if its format is excluded.
         raise GenerateUsageError(
@@ -414,7 +434,17 @@ def _tie_key(rom: FoundROM, /, *, split: bool) -> object:
         rom.kind,
         tuple((file.name, file.size, file.unmovable) for file in rom.files),
         tuple((view.name, view.role, view.derivations, view.size, view.path) for view in rom.views),
+        rom.canonical,
         rom.group if split else None,
+    )
+
+
+def _is_converted(rom: FoundROM, /) -> bool:
+    '''Return whether a ROM without canonical data is not in its canonical form, as FRIT presents other data for it.'''
+    derivations = frozenset().union(*(view.derivations for view in rom.views))
+    return rom.canonical is None and (
+        not derivations.isdisjoint((ViewDerivation.EXTRACTED, ViewDerivation.HEADER_REMOVED))
+        or ViewDerivation.DECOMPRESSED in derivations and len(rom.files) == 1
     )
 
 
@@ -678,6 +708,7 @@ class _Selector:
 class _HashSettings:
     '''What the tasks that hash ROMs need to know.'''
     hashes: tuple[str, ...]
+    form: ROMForm
     skip_patch_formats: tuple[str, ...]
     skip_container_formats: tuple[str, ...]
     patch_limits: PatchLimits
@@ -701,30 +732,35 @@ def _is_compressed(file: SelectedFile, settings: _HashSettings, /) -> bool:
     return isinstance(get_node(path, skip_container_formats=frozenset(settings.skip_container_formats)), CompressedFile)
 
 
-def _verified_digests(rom: ROM, view: ROMView, file: SelectedFile, settings: _HashSettings, /) -> Mapping[str, str]:
-    '''Return the hashes of a view that presents a file. Raises _LeftOutError if a checksum that its archive records differs.'''
+def _verified_digests(
+    rom: ROM, view: ROMView | None, file: SelectedFile, hashes: Iterable[str], settings: _HashSettings, /,
+) -> dict[str, str]:
+    '''Return the given hashes of the view that presents a file, after checking the file against the checksums that its archive records.
+
+       Raises _LeftOutError if one of these differs. If there is no such
+       view, there MUST NOT be any `hashes`.'''
     path = file.sources[0].path
+    hashes = tuple(hashes)
     node = get_node(path, skip_container_formats=frozenset(settings.skip_container_formats))
-
-    if not isinstance(node, ArchiveMemberFile):
-        return rom.hashes.match_digests(view, settings.hashes)
-
-    recorded = tuple(node.archive.member_digests(node.member_path).values())
+    recorded = tuple(node.archive.member_digests(node.member_path).values()) if isinstance(node, ArchiveMemberFile) else ()
     types = tuple(digest.type for digest in recorded)
 
-    if view.role is ROMViewRole.STORED and file.sources[0].part is None:
-        stored = digests = rom.hashes.match_digests(view, tuple(dict.fromkeys((*settings.hashes, *types))))
+    if view is not None and view.role is ROMViewRole.STORED and file.sources[0].part is None:
+        # The view presents what the archive holds, so nothing has to be read twice.
+        stored = digests = rom.hashes.match_digests(view, tuple(dict.fromkeys((*hashes, *types))))
     else:
-        digests = rom.hashes.match_digests(view, settings.hashes)
+        digests = rom.hashes.match_digests(view, hashes) if view is not None else frozendict()
+        stored = frozendict()
 
-        with node.open('r') as stream:
-            stored = hash_data(stream, types)
+        if isinstance(node, ArchiveMemberFile):
+            with node.open('r') as stream:
+                stored = frozendict(hash_data(stream, types))
 
     for digest in recorded:
         if stored[digest.type] != digest.value:
             raise _LeftOutError(f'{path} is damaged: its {digest.type} is {stored[digest.type]}, but the archive records {digest.value}')
 
-    return {name: digests[name] for name in settings.hashes}
+    return {name: digests[name] for name in hashes}
 
 
 def _hash_rom(found: FoundROM, disk_cache: ROMDiskCache | None, settings: _HashSettings, /) -> _HashedROM:
@@ -739,17 +775,29 @@ def _hash_rom(found: FoundROM, disk_cache: ROMDiskCache | None, settings: _HashS
     ) as rom:
         views = rom.match_views
 
-        if describe_views(rom, found.parts) != found.views:
+        if (describe_views(rom, found.parts), describe_canonical_data(rom)) != (found.views, found.canonical):
             raise _LeftOutError(f'{found.path} has other contents than when it was scanned')
 
-        for file, position in zip(found.files, file_views(found.views, found.files), strict=True):
-            assert position is not None
-            view = views[position]
-            digests = _verified_digests(rom, view, file, settings)
-            items.append(EntryItem(name=file.name, size=view.data.size, hashes=frozendict(digests)))
+        stored = tuple((file, None if index is None else views[index]) for file, index in zip(
+            found.files, file_views(found.views, found.files), strict=True,
+        ))
 
-            if _is_compressed(file, settings):
-                decoded.append(file.name)
+        if settings.form is ROMForm.CANONICAL and found.canonical is not None:
+            for file, view in stored:
+                _verified_digests(rom, view, file, (), settings)
+
+            for index, ending in found.canonical.files:
+                data = views[index].data
+                digests = rom.hashes.match_digests(views[index], settings.hashes)
+                items.append(EntryItem(name=f'{found.name}{ending}', size=data.size, hashes=digests))
+        else:
+            for file, view in stored:
+                assert view is not None
+                hashes = _verified_digests(rom, view, file, settings.hashes, settings)
+                items.append(EntryItem(name=file.name, size=view.data.size, hashes=frozendict(hashes)))
+
+                if _is_compressed(file, settings):
+                    decoded.append(file.name)
 
         entry = DatabaseEntry(name=found.name, items=tuple(items))
 
@@ -914,6 +962,7 @@ def _settings(
         'dat_format': checked.format._meta().id,
         'hashes': list(checked.hashes),
         'archives': options.archives.value,
+        'form': options.form.value,
         'split_by_platform': options.split_by_platform,
         'include_extensions': sorted(_extensions(options.include_extensions)),
         'exclude_extensions': sorted(_extensions(options.exclude_extensions)),
@@ -1007,6 +1056,7 @@ class _Generator:
     def __hash(self: Self, roms: tuple[FoundROM, ...]) -> dict[Path, _HashedROM | str]:
         settings = _HashSettings(
             hashes=self.__checked.hashes,
+            form=self.__options.form,
             skip_patch_formats=self.__options.exclude_patch_formats,
             skip_container_formats=self.__excluded_containers,
             patch_limits=self.__config.limits.patch.to_patch_limits(),
@@ -1105,6 +1155,9 @@ class _Generator:
             skipped=skipped,
             duplicates=frozendict((Path(game.path), Path(entry.game.path)) for entry in entries for game in entry.duplicates),
             renamed=tuple((Path(entry.game.path), entry.game.name, entry.name) for entry in entries if entry.renamed),
+            stored_instead=tuple(
+                entry.name for entry in entries if self.__options.form is ROMForm.CANONICAL and _is_converted(found[entry.game.path])
+            ),
             patched=tuple(entry.name for entry in entries if found[entry.game.path].reference.patches),
             decoded_names=tuple(decoded),
             refused_names=refused,

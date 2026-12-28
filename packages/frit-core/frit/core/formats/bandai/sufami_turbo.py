@@ -120,6 +120,7 @@ class SufamiTurboHeadered(
     file_extensions=frozenset({'.st', '.sfc', '.smc', '.fig', '.swc'}),
     headers=(SufamiTurboHeader,),
     copier_header=SufamiTurboCopierHeader,
+    canonical_extension='.st',
     file_size=FileSizeConstraint(
         minimum=_SIZE_UNIT + 512, maximum=1024 * 1024 + 512, alignment=_SIZE_UNIT, alignment_offset=512,
     ),

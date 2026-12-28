@@ -15,7 +15,7 @@ import rich_click as click
 lazy from rich.progress import MofNCompleteColumn
 
 from frit.frontend._common.dat_filter import KINDS
-from frit.frontend._common.generate import ArchiveMode, GenerateFrontend, GenerateObserver
+from frit.frontend._common.generate import ArchiveMode, GenerateFrontend, GenerateObserver, ROMForm
 lazy from frit.core.dat.types import DatabaseMetadata
 lazy from frit.core.dat.write import DATWriteLossError
 lazy from frit.frontend._common.generate import GenerateOptions, GenerateUsageError, run_generate
@@ -107,6 +107,12 @@ def _split_list(ctx: click.Context, param: click.Parameter, value: tuple[str, ..
          'it is on disk (`files`). Such a DAT only matches with the options that the summary gives under `match_options`.',
 )
 @click.option(
+    '--form', type=click.Choice(tuple(form.value for form in ROMForm), case_sensitive=False), default=ROMForm.STORED.value, show_default=True,
+    help='List ROMs as they are stored (`stored`), or without copier and emulator headers and with 3DS files uncompressed (`canonical`). ROMs '
+         'without an exact canonical form are still listed as stored. This includes all disc images for now. `frit manage` does not write ROMs '
+         'with a header for such a DAT.',
+)
+@click.option(
     '--split-by-platform', is_flag=True, default=False,
     help='Write one DAT for each platform, to the directory OUTPUT, with the platform added to its name and description.',
 )
@@ -150,6 +156,7 @@ def generate(
     dat_format: str,
     hashes: tuple[str, ...],
     archives: str,
+    form: str,
     split_by_platform: bool,
     name: str | None,
     description: str | None,
@@ -222,6 +229,7 @@ def generate(
         strict=strict,
         hashes=hashes,
         archives=ArchiveMode(archives.lower()),
+        form=ROMForm(form.lower()),
         split_by_platform=split_by_platform,
         header=DatabaseMetadata(
             name=name or None, description=description or None, version=version, date=date, author=author, homepage=homepage, url=url,

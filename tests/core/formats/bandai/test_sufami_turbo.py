@@ -27,6 +27,7 @@ from frit.core.formats.bandai import SUFAMI_TURBO, SufamiTurboHeader, SufamiTurb
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.header.exceptions import BadHeader
 lazy from frit.core.types.format import FormatMatch
+lazy from tests.helpers import canonical_files
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -83,6 +84,7 @@ def test_detection(prefix: bytes, extension: str, tmp_path: Path) -> None:
     rom = SUFAMI_TURBO(path)
     assert isinstance(rom, fmt)
     assert rom['data'].read() == _build_rom()
+    assert canonical_files(rom) == ({'.st': _build_rom()} if prefix else None)
     assert rom.headers_ok is True
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(_build_rom(), usedforsecurity=False).hexdigest()
     assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'

@@ -251,6 +251,14 @@ def test_archives(server: Server) -> None:
     assert 'not in an archive' in server.call_error('dat_generate', server.arguments(archives='files', source=source, output_path='second.dat'))
 
 
+def test_canonical_form(server: Server) -> None:
+    '''ROMs MUST be listed without their headers if asked for.'''
+    server.library.write('nes.nes', b'NES\x1a\1\1' + bytes(10) + bytes(0x6000))
+    summary = server.generate(form='canonical', include_extensions=['nes'])['summary']
+    assert (summary['entries'], summary['settings']['form'], summary['stored_instead']) == (1, 'canonical', [])
+    assert '24576' in server.output.read_text(encoding='utf-8')
+
+
 def test_source_in_archive(server: Server) -> None:
     '''The source MAY be a directory in an archive.'''
     server.library.zip('set.zip', {'a/one.gb': synthetic_gb_rom(1), 'b/two.gb': synthetic_gb_rom(2)})

@@ -425,6 +425,7 @@ class Atari8BitCAR(
     platform=PLATFORM,
     media_types=(ROMMedia.CARTRIDGE,),
     copier_header=Atari8BitCARHeader,
+    canonical_extension='.rom',
     file_size=FileSizeConstraint(
         minimum=16 + 2 * _KB,
         maximum=16 + 128 * _MB,

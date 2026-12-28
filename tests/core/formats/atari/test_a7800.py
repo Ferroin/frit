@@ -12,6 +12,7 @@ from tests.upstream_ids import check_ids
 lazy from frit.core.formats.atari import a7800 as a78
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import FormatMatch
+lazy from tests.helpers import canonical_files
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -147,6 +148,7 @@ def test_synthetic_headered_cartridge(tmp_path: Path) -> None:
     assert rom['data'].size == 0x1000
     # rc_hash_7800() ignores the 128-byte header when ATARI7800 follows its first byte.
     check_ids(rom, bytes(raw), ra_data=bytes(raw[0x80:]))
+    assert canonical_files(rom) == {'.bin': bytes(raw[0x80:])}
 
 
 # Synthetic headerless ROMs below follow the 7800 memory map from the

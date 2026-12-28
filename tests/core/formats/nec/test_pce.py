@@ -28,6 +28,7 @@ from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats.nec.pce import HuCardRAHash
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from tests.helpers import canonical_files
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -269,3 +270,16 @@ def test_ids(
     rom = compound(path)
     assert type(rom) is (headered if with_header else raw)
     check_ids(rom, data, ra_data=payload)
+
+
+@pytest.mark.parametrize(('extension', 'compound', 'headered', 'headerless'), _CONSOLES)
+def test_canonical_data(
+    extension: str, compound: object, headered: type[FlatROM], headerless: type[FlatROM], tmp_path: Path,
+) -> None:
+    '''The canonical data MUST be the card without the copier header, and MUST NOT be given for a card without one.'''
+    data = _build_rom()
+    path = tmp_path / f'game{extension}'
+    path.write_bytes(_build_header(size=len(data)) + data)
+    assert canonical_files(headered(path)) == {extension: data}
+    path.write_bytes(data)
+    assert canonical_files(headerless(path)) is None
