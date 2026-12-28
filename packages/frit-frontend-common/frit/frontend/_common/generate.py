@@ -481,6 +481,12 @@ def _source_key(rom: FoundROM, /) -> object:
     return tuple((file.name, file.size, file.sources[0].path, file.sources[0].part) for file in rom.files), rom.views, rom.reference.patches
 
 
+def _changed(first: FoundROM, second: FoundROM, path: Path, /) -> bool:
+    '''Return whether the file at a path changed between two scans that read it for the given ROMs.'''
+    states = {state for rom in (first, second) for found, state in rom.reference.fingerprints if found == path}
+    return len(states) > 1
+
+
 def _unlistable(rom: FoundROM, /) -> str | None:
     '''Return why a ROM cannot be listed, or None if it can.'''
     if unmovable := [file.name for file in rom.files if file.unmovable]:
@@ -499,6 +505,8 @@ def _container_entry(container: Path, name: str, roms: Sequence[FoundROM], found
         return 'the archive is split into several files'
     if found is None:
         return 'it is not recognized as a file of its own if its format is excluded'
+    if any(_changed(rom, found, container) for rom in roms):
+        return 'it changed during the scan'
     if found.reference.patches:
         return f'this patch would be applied to it when it is matched: {found.reference.patches[0]}'
     if [file.sources[0].path for file in found.files] != [container] or found.files[0].sources[0].part is not None:
@@ -526,14 +534,22 @@ def _list_containers(selection: _Selection, found: DetectedROMs, skip_container_
     for rom in selection.roms:
         if rom.container is not None:
             containers.setdefault(rom.container, []).append(rom)
-        elif (same := second.get(rom.source)) is not None and _source_key(same) == _source_key(rom):
-            roms.append(same)
+            continue
+
+        same = second.get(rom.source)
+
+        if same is not None and any(_changed(rom, same, path) for path in rom.paths):
+            reason = 'it changed during the scan'
+        elif same is None or _source_key(same) != _source_key(rom):
+            reason = 'it is recognized differently if archives and compressed files are not opened, as when the DAT is used'
         else:
-            left_out.append(LeftOutGame(
-                name=rom.name, path=rom.source, phase='scan',
-                reason='it is recognized differently if archives and compressed files are not opened, as when the DAT is used',
-                files=tuple(path for path in rom.paths if path != rom.source),
-            ))
+            roms.append(same)
+            continue
+
+        left_out.append(LeftOutGame(
+            name=rom.name, path=rom.source, phase='scan', reason=reason,
+            files=tuple(path for path in rom.paths if path != rom.source),
+        ))
 
     for container, members in containers.items():
         node = get_node(container, skip_container_formats=frozenset(skip_container_formats))

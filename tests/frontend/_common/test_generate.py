@@ -992,6 +992,46 @@ def test_archive_taken_for_other_rom(run: Run, monkeypatch: pytest.MonkeyPatch) 
         assert reason in ArchiveRun(run).left_out['pack.zip']
 
 
+def _between_scans(monkeypatch: pytest.MonkeyPatch, change: Callable[[], object]) -> None:
+    '''Call a function after the first scan of a run that lists archives as files.'''
+    detect = generate.detect_roms
+
+    def scan(*, containers: bool, **options: Any) -> DetectedROMs:
+        if not containers:
+            change()
+
+        return detect(containers=containers, **options)
+
+    monkeypatch.setattr(generate, 'detect_roms', scan)
+
+
+def test_archive_replaced_between_scans(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An archive that changes after the scan that found ROMs in it MUST be left out, as it may not hold any now.'''
+    run.library.zip('kept.zip', {'a.gb': synthetic_gb_rom(1)})
+    path = run.library.zip('pack.zip', {'b.gb': synthetic_gb_rom(2)})
+    run.library.write('single.gb.gz', gzip.compress(synthetic_gb_rom(3)))
+
+    def change() -> None:
+        run.library.zip('pack.zip', {'readme.txt': b'text'})
+        run.library.write('single.gb.gz', gzip.compress(b'text'))
+
+    _between_scans(monkeypatch, change)
+    result = ArchiveRun(run)
+    assert list(run.games()) == ['kept']
+    assert all('changed' in result.left_out[name] for name in ('pack.zip', 'single.gb.gz')) and result.summary.incomplete
+    _between_scans(monkeypatch, lambda: path.unlink(missing_ok=True))
+    run.library.zip('pack.zip', {'b.gb': synthetic_gb_rom(2)})
+    assert 'pack.zip' in ArchiveRun(run).left_out
+
+
+def test_loose_rom_replaced_between_scans(run: Run, game: bytes, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A loose ROM that changes between the scans MUST be left out, even if its format and size stay the same.'''
+    run.library.zip('pack.zip', {'a.gb': synthetic_gb_rom(1)})
+    _between_scans(monkeypatch, lambda: run.library.write('game.gb', game[:-1] + bytes([game[-1] ^ 1])))
+    assert 'changed' in ArchiveRun(run).left_out['game.gb']
+    assert list(run.games()) == ['pack']
+
+
 def test_format_is_chosen_once(run: Run) -> None:
     '''A format MUST only be asked for once although there are two scans, and not at all if it does not matter.'''
     run.library.write('loose.bin', bytes(0x4000))
