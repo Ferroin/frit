@@ -152,7 +152,7 @@ Building the command on the current code is not enough, because it has these gap
 - Detecting trimmed ROMs.
 - Names of files built from templates or tokens. Those of folders can be (E1).
 - Sorting for particular frontends, FPGA systems or flashcarts.
-- Generating a DAT from a directory, or a DAT of missing games.
+- Generating a DAT from a directory, which [dat-generate.md](dat-generate.md) covers, or a DAT of missing games.
 - Removing files from the target that are not in the DATs.
 - Matching by RetroAchievements hashes, libretro CRCs or serial numbers.
 - Changing how the ROM cache is sized, or which entries it removes. [disk-cache.md](disk-cache.md) covers this. It does

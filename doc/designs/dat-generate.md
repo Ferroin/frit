@@ -480,7 +480,9 @@ frit dat generate [OPTIONS] SOURCE [OUTPUT]
 
 - If no name is given, the name and description are both `frit-dat-generate-D`, where `D` is the local start time, such
   as `2026-12-27T14-38-00`. If only a name is given, the description is the same. Other header fields are only written
-  if they are given.
+  if they are given. The Logiqx DTD requires a version, but only oxyromon was found to reject DATs without one, so the
+  user guide tells its users to give one.
+- The description of each game is its name. The Logiqx DTD requires it, and oxyromon rejects DATs without it.
 - When splitting, a hyphen and the platform are added to the name and description of each DAT. File names follow the
   existing rules for DAT files, which replace characters such as the `/` in `Sega Mega Drive / Genesis`.
 - The format is never guessed from the extension of `OUTPUT`.
@@ -842,9 +844,9 @@ that disc images are not covered yet, because the same command writes a differen
 - **Memory:** hashes and names of all entries are held until the DAT is written, and the FDAT writer builds the whole
   file in memory. A run with 100,000 entries of one file each and the default hashes MUST stay below 1 GiB in the main
   process. This is a target, not a measurement, and is checked before PR 2 is merged.
-- **Speed:** in contents mode, a file outside of an archive SHOULD be read in full only once. ROMs of one archive are
-  hashed by one task, so a single large archive is not hashed in parallel. The cost of solid archives is given under
-  "Overview of a run".
+- **Speed:** in contents mode, a file outside of an archive SHOULD be read in full only once. A task
+  hashes up to 8 ROMs, or fewer if they are larger than 64 MiB together, so that a run can be cancelled between large
+  ROMs. The cost of solid archives is given under "Overview of a run".
 - **Concurrency:** workers and reader threads follow `concurrency.workers` and `concurrency.readers`. All new code MUST
   be thread safe, as the MCP server runs jobs beside other requests.
 - **Safety:** source files MUST only be read. Existing files MUST NOT be replaced. A run that fails or is cancelled MUST
@@ -880,7 +882,8 @@ that disc images are not covered yet, because the same command writes a differen
 - [FDAT 1.0 specification](../specs/fdat/v1.0.md)
 - [Issue #25](https://github.com/Ferroin/frit/issues/25)
 - [igir 5.8.1](https://github.com/emmercm/igir/tree/v5.8.1) and [RomVault](https://github.com/RomVault/RVWorld) (default
-  branch on 2026-12-27), whose source was read for the statements about them. Neither was run
+  branch on 2026-12-27), whose source was read for the statements about them. igir 5.8.1, RomVault 3.7.6 and
+  [oxyromon 0.26.0](https://github.com/alucryd/oxyromon) were then run on Logiqx output of PR 2, and found all ROMs
 
 ## Future Improvements
 
@@ -991,12 +994,12 @@ its own, as it does not depend on this feature. Every other commit contains the 
     each skipped path, and the errors. `select_by_detection()` calls it, and its results do not change.
   - Rename `_FoundROM` to `FoundROM`, as another module now uses it. Add the name of the primary file without the
     extension of its compression, and a description of each view: name, role, derivations, size, part and path.
-  - `detect_roms()` takes `resolve_ties`. If it is set, tied formats go through the existing `_resolve_tie()`, with
+  - `detect_roms()` takes `tie_key`. If it is set, tied formats go through the existing `_resolve_tie()`, with
     another function in place of `_equivalence()`. It compares the name and size of each file; the name, role,
     derivations, size and path of each view; `canonical_data`, once PR 5 adds it; the claims; whether the ROM is a set;
     and, with `split`, the platform. Format IDs and the names of parts are not compared. A tie that remains uses
     `ScanResult.tied` and `choose_format`, as today.
-  - Add `file_views(rom, files)`, which pairs each file with the view that presents it, by part or path, or with `None`.
+  - Add `file_views(views, files)`, which pairs each file with the view that presents it, by part or path, or with `None`.
 - **Why:** `manage` and `dat generate` have to find, group and name ROMs in the same way.
 
 #### 2. `packages/frit-frontend-common/frit/frontend/_common/entry_names.py` (Create)
@@ -1035,16 +1038,17 @@ its own, as it does not depend on this feature. Every other commit contains the 
     withheld unless a ROM that is not `unknown-raw`, and that was loaded from another sheet, claims them. If the names
     cannot be read, the rule for files with the same name applies to ROMs whose format presents a track with raw
     sectors, and to `unknown-raw`.
-  - *Hashing:* a task takes the ROMs of one archive, found through the path before the member name, or a batch of other
-    ROMs. A `verify_recorded_hashes()` block encloses everything that it does with the ROM cache: creating
-    `LoadSettings`, the lookup, loading, hashing and storing. `_cached_hashes()` in `write.py` already does this for one
-    view, and is extended to all views of a ROM. The task checks the recorded file states before and after, builds the
-    entry, and matches it with a `MemoryDatabase` of that one entry and `MatchKind.DERIVED` as the minimum. It checks
-    for a cancelled run between ROMs.
-  - A recorded checksum that `rom.hashes` reports as not valid is an error of that ROM.
+  - *Hashing:* a task takes a batch of up to 8 ROMs, or fewer if they are larger than 64 MiB together. A
+    `verify_recorded_hashes()` block encloses everything that it does with the ROM cache: creating `LoadSettings`, the
+    lookup, loading, hashing and storing. `_cached_hashes()` in `write.py` already does this for one view, and is
+    extended to all views of a ROM. The task checks the recorded file states before and after, builds the entry, and
+    matches it with a `MemoryDatabase` of that one entry and `MatchKind.DERIVED` as the minimum. It checks for a
+    cancelled run between ROMs.
+  - Checksums recorded for a member of an archive, as `member_digests()` returns them, are compared with hashes of its
+    data from the same read. A difference is an error of that ROM.
   - Errors of one ROM do not end its task. They are returned with the path, the phase and a text.
   - The start time is taken once, in `run_generate()`, through a function that tests can replace.
-  - `archives` accepts only `contents` until PR 4, and `form` only `stored` until PR 5.
+  - The options `archives` and `form` are added by PR 4 and PR 5.
 
 - **Why:** the behavior has to be the same in both frontends.
 
@@ -1467,8 +1471,8 @@ its own, as it does not depend on this feature. Every other commit contains the 
     times for solid archives go into the user guide. For all others, generating SHOULD NOT take more than twice as long
     as the sum of the times for its scan and for reading each file once.
   - Generate a DAT with 100,000 small files, and check the memory limit.
-- **By hand, with other tools:** before PR 2 is merged, load the Logiqx output in RomVault and igir, and the ClrMamePro
-  output in ClrMamePro. Before PR 7 is merged, load DATs with placeholders in RomVault and igir.
+- **By hand, with other tools:** before PR 2 is merged, load the Logiqx output in RomVault, igir and oxyromon. Before PR 7
+  is merged, load DATs with placeholders in them. ClrMamePro is not tested.
 
 --------------------------------------------------------------------------------
 

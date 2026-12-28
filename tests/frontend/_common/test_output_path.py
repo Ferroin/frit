@@ -32,6 +32,7 @@ lazy from frit.frontend._common.output_path import (
     path_key,
     portable_rules,
     probe_target,
+    refused_name,
     template_folders,
 )
 lazy from frit.frontend._common.path_template import PathTemplate
@@ -769,3 +770,16 @@ def test_name_characters_of_auxiliary_files() -> None:
     '''The characters in the names and folders of auxiliary files MUST be tested as well.'''
     game = _game(_file('a'), auxiliary_files=(_auxiliary('\u00e9.txt', folder='\u00fc/x'),))
     assert {'\u00e9', '\u00fc'} <= set(name_characters((game,), PathLayout()))
+
+
+@pytest.mark.parametrize(('names', 'refused'), (
+    (('a',), False),
+    # The name of the only file can be changed, but not those that a sheet refers to.
+    (('ab:c',), False),
+    (('disc.cue', 'ab:c.bin'), True),
+    (('disc.cue', 'NUL.bin'), True),
+    (('b' * 300,), True),
+))
+def test_refused_name(names: tuple[str, ...], refused: bool) -> None:
+    '''A name that some system cannot store MUST be found on every system, unless it can be changed.'''
+    assert (refused_name(_game(*(_file(name, fixed=len(names) > 1) for name in names))) is not None) is refused

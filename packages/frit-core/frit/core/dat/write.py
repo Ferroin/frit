@@ -52,7 +52,7 @@ from frit.core.types.exceptions import FRITException
 from frit.core.types.info import ObjectInfo
 lazy from frit.core.util import new_output, publish_outputs, refuse_existing_path
 
-from .types import FILE_HASHES
+from .types import FILE_HASHES, MATCH_HASHES
 lazy from .registry import DATABASE_REGISTRY
 
 if TYPE_CHECKING:
@@ -355,6 +355,13 @@ class WritableDatabase(ABC):
             ret[name] = value
 
         return frozendict(ret)
+
+    @classmethod
+    def stored_hashes(cls: type[WritableDatabase]) -> frozenset[str]:
+        '''Return which of the MATCH_HASHES the format can hold for a file, so that they have the same meaning when they are read back.
+
+           The default implementation returns all of them.'''
+        return frozenset(MATCH_HASHES)
 
     @classmethod
     def _writable_entry(cls: type[WritableDatabase], entry: DatabaseEntry, /) -> bool:
