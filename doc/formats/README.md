@@ -546,6 +546,9 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Nintendo 64 64DD disk image](./rom/nintendo.md#nintendo-64-64dd-disk-image) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Nintendo Famicom Disk System disk image in FDS format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-fds-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Nintendo Famicom Disk System disk image in FDS format with fwNES header](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-fds-format-with-fwnes-header) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Nintendo Famicom Disk System disk image in FDSStick packed raw format](./UNSUPPORTED.md#nintendo-famicom-disk-system-disk-image-in-fdsstick-packed-raw-format) | ❌ | ❌ | ❌ | — | — |
+| [Nintendo Famicom Disk System disk image in FDSStick raw timing format](./UNSUPPORTED.md#nintendo-famicom-disk-system-disk-image-in-fdsstick-raw-timing-format) | ❌ | ❌ | ❌ | — | — |
+| [Nintendo Famicom Disk System disk image in MFM bitstream format](./UNSUPPORTED.md#nintendo-famicom-disk-system-disk-image-in-mfm-bitstream-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo Famicom Disk System disk image in plain QD format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-plain-qd-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Nintendo Famicom Disk System disk image in QD format encapsulated in TNES](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-qd-format-encapsulated-in-tnes) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Oberon RISC filesystem-only disk image](./UNSUPPORTED.md#oberon-risc-filesystem-only-disk-image) | ❌ | ❌ | ❌ | — | — |

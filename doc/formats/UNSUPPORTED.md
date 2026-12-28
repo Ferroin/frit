@@ -1566,6 +1566,52 @@ Headerless raw cartridge ROM dumps; representative dumps are needed to establish
 [devkitARM 3DS linker script](https://github.com/devkitPro/devkitarm-crtls/blob/1c0c10257c44bbb5a433453bb6bba91582825492/3dsx.ld),
 [Azahar ELF loader](https://github.com/azahar-emu/azahar/blob/fd4c9abd98345dbefff9cef07aadaf61ee1f683d/src/core/loader/elf.cpp)
 
+### Nintendo Famicom Disk System
+
+#### Nintendo Famicom Disk System disk image in FDSStick packed raw format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.raw03`
+
+Headerless, one side per file, with four two-bit pulse classes packed per byte. Probe both packing orders and the
+documented pulse encodings for a gap and sync followed by the `*NINTENDO-HVC*` disk information block and a valid CRC.
+Decoded blocks provide the game code, manufacturer, disk and side numbers, file names and lengths, and stored CRCs.
+
+[fdstoolkit packed capture reader and writer](https://github.com/gufranco/fdstoolkit/blob/7be711b97dbec38beafe9cade0bd4d9de88f2525/src/fdstoolkit/codecs/raw.py),
+[NESdev disk layout](https://www.nesdev.org/wiki/FDS_disk_format)
+
+Freely licensed samples:
+[Calibration side hardware capture](https://raw.githubusercontent.com/gufranco/fdstoolkit/7be711b97dbec38beafe9cade0bd4d9de88f2525/tests/fixtures/fdsstick/calibration-side.raw03)
+and [synthetic captures with a weak block](https://raw.githubusercontent.com/gufranco/fdstoolkit/7be711b97dbec38beafe9cade0bd4d9de88f2525/tests/fixtures/captures/weak-block.zip)
+(both `MIT`, [license](https://github.com/gufranco/fdstoolkit/blob/7be711b97dbec38beafe9cade0bd4d9de88f2525/LICENSE)).
+
+#### Nintendo Famicom Disk System disk image in FDSStick raw timing format
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.raw`
+
+Headerless, one side per file, with one timing count per pulse. Probe candidate size and timing distributions, then
+decode through the gap and sync to a CRC-valid disk information block. Decoded blocks supply the same disk metadata and
+file records as packed raw captures. Representative older FDSStick exports are needed to validate timing tolerances
+and detection against other headerless `.raw` captures, including Quick Disk Copier RAW.
+
+[fdstoolkit pulse timing importer](https://github.com/gufranco/fdstoolkit/blob/7be711b97dbec38beafe9cade0bd4d9de88f2525/src/fdstoolkit/drive/imported.py),
+[FDSStick dumping guide](https://dumping.guide/other/nintendo/fds),
+[NESdev disk layout](https://www.nesdev.org/wiki/FDS_disk_format)
+
+#### Nintendo Famicom Disk System disk image in MFM bitstream format
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.mfm`
+
+The FDSloadersaver converter exports an intermediate MFM bitstream for a single side. Once decoded, the FDS gap, sync,
+disk information block, and CRC provide candidate detection evidence, and disk and file blocks provide metadata.
+The on-file framing, bit order and packing, and end-of-side padding need documentation or a readable reference
+implementation. No representative export or freely licensed sample was found.
+
+[FDSloadersaver converter documentation](https://kitahei88.blog.fc2.com/blog-entry-114.html),
+[NESdev disk layout](https://www.nesdev.org/wiki/FDS_disk_format)
+
 ### Nintendo GameCube / Wii
 
 #### Nintendo GameCube / Wii executable in ELF format
