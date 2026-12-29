@@ -18,7 +18,7 @@ from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.helpers.zip_package import ZIP_ERRORS, ZIP_SIGNATURE, ZIP_SIGNATURE_FIELDS, open_rom_zip
-from ...types.format import PRIORITY_DIRECTORY, PRIORITY_MULTI_FILE
+from ...types.format import PRIORITY_DIRECTORY, PRIORITY_STEP
 lazy from ...file import open_file
 lazy from ...file.expansion import open_zip_entry
 lazy from ...file.node import FileBase, get_node, join_sibling
@@ -226,7 +226,9 @@ class JADJAR(
     ROM,
     name='Java ME Application with JAD Descriptor',
     id='j2me-jad-jar',
-    priority=PRIORITY_MULTI_FILE,
+    # An archive holding both files also matches as the JAR file on its own, so unlike other multi-file formats, this has
+    # to be preferred over the format of the JAR file.
+    priority=PRIORITY_DIRECTORY - PRIORITY_STEP,
     file_extensions=frozenset({'.jad'}),
     platform=Platform.JAVA_ME,
     media_types=(ROMMedia.DIGITAL_FILE,),

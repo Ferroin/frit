@@ -59,8 +59,7 @@ MIDlet suite, it is the file with the name of the descriptor and the extension `
 
 Supply the path of the `.jad` file to select the ROM; FRIT locates the JAR file automatically. This can also be the
 path of the `.jad` file within an archive that holds both files, or of the archive itself if it holds no other `.jad`
-file and the format is given explicitly. Autodetection reports such an archive as an
-[application archive](#java-me-application-archive-in-jar-format) instead.
+file.
 
 The parser reports the metadata of both files and the combined attributes of the suite, in which the descriptor takes
 precedence over the manifest. The name, version, and vendor of the suite and the size of the JAR file do not have to

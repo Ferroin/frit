@@ -522,8 +522,8 @@ class _J2MEPlugin(
     def rom_info_cache_action(
         self: Self, format_id: str, previous_version: str, current_version: str,
     ) -> ROMInfoCacheAction:
-        # A descriptor next to its JAR file was reported without it.
-        if format_id in ('j2me-jad', 'j2me-jad-jar') and crossed_release(previous_version, current_version, (0, 3, 0)):
+        # A descriptor next to its JAR file was reported without it, and an archive holding both as the JAR file.
+        if format_id in ('j2me-jad', 'j2me-jad-jar', 'j2me-jar') and crossed_release(previous_version, current_version, (0, 3, 0)):
             return ROMInfoCacheAction.REFRESH_ALL
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
