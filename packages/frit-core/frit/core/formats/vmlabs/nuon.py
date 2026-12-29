@@ -11,17 +11,19 @@ from typing import TYPE_CHECKING, Final, Self, cast
 from ..platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMFile, ROMMedia
 from ...rom.flat import FlatROM
-from ...rom.hash import RANotSupported
+from ...rom.hash import DeferredHash, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
 from ...struct import FieldType
 from ...types.format import PRIORITY_DEFAULT
+lazy from ...rom.hash import hash_data
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...rom.helpers.executable.coff import InvalidCOFF, parse_coff
 lazy from ...util import file_size, read_exact, stream_lock
 
 if TYPE_CHECKING:
+    from ...rom.base import ROM
     from ...rom.header.core import BaseHeader
     from ...rom.helpers.executable.coff import COFFHeader, COFFSection
     from ...types.file import ROBinary
@@ -33,6 +35,25 @@ _BLES_MAGIC: Final = b'Bles'
 _ROMDISK_MAGIC: Final = b'NUONROM-DISK'
 _ROMDISK_BOOT_NAMES: Final = frozenset({'cd_app.cof', 'nuon.run'})
 _ROMDISK_ENTRY: Final = Struct('>32sII')
+
+
+class _LibRetroNUONCRC(
+    DeferredHash,
+    name='CRC32 of the stored NUON file',
+):
+    '''RetroArch identifies NUON files by the CRC32 of their complete, unpatched bytes.'''
+    __slots__ = ('_value',)
+
+    def __init__(self: Self) -> None:
+        self._value = ''
+
+    def update(self: Self, rom: ROM) -> None:
+        crc = hash_data(rom['raw'], ('crc32',))['crc32']
+        self._value = f'{crc.upper()}|crc'
+
+    @property
+    def value(self: Self) -> str:
+        return self._value
 
 
 def _coff_entry_point(header: BaseHeader) -> int | None:
@@ -87,7 +108,7 @@ class VMLabsNUONCOFF(
     headers=(VMLabsNUONCOFFHeader,),
     file_size=FileSizeConstraint(minimum=0x14),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=_LibRetroNUONCRC,
 ):
     '''A VM Labs NUON executable in big-endian 0x0120 COFF format.'''
     __slots__ = ()
@@ -185,7 +206,7 @@ class VMLabsNUONBLES(
     headers=(VMLabsNUONBLESHeader,),
     file_size=FileSizeConstraint(minimum=0x68),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=_LibRetroNUONCRC,
 ):
     '''A VM Labs NUON executable in BLES wrapper format.'''
     __slots__ = ()
@@ -287,7 +308,7 @@ class VMLabsNUONROMDisk(
     headers=(VMLabsNUONROMDiskHeader,),
     file_size=FileSizeConstraint(minimum=0x7c),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=_LibRetroNUONCRC,
 ):
     '''A VM Labs NUON program image in NUONROM-DISK format.'''
     __slots__ = ()

@@ -60,3 +60,14 @@ def test_dosbox_pure_cache_action() -> None:
     assert plugin.rom_info_cache_action('dosbox-pure-dosz', '0.3.0', '0.3.1') is ROMInfoCacheAction.REFRESH_METADATA
     assert plugin.rom_info_cache_action('dosbox-pure-dosz', '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
     assert plugin.rom_info_cache_action('dosbox-pure-dosc', '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
+
+
+def test_nuon_cache_action() -> None:
+    plugin_type = export_module.FRIT_PLUGINS['vmlabs_nuon']
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    plugin = plugin_type(None)
+    for format_id in ('vmlabs-nuon-bles', 'vmlabs-nuon-coff', 'vmlabs-nuon-romdisk'):
+        assert plugin.rom_info_cache_action(format_id, '0.2.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
+        assert plugin.rom_info_cache_action(format_id, '0.3.0', '0.3.1') is ROMInfoCacheAction.REFRESH_ALL
+        assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
+    assert plugin.rom_info_cache_action('unknown-raw', '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
