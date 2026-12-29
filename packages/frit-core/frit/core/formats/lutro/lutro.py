@@ -12,7 +12,6 @@ from ...rom.hash import DeferredHash, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.helpers.zip_package import ZIP_SIGNATURE, ZIP_SIGNATURE_FIELDS, script_members
 from ...types.format import PRIORITY_DIRECTORY
-lazy from ...rom.hash import hash_data
 
 if TYPE_CHECKING:
     from typing import Final
@@ -38,7 +37,7 @@ class LutroLibRetroID(
     '''Deferred hash for the libretro ID of a Lutro game package.
 
        RetroArch records `.lutro` packages as `00000000|crc`. Other extensions
-       use the CRC32 of the complete package as stored.'''
+       use the standard flat ROM CRC32.'''
     __slots__ = ('__value',)
 
     def __init__(self: Self) -> None:
@@ -48,8 +47,9 @@ class LutroLibRetroID(
         if rom.path.suffix.lower() == '.lutro':
             self.__value = '00000000|crc'
         else:
-            crc = hash_data(rom['raw'], ('crc32',))['crc32'].upper()
-            self.__value = f'{crc}|crc'
+            crc = rom.hashes._legacy_digest('crc32')
+            assert crc is not None
+            self.__value = f'{crc.upper()}|crc'
 
     @property
     def value(self: Self) -> str:

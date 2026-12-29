@@ -686,7 +686,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [LavaX program in LAV format](./UNSUPPORTED.md#lavax-program-in-lav-format) | ❌ | ❌ | ❌ | — | — |
 | [LavaX program package in PAC format](./UNSUPPORTED.md#lavax-program-package-in-pac-format) | ❌ | ❌ | ❌ | — | — |
 | [LowRes NX program](./rom/lowresnx.md#lowres-nx-program) | ⚠️ | ✅ | ❌ | — | ✅ |
-| [Lutro game package (`.love`, `.lutro`)](./rom/lutro.md#lutro-game-package) | ✅ | ✅ | ❌ | — | ✅ |
+| [Lutro game package](./rom/lutro.md#lutro-game-package) | ✅ | ✅ | ❌ | — | ✅ |
 | [Microsoft Windows CE / Windows Mobile / Tiger Gizmondo native ARM executable in PE32 format](./UNSUPPORTED.md#microsoft-windows-ce--windows-mobile--tiger-gizmondo-native-arm-executable-in-pe32-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Windows CE / Windows Mobile installation cabinet with binary manifest](./UNSUPPORTED.md#microsoft-windows-ce--windows-mobile-installation-cabinet-with-binary-manifest) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Windows CE / Windows Mobile installation cabinet with XML manifest](./UNSUPPORTED.md#microsoft-windows-ce--windows-mobile-installation-cabinet-with-xml-manifest) | ❌ | ❌ | ❌ | — | — |

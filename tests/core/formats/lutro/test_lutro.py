@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Lutro opens .lutro ZIP archives and loads main.lua or main.luac.
+'''Lutro opens .lutro and .love ZIP archives and loads main.lua or main.luac.
 
    https://github.com/libretro/libretro-lutro/blob/master/lutro.c
 
@@ -13,13 +13,15 @@ and uses the stored file's CRC32 for .love packages.
 
 from typing import TYPE_CHECKING
 lazy from zipfile import ZipFile, ZipInfo
-lazy from zlib import crc32
 
 import pytest
 
 from frit.core.formats.lutro.lutro import Lutro, LutroHeader
 from frit.core.types.format import FormatMatch
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROMFile
+lazy from frit.core.rom.hash import verify_recorded_hashes
+lazy from tests.upstream_ids import check_ids, libretro_crc
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -44,7 +46,7 @@ def test_lutro_libretro_crc(suffix: str, use_sentinel: bool, tmp_path: Path) -> 
     data = _write_package(path)
     assert Lutro.file_match(path) == (FormatMatch.STRUCTURE_MATCH if suffix == '.unregistered' else FormatMatch.FULL_MATCH)
     rom = Lutro(path)
-    expected = '00000000|crc' if use_sentinel else f'{crc32(data):08X}|crc'
+    expected = '00000000|crc' if use_sentinel else libretro_crc(data)
     assert rom.hashes['libretro_crc'] == expected
 
 
@@ -59,19 +61,41 @@ def test_lutro_in_zip(entry: str, suffix: str, tmp_path: Path) -> None:
     rom = Lutro(path)
     assert rom.headers[LutroHeader.META.name]['Members'].value == [entry, 'readme.txt']
     assert rom['data'].read() == data
-    expected = '00000000|crc' if suffix == '.lutro' else f'{crc32(data):08X}|crc'
+    expected = '00000000|crc' if suffix == '.lutro' else libretro_crc(data)
     assert rom.hashes['libretro_crc'] == expected
 
 
-def test_love_libretro_crc_uses_stored_bytes(tmp_path: Path) -> None:
+def test_love_libretro_crc_uses_patched_bytes(tmp_path: Path) -> None:
     path = tmp_path / 'game.love'
     data = _write_package(path)
     patch = tmp_path / 'comment.ips'
     patch.write_bytes(b'PATCH' + (len(data) - 1).to_bytes(3, 'big') + b'\x00\x01!EOF')
 
     rom = Lutro(path, patches=(patch,))
-    assert rom['data'].read() == data[:-1] + b'!'
-    assert rom.hashes['libretro_crc'] == f'{crc32(data):08X}|crc'
+    patched = data[:-1] + b'!'
+    assert rom['data'].read() == patched
+    check_ids(rom, patched)
+
+
+@pytest.mark.parametrize('in_zip', (False, True), ids=('already-computed', 'zip-recorded'))
+def test_love_libretro_crc_reuses_whole_file_crc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, in_zip: bool) -> None:
+    path = tmp_path / 'game.love'
+    data = _write_package(path)
+    if in_zip:
+        path = tmp_path / 'package.zip'
+        with ZipFile(path, 'w') as archive:
+            archive.writestr('game.love', data)
+
+    rom = Lutro(path)
+    if not in_zip:
+        assert rom.hashes['crc32'] is not None
+
+    def unexpected_read(_part: ROMFile, _size: int = -1) -> bytes:
+        pytest.fail('libretro CRC read ROM bytes despite an available CRC32')
+
+    monkeypatch.setattr(ROMFile, 'read', unexpected_read)
+    with verify_recorded_hashes(False):
+        check_ids(rom, data)
 
 
 def test_damaged_lutro(tmp_path: Path) -> None:
