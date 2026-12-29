@@ -57,10 +57,12 @@ FRIT CLI so Docker passes the MCP subcommand and its standard streams directly t
 configuration. Host data is accessed through explicit bind mounts to container paths. Run as root by default. Document that files created on writable
 bind mounts can be root-owned on Linux, and show how to pass a UID/GID override with directories writable by that identity.
 
-Use the same Dockerfile for both platforms. Test the final image on each architecture by loading the expected native distributions and extensions,
+Build both platforms from the same Dockerfile and pinned base image indexes, with one Buildx job on each native Linux runner. Test the final image
+on each architecture by loading the expected native distributions and extensions,
 checking the FRIT release version, and opening an MCP session over pipes. Verify that an MCP tool can read a file from a read-only bind mount and
-that diagnostics appear on stderr. Export both platforms as one OCI image index and archive. Verify each platform from that archive, then make the
-verified archive available as a GitHub Actions artifact. Both publishing jobs download that artifact and reuse it for retries while it is retained.
+that diagnostics appear on stderr. Assemble both native build outputs into one OCI image index and archive. Verify each platform from that archive,
+then make the verified archive available as a GitHub Actions artifact. Both publishing jobs download that artifact and reuse it for retries while it
+is retained.
 
 ### Release workflow
 
@@ -141,8 +143,8 @@ keeps existing full-version tags in place and advances moving tags only to highe
 | `Dockerfile` | Create the two-stage build. In the first stage, build wheels for locked third-party dependencies that lack compatible wheels. Install the locked third-party wheels and the exact first-party release wheels into a virtual environment at `/opt/frit`. Copy it at the same path into the slim runtime and use its `frit` executable as the entrypoint. Keep the default root identity. |
 | `.dockerignore` | Limit the build context to the Dockerfile and staged wheel and dependency inputs. Exclude source checkouts, local environments, and credentials. |
 | [`pyproject.toml`](../../pyproject.toml) and [`uv.lock`](../../uv.lock) | Add a Docker dependency group for `frit-frontend-cli[mcp]` and `frit-core[all]`. This retains optional hash and RAR support in addition to native extensions and network access. Keep the Docker group out of default development groups. Add `hadolint-bin==2.15.1` to the development group with markers matching its supported Linux and macOS wheels. |
-| [`.github/ci.yml`](../../.github/ci.yml) and [`.github/scripts/ci-config.py`](../../.github/scripts/ci-config.py) | Add and validate the mapping from OCI platform to the existing Linux wheel artifact and native verification runner. Export it for the image workflow. Use the existing tool-version configuration for uv. |
-| `.github/workflows/docker-image.yml` | Create a reusable build and verification workflow. Download the common and mapped platform wheels and export the locked third-party dependency set and stage pinned wheel or source distribution inputs for the Docker builder. Build once for both platforms with Buildx and export an OCI archive. Verify the platform images from that archive in parallel on the native Linux runners. Expose the artifact name and expected digests to successful callers. |
+| [`.github/ci.yml`](../../.github/ci.yml) and [`.github/scripts/ci-config.py`](../../.github/scripts/ci-config.py) | Add and validate the mapping from OCI platform to the existing Linux wheel artifact and native build and verification runner. Export it for the image workflow. Use the existing tool-version configuration for uv. |
+| `.github/workflows/docker-image.yml` | Create a reusable build and verification workflow. Download the common and mapped platform wheels and export the locked third-party dependency set and stage pinned wheel or source distribution inputs for the Docker builder. Build and export each platform with Buildx on its native runner, then assemble the outputs into a single OCI archive. Verify the platform images from that archive in parallel on the native Linux runners. Expose the artifact name and expected digests to successful callers. |
 | [`.github/workflows/build.yml`](../../.github/workflows/build.yml) | Keep the existing PyPI and GitHub draft jobs and add the Docker image workflow plus distinct Docker Hub and Quay.io jobs. Skip Docker release jobs for a non-stable version. Each publishing job requires successful PyPI publishing and image verification. Use distinct GitHub Actions environments and each environment's `REGISTRY_USERNAME` and `REGISTRY_TOKEN` secrets. Scope credentials to the destination repository. |
 | [`.github/workflows/review.yml`](../../.github/workflows/review.yml) | Build and verify images without registry credentials when a pull request changes image inputs or requests all artifact checks. Ensure the existing wheel build runs for those inputs. Map `hadolint-bin` changes to the Hadolint hook. |
 | [`.pre-commit-config.yaml`](../../.pre-commit-config.yaml) | Add the required Hadolint hook for `Dockerfile`. Invoke the locked tool on supported hosts and report that the Linux CI job runs the check when the local host has no wheel. |
