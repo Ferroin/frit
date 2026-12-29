@@ -15,7 +15,7 @@ lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.formats.sony.conftest import Disc, build_track
 lazy from tests.core.rom.optical.chd.builder import build_v5_uncompressed, cht2
 lazy from tests.disc_descriptors import check_descriptor_formats
-lazy from tests.pregap_images import check_cue_pregap
+lazy from tests.pregap_images import check_chd_pregap, check_cue_pregap
 lazy from tests.upstream_ids import check_libretro_id, retroarch_chd_crc, retroarch_cue_crc
 
 if TYPE_CHECKING:
@@ -70,7 +70,8 @@ def test_ccd_mds_nrg(tmp_path: Path) -> None:
     check_descriptor_formats(cue, NeoGeoCDCUE, NeoGeoCDCCD, NeoGeoCDMDS, ra_hash=True, nrg_format=NeoGeoCDNRG, toc_format=NeoGeoCDTOC)
 
 
-def test_stored_pregap_crc(tmp_path: Path) -> None:
-    '''RetroArch includes a pregap stored in the file of the data track in the CRC32.'''
+def test_pregap_crc(tmp_path: Path) -> None:
+    '''RetroArch includes the pregap of the data track in the CRC32 if the image stores it, and zero bytes for others in CHD images.'''
     raw = build_track(Disc(files={'IPL.TXT': b'GAME.PRG,0,0\r\n', 'GAME.PRG': b'example program'}, mode=1, license=False))
     check_cue_pregap(NeoGeoCDCUE, tmp_path, 'MODE1/2352', raw)
+    check_chd_pregap(NeoGeoCDCHD, tmp_path, 'MODE1_RAW', raw)

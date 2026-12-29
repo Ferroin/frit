@@ -504,7 +504,7 @@ def test_cache_refreshes_cds_with_graphics(format_id: str) -> None:
     plugin = plugin_type(None)
     assert plugin.rom_info_cache_action(format_id, '0.3.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
     assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
-    assert plugin.rom_info_cache_action('media-audio-cd-chd', '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
+    assert plugin.rom_info_cache_action('media-audio-cd-toc', '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
 
 
 def test_cache_refreshes_lutro_package_reports() -> None:

@@ -37,7 +37,7 @@ lazy from frit.core.rom.optical.base import CDUserData
 lazy from frit.core.rom.optical.cue import CUESheet, CUETrack
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import check_descriptor_formats
-lazy from tests.pregap_images import check_cue_pregap
+lazy from tests.pregap_images import check_chd_pregap, check_cue_pregap
 lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_cue_crc
 
 if TYPE_CHECKING:
@@ -166,7 +166,8 @@ def test_real_chd(get_test_data: Callable[[str], Path]) -> None:
     track = _read(rom['track02'])
     assert hashlib.sha1(track).hexdigest() == CD_ISO_SHA1
     _check_real_disc(rom, track)
-    check_libretro_id(rom, libretro_crc(track))
+    # The metadata gives track 2 a pregap of 225 sectors that is not stored, for which RetroArch reads zero bytes.
+    check_libretro_id(rom, libretro_crc(bytes(225 * 2048) + track))
     assert sorted(rom) == ['data', 'raw'] + [f'track{number:02}' for number in range(1, 8)]
     assert _read(rom['raw']) == path.read_bytes()
 
@@ -410,6 +411,7 @@ def test_ccd_mds_nrg(write_disc: DiscWriter) -> None:
     check_descriptor_formats(cue, CDROM2CUE, CDROM2CCD, CDROM2MDS, ra_hash=True, nrg_format=CDROM2NRG, toc_format=CDROM2TOC)
 
 
-def test_stored_pregap_crc(tmp_path: Path) -> None:
-    '''RetroArch includes a pregap stored in the file of the data track in the CRC32.'''
+def test_pregap_crc(tmp_path: Path) -> None:
+    '''RetroArch includes the pregap of the data track in the CRC32 if the image stores it, and zero bytes for others in CHD images.'''
     check_cue_pregap(CDROM2CUE, tmp_path, 'MODE1/2352', build_track(), audio_first=True)
+    check_chd_pregap(CDROM2CHD, tmp_path, 'MODE1_RAW', build_track(), audio_first=True)

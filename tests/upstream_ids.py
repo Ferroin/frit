@@ -10,10 +10,11 @@ import hashlib
 import re
 import zlib
 
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Iterator, Mapping, Sequence
     from pathlib import Path
 
     from frit.core.rom.base import ROM
@@ -123,26 +124,31 @@ def retroarch_cue_crc(cue: Path) -> str | None:
         return libretro_crc(stream.read(size))
 
 
-def retroarch_chd_crc(tracks: Sequence[tuple[str, bytes]]) -> str | None:
+def retroarch_chd_crc(tracks: Sequence[tuple[str, bytes]], pregaps: Mapping[int, int] = MappingProxyType({})) -> str | None:
     '''The libretro ID RetroArch records for a CHD image without a serial number that it detects, or None if it has none.
 
-       `tracks` holds the CHD track type and the sector data stored for each track, without pregaps. This follows
+       `tracks` holds the CHD track type and the sector data stored for each track, including a pregap with a PGTYPE
+       starting with `V`, which is part of the frames of the track. `pregaps` maps the numbers of tracks with any other
+       pregap to its length in sectors, for which the CHD stream reads zero bytes ahead of the track. This follows
        task_database_crc_open() in tasks/task_database_cue.c and chdstream_find_special_track() and chdstream_open() in
        libretro-common/streams/chd_stream.c: a first track starting with the sync pattern of a raw sector is selected
        for CD-i discs, and otherwise the first DVD track, or else the non-AUDIO track with the most frames, the first of
        them if several have as many. The ID is the CRC32 of the sectors of that track, which the CHD stream reads in
        full for raw tracks and as 2048 bytes for cooked mode 1 tracks.'''
     sizes = {'MODE1': 2048, 'MODE1_RAW': _RAW_SECTOR, 'MODE2_RAW': _RAW_SECTOR, 'AUDIO': _RAW_SECTOR}
-    if tracks and tracks[0][1].startswith(_CDI_MAGIC):
-        return libretro_crc(tracks[0][1])
+    streams = [
+        bytes(pregaps.get(number, 0) * sizes.get(kind, 0)) + data for number, (kind, data) in enumerate(tracks, 1)
+    ]
+    if streams and streams[0].startswith(_CDI_MAGIC):
+        return libretro_crc(streams[0])
     selected: bytes | None = None
     largest = 0
-    for kind, data in tracks:
+    for (kind, data), stream in zip(tracks, streams, strict=True):
         if kind == 'DVD':
             return libretro_crc(data)
         if kind != 'AUDIO' and len(data) // sizes[kind] > largest:
             largest = len(data) // sizes[kind]
-            selected = data
+            selected = stream
     return None if selected is None else libretro_crc(selected)
 
 

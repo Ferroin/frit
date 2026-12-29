@@ -13,18 +13,23 @@
 
 from typing import TYPE_CHECKING, cast
 lazy import io
+lazy import struct
 lazy import zlib
+
+lazy from types import SimpleNamespace
 
 import pytest
 
 from frit.core.rom.optical import retroarch
 from frit.core.rom.optical.retroarch import LibRetroBareImage, detect_system, ps2_serial, psp_serial, serial, wii_serial
+lazy from frit.core.file import open_file
 lazy from frit.core.formats.sony.ps1 import PlayStationRaw
 lazy from frit.core.rom.base import ROMFile
-lazy from frit.core.rom.optical.base import DiscSource
+lazy from frit.core.rom.optical.base import DiscSource, load_chd
 lazy from frit.core.rom.optical.cue import CUETrack, CUETrackType
 lazy from frit.core.rom.systems import dreamcast, gamecube, megacd, playstation, saturn
 lazy from tests.core.formats.sony.conftest import Disc, build_track, exe
+lazy from tests.core.rom.optical.chd.builder import build_v5_uncompressed, cht2
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -275,13 +280,18 @@ def test_chd_track() -> None:
     assert retroarch.chd_track((audio, small, large, tie), first=False) is large
     cdi = _track(1, CUETrackType.AUDIO, b'\0' + b'\xff' * 10 + b'\0' + bytes(2340))
     assert retroarch.chd_track((cdi, large), first=False) is cdi
+    # Zero bytes are read ahead of a track with a pregap that is not stored, instead of the sync pattern.
+    assert retroarch.chd_track((cdi, large), first=False, pregaps={1: 2}) is large
+    # Pregaps that are not stored are not counted when comparing tracks.
+    assert retroarch.chd_track((audio, small, large, tie), first=False, pregaps={2: 9}) is large
 
 
 def _source(name: str, raw: bytes, files: dict[str, bytes], tracks: tuple[CUETrack, ...] = (), *, chd: bool = False) -> DiscSource:
     return DiscSource(
         raw=ROMFile(file=io.BytesIO(raw), name=name), files=frozendict({key: io.BytesIO(value) for key, value in files.items()}),
         separate_files=not chd, tracks=tracks, libretro_source=name, lbas=tuple(0 for _ in tracks),
-        chd=cast('CHDFile', object()) if chd else None,
+        # DVD-style images have no track metadata.
+        chd=cast('CHDFile', SimpleNamespace(find_metadata=lambda _tag: iter(()))) if chd else None,
     )
 
 
@@ -342,3 +352,52 @@ def test_disc_crc_data_gdi() -> None:
     assert crc_data.name == 'c.bin'
     assert crc_data.read() == files['c.bin']
     assert retroarch.disc_crc_data(_source('disc.gdi', b'4\n', files, tracks((CUETrackType.AUDIO,) * 4)), 'disc.gdi') is None
+
+
+@pytest.mark.parametrize(('pgtype', 'prefix'), (
+    pytest.param('MODE1', bytes(2 * 2048), id='not-stored'),
+    pytest.param('VMODE1', b'', id='stored'),
+    # Such a pregap is not exposed by the CUE sheet FRIT makes for the image, as its sectors have another size.
+    pytest.param('VMODE1_RAW', b'', id='stored-other-size'),
+))
+def test_chd_pregap(tmp_path: Path, pgtype: str, prefix: bytes) -> None:
+    '''All frames stored for the track of a CHD image are read, and zero bytes for a pregap that is not stored.'''
+    frames = [bytes((number,)) * 2048 for number in range(1, 41)]
+    frames[18] = _at(0x8, b'PSP GAME', 2048)
+    frames[20] = b'ULUS-10041'.ljust(2048, b'\0')
+    contents = b''.join(frame.ljust(2448, b'\0') for frame in frames)
+    image = bytearray(build_v5_uncompressed(
+        hunk_bytes=len(contents), blocks=(1,), data=contents, metadata=[cht2(1, 'MODE1', len(frames), pregap=2, pgtype=pgtype)],
+    ))
+    struct.pack_into('>I', image, 0x3c, 2448)
+    path = tmp_path / 'disc.chd'
+    path.write_bytes(image)
+    source = load_chd(open_file(path))
+    crc_data = retroarch.disc_crc_data(source, 'disc.chd')
+
+    assert crc_data is not None
+    data = prefix + b''.join(frames)
+    assert crc_data.read() == data
+    for offset in (0, 2047, 2 * 2048 - 1, 2 * 2048, len(data)):
+        crc_data.seek(offset)
+        assert crc_data.tell() == offset
+        assert crc_data.read(9) == data[offset:offset + 9]
+    # The magic number of PSP discs is in sector 16, counting from the start of the data that is read.
+    assert retroarch.disc_serial(source, 'disc.chd') == serial(data, '')
+
+
+def test_zeros() -> None:
+    stream = retroarch._Zeros(10)
+
+    assert stream.read(4) == bytes(4)
+    assert stream.tell() == 4
+    assert stream.read() == bytes(6)
+    assert stream.read(1) == b''
+    assert stream.seek(-3, io.SEEK_END) == 7
+    assert stream.seek(1, io.SEEK_CUR) == 8
+    assert stream.read(9) == bytes(2)
+    assert stream.seek(20) == 20
+    assert stream.read() == b''
+    stream.close()
+    assert not stream.closed
+    assert stream.name == 'Pregap'

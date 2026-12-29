@@ -56,7 +56,7 @@ lazy from frit.core.rom.optical.base import CDUserData
 lazy from frit.core.rom.optical.cue import CUESheet, CUETrack, CUETrackType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import check_descriptor_formats
-lazy from tests.pregap_images import check_cue_pregap
+lazy from tests.pregap_images import check_chd_pregap, check_cue_pregap
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -461,6 +461,7 @@ def test_ccd_mds_nrg(write_disc: DiscWriter) -> None:
     )
 
 
-def test_stored_pregap_crc(tmp_path: Path) -> None:
-    '''RetroArch includes a pregap stored in the file of the data track in the CRC32.'''
+def test_pregap_crc(tmp_path: Path) -> None:
+    '''RetroArch includes the pregap of the data track in the CRC32 if the image stores it, and zero bytes for others in CHD images.'''
     check_cue_pregap(ThreeDOCUE, tmp_path, 'MODE1/2352', build_track())
+    check_chd_pregap(ThreeDOCHD, tmp_path, 'MODE1_RAW', build_track())

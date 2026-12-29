@@ -48,7 +48,7 @@ lazy from frit.core.rom.base import ROM, ROMViewRole, ViewDerivation
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import cbn_image, check_descriptor_formats
-lazy from tests.pregap_images import check_cue_pregap
+lazy from tests.pregap_images import check_chd_pregap, check_cue_pregap
 lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_serial
 
 if TYPE_CHECKING:
@@ -836,6 +836,7 @@ def test_match_archive_undetectable(tmp_path: Path) -> None:
     assert PlayStationISO._match_format(path) is FormatMatch.UNDETECTABLE
 
 
-def test_stored_pregap_crc(tmp_path: Path) -> None:
-    '''RetroArch includes a pregap stored in the file of the data track in the CRC32.'''
+def test_pregap_crc(tmp_path: Path) -> None:
+    '''RetroArch includes the pregap of the data track in the CRC32 if the image stores it, and zero bytes for others in CHD images.'''
     check_cue_pregap(PlayStationCUE, tmp_path, 'MODE2/2352', build_track(Disc(files={'PSX.EXE': exe()}, license=False)))
+    check_chd_pregap(PlayStationCHD, tmp_path, 'MODE2_RAW', build_track(Disc(files={'PSX.EXE': exe()}, license=False)))

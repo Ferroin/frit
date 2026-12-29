@@ -218,23 +218,28 @@ _CHD_PLUGINS: Final = frozendict({
 })
 _CHD_CHANGES: Final = frozendict({
     ('fallback', 'disc'): frozendict({'unknown-chd': (0, 2, 0)}),
-    # The libretro IDs of BIN/CUE images are also found if the CUE sheet names files with UTF-8 characters.
-    ('media', 'bd'): frozendict({'media-bd-video-cue': (0, 3, 0)}),
+    # The libretro IDs of BIN/CUE images are also found if the CUE sheet names files with UTF-8 characters, and those
+    # of CD-style CHD images include the pregap of the data track.
+    ('media', 'bd'): frozendict({'media-bd-video-chd-cd': (0, 3, 0), 'media-bd-video-cue': (0, 3, 0)}),
     ('media', 'cd'): frozendict({
+        'media-audio-cd-chd': (0, 3, 0),
         'media-audio-cd-cue': (0, 3, 0),
-        'media-cdeg-cue': (0, 3, 0),
-        'media-cdg-cue': (0, 3, 0),
-        'media-enhanced-cd-cue': (0, 3, 0),
-        'media-pcd-cue': (0, 3, 0),
-        'media-svcd-cue': (0, 3, 0),
-        'media-vcd-cue': (0, 3, 0),
-        # The tracks are also offered with their graphics.
         'media-cdeg-chd': (0, 3, 0),
+        'media-cdeg-cue': (0, 3, 0),
         'media-cdg-chd': (0, 3, 0),
+        'media-cdg-cue': (0, 3, 0),
+        'media-enhanced-cd-chd': (0, 3, 0),
+        'media-enhanced-cd-cue': (0, 3, 0),
+        'media-pcd-chd': (0, 3, 0),
+        'media-pcd-cue': (0, 3, 0),
+        'media-svcd-chd': (0, 3, 0),
+        'media-svcd-cue': (0, 3, 0),
+        'media-vcd-chd': (0, 3, 0),
+        'media-vcd-cue': (0, 3, 0),
     }),
-    ('media', 'dvd'): frozendict({'media-dvd-video-cue': (0, 3, 0)}),
-    ('media', 'sacd'): frozendict({'media-sacd-cue': (0, 3, 0)}),
-    ('media', 'umd'): frozendict({'media-umd-video-cue': (0, 3, 0)}),
+    ('media', 'dvd'): frozendict({'media-dvd-video-chd-cd': (0, 3, 0), 'media-dvd-video-cue': (0, 3, 0)}),
+    ('media', 'sacd'): frozendict({'media-sacd-chd-cd': (0, 3, 0), 'media-sacd-cue': (0, 3, 0)}),
+    ('media', 'umd'): frozendict({'media-umd-video-chd-cd': (0, 3, 0), 'media-umd-video-cue': (0, 3, 0)}),
     # The libretro ID uses the data track that RetroArch selects.
     ('nec', 'pcecd'): frozendict({'nec-pc-engine-cd-chd': (0, 3, 0), 'nec-pc-engine-cd-cue': (0, 3, 0)}),
     ('nec', 'pcfx'): frozendict({'nec-pc-fx-chd': (0, 3, 0), 'nec-pc-fx-cue': (0, 3, 0)}),

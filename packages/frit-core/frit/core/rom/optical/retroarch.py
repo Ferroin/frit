@@ -15,7 +15,10 @@ from typing import TYPE_CHECKING, Final, Self
 lazy import zlib
 
 from ..hash import DeferredHash
-lazy from .base import OpticalROM, libretro_disc_suffix
+from ...types.file import ROFileBase
+lazy from .base import ConcatenatedROMPart, OpticalROM, libretro_disc_suffix
+lazy from .chd.cd import stored_tracks
+lazy from .chd.file import CHDError
 lazy from .cue import CUETrackType
 lazy from ..base import ROMFile
 lazy from ..systems import dreamcast, gamecube, megacd, playstation, saturn
@@ -25,6 +28,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
 
     from .base import DiscSource
+    from .chd.file import CHDFile
     from .cue import CUETrack
     from ..base import ROM, ROMPart
     from ...types.file import ROBinary
@@ -372,8 +376,47 @@ def cue_track(sheet: bytes, files: Mapping[str, ROBinary], *, first: bool) -> tu
     return selected
 
 
-def chd_track(tracks: Sequence[CUETrack], *, first: bool) -> CUETrack | None:
+class _Zeros(ROFileBase):
+    '''A stream of zero bytes.
+
+       Instances MUST NOT be used from several threads at once.'''
+    __slots__ = ('__position', '__size')
+
+    def __init__(self: Self, size: int) -> None:
+        self.__size = size
+        self.__position = 0
+
+    def read(self: Self, size: int = -1) -> bytes:
+        remaining = max(0, self.__size - self.__position)
+        count = remaining if size < 0 else min(size, remaining)
+        self.__position += count
+        return bytes(count)
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        self.__position = offset + (0, self.__position, self.__size)[whence]
+        return self.__position
+
+    def tell(self: Self) -> int:
+        return self.__position
+
+    def close(self: Self) -> None:
+        pass
+
+    @property
+    def closed(self: Self) -> bool:
+        return False
+
+    @property
+    def name(self: Self) -> str:
+        return 'Pregap'
+
+
+def chd_track(tracks: Sequence[CUETrack], *, first: bool, pregaps: Mapping[int, int] = frozendict()) -> CUETrack | None:
     '''The track RetroArch reads from a CHD image holding `tracks`, or None if it reads none.
+
+       `tracks` MUST hold all of the frames stored for each track, including those of a stored pregap, and `pregaps`
+       the lengths in sectors of pregaps that are not stored, by track number. RetroArch reads zero bytes for the
+       latter ahead of the track, but does not count them when comparing tracks.
 
        The first track is read if it starts with the sync pattern of a raw sector, as CD-i discs store their data in
        AUDIO tracks. Otherwise, if `first`, the first track that is not an AUDIO track is read for the serial number,
@@ -382,10 +425,11 @@ def chd_track(tracks: Sequence[CUETrack], *, first: bool) -> CUETrack | None:
     if not tracks:
         return None
 
-    with preserve_stream_position(tracks[0]):
-        tracks[0].seek(0)
-        if tracks[0].read(len(_CD_SYNC)) == _CD_SYNC:
-            return tracks[0]
+    if not pregaps.get(tracks[0].number):
+        with preserve_stream_position(tracks[0]):
+            tracks[0].seek(0)
+            if tracks[0].read(len(_CD_SYNC)) == _CD_SYNC:
+                return tracks[0]
 
     data = [track for track in tracks if track.track_type is not CUETrackType.AUDIO]
 
@@ -398,16 +442,36 @@ def chd_track(tracks: Sequence[CUETrack], *, first: bool) -> CUETrack | None:
     return max(data, key=lambda track: (track.size // track.sector_size, -track.number))
 
 
+def _chd_data(chd: CHDFile, tracks: Sequence[CUETrack], *, first: bool) -> ROMPart | None:
+    '''The data RetroArch reads from the track chd_track() selects from a CHD image, or None if it selects none.
+
+       chdstream_open() reads the frames stored for the track, which include a pregap with a PGTYPE starting with `V`.
+       It takes other pregaps to be stored separately, and presents zero bytes in place of them.'''
+    try:
+        stored = stored_tracks(chd, tracks)
+    except CHDError:
+        # DVD-style images describe no tracks, and are read as a single track.
+        return chd_track(tracks, first=first)
+
+    pregaps = {info.number: info.pregap for info, _ in stored if info.pregap and not info.pregap_stored}
+    track = chd_track(tuple(track for _, track in stored), first=first, pregaps=pregaps)
+
+    if track is None or track.number not in pregaps:
+        return track
+
+    return ConcatenatedROMPart((_Zeros(pregaps[track.number] * track.sector_size), track), name=track.name)
+
+
 def disc_serial(source: DiscSource, name: str) -> str | None:
     '''The serial number RetroArch reads from the BIN/CUE, CHD, or ISO image `source` loaded from the file `name`.
 
        The serial number is read as described for serial(), without a disc suffix, from the span cue_track() selects
-       for BIN/CUE images, the track chd_track() selects for CHD images, and the whole file for ISO images. None is
-       returned for other images, which RetroArch does not read the serial number of.'''
+       for BIN/CUE images, the track chd_track() selects for CHD images, with its pregap, and the whole file for ISO
+       images. None is returned for other images, which RetroArch does not read the serial number of.'''
     suffix = name.lower().rpartition('.')[2]
 
     if source.chd is not None:
-        track = chd_track(source.tracks, first=True)
+        track = _chd_data(source.chd, source.tracks, first=True)
         if track is None:
             return None
         data: ROBinary = track
@@ -430,12 +494,12 @@ def disc_serial(source: DiscSource, name: str) -> str | None:
 def disc_crc_data(source: DiscSource, name: str) -> ROMPart | None:
     '''The data RetroArch computes the CRC32 of for the BIN/CUE, CHD, or GDI image `source` loaded from the file `name`.
 
-       This is the span cue_track() selects for BIN/CUE images, the track chd_track() selects for CHD images, and the
-       file gdi_find_track_internal() selects for GDI images, which is the largest file holding a track that is not
-       an AUDIO track, the first of equally large ones. None is returned for other images, which RetroArch identifies
-       only by serial number or by the CRC32 of the whole file, and if no data is selected.'''
+       This is the span cue_track() selects for BIN/CUE images, the track chd_track() selects for CHD images, with its
+       pregap, and the file gdi_find_track_internal() selects for GDI images, which is the largest file holding a track
+       that is not an AUDIO track, the first of equally large ones. None is returned for other images, which RetroArch
+       identifies only by serial number or by the CRC32 of the whole file, and if no data is selected.'''
     if source.chd is not None:
-        return chd_track(source.tracks, first=False)
+        return _chd_data(source.chd, source.tracks, first=False)
 
     suffix = name.lower().rpartition('.')[2]
 

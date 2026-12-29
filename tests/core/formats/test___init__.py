@@ -67,16 +67,17 @@ def test_playstation_2_cache_action() -> None:
 
 
 @pytest.mark.parametrize('module', ('bd', 'cd', 'dvd', 'sacd', 'umd'))
-def test_media_cue_cache_action(module: str) -> None:
-    '''BIN/CUE images MUST be hashed again for the release that finds files with UTF-8 names for their libretro IDs.'''
+def test_media_libretro_cache_action(module: str) -> None:
+    '''BIN/CUE and CD-style CHD images MUST be hashed again for the release that changes how their libretro IDs are found.'''
     plugin_type = export_module.FRIT_PLUGINS[f'media_{module}']
     assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
     plugin = plugin_type(None)
+    suffixes = ('-cue', '-chd' if module == 'cd' else '-chd-cd')
     format_ids = [
         fmt.META.id for fmt in FORMAT_REGISTRY.formats.values()
-        if fmt.__module__ == f'frit.core.formats.media.{module}' and fmt.META.id.endswith('-cue')
+        if fmt.__module__ == f'frit.core.formats.media.{module}' and fmt.META.id.endswith(suffixes)
     ]
-    assert format_ids
+    assert {format_id.endswith('-cue') for format_id in format_ids} == {False, True}
     for format_id in format_ids:
         assert plugin.rom_info_cache_action(format_id, '0.3.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL, format_id
         assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP, format_id
