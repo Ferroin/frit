@@ -21,7 +21,7 @@ lazy from frit.core.file.node import Archive, ArchiveMemberFile, get_node
 lazy from frit.core.util import has_extension, path_fingerprint, record_path_dependency, stream_lock, track_path_dependencies
 
 from .match import IDENTIFIERS, WEAK_HASHES, DatabaseMatch, ItemMatch, MatchKind, MatchSubject, ROMMatcher, entry_kind, item_matches_view
-from .types import DatabaseEntry, DatabaseMetadata, DumpStatus, ItemKind, SupportStatus
+from .types import MATCH_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, ItemKind, SupportStatus
 lazy from .match import own_sheet, unmatched_items
 lazy from .write import WritableDatabase
 lazy from ..util import open_shared
@@ -189,7 +189,7 @@ class _DatabaseIndex(_MatchIndex):
        indexes of the entries and files they are recorded for, and
        `hash_names` holds the names that appear in it. `sizes` holds the
        recorded file sizes, and `unsized` is True if any non-disk file has
-       a hash and no size. `serials` and `names` map casefolded serial numbers
+       one of the MATCH_HASHES and no size. `serials` and `names` map casefolded serial numbers
        and names of entries and of their files, without extensions, to the
        indexes of the entries they are recorded for.'''
     hashes: dict[tuple[str, str], list[tuple[int, int]]]
@@ -224,7 +224,7 @@ class _DatabaseIndex(_MatchIndex):
 
                 if item.size is not None:
                     sizes.add(item.size)
-                elif item.kind is not ItemKind.DISK and item.hashes:
+                elif item.kind is not ItemKind.DISK and not item.hashes.keys().isdisjoint(MATCH_HASHES):
                     unsized = True
 
                 entry_names.add(PurePosixPath(item.name).stem.casefold())

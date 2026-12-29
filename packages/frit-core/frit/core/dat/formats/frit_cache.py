@@ -313,8 +313,9 @@ def write_index(index: _DatabaseIndex, path: Path, /, *, chunks: Iterable[tuple[
        - `chunks`: The compressed entry chunks from `chunks`, as pairs of
          zero-based `id` and a `data` BLOB.
        - `meta`: `key` and `value` pairs, with `format` set to FORMAT, and
-         `unsized` set to 1 if any non-disk file has a hash and no size, and
-         otherwise to 0. Older indexes may set it to 1 for any unsized file.
+         `unsized` set to 1 if any non-disk file has one of the MATCH_HASHES
+         and no size, and otherwise to 0. Older indexes may set it to 1 for
+         any unsized file.
        - `hash_names`: The names of the hashes and identifiers recorded,
          as `name`, numbered by `id`.
        - `hashes`: The hashes and identifiers of files, as the `id` of
