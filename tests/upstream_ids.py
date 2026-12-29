@@ -49,11 +49,17 @@ def check_ids(rom: ROM, data: bytes, *, ra_data: bytes | None = None) -> None:
 
 
 def _cue_tokens(text: str) -> Iterator[str]:
-    '''The tokens of a CUE sheet, without one that the sheet ends in, which task_database_cue_get_token() drops.'''
+    '''The tokens of a CUE sheet as task_database_cue_get_token() leaves them in the buffer they are all read into.
+
+       A token that the sheet ends in is not terminated, so what is left of earlier tokens in the buffer follows it.'''
+    buffer = ''
     for match in _CUE_TOKEN.finditer(text):
+        token = match[1] if match[1] is not None else match[2]
         if match[1] is None and match.end() == len(text):
+            yield (token + buffer[len(token):]).partition('\0')[0]
             return
-        yield match[1] if match[1] is not None else match[2]
+        buffer = token + '\0' + buffer[len(token) + 1:]
+        yield token
 
 
 def retroarch_cue_crc(cue: Path) -> str | None:
@@ -63,8 +69,8 @@ def retroarch_cue_crc(cue: Path) -> str | None:
        data track spanning the most bytes is selected, counting from its first INDEX to the next INDEX of another
        track or the end of its file, with every INDEX converted to a byte offset as if sectors held 2352 bytes. A first
        AUDIO track starting with the sync pattern of a raw sector counts as a CD-i data track. The ID is the CRC32 of
-       the selected span of its file. There is none if the sheet ends in the time of an INDEX without a line break, as
-       that token is dropped, which RetroArch then takes for an invalid time. The fallback to the first track of a
+       the selected span of its file. There is none if an INDEX has an invalid time, which it can also have if
+       the sheet does not end in a line break, as described for _cue_tokens(). The fallback to the first track of a
        second session is not followed.'''
     tokens = _cue_tokens(cue.read_text())
     largest = 0
@@ -101,10 +107,10 @@ def retroarch_cue_crc(cue: Path) -> str | None:
                         is_data = stream.read(len(_CDI_MAGIC)) == _CDI_MAGIC
             case 'INDEX':
                 next(tokens)
-                time = next(tokens, None)
+                time = re.fullmatch(r'(\d+):(\d+):(\d+)(?:[ \t].*)?', next(tokens))
                 if time is None:
                     return None
-                minutes, seconds, frames = map(int, time.split(':'))
+                minutes, seconds, frames = map(int, time.groups())
                 last_index = ((minutes * 60 + seconds) * 75 + frames) * _RAW_SECTOR
                 if cand_track != -1 and track != cand_track:
                     update()

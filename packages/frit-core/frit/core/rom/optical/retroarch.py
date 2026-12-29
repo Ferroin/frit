@@ -25,7 +25,7 @@ lazy from ..systems import dreamcast, gamecube, megacd, playstation, saturn
 lazy from ...util import preserve_stream_position
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
 
     from .base import DiscSource
     from .chd.file import CHDFile
@@ -221,32 +221,62 @@ _MAX_TOKEN_LEN: Final = 255
 _SERIAL_PROBE_SPAN: Final = 600 * 1024
 
 
-def _cue_tokens(sheet: bytes) -> Iterator[bytes]:
-    '''The tokens task_database_cue_get_token() reads from `sheet`, which drops a token that the sheet ends in.'''
-    token = bytearray()
-    quoted = False
+class _CUETokens:
+    '''The tokens task_database_cue_get_token() reads from a CUE sheet.
 
-    for byte in sheet:
-        if byte in b' \t\r\n' and not quoted:
-            if token:
-                yield bytes(token)
-                token.clear()
-            continue
+       RetroArch reads every token into the same buffer, and ends it with a NUL byte. If the sheet ends in a token, as
+       it does without a final line break, the token is reported as missing, but it has already been written over the
+       start of the previous ones without a NUL byte. RetroArch does not check for that within a line, so that
+       `00:00:00` following `MODE1/2352` is read as `00:00:0052`. Parts of the buffer that were never written are
+       undefined in RetroArch, and are taken as NUL bytes.
 
-        if byte == 0x22:
-            if not token:
+       Instances MUST NOT be used from several threads at once.'''
+    __slots__ = ('__buffer', '__position', '__sheet')
+
+    def __init__(self: Self, sheet: bytes) -> None:
+        self.__sheet = sheet
+        self.__position = 0
+        self.__buffer = bytearray(_MAX_TOKEN_LEN)
+
+    def read(self: Self) -> bool:
+        '''Read the next token into `token`, and return whether there was a complete one.'''
+        length = 0
+        quoted = False
+
+        while self.__position < len(self.__sheet):
+            byte = self.__sheet[self.__position]
+            self.__position += 1
+
+            if byte in b' \t\r\n' and not (quoted and length):
+                if not length:
+                    continue
+                break
+
+            if byte == 0x22:
+                if length:
+                    break
                 quoted = True
                 continue
-            yield bytes(token)
-            token.clear()
-            quoted = False
-            continue
 
-        token.append(byte)
-        if len(token) == _MAX_TOKEN_LEN - 1:
-            yield bytes(token)
-            token.clear()
-            quoted = False
+            self.__buffer[length] = byte
+            length += 1
+            if length == _MAX_TOKEN_LEN - 1:
+                break
+        else:
+            return False
+
+        self.__buffer[length] = 0
+        return True
+
+    @property
+    def token(self: Self) -> bytes:
+        '''The contents of the buffer.'''
+        return bytes(self.__buffer.split(b'\0', 1)[0])
+
+    def next(self: Self) -> bytes:
+        '''The contents of the buffer after reading the next token, whether or not there was a complete one.'''
+        self.read()
+        return self.token
 
 
 def _size(file: ROBinary) -> int:
@@ -257,8 +287,9 @@ def _size(file: ROBinary) -> int:
 def _index_offset(value: bytes) -> int | None:
     '''The byte offset of a CUE INDEX time, or None if RetroArch rejects it.
 
-       Each field is read with strtol(), which reads an empty field as 0 but rejects a sign without digits.'''
-    match = re.fullmatch(rb'((?:[+-]?\d+)?):((?:[+-]?\d+)?):((?:[+-]?\d+)?)', value)
+       Each field is read with strtol(), which skips leading whitespace, and reads an empty field as 0 but rejects a
+       sign without digits. Anything may follow a space or tab after the last field.'''
+    match = re.fullmatch(rb'((?:\s*[+-]?\d+)?):((?:\s*[+-]?\d+)?):((?:\s*[+-]?\d+)?)(?:[ \t].*)?', value, re.DOTALL)
     if match is None:
         return None
     minutes, seconds, frames = (int(field or b'0') for field in match.groups())
@@ -271,6 +302,7 @@ def cue_track(sheet: bytes, files: Mapping[str, ROBinary], *, first: bool) -> tu
        `files` maps the file names used in the sheet to their data; files missing from it are treated as missing. The
        names are decoded as frit.core.rom.optical.base.load_cue() decodes them: as UTF-8, or as Latin-1 if the sheet is
        not valid UTF-8.
+       The sheet is read as described for _CUETokens.
        Every INDEX is converted to a byte offset as if sectors held 2352 bytes, and a data track spans from its first
        INDEX to the next INDEX of another track or the end of its file. A first AUDIO track starting with the sync
        pattern of a raw sector counts as a data track, as CD-i discs store their data in such tracks. If `first`, the
@@ -284,7 +316,7 @@ def cue_track(sheet: bytes, files: Mapping[str, ROBinary], *, first: bool) -> tu
     except UnicodeDecodeError:
         encoding = 'latin-1'
 
-    tokens = _cue_tokens(sheet)
+    tokens = _CUETokens(sheet)
     largest = 0
     selected: tuple[str, int, int] | None = None
     last_file = ''
@@ -308,12 +340,12 @@ def cue_track(sheet: bytes, files: Mapping[str, ROBinary], *, first: bool) -> tu
         cand_index = -1
         return updated
 
-    for token in tokens:
-        rem, after_rem = after_rem, token.upper() == b'REM'
-        keyword = token.upper()
+    while tokens.read():
+        keyword = tokens.token.upper()
+        rem, after_rem = after_rem, keyword == b'REM'
 
         if rem and keyword == b'SESSION':
-            value = next(tokens, b'')
+            value = tokens.next()
             session = int(m[0]) if (m := re.match(rb'\s*[+-]?\d+', value)) else 0
         elif keyword == b'FILE':
             if file_size != -1:
@@ -325,13 +357,13 @@ def cue_track(sheet: bytes, files: Mapping[str, ROBinary], *, first: bool) -> tu
             if update() and first:
                 return selected
             # Tokens that are too long may be split within a character.
-            last_file = next(tokens, b'').decode(encoding, 'surrogateescape')
+            last_file = tokens.next().decode(encoding, 'surrogateescape')
             data = files.get(last_file)
             file_size = -1 if data is None else _size(data)
-            next(tokens, None)
+            tokens.next()
         elif keyword == b'TRACK':
-            next(tokens, None)
-            is_data = next(tokens, b'').upper() != b'AUDIO'
+            tokens.next()
+            is_data = tokens.next().upper() != b'AUDIO'
             track += 1
             if not is_data and track == 1 and (data := files.get(last_file)) is not None:
                 with preserve_stream_position(data):
@@ -344,8 +376,8 @@ def cue_track(sheet: bytes, files: Mapping[str, ROBinary], *, first: bool) -> tu
             if session >= 2:
                 session2_seen = True
         elif keyword == b'INDEX':
-            next(tokens, None)
-            offset = _index_offset(next(tokens, b''))
+            tokens.next()
+            offset = _index_offset(tokens.next())
             if offset is None:
                 return None
             last_index = offset

@@ -140,7 +140,7 @@ def test_real_cue(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     assert type(rom) is CDROM2CUE
     track = (tmp_path / '240pSuite.iso').read_bytes()
     _check_real_disc(rom, track)
-    # The sheet does not end in a line break, so RetroArch does not read its last time, and rejects it.
+    # The sheet does not end in a line break, so RetroArch reads part of a file name after its last time, and rejects it.
     assert retroarch_cue_crc(path) is None
     check_libretro_id(rom, None)
     assert sorted(rom) == ['data'] + [f'file{n:02}' for n in range(1, 8)] + ['raw'] + [f'track{n:02}' for n in range(1, 8)]
