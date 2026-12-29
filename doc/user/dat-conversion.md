@@ -74,7 +74,7 @@ loss reported are:
 | DOSCenter DAT file (`doscenter`) | Only the data that FRIT reads from DOSCenter DAT files is converted. File timestamps are written as `date` values. |
 | FRIT FDAT (`fdat`) | Keys of the reserved `meta` namespaces are written as the values they name in Logiqx XML and ClrMamePro DAT files. Data in private `x-` namespaces is kept as extra data named `meta:x-...`, which other formats write like any other extra data. |
 | Hardware Target Game Database and EverDrive SMDB (`htgdb-smdb`) | Each entry holds one file, with its path, size, and hashes. |
-| libretro RDB database (`libretro-rdb`) | Serial numbers are kept. The libretro CRC of each file is written as a `libretro_crc` value, and reported as moved. Binary values are written as hexadecimal. |
+| libretro RDB database (`libretro-rdb`) | Serial numbers are kept. The libretro IDs of each file based on its CRC32 and serial number are written as `libretro_crc` and `libretro_serial` values, and reported as moved. Binary values are written as hexadecimal. |
 | Logiqx XML DAT file (`logiqx-xml`) | The `clrmamepro` element of the header is written as values of the ClrMamePro header. |
 | MAME XML machine list (`mame-listxml`) | Machine data, such as devices, chips, and drivers, is written by name. |
 | openMSX XML software database (`openmsx-xml`) | Identifiers other than file hashes are written as values named after them, and reported as moved. |

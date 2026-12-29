@@ -22,6 +22,8 @@ from frit.core.rom.base import ROMFile, ROMView, ROMViewRole, ViewDerivation
 from tests.helpers import ViewHashes
 lazy from frit.core.dat.match import (
     IDENTIFIERS,
+    RECORDED_IDENTIFIER_NAMES,
+    RECORDED_IDENTIFIERS,
     ItemMatch,
     MatchKind,
     MatchSubject,
@@ -212,6 +214,9 @@ def test_match_subject_without_serial(serial: object) -> None:
 def test_identifiers() -> None:
     '''The identifiers MUST use the names used by frit.core.'''
     assert IDENTIFIERS == ('retroachievements_hash', 'libretro_crc')
+    assert tuple(RECORDED_IDENTIFIERS) == IDENTIFIERS
+    assert RECORDED_IDENTIFIER_NAMES == {'retroachievements_hash', 'libretro_crc', 'libretro_serial'}
+    assert RECORDED_IDENTIFIER_NAMES.isdisjoint(MATCH_HASHES)
 
 
 @pytest.mark.parametrize('item, expected', (

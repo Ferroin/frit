@@ -20,7 +20,7 @@ lazy from frit.core.file import FileObjectInfo, open_file
 lazy from frit.core.file.node import Archive, ArchiveMemberFile, get_node
 lazy from frit.core.util import has_extension, path_fingerprint, record_path_dependency, stream_lock, track_path_dependencies
 
-from .match import IDENTIFIERS, WEAK_HASHES, DatabaseMatch, ItemMatch, MatchKind, MatchSubject, ROMMatcher, entry_kind, item_matches_view
+from .match import RECORDED_IDENTIFIERS, WEAK_HASHES, DatabaseMatch, ItemMatch, MatchKind, MatchSubject, ROMMatcher, entry_kind, item_matches_view
 from .types import MATCH_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, ItemKind, SupportStatus
 lazy from .match import own_sheet, unmatched_items
 lazy from .write import WritableDatabase
@@ -164,9 +164,18 @@ class _MatchIndex(ABC):
         for view in subject.views:
             yield from self.view_hash_keys(view)
 
-        for name in IDENTIFIERS:
-            if name in self.hash_names and (value := subject.identifier(name)) is not None:
-                yield name, value.lower()
+        for _, recorded, value in self.identifier_keys(subject):
+            yield recorded, value
+
+    def identifier_keys(self: Self, subject: MatchSubject, /) -> Iterator[tuple[str, str, str]]:
+        '''Yield the name of each identifier of a ROM that the index supports, with the lookup key for each name it is recorded under.'''
+        for name, names in RECORDED_IDENTIFIERS.items():
+            if not self.hash_names.isdisjoint(names) and (value := subject.identifier(name)) is not None:
+                value = value.lower()
+
+                for recorded in names:
+                    if recorded in self.hash_names:
+                        yield name, recorded, value
 
     def candidates(self: Self, subject: MatchSubject, minimum: MatchKind) -> frozenset[int]:
         '''Return the entry indexes that matching may request for `subject`.'''
@@ -386,16 +395,8 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
                     if matched is not None:
                         by_data[e].append(ItemMatch(item=item, view=view, matched=matched))
 
-        for name in IDENTIFIERS:
-            if name not in index.hash_names:
-                continue
-
-            value = subject.identifier(name)
-
-            if value is None:
-                continue
-
-            for e, i in index.locations(name, value.lower()):
+        for name, recorded, value in index.identifier_keys(subject):
+            for e, i in index.locations(recorded, value):
                 by_data[e].append(ItemMatch(item=entry_at(e).items[i], view=None, matched=frozenset({name})))
                 identified[e].add(name)
 

@@ -161,6 +161,7 @@ def test_without_hashes(test_format: type[FileDatabase], tmp_path: Path, monkeyp
     (root / 'b.testdb').write_bytes(_db('B', 'entry|G|||', 'item|a.bin|1|crc32=00000000|||'))
     (root / 'c.testdb').write_bytes(_db('Identifiers', 'entry|G|||', 'item|a.bin||retroachievements_hash=0|||'))
     (root / 'd.testdb').write_bytes(_db('Empty'))
+    (root / 'e.testdb').write_bytes(_db('Serials', 'entry|G|||', 'item|a.bin||libretro_serial=0|||'))
     disk_cache = DiskCache(tmp_path / 'cache')
     direct = DatabaseCollection.scan(root)
     DatabaseCollection.scan(root, disk_cache=disk_cache)

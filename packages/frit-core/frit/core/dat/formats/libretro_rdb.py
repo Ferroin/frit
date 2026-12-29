@@ -21,7 +21,7 @@ from importlib import import_module
 from typing import TYPE_CHECKING, Protocol, cast
 
 from frit.core.dat.base import FileDatabase
-lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, normalize_hashes
+lazy from frit.core.dat.types import LIBRETRO_SERIAL, DatabaseEntry, DatabaseMetadata, EntryItem, normalize_hashes
 lazy from frit.core.types.format import InvalidFormat
 
 if TYPE_CHECKING:
@@ -77,6 +77,10 @@ def _entry(record: object) -> DatabaseEntry:
         hashes['libretro_crc'] = f'{hashes["crc32"]}|crc'
 
     serial = _text(record.get('serial'))
+
+    if serial is not None and serial.strip():
+        hashes[LIBRETRO_SERIAL] = f'{serial.strip()}|serial'
+
     size = record.get('size')
     rom_name = _text(record.get('rom_name'))
     record_name = _text(record.get('name'))
@@ -121,11 +125,13 @@ class LibretroRDB(
        `size`, and hashes of the record. The CRC32 of the record is also
        recorded as the `libretro_crc` identifier of the file, as RetroArch
        records it for ROMs identified by CRC32. The serial number of the
-       record is recorded for both the entry and the file. Other string,
-       integer, and binary fields are kept in the `extra` data of the
-       entry. If a record's `name` or `rom_name` differs from the
-       corresponding entry or file name, its original value is kept in
-       the extra data as well.
+       record is recorded for both the entry and the file, and also as the
+       libretro ID of ROMs identified by serial number, under the name
+       given by LIBRETRO_SERIAL. Both match the `libretro_crc` identifier
+       of a ROM. Other string, integer, and binary fields are kept in the
+       `extra` data of the entry. If a record's `name` or `rom_name`
+       differs from the corresponding entry or file name, its original
+       value is kept in the extra data as well.
 
        RDB files have no name in their metadata, so they are named after
        the file, as libretro-database names them after the system. The

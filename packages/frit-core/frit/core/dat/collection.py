@@ -26,7 +26,7 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint, record_path_dependency, track_path_dependencies
 lazy from frit.core.version import VERSION
 
-from .match import IDENTIFIERS, DatabaseMatch, MatchKind, MatchSubject, ROMMatcher
+from .match import RECORDED_IDENTIFIER_NAMES, DatabaseMatch, MatchKind, MatchSubject, ROMMatcher
 lazy from .diskcache import DiskCache, source_file
 lazy from .formats.frit_cache import DATCache
 lazy from .lru import LRUCache
@@ -362,9 +362,9 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
 
            A MatchSubject using only these hashes cannot match any file of
            these databases by its data. Databases that record only
-           IDENTIFIERS are left out, since they never match by the data of
-           files. So are databases that cannot be read, since matching
-           against them raises the error.'''
+           RECORDED_IDENTIFIER_NAMES are left out, since they never match by
+           the data of files. So are databases that cannot be read, since
+           matching against them raises the error.'''
         ret = []
 
         for database in self.__databases:
@@ -374,7 +374,7 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
                 _LOGGER.debug(f'Could not read the hashes recorded in {database.name}: {exc}')
                 continue
 
-            if recorded.isdisjoint(names) and not (recorded and recorded.issubset(IDENTIFIERS)):
+            if recorded.isdisjoint(names) and not (recorded and recorded.issubset(RECORDED_IDENTIFIER_NAMES)):
                 ret.append(database)
 
         return tuple(ret)

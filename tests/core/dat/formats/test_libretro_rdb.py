@@ -17,21 +17,25 @@ from typing import TYPE_CHECKING, Protocol, cast
 lazy import hashlib
 lazy import zlib
 
+lazy from pathlib import Path
 lazy from shutil import copyfile
 
 import pytest
 
 from frit.core.dat.formats import libretro_rdb
 from frit.core.dat.registry import DATABASE_REGISTRY
+lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.dat.formats.libretro_rdb import LibretroRDB
-lazy from frit.core.dat.match import MatchKind
+lazy from frit.core.dat.match import MatchKind, MatchSubject
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.helpers import ViewHashes
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
     from typing import Final, Self
+
+    from frit.core.rom.base import ROM, ROMView
 
 
 class _Packer(Protocol):
@@ -100,10 +104,27 @@ def test_load(tmp_path: Path) -> None:
         'md5': '00112233445566778899aabbccddeeff',  # pragma: allowlist secret
         'sha1': '0123456789abcdef0123456789abcdef01234567',  # pragma: allowlist secret
         'libretro_crc': '0a1b2c3d|crc',
+        'libretro_serial': 'dmg-abce|serial',
     }
     assert bare.items == ()
     assert nameless.name == 'only.bin'
     assert nameless.items[0].size is None
+
+
+def test_serial_only(tmp_path: Path) -> None:
+    '''Records with a serial number and no hashes MUST have a file with its libretro ID, without requiring files of any size to be hashed.'''
+    database = LibretroRDB(_write(tmp_path / 'test.rdb', _rdb(
+        {'name': 'Serial', 'serial': b'SLUS-00001'},
+        {'name': 'Text', 'rom_name': 'text.cue', 'serial': ' SLUS-00002 '},
+        {'name': 'Blank', 'serial': b' '},
+    )))
+    serial, text, blank = database
+
+    assert [(item.name, item.hashes) for item in serial.items] == [('Serial', {'libretro_serial': 'slus-00001|serial'})]
+    assert [(item.name, item.hashes) for item in text.items] == [('text.cue', {'libretro_serial': 'slus-00002|serial'})]
+    assert blank.items == ()
+    assert database.recorded_hashes == {'libretro_serial'}
+    assert not database._index.unsized
 
 
 def test_without_metadata(tmp_path: Path) -> None:
@@ -164,3 +185,50 @@ def test_match(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
         ('By data', MatchKind.EXACT, frozenset({'libretro_crc'})),
         ('By CRC only', MatchKind.IDENTIFIER, frozenset({'libretro_crc'})),
     ]
+
+
+class _IdentifiedROM:
+    '''Stand-in for a ROM with a libretro ID, and a plain serial number that no record has.'''
+    __slots__ = ('hashes', 'match_unreproducible', 'match_views', 'path', 'serial')
+
+    def __init__(self: Self, identifier: str) -> None:
+        self.hashes = ViewHashes({'retroachievements_hash': '', 'libretro_crc': identifier})
+        self.match_unreproducible: frozenset[str] = frozenset()
+        self.match_views: tuple[ROMView, ...] = ()
+        self.path = Path('disc.rvz')
+        self.serial = 'GTSE'
+
+
+@pytest.mark.parametrize('records, identifier, expected', (
+    (('Both', 'CRC', 'Serial'), 'DL-DOL-GTSE-USA|serial', ('Both', 'Serial')),
+    (('Both', 'CRC', 'Serial'), 'dl-dol-gtse-usa|serial', ('Both', 'Serial')),
+    (('Both', 'CRC', 'Serial'), '0A1B2C3D|crc', ('Both', 'CRC')),
+    (('Both', 'CRC', 'Serial'), 'DL-DOL-GTSE-EUR|serial', ()),
+    # The kind of the ID is part of it.
+    (('Both', 'CRC', 'Serial'), '0A1B2C3D|serial', ()),
+    (('Serial',), 'DL-DOL-GTSE-USA|serial', ('Serial',)),
+    (('CRC',), 'DL-DOL-GTSE-USA|serial', ()),
+    (('Both', 'CRC', 'Serial'), 'Not Supported', ()),
+))
+def test_match_libretro_id(records: tuple[str, ...], identifier: str, expected: tuple[str, ...], tmp_path: Path) -> None:
+    '''ROMs MUST match records by a libretro ID based on either their CRC32 or their serial number, also in the cache.'''
+    crc = bytes.fromhex('0a1b2c3d')
+    fields: dict[str, dict[str, object]] = {
+        'Both': {'crc': crc, 'size': 1, 'serial': b'DL-DOL-GTSE-USA'},
+        'CRC': {'crc': crc, 'size': 1},
+        'Serial': {'serial': b'DL-DOL-GTSE-USA'},
+    }
+    path = _write(tmp_path / 'test.rdb', _rdb(*({'name': name, **fields[name]} for name in records)))
+    database = LibretroRDB(path)
+    disk = DiskCache(tmp_path / 'cache')
+    disk.store(database)
+    cached = disk.load_cached(((path, LibretroRDB),))[0]
+    subject = MatchSubject(cast('ROM', _IdentifiedROM(identifier)))
+
+    for matches in (database.match_subject(subject), cached.match_subject(subject), *cached.match_subjects((subject, subject))):
+        assert [match.entry.name for match in matches] == list(expected)
+
+        for match in matches:
+            assert match.kind is MatchKind.IDENTIFIER
+            assert match.identifiers == {'libretro_crc'}
+            assert [(item.view, item.matched) for item in match.items] == [(None, {'libretro_crc'})]

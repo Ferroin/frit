@@ -47,7 +47,7 @@ lazy from itertools import batched
 
 from frit.core.dat.base import FileDatabase, _DatabaseIndex, _MatchIndex
 from frit.core.dat.lru import LRUCache
-from frit.core.dat.match import IDENTIFIERS, MatchKind
+from frit.core.dat.match import RECORDED_IDENTIFIER_NAMES, MatchKind
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus, info_mapping
 lazy from frit.core.sqlite import connect
 lazy from frit.core.types.format import InvalidFormat
@@ -549,7 +549,7 @@ def _match_summary(index: _DatabaseIndex) -> dict[str, object]:
     '''Describe a match index without materializing a large size table in the header.'''
     sizes = index.sizes
     return {
-        'identifier': not index.hash_names.isdisjoint(IDENTIFIERS),
+        'identifier': not index.hash_names.isdisjoint(RECORDED_IDENTIFIER_NAMES),
         'serial': bool(index.serials),
         'sizes': sorted(sizes) if not index.unsized and len(sizes) <= _MAX_HEADER_SIZES else None,
         'size_range': (min(sizes), max(sizes)) if not index.unsized and len(sizes) > _MAX_HEADER_SIZES else None,

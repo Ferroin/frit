@@ -133,6 +133,7 @@ if TYPE_CHECKING:
 _LOGGER: Final = logging.getLogger(__name__)
 
 # Libretro RDB caches written before revision 1 may substitute a missing name or ROM name.
+# Libretro RDB caches written before revision 2 lack the libretro IDs based on serial numbers.
 # RetroAchievements snapshots cached before revision 1 did not track their chunk files.
 # ClrMamePro and DOSCenter caches written before revision 1 lack the nested blocks of headers and entries.
 # ClrMamePro revision 2 and FDAT, Logiqx XML, and MAME listxml revision 1 exclude disks from the unsized flag.
@@ -142,7 +143,7 @@ _FORMAT_REVISIONS: Final = frozendict({
     'doscenter': 1,
     'fdat': 1,
     'frit-ra-json': 1,
-    'libretro-rdb': 1,
+    'libretro-rdb': 2,
     'logiqx-xml': 2,
     'mame-listxml': 1,
 })
