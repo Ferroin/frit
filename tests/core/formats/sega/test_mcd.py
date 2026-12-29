@@ -37,7 +37,7 @@ from frit.core.formats.sega.md import MDRegion
 from tests.core.formats.sega.conftest import AUDIO_SECTORS, BLOCK, FILE_DATA, RAW_SECTOR, BootSector, boot_sector, build_track, raw_sector
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sega import MEGA_CD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO, MegaCDRaw
-lazy from frit.core.formats.sega.mcd import MegaCDCCD, MegaCDMDS, MegaCDNRG, MegaCDTOC
+lazy from frit.core.formats.sega.mcd import MegaCDCCD, MegaCDISZ, MegaCDMDS, MegaCDNRG, MegaCDTOC
 lazy from frit.core.formats.sony import PlayStationCUE, PlayStationISO
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFSFile, ROMPart
@@ -45,6 +45,7 @@ lazy from frit.core.rom.fs.iso9660 import ISO9660Image
 lazy from frit.core.rom.optical.cue import CUETrack
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import check_descriptor_formats
+lazy from tests.isz_images import check_isz_libretro_id
 lazy from tests.pregap_images import check_chd_pregap, check_cue_pregap
 
 if TYPE_CHECKING:
@@ -492,3 +493,8 @@ def test_raw_always_has_libretro_serial(tmp_path: Path, suffix: str, product_cod
     assert libretro_id is not None
     assert libretro_id.endswith('|serial')
     assert track.tell() == 5
+
+
+def test_isz_libretro_id(tmp_path: Path) -> None:
+    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
+    check_isz_libretro_id(MegaCDISZ, tmp_path, build_track(raw=False))

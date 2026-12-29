@@ -217,10 +217,15 @@ _CHD_PLUGINS: Final = frozendict({
     ('threedo', 'threedo'): (True, False),
 })
 _CHD_CHANGES: Final = frozendict({
-    ('fallback', 'disc'): frozendict({'unknown-chd': (0, 2, 0)}),
+    # RetroArch does not decode ISZ images of any system, so their libretro ID is the CRC32 of the file.
+    ('fallback', 'disc'): frozendict({'unknown-chd': (0, 2, 0), 'unknown-isz': (0, 3, 0)}),
     # The libretro IDs of BIN/CUE images are also found if the CUE sheet names files with UTF-8 characters, and those
     # of CD-style CHD images include the pregap of the data track.
-    ('media', 'bd'): frozendict({'media-bd-video-chd-cd': (0, 3, 0), 'media-bd-video-cue': (0, 3, 0)}),
+    ('media', 'bd'): frozendict({
+        'media-bd-video-chd-cd': (0, 3, 0),
+        'media-bd-video-cue': (0, 3, 0),
+        'media-bd-video-isz': (0, 3, 0),
+    }),
     ('media', 'cd'): frozendict({
         'media-audio-cd-chd': (0, 3, 0),
         'media-audio-cd-cue': (0, 3, 0),
@@ -237,16 +242,33 @@ _CHD_CHANGES: Final = frozendict({
         'media-vcd-chd': (0, 3, 0),
         'media-vcd-cue': (0, 3, 0),
     }),
-    ('media', 'dvd'): frozendict({'media-dvd-video-chd-cd': (0, 3, 0), 'media-dvd-video-cue': (0, 3, 0)}),
-    ('media', 'sacd'): frozendict({'media-sacd-chd-cd': (0, 3, 0), 'media-sacd-cue': (0, 3, 0)}),
-    ('media', 'umd'): frozendict({'media-umd-video-chd-cd': (0, 3, 0), 'media-umd-video-cue': (0, 3, 0)}),
+    ('media', 'dvd'): frozendict({
+        'media-dvd-video-chd-cd': (0, 3, 0),
+        'media-dvd-video-cue': (0, 3, 0),
+        'media-dvd-video-isz': (0, 3, 0),
+    }),
+    ('media', 'sacd'): frozendict({
+        'media-sacd-chd-cd': (0, 3, 0),
+        'media-sacd-cue': (0, 3, 0),
+        'media-sacd-isz': (0, 3, 0),
+    }),
+    ('media', 'umd'): frozendict({
+        'media-umd-video-chd-cd': (0, 3, 0),
+        'media-umd-video-cue': (0, 3, 0),
+        'media-umd-video-isz': (0, 3, 0),
+    }),
     # The libretro ID uses the data track that RetroArch selects.
     ('nec', 'pcecd'): frozendict({'nec-pc-engine-cd-chd': (0, 3, 0), 'nec-pc-engine-cd-cue': (0, 3, 0)}),
     ('nec', 'pcfx'): frozendict({'nec-pc-fx-chd': (0, 3, 0), 'nec-pc-fx-cue': (0, 3, 0)}),
     ('philips', 'cdi'): frozendict({'philips-cd-i-chd': (0, 3, 0), 'philips-cd-i-cue': (0, 3, 0)}),
-    ('sega', 'dreamcast'): frozendict({'sega-dreamcast-chd': (0, 3, 0), 'sega-dreamcast-cue': (0, 3, 0), 'sega-dreamcast-gdi': (0, 3, 0)}),
-    ('sega', 'mcd'): frozendict({'sega-mega-cd-chd': (0, 3, 0), 'sega-mega-cd-cue': (0, 3, 0)}),
-    ('sega', 'saturn'): frozendict({'sega-saturn-chd': (0, 3, 0), 'sega-saturn-cue': (0, 3, 0)}),
+    ('sega', 'dreamcast'): frozendict({
+        'media-mil-cd-isz': (0, 3, 0),
+        'sega-dreamcast-chd': (0, 3, 0),
+        'sega-dreamcast-cue': (0, 3, 0),
+        'sega-dreamcast-gdi': (0, 3, 0),
+    }),
+    ('sega', 'mcd'): frozendict({'sega-mega-cd-chd': (0, 3, 0), 'sega-mega-cd-cue': (0, 3, 0), 'sega-mega-cd-isz': (0, 3, 0)}),
+    ('sega', 'saturn'): frozendict({'sega-saturn-chd': (0, 3, 0), 'sega-saturn-cue': (0, 3, 0), 'sega-saturn-isz': (0, 3, 0)}),
     ('snk', 'neocd'): frozendict({'snk-neo-geo-cd-chd': (0, 3, 0), 'snk-neo-geo-cd-cue': (0, 3, 0)}),
     # The libretro ID follows RetroArch's own detection.
     ('sony', 'ps2'): frozendict({
@@ -257,7 +279,7 @@ _CHD_CHANGES: Final = frozendict({
         'sony-playstation-2-isz': (0, 3, 0),
     }),
     # The libretro ID uses the data track that RetroArch selects.
-    ('threedo', 'threedo'): frozendict({'3do-3do-chd': (0, 3, 0), '3do-3do-cue': (0, 3, 0)}),
+    ('threedo', 'threedo'): frozendict({'3do-3do-chd': (0, 3, 0), '3do-3do-cue': (0, 3, 0), '3do-3do-isz': (0, 3, 0)}),
 })
 
 
@@ -389,9 +411,10 @@ class _PlayStationPlugin(
                 return ROMInfoCacheAction.REFRESH_ALL
             if min(old, new) <= (0, 1, 0) < max(old, new):
                 return ROMInfoCacheAction.REFRESH_ALL
-        # The libretro ID uses the data track that RetroArch selects, and all of the systems that it detects.
+        # The libretro ID uses the data track that RetroArch selects, and all of the systems that it detects, and is the CRC32 of
+        # the file for ISZ images.
         if (
-            format_id in ('sony-playstation-1-chd', 'sony-playstation-1-cue', 'sony-playstation-1-iso')
+            format_id in ('sony-playstation-1-chd', 'sony-playstation-1-cue', 'sony-playstation-1-iso', 'sony-playstation-1-isz')
             and crossed_release(previous_version, current_version, (0, 3, 0))
         ):
             return ROMInfoCacheAction.REFRESH_ALL

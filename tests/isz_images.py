@@ -3,11 +3,19 @@
 
 '''Builder for synthetic ISZ v1 images following the EZB specification and libMirage's table encoding, shared between test modules.'''
 
+from typing import TYPE_CHECKING
 lazy import bz2
 lazy import struct
 lazy import zlib
 
 lazy from itertools import cycle
+
+lazy from tests.upstream_ids import check_libretro_id, libretro_crc
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from frit.core.rom.base import ROM
 
 
 def mask(data: bytes) -> bytes:
@@ -55,3 +63,15 @@ def build_isz(data: bytes, *, split: bool = False, plain: bool = False, encrypti
         len(blocks), sector, 3, 0, 0 if plain else index_offset, segment_offset, data_offset,
     )
     return header.ljust(64, b'\0') + mask(table) + mask(bytes(entries)) + payload, continuation
+
+
+def check_isz_libretro_id(fmt: type[ROM], directory: Path, data: bytes) -> None:
+    '''Check the libretro ID of a split ISZ image of a disc holding `data`, read as `fmt`.
+
+       RetroArch's database scanner does not decode ISZ images, as extension_to_file_type() in tasks/task_database.c does
+       not list their extension. The ID MUST be the CRC32 of the scanned file, without the other files of a split image.'''
+    primary, continuation = build_isz(data, split=True)
+    path = directory / 'libretro.isz'
+    path.write_bytes(primary)
+    (directory / 'libretro.i01').write_bytes(continuation)
+    check_libretro_id(fmt(path), libretro_crc(primary))

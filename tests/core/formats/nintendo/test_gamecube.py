@@ -42,7 +42,7 @@ lazy from frit.core.rom.optical.rvz import RVZCompression, RVZDiscType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.dolphin_images import build_ciso, build_gamecube_image as build_image, build_gcz, build_wia
 lazy from tests.helpers import canonical_files
-lazy from tests.isz_images import build_isz
+lazy from tests.isz_images import build_isz, check_isz_libretro_id
 lazy from tests.upstream_ids import check_libretro_id, libretro_crc
 
 if TYPE_CHECKING:
@@ -420,3 +420,8 @@ def test_split_isz(tmp_path: Path) -> None:
 
     assert (rom.primary_path, *rom.secondary_paths) == paths
     assert rom.renamable_files == {paths[0]: '.part01.isz', paths[1]: '.part02.isz'}
+
+
+def test_isz_libretro_id(tmp_path: Path) -> None:
+    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
+    check_isz_libretro_id(GameCubeISZ, tmp_path, build_image())

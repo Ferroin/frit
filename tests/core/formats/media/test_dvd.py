@@ -12,12 +12,13 @@ import pytest
 
 from frit.core.formats.media import DVD_VIDEO, DVDVideoCHD, DVDVideoCHDCD, DVDVideoCUE, DVDVideoISO, DVDVideoMDS
 lazy from frit.core.file import open_file
-lazy from frit.core.formats.media.dvd import DVDVideoTOC
+lazy from frit.core.formats.media.dvd import DVDVideoISZ, DVDVideoTOC
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import DescriptorTrack, write_iso_toc, write_mds
 lazy from tests.helpers import canonical_files
+lazy from tests.isz_images import check_isz_libretro_id
 lazy from tests.upstream_ids import check_ids, check_libretro_id, retroarch_single_track_id
 
 lazy from ._builder import build_cd_chd, build_dvd_chd, build_iso9660, write_cue
@@ -159,3 +160,8 @@ def test_toc(tmp_path: Path) -> None:
     path = write_iso_toc(tmp_path, build_iso9660({'VIDEO_TS/VIDEO_TS.IFO': _ifo(0xfe)}))
     assert DVDVideoTOC.file_match(path) is FormatMatch.FULL_MATCH
     check_ids(DVDVideoTOC(path), path.read_bytes())
+
+
+def test_isz_libretro_id(tmp_path: Path) -> None:
+    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
+    check_isz_libretro_id(DVDVideoISZ, tmp_path, build_iso9660({'VIDEO_TS/VIDEO_TS.IFO': _ifo()}))

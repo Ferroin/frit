@@ -9,7 +9,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from .chd import CHDDVDPluginConfig
-from ...plugin import FormatPlugin, PluginKind, active_plugin_manager
+from ...plugin import FormatPlugin, PluginKind, ROMInfoCacheAction, active_plugin_manager
+lazy from .cache import crossed_release
 lazy from ...registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -85,6 +86,14 @@ class PSPPlugin(
             else:
                 self.keys = (kirk_38, kirk_39, kirk_63, amctrl_1cd4, amctrl_1ce4, amctrl_1cf4)
         super().plugin_load()
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        # Through 0.3.0, the libretro ID of ISZ images was the serial number instead of the CRC32 of the file.
+        if format_id == 'sony-playstation-portable-isz' and crossed_release(previous_version, current_version, (0, 3, 0)):
+            return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
 def npdrm_keys() -> NPDRMKeys | None:

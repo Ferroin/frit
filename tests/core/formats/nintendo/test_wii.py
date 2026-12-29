@@ -52,7 +52,7 @@ lazy from tests.dolphin_images import (
     write_nfs,
 )
 lazy from tests.helpers import canonical_files, private_rom_plugin
-lazy from tests.isz_images import build_isz
+lazy from tests.isz_images import build_isz, check_isz_libretro_id
 lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_serial
 
 if TYPE_CHECKING:
@@ -1231,3 +1231,8 @@ def test_wii_constructor_closes_input_on_failure(
     with pytest.raises(InvalidFormat):
         WiiISO(path)
     assert decoder.closed and opened.file.closed and opened.unpatched_file.closed
+
+
+def test_isz_libretro_id(tmp_path: Path) -> None:
+    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
+    check_isz_libretro_id(WiiISZ, tmp_path, _build_wii_iso()[0])

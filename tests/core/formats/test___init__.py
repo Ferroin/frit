@@ -109,6 +109,32 @@ def test_libretro_data_track_cache_action(plugin_id: str, format_ids: tuple[str,
     assert plugin.rom_info_cache_action(other, '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
 
 
+@pytest.mark.parametrize(('plugin_id', 'format_id'), (
+    ('fallback_disc', 'unknown-isz'),
+    ('media_bd', 'media-bd-video-isz'),
+    ('media_dvd', 'media-dvd-video-isz'),
+    ('media_sacd', 'media-sacd-isz'),
+    ('media_umd', 'media-umd-video-isz'),
+    ('nintendo_gamecube', 'nintendo-gamecube-isz'),
+    ('nintendo_wii', 'nintendo-wii-isz'),
+    ('sega_dreamcast', 'media-mil-cd-isz'),
+    ('sega_mcd', 'sega-mega-cd-isz'),
+    ('sega_saturn', 'sega-saturn-isz'),
+    ('sony_ps1', 'sony-playstation-1-isz'),
+    ('sony_psp', 'sony-playstation-portable-isz'),
+    ('threedo_threedo', '3do-3do-isz'),
+))
+def test_isz_libretro_cache_action(plugin_id: str, format_id: str) -> None:
+    '''ISZ images MUST be hashed again for the release that identifies them by the CRC32 of the file, as RetroArch does.'''
+    plugin_type = export_module.FRIT_PLUGINS[plugin_id]
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    plugin = plugin_type(None)
+    assert format_id in export_module.REGISTRY.formats
+    assert plugin.rom_info_cache_action(format_id, '0.2.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
+    assert plugin.rom_info_cache_action(format_id, '0.3.0', '0.3.1') is ROMInfoCacheAction.REFRESH_ALL
+    assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
+
+
 def test_dosbox_pure_cache_action() -> None:
     '''Reports of game packages MUST be made again for the release that lists their softpatches, unless they are hashed again anyway.'''
     plugin_type = export_module.FRIT_PLUGINS['dosbox_pure']
