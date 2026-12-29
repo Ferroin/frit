@@ -77,7 +77,7 @@ lazy from ...rom.optical.convert import edc32, open_output, track_stream
 lazy from ...rom.optical.cue import CUETrack
 lazy from ...rom.optical.ecm import read_ecm
 lazy from ...rom.optical.isz import isz_capacity, load_isz
-lazy from ...rom.systems.playstation import _C_SPACE, _LIBRETRO_SCAN_SIZE, _c_string, libretro_serial
+lazy from ...rom.systems.playstation import _C_SPACE, _c_string
 lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import file_size, stream_lock
 
@@ -537,9 +537,8 @@ class PlayStationDisc(
 
     @property
     def _libretro_serial(self: Self) -> str | None:
-        track = self.__disc.tracks[0]
-        track.seek(0)
-        return libretro_serial(track.read(_LIBRETRO_SCAN_SIZE))
+        # RetroArch reads the data as it is stored, including a pregap. LibRetroSerial adds the disc suffix.
+        return retroarch.disc_serial(self.__source, self.path.name)
 
     @property
     def _libretro_source(self: Self) -> str:

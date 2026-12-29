@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Final
 lazy import struct
 
 lazy from tests.core.rom.optical.chd.builder import build_v5_uncompressed, cht2
-lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_chd_crc, retroarch_cue_crc
+lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_chd_crc, retroarch_cue_crc, retroarch_serial
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -32,8 +32,9 @@ def _pregap(sector_size: int) -> bytes:
 def check_cue_pregap(fmt: type[ROM], tmp_path: Path, track_type: str, data: bytes, *, audio_first: bool = False) -> None:
     '''Check the libretro ID of a BIN/CUE image with a pregap in the file of its data track, as Redump describes discs.
 
-       `data` is the data track without the pregap, which MUST have no serial number that RetroArch detects, and
-       `track_type` its type in the CUE sheet. If `audio_first`, it follows an audio track stored in its own file.'''
+       `data` is the data track without the pregap, and `track_type` its type in the CUE sheet. No serial number it holds
+       is detected, as RetroArch only looks for one at fixed offsets from the start of the pregap. If `audio_first`, it
+       follows an audio track stored in its own file.'''
     pregap = _pregap(_sector_size(track_type))
     lines = []
     if audio_first:
@@ -45,6 +46,7 @@ def check_cue_pregap(fmt: type[ROM], tmp_path: Path, track_type: str, data: byte
     cue.write_text('\n'.join(lines) + '\n')
 
     # RetroArch reads the track from its first INDEX, so that the pregap is included.
+    assert retroarch_serial(pregap + data, 'data.bin') is None
     expected = libretro_crc(pregap + data)
     assert retroarch_cue_crc(cue) == expected
     check_libretro_id(fmt(cue), expected)
@@ -79,6 +81,8 @@ def check_chd_pregap(fmt: type[ROM], tmp_path: Path, track_type: str, data: byte
         chd.write_bytes(image)
 
         # RetroArch reads all frames stored for the track, and zero bytes in place of a pregap that is not stored.
-        expected = libretro_crc((pregap if stored else bytes(len(pregap))) + data)
+        stream = (pregap if stored else bytes(len(pregap))) + data
+        assert retroarch_serial(stream, chd.name) is None
+        expected = libretro_crc(stream)
         assert retroarch_chd_crc(tracks, {} if stored else {number: PREGAP}) == expected
         check_libretro_id(fmt(chd), expected)

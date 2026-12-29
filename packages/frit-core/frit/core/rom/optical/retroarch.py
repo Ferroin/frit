@@ -494,12 +494,13 @@ def _chd_data(chd: CHDFile, tracks: Sequence[CUETrack], *, first: bool) -> ROMPa
     return ConcatenatedROMPart((_Zeros(pregaps[track.number] * track.sector_size), track), name=track.name)
 
 
-def disc_serial(source: DiscSource, name: str) -> str | None:
-    '''The serial number RetroArch reads from the BIN/CUE, CHD, or ISO image `source` loaded from the file `name`.
+def disc_serial(source: DiscSource, name: str, *, suffix_name: str = '') -> str | None:
+    '''The serial number RetroArch reads from the BIN/CUE, CHD, GDI, or ISO image `source` loaded from the file `name`.
 
-       The serial number is read as described for serial(), without a disc suffix, from the span cue_track() selects
-       for BIN/CUE images, the track chd_track() selects for CHD images, with its pregap, and the whole file for ISO
-       images. None is returned for other images, which RetroArch does not read the serial number of.'''
+       The serial number is read as described for serial(), with the disc suffix given by `suffix_name`, which is none
+       by default, from the span cue_track() selects for BIN/CUE images, the track chd_track() selects for CHD images,
+       with its pregap, the whole file of the first track that is not an AUDIO track for GDI images, and the whole file
+       for ISO images. None is returned for other images, which RetroArch does not read the serial number of.'''
     suffix = name.lower().rpartition('.')[2]
 
     if source.chd is not None:
@@ -513,6 +514,12 @@ def disc_serial(source: DiscSource, name: str) -> str | None:
         if span is None or (file := source.files.get(span[0])) is None:
             return None
         data, offset, size = file, span[1], min(span[2], _SERIAL_PROBE_SPAN)
+    elif suffix == 'gdi':
+        # The offset of the track in its file is ignored.
+        first = next((track for track in source.tracks if track.track_type is not CUETrackType.AUDIO), None)
+        if first is None:
+            return None
+        data, offset, size = source.files[first.file_name], 0, SCAN_SIZE
     elif suffix == 'iso':
         data, offset, size = source.raw, 0, SCAN_SIZE
     else:
@@ -520,7 +527,7 @@ def disc_serial(source: DiscSource, name: str) -> str | None:
 
     with preserve_stream_position(data):
         data.seek(offset)
-        return serial(data.read(min(size, SCAN_SIZE)), '')
+        return serial(data.read(min(size, SCAN_SIZE)), suffix_name)
 
 
 def disc_crc_data(source: DiscSource, name: str) -> ROMPart | None:

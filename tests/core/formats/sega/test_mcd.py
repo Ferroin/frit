@@ -467,3 +467,10 @@ def test_pregap_crc(tmp_path: Path) -> None:
     '''RetroArch includes the pregap of the data track in the CRC32 if the image stores it, and zero bytes for others in CHD images.'''
     check_cue_pregap(MegaCDCUE, tmp_path, 'MODE1/2048', build_track(raw=False))
     check_chd_pregap(MegaCDCHD, tmp_path, 'MODE1', build_track(raw=False))
+
+
+def test_pregap_serial(tmp_path: Path) -> None:
+    '''RetroArch detects no serial number behind a pregap, so discs that have one are identified by CRC32.'''
+    assert libretro_serial(build_track(), 'data.bin') == 'T-12345'
+    check_cue_pregap(MegaCDCUE, tmp_path, 'MODE1/2352', build_track())
+    check_chd_pregap(MegaCDCHD, tmp_path, 'MODE1_RAW', build_track())

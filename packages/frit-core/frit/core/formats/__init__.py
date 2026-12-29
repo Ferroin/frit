@@ -389,9 +389,9 @@ class _PlayStationPlugin(
                 return ROMInfoCacheAction.REFRESH_ALL
             if min(old, new) <= (0, 1, 0) < max(old, new):
                 return ROMInfoCacheAction.REFRESH_ALL
-        # The libretro ID uses the data track that RetroArch selects.
+        # The libretro ID uses the data track that RetroArch selects, and all of the systems that it detects.
         if (
-            format_id in ('sony-playstation-1-chd', 'sony-playstation-1-cue')
+            format_id in ('sony-playstation-1-chd', 'sony-playstation-1-cue', 'sony-playstation-1-iso')
             and crossed_release(previous_version, current_version, (0, 3, 0))
         ):
             return ROMInfoCacheAction.REFRESH_ALL
