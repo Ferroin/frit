@@ -64,6 +64,7 @@ lazy from ...file import open_file, retain_opened_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...rom.helpers.executable.elf import EM_MIPS, ET_EXEC, PT_LOAD, InvalidELF, parse_elf
+lazy from ...rom.optical import retroarch
 lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.block import BlockImage
 lazy from ...rom.optical.chd.content import open_chd_file
@@ -380,6 +381,11 @@ class PlayStation2Disc(
     @property
     def _hash_data(self: Self) -> ROMPart:
         return self._parts['data']
+
+    @property
+    def _libretro_serial(self: Self) -> str | None:
+        # RetroArch scans the data as it is stored, rather than parsing SYSTEM.CNF. LibRetroSerial adds the disc suffix.
+        return retroarch.disc_serial(self.__source, self.path.name)
 
     @property
     def _libretro_source(self: Self) -> str:
@@ -804,9 +810,11 @@ class PlayStation2ISZ(
         OpticalMedia.DVD_9,
     ),
     ra_hash=RAPlayStation2Hash,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroDescriptorCRC,
 ):
-    '''UltraISO compressed image of the corresponding disc.'''
+    '''UltraISO compressed image of the corresponding disc.
+
+       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.'''
     __slots__ = ()
 
     @classmethod

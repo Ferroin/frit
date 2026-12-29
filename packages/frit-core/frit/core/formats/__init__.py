@@ -220,6 +220,14 @@ _CHD_CHANGES: Final = frozendict({
     ('fallback', 'disc'): frozendict({'unknown-chd': (0, 2, 0)}),
     # The tracks are also offered with their graphics.
     ('media', 'cd'): frozendict({'media-cdg-chd': (0, 3, 0), 'media-cdeg-chd': (0, 3, 0)}),
+    # The libretro ID follows RetroArch's own detection.
+    ('sony', 'ps2'): frozendict({
+        'sony-playstation-2-chd': (0, 3, 0),
+        'sony-playstation-2-chd-cd': (0, 3, 0),
+        'sony-playstation-2-cue': (0, 3, 0),
+        'sony-playstation-2-iso': (0, 3, 0),
+        'sony-playstation-2-isz': (0, 3, 0),
+    }),
 })
 
 

@@ -51,6 +51,20 @@ def test_j2me_cache_action() -> None:
         assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
 
 
+def test_playstation_2_cache_action() -> None:
+    '''Disc images MUST be hashed again for the release that changes their libretro IDs.'''
+    plugin_type = export_module.FRIT_PLUGINS['sony_ps2']
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    plugin = plugin_type(None)
+    for kind in ('chd', 'chd-cd', 'cue', 'iso', 'isz'):
+        format_id = f'sony-playstation-2-{kind}'
+        assert format_id in export_module.REGISTRY.formats
+        assert plugin.rom_info_cache_action(format_id, '0.2.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
+        assert plugin.rom_info_cache_action(format_id, '0.3.0', '0.3.1') is ROMInfoCacheAction.REFRESH_ALL
+        assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
+    assert plugin.rom_info_cache_action('sony-playstation-2-cso', '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
+
+
 def test_dosbox_pure_cache_action() -> None:
     '''Reports of game packages MUST be made again for the release that lists their softpatches, unless they are hashed again anyway.'''
     plugin_type = export_module.FRIT_PLUGINS['dosbox_pure']
