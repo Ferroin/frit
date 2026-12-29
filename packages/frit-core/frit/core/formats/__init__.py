@@ -218,8 +218,23 @@ _CHD_PLUGINS: Final = frozendict({
 })
 _CHD_CHANGES: Final = frozendict({
     ('fallback', 'disc'): frozendict({'unknown-chd': (0, 2, 0)}),
-    # The tracks are also offered with their graphics.
-    ('media', 'cd'): frozendict({'media-cdg-chd': (0, 3, 0), 'media-cdeg-chd': (0, 3, 0)}),
+    # The libretro IDs of BIN/CUE images are also found if the CUE sheet names files with UTF-8 characters.
+    ('media', 'bd'): frozendict({'media-bd-video-cue': (0, 3, 0)}),
+    ('media', 'cd'): frozendict({
+        'media-audio-cd-cue': (0, 3, 0),
+        'media-cdeg-cue': (0, 3, 0),
+        'media-cdg-cue': (0, 3, 0),
+        'media-enhanced-cd-cue': (0, 3, 0),
+        'media-pcd-cue': (0, 3, 0),
+        'media-svcd-cue': (0, 3, 0),
+        'media-vcd-cue': (0, 3, 0),
+        # The tracks are also offered with their graphics.
+        'media-cdeg-chd': (0, 3, 0),
+        'media-cdg-chd': (0, 3, 0),
+    }),
+    ('media', 'dvd'): frozendict({'media-dvd-video-cue': (0, 3, 0)}),
+    ('media', 'sacd'): frozendict({'media-sacd-cue': (0, 3, 0)}),
+    ('media', 'umd'): frozendict({'media-umd-video-cue': (0, 3, 0)}),
     # The libretro ID follows RetroArch's own detection.
     ('sony', 'ps2'): frozendict({
         'sony-playstation-2-chd': (0, 3, 0),

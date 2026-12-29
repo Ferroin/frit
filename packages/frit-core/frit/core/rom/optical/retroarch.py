@@ -263,7 +263,9 @@ def _index_offset(value: bytes) -> int | None:
 def cue_track(sheet: bytes, files: Mapping[str, ROBinary], *, first: bool) -> tuple[str, int, int] | None:
     '''The data track span cue_find_track_internal() selects from a CUE sheet, as the file name, offset, and size.
 
-       `files` maps the file names used in the sheet to their data; files missing from it are treated as missing.
+       `files` maps the file names used in the sheet to their data; files missing from it are treated as missing. The
+       names are decoded as frit.core.rom.optical.base.load_cue() decodes them: as UTF-8, or as Latin-1 if the sheet is
+       not valid UTF-8.
        Every INDEX is converted to a byte offset as if sectors held 2352 bytes, and a data track spans from its first
        INDEX to the next INDEX of another track or the end of its file. A first AUDIO track starting with the sync
        pattern of a raw sector counts as a data track, as CD-i discs store their data in such tracks. If `first`, the
@@ -271,6 +273,12 @@ def cue_track(sheet: bytes, files: Mapping[str, ROBinary], *, first: bool) -> tu
        largest span, the earliest of equally large ones, as for computing the CRC32. If there is no data track, the
        span of the first track of the second session is selected when computing the CRC32. None is returned if no
        span is selected, or if the sheet has a malformed INDEX.'''
+    try:
+        sheet.decode('utf-8')
+        encoding = 'utf-8'
+    except UnicodeDecodeError:
+        encoding = 'latin-1'
+
     tokens = _cue_tokens(sheet)
     largest = 0
     selected: tuple[str, int, int] | None = None
@@ -311,7 +319,8 @@ def cue_track(sheet: bytes, files: Mapping[str, ROBinary], *, first: bool) -> tu
                 fb_in_file = False
             if update() and first:
                 return selected
-            last_file = next(tokens, b'').decode('latin-1')
+            # Tokens that are too long may be split within a character.
+            last_file = next(tokens, b'').decode(encoding, 'surrogateescape')
             data = files.get(last_file)
             file_size = -1 if data is None else _size(data)
             next(tokens, None)
