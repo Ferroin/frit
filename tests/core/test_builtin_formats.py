@@ -26,6 +26,7 @@ lazy from frit.core.dat.formats.frit_cache import DATCache
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.file.node import Archive
 lazy from frit.core.formats import FRIT_PLUGINS
+lazy from frit.core.formats.nintendo.wii import RAWiiHash
 lazy from frit.core.plugin import BUILTIN_MODULES, PLUGIN_MANAGER, FormatPlugin, FritPluginModule, ROMInfoCacheAction, validate_plugin_module
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
 lazy from frit.core.rom.base import ROM, CompoundROMFormat, ROMViewRole
@@ -504,6 +505,19 @@ def test_cache_refreshes_cds_with_graphics(format_id: str) -> None:
     assert plugin.rom_info_cache_action(format_id, '0.3.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
     assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
     assert plugin.rom_info_cache_action('media-audio-cd-chd', '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
+
+
+def test_cache_refreshes_wii_discs() -> None:
+    '''Cached reports with RetroAchievements hashes that do not match those of RetroAchievements MUST NOT be used.'''
+    plugin_type = FRIT_PLUGINS['nintendo_wii']
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    plugin = plugin_type(None)
+    changed = {fmt.META.id for fmt in FORMAT_REGISTRY.formats.values() if fmt.META.ra_hash is RAWiiHash}
+    assert len(changed) == 8
+    for format_id in (*changed, 'nintendo-wii'):
+        assert plugin.rom_info_cache_action(format_id, '0.3.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
+        assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
+    assert plugin.rom_info_cache_action('nintendo-wii-wad', '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
 
 
 def test_canonical_images() -> None:

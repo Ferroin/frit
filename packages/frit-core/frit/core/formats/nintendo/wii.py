@@ -21,7 +21,7 @@ from .wad import WiiFooter, WiiTMD, _aes_cbc_decrypt, _ContentFS
 from ..platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMMedia
 from ...rom.flat import FlatROM
-from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported, RARequiresEncryptionKey
+from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
 from ...rom.optical.base import LibRetroDescriptorCRC, OpticalMedia, OpticalROM, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_MULTI_FILE
@@ -53,7 +53,7 @@ lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import preserve_stream_position
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping, Sequence
+    from collections.abc import Collection, Iterator, Mapping, Sequence
     from typing import Any, ClassVar, Final, Self
 
     from ...file import FileObjectInfo
@@ -97,6 +97,17 @@ _TICKET_KEY_OFFSET: Final = 0x1BF
 _TICKET_TITLE_ID_OFFSET: Final = 0x1DC
 _PART_DATA_OFFSET_FIELD: Final = 0x2B8
 _PART_DATA_SIZE_FIELD: Final = 0x2BC
+_PART_TMD_FIELDS: Final = 0x2A4
+_PART_TMD_STRUCT: Final = struct.Struct('>II')
+
+_DOL_OFFSET_FIELD: Final = 0x420
+
+#: The limits of what rcheevos hashes of a Wii disc.
+_RA_DISC_HEADER_SIZE: Final = 0x80
+_RA_MAX_PARTITIONS: Final = 16
+_RA_MAX_SECTORS: Final = 1024
+#: The most data read at once when hashing DOL segments, whose sizes are not trusted.
+_RA_READ_SIZE: Final = 0x10_0000
 
 
 @unique
@@ -378,42 +389,91 @@ class LibRetroWiiSerial(
         return self.__value
 
 
+def _ra_partition_data(disc: ROBinary, offset: int) -> Iterator[bytes]:
+    '''Yield the data that rcheevos hashes for an unencrypted partition whose data starts at `offset`.
+
+       This follows rc_hash_nintendo_disc_partition() in rcheevos (src/hash/rc_hash_disc.c) for Wii discs, which
+       multiplies both the offsets and the sizes in the header of the boot DOL by 4.'''
+    _, _, app_size, app_trailer = _APPLOADER_HEADER.unpack(_read_at(disc, offset + _APPLOADER_OFFSET, _APPLOADER_HEADER_SIZE))
+    # The size is a 32-bit unsigned integer in rcheevos.
+    header_size = (_APPLOADER_OFFSET + _APPLOADER_HEADER_SIZE + app_size + app_trailer) & 0xFFFF_FFFF
+    yield _read_at(disc, offset, min(_RA_MAX_HEADER_SIZE, header_size))
+
+    dol_offset = int.from_bytes(_read_at(disc, offset + _DOL_OFFSET_FIELD, 4), 'big') << 2
+
+    for segment_offset, segment_size in parse_dol_header(_read_at(disc, offset + dol_offset, _DOL_HEADER_SIZE)):
+        start = offset + (segment_offset << 2)
+        end = start + (segment_size << 2)
+
+        for position in range(start, end, _RA_READ_SIZE):
+            yield _read_at(disc, position, min(_RA_READ_SIZE, end - position))
+
+
+def _ra_disc_data(rom: WiiDisc) -> Iterator[bytes]:
+    '''Yield the data of a Wii disc that rcheevos hashes, in order.
+
+       This follows rc_hash_wii_disc() in rcheevos (src/hash/rc_hash_disc.c). It reads the data of a partition from the
+       offset in the partition header without adding the offset of the partition, so that is done here as well.
+       Raises ValueError for discs that rcheevos does not hash, and for discs that do not hold all of the data.'''
+    disc = rom._disc_file
+    partitions = rom._partitions
+
+    if not 0 < len(partitions) <= _RA_MAX_PARTITIONS:
+        raise ValueError(f'RetroAchievements does not hash Wii discs with {len(partitions)} partitions')
+
+    header = bytearray(_read_at(disc, 0, _RA_DISC_HEADER_SIZE))
+
+    if isinstance(rom, WiiNFS):
+        # NFS images store partitions decrypted, which Dolphin indicates by changing the disc header it provides.
+        header[_ENCRYPTION_DISABLED_OFFSET] = 1
+
+    yield bytes(header)
+    yield _read_at(disc, _REGION_OFFSET, 4)
+
+    for part in partitions:
+        if part.part_type == WiiPartitionType.UPDATE:
+            continue
+
+        tmd_size, tmd_offset4 = _PART_TMD_STRUCT.unpack(_read_at(disc, part.offset + _PART_TMD_FIELDS, _PART_TMD_STRUCT.size))
+        yield _read_at(disc, part.offset + (tmd_offset4 << 2), min(tmd_size, WII_SECTOR_DATA_SIZE))
+
+        data_offset = int.from_bytes(_read_at(disc, part.offset + _PART_DATA_OFFSET_FIELD, 4), 'big') << 2
+        data_size = int.from_bytes(_read_at(disc, part.offset + _PART_DATA_SIZE_FIELD, 4), 'big') << 2
+
+        if header[_ENCRYPTION_DISABLED_OFFSET]:
+            yield from _ra_partition_data(disc, data_offset)
+            continue
+
+        for sector in range(min(data_size // WII_SECTOR_SIZE, _RA_MAX_SECTORS)):
+            yield _read_at(disc, data_offset + sector * WII_SECTOR_SIZE + WII_SECTOR_HEADER_SIZE, WII_SECTOR_DATA_SIZE)
+
+
 class RAWiiHash(
-    RARequiresEncryptionKey,
+    DeferredHash,
     name='RetroAchievements',
 ):
-    '''Deferred hash computing the RetroAchievements hash for a decrypted Wii disc partition.'''
+    '''Deferred hash computing the RetroAchievements hash of a Wii disc.
+
+       The hash covers the disc header, the region code, and the title metadata and start of the data of each partition
+       other than update partitions. Partitions are hashed as they are stored on the disc, so encrypted partitions do
+       not need the common key. The value is `Not Supported` if the image does not hold all of the hashed data.'''
     __slots__ = (
         '__value',
     )
 
     def __init__(self: Self) -> None:
-        self.__value: str | None = None
+        self.__value = 'Not Supported'
 
     def update(self: Self, rom: ROM) -> None:
         if not isinstance(rom, WiiDisc):
             raise TypeError(f'RAWiiHash only supports WiiDisc, got {type(rom).__name__}')
 
-        part = rom._data_partition
-
-        if part is None:
-            self.__value = None
-            return
+        digest = hashlib.md5(usedforsecurity=False)
 
         try:
-            _, _, app_size, app_trailer = _APPLOADER_HEADER.unpack(_read_at(part, _APPLOADER_OFFSET, _APPLOADER_HEADER_SIZE))
-            hdr_size = min(_RA_MAX_HEADER_SIZE, _APPLOADER_OFFSET + _APPLOADER_HEADER_SIZE + app_size + app_trailer)
-
-            digest = hashlib.md5(usedforsecurity=False)
-            digest.update(_read_at(part, 0, hdr_size))
-
-            dol_off4 = int.from_bytes(_read_at(part, 0x420, 4), 'big')
-            dol_off = dol_off4 << 2
-            dol_hdr = _read_at(part, dol_off, _DOL_HEADER_SIZE)
-
-            for seg_off, seg_size in parse_dol_header(dol_hdr):
-                if seg_size > 0:
-                    digest.update(_read_at(part, seg_off, seg_size))
+            with preserve_stream_position(rom._disc_file):
+                for data in _ra_disc_data(rom):
+                    digest.update(data)
         except ValueError:
             self.__value = 'Not Supported'
             return
@@ -422,7 +482,7 @@ class RAWiiHash(
 
     @property
     def value(self: Self) -> str:
-        return super().value if self.__value is None else self.__value
+        return self.__value
 
 
 class WiiDisc(
@@ -434,7 +494,6 @@ class WiiDisc(
     __slots__ = (
         '__disc',
         '__file',
-        '__partitions_dec',
     )
 
     def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
@@ -457,9 +516,7 @@ class WiiDisc(
         self._parts['data'] = ROMFile(file=self.__file, name='ROM data')
         self._parts['track01'] = ROMFile(file=self.__file, name='Track 01')
 
-        self.__partitions_dec: list[tuple[int, ROBinary]] = self._open_decrypted_partitions(opened)
-
-        for idx, (_, dec_stream) in enumerate(self.__partitions_dec):
+        for idx, (_, dec_stream) in enumerate(self._open_decrypted_partitions(opened)):
             try:
                 self._parts[f'fs{idx}'] = _WiiPartitionFS(dec_stream)
             except (OSError, ValueError):
@@ -493,14 +550,6 @@ class WiiDisc(
     def _disc_file(self: Self) -> ROBinary:
         '''The decoded data of the disc.'''
         return self.__file
-
-    @property
-    def _data_partition(self: Self) -> ROBinary | None:
-        for part_type, stream in self.__partitions_dec:
-            if part_type == WiiPartitionType.DATA:
-                return stream
-
-        return None
 
     @classmethod
     def _match_format(

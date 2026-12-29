@@ -1167,7 +1167,8 @@ Validation inspects only the unencrypted portions of the disc (Wii magic word, p
 setting at `0x4E000`). With a [configured Wii Common Key](../../user/CONFIG.md#wii-common-key), encrypted partitions are
 decrypted on the fly to expose their filesystems (`fsX` parts). Existing ROM objects retain their partition access when
 the configured key changes; reopen the ROM to apply it. Partitions of discs whose header disables encryption, or hashing
-and encryption, are read without the key. Across Wii disc image formats, the four-character game code is exposed as
+and encryption, are read without the key. RetroAchievements hashing of Wii disc images covers partitions as they are
+stored on the disc, so it does not need the key. Across Wii disc image formats, the four-character game code is exposed as
 a serial only when it consists of ASCII letters and digits.
 
 ### Nintendo Wii Optical Disk image in ISZ format
@@ -1275,8 +1276,7 @@ original disc byte for byte.
 
 Reads RVZ-compressed Wii Optical Disc images, validating the unencrypted disc header, partition table, and region
 setting, and exposing partition filesystems (`fsX` parts) from the decrypted partition data stored in the RVZ image.
-Partitions stored encrypted are decrypted with the configured `wii_common_key`, which RetroAchievements hashing of such
-images also needs.
+Partitions stored encrypted are decrypted with the configured `wii_common_key`.
 
 ### Nintendo Wii Optical Disk image in WBFS format
 

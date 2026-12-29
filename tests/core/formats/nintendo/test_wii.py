@@ -48,6 +48,7 @@ lazy from tests.dolphin_images import (
     build_gcz,
     build_wbfs,
     build_wia,
+    sha1,
     write_nfs,
 )
 lazy from tests.helpers import canonical_files, private_rom_plugin
@@ -72,11 +73,23 @@ def _configured_key() -> bytes | None:
     return wii_keys()[0]
 
 
-def _expected_wii_ra_hash(sec0: bytes, sec1: bytes) -> str:
-    part = sec0 + sec1
-    hdr = part[:0x2440 + 0x20 + 0x40 + 0x20]
-    seg = part[0x3400:0x3500]
-    return hashlib.md5(hdr + seg).hexdigest()
+def _expected_wii_ra_hash(disc: bytes) -> str:
+    '''The RetroAchievements hash of an encrypted disc, or of one with no data where rcheevos looks for unencrypted partitions.
+
+       As in rc_hash_wii_disc() in rcheevos (src/hash/rc_hash_disc.c), this covers the disc header, the region code, and
+       the title metadata and sectors, without their hash headers, of the only partition. The offset of the sectors is
+       not relative to the partition.'''
+    tmd_size, tmd_offset = struct.unpack_from('>II', disc, PART_OFFSET + 0x2A4)
+    data_offset, data_size = (value << 2 for value in struct.unpack_from('>II', disc, PART_OFFSET + 0x2B8))
+    parts = [disc[:0x80], disc[0x4E000:0x4E004], disc[PART_OFFSET + (tmd_offset << 2):][:tmd_size]]
+
+    if disc[0x61]:
+        assert not any(disc[data_offset:data_offset + 0x2460])
+        parts.append(bytes(0x2460))
+    else:
+        parts.extend(disc[data_offset + i + 0x400:data_offset + i + 0x8000] for i in range(0, data_size, 0x8000))
+
+    return hashlib.md5(b''.join(parts), usedforsecurity=False).hexdigest()
 
 
 def _build_wii_iso(region_code: int = 1) -> tuple[bytes, bytes, bytes]:
@@ -213,7 +226,7 @@ def test_wii_iso_without_and_with_key(tmp_path: Path, wii_manager: PluginManager
     assert rom_no_key.region is WiiRegion.NTSC_U
     assert rom_no_key.media is OpticalMedia.WOD_SL
     assert 'fs0' not in rom_no_key
-    assert rom_no_key.hashes['retroachievements_hash'] == 'Requires Encryption Key'
+    assert rom_no_key.hashes['retroachievements_hash'] == _expected_wii_ra_hash(iso_bytes)
     assert retroarch_serial(iso_bytes, iso_path.name) == 'RSTE01'
     check_libretro_id(rom_no_key, 'RSTE01|serial')
 
@@ -227,7 +240,7 @@ def test_wii_iso_without_and_with_key(tmp_path: Path, wii_manager: PluginManager
     boot_txt = sys_dir.children['boot.txt']
     assert isinstance(boot_txt, ROMFSFile)
     assert boot_txt.read() == b'Hello Wii Filesystem!'
-    assert rom_with_key.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+    assert rom_with_key.hashes['retroachievements_hash'] == _expected_wii_ra_hash(iso_bytes)
 
     # Gaining a key does not retrofit a ROM opened without one.
     assert 'fs0' not in rom_no_key
@@ -261,7 +274,7 @@ def test_wii_rvz_and_dual_layer_media(tmp_path: Path) -> None:
     rvz_boot = rvz_sys.children['boot.txt']
     assert isinstance(rvz_boot, ROMFSFile)
     assert rvz_boot.read() == b'Hello Wii Filesystem!'
-    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(iso_bytes)
     assert retroarch_serial(rvz_path.read_bytes(), rvz_path.name) == 'RSTE01'
     check_libretro_id(rom, 'RSTE01|serial')
 
@@ -398,14 +411,16 @@ def test_wii_extra_coverage(tmp_path: Path, wii_manager: PluginManager) -> None:
     bad_fst_rom = WiiRVZ(bad_fst_rvz)
     assert 'fs0' not in bad_fst_rom
 
-    # Non-DATA partition -> _data_partition is None and bad FST is skipped cleanly
+    # The partition is opened whatever its type, but RetroAchievements does not hash update partitions.
     upd_iso = bytearray(iso_bytes)
     upd_iso[0x40024:0x40028] = struct.pack('>I', int(WiiPartitionType.UPDATE))
     upd_path = tmp_path / 'update.iso'
     upd_path.write_bytes(bytes(upd_iso))
     upd_rom = WiiISO(upd_path)
-    assert upd_rom._data_partition is None
-    assert upd_rom.hashes['retroachievements_hash'] == 'Requires Encryption Key'
+    assert 'fs0' in upd_rom
+    assert upd_rom.hashes['retroachievements_hash'] == hashlib.md5(
+        upd_iso[:0x80] + upd_iso[0x4E000:0x4E004], usedforsecurity=False,
+    ).hexdigest()
 
     # WiiDisc._open_decrypted_partitions NotImplementedError
     with open_file(iso_path) as opened, pytest.raises(NotImplementedError):
@@ -526,26 +541,8 @@ def test_wii_iso_without_encryption(hashed: bool, tmp_path: Path) -> None:
     path.write_bytes(iso_bytes)
     rom = WiiISO(path)
     _check_boot_file(rom)
-    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(iso_bytes)
 
-
-@pytest.mark.parametrize('partition_size', (0x2441, 0x3001, 0x3401))
-def test_ra_hash_truncated_partition(
-    partition_size: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    '''A truncated partition MUST clear any earlier digest and report an unavailable hash.'''
-    image, sec0, sec1 = _plain_wii_iso(hashed=False)
-    path = tmp_path / 'game.iso'
-    path.write_bytes(image)
-    rom = WiiISO(path)
-    hasher = RAWiiHash()
-    hasher.update(rom)
-    assert hasher.value == _expected_wii_ra_hash(sec0, sec1)
-
-    part = BytesIO((sec0 + sec1)[:partition_size])
-    monkeypatch.setattr(WiiDisc, '_data_partition', property(lambda self: part))
-    hasher.update(rom)
-    assert hasher.value == 'Not Supported'
 
 def _wii_gcz(iso: bytes) -> bytes:
     return build_gcz([iso[i:i + 0x8000] for i in range(0, len(iso), 0x8000)], len(iso), 0x8000)
@@ -587,7 +584,7 @@ def test_wii_encrypted_container_formats(
     assert rom.game_id == 'RSTE01'
     assert rom.media is OpticalMedia.WOD_SL
     assert 'fs0' not in rom
-    assert rom.hashes['retroachievements_hash'] == 'Requires Encryption Key'
+    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(iso_bytes)
     data = rom['data']
     assert data.seek(0, 2) == size
     data.seek(0)
@@ -605,7 +602,167 @@ def test_wii_encrypted_container_formats(
     wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': DUMMY_COMMON_KEY_HEX})
     rom = cls(path)
     _check_boot_file(rom)
-    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(iso_bytes)
+
+
+def _encrypt_wii_sectors(key: bytes, sectors: list[bytes]) -> bytes:
+    '''Encrypt the sectors of a short hash group with the hash headers they have on a disc (https://wiibrew.org/wiki/Wii_disc).'''
+    group = sectors + [bytes(WII_SECTOR_DATA_SIZE)] * (64 - len(sectors))
+    h0 = [b''.join(sha1(sector[i:i + 0x400]) for i in range(0, WII_SECTOR_DATA_SIZE, 0x400)) for sector in group]
+    h1 = [b''.join(map(sha1, h0[i:i + 8])) for i in range(0, 64, 8)]
+    h2 = b''.join(map(sha1, h1))
+    out = bytearray()
+
+    for index, sector in enumerate(sectors):
+        header = h0[index].ljust(0x280, b'\0') + h1[index // 8].ljust(0xC0, b'\0') + h2.ljust(0xC0, b'\0')
+        encrypted = _aes_encrypt(key, bytes(16), header)
+        out.extend(encrypted + _aes_encrypt(key, encrypted[0x3D0:0x3E0], sector))
+
+    return bytes(out)
+
+
+def _set_partition(iso: bytearray, offset: int, tmd: bytes, tmd_size: int, data: tuple[int, int]) -> None:
+    '''Write the title metadata of a partition, and the fields of its header that locate the metadata and the data.'''
+    struct.pack_into('>II', iso, offset + 0x2A4, tmd_size, 0x400 >> 2)
+    struct.pack_into('>II', iso, offset + 0x2B8, data[0] >> 2, data[1] >> 2)
+    iso[offset + 0x400:offset + 0x400 + len(tmd)] = tmd
+
+
+def _ra_iso(*, size: int = 0, sectors: int = 12) -> tuple[bytearray, bytes, bytes]:
+    '''Build an encrypted disc of at least `size` bytes with data in every place where rcheevos reads a Wii disc.
+
+       It has an update partition, which is not hashed, the data partition, and a channel partition in another group of
+       the partition table, whose title metadata is longer than what is hashed of it. rcheevos does not add the offset of
+       a partition to that of its data, so the header of the data partition makes it read `sectors` sectors from 0x10000,
+       which include the encrypted sectors at 0x60000, and that of the channel partition makes it read the last of these.'''
+    iso_bytes, sec0, sec1 = _build_wii_iso()
+    iso = bytearray(iso_bytes.ljust(size, b'\0'))
+    struct.pack_into('>8I', iso, 0x40000, 2, 0x40020 >> 2, 0, 0, 1, 0x40100 >> 2, 0, 0)
+    struct.pack_into('>4I', iso, 0x40020, 0x48000 >> 2, WiiPartitionType.UPDATE, PART_OFFSET >> 2, WiiPartitionType.DATA)
+    struct.pack_into('>2I', iso, 0x40100, 0x58000 >> 2, WiiPartitionType.CHANNEL)
+    _set_partition(iso, 0x48000, b'\x11' * 0x208, 0x208, (0x40000, WII_SECTOR_SIZE))
+    _set_partition(iso, PART_OFFSET, b'\x22' * 0x208, 0x208, (PART_DATA_REL_OFF, sectors * WII_SECTOR_SIZE))
+    _set_partition(iso, 0x58000, b'\x33' * 0x7C00, 0x9000, (0x68000, WII_SECTOR_SIZE))
+    iso[0x60000:0x70000] = _encrypt_wii_sectors(DUMMY_TITLE_KEY, [sec0, sec1])
+    return iso, sec0, sec1
+
+
+def _ra_plain_iso(*, body_size: int = 0x40, segment_size: int = 0x100) -> bytes:
+    '''Build a disc that disables encryption, with partition data at 0x10000, where rcheevos reads it.
+
+       The offsets and sizes of the DOL segments are given divided by 4, which is how rcheevos reads them.'''
+    segment = 0x4000 + body_size
+    end = 0x10000 + segment + segment_size
+    iso = _ra_iso(size=end)[0]
+    # Only the data partition is left.
+    struct.pack_into('>8I', iso, 0x40000, 1, 0x40028 >> 2, *bytes(6))
+    iso[0x61] = 1
+    iso[0x10000:0x13000] = b'\x55' * 0x3000
+    struct.pack_into('>I', iso, 0x10420, 0x3000 >> 2)
+    struct.pack_into('>II', iso, 0x12454, body_size, 0x20)
+    offsets = [segment >> 2, 0x3800 >> 2, *bytes(5), 0x3C00 >> 2, *bytes(10)]
+    # The second segment is empty, and the eighth is the first data segment.
+    sizes = [segment_size >> 2, *bytes(6), 0x120 >> 2, *bytes(10)]
+    struct.pack_into('>54I', iso, 0x13000, *offsets, *bytes(18), *sizes)
+    iso[0x13800:0x13D20] = b'\x66' * 0x520
+    iso[end - segment_size:end] = b'\x77' * segment_size
+    return bytes(iso)
+
+
+def _ra_image(suffix: str, iso: bytes, sec0: bytes, sec1: bytes) -> bytes:
+    '''Build an image of the disc built by _ra_iso() in the format with the given extension.'''
+    if suffix == '.rvz':
+        return _build_wii_rvz(iso, sec0, sec1)
+    if suffix == '.wia':
+        first_sector = (PART_OFFSET + PART_DATA_REL_OFF) // WII_SECTOR_SIZE
+        return build_wia(
+            disc_type=RVZDiscType.WII, codec=RVZCompression.PURGE, raw=iso[:first_sector * WII_SECTOR_SIZE],
+            partition=(DUMMY_TITLE_KEY, first_sector, [sec0, sec1], []), iso_file_size=len(iso),
+        )
+    if suffix == '.isz':
+        return build_isz(iso)[0]
+    return iso if suffix == '.iso' else {'.ciso': _wii_ciso, '.gcz': _wii_gcz, '.wbfs': _wii_wbfs}[suffix](iso)
+
+
+# RetroAchievements hashes of the synthetic discs built above, which are MD5 digests and not secrets. They are the output of
+# rcheevos (https://github.com/RetroAchievements/rcheevos), and not of frit: each disc was written to an ISO image, which
+# was passed to rc_hash_generate_from_file() with console ID 19 (RC_CONSOLE_WII), built from both the develop branch at
+# b40040b43effce01d8f5f17cf42d7ee869b711f4 and version 12.5.0 (1433173220a7eaede6a9ed7a18e94117be1821e0). Both gave the
+# same values, which have to be computed again in the same way if the discs change.
+
+# The disc built by _ra_iso().
+_RA_ENCRYPTED: Final = '20ff6722b0d8a8859677c4c7859a7bd0'  # pragma: allowlist secret
+# The disc built by _ra_plain_iso(). NFS images of it have the same hash, as Dolphin sets byte 0x61 of the disc header to 1
+# in the data it provides to rcheevos for them (Source/Core/DiscIO/NFSBlob.cpp).
+_RA_PLAIN: Final = 'f95c21f337322579a844aa1dcd10ddf9'  # pragma: allowlist secret
+# The disc built by _ra_iso() for 1025 sectors, with the last two filled with 0x88.
+_RA_SECTOR_LIMIT: Final = '73d1de17571ca7228067d2f4f7a3ded0'  # pragma: allowlist secret
+# The disc built by _ra_plain_iso() with 0x180000 bytes each of apploader and first DOL segment.
+_RA_HEADER_LIMIT: Final = 'a72182d728bd6b2bfea3ced38a94874e'  # pragma: allowlist secret
+
+
+@pytest.mark.parametrize('suffix', ('.ciso', '.gcz', '.iso', '.isz', '.rvz', '.wbfs', '.wia'))
+def test_ra_hash_encrypted(suffix: str, tmp_path: Path) -> None:
+    '''Encrypted partitions MUST be hashed as they are stored on the disc, without the common key, in every format.'''
+    iso, sec0, sec1 = _ra_iso()
+    path = tmp_path / f'game{suffix}'
+    path.write_bytes(_ra_image(suffix, bytes(iso), sec0, sec1))
+    rom = cast('type[WiiDisc]', cast(ROMAutodetectionRegistry, WiiPlugin.REGISTRY())[f'nintendo-wii-{suffix[1:]}'])(path)
+    rom['data'].seek(5)
+    assert rom.hashes['retroachievements_hash'] == _RA_ENCRYPTED
+    assert rom['data'].tell() == 5
+
+
+@pytest.mark.parametrize('nfs', (False, True))
+def test_ra_hash_unencrypted(nfs: bool, tmp_path: Path) -> None:
+    '''Discs without encryption MUST be hashed by their headers and executable, whether or not an NFS image says so itself.'''
+    iso = _ra_plain_iso()
+    if nfs:
+        rom: WiiDisc = WiiNFS(write_nfs(tmp_path / 'title', iso[:0x61] + b'\0' + iso[0x62:]))
+    else:
+        path = tmp_path / 'game.iso'
+        path.write_bytes(iso)
+        rom = WiiISO(path)
+    assert rom.hashes['retroachievements_hash'] == _RA_PLAIN
+
+
+def test_ra_hash_limits(tmp_path: Path) -> None:
+    '''At most 1024 sectors of a partition, and 1 MiB of its headers, MUST be hashed, but all of each DOL segment.'''
+    iso, _, _ = _ra_iso(size=0x10000 + 1025 * WII_SECTOR_SIZE, sectors=1025)
+    iso[-2 * WII_SECTOR_SIZE:] = b'\x88' * (2 * WII_SECTOR_SIZE)
+    path = tmp_path / 'sectors.iso'
+    path.write_bytes(iso)
+    assert WiiISO(path).hashes['retroachievements_hash'] == _RA_SECTOR_LIMIT
+
+    path = tmp_path / 'headers.iso'
+    path.write_bytes(_ra_plain_iso(body_size=0x180000, segment_size=0x180000))
+    assert WiiISO(path).hashes['retroachievements_hash'] == _RA_HEADER_LIMIT
+
+
+@pytest.mark.parametrize('case', ('no partitions', 'too many partitions', 'truncated', 'truncated segment'))
+def test_ra_hash_unavailable(case: str, tmp_path: Path) -> None:
+    '''Discs that rcheevos rejects, and images that lack hashed data, MUST NOT get a hash, even if there was one before.'''
+    good = tmp_path / 'good.iso'
+    good.write_bytes(_ra_iso()[0])
+    iso = _ra_iso()[0]
+    if case == 'no partitions':
+        iso[0x40000:0x40020] = bytes(0x20)
+    elif case == 'too many partitions':
+        struct.pack_into('>II', iso, 0x40000, 17, 0x40200 >> 2)
+        iso[0x40200:0x40288] = struct.pack('>II', PART_OFFSET >> 2, WiiPartitionType.DATA) * 17
+    elif case == 'truncated':
+        del iso[-1]
+    else:
+        iso = bytearray(_ra_plain_iso(body_size=0x180000, segment_size=0x180000)[:-1])
+    path = tmp_path / 'game.iso'
+    path.write_bytes(iso)
+
+    hasher = RAWiiHash()
+    assert hasher.value == 'Not Supported'
+    hasher.update(WiiISO(good))
+    assert hasher.value == _RA_ENCRYPTED
+    hasher.update(WiiISO(path))
+    assert hasher.value == 'Not Supported'
 
 
 # The disc is stored from the second WBFS sector of the image, and these split points put the disc header, partition
@@ -640,7 +797,7 @@ def test_wii_wbfs_split(tmp_path: Path, wii_manager: PluginManager, caplog: pyte
     data = rom['data']
     assert data.read(len(iso_bytes)) == iso_bytes
     _check_boot_file(rom)
-    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(iso_bytes)
     assert rom['file01'].name == 'game.wbf1'
     assert rom['file02'].name == 'game.wbf2'
     assert 'file03' not in rom
@@ -864,7 +1021,7 @@ def test_wii_wia(tmp_path: Path) -> None:
     rom = WiiWIA(path)
     assert rom.game_id == 'RSTE01'
     _check_boot_file(rom)
-    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(iso_bytes)
     assert retroarch_serial(path.read_bytes(), path.name) == 'RSTE01'
     check_libretro_id(rom, 'RSTE01|serial')
 
@@ -927,7 +1084,7 @@ def test_wii_nfs(tmp_path: Path) -> None:
     assert rom.game_id == 'RSTE01'
     assert rom.media is OpticalMedia.WOD_SL
     _check_boot_file(rom)
-    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(iso_bytes)
     data = rom['data']
     assert data.seek(0, 2) == WII_SL_DISC_SIZE
     data.seek(0)
