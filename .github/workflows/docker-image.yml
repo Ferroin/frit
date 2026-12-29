@@ -64,13 +64,18 @@ jobs:
       - name: Stage locked inputs for each target
         run: |
           base=$(awk '/^FROM .* AS build$/ {print $2}' Dockerfile)
-          digest=$(docker buildx imagetools inspect "$base" --format '{{json .Manifest}}' | jq -er .digest)
-          build_ref="$base@$digest"
+          index=$(docker buildx imagetools inspect "$base" --format '{{json .Manifest}}')
+          build_ref="$base@$(jq -er .digest <<< "$index")"
           sed -i "s|^FROM $base AS build$|FROM $build_ref AS build|" Dockerfile
           uv export --locked --only-group docker --no-emit-workspace --format pylock.toml -o dist/docker/pylock.runtime.toml
           uv export --locked --only-group docker-build --format pylock.toml -o dist/docker/pylock.build.toml
           mkdir docker-inputs
           while IFS=$'\t' read -r platform wheel; do
+            # The runner's Docker image store needs a distinct reference for each architecture.
+            platform_digest=$(jq -er --arg platform "$platform" '
+              [.manifests[] | select(.platform.os + "/" + .platform.architecture == $platform) | .digest]
+              | if length == 1 then .[0] else error("expected one builder manifest for " + $platform) end
+            ' <<< "$index")
             stage="$PWD/dist/docker"
             mkdir "$stage/target"
             cp "$stage/native/pypi-$wheel-"*/*.whl "$stage/target/"
@@ -81,7 +86,7 @@ jobs:
               --mount "type=bind,src=$stage/pylock.build.toml,dst=/inputs/pylock.build.toml,readonly" \
               --mount "type=bind,src=$PWD/.github/scripts/stage-docker.py,dst=/stage.py,readonly" \
               --mount "type=bind,src=$PWD/docker-inputs,dst=/staged" \
-              "$build_ref" python /stage.py select /inputs "/staged/${platform#linux/}" "$VERSION" "$NATIVE"
+              "$base@$platform_digest" python /stage.py select /inputs "/staged/${platform#linux/}" "$VERSION" "$NATIVE"
             python .github/scripts/stage-docker.py download "docker-inputs/${platform#linux/}"
             rm -r "$stage/target"
           done < <(jq -r '.[] | [.platform, .wheel] | @tsv' <<< "$PLATFORMS")
