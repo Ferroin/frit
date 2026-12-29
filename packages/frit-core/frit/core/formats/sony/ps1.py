@@ -69,6 +69,7 @@ lazy from ...file import open_file, retain_opened_file
 lazy from ...file.expansion import check_expanded_size
 lazy from ...rom.fs.iso9660 import ISO9660File, ISO9660Image
 lazy from ...rom.helpers.sfo import build_sfo
+lazy from ...rom.optical import retroarch
 lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.block import BlockImage, raw_part, read_at
 lazy from ...rom.optical.chd.ecc import SYNC, regenerate_many
@@ -546,9 +547,7 @@ class PlayStationDisc(
 
     @property
     def _libretro_crc_data(self: Self) -> ROMPart | None:
-        # RetroArch uses the largest data track, preferring the earliest of equally large tracks.
-        data = [track for track in self.__disc.tracks if track.track_type is not CUETrackType.AUDIO]
-        return max(data, key=lambda track: track.size)
+        return retroarch.disc_crc_data(self.__source, self.path.name)
 
     @property
     def filesystem(self: Self) -> ISO9660Image:
@@ -902,11 +901,6 @@ class PlayStationISO(
     @classmethod
     def _load(cls: type[PlayStationISO], file: FileObjectInfo) -> DiscSource:
         return load_iso(file, track_type=CUETrackType.MODE2_2048)
-
-    @property
-    def _libretro_crc_data(self: Self) -> ROMPart | None:
-        # RetroArch only identifies ISO images by serial number, and does not fall back to a CRC32 for them.
-        return None
 
 
 class PlayStationISZ(

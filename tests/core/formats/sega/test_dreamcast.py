@@ -78,7 +78,7 @@ lazy from frit.core.rom.optical.cue import CUETrack, CUETrackType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, cht2, deflate
 lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_cdi
-lazy from tests.upstream_ids import check_libretro_id, libretro_crc
+lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_cue_crc
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -834,3 +834,16 @@ def test_gdi_sheet_published_last(write_gd_cue: GDWriter, tmp_path: Path, monkey
     DreamcastGDI.convert(rom, sheet)
     assert seen and not any(seen)
     assert sheet.exists()
+
+
+@pytest.mark.parametrize('raw', (True, False))
+def test_stored_pregap_crc(write_gd_cue: GDWriter, raw: bool) -> None:
+    '''RetroArch includes a pregap stored in the file of the data track in the CRC32.'''
+    tracks = list(dreamcast_tracks(DreamcastSystemID(product_number=b''), raw=raw, pregap=3))
+    # Make the last track, which has a pregap, the largest.
+    tracks[4] = replace(tracks[4], data=tracks[4].data * 40)
+    cue = write_gd_cue(tracks)
+    expected = libretro_crc(bytes(3 * (RAW_SECTOR if raw else 2048)) + tracks[4].data)
+
+    assert retroarch_cue_crc(cue) == expected
+    check_libretro_id(DreamcastCUE(cue), expected)

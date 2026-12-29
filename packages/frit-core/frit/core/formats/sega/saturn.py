@@ -55,6 +55,7 @@ from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
+lazy from ...rom.optical import retroarch
 lazy from ...rom.optical.isz import isz_capacity, load_isz
 lazy from ...rom.systems.saturn import libretro_serial
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -349,9 +350,7 @@ class SaturnDisc(
 
     @property
     def _libretro_crc_data(self: Self) -> ROMPart | None:
-        # RetroArch uses the largest data track, preferring the earliest of equally large tracks.
-        data = [track for track in self.__disc.tracks if track.track_type is not CUETrackType.AUDIO]
-        return max(data, key=lambda track: track.size)
+        return retroarch.disc_crc_data(self.__source, self.path.name)
 
     @property
     def filesystem(self: Self) -> ISO9660Image | None:
@@ -612,11 +611,6 @@ class SaturnISO(
     @classmethod
     def _load(cls: type[SaturnISO], file: FileObjectInfo) -> DiscSource:
         return load_iso(file, track_type=CUETrackType.MODE1_2048)
-
-    @property
-    def _libretro_crc_data(self: Self) -> ROMPart | None:
-        # RetroArch only identifies ISO images by serial number, and does not fall back to a CRC32 for them.
-        return None
 
 
 class SaturnISZ(

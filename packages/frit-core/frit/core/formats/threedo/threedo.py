@@ -49,6 +49,7 @@ from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ...file import open_file, retain_opened_file
 lazy from ...rom.fs.operafs import OperaFSImage
+lazy from ...rom.optical import retroarch
 lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.isz import isz_capacity, load_isz
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -378,9 +379,7 @@ class ThreeDODisc(
 
     @property
     def _libretro_crc_data(self: Self) -> ROMPart | None:
-        # RetroArch uses the largest data track, preferring the earliest of equally large tracks.
-        data = [track for track in self.__disc.tracks if track.track_type is not CUETrackType.AUDIO]
-        return max(data, key=lambda track: track.size)
+        return retroarch.disc_crc_data(self.__source, self.path.name)
 
     @property
     def serial(self: Self) -> None:
@@ -603,10 +602,6 @@ class ThreeDOCooked(
     def _load(cls: type[ThreeDOCooked], file: FileObjectInfo) -> DiscSource:
         return load_iso(file, track_type=CUETrackType.MODE1_2048)
 
-    @property
-    def _libretro_crc_data(self: Self) -> ROMPart | None:
-        return None
-
 
 class ThreeDOISO(
     ThreeDODisc,
@@ -635,11 +630,6 @@ class ThreeDOISO(
     @classmethod
     def _load(cls: type[ThreeDOISO], file: FileObjectInfo) -> DiscSource:
         return load_raw_mode1(file)
-
-    @property
-    def _libretro_crc_data(self: Self) -> ROMPart | None:
-        # RetroArch only identifies ISO images by serial number, and 3DO discs have no serial number.
-        return None
 
 
 class ThreeDOISZ(

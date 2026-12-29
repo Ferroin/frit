@@ -45,6 +45,7 @@ lazy from frit.core.rom.fs.iso9660 import ISO9660Image
 lazy from frit.core.rom.optical.cue import CUETrack
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import check_descriptor_formats
+lazy from tests.pregap_images import check_cue_pregap
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -460,3 +461,8 @@ def test_ccd_mds_nrg(write_disc: DiscWriter) -> None:
     '''CloneCD, MDS/MDF, and NRG images describe the same disc as the BIN/CUE image, with the same RetroAchievements hash.'''
     cue = write_disc((('MODE1/2352', build_track()), ('AUDIO', AUDIO)))
     check_descriptor_formats(cue, MegaCDCUE, MegaCDCCD, MegaCDMDS, ra_hash=True, nrg_format=MegaCDNRG, toc_format=MegaCDTOC)
+
+
+def test_stored_pregap_crc(tmp_path: Path) -> None:
+    '''RetroArch includes a pregap stored in the file of the data track in the CRC32.'''
+    check_cue_pregap(MegaCDCUE, tmp_path, 'MODE1/2048', build_track(raw=False))

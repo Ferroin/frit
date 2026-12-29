@@ -60,6 +60,7 @@ from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MEDIA, PRIORITY_MULTI_FILE, PRIORITY_STEP
 lazy from ...file import open_file, retain_opened_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
+lazy from ...rom.optical import retroarch
 lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.isz import isz_capacity, load_isz
 lazy from ...rom.systems.dreamcast import _LIBRETRO_SCAN_SIZE, _c_string, libretro_serial
@@ -572,10 +573,8 @@ class DreamcastDisc(
         return libretro_serial(track.read(_LIBRETRO_SCAN_SIZE), self.__source.libretro_source)
 
     @property
-    def _libretro_crc_data(self: Self) -> ROMPart:
-        # RetroArch uses the largest data track, preferring the earliest of equally large tracks.
-        data = [track for track in self.__disc.tracks if track.track_type is not CUETrackType.AUDIO]
-        return max(data, key=lambda track: track.size)
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        return retroarch.disc_crc_data(self.__source, self.path.name)
 
     @property
     def filesystem(self: Self) -> ISO9660Image | None:

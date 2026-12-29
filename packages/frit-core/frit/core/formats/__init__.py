@@ -235,6 +235,14 @@ _CHD_CHANGES: Final = frozendict({
     ('media', 'dvd'): frozendict({'media-dvd-video-cue': (0, 3, 0)}),
     ('media', 'sacd'): frozendict({'media-sacd-cue': (0, 3, 0)}),
     ('media', 'umd'): frozendict({'media-umd-video-cue': (0, 3, 0)}),
+    # The libretro ID uses the data track that RetroArch selects.
+    ('nec', 'pcecd'): frozendict({'nec-pc-engine-cd-chd': (0, 3, 0), 'nec-pc-engine-cd-cue': (0, 3, 0)}),
+    ('nec', 'pcfx'): frozendict({'nec-pc-fx-chd': (0, 3, 0), 'nec-pc-fx-cue': (0, 3, 0)}),
+    ('philips', 'cdi'): frozendict({'philips-cd-i-chd': (0, 3, 0), 'philips-cd-i-cue': (0, 3, 0)}),
+    ('sega', 'dreamcast'): frozendict({'sega-dreamcast-chd': (0, 3, 0), 'sega-dreamcast-cue': (0, 3, 0), 'sega-dreamcast-gdi': (0, 3, 0)}),
+    ('sega', 'mcd'): frozendict({'sega-mega-cd-chd': (0, 3, 0), 'sega-mega-cd-cue': (0, 3, 0)}),
+    ('sega', 'saturn'): frozendict({'sega-saturn-chd': (0, 3, 0), 'sega-saturn-cue': (0, 3, 0)}),
+    ('snk', 'neocd'): frozendict({'snk-neo-geo-cd-chd': (0, 3, 0), 'snk-neo-geo-cd-cue': (0, 3, 0)}),
     # The libretro ID follows RetroArch's own detection.
     ('sony', 'ps2'): frozendict({
         'sony-playstation-2-chd': (0, 3, 0),
@@ -243,6 +251,8 @@ _CHD_CHANGES: Final = frozendict({
         'sony-playstation-2-iso': (0, 3, 0),
         'sony-playstation-2-isz': (0, 3, 0),
     }),
+    # The libretro ID uses the data track that RetroArch selects.
+    ('threedo', 'threedo'): frozendict({'3do-3do-chd': (0, 3, 0), '3do-3do-cue': (0, 3, 0)}),
 })
 
 
@@ -374,6 +384,12 @@ class _PlayStationPlugin(
                 return ROMInfoCacheAction.REFRESH_ALL
             if min(old, new) <= (0, 1, 0) < max(old, new):
                 return ROMInfoCacheAction.REFRESH_ALL
+        # The libretro ID uses the data track that RetroArch selects.
+        if (
+            format_id in ('sony-playstation-1-chd', 'sony-playstation-1-cue')
+            and crossed_release(previous_version, current_version, (0, 3, 0))
+        ):
+            return ROMInfoCacheAction.REFRESH_ALL
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 

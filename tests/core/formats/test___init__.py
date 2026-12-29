@@ -82,6 +82,32 @@ def test_media_cue_cache_action(module: str) -> None:
         assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP, format_id
 
 
+@pytest.mark.parametrize(('plugin_id', 'format_ids'), (
+    ('nec_pcecd', ('nec-pc-engine-cd-chd', 'nec-pc-engine-cd-cue')),
+    ('nec_pcfx', ('nec-pc-fx-chd', 'nec-pc-fx-cue')),
+    ('philips_cdi', ('philips-cd-i-chd', 'philips-cd-i-cue')),
+    ('sega_dreamcast', ('sega-dreamcast-chd', 'sega-dreamcast-cue', 'sega-dreamcast-gdi')),
+    ('sega_mcd', ('sega-mega-cd-chd', 'sega-mega-cd-cue')),
+    ('sega_saturn', ('sega-saturn-chd', 'sega-saturn-cue')),
+    ('snk_neocd', ('snk-neo-geo-cd-chd', 'snk-neo-geo-cd-cue')),
+    ('sony_ps1', ('sony-playstation-1-chd', 'sony-playstation-1-cue')),
+    ('threedo_threedo', ('3do-3do-chd', '3do-3do-cue')),
+))
+def test_libretro_data_track_cache_action(plugin_id: str, format_ids: tuple[str, ...]) -> None:
+    '''Disc images MUST be hashed again for the release that selects their data tracks as RetroArch does.'''
+    plugin_type = export_module.FRIT_PLUGINS[plugin_id]
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    plugin = plugin_type(None)
+    for format_id in format_ids:
+        assert format_id in export_module.REGISTRY.formats
+        assert plugin.rom_info_cache_action(format_id, '0.2.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
+        assert plugin.rom_info_cache_action(format_id, '0.3.0', '0.3.1') is ROMInfoCacheAction.REFRESH_ALL
+        assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
+    other = format_ids[0].removesuffix('-chd') + '-toc'
+    assert other in export_module.REGISTRY.formats
+    assert plugin.rom_info_cache_action(other, '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
+
+
 def test_dosbox_pure_cache_action() -> None:
     '''Reports of game packages MUST be made again for the release that lists their softpatches, unless they are hashed again anyway.'''
     plugin_type = export_module.FRIT_PLUGINS['dosbox_pure']

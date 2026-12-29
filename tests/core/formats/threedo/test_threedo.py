@@ -56,6 +56,7 @@ lazy from frit.core.rom.optical.base import CDUserData
 lazy from frit.core.rom.optical.cue import CUESheet, CUETrack, CUETrackType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import check_descriptor_formats
+lazy from tests.pregap_images import check_cue_pregap
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -458,3 +459,8 @@ def test_ccd_mds_nrg(write_disc: DiscWriter) -> None:
         write_disc((('MODE1/2352', build_track()), ('AUDIO', AUDIO))), ThreeDOCUE, ThreeDOCCD, ThreeDOMDS, ra_hash=True, nrg_format=ThreeDONRG,
         toc_format=ThreeDOTOC,
     )
+
+
+def test_stored_pregap_crc(tmp_path: Path) -> None:
+    '''RetroArch includes a pregap stored in the file of the data track in the CRC32.'''
+    check_cue_pregap(ThreeDOCUE, tmp_path, 'MODE1/2352', build_track())
