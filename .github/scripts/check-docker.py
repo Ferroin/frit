@@ -29,7 +29,8 @@ def require(condition: object, message: str) -> None:
 
 
 def docker(*args: str) -> str:
-    return subprocess.check_output(('docker', *args), text=True, timeout=120).strip()  # nosec B603
+    output = subprocess.check_output(('docker', *args), text=True, timeout=120)  # nosec B603
+    return output.strip()
 
 
 def check_runtime(image: str, version: str, revision: str, native: dict[str, str]) -> None:

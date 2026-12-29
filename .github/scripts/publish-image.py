@@ -126,7 +126,9 @@ def docker_hub_history(repository: str) -> Iterator[Callable[[str], str | None]]
                 with connection.getresponse() as response:
                     status = response.status
                     value = response.getheader('Docker-Content-Digest')
+                    response.read()
             except (OSError, HTTPException, ValueError) as error:
+                connection.close()
                 raise RuntimeError(f'could not read Docker Hub manifest metadata for {tag}: {error}') from error
             if status == HTTPStatus.NOT_FOUND:
                 return None
