@@ -379,6 +379,22 @@ def test_match_identifiers(test_format: type[FileDatabase], get_test_data: Calla
     assert matches[0].weak is False
 
 
+def test_unsized_identifiers(
+    test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Files recorded with only identifiers and no size MUST NOT cause the data of ROMs of other sizes to be hashed.'''
+    rom = SMSModern(_rom(get_test_data, tmp_path))
+    identifier = rom.hashes['retroachievements_hash']
+    lines = ('entry|Identified|||', f'item|game.sms||retroachievements_hash={identifier}|||', 'entry|Sized|||', 'item|x.sms|1|crc32=00000000|||')
+    database = test_format(_write(tmp_path / 'identifier.testdb', *lines))
+    hashed = test_format(_write(tmp_path / 'hashed.testdb', *lines, 'entry|Hashed|||', 'item|y.sms||crc32=00000000|||'))
+
+    assert hashed._index.unsized
+    assert not database._index.unsized
+    monkeypatch.setattr(SubjectView, 'hashes', property(lambda _self: pytest.fail('The data was hashed')))
+    assert [(match.entry.name, match.kind) for match in database.match(rom)] == [('Identified', MatchKind.IDENTIFIER)]
+
+
 class _FakeROM:
     '''Stand-in for a ROM with a serial number and no usable identifiers.'''
 
