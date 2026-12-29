@@ -3,10 +3,12 @@
 
 '''Tests for VM Labs NUON COFF, BLES, and NUONROM-DISK formats.'''
 
-from io import BytesIO
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 lazy import struct
 lazy import zlib
+
+lazy from io import BytesIO
+lazy from zipfile import ZipFile
 
 import pytest
 
@@ -20,14 +22,15 @@ from frit.core.formats.vmlabs.nuon import (
     VMLabsNUONROMDisk,
     VMLabsNUONROMDiskHeader,
 )
-from frit.core.rom.header.exceptions import BadHeader
-from frit.core.rom.helpers.executable.coff import COFFSection, InvalidCOFF
 from frit.core.types.format import FormatMatch
-from tests.upstream_ids import check_ids
+lazy from frit.core.rom.base import ROMFile
+lazy from frit.core.rom.hash import verify_recorded_hashes
+lazy from frit.core.rom.header.exceptions import BadHeader
+lazy from frit.core.rom.helpers.executable.coff import COFFSection, InvalidCOFF
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Self
 
     from frit.core.rom.header.core import FixedHeader
 
@@ -123,6 +126,8 @@ def test_nuon_coff_rejects_truncated_section_table() -> None:
 
 def test_nuon_coff_rejects_changed_signature() -> None:
     class ChangingSignature(BytesIO):
+        __slots__ = ()
+
         def read(self: Self, size: int | None = -1) -> bytes:
             # Report an M68K signature when the COFF parser probes the file again.
             if self.tell() == 0 and size == 2:
@@ -183,6 +188,8 @@ def test_nuon_romdisk_rejects_unrecognized_boot_payload() -> None:
 ))
 def test_nuon_header_read_failure(header: type[FixedHeader], data: bytes, read_offset: int, message: str) -> None:
     class InterruptedRead(BytesIO):
+        __slots__ = ()
+
         def read(self: Self, size: int | None = -1) -> bytes:
             if self.tell() == read_offset:
                 raise OSError('Simulated read failure')
@@ -210,7 +217,7 @@ def test_nuon_libretro_crc(tmp_path: Path, filename: str, format_id: str, data: 
     check_ids(FORMAT_REGISTRY[format_id](path), data)
 
 
-def test_nuon_libretro_crc_uses_unpatched_bytes(tmp_path: Path) -> None:
+def test_nuon_libretro_crc_uses_patched_bytes(tmp_path: Path) -> None:
     data = _build_bles()
     path = tmp_path / 'nuon.run'
     path.write_bytes(data)
@@ -221,5 +228,29 @@ def test_nuon_libretro_crc_uses_unpatched_bytes(tmp_path: Path) -> None:
 
     patched = data[:-1] + b'\x01'
     assert rom.hashes['crc32'] == f'{zlib.crc32(patched):08x}'
-    check_ids(rom, data)
+    check_ids(rom, patched)
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
+
+
+@pytest.mark.parametrize('in_zip', (False, True), ids=('already-computed', 'zip-recorded'))
+def test_nuon_libretro_crc_reuses_whole_file_crc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, in_zip: bool) -> None:
+    data = _build_bles()
+    if in_zip:
+        archive_path = tmp_path / 'game.zip'
+        with ZipFile(archive_path, 'w') as archive:
+            archive.writestr('nuon.run', data)
+        path = archive_path / 'nuon.run'
+    else:
+        path = tmp_path / 'nuon.run'
+        path.write_bytes(data)
+
+    rom = VMLabsNUONBLES(path)
+    if not in_zip:
+        assert rom.hashes['crc32'] == f'{zlib.crc32(data):08x}'
+
+    def unexpected_read(_part: ROMFile, _size: int = -1) -> bytes:
+        pytest.fail('libretro CRC read ROM bytes despite an available CRC32')
+
+    monkeypatch.setattr(ROMFile, 'read', unexpected_read)
+    with verify_recorded_hashes(False):
+        check_ids(rom, data)
