@@ -20,7 +20,7 @@ import pytest
 
 from frit.core.formats.sony.ps2 import PlayStation2Raw2336, PlayStation2Raw2352, PlayStation2Raw2448
 from tests.core.formats.sony.conftest import BLOCK, RAW_SECTOR, Disc, build_track, exe
-from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_serial
+from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_chd_crc, retroarch_cue_crc, retroarch_serial
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sony import PLAYSTATION_2, PlayStation2CHD, PlayStation2CHDCD, PlayStation2CUE, PlayStation2Disc, PlayStation2ISO, ps2
 lazy from frit.core.formats.sony.ps2 import (
@@ -28,6 +28,7 @@ lazy from frit.core.formats.sony.ps2 import (
     PlayStation2BDV2,
     PlayStation2CCD,
     PlayStation2CSO,
+    PlayStation2ISZ,
     PlayStation2MDS,
     PlayStation2NRG,
     PlayStation2TOC,
@@ -44,6 +45,7 @@ lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, build_v5_uncompressed, cht2, deflate
 lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_mds
 lazy from tests.helpers import canonical_files, wait_for_new_timestamp
+lazy from tests.isz_images import build_isz
 
 from .ciso_builder import ciso
 
@@ -202,7 +204,8 @@ def test_cue(write_disc: DiscWriter, mode: int) -> None:
     assert rom.info['system_config'] == rom.system_config
     assert rom.info['tracks'] == 2
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'SLUS_200.01' + ELF_EXECUTABLE, usedforsecurity=False).hexdigest()
-    assert rom.hashes['libretro_crc'] == 'SLUS-20001-1|serial'
+    # RetroArch only finds the PlayStation 2 system ID where mode 2 sectors have it.
+    check_libretro_id(rom, retroarch_cue_crc(cue) if mode == 1 else 'SLUS-20001-1|serial')
 
     rom['data'].seek(0)
     expected_data = build_track(Disc(files=DEFAULT_FILES, mode=mode, audio=(audio,))) + audio
@@ -280,7 +283,8 @@ def test_chd_cd(tmp_path: Path, backend: str, compressed: bool, mode: int, track
     assert rom.serial == 'SLUS-20001'
     assert set(rom) == {'raw', 'data', 'track01', 'track02', 'fs0'}
     assert rom.disc_regions['whole_disc'] == (rom['track01'], rom['track02'])
-    assert rom.hashes['libretro_crc'] == 'SLUS-20001|serial'
+    # RetroArch only finds the PlayStation 2 system ID where mode 2 sectors have it.
+    check_libretro_id(rom, libretro_crc(raw_track) if mode == 1 else 'SLUS-20001|serial')
     # rcheevos hashes the name of the boot ELF and its contents.
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'SLUS_200.01' + ELF_EXECUTABLE, usedforsecurity=False).hexdigest()
 
@@ -523,6 +527,59 @@ def test_libretro_crc_fallback(write_disc: DiscWriter) -> None:
     rom = PlayStation2CUE(cue)
     assert rom.serial is None
     assert rom.hashes['libretro_crc'] == f'{zlib.crc32(raw_track):08X}|crc'
+
+
+@pytest.mark.parametrize('kind', ('iso', 'cue', 'chd', 'chd-cd'))
+@pytest.mark.parametrize(('executable', 'serial', 'libretro_serial'), (
+    pytest.param('SLUS_200.01', 'SLUS-20001', 'SLUS-20001', id='usual'),
+    pytest.param('SLPS_02.261', None, 'SLPS-02261', id='early-period'),
+    pytest.param('ABCD_123.45', 'ABCD-12345', None, id='unknown-prefix'),
+    pytest.param('SLUSP200.01', 'SLUS-20001', None, id='no-underscore'),
+))
+def test_libretro_serial(
+    write_disc: DiscWriter, tmp_path: Path, kind: str, executable: str, serial: str | None, libretro_serial: str | None,
+) -> None:
+    '''The libretro ID has the serial number that RetroArch scans the image for, rather than the one of the boot executable.'''
+    files = {'SYSTEM.CNF': f'BOOT2 = cdrom0:\\{executable};1\r\n'.encode(), executable: ELF_EXECUTABLE}
+    raw = kind in {'cue', 'chd-cd'}
+    disc = Disc(files=files, mode=2, license=False)
+    data = build_track(disc) if raw else _cooked_iso(files)
+    path = tmp_path / f'disc.{kind.partition("-")[0]}'
+    rom: PlayStation2Disc
+    crc: str | None
+
+    match kind:
+        case 'iso':
+            path.write_bytes(data)
+            rom = PlayStation2ISO(path)
+            crc = None
+        case 'cue':
+            path = write_disc(disc)
+            rom = PlayStation2CUE(path)
+            crc = retroarch_cue_crc(path)
+        case 'chd':
+            path.write_bytes(_chd_dvd(data))
+            rom = PlayStation2CHD(path)
+            crc = retroarch_chd_crc([('DVD', data)])
+        case _:
+            path.write_bytes(_chd_cd(data))
+            rom = PlayStation2CHDCD(path)
+            crc = retroarch_chd_crc([('MODE2_RAW', data)])
+
+    assert rom.serial == serial
+    assert retroarch_serial(data, path.name) == libretro_serial
+    check_libretro_id(rom, crc if libretro_serial is None else f'{libretro_serial}|serial')
+
+
+def test_isz_libretro_id(tmp_path: Path) -> None:
+    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
+    primary, _ = build_isz(_cooked_iso())
+    path = tmp_path / 'disc.isz'
+    path.write_bytes(primary)
+
+    rom = PlayStation2ISZ(path)
+    assert rom.serial == 'SLUS-20001'
+    check_libretro_id(rom, libretro_crc(primary))
 
 
 def test_dvd_layer_estimation_and_capacity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
