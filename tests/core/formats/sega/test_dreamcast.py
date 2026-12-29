@@ -881,7 +881,8 @@ def test_pregap_serial(write_gd_cue: GDWriter, write_gdi: GDWriter, tmp_path: Pa
     chd = tmp_path / 'disc.chd'
     DreamcastCHD.convert(DreamcastCUE(cue), chd)
     rom = DreamcastCHD(chd)
-    assert isinstance(rom['track02'], CUETrack)
+    assert rom._disc_source is not None
+    assert rom._disc_source.tracks[0].stored_pregap == 3
     check_libretro_id(rom, expected)
 
     # RetroArch ignores the offset of the track in the file, the last field of its line in the GDI sheet.

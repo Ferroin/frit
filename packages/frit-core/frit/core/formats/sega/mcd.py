@@ -58,6 +58,7 @@ lazy from ...rom.optical import retroarch
 lazy from ...rom.optical.isz import isz_capacity, load_isz
 lazy from ...rom.systems.megacd import libretro_serial
 lazy from ...types.format import FormatMatch, InvalidFormat
+lazy from ...util import preserve_stream_position
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
@@ -740,8 +741,9 @@ class MegaCDRaw(
         source = self._disc_source
         assert source is not None
         track = source.tracks[0]
-        track.seek(0)
-        return libretro_serial(track.read(_LIBRETRO_SCAN_SIZE), source.libretro_source)
+        with preserve_stream_position(track):
+            track.seek(0)
+            return libretro_serial(track.read(_LIBRETRO_SCAN_SIZE), source.libretro_source)
 
 
 MEGA_CD: Final = CompoundROMFormat(

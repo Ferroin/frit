@@ -474,3 +474,21 @@ def test_pregap_serial(tmp_path: Path) -> None:
     assert libretro_serial(build_track(), 'data.bin') == 'T-12345'
     check_cue_pregap(MegaCDCUE, tmp_path, 'MODE1/2352', build_track())
     check_chd_pregap(MegaCDCHD, tmp_path, 'MODE1_RAW', build_track())
+
+
+@pytest.mark.parametrize('product_code', (b'', bytes(16), b'GM', b'GM T-', b'GM MK-'))
+@pytest.mark.parametrize('suffix', ('bin', 'iso'))
+def test_raw_always_has_libretro_serial(tmp_path: Path, suffix: str, product_code: bytes) -> None:
+    '''detect_scd_game() finds a serial number, which can be empty, in any raw track with the disc identifier.'''
+    path = tmp_path / f'disc.{suffix}'
+    path.write_bytes(build_track(BootSector(product_code=product_code)))
+    rom = MegaCDRaw(path)
+    source = rom._disc_source
+
+    assert source is not None
+    track = source.tracks[0]
+    track.seek(5)
+    libretro_id = rom.hashes['libretro_crc']
+    assert libretro_id is not None
+    assert libretro_id.endswith('|serial')
+    assert track.tell() == 5
