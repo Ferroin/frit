@@ -114,7 +114,8 @@ jobs:
           digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/buildx.json")
           jq -e --arg digest "$digest" --arg arch "${PLATFORM#linux/}" '
             .manifests
-            | if length == 1 and .[0].digest == $digest then .[0] else error("unexpected platform export") end
+            | if length == 1 and .[0].digest == $digest and .[0].mediaType == "application/vnd.oci.image.manifest.v1+json"
+              then .[0] else error("expected one OCI image manifest matching the Buildx digest") end
             | {mediaType, digest, size, platform: {os: "linux", architecture: $arch}}
           ' platform-image/index.json > platform-image/descriptor.json
       - uses: actions/upload-artifact@v7
@@ -135,6 +136,7 @@ jobs:
     env:
       VERSION: ${{ inputs.version }}
       BUILDER: ${{ needs.bases.outputs.builder }}
+      RUNTIME: ${{ needs.bases.outputs.runtime }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -151,7 +153,8 @@ jobs:
           layout="$RUNNER_TEMP/oci-layout"
           mkdir -p image "$layout/blobs/sha256"
           for platform in platforms/*; do
-            cp -R "$platform/blobs/." "$layout/blobs/"
+            # Platforms can share content-addressed blobs, including read-only files.
+            cp -Rf "$platform/blobs/." "$layout/blobs/"
           done
           # The layout points to one image index that references both platform manifests.
           index="$RUNNER_TEMP/platform-index.json"
@@ -167,6 +170,7 @@ jobs:
           printf '%s\n' '{"imageLayoutVersion":"1.0.0"}' > "$layout/oci-layout"
           tar -C "$layout" -cf image/frit.oci.tar oci-layout index.json blobs
           printf '%s\n' "$BUILDER" > image/builder-base.txt
+          printf '%s\n' "$RUNTIME" > image/runtime-base.txt
       - name: Record the exported digests
         id: archive
         run: |
