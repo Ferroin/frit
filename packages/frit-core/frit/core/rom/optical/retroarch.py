@@ -175,8 +175,8 @@ class LibRetroBareImage(
        RetroArch's database scanner reads the serial number of files with the `.iso` extension as described for
        serial(), from the start of the file as it is stored, recording the ID as `<serial>|serial`, and records no ID
        for those it finds no serial number in, so the value is then `Not Supported`. It does not read files with other
-       extensions, such as `.bin` and `.img`, as disc images, and identifies them by the CRC32 of the file, recorded as
-       `<CRC32>|crc` with the CRC32 written as 8 uppercase hexadecimal digits.
+       extensions, such as `.bin`, `.gcm`, and `.img`, as disc images, and identifies them by the CRC32 of the file,
+       recorded as `<CRC32>|crc` with the CRC32 written as 8 uppercase hexadecimal digits.
 
        The Wii U and Xbox discs RetroArch also looks for in ISO images that have no other serial number are not
        considered, as no format using this hash holds them.'''

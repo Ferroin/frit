@@ -517,6 +517,18 @@ def test_cache_refreshes_lutro_package_reports() -> None:
     assert plugin.rom_info_cache_action('unrelated', '0.3.0', '0.3.1') is ROMInfoCacheAction.KEEP
 
 
+def test_cache_refreshes_gamecube_discs() -> None:
+    '''Cached reports with libretro IDs based on serial numbers that RetroArch does not read MUST NOT be used.'''
+    plugin_type = FRIT_PLUGINS['nintendo_gamecube']
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    plugin = plugin_type(None)
+    for format_id in ('nintendo-gamecube', 'nintendo-gamecube-gcz', 'nintendo-gamecube-iso'):
+        assert plugin.rom_info_cache_action(format_id, '0.2.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
+        assert plugin.rom_info_cache_action(format_id, '0.3.0', '0.3.1') is ROMInfoCacheAction.REFRESH_ALL
+        assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
+    assert plugin.rom_info_cache_action('nintendo-gamecube-rvz', '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
+
+
 def test_cache_refreshes_wii_discs() -> None:
     '''Cached reports with RetroAchievements hashes that do not match those of RetroAchievements MUST NOT be used.'''
     plugin_type = FRIT_PLUGINS['nintendo_wii']

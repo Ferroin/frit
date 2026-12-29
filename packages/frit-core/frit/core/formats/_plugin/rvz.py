@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from ...plugin import FormatPlugin, FormatPluginConfig, PluginKind, ROMInfoCacheAction, active_plugin_config
 from ...registry import FORMAT_REGISTRY
 from ...rom.optical.rvz import RVZ_DEFAULT_CHUNK_SIZE, RVZ_DEFAULT_COMPRESSION, RVZCompression, validate_rvz_chunk_size, validate_rvz_compression
+lazy from .cache import crossed_release
 
 if TYPE_CHECKING:
     from typing import Self
@@ -66,4 +67,10 @@ class GameCubePlugin(
                 return ROMInfoCacheAction.REFRESH_ALL
             if min(previous, current) <= (0, 1, 0) < max(previous, current):
                 return ROMInfoCacheAction.REFRESH_ALL
+        # GCZ images and ISO images without the .iso extension had a libretro ID based on their serial number.
+        if (
+            format_id in ('nintendo-gamecube', 'nintendo-gamecube-gcz', 'nintendo-gamecube-iso')
+            and crossed_release(previous_version, current_version, (0, 3, 0))
+        ):
+            return ROMInfoCacheAction.REFRESH_ALL
         return super().rom_info_cache_action(format_id, previous_version, current_version)

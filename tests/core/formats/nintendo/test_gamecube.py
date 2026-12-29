@@ -7,7 +7,8 @@
    Documentation (https://www.gc-forever.com/yagcd/chap13.html), with BI2 region codes as used by Dolphin
    (Source/Core/DiscIO/Enums.h). RetroAchievements hash expectations follow rc_hash_gamecube() and
    rc_hash_nintendo_disc_partition() in rcheevos (src/hash/rc_hash_disc.c), and libretro ID expectations follow
-   detect_gc_game() and cue_append_multi_disc_suffix() in RetroArch (tasks/task_database_cue.c).
+   detect_gc_game() and cue_append_multi_disc_suffix() in RetroArch (tasks/task_database_cue.c), and
+   extension_to_file_type() (tasks/task_database.c) for which images are identified by serial number.
 
    No legally redistributable homebrew GameCube disc image smaller than 8 MiB is available, so all disc images are
    synthetic. Expected hash values are computed in the tests from the synthetic disc contents, following the
@@ -42,6 +43,7 @@ lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.dolphin_images import build_ciso, build_gamecube_image as build_image, build_gcz, build_wia
 lazy from tests.helpers import canonical_files
 lazy from tests.isz_images import build_isz
+lazy from tests.upstream_ids import check_libretro_id, libretro_crc
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -176,6 +178,23 @@ def test_bad_structure(tmp_path: Path) -> None:
 
         with pytest.raises(InvalidFormat, match='not a GameCube disc image'):
             GameCubeISO(path)
+
+
+@pytest.mark.parametrize(('name', 'serial'), (
+    ('Test Game (USA).iso', 'DL-DOL-GTSE-USA'),
+    ('Test Game (USA).ISO', 'DL-DOL-GTSE-USA'),
+    ('Test Game (USA) (Disc 2).iso', 'DL-DOL-GTSE-1-USA'),
+    ('Test Game (USA).gcm', None),
+    ('Test Game (USA).GCM', None),
+    ('Test Game (USA) (Disc 2).gcm', None),
+    ('Test Game (USA).img', None),
+))
+def test_libretro_id_depends_on_extension(name: str, serial: str | None, tmp_path: Path) -> None:
+    '''Only images with the .iso extension MUST be identified by serial number, as by extension_to_file_type() in RetroArch.'''
+    data = build_image()
+    path = tmp_path / name
+    path.write_bytes(data)
+    check_libretro_id(GameCubeISO(path), libretro_crc(data) if serial is None else f'{serial}|serial')
 
 
 def test_structure_match_without_extension(tmp_path: Path) -> None:
@@ -359,7 +378,8 @@ def test_gamecube_container_formats(fmt: str, suffix: str, build: Callable[[byte
     assert rom.game_id == 'GTSE01'
     assert rom.media is OpticalMedia.GCGD
     assert rom.hashes['retroachievements_hash'] == expected_ra_hash(iso_data)
-    assert rom.hashes['libretro_crc'] == 'DL-DOL-GTSE-USA|serial'
+    # RetroArch does not read GCZ images as disc images, so it identifies them by the CRC32 of the file.
+    check_libretro_id(rom, libretro_crc(path.read_bytes()) if fmt == 'gcz' else 'DL-DOL-GTSE-USA|serial')
 
     data = rom['data']
     assert data.seek(0, 2) == size
