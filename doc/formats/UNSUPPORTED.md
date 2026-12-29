@@ -1166,22 +1166,6 @@ dumps. A complete specification of the `.pgm` layout and freely licensed sample 
 Signetics 2650 cassette binary format starting with byte `0x02` and a big-endian load address; documentation of how VC
 4000 `.tvc` files differ from Elektor TV Games Computer `.tvc` files and freely licensed samples are still needed.
 
-### Java ME
-
-#### Java ME application with JAD descriptor
-
-- **Support Planned**: Yes
-- **File Extensions**: Descriptor `.jad`, application archive `.jar`
-
-A text descriptor stores MIDlet identity fields and references its JAR through `MIDlet-Jar-URL`.
-The `MIDlet-Jar-Size` field gives the expected archive size in bytes.
-
-[Libretro core documentation](https://docs.libretro.com/library/squirreljme/),
-[Format documentation](https://docs.oracle.com/javame/dev-tools/jme-sdk-3.0-win/html/z400007746934.html)
-
-Freely licensed samples: [Cell Garden JAD/JAR pair](https://github.com/agneay/j2me-100-games/releases/tag/game-100-v1.0.0)
-(`MIT`, [license](https://github.com/agneay/j2me-100-games/blob/game-100-v1.0.0/LICENSE))
-
 ### Jupiter Cantab Jupiter Ace
 
 #### Jupiter Cantab Jupiter Ace cassette image in TAP format

@@ -5,6 +5,7 @@
 *.bps binary
 *.bz2 binary
 *.gz binary
+*.jar binary
 *.ips binary
 *.ups binary
 *.xz binary
@@ -14,6 +15,9 @@
 *.lzma binary
 *.chd binary
 /tests/data/mctemplate.p binary
+
+# JAD descriptors are hashed byte for byte.
+*.jad -text
 
 # FDAT files are written with LF line endings, and the fixtures are compared byte for byte.
 *.fdat text eol=lf

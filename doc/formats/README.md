@@ -681,7 +681,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Interton VC 4000 program in PGM format](./UNSUPPORTED.md#interton-vc-4000-program-in-pgm-format) | ❌ | ❌ | ❌ | — | — |
 | [Interton VC 4000 program in TVC format](./UNSUPPORTED.md#interton-vc-4000-program-in-tvc-format) | ❌ | ❌ | ❌ | — | — |
 | [Java ME application archive in JAR format](./rom/j2me.md#java-me-application-archive-in-jar-format) | ✅ | ✅ | ❌ | — | ✅ |
-| [Java ME application with JAD descriptor](./UNSUPPORTED.md#java-me-application-with-jad-descriptor) | ❌ | ❌ | ❌ | — | — |
+| [Java ME application with JAD descriptor](./rom/j2me.md#java-me-application-with-jad-descriptor) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [KDDI ezplus application package in KJX format](./UNSUPPORTED.md#kddi-ezplus-application-package-in-kjx-format) | ❌ | ❌ | ❌ | — | — |
 | [LavaX program in LAV format](./UNSUPPORTED.md#lavax-program-in-lav-format) | ❌ | ❌ | ❌ | — | — |
 | [LavaX program package in PAC format](./UNSUPPORTED.md#lavax-program-package-in-pac-format) | ❌ | ❌ | ❌ | — | — |

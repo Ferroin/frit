@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-lazy from .midp import JAD, JAR, JADHeader, JARHeader
+lazy from .midp import JAD, JADJAR, JAR, JADHeader, JARHeader
 
 if TYPE_CHECKING:
     from typing import Final
@@ -14,5 +14,6 @@ __all__: Final = (
     'JARHeader',
     'JADHeader',
     'JAD',
+    'JADJAR',
     'JAR',
 )

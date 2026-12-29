@@ -1,31 +1,41 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Java ME MIDlet suites in JAR and JAD formats.'''
+'''Java ME MIDlet suites in JAR and JAD formats, and as a pair of both.'''
 
 import re
 
 from typing import TYPE_CHECKING, cast
+lazy from contextlib import ExitStack
+lazy from pathlib import Path
+lazy from urllib.parse import unquote
 
 from ..platform import Platform
-from ...rom.base import FileSizeConstraint, ROMMedia
+from ...rom.base import ROM, FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.helpers.zip_package import ZIP_ERRORS, ZIP_SIGNATURE, ZIP_SIGNATURE_FIELDS, open_rom_zip
-from ...types.format import PRIORITY_DIRECTORY
+from ...types.format import PRIORITY_DIRECTORY, PRIORITY_MULTI_FILE
+lazy from ...file import open_file
 lazy from ...file.expansion import open_zip_entry
+lazy from ...file.node import FileBase, get_node, join_sibling
+lazy from ...rom.base import ROMFile, ROMView, ROMViewRole
 lazy from ...rom.header.exceptions import BadHeader
-lazy from ...util import stream_lock
+lazy from ...types.format import FormatMatch, InvalidFormat
+lazy from ...util import preserve_stream_position, stream_lock
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-    from typing import Final, Self
+    from collections.abc import Callable, Collection, Mapping
+    from typing import Any, Final, Self
 
+    from ...file import FileObjectInfo
+    from ...rom.base import ROMPart
     from ...rom.header.core import BaseHeader
     from ...types.file import ROBinary
+    from ...types.info import InfoDict
 
 _PROBE_SIZE: Final = 16 * 1024
 _JAD_ATTRIBUTE: Final = re.compile(rb'(?:^|[\r\n])MIDlet-Jar-(?:URL|Size):')
@@ -35,6 +45,7 @@ _RUNTIME: Final = ('MicroEdition-Profile', 'MicroEdition-Configuration')
 _JAD: Final = ('MIDlet-Jar-URL', 'MIDlet-Jar-Size')
 _MANIFEST: Final = 'META-INF/MANIFEST.MF'
 _KEY: Final = re.compile('[A-Za-z0-9][A-Za-z0-9_-]*')
+_LOCAL_JAR: Final = re.compile(r'[^/\\:?#\x00-\x1f\x7f]+\.jar', re.IGNORECASE)
 
 
 def _parse_attributes(data: bytes, *, manifest: bool) -> frozendict[str, str]:
@@ -186,4 +197,153 @@ class JAR(
     __slots__ = ()
 
 
-FORMATS: Final = (JAD, JAR)
+def _referenced_jar(descriptor: JADHeader) -> str | None:
+    '''The name of the JAR file that a descriptor refers to, or None if it is not one in the directory of the descriptor.'''
+    name = unquote(descriptor._attributes['MIDlet-Jar-URL'].removeprefix('./'))
+    return name if _LOCAL_JAR.fullmatch(name) else None
+
+
+def _find_jar(path: Path, descriptor: JADHeader, skip_container_formats: Collection[str]) -> Path:
+    '''Find the JAR file of the descriptor at `path`.
+
+       This is the file that the descriptor refers to, or otherwise the one
+       with the name of the descriptor, as the URL often gives the location
+       that the suite was originally downloaded from. Files that do not hold
+       a MIDlet suite are passed over. Raises InvalidFormat if there is no
+       such file.'''
+    names = (_referenced_jar(descriptor), f'{path.stem}.jar', f'{path.stem}.JAR')
+    for name in dict.fromkeys(filter(None, names)):
+        target = join_sibling(path.parent, name, skip_container_formats)
+        if (
+            isinstance(get_node(target, skip_container_formats=skip_container_formats), FileBase)
+            and JAR.file_match(target, skip_container_formats=skip_container_formats) is FormatMatch.FULL_MATCH
+        ):
+            return target
+    raise InvalidFormat(f'{path} has no matching JAR file')
+
+
+class JADJAR(
+    ROM,
+    name='Java ME Application with JAD Descriptor',
+    id='j2me-jad-jar',
+    priority=PRIORITY_MULTI_FILE,
+    file_extensions=frozenset({'.jad'}),
+    platform=Platform.JAVA_ME,
+    media_types=(ROMMedia.DIGITAL_FILE,),
+    multi_file=True,
+    supports_softpatching=False,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''An application descriptor together with the JAR file of its MIDlet suite.
+
+       The parts are named after the two files. The files do not have to
+       agree about the size of the JAR file and the identity of the suite,
+       as emulators do not require it, but `mismatches` lists where they
+       differ.'''
+    __slots__ = (
+        '__descriptor',
+        '__jar_path',
+        '__manifest',
+    )
+
+    @classmethod
+    def _match_format(
+        cls: type[JADJAR], file: Path | FileObjectInfo, *args: Any,
+        skip_container_formats: Collection[str] = (), **kwargs: Any,
+    ) -> FormatMatch:
+        path = file if isinstance(file, Path) else file.path
+        if path.suffix.lower() != '.jad':
+            return FormatMatch.NO_MATCH
+        try:
+            with open_file(path, skip_container_formats=skip_container_formats) as opened:
+                descriptor = JADHeader(opened.file)
+            _find_jar(path, descriptor, skip_container_formats)
+        except (BadHeader, InvalidFormat, OSError):
+            return FormatMatch.BAD_STRUCTURE
+        return FormatMatch.FULL_MATCH
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        with ExitStack() as resources:
+            opened = resources.enter_context(open_file(path, skip_container_formats=self.skip_container_formats))
+            self._parts[path.name] = jad = ROMFile(file=opened.file, name=path.name)
+            with preserve_stream_position(jad):
+                self.__descriptor = JADHeader(jad)
+
+            self.__jar_path = _find_jar(path, self.__descriptor, self.skip_container_formats)
+            opened = resources.enter_context(open_file(self.__jar_path, skip_container_formats=self.skip_container_formats))
+            self._parts[self.__jar_path.name] = jar = ROMFile(file=opened.file, name=self.__jar_path.name)
+            with preserve_stream_position(jar):
+                self.__manifest = JARHeader(jar)
+            resources.pop_all()
+
+    @property
+    def headers(self: Self) -> frozendict[str, JADHeader | JARHeader]:
+        '''Mapping of header names to the headers of the descriptor and the JAR file.'''
+        return frozendict({header.META.name: header for header in (self.__descriptor, self.__manifest)})
+
+    @property
+    def attributes(self: Self) -> frozendict[str, str]:
+        '''The attributes of the suite as an application sees them.
+
+           These are those of the manifest and the descriptor. The descriptor
+           takes precedence, as JSR 118 specifies for untrusted suites.'''
+        return self.__manifest._attributes | self.__descriptor._attributes
+
+    @property
+    def mismatches(self: Self) -> tuple[str, ...]:
+        '''The names of the attributes of the descriptor that have to match the JAR file, but do not.'''
+        descriptor = self.__descriptor._attributes
+        differing = [name for name in _SUITE if descriptor[name] != self.__manifest._attributes[name]]
+        if _jar_size(self.__descriptor) != self[self.__jar_path.name].size:
+            differing.append('MIDlet-Jar-Size')
+        return tuple(differing)
+
+    @property
+    def _hash_data(self: Self) -> ROMPart:
+        # RetroArch identifies the descriptor that is opened, and does not follow it to the JAR file.
+        return self[self.path.name]
+
+    @property
+    def primary_path(self: Self) -> Path:
+        return self.path
+
+    @property
+    def secondary_paths(self: Self) -> tuple[Path, ...]:
+        return (self.__jar_path,)
+
+    @property
+    def _storage_hash_paths(self: Self) -> tuple[Path, ...]:
+        return (self.path, self.__jar_path)
+
+    @property
+    def renamable_files(self: Self) -> Mapping[Path, str]:
+        '''The files that can be renamed together, as described for frit.core.rom.base.ROM.
+
+           The JAR file has to keep its name if the descriptor refers to it.
+           The descriptor then also has to if both share a name, as some
+           emulators only find the one by the name of the other, ignoring
+           case.'''
+        if self.__jar_path.name != _referenced_jar(self.__descriptor):
+            return frozendict({path: path.suffix for path in (self.path, self.__jar_path)})
+        if self.__jar_path.stem.casefold() == self.path.stem.casefold():
+            return frozendict()
+        return frozendict({self.path: self.path.suffix})
+
+    @property
+    def match_views(self: Self) -> tuple[ROMView, ...]:
+        return tuple(
+            ROMView(name=name, role=ROMViewRole.STORED, data=part, part=name, path=self._stored_path(part)) for name, part in self.items()
+        )
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | {
+            'headers': {name: header.info for name, header in self.headers.items()},
+            'attributes': {name: value for name, value in self.attributes.items()},
+            'mismatches': self.mismatches,
+        }
+
+
+FORMATS: Final = (JAD, JADJAR, JAR)
