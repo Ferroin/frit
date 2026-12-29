@@ -10,12 +10,25 @@ from typing import TYPE_CHECKING
 
 from .rvz import RVZPluginConfig
 from ...plugin import FormatPlugin, PluginKind, ROMInfoCacheAction, active_plugin_config
+lazy from .cache import crossed_release
 lazy from ...registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from typing import Final, Self
 
 _LOGGER: Final = logging.getLogger(__name__)
+
+_RA_HASH_FORMATS: Final = frozenset({
+    'nintendo-wii',
+    'nintendo-wii-ciso',
+    'nintendo-wii-gcz',
+    'nintendo-wii-iso',
+    'nintendo-wii-isz',
+    'nintendo-wii-nfs',
+    'nintendo-wii-rvz',
+    'nintendo-wii-wbfs',
+    'nintendo-wii-wia',
+})
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -77,15 +90,14 @@ class WiiPlugin(
     def rom_info_cache_action(
         self: Self, format_id: str, previous_version: str, current_version: str,
     ) -> ROMInfoCacheAction:
+        # Through 0.3.0, the RetroAchievements hashes of disc images did not match those of RetroAchievements.
+        if format_id in _RA_HASH_FORMATS and crossed_release(previous_version, current_version, (0, 3, 0)):
+            return ROMInfoCacheAction.REFRESH_ALL
         # Before NKit support, compacted disc images could be reported as ISO or GCZ.
-        if format_id in ('nintendo-wii-iso', 'nintendo-wii-gcz', 'nintendo-wii') and previous_version != current_version:
-            try:
-                previous = tuple(map(int, previous_version.split('.')))
-                current = tuple(map(int, current_version.split('.')))
-            except ValueError:
-                return ROMInfoCacheAction.REFRESH_ALL
-            if min(previous, current) <= (0, 1, 0) < max(previous, current):
-                return ROMInfoCacheAction.REFRESH_ALL
+        if format_id in ('nintendo-wii-iso', 'nintendo-wii-gcz', 'nintendo-wii') and crossed_release(
+            previous_version, current_version, (0, 1, 0),
+        ):
+            return ROMInfoCacheAction.REFRESH_ALL
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 

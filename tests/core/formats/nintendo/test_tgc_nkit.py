@@ -403,4 +403,4 @@ def test_nkit_cache_transition(platform: str, previous: str, current: str, refre
     expected = ROMInfoCacheAction.REFRESH_ALL if refresh else ROMInfoCacheAction.KEEP
     for format_id in (prefix, f'{prefix}-gcz', f'{prefix}-iso'):
         assert plugin.rom_info_cache_action(format_id, previous, current) is expected
-    assert plugin.rom_info_cache_action(f'{prefix}-rvz', previous, current) is ROMInfoCacheAction.KEEP
+    assert plugin.rom_info_cache_action(f'{prefix}-nkit-iso', previous, current) is ROMInfoCacheAction.KEEP
