@@ -571,6 +571,15 @@ def test_libretro_serial(
     check_libretro_id(rom, crc if libretro_serial is None else f'{libretro_serial}|serial')
 
 
+@pytest.mark.parametrize('encoding', ('utf-8', 'latin-1'))
+def test_libretro_serial_file_name_encoding(write_disc: DiscWriter, encoding: str) -> None:
+    '''The serial number is found in files with names that are not ASCII, however the CUE sheet encodes them.'''
+    cue = write_disc(Disc(files=DEFAULT_FILES), name='café')
+    cue.write_bytes(cue.read_text(encoding='utf-8').encode(encoding))
+
+    check_libretro_id(PlayStation2CUE(cue), 'SLUS-20001|serial')
+
+
 def test_isz_libretro_id(tmp_path: Path) -> None:
     '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
     primary, _ = build_isz(_cooked_iso())

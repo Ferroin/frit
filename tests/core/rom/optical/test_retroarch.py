@@ -195,6 +195,22 @@ def test_cue_track_spans() -> None:
     assert retroarch.cue_track(two_files, files, first=False) == ('a.bin', 0, 10 * 2352)
 
 
+@pytest.mark.parametrize('encoding', ('utf-8', 'latin-1'))
+def test_cue_track_file_name_encoding(encoding: str) -> None:
+    '''File names are decoded as the CUE sheet loader decodes them, so that they are found in the files it loaded.'''
+    sheet = 'FILE "café.bin" BINARY\nTRACK 01 MODE1/2352\nINDEX 01 00:00:00\n'.encode(encoding)
+    files = {'café.bin': io.BytesIO(bytes(2352))}
+    for first in (True, False):
+        assert retroarch.cue_track(sheet, files, first=first) == ('café.bin', 0, 2352)
+
+
+def test_cue_track_split_file_name() -> None:
+    '''RetroArch splits tokens that are too long, even within a character, and does not find the file.'''
+    name = 'z' * 253 + '\u00e9.bin'
+    sheet = f'FILE "{name}" BINARY\nTRACK 01 MODE1/2352\nINDEX 01 00:00:00\n'.encode()
+    assert retroarch.cue_track(sheet, {name: io.BytesIO(bytes(2352))}, first=True) is None
+
+
 def test_cue_track_without_span() -> None:
     files = {'a.bin': io.BytesIO(bytes(4 * 2352))}
     assert retroarch.cue_track(_sheet('FILE "a.bin" BINARY', 'TRACK 01 AUDIO', 'INDEX 01 00:00:00'), files, first=False) is None
