@@ -31,16 +31,46 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  assemble:
+  bases:
+    name: Pin Docker base images
     runs-on: ${{ fromJSON(inputs.platforms)[0].runner }}
     outputs:
-      candidate: ${{ steps.archive.outputs.candidate }}
-      digests: ${{ steps.archive.outputs.digests }}
+      builder: ${{ steps.pin.outputs.builder }}
+      runtime: ${{ steps.pin.outputs.runtime }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Resolve the shared base image indexes
+        id: pin
+        run: |
+          pin() {
+            local stage="$1" base="$2" digest
+            digest=$(docker buildx imagetools inspect "$base" --format '{{json .Manifest}}' | jq -er .digest)
+            echo "$stage=$base@$digest" >> "$GITHUB_OUTPUT"
+          }
+          pin builder "$(awk '/^FROM .* AS build$/ {print $2}' Dockerfile)"
+          pin runtime "$(awk '/^FROM [^ ]+$/ {print $2}' Dockerfile)"
+
+  build-platform:
+    name: Build Docker / ${{ matrix.platform }}
+    needs: bases
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.platforms) }}
+    runs-on: ${{ matrix.runner }}
     env:
       VERSION: ${{ inputs.version }}
       NATIVE: ${{ inputs.native }}
-      PLATFORMS: ${{ inputs.platforms }}
+      PLATFORM: ${{ matrix.platform }}
+      BUILDER: ${{ needs.bases.outputs.builder }}
+      RUNTIME: ${{ needs.bases.outputs.runtime }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -57,54 +87,92 @@ jobs:
           path: dist/docker/common
       - uses: actions/download-artifact@v8
         with:
-          pattern: pypi-linux-*
+          pattern: pypi-${{ matrix.wheel }}-*
           path: dist/docker/native
-      - uses: docker/setup-qemu-action@v4
+          merge-multiple: true
       - uses: docker/setup-buildx-action@v4
-      - name: Stage locked inputs for each target
+      - name: Stage locked inputs on the target architecture
         run: |
-          base=$(awk '/^FROM .* AS build$/ {print $2}' Dockerfile)
-          index=$(docker buildx imagetools inspect "$base" --format '{{json .Manifest}}')
-          build_ref="$base@$(jq -er .digest <<< "$index")"
-          sed -i "s|^FROM $base AS build$|FROM $build_ref AS build|" Dockerfile
-          uv export --locked --only-group docker --no-emit-workspace --format pylock.toml -o dist/docker/pylock.runtime.toml
-          uv export --locked --only-group docker-build --format pylock.toml -o dist/docker/pylock.build.toml
+          test "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" = "$PLATFORM"
+          stage="$PWD/dist/docker"
+          uv export --locked --only-group docker --no-emit-workspace --format pylock.toml -o "$stage/pylock.runtime.toml"
+          uv export --locked --only-group docker-build --format pylock.toml -o "$stage/pylock.build.toml"
           mkdir docker-inputs
-          while IFS=$'\t' read -r platform wheel; do
-            # The runner's Docker image store needs a distinct reference for each architecture.
-            platform_digest=$(jq -er --arg platform "$platform" '
-              [.manifests[] | select(.platform.os + "/" + .platform.architecture == $platform) | .digest]
-              | if length == 1 then .[0] else error("expected one builder manifest for " + $platform) end
-            ' <<< "$index")
-            stage="$PWD/dist/docker"
-            mkdir "$stage/target"
-            cp "$stage/native/pypi-$wheel-"*/*.whl "$stage/target/"
-            docker run --rm --network none --platform "$platform" --user "$(id -u):$(id -g)" \
-              --mount "type=bind,src=$stage/common,dst=/inputs/common,readonly" \
-              --mount "type=bind,src=$stage/target,dst=/inputs/native,readonly" \
-              --mount "type=bind,src=$stage/pylock.runtime.toml,dst=/inputs/pylock.runtime.toml,readonly" \
-              --mount "type=bind,src=$stage/pylock.build.toml,dst=/inputs/pylock.build.toml,readonly" \
-              --mount "type=bind,src=$PWD/.github/scripts/stage-docker.py,dst=/stage.py,readonly" \
-              --mount "type=bind,src=$PWD/docker-inputs,dst=/staged" \
-              "$base@$platform_digest" python /stage.py select /inputs "/staged/${platform#linux/}" "$VERSION" "$NATIVE"
-            python .github/scripts/stage-docker.py download "docker-inputs/${platform#linux/}"
-            rm -r "$stage/target"
-          done < <(jq -r '.[] | [.platform, .wheel] | @tsv' <<< "$PLATFORMS")
-          mkdir image
-          printf '%s\n' "$build_ref" > image/builder-base.txt
-      - name: Export one OCI archive for both platforms
+          docker run --rm --network none --platform "$PLATFORM" --user "$(id -u):$(id -g)" \
+            --mount "type=bind,src=$stage,dst=/inputs,readonly" \
+            --mount "type=bind,src=$PWD/.github/scripts/stage-docker.py,dst=/stage.py,readonly" \
+            --mount "type=bind,src=$PWD/docker-inputs,dst=/staged" \
+            "$BUILDER" python /stage.py select /inputs "/staged/${PLATFORM#linux/}" "$VERSION" "$NATIVE"
+          python .github/scripts/stage-docker.py download "docker-inputs/${PLATFORM#linux/}"
+      - name: Export the native OCI image
         run: |
-          docker buildx build --platform "$(jq -r 'map(.platform) | join(",")' <<< "$PLATFORMS")" \
+          sed -i -e "s|^FROM .* AS build$|FROM $BUILDER AS build|" -e "s|^FROM [^ ]\+$|FROM $RUNTIME|" Dockerfile
+          docker buildx build --platform "$PLATFORM" \
             --build-arg "VERSION=$VERSION" --build-arg "REVISION=$GITHUB_SHA" \
-            --provenance=false --sbom=false --output type=oci,dest=image/frit.oci.tar \
+            --provenance=false --sbom=false --output type=oci,tar=false,dest=platform-image \
             --metadata-file "$RUNNER_TEMP/buildx.json" .
+          digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/buildx.json")
+          jq -e --arg digest "$digest" --arg arch "${PLATFORM#linux/}" '
+            .manifests
+            | if length == 1 and .[0].digest == $digest then .[0] else error("unexpected platform export") end
+            | {mediaType, digest, size, platform: {os: "linux", architecture: $arch}}
+          ' platform-image/index.json > platform-image/descriptor.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: docker-platform-${{ matrix.wheel }}
+          path: platform-image/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  assemble:
+    name: Assemble Docker OCI archive
+    needs: [bases, build-platform]
+    runs-on: ${{ fromJSON(inputs.platforms)[0].runner }}
+    outputs:
+      candidate: ${{ steps.archive.outputs.candidate }}
+      digests: ${{ steps.archive.outputs.digests }}
+    env:
+      VERSION: ${{ inputs.version }}
+      BUILDER: ${{ needs.bases.outputs.builder }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ inputs.python-version }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: docker-platform-*
+          path: platforms
+      - name: Assemble the OCI index and archive
+        run: |
+          layout="$RUNNER_TEMP/oci-layout"
+          mkdir -p image "$layout/blobs/sha256"
+          for platform in platforms/*; do
+            cp -R "$platform/blobs/." "$layout/blobs/"
+          done
+          # The layout points to one image index that references both platform manifests.
+          index="$RUNNER_TEMP/platform-index.json"
+          jq -cs '
+            {schemaVersion: 2, mediaType: "application/vnd.oci.image.index.v1+json", manifests: sort_by(.platform.architecture)}
+          ' platforms/*/descriptor.json > "$index"
+          digest=$(sha256sum "$index" | cut -d' ' -f1)
+          size=$(wc -c < "$index")
+          mv "$index" "$layout/blobs/sha256/$digest"
+          jq -n --arg digest "sha256:$digest" --argjson size "$size" '
+            {schemaVersion: 2, manifests: [{mediaType: "application/vnd.oci.image.index.v1+json", $digest, $size}]}
+          ' > "$layout/index.json"
+          printf '%s\n' '{"imageLayoutVersion":"1.0.0"}' > "$layout/oci-layout"
+          tar -C "$layout" -cf image/frit.oci.tar oci-layout index.json blobs
+          printf '%s\n' "$BUILDER" > image/builder-base.txt
       - name: Record the exported digests
         id: archive
         run: |
           sudo apt-get update
           sudo apt-get install -y skopeo
           python .github/scripts/publish-image.py image/frit.oci.tar image/digests.json "$VERSION" "$GITHUB_SHA"
-          test "$(jq -r '.index' image/digests.json)" = "$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/buildx.json")"
           echo "candidate=docker-candidate-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
           echo "digests=$(jq -c . image/digests.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
