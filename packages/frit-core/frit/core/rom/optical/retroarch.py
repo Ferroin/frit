@@ -309,7 +309,8 @@ def cue_track(sheet: bytes, files: Mapping[str, ROBinary], *, first: bool) -> tu
        first data track with a span is selected, as for reading the serial number, and otherwise the one with the
        largest span, the earliest of equally large ones, as for computing the CRC32. If there is no data track, the
        span of the first track of the second session is selected when computing the CRC32. None is returned if no
-       span is selected, or if the sheet has a malformed INDEX.'''
+       span is selected, or if the sheet has a malformed INDEX. The offset is negative if the first INDEX is, in which
+       case RetroArch fails to read the span.'''
     try:
         sheet.decode('utf-8')
         encoding = 'utf-8'
@@ -524,7 +525,7 @@ def disc_serial(source: DiscSource, name: str, *, suffix_name: str = '') -> str 
         offset, size = 0, SCAN_SIZE
     elif suffix == 'cue':
         span = cue_track(_read_all(source.raw), source.files, first=True)
-        if span is None or (file := source.files.get(span[0])) is None:
+        if span is None or span[1] < 0 or (file := source.files.get(span[0])) is None:
             return None
         data, offset, size = file, span[1], min(span[2], _SERIAL_PROBE_SPAN)
     elif suffix == 'gdi':
@@ -567,7 +568,7 @@ def disc_crc_data(source: DiscSource, name: str) -> ROMPart | None:
 
     span = cue_track(_read_all(source.raw), source.files, first=False)
 
-    if span is None or (file := source.files.get(span[0])) is None:
+    if span is None or span[1] < 0 or (file := source.files.get(span[0])) is None:
         return None
 
     file_name, offset, size = span

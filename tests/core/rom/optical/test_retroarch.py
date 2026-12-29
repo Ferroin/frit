@@ -23,9 +23,9 @@ import pytest
 from frit.core.rom.optical import retroarch
 from frit.core.rom.optical.retroarch import LibRetroBareImage, detect_system, ps2_serial, psp_serial, serial, wii_serial
 lazy from frit.core.file import open_file
-lazy from frit.core.formats.sony.ps1 import PlayStationRaw
+lazy from frit.core.formats.sony.ps1 import PlayStationCUE, PlayStationRaw
 lazy from frit.core.rom.base import ROMFile
-lazy from frit.core.rom.optical.base import DiscSource, load_chd
+lazy from frit.core.rom.optical.base import DiscSource, load_chd, load_cue
 lazy from frit.core.rom.optical.cue import CUETrack, CUETrackType
 lazy from frit.core.rom.systems import dreamcast, gamecube, megacd, playstation, saturn
 lazy from tests.core.formats.sony.conftest import Disc, build_track, exe
@@ -432,3 +432,17 @@ def test_zeros() -> None:
     stream.close()
     assert not stream.closed
     assert stream.name == 'Pregap'
+
+
+@pytest.mark.parametrize('time', ('00:00:-1', '-1:00:00'))
+def test_negative_index(tmp_path: Path, time: str) -> None:
+    '''RetroArch also reads an INDEX in a remark, and records no ID if it cannot seek to the offset.'''
+    track = build_track(Disc(files={'PSX.EXE': exe()}))
+    (tmp_path / 'disc.bin').write_bytes(track)
+    path = tmp_path / 'disc.cue'
+    path.write_text(f'FILE "disc.bin" BINARY\n  TRACK 01 MODE2/2352\n    REM INDEX 01 {time}\n    INDEX 01 00:00:00\n')
+    source = load_cue(open_file(path))
+
+    assert retroarch.disc_serial(source, 'disc.cue') is None
+    assert retroarch.disc_crc_data(source, 'disc.cue') is None
+    assert PlayStationCUE(path).hashes['libretro_crc'] == 'Not Supported'
