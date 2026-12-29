@@ -12,6 +12,7 @@ from ...rom.hash import DeferredHash, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.helpers.zip_package import ZIP_SIGNATURE, ZIP_SIGNATURE_FIELDS, script_members
 from ...types.format import PRIORITY_DIRECTORY
+lazy from ...rom.hash import hash_data
 
 if TYPE_CHECKING:
     from typing import Final
@@ -36,14 +37,23 @@ class LutroLibRetroID(
 ):
     '''Deferred hash for the libretro ID of a Lutro game package.
 
-       The Lutro database has no CRCs or serial numbers, so RetroArch's
-       database scanner records every Lutro package as `00000000|crc`.'''
-    __slots__ = ()
-    def update(self: Self, rom: ROM) -> None: ...
+       RetroArch records `.lutro` packages as `00000000|crc`. Other extensions
+       use the CRC32 of the complete package as stored.'''
+    __slots__ = ('__value',)
+
+    def __init__(self: Self) -> None:
+        self.__value = '00000000|crc'
+
+    def update(self: Self, rom: ROM) -> None:
+        if rom.path.suffix.lower() == '.lutro':
+            self.__value = '00000000|crc'
+        else:
+            crc = hash_data(rom['raw'], ('crc32',))['crc32'].upper()
+            self.__value = f'{crc}|crc'
 
     @property
     def value(self: Self) -> str:
-        return '00000000|crc'
+        return self.__value
 
 
 class Lutro(
@@ -51,7 +61,7 @@ class Lutro(
     name='Lutro Game Package',
     id='lutro-lutro',
     priority=PRIORITY_DIRECTORY,
-    file_extensions=frozenset({'.lutro'}),
+    file_extensions=frozenset({'.love', '.lutro'}),
     platform=Platform.LUTRO,
     media_types=(ROMMedia.DIGITAL_ARCHIVE,),
     file_size=FileSizeConstraint(minimum=22),

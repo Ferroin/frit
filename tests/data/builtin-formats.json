@@ -3858,6 +3858,9 @@
         "atari-lynx-lnx",
         "atari-lynx-lnx2"
       ],
+      ".love": [
+        "lutro-lutro"
+      ],
       ".ltp": [
         "sinclair-zx-spectrum-ltp"
       ],
