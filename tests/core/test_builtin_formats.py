@@ -507,6 +507,16 @@ def test_cache_refreshes_cds_with_graphics(format_id: str) -> None:
     assert plugin.rom_info_cache_action('media-audio-cd-chd', '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
 
 
+def test_cache_refreshes_lutro_package_reports() -> None:
+    plugin_type = FRIT_PLUGINS['lutro_lutro']
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    plugin = plugin_type(None)
+    assert plugin.rom_info_cache_action('lutro-lutro', '0.3.0', '0.3.1') is ROMInfoCacheAction.REFRESH_ALL
+    assert plugin.rom_info_cache_action('lutro-lutro', '0.2.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
+    assert plugin.rom_info_cache_action('lutro-lutro', '0.3.1', '0.4.0') is ROMInfoCacheAction.KEEP
+    assert plugin.rom_info_cache_action('unrelated', '0.3.0', '0.3.1') is ROMInfoCacheAction.KEEP
+
+
 def test_cache_refreshes_wii_discs() -> None:
     '''Cached reports with RetroAchievements hashes that do not match those of RetroAchievements MUST NOT be used.'''
     plugin_type = FRIT_PLUGINS['nintendo_wii']

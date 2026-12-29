@@ -12,7 +12,7 @@ These formats are provided by the built-in `frit.core.formats` [plugin module](.
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: ZIP signature and entry script
-- **File Extensions**: `.lutro`
+- **File Extensions**: `.love`, `.lutro`
 - **Format ID**: `lutro-lutro`
 - **Converts From**: None
 
