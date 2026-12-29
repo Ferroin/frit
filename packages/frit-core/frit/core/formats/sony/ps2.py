@@ -393,8 +393,7 @@ class PlayStation2Disc(
 
     @property
     def _libretro_crc_data(self: Self) -> ROMPart | None:
-        data = [track for track in self.__disc.tracks if track.track_type is not CUETrackType.AUDIO]
-        return max(data, key=lambda track: track.size)
+        return retroarch.disc_crc_data(self.__source, self.path.name)
 
     @property
     def filesystem(self: Self) -> ISO9660Image:
@@ -786,10 +785,6 @@ class PlayStation2ISO(
     def media(self: Self) -> OpticalMedia:
         size = self.filesystem.size
         return OpticalMedia.DVD_5 if size <= OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5].max_size else OpticalMedia.DVD_9
-
-    @property
-    def _libretro_crc_data(self: Self) -> ROMPart | None:
-        return None
 
 
 class PlayStation2ISZ(

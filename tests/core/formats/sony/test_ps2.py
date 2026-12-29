@@ -44,7 +44,7 @@ lazy from frit.core.rom.optical.chd._native import NativeHunks
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, build_v5_uncompressed, cht2, deflate
 lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_mds
-lazy from tests.helpers import canonical_files, wait_for_new_timestamp
+lazy from tests.helpers import canonical_files, require_file_name, wait_for_new_timestamp
 lazy from tests.isz_images import build_isz
 
 from .ciso_builder import ciso
@@ -572,8 +572,9 @@ def test_libretro_serial(
 
 
 @pytest.mark.parametrize('encoding', ('utf-8', 'latin-1'))
-def test_libretro_serial_file_name_encoding(write_disc: DiscWriter, encoding: str) -> None:
+def test_libretro_serial_file_name_encoding(write_disc: DiscWriter, tmp_path: Path, encoding: str) -> None:
     '''The serial number is found in files with names that are not ASCII, however the CUE sheet encodes them.'''
+    require_file_name(tmp_path, 'café.bin')
     cue = write_disc(Disc(files=DEFAULT_FILES), name='café')
     cue.write_bytes(cue.read_text(encoding='utf-8').encode(encoding))
 
@@ -589,6 +590,69 @@ def test_isz_libretro_id(tmp_path: Path) -> None:
     rom = PlayStation2ISZ(path)
     assert rom.serial == 'SLUS-20001'
     check_libretro_id(rom, libretro_crc(primary))
+
+
+def test_libretro_crc_stored_pregap(tmp_path: Path) -> None:
+    '''RetroArch includes a pregap stored in the file of the data track in the CRC32.'''
+    raw_track = build_track(Disc(files=DEFAULT_FILES, mode=1, license=False))
+    (tmp_path / 'disc.bin').write_bytes(bytes(2 * RAW_SECTOR) + raw_track)
+    cue = tmp_path / 'disc.cue'
+    cue.write_text('FILE "disc.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 00 00:00:00\n    INDEX 01 00:00:02\n')
+
+    assert retroarch_cue_crc(cue) != libretro_crc(raw_track)
+    check_libretro_id(PlayStation2CUE(cue), retroarch_cue_crc(cue))
+
+
+def test_libretro_crc_cooked_track(tmp_path: Path) -> None:
+    '''RetroArch finds the end of a track as if its sectors held 2352 bytes, even if they hold fewer.'''
+    # The magic number is found, but no known serial number.
+    data = _cooked_iso().replace(b'SLUS_', b'ABCD_')
+    sectors = len(data) // BLOCK
+    (tmp_path / 'disc.bin').write_bytes(data + bytes(range(1, 8)) * (RAW_SECTOR * 100 // 7))
+    cue = tmp_path / 'disc.cue'
+    cue.write_text(
+        'FILE "disc.bin" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n'
+        f'  TRACK 02 AUDIO\n    INDEX 01 00:00:{sectors:02}\n',
+    )
+
+    assert retroarch_cue_crc(cue) != libretro_crc(data)
+    check_libretro_id(PlayStation2CUE(cue), retroarch_cue_crc(cue))
+
+
+@pytest.mark.parametrize(('kind', 'extra_sectors'), (
+    # The first track starts with the sync pattern of a raw sector, which RetroArch takes for a CD-i disc.
+    pytest.param('MODE1_RAW', 4, id='raw-first'),
+    # The second track holds more bytes in fewer sectors.
+    pytest.param('MODE1', -1, id='most-sectors'),
+))
+def test_libretro_crc_chd_track_selection(tmp_path: Path, kind: str, extra_sectors: int) -> None:
+    '''RetroArch does not select the data track of a CHD image by the number of bytes it holds.'''
+    files = {'SYSTEM.CNF': b'BOOT2 = cdrom0:\\HOMEBREW.ELF;1\n', 'HOMEBREW.ELF': ELF_EXECUTABLE}
+    first = _cooked_iso(files) if kind == 'MODE1' else build_track(Disc(files=files, mode=1, license=False))
+    size = BLOCK if kind == 'MODE1' else RAW_SECTOR
+    frames = len(first) // size
+    second = b'\1' * (RAW_SECTOR * (frames + extra_sectors))
+    contents = b''
+
+    for data, sector in ((first, size), (second, RAW_SECTOR)):
+        contents += b''.join(data[offset:offset + sector].ljust(2448, b'\0') for offset in range(0, len(data), sector))
+        contents += bytes(-(len(data) // sector) % 4 * 2448)
+
+    image = bytearray(build_v5_uncompressed(
+        hunk_bytes=len(contents),
+        blocks=(1,),
+        data=contents,
+        metadata=[cht2(1, kind, frames), cht2(2, 'MODE1_RAW', frames + extra_sectors)],
+    ))
+    struct.pack_into('>Q', image, 0x20, len(contents))
+    struct.pack_into('>I', image, 0x3c, 2448)
+    path = tmp_path / 'disc.chd'
+    path.write_bytes(image)
+
+    assert len(second) > len(first)
+    expected = retroarch_chd_crc([(kind, first), ('MODE1_RAW', second)])
+    assert expected == libretro_crc(first)
+    check_libretro_id(PlayStation2CHDCD(path), expected)
 
 
 def test_dvd_layer_estimation_and_capacity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
