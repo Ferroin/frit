@@ -69,6 +69,7 @@ from ...base import ROMFile
 from ....types.file import ROFileBase
 lazy from ._native import extract_frames
 lazy from .codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
+lazy from ..cue import CUETrack
 lazy from ....struct import byte_order_transform
 
 if TYPE_CHECKING:
@@ -76,7 +77,6 @@ if TYPE_CHECKING:
     from typing import BinaryIO, Final, Self
 
     from .file import CHDFile
-    from ..cue import CUETrack
     from ....types.file import ROBinary
 
 # Number, type, subcode, frames, padding, pregap, postgap, pregap type, whether the pregap is stored, and GD-ROM padding frames.
@@ -428,6 +428,30 @@ class CHDCD:
     @property
     def name(self: Self) -> str:
         return self._name
+
+
+def stored_tracks(chd: CHDFile, tracks: Sequence[CUETrack]) -> tuple[tuple[CHDTrackInfo, CUETrack], ...]:
+    '''The tracks of a CD or GD-ROM in a CHD with all of the frames stored for them, and their layout.
+
+       `tracks` are those of a CHDCD for `chd`. Unlike them, the returned tracks include stored pregaps and padding
+       frames. The stream of a given track is reused if it already presents all of the frames.
+
+       Raises CHDError if the CHD does not contain valid CD or GD-ROM track metadata.'''
+    infos, tag = _parse_tracks(chd)
+    ret = []
+
+    for info, track in zip(infos, tracks, strict=True):
+        file: ROBinary = track.file
+        if len(info.exposed_frames) != info.frames:
+            file = _TrackData(
+                chd, first=info.first_frame, frames=info.frames, data_size=info.track_type.data_size,
+                audio=info.track_type is CHDTrackType.AUDIO, little_endian=tag == METADATA_GD_LEGACY,
+            )
+        ret.append((info, CUETrack(
+            file, start=0, size=info.frames * info.track_type.data_size, number=info.number, track_type=info.track_type.cue_type,
+        )))
+
+    return tuple(ret)
 
 
 DEFAULT_CD_HUNK_SIZE: Final = 19_584

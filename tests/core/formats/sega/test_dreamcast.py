@@ -847,3 +847,18 @@ def test_stored_pregap_crc(write_gd_cue: GDWriter, raw: bool) -> None:
 
     assert retroarch_cue_crc(cue) == expected
     check_libretro_id(DreamcastCUE(cue), expected)
+
+
+def test_chd_stored_pregap_crc(write_gd_cue: GDWriter, tmp_path: Path) -> None:
+    '''RetroArch includes a pregap stored for the data track in the CRC32.'''
+    # RetroArch always selects a first track with raw sectors, so use cooked ones.
+    tracks = list(dreamcast_tracks(DreamcastSystemID(product_number=b''), raw=False, pregap=3))
+    tracks[4] = replace(tracks[4], data=tracks[4].data * 40)
+    path = tmp_path / 'disc.chd'
+    DreamcastCHD.convert(DreamcastCUE(write_gd_cue(tracks)), path)
+    rom = DreamcastCHD(path)
+    track = rom['track05']
+
+    assert isinstance(track, CUETrack)
+    assert track.stored_pregap == 3
+    check_libretro_id(rom, libretro_crc(bytes(3 * 2048) + tracks[4].data))

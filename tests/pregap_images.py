@@ -4,8 +4,10 @@
 '''Disc images storing the pregap of a data track, and checks of their libretro IDs, shared between test modules.'''
 
 from typing import TYPE_CHECKING, Final
+lazy import struct
 
-lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_cue_crc
+lazy from tests.core.rom.optical.chd.builder import build_v5_uncompressed, cht2
+lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_chd_crc, retroarch_cue_crc
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -46,3 +48,37 @@ def check_cue_pregap(fmt: type[ROM], tmp_path: Path, track_type: str, data: byte
     expected = libretro_crc(pregap + data)
     assert retroarch_cue_crc(cue) == expected
     check_libretro_id(fmt(cue), expected)
+
+
+def check_chd_pregap(fmt: type[ROM], tmp_path: Path, track_type: str, data: bytes, *, audio_first: bool = False) -> None:
+    '''Check the libretro IDs of CD-style CHD images with a pregap of the data track that is stored, and one that is not.
+
+       The parameters are those of check_cue_pregap(), but `track_type` is the type of the data track in the CHD.'''
+    size = 2048 if track_type == 'MODE1' else RAW_SECTOR
+    pregap = _pregap(size)
+    number = 2 if audio_first else 1
+
+    for stored in (True, False):
+        tracks = [('AUDIO', _AUDIO)] if audio_first else []
+        tracks.append((track_type, pregap + data if stored else data))
+        metadata = []
+        contents = b''
+
+        for index, (kind, track) in enumerate(tracks, 1):
+            sector = size if index == number else RAW_SECTOR
+            frames = len(track) // sector
+            contents += b''.join(track[offset:offset + sector].ljust(2448, b'\0') for offset in range(0, len(track), sector))
+            contents += bytes(-frames % 4 * 2448)
+            metadata.append(cht2(
+                index, kind, frames, pregap=PREGAP if index == number else 0, pgtype=f'V{kind}' if stored and index == number else kind,
+            ))
+
+        image = bytearray(build_v5_uncompressed(hunk_bytes=len(contents), blocks=(1,), data=contents, metadata=metadata))
+        struct.pack_into('>I', image, 0x3c, 2448)
+        chd = tmp_path / f'pregap-{"stored" if stored else "unstored"}.chd'
+        chd.write_bytes(image)
+
+        # RetroArch reads all frames stored for the track, and zero bytes in place of a pregap that is not stored.
+        expected = libretro_crc((pregap if stored else bytes(len(pregap))) + data)
+        assert retroarch_chd_crc(tracks, {} if stored else {number: PREGAP}) == expected
+        check_libretro_id(fmt(chd), expected)

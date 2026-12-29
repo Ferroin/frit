@@ -36,7 +36,7 @@ lazy from frit.core.rom.fs.iso9660 import ISO9660Image
 lazy from frit.core.rom.optical.cue import CUETrack
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import check_descriptor_formats
-lazy from tests.pregap_images import check_cue_pregap
+lazy from tests.pregap_images import check_chd_pregap, check_cue_pregap
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -371,6 +371,7 @@ def test_ccd_mds_nrg(write_disc: DiscWriter) -> None:
     check_descriptor_formats(cue, SaturnCUE, SaturnCCD, SaturnMDS, ra_hash=True, nrg_format=SaturnNRG, toc_format=SaturnTOC)
 
 
-def test_stored_pregap_crc(tmp_path: Path) -> None:
-    '''RetroArch includes a pregap stored in the file of the data track in the CRC32.'''
+def test_pregap_crc(tmp_path: Path) -> None:
+    '''RetroArch includes the pregap of the data track in the CRC32 if the image stores it, and zero bytes for others in CHD images.'''
     check_cue_pregap(SaturnCUE, tmp_path, 'MODE1/2352', _track(SaturnSystemID(product_number=b'')))
+    check_chd_pregap(SaturnCHD, tmp_path, 'MODE1_RAW', _track(SaturnSystemID(product_number=b'')))
