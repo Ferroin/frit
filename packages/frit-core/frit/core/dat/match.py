@@ -15,7 +15,7 @@ lazy from frit.core.rom.base import ROMViewRole
 lazy from frit.core.rom.hash import hash_data, normalize_hash_names
 lazy from frit.core.rom.optical.chd.file import read_header_sha1
 
-from .types import FILE_HASHES, MATCH_HASHES, DumpStatus, ItemKind, SupportStatus, info_mapping
+from .types import FILE_HASHES, LIBRETRO_SERIAL, MATCH_HASHES, DumpStatus, ItemKind, SupportStatus, info_mapping
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable
@@ -31,6 +31,15 @@ if TYPE_CHECKING:
 
 IDENTIFIERS: Final = ('retroachievements_hash', 'libretro_crc')
 '''Names of the identifiers of a ROM as a whole that a MatchSubject provides, as named by frit.core.rom.hash.Hashes.'''
+
+RECORDED_IDENTIFIERS: Final = frozendict({
+    'retroachievements_hash': ('retroachievements_hash',),
+    'libretro_crc': ('libretro_crc', LIBRETRO_SERIAL),
+})
+'''The names that the values of each of the IDENTIFIERS can be recorded under in EntryItem.hashes.'''
+
+RECORDED_IDENTIFIER_NAMES: Final = frozenset(name for names in RECORDED_IDENTIFIERS.values() for name in names)
+'''All of the names in RECORDED_IDENTIFIERS.'''
 
 INVALID_IDENTIFIERS: Final = frozenset({'', 'Not Supported', 'Requires Encryption Key'})
 '''Identifier values that indicate that a ROM has no usable identifier.'''
@@ -478,6 +487,8 @@ def entry_kind(
 __all__: Final = (
     'IDENTIFIERS',
     'INVALID_IDENTIFIERS',
+    'RECORDED_IDENTIFIERS',
+    'RECORDED_IDENTIFIER_NAMES',
     'SHEET_EXTENSIONS',
     'WEAK_HASHES',
     'DatabaseMatch',

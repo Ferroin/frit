@@ -42,6 +42,14 @@ MATCH_HASHES: Final = (
    These are the hashes of the FDAT hash registry. The FILE_HASHES are the
    ones used by default.'''
 
+LIBRETRO_SERIAL: Final = 'libretro_serial'
+'''The name in EntryItem.hashes of the libretro ID that a file has when it is identified by its serial number.
+
+   This is a value that the `libretro_crc` identifier of a ROM can have, as
+   `<serial>|serial`. It has a name of its own as a file can be recorded
+   with both a CRC32 and a serial number, and RetroArch looks up whichever
+   one it detects for a ROM.'''
+
 
 @unique
 class DumpStatus(StrEnum):
@@ -108,7 +116,8 @@ class EntryItem(ObjectInfo):
        `hashes` maps hash names to values, as lowercase hexadecimal for the
        MATCH_HASHES. Hash names match those used by frit.core.rom.hash.Hashes,
        so that identifiers such as `retroachievements_hash` and
-       `libretro_crc` can be recorded alongside the hashes of the data.
+       `libretro_crc` can be recorded alongside the hashes of the data. The
+       libretro ID based on the serial number is named by LIBRETRO_SERIAL.
        `extra` holds any other data recorded for the file, such as the name
        of the file it is merged with in a parent set.'''
     name: str
@@ -199,6 +208,7 @@ class DatabaseMetadata(ObjectInfo):
 
 __all__: Final = (
     'FILE_HASHES',
+    'LIBRETRO_SERIAL',
     'MATCH_HASHES',
     'DatabaseEntry',
     'DatabaseMetadata',

@@ -288,8 +288,9 @@ def test_lookup_database_executor(tmp_path: Path, get_test_data: Callable[[str],
     assert [match.entry.name for match in lookup_database(rom, local_db=db_dir, disk_cache=cache)[0]] == ['Synthetic SMS']
 
 
-def test_database_cache_revision(tmp_path: Path) -> None:
-    '''RDB caches from before the raw name fields were preserved MUST be rebuilt.'''
+@pytest.mark.parametrize('revision', (0, 1))
+def test_database_cache_revision(revision: int, tmp_path: Path) -> None:
+    '''RDB caches from before the raw name fields were preserved, or serial numbers were recorded as libretro IDs, MUST be rebuilt.'''
     db_dir = tmp_path / 'db'
     db_dir.mkdir()
     rdb = db_dir / 'Test.rdb'
@@ -299,7 +300,7 @@ def test_database_cache_revision(tmp_path: Path) -> None:
     load_database(local_db=db_dir, disk_cache=cache)
     old_header = cache.lookup(rdb, 'libretro-rdb')
     assert old_header is not None
-    query_dat_index(cache.directory, 'UPDATE entry SET format_revision = 0')
+    query_dat_index(cache.directory, f'UPDATE entry SET format_revision = {revision}')
 
     assert not cache.is_cached(rdb, 'libretro-rdb')
     load_database(local_db=db_dir, disk_cache=cache)
