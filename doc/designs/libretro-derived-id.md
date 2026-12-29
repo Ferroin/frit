@@ -1,7 +1,7 @@
 # Derived Libretro ROM Identifier (`libretro_derived_id`)
 
 - **Author:** Austin S. Hemmelgarn
-- **Status:** Draft
+- **Status:** Accepted
 - **Date:** 2026-12-29
 
 --------------------------------------------------------------------------------
