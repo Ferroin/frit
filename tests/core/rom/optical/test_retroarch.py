@@ -170,13 +170,20 @@ def _sheet(*lines: str) -> bytes:
 
 
 def test_cue_tokens() -> None:
-    tokens = retroarch._cue_tokens(b'FILE "a b.bin" BINARY\r\n\tTRACK x"y" "' + b'z' * 300 + b'" END')
-    assert list(tokens) == [b'FILE', b'a b.bin', b'BINARY', b'TRACK', b'x', b'y', b'z' * 254, b'z' * 46]
+    tokens = retroarch._CUETokens(b'FILE "a b.bin" BINARY\r\n\tTRACK x"y" "' + b'z' * 300 + b'" END')
+    found = []
+    while tokens.read():
+        found.append(tokens.token)
+    assert found == [b'FILE', b'a b.bin', b'BINARY', b'TRACK', b'x', b'y', b'z' * 254, b'z' * 46]
+    # A token that the sheet ends in is written over the previous ones, without ending it.
+    assert tokens.token == b'END' + b'z' * 43
+    assert tokens.next() == b'END' + b'z' * 43
 
 
 @pytest.mark.parametrize('value, expected', (
     (b'00:00:01', 2352), (b'01:02:03', ((60 + 2) * 75 + 3) * 2352), (b'::', 0), (b'+1:-0:2', (75 * 60 + 2) * 2352),
     (b'00:00', None), (b'+:00:00', None), (b'00:00:00x', None),
+    (b' 00:\t00:01 x', 2352), (b'00:00:01\t', 2352), (b'00: :00', None), (b'00:00:01\n', None),
 ))
 def test_index_offset(value: bytes, expected: int | None) -> None:
     assert retroarch._index_offset(value) == expected
@@ -223,10 +230,27 @@ def test_cue_track_without_span() -> None:
     # A missing file has no size, so its last track has no span, and a malformed INDEX fails the whole sheet.
     assert retroarch.cue_track(_sheet('FILE "x.bin" BINARY', 'TRACK 01 MODE1/2352', 'INDEX 01 00:00:00'), files, first=False) is None
     assert retroarch.cue_track(_sheet('FILE "a.bin" BINARY', 'TRACK 01 MODE1/2352', 'INDEX 01 00:00'), files, first=False) is None
-    # An INDEX running backwards gives no span, and the last token of a sheet without a final newline is dropped.
+    # An INDEX running backwards gives no span.
     backwards = _sheet('FILE "a.bin" BINARY', 'TRACK 01 MODE1/2352', 'INDEX 01 00:00:03', 'TRACK 02 AUDIO', 'INDEX 01 00:00:01')
     assert retroarch.cue_track(backwards, files, first=False) is None
-    assert retroarch.cue_track(b'FILE "a.bin" BINARY\nTRACK 01 MODE1/2352\nINDEX 01 00:00:00', files, first=False) is None
+
+
+@pytest.mark.parametrize(('name', 'mode', 'expected'), (
+    # The last time is read as `00:00:0152` with what is left of `MODE1/2352`.
+    ('a.bin', 'MODE1/2352', ('a.bin', 152 * 2352, 48 * 2352)),
+    ('abcdefgh.bin', 'MODE2/2336', ('abcdefgh.bin', 136 * 2352, 64 * 2352)),
+    # What is left of a name longer than the mode follows it.
+    ('abcdefgh', 'CDG', ('abcdefgh', 2352, 199 * 2352)),
+    ('abcdefgh.bin', 'CDG', None),
+    ('abcdefgh i.bin', 'CDG', ('abcdefgh i.bin', 2352, 199 * 2352)),
+))
+def test_cue_track_without_final_line_break(name: str, mode: str, expected: tuple[str, int, int] | None) -> None:
+    files = {name: io.BytesIO(bytes(200 * 2352))}
+    sheet = f'FILE "{name}" BINARY\nTRACK 01 {mode}\nINDEX 01 00:00:01'.encode()
+
+    for first in (False, True):
+        assert retroarch.cue_track(sheet, files, first=first) == expected
+        assert retroarch.cue_track(sheet + b'\n', files, first=first) == (name, 2352, 199 * 2352)
 
 
 def test_cue_track_cdi() -> None:
@@ -351,7 +375,9 @@ def test_disc_crc_data_gdi() -> None:
     assert crc_data is not None
     assert crc_data.name == 'c.bin'
     assert crc_data.read() == files['c.bin']
-    assert retroarch.disc_crc_data(_source('disc.gdi', b'4\n', files, tracks((CUETrackType.AUDIO,) * 4)), 'disc.gdi') is None
+    audio = _source('disc.gdi', b'4\n', files, tracks((CUETrackType.AUDIO,) * 4))
+    assert retroarch.disc_crc_data(audio, 'disc.gdi') is None
+    assert retroarch.disc_serial(audio, 'disc.gdi') is None
 
 
 @pytest.mark.parametrize(('pgtype', 'prefix'), (
