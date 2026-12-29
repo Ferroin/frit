@@ -510,6 +510,24 @@ class _SpectrumPlugin(
     _CHANGED_FORMATS = ('sinclair-zx-spectrum-csw', 'sinclair-zx-spectrum-mfm', 'sinclair-zx-spectrum-td0', 'sinclair-zx-spectrum-tzx')
 
 
+class _J2MEPlugin(
+    FormatPlugin,
+    name='Built-in j2me midp ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.j2me.midp',),
+):
+    __slots__ = ()
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        # A descriptor next to its JAR file was reported without it.
+        if format_id in ('j2me-jad', 'j2me-jad-jar') and crossed_release(previous_version, current_version, (0, 3, 0)):
+            return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
+
+
 _CONFIGURED_PLUGINS: Final = frozendict({
     ('dosbox', 'pure'): _DOSBoxPurePlugin,
     ('amstrad', 'cpc'): _CPCPlugin,
@@ -517,6 +535,7 @@ _CONFIGURED_PLUGINS: Final = frozendict({
     ('fujitsu', 'fmtowns'): _FMTownsPlugin,
     ('ibm', 'pc'): _PCPlugin,
     ('ibm', 'pcjr'): _PCjrPlugin,
+    ('j2me', 'midp'): _J2MEPlugin,
     ('atari', 'a5200'): _Atari5200Plugin,
     ('microsoft', 'dos'): _DOSPlugin,
     ('microsoft', 'msx'): _MSXPlugin,

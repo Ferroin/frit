@@ -3838,7 +3838,8 @@
         "atari-jaguar-j64"
       ],
       ".jad": [
-        "j2me-jad"
+        "j2me-jad",
+        "j2me-jad-jar"
       ],
       ".jag": [
         "atari-jaguar-j64",
@@ -4745,6 +4746,7 @@
       "ibm-pcjr-jrc",
       "interton-vc4000",
       "j2me-jad",
+      "j2me-jad-jar",
       "j2me-jar",
       "lowresnx-nx",
       "lutro-lutro",
