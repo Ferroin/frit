@@ -5,11 +5,15 @@
 
 from typing import TYPE_CHECKING
 lazy import struct
+lazy import zlib
+
+import pytest
 
 from frit.core.formats import REGISTRY as FORMAT_REGISTRY
 from frit.core.formats.platform import Platform
 from frit.core.formats.vmlabs.nuon import VMLabsNUONBLES, VMLabsNUONCOFF, VMLabsNUONROMDisk
 from frit.core.types.format import FormatMatch
+from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -87,3 +91,30 @@ def test_nuon_romdisk_detection_and_metadata(tmp_path: Path) -> None:
     bad = tmp_path / 'bad.nuon'
     bad.write_bytes(_build_romdisk(boot_name=b'other.bin'))
     assert VMLabsNUONROMDisk.file_match(bad) is FormatMatch.BAD_STRUCTURE
+
+
+@pytest.mark.parametrize(('filename', 'format_id', 'data'), (
+    ('game.cof', 'vmlabs-nuon-coff', _build_nuon_coff()),
+    ('nuon.run', 'vmlabs-nuon-bles', _build_bles()),
+    ('game.cd', 'vmlabs-nuon-romdisk', _build_romdisk() + b'\x01\x02'),
+))
+def test_nuon_libretro_crc(tmp_path: Path, filename: str, format_id: str, data: bytes) -> None:
+    path = tmp_path / filename
+    path.write_bytes(data)
+
+    check_ids(FORMAT_REGISTRY[format_id](path), data)
+
+
+def test_nuon_libretro_crc_uses_unpatched_bytes(tmp_path: Path) -> None:
+    data = _build_bles()
+    path = tmp_path / 'nuon.run'
+    path.write_bytes(data)
+    patch = tmp_path / 'nuon.ips'
+    patch.write_bytes(b'PATCH' + (len(data) - 1).to_bytes(3, 'big') + b'\x00\x01\x01EOF')
+
+    rom = VMLabsNUONBLES(path, patches=(patch,))
+
+    patched = data[:-1] + b'\x01'
+    assert rom.hashes['crc32'] == f'{zlib.crc32(patched):08x}'
+    check_ids(rom, data)
+    assert rom.hashes['retroachievements_hash'] == 'Not Supported'

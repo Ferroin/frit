@@ -528,6 +528,26 @@ class _J2MEPlugin(
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
+class _NUONPlugin(
+    FormatPlugin,
+    name='Built-in vmlabs nuon ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.vmlabs.nuon',),
+):
+    __slots__ = ()
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        if (
+            format_id in ('vmlabs-nuon-bles', 'vmlabs-nuon-coff', 'vmlabs-nuon-romdisk')
+            and crossed_release(previous_version, current_version, (0, 3, 0))
+        ):
+            return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
+
+
 _CONFIGURED_PLUGINS: Final = frozendict({
     ('dosbox', 'pure'): _DOSBoxPurePlugin,
     ('amstrad', 'cpc'): _CPCPlugin,
@@ -551,6 +571,7 @@ _CONFIGURED_PLUGINS: Final = frozendict({
     ('snk', 'neosd'): NeoSDPlugin,
     ('sony', 'ps1'): _PlayStationPlugin,
     ('sony', 'psp'): PSPPlugin,
+    ('vmlabs', 'nuon'): _NUONPlugin,
     **{
         key: chd_plugin(
             f'{key[0]}_{key[1]}',
