@@ -424,6 +424,11 @@ def test_zeros() -> None:
     assert stream.read(9) == bytes(2)
     assert stream.seek(20) == 20
     assert stream.read() == b''
+    with pytest.raises(ValueError, match='Negative seek position'):
+        stream.seek(-21, io.SEEK_CUR)
+    with pytest.raises(ValueError, match='Invalid seek origin'):
+        stream.seek(0, 3)
+    assert stream.tell() == 20
     stream.close()
     assert not stream.closed
     assert stream.name == 'Pregap'

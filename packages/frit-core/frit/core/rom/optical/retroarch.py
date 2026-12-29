@@ -425,8 +425,21 @@ class _Zeros(ROFileBase):
         return bytes(count)
 
     def seek(self: Self, offset: int, whence: int = 0) -> int:
-        self.__position = offset + (0, self.__position, self.__size)[whence]
-        return self.__position
+        match whence:
+            case 0:
+                new = offset
+            case 1:
+                new = self.__position + offset
+            case 2:
+                new = self.__size + offset
+            case _:
+                raise ValueError('Invalid seek origin')
+
+        if new < 0:
+            raise ValueError('Negative seek position')
+
+        self.__position = new
+        return new
 
     def tell(self: Self) -> int:
         return self.__position
