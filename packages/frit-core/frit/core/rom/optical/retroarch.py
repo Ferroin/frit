@@ -5,8 +5,9 @@
 
    These replicate detect_system(), intfstream_get_serial(), and the detect_*_game() functions they use in RetroArch
    (tasks/task_database_cue.c), which read the serial number from the start of a file or data track as it is stored,
-   and the selection of the data track RetroArch reads from BIN/CUE images by cue_find_track_internal() in the same
-   file and from CHD images by chdstream_find_special_track() (libretro-common/streams/chd_stream.c).'''
+   and the selection of the data track RetroArch reads from BIN/CUE images by cue_find_track_internal() and from GDI
+   images by gdi_find_track_internal() in the same file, and from CHD images by chdstream_find_special_track()
+   (libretro-common/streams/chd_stream.c).'''
 
 import re
 
@@ -427,15 +428,25 @@ def disc_serial(source: DiscSource, name: str) -> str | None:
 
 
 def disc_crc_data(source: DiscSource, name: str) -> ROMPart | None:
-    '''The data RetroArch computes the CRC32 of for the BIN/CUE or CHD image `source` loaded from the file `name`.
+    '''The data RetroArch computes the CRC32 of for the BIN/CUE, CHD, or GDI image `source` loaded from the file `name`.
 
-       This is the span cue_track() selects for BIN/CUE images, and the track chd_track() selects for CHD images.
-       None is returned for other images, which RetroArch identifies only by serial number or by the CRC32 of the
-       whole file, and if no data is selected.'''
+       This is the span cue_track() selects for BIN/CUE images, the track chd_track() selects for CHD images, and the
+       file gdi_find_track_internal() selects for GDI images, which is the largest file holding a track that is not
+       an AUDIO track, the first of equally large ones. None is returned for other images, which RetroArch identifies
+       only by serial number or by the CRC32 of the whole file, and if no data is selected.'''
     if source.chd is not None:
         return chd_track(source.tracks, first=False)
 
-    if not name.lower().endswith('.cue'):
+    suffix = name.lower().rpartition('.')[2]
+
+    if suffix == 'gdi':
+        names = [track.file_name for track in source.tracks if track.track_type is not CUETrackType.AUDIO]
+        if not names:
+            return None
+        largest = max(names, key=lambda file_name: _size(source.files[file_name]))
+        return ROMFile(file=source.files[largest], name=largest)
+
+    if suffix != 'cue':
         return None
 
     span = cue_track(_read_all(source.raw), source.files, first=False)

@@ -485,7 +485,8 @@ def _same_data(part: ROMPart, other: ROMPart | None) -> bool:
     '''Whether `other` is known to present exactly the data of `part`.
 
        This is the case when they are the same object, or when `other` is a ConcatenatedROMPart of a single stream
-       that is either `part` or the stream `part` is a region of, with the region covering all of it.'''
+       that is either `part` or the stream `part`, a CUETrack or ROMFile, is a region of, with the region covering
+       all of it.'''
     if part is other:
         return True
 
@@ -493,6 +494,10 @@ def _same_data(part: ROMPart, other: ROMPart | None) -> bool:
         return False
 
     (stream,) = other.streams
+
+    if isinstance(part, ROMFile):
+        return part._presents(stream)
+
     return stream is part or (isinstance(part, CUETrack) and part.file is stream and part.start == 0 and part.size == other.size)
 
 

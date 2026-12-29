@@ -482,12 +482,17 @@ def test_libretro_serial_crc_reuses_hash(concatenated: bool) -> None:
     assert stream.count == len(data)
 
 
+@pytest.mark.parametrize('kind', ('track', 'file'))
 @pytest.mark.parametrize(('start', 'size', 'reused'), ((0, 0x200000, True), (0x930, 0x200000 - 0x930, False), (0, 0x1000, False)))
-def test_libretro_serial_crc_of_whole_file_track(start: int, size: int, reused: bool) -> None:
+def test_libretro_serial_crc_of_whole_file_track(kind: str, start: int, size: int, reused: bool) -> None:
     '''A track MUST only reuse the CRC32 of the hashed data when it covers the whole file the hashed data consists of.'''
     data = bytes(range(256)) * 0x2000
     stream = _CountingStream(data)
-    track = CUETrack(stream, start=start, size=size, number=1, track_type=CUETrackType.MODE1_2352)
+    track: ROMPart
+    if kind == 'track':
+        track = CUETrack(stream, start=start, size=size, number=1, track_type=CUETrackType.MODE1_2352)
+    else:
+        track = ROMFile(file=stream, start=start, size=size, name='disc.bin')
     libretro = LibRetroSerial()
     libretro.update(_libretro_rom(None, 'Game.cue', track, ConcatenatedROMPart((stream,), name='data')))
 

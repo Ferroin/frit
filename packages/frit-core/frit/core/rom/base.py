@@ -417,6 +417,10 @@ class ROMFile(ROMPart):
 
         return None
 
+    def _presents(self: Self, file: ROBinary | ROMPart) -> bool:
+        '''Whether this presents exactly the data of `file`, as a view of all of it.'''
+        return self.__file is file and self.__start == 0 and self.__size == self._file_size()
+
     def _file_size(self: Self) -> int:
         return file_size(self.__file)
 
