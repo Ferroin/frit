@@ -544,6 +544,25 @@ def test_wii_iso_without_encryption(hashed: bool, tmp_path: Path) -> None:
     assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(iso_bytes)
 
 
+@pytest.mark.parametrize(('name', 'serial'), (
+    ('game (USA).iso', 'RSTE01'),
+    ('game (USA).ISO', 'RSTE01'),
+    ('game (USA) (Disc 2).iso', 'RSTE01-1'),
+    ('game (USA).gcm', None),
+    ('game (USA).GCM', None),
+    ('game (USA) (Disc 2).gcm', None),
+    ('game (USA).img', None),
+))
+def test_libretro_id_depends_on_extension(name: str, serial: str | None, tmp_path: Path) -> None:
+    '''Only images with the .iso extension MUST be identified by serial number, as by extension_to_file_type() in RetroArch.'''
+    data = _build_wii_iso()[0]
+    path = tmp_path / name
+    path.write_bytes(data)
+    if serial is not None:
+        assert retroarch_serial(data, name) == serial
+    check_libretro_id(WiiISO(path), libretro_crc(data) if serial is None else f'{serial}|serial')
+
+
 def _wii_gcz(iso: bytes) -> bytes:
     return build_gcz([iso[i:i + 0x8000] for i in range(0, len(iso), 0x8000)], len(iso), 0x8000)
 

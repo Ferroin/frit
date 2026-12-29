@@ -90,7 +90,8 @@ class WiiPlugin(
     def rom_info_cache_action(
         self: Self, format_id: str, previous_version: str, current_version: str,
     ) -> ROMInfoCacheAction:
-        # Through 0.3.0, the RetroAchievements hashes of disc images did not match those of RetroAchievements.
+        # Through 0.3.0, the RetroAchievements hashes of disc images did not match those of RetroAchievements, and ISO images
+        # without the .iso extension had a libretro ID based on their serial number.
         if format_id in _RA_HASH_FORMATS and crossed_release(previous_version, current_version, (0, 3, 0)):
             return ROMInfoCacheAction.REFRESH_ALL
         # Before NKit support, compacted disc images could be reported as ISO or GCZ.
