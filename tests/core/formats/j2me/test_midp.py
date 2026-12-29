@@ -263,12 +263,25 @@ def test_pair_in_archive(get_test_data: Callable[[str], Path], tmp_path: Path) -
 
     member = join_archive_member(path, 'game/CellGarden.jad')
     assert FORMAT_REGISTRY.detect_format(member) == [(JADJAR, FormatMatch.FULL_MATCH)]
-    assert JADJAR.file_match(path) == FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.detect_format(path) == [(JADJAR, FormatMatch.FULL_MATCH)]
 
     rom = JADJAR(path)
     assert rom.path == member
     assert rom.secondary_paths == (join_archive_member(path, 'game/CellGarden.jar'),)
     check_ids(rom, get_test_data('CellGarden.jad').read_bytes())
+
+
+@pytest.mark.parametrize('names', (
+    ('CellGarden.jar',),
+    ('CellGarden.jar', 'first/CellGarden.jad', 'second/CellGarden.jad'),
+))
+def test_jar_in_archive(names: tuple[str, ...], get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''An archive MUST be reported as the JAR file it holds if there is no single descriptor to pair it with.'''
+    path = tmp_path / 'suite.zip'
+    with ZipFile(path, 'w') as archive:
+        for name in names:
+            archive.write(get_test_data(name.rpartition('/')[2]), name)
+    assert FORMAT_REGISTRY.detect_format(path) == [(JAR, FormatMatch.FULL_MATCH)]
 
 
 def test_adding_jar_changes_detection(tmp_path: Path) -> None:

@@ -41,15 +41,14 @@ def test_fallback_chd_cache_action() -> None:
 
 
 def test_j2me_cache_action() -> None:
-    '''Descriptors MUST be detected again for the release that pairs them with their JAR files.'''
+    '''Descriptors and JAR files MUST be detected again for the release that pairs them.'''
     plugin_type = export_module.FRIT_PLUGINS['j2me_midp']
     assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
     plugin = plugin_type(None)
-    for format_id in ('j2me-jad', 'j2me-jad-jar'):
+    for format_id in ('j2me-jad', 'j2me-jad-jar', 'j2me-jar'):
         assert plugin.rom_info_cache_action(format_id, '0.2.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
         assert plugin.rom_info_cache_action(format_id, '0.3.0', '0.3.1') is ROMInfoCacheAction.REFRESH_ALL
         assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
-    assert plugin.rom_info_cache_action('j2me-jar', '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
 
 
 def test_dosbox_pure_cache_action() -> None:
