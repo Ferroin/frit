@@ -27,6 +27,7 @@ from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
 from ...rom.helpers.executable.dol import _DOL_FULL_HEADER_SIZE, _DOL_HEADER_SIZE, GameCubeDOLHeader, parse_dol_header
 from ...rom.optical.base import LibRetroDescriptorCRC, OpticalMedia, OpticalROM, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
+from ...rom.optical.retroarch import LibRetroBareImage
 from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MULTI_FILE, FormatMatch, InvalidFormat
 lazy from ...file import open_file, retain_loaded_resources, retain_opened_file
@@ -436,7 +437,7 @@ class GameCubeISO(
         OpticalMedia.GCGD,
     ),
     ra_hash=RAGameCubeHash,
-    lr_crc=LibRetroGameCubeSerial,
+    lr_crc=LibRetroBareImage,
     converter=optical_converter('disc', 'nintendo-gamecube', 'ciso', 'gcz', 'rvz', 'wia', 'isz', 'nkit-iso', 'nkit-gcz', 'tgc'),
 ):
     '''GameCube disc images in ISO format, holding the data of the whole disc as stored on it.'''
@@ -531,7 +532,7 @@ class GameCubeGCZ(
         OpticalMedia.GCGD,
     ),
     ra_hash=RAGameCubeHash,
-    lr_crc=LibRetroGameCubeSerial,
+    lr_crc=LibRetroDescriptorCRC,
 ):
     '''GameCube disc images in Dolphin's GCZ format.'''
     __slots__ = ()
