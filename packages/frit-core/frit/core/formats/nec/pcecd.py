@@ -55,6 +55,7 @@ from ...rom.optical.cue import CUETrackType
 from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ...file import open_file
+lazy from ...rom.optical import retroarch
 lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
@@ -334,10 +335,8 @@ class CDROM2Disc(
         return self.__disc.user_data
 
     @property
-    def _libretro_crc_data(self: Self) -> ROMPart:
-        # RetroArch uses the largest data track, preferring the earliest of equally large tracks.
-        data = [track for track in self.__disc.tracks if track.track_type is not CUETrackType.AUDIO]
-        return max(data, key=lambda track: track.size)
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        return retroarch.disc_crc_data(self.__source, self.path.name)
 
     @property
     def serial(self: Self) -> None:

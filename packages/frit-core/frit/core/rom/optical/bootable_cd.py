@@ -9,8 +9,8 @@ lazy from pathlib import Path
 from .base import ConcatenatedROMPart, OpticalROM, _OpticalROMMeta
 from ..base import ROMFile
 from ..hash import DeferredHash
+lazy from . import retroarch
 lazy from .base import retain_disc_sources
-lazy from .cue import CUETrackType
 lazy from ...file import open_file, retain_opened_file
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -114,9 +114,8 @@ class BootableCD(
         raise NotImplementedError
 
     @property
-    def _libretro_crc_data(self: Self) -> ROMPart:
-        return max((track for track in self.__source.tracks if track.track_type is not CUETrackType.AUDIO),
-                   key=lambda track: track.size)
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        return retroarch.disc_crc_data(self.__source, self.path.name)
 
     @property
     def serial(self: Self) -> None:

@@ -20,6 +20,7 @@ lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import build_v5_uncompressed, cht2
 lazy from tests.disc_descriptors import check_descriptor_formats
+lazy from tests.pregap_images import check_cue_pregap
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -209,3 +210,8 @@ def test_convert(tmp_path: Path, source: str, target: str) -> None:
 
 def test_compound() -> None:
     assert CD_I.META.file_extensions == frozenset({'.ccd', '.chd', '.cue', '.mds', '.nrg', '.toc'})
+
+
+def test_stored_pregap_crc(tmp_path: Path) -> None:
+    '''RetroArch includes a pregap stored in the file of the data track in the CRC32.'''
+    check_cue_pregap(CDiCUE, tmp_path, 'CDI/2352', raw_track(user_data()))
