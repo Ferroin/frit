@@ -13,8 +13,11 @@ lazy import sys
 lazy import threading
 
 lazy from contextlib import nullcontext
+lazy from http.client import HTTPResponse, HTTPSConnection
 lazy from importlib.util import module_from_spec, spec_from_file_location
+lazy from io import BytesIO
 lazy from types import SimpleNamespace
+lazy from unittest.mock import Mock
 
 import pytest
 
@@ -434,6 +437,48 @@ def test_docker_hub_history(
     ]
     assert requests[2:] == ([('registry-1.docker.io', 'HEAD', '/v2/example/frit/manifests/v1.2.1')] if error is None else [])
     assert closed == ['auth.docker.io', 'registry-1.docker.io']
+
+
+@pytest.mark.parametrize('broken_response', [b'malformed response\r\n', TimeoutError('read timed out')])
+def test_docker_hub_history_reconnects(
+    publisher: object, monkeypatch: pytest.MonkeyPatch, broken_response: bytes | TimeoutError,
+) -> None:
+    connection = HTTPSConnection('registry-1.docker.io')
+    broken_socket = Mock()
+    if isinstance(broken_response, bytes):
+        broken_socket.makefile.return_value = BytesIO(broken_response)
+    else:
+        broken_socket.makefile.side_effect = broken_response
+    healthy_socket = Mock()
+    expected = 'sha256:' + 'a' * 64
+    success = f'HTTP/1.1 200 OK\r\nDocker-Content-Digest: {expected}\r\nContent-Length: 123\r\n\r\n'.encode()
+    healthy_socket.makefile.side_effect = [BytesIO(success), BytesIO(success)]
+    sockets = iter((broken_socket, healthy_socket))
+    token = Mock(return_value='example-pull-token')
+    read = HTTPResponse.read
+    drained = []
+
+    def connect() -> None:
+        connection.sock = next(sockets)
+
+    def read_response(response: HTTPResponse, amount: int | None = None) -> bytes:
+        data = read(response, amount)
+        drained.append(data)
+        return data
+
+    monkeypatch.setattr(connection, 'connect', connect)
+    monkeypatch.setattr(HTTPResponse, 'read', read_response)
+    monkeypatch.setattr(publisher, 'HTTPSConnection', Mock(return_value=connection))
+    monkeypatch.setattr(publisher, 'docker_hub_pull_token', token)
+    with getattr(publisher, 'docker_hub_history')('example/frit') as inspect:
+        with pytest.raises(RuntimeError, match=r'could not read Docker Hub manifest metadata for v1\.2\.2'):
+            inspect('v1.2.2')
+        assert inspect('v1.2.1') == expected
+        assert inspect('v1.2.0') == expected
+        assert connection.sock is healthy_socket
+        broken_socket.close.assert_called_once()
+        assert drained == [b'', b'']
+    token.assert_called_once_with('example/frit')
 
 
 def test_promotion_uses_historical_inspector_for_full_version_tags(publisher: object) -> None:
