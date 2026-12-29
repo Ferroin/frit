@@ -283,7 +283,7 @@ class LibRetroMegaCDSerial(
 ):
     '''Deferred hash for the libretro playlist ID of a Mega CD disc.
 
-       This is `<serial>|serial` when libretro_serial() detects a serial number. Otherwise, it is the CRC32 of the
+       This is `<serial>|serial` when RetroArch detects a serial number. Otherwise, it is the CRC32 of the
        primary data track as described for frit.core.rom.optical.base.LibRetroSerial. Unlike that class, the disc
        suffix is not appended to every serial number, as RetroArch omits it for some Mega CD product codes.'''
     __slots__ = (
@@ -411,10 +411,8 @@ class MegaCDDisc(
 
     @property
     def _libretro_full_serial(self: Self) -> str | None:
-        '''The serial number RetroArch detects for the disc, as for libretro_serial().'''
-        track = self.__disc.tracks[0]
-        track.seek(0)
-        return libretro_serial(track.read(_LIBRETRO_SCAN_SIZE), self.__source.libretro_source)
+        '''The serial number RetroArch detects for the disc, as for frit.core.rom.optical.retroarch.disc_serial().'''
+        return retroarch.disc_serial(self.__source, self.path.name, suffix_name=self.__source.libretro_source)
 
     @property
     def _libretro_crc_data(self: Self) -> ROMPart | None:
@@ -736,6 +734,14 @@ class MegaCDRaw(
     @classmethod
     def _load(cls: type[MegaCDRaw], file: FileObjectInfo) -> DiscSource:
         return load_raw_mode1(file)
+
+    @property
+    def _libretro_full_serial(self: Self) -> str | None:
+        source = self._disc_source
+        assert source is not None
+        track = source.tracks[0]
+        track.seek(0)
+        return libretro_serial(track.read(_LIBRETRO_SCAN_SIZE), source.libretro_source)
 
 
 MEGA_CD: Final = CompoundROMFormat(

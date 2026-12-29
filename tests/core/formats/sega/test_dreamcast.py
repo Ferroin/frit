@@ -30,7 +30,6 @@ import pytest
 from frit.core.formats.sega.dreamcast import (
     LibRetroDreamcastSerial,
     RADreamcastHash,
-    libretro_serial,
     parse_device_information,
     parse_system_id,
     retroachievements_hash,
@@ -75,6 +74,7 @@ lazy from frit.core.rom.base import ROM, ROMFSFile, ROMPart
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
 lazy from frit.core.rom.optical.base import CDUserData, OpticalMedia
 lazy from frit.core.rom.optical.cue import CUETrack, CUETrackType
+lazy from frit.core.rom.systems.dreamcast import libretro_serial
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, cht2, deflate
 lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_cdi
@@ -862,3 +862,32 @@ def test_chd_stored_pregap_crc(write_gd_cue: GDWriter, tmp_path: Path) -> None:
     assert isinstance(track, CUETrack)
     assert track.stored_pregap == 3
     check_libretro_id(rom, libretro_crc(bytes(3 * 2048) + tracks[4].data))
+
+
+def test_pregap_serial(write_gd_cue: GDWriter, write_gdi: GDWriter, tmp_path: Path) -> None:
+    '''RetroArch detects no serial number behind a pregap, so discs that have one are identified by CRC32.'''
+    tracks = dreamcast_tracks()
+    pregap = b'\xa5' * RAW_SECTOR * 3
+    # Track 3 is the largest data track unless the pregap makes track 1 larger.
+    expected = libretro_crc(max((pregap + tracks[0].data, tracks[2].data, tracks[4].data), key=len))
+    cue = write_gd_cue(tracks)
+    check_libretro_id(DreamcastCUE(cue), 'T-12345N|serial')
+    file = tmp_path / 'disc (Track 1).bin'
+    file.write_bytes(pregap + file.read_bytes())
+    cue.write_text(cue.read_text().replace('    INDEX 01 00:00:00\n', '    INDEX 00 00:00:00\n    INDEX 01 00:00:03\n', 1))
+    assert retroarch_cue_crc(cue) == expected
+    check_libretro_id(DreamcastCUE(cue), expected)
+
+    chd = tmp_path / 'disc.chd'
+    DreamcastCHD.convert(DreamcastCUE(cue), chd)
+    rom = DreamcastCHD(chd)
+    assert isinstance(rom['track02'], CUETrack)
+    check_libretro_id(rom, expected)
+
+    # RetroArch ignores the offset of the track in the file, the last field of its line in the GDI sheet.
+    gdi = write_gdi(tracks)
+    check_libretro_id(DreamcastGDI(gdi), 'T-12345N|serial')
+    file = tmp_path / 'disc01.bin'
+    file.write_bytes(pregap + file.read_bytes())
+    gdi.write_text(gdi.read_text().replace('"disc01.bin" 0', f'"disc01.bin" {len(pregap)}'))
+    check_libretro_id(DreamcastGDI(gdi), expected)

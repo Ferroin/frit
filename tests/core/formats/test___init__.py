@@ -91,7 +91,7 @@ def test_media_libretro_cache_action(module: str) -> None:
     ('sega_mcd', ('sega-mega-cd-chd', 'sega-mega-cd-cue')),
     ('sega_saturn', ('sega-saturn-chd', 'sega-saturn-cue')),
     ('snk_neocd', ('snk-neo-geo-cd-chd', 'snk-neo-geo-cd-cue')),
-    ('sony_ps1', ('sony-playstation-1-chd', 'sony-playstation-1-cue')),
+    ('sony_ps1', ('sony-playstation-1-chd', 'sony-playstation-1-cue', 'sony-playstation-1-iso')),
     ('threedo_threedo', ('3do-3do-chd', '3do-3do-cue')),
 ))
 def test_libretro_data_track_cache_action(plugin_id: str, format_ids: tuple[str, ...]) -> None:

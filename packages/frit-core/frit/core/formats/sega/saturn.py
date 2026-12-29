@@ -57,7 +57,6 @@ lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical import retroarch
 lazy from ...rom.optical.isz import isz_capacity, load_isz
-lazy from ...rom.systems.saturn import libretro_serial
 lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
@@ -102,8 +101,6 @@ _DISC_NUMBER: Final = re.compile(r'CD-([0-9]+)/([0-9]+)')
 # Constants from rc_hash_sega_cd() in rcheevos (src/hash/rc_hash_disc.c), which also hashes Saturn discs.
 _RA_HASH_SIZE: Final = 0x200
 _RA_IDENTIFIERS: Final = (b'SEGADISCSYSTEM  ', b'SEGA SEGASATURN ')
-
-_LIBRETRO_SCAN_SIZE: Final = 0x51
 
 
 class NotSaturnDisc(FRITException, ValueError):
@@ -215,7 +212,7 @@ class LibRetroSaturnSerial(
 ):
     '''Deferred hash for the libretro playlist ID of a Saturn disc.
 
-       This is `<serial>|serial` when libretro_serial() detects a serial number. Otherwise, it is the CRC32 of the
+       This is `<serial>|serial` when RetroArch detects a serial number. Otherwise, it is the CRC32 of the
        primary data track as described for frit.core.rom.optical.base.LibRetroSerial. Unlike that class, the disc
        suffix is not appended to every serial number, as RetroArch omits it for some area symbols.'''
     __slots__ = (
@@ -343,10 +340,8 @@ class SaturnDisc(
 
     @property
     def _libretro_full_serial(self: Self) -> str | None:
-        '''The serial number RetroArch detects for the disc, as for libretro_serial().'''
-        track = self.__disc.tracks[0]
-        track.seek(0)
-        return libretro_serial(track.read(_LIBRETRO_SCAN_SIZE), self.__source.libretro_source)
+        '''The serial number RetroArch detects for the disc, as for frit.core.rom.optical.retroarch.disc_serial().'''
+        return retroarch.disc_serial(self.__source, self.path.name, suffix_name=self.__source.libretro_source)
 
     @property
     def _libretro_crc_data(self: Self) -> ROMPart | None:

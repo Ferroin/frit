@@ -34,6 +34,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFSFile, ROMPart
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
 lazy from frit.core.rom.optical.cue import CUETrack
+lazy from frit.core.rom.systems.saturn import libretro_serial
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import check_descriptor_formats
 lazy from tests.pregap_images import check_chd_pregap, check_cue_pregap
@@ -375,3 +376,10 @@ def test_pregap_crc(tmp_path: Path) -> None:
     '''RetroArch includes the pregap of the data track in the CRC32 if the image stores it, and zero bytes for others in CHD images.'''
     check_cue_pregap(SaturnCUE, tmp_path, 'MODE1/2352', _track(SaturnSystemID(product_number=b'')))
     check_chd_pregap(SaturnCHD, tmp_path, 'MODE1_RAW', _track(SaturnSystemID(product_number=b'')))
+
+
+def test_pregap_serial(tmp_path: Path) -> None:
+    '''RetroArch detects no serial number behind a pregap, so discs that have one are identified by CRC32.'''
+    assert libretro_serial(_track(), 'data.bin') == 'T-99901G'
+    check_cue_pregap(SaturnCUE, tmp_path, 'MODE1/2352', _track())
+    check_chd_pregap(SaturnCHD, tmp_path, 'MODE1_RAW', _track())

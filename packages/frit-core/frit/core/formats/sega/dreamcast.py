@@ -63,7 +63,7 @@ lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical import retroarch
 lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.isz import isz_capacity, load_isz
-lazy from ...rom.systems.dreamcast import _LIBRETRO_SCAN_SIZE, _c_string, libretro_serial
+lazy from ...rom.systems.dreamcast import _c_string
 lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
@@ -374,7 +374,7 @@ class LibRetroDreamcastSerial(
 ):
     '''Deferred hash for the libretro playlist ID of a Dreamcast disc.
 
-       This is `<serial>|serial` when libretro_serial() detects a serial number. Otherwise, it is the CRC32 of the
+       This is `<serial>|serial` when RetroArch detects a serial number. Otherwise, it is the CRC32 of the
        primary data track as described for frit.core.rom.optical.base.LibRetroSerial. Unlike that class, the disc
        suffix is not appended to every serial number, as RetroArch omits it for some product numbers.'''
     __slots__ = (
@@ -566,11 +566,8 @@ class DreamcastDisc(
 
     @property
     def _libretro_full_serial(self: Self) -> str | None:
-        '''The serial number RetroArch detects for the disc, as for libretro_serial().'''
-        # RetroArch reads the first track that is not an audio track. Track 3 is never an audio track.
-        track = next(track for track in self.__disc.tracks if track.track_type is not CUETrackType.AUDIO)
-        track.seek(0)
-        return libretro_serial(track.read(_LIBRETRO_SCAN_SIZE), self.__source.libretro_source)
+        '''The serial number RetroArch detects for the disc, as for frit.core.rom.optical.retroarch.disc_serial().'''
+        return retroarch.disc_serial(self.__source, self.path.name, suffix_name=self.__source.libretro_source)
 
     @property
     def _libretro_crc_data(self: Self) -> ROMPart | None:

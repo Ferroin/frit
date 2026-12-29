@@ -37,7 +37,6 @@ lazy from frit.core.formats.sony.ps1 import (
     PlayStationPBP,
     PlayStationTOC,
     RAPlayStationHash,
-    libretro_serial,
     parse_boot_path,
     parse_executable_header,
     parse_system_config,
@@ -46,10 +45,11 @@ lazy from frit.core.formats.sony.ps1 import (
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMViewRole, ViewDerivation
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
+lazy from frit.core.rom.systems.playstation import libretro_serial
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import cbn_image, check_descriptor_formats
 lazy from tests.pregap_images import check_chd_pregap, check_cue_pregap
-lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_serial
+lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_cue_crc, retroarch_serial
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -192,14 +192,22 @@ def test_real_disc_iso(name: str, get_test_data: Callable[[str], Path], tmp_path
 
 
 def test_iso(tmp_path: Path) -> None:
-    '''RetroArch reads ISO images as stored, so it finds no license string at the offset it has in raw sectors.'''
+    '''RetroArch finds no license string in ISO images, and reads them as PlayStation 2 discs by their system identifier.'''
     disc = Disc(files={'SYSTEM.CNF': b'BOOT = cdrom:\\SLUS_007.12;1\n', 'SLUS_007.12': exe()})
     path = tmp_path / 'disc.iso'
-    path.write_bytes(_cooked(build_track(disc)))
+    data = _cooked(build_track(disc))
+    path.write_bytes(data)
 
     rom = PlayStationISO(path)
     assert rom.serial == 'SLUS-00712'
-    assert rom.hashes['libretro_crc'] == 'Not Supported'
+    assert retroarch_serial(data, path.name) == 'SLUS-00712'
+    assert rom.hashes['libretro_crc'] == 'SLUS-00712|serial'
+
+    other = bytearray(data)
+    other[0x8008:0x8028] = b'OTHER'.ljust(32)
+    path.write_bytes(other)
+    assert retroarch_serial(bytes(other), path.name) is None
+    check_libretro_id(PlayStationISO(path), None)
 
 
 def test_iso_not_bootable(tmp_path: Path) -> None:
@@ -469,12 +477,23 @@ def test_libretro_suffix_uses_bin_name(write_disc: DiscWriter, tmp_path: Path) -
 
 
 def test_libretro_crc_fallback(write_disc: DiscWriter, tmp_path: Path) -> None:
-    '''Without a license string, RetroArch does not detect a PlayStation disc, and uses the CRC32 of track 1.'''
+    '''Without a license string, RetroArch detects PlayStation 2 discs by the system identifier, and otherwise uses the CRC32 of track 1.'''
     disc = Disc(files={'SYSTEM.CNF': b'BOOT=cdrom:\\SLUS_007.12;1\n', 'SLUS_007.12': exe()}, license=False, audio=(bytes(RAW_SECTOR),))
     rom = PlayStationCUE(write_disc(disc))
 
     assert rom.serial == 'SLUS-00712'
-    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(build_track(disc)):08X}|crc'
+    track = bytearray(build_track(disc))
+    assert retroarch_serial(bytes(track), 'disc.bin') == 'SLUS-00712'
+    assert rom.hashes['libretro_crc'] == 'SLUS-00712|serial'
+
+    # The volume descriptor is in sector 16, and the system identifier 8 bytes into its user data.
+    track[0x9320:0x9340] = b'OTHER'.ljust(32)
+    path = tmp_path / 'other.bin'
+    path.write_bytes(track + bytes(RAW_SECTOR))
+    cue = tmp_path / 'other.cue'
+    cue.write_text('FILE "other.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
+    assert retroarch_serial(bytes(track), 'other.bin') is None
+    check_libretro_id(PlayStationCUE(cue), retroarch_cue_crc(cue))
 
 
 def test_multiple_files_and_audio_tracks(write_disc: DiscWriter) -> None:
@@ -840,3 +859,11 @@ def test_pregap_crc(tmp_path: Path) -> None:
     '''RetroArch includes the pregap of the data track in the CRC32 if the image stores it, and zero bytes for others in CHD images.'''
     check_cue_pregap(PlayStationCUE, tmp_path, 'MODE2/2352', build_track(Disc(files={'PSX.EXE': exe()}, license=False)))
     check_chd_pregap(PlayStationCHD, tmp_path, 'MODE2_RAW', build_track(Disc(files={'PSX.EXE': exe()}, license=False)))
+
+
+def test_pregap_serial(tmp_path: Path) -> None:
+    '''RetroArch detects no serial number behind a pregap, so discs that have one are identified by CRC32.'''
+    track = build_track(Disc(files={'SYSTEM.CNF': b'BOOT=cdrom:\\SLUS_007.12;1\n', 'SLUS_007.12': exe()}))
+    assert retroarch_serial(track, 'data.bin') == 'SLUS-00712'
+    check_cue_pregap(PlayStationCUE, tmp_path, 'MODE2/2352', track)
+    check_chd_pregap(PlayStationCHD, tmp_path, 'MODE2_RAW', track)
