@@ -27,6 +27,7 @@ lazy from frit.core.rom.systems import dreamcast, gamecube, megacd, playstation,
 lazy from tests.core.formats.sony.conftest import Disc, build_track, exe
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from frit.core.rom.optical.chd.file import CHDFile
@@ -323,3 +324,21 @@ def test_disc_serial_and_crc_data() -> None:
     toc = _source('disc.toc', b'CD_ROM\n', {'a.bin': data})
     assert retroarch.disc_serial(toc, 'disc.toc') is None
     assert retroarch.disc_crc_data(toc, 'disc.toc') is None
+
+
+def test_disc_crc_data_gdi() -> None:
+    '''The largest file holding a track that is not an AUDIO track is read whole, whatever the offset of the track.'''
+    files = {'a.bin': bytes(2 * 2352), 'b.raw': b'\1' * 9 * 2352, 'c.bin': b'\2' * (5 * 2352 + 7), 'd.bin': b'\3' * (5 * 2352 + 7)}
+    types = (CUETrackType.MODE1_2352, CUETrackType.AUDIO, CUETrackType.MODE1_2352, CUETrackType.MODE1_2352)
+
+    def tracks(kinds: Sequence[CUETrackType]) -> tuple[CUETrack, ...]:
+        return tuple(
+            CUETrack(io.BytesIO(data), start=0, size=2352, number=number, track_type=kind, file_name=name)
+            for number, ((name, data), kind) in enumerate(zip(files.items(), kinds, strict=True), 1)
+        )
+
+    crc_data = retroarch.disc_crc_data(_source('disc.GDI', b'4\n', files, tracks(types)), 'disc.GDI')
+    assert crc_data is not None
+    assert crc_data.name == 'c.bin'
+    assert crc_data.read() == files['c.bin']
+    assert retroarch.disc_crc_data(_source('disc.gdi', b'4\n', files, tracks((CUETrackType.AUDIO,) * 4)), 'disc.gdi') is None
