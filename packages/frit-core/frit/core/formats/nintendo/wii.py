@@ -24,6 +24,7 @@ from ...rom.flat import FlatROM
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
 from ...rom.optical.base import LibRetroDescriptorCRC, OpticalMedia, OpticalROM, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
+from ...rom.optical.retroarch import LibRetroBareImage
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_MULTI_FILE
 lazy from .gamecube import _RA_MAX_HEADER_SIZE
 lazy from .._plugin.wii import wii_keys
@@ -359,11 +360,14 @@ class LibRetroWiiSerial(
 ):
     '''Deferred hash for the libretro playlist ID of Wii disc images that RetroArch reads the serial number of.
 
-       RetroArch's database scanner reads the serial number of ISO, WBFS, RVZ, and WIA images from the start of the
-       file as it is stored, and that of CISO images from the start of the disc they hold, as described for
+       RetroArch's database scanner reads the serial number of WBFS, RVZ, WIA, and NKit ISO images from the start
+       of the file as it is stored, and that of CISO images from the start of the disc they hold, as described for
        frit.core.rom.optical.retroarch.serial(). For Wii discs, this is the 6-character disc ID followed by the
        multi-disc suffix, recorded as `<serial>|serial`. RetroArch records no ID for images it finds no serial number
-       in, so the value is then `Not Supported`.'''
+       in, so the value is then `Not Supported`.
+
+       Other ISO images use frit.core.rom.optical.retroarch.LibRetroBareImage, as they are also detected by their
+       contents with file extensions that RetroArch does not read the serial number for.'''
     __slots__ = (
         '__value',
     )
@@ -687,7 +691,7 @@ class WiiISO(
         OpticalMedia.WOD_DL,
     ),
     ra_hash=RAWiiHash,
-    lr_crc=LibRetroWiiSerial,
+    lr_crc=LibRetroBareImage,
     converter=optical_converter('disc', 'nintendo-wii', 'ciso', 'gcz', 'nfs', 'rvz', 'wbfs', 'wia', 'isz', 'nkit-iso', 'nkit-gcz'),
 ):
     '''Nintendo Wii Optical Disc images in ISO format.'''
