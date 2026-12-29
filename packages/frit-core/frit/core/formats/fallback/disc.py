@@ -545,11 +545,13 @@ class GenericISZ(
     platform=PLATFORM,
     media_types=_IMAGE_MEDIA,
     ra_hash=RANotSupported,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroDescriptorCRC,
 ):
     '''UltraISO ISZ images that do not match any more specific format.
 
-       The decoded sector data is exposed as one track and hashed for the standard ROM hashes.'''
+       The decoded sector data is exposed as one track and hashed for the standard ROM hashes.
+
+       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.'''
     __slots__ = ()
 
     @classmethod

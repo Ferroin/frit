@@ -44,6 +44,7 @@ lazy from frit.core.formats.threedo import THREEDO, ThreeDOCHD, ThreeDOCooked, T
 lazy from frit.core.formats.threedo.threedo import (
     RAThreeDOHash,
     ThreeDOCCD,
+    ThreeDOISZ,
     ThreeDOMDS,
     ThreeDONRG,
     ThreeDOTOC,
@@ -56,6 +57,7 @@ lazy from frit.core.rom.optical.base import CDUserData
 lazy from frit.core.rom.optical.cue import CUESheet, CUETrack, CUETrackType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import check_descriptor_formats
+lazy from tests.isz_images import check_isz_libretro_id
 lazy from tests.pregap_images import check_chd_pregap, check_cue_pregap
 
 if TYPE_CHECKING:
@@ -465,3 +467,8 @@ def test_pregap_crc(tmp_path: Path) -> None:
     '''RetroArch includes the pregap of the data track in the CRC32 if the image stores it, and zero bytes for others in CHD images.'''
     check_cue_pregap(ThreeDOCUE, tmp_path, 'MODE1/2352', build_track())
     check_chd_pregap(ThreeDOCHD, tmp_path, 'MODE1_RAW', build_track())
+
+
+def test_isz_libretro_id(tmp_path: Path) -> None:
+    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
+    check_isz_libretro_id(ThreeDOISZ, tmp_path, b''.join(user_data()))

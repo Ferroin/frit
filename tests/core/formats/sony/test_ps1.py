@@ -32,6 +32,7 @@ lazy from frit.core.formats import FRIT_PLUGINS
 lazy from frit.core.formats.sony import PlayStationCBN, PlayStationRaw
 lazy from frit.core.formats.sony.ps1 import (
     PlayStationCCD,
+    PlayStationISZ,
     PlayStationMDS,
     PlayStationNRG,
     PlayStationPBP,
@@ -48,6 +49,7 @@ lazy from frit.core.rom.fs.iso9660 import ISO9660Image
 lazy from frit.core.rom.systems.playstation import libretro_serial
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import cbn_image, check_descriptor_formats
+lazy from tests.isz_images import check_isz_libretro_id
 lazy from tests.pregap_images import check_chd_pregap, check_cue_pregap
 lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_cue_crc, retroarch_serial
 
@@ -867,3 +869,8 @@ def test_pregap_serial(tmp_path: Path) -> None:
     assert retroarch_serial(track, 'data.bin') == 'SLUS-00712'
     check_cue_pregap(PlayStationCUE, tmp_path, 'MODE2/2352', track)
     check_chd_pregap(PlayStationCHD, tmp_path, 'MODE2_RAW', track)
+
+
+def test_isz_libretro_id(tmp_path: Path) -> None:
+    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
+    check_isz_libretro_id(PlayStationISZ, tmp_path, _cooked(build_track(_bootable())))

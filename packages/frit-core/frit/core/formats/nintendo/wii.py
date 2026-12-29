@@ -719,9 +719,11 @@ class WiiISZ(
         OpticalMedia.WOD_DL,
     ),
     ra_hash=RAWiiHash,
-    lr_crc=LibRetroWiiSerial,
+    lr_crc=LibRetroDescriptorCRC,
 ):
-    '''UltraISO compressed image of the corresponding disc.'''
+    '''UltraISO compressed image of the corresponding disc.
+
+       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.'''
     __slots__ = ()
 
     @property

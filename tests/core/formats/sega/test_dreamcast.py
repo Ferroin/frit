@@ -68,7 +68,7 @@ lazy from frit.core.formats.sega import (
     DreamcastGDI,
     MILCDDisc,
 )
-lazy from frit.core.formats.sega.dreamcast import MILCDCCD, MILCDCDI, MILCDMDS, MILCDNRG, MILCDTOC, DreamcastTOC
+lazy from frit.core.formats.sega.dreamcast import MILCDCCD, MILCDCDI, MILCDISZ, MILCDMDS, MILCDNRG, MILCDTOC, DreamcastTOC
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFSFile, ROMPart
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
@@ -78,6 +78,7 @@ lazy from frit.core.rom.systems.dreamcast import libretro_serial
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, cht2, deflate
 lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_cdi
+lazy from tests.isz_images import check_isz_libretro_id
 lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_cue_crc
 
 if TYPE_CHECKING:
@@ -691,6 +692,13 @@ def test_mil_cd_cue_chd_iso(tmp_path: Path, write_disc: DiscWriter) -> None:
         assert rom.disc_regions['whole_disc'] == tuple(rom[f'track{n:02}'] for n in range(1, 2 if fmt is MILCDISO else 3))
         # MIL-CD priority (690) takes precedence over Enhanced CD (700).
         assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
+
+
+def test_mil_cd_isz_libretro_id(tmp_path: Path) -> None:
+    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
+    boot_data = dreamcast_tracks(filesystem=False)[2].data
+    cooked = b''.join(boot_data[off + 0x10:off + 0x10 + 2048] for off in range(0, len(boot_data), RAW_SECTOR))
+    check_isz_libretro_id(MILCDISZ, tmp_path, cooked)
 
 
 def test_mil_cd_filesystem_and_invalid(tmp_path: Path, write_disc: DiscWriter) -> None:

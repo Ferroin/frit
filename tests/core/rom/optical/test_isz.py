@@ -24,6 +24,7 @@ lazy from tests.core.formats.sony.conftest import Disc, build_track, exe
 lazy from tests.core.formats.sony.psp_builder import EXECUTABLE, image, sfo
 lazy from tests.core.formats.threedo.conftest import LAUNCHME, build_track as build_3do_track, user_data
 lazy from tests.isz_images import build_isz, mask
+lazy from tests.upstream_ids import check_libretro_id, libretro_crc
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -47,7 +48,8 @@ def test_split_psp(tmp_path: Path, first: str, second: str) -> None:
     assert rom.renamable_files == {source: first.removeprefix('game'), tmp_path / second: second.removeprefix('game')}
     # rcheevos hashes PARAM.SFO followed by EBOOT.BIN for the decoded UMD.
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(sfo() + EXECUTABLE, usedforsecurity=False).hexdigest()
-    assert rom.hashes['libretro_crc'] == 'UCUS-00001|serial'
+    # RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.
+    check_libretro_id(rom, libretro_crc(primary))
     assert rom.serial == 'UCUS00001'
     target = tmp_path / 'decoded.iso'
     PSPISO.convert(rom, target)
@@ -73,6 +75,7 @@ def test_generic_isz(
     assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
     assert rom['track01'] is rom['fs0']
     assert rom.hashes['sha256'] == hashlib.sha256(data).hexdigest()
+    check_libretro_id(rom, libretro_crc(primary))
 
     target = tmp_path / 'decoded.iso'
     destination.convert(rom, target)

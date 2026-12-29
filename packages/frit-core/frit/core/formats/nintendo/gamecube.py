@@ -465,9 +465,11 @@ class GameCubeISZ(
         OpticalMedia.GCGD,
     ),
     ra_hash=RAGameCubeHash,
-    lr_crc=LibRetroGameCubeSerial,
+    lr_crc=LibRetroDescriptorCRC,
 ):
-    '''UltraISO compressed image of the corresponding disc.'''
+    '''UltraISO compressed image of the corresponding disc.
+
+       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.'''
     __slots__ = ()
 
     @property

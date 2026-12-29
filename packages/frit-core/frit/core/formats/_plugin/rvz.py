@@ -58,6 +58,9 @@ class GameCubePlugin(
     def rom_info_cache_action(
         self: Self, format_id: str, previous_version: str, current_version: str,
     ) -> ROMInfoCacheAction:
+        # Through 0.3.0, the libretro ID of ISZ images was the serial number instead of the CRC32 of the file.
+        if format_id == 'nintendo-gamecube-isz' and crossed_release(previous_version, current_version, (0, 3, 0)):
+            return ROMInfoCacheAction.REFRESH_ALL
         # Before NKit support, compacted disc images could be reported as ISO or GCZ.
         if format_id in ('nintendo-gamecube-iso', 'nintendo-gamecube-gcz', 'nintendo-gamecube') and previous_version != current_version:
             try:
