@@ -1333,6 +1333,20 @@ licensed samples were found.
 [Super A'Can emulator notes](https://github.com/splash5/superacan-notes),
 [Libretro FunACan documentation](https://docs.libretro.com/library/funacan/)
 
+### Galaksija
+
+#### Galaksija memory snapshot in GAL format
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.gal`
+
+Memory snapshot format loaded by Galaksija emulators and the `galaksija` libretro core (typically a 6,144-byte RAM dump
+starting at `0x2800`, distinct from `.gtp` tape images). Authoritative documentation of the exact snapshot layout and
+any register-header variants across emulators, along with representative freely licensed `.gal` samples, is required
+to establish reliable detection.
+
+[Libretro Galaksija documentation](https://docs.libretro.com/library/galaksija/)
+
 ### GamePark GP32
 
 #### GamePark GP32 SmartMedia card image
