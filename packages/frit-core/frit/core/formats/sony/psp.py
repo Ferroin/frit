@@ -45,6 +45,7 @@ from ...rom.optical.base import (
     load_iso,
 )
 from ...rom.optical.convert import optical_converter
+from ...rom.optical.retroarch import LibRetroBareImage
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_MULTI_FILE, FormatMatch, InvalidFormat
 lazy from ._ciso import load_ciso
 lazy from ._pbp import sections, write_pbp_header
@@ -54,6 +55,7 @@ lazy from ...file.expansion import check_expanded_size
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.helpers.executable.elf import EM_MIPS, ET_EXEC, PT_LOAD, InvalidELF, parse_elf
 lazy from ...rom.helpers.sfo import parse_sfo
+lazy from ...rom.optical import retroarch
 lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.block import BlockImage, block_disc_source, raw_part, read_at, read_extents
 lazy from ...rom.optical.chd.content import open_chd_file
@@ -228,11 +230,6 @@ _SFO_PATH: Final = ('PSP_GAME', 'PARAM.SFO')
 _EXE_PATH: Final = ('PSP_GAME', 'SYSDIR', 'EBOOT.BIN')
 _MAX_SFO_SIZE: Final = 0x10_0000
 _RA_MAX_FILE_SIZE: Final = 64 * 1024 * 1024
-_LIBRETRO_SCAN_SIZE: Final = 300_000
-_LIBRETRO_SERIAL: Final = re.compile(
-    rb'(?:ULES|ULUS|ULJS|ULEM|ULUM|ULJM|UCES|UCUS|UCJS|UCAS|UCKS|ULKS|ULAS|'
-    rb'NPEH|NPUH|NPJH|NPHH|NPEG|NPUG|NPJG|NPHG|NPEZ|NPUZ|NPJZ)-'
-)
 
 
 def _file(filesystem: ISO9660Image, path: Sequence[str]) -> ROMFSFile:
@@ -399,16 +396,12 @@ class PSPDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
 
     @property
     def _libretro_serial(self: Self) -> str | None:
-        # RetroArch detect_system()/detect_psp_game() scan cooked sectors, rather than parsing PARAM.SFO.
-        data = self.filesystem
-        data.seek(0)
-        contents = data.read(_LIBRETRO_SCAN_SIZE)
+        # RetroArch scans the data as it is stored, rather than parsing PARAM.SFO. LibRetroSerial adds the disc suffix.
+        return retroarch.disc_serial(self.__source, self.path.name)
 
-        if contents[0x8008:0x8010] != b'PSP GAME':
-            return None
-
-        match = _LIBRETRO_SERIAL.search(contents, 0, max(0, len(contents) - 5))
-        return contents[match.start():match.start() + 10].split(b'\0', 1)[0].decode('latin-1') if match else None
+    @property
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        return retroarch.disc_crc_data(self.__source, self.path.name)
 
     @property
     def info(self: Self) -> InfoDict:
@@ -420,7 +413,7 @@ class PSPISO(
     id='sony-playstation-portable-iso',
     aliases=frozenset({'sony-psp-iso', 'playstation-portable-iso', 'psp-iso'}),
     file_extensions=frozenset({'.iso'}), platform=PLATFORM,
-    media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
+    media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroBareImage,
     converter=optical_converter('iso', 'sony-playstation-portable', 'chd', 'chd-cd', 'cso', 'npdrm', 'pbp', 'zso', 'isz'),
 ):
     '''PSP game UMD image containing cooked 2048-byte sectors.'''

@@ -34,6 +34,11 @@ def test_atari_5200_cache_action() -> None:
 
 @pytest.mark.parametrize(('plugin_id', 'format_ids', 'other'), (
     ('atari_jaguarcd', ('atari-jaguar-cd-cue',), 'atari-jaguar-cd-chd'),
+    (
+        'sony_psp',
+        ('sony-playstation-portable-chd', 'sony-playstation-portable-chd-cd', 'sony-playstation-portable-iso'),
+        'sony-playstation-portable-cso',
+    ),
 ))
 def test_missing_libretro_id_cache_action(plugin_id: str, format_ids: tuple[str, ...], other: str) -> None:
     '''Disc images MUST be hashed again for the release that identifies those that had no libretro ID as RetroArch does.'''
