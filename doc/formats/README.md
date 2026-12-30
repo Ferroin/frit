@@ -108,6 +108,7 @@ verification status.
 | [Commodore 128 raw function ROM dump](./rom/commodore.md#commodore-128-raw-function-rom-dump) | ✅ | ✅ | ⚠️ | — | ❌ |
 | [Commodore 64 cartridge image in CRT format](./rom/commodore.md#commodore-64-cartridge-image-in-crt-format) | ✅ | ✅ | ⚠️ | — | ❌ |
 | [Commodore 64 raw cartridge dump](./rom/commodore.md#commodore-64-raw-cartridge-dump) | ✅ | ✅ | ⚠️ | — | ❌ |
+| [Commodore 64 Tapecart flash image in TCRT format](./UNSUPPORTED.md#commodore-64-tapecart-flash-image-in-tcrt-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 64DTV flash ROM dump](./UNSUPPORTED.md#commodore-64dtv-flash-rom-dump) | ❌ | ❌ | ❌ | — | — |
 | [Commodore CBM-II cartridge image in CRT format](./rom/commodore.md#commodore-cbm-ii-cartridge-image-in-crt-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Commodore CBM-II raw cartridge dump](./UNSUPPORTED.md#commodore-cbm-ii-raw-cartridge-dump) | ❌ | ❌ | ❌ | — | — |

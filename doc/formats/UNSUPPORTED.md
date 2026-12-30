@@ -709,6 +709,18 @@ counts. The concatenated member data uses 254-byte block boundaries.
 [Libretro core documentation](https://docs.libretro.com/library/frodo/),
 [Format documentation](https://www.infinite-loop.at/Power64/Documentation/Power64-ReadMe/AE-File_Formats.html)
 
+#### Commodore 64 Tapecart flash image in TCRT format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.tcrt`
+
+Little-endian Tapecart flash image starting with the 16-byte `tapecartImage\r\n\x1a` signature and 2-byte version
+(`1`), followed by flags at offset `0x28`, an optional 175-byte initial loader, a 4-byte flash length (up to 2 MiB),
+and the SPI flash payload.
+
+[Tapecart TCRT Format specification](https://github.com/ikorb/tapecart/blob/master/doc/TCRT%20Format.md),
+[Libretro VICE documentation](https://docs.libretro.com/library/vice/)
+
 ### Commodore Amiga
 
 #### Commodore Amiga floppy disk image in HxC MFM format
