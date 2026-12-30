@@ -1748,7 +1748,7 @@ the internal manifest, signature, and asset layout and freely licensed samples a
 #### NTT DoCoMo i-appli with text JAM descriptor
 
 - **Support Planned**: Yes
-- **File Extensions**: Descriptor `.jam`, executable archive `.jar`
+- **File Extensions**: Descriptor `.jam`, executable archive `.jar`, optional scratchpad data `.sp` and `.sp0`–`.sp9`
 
 A Shift JIS descriptor stores one key and value per line, including application name, main class,
 profile and the JAR location. The JAR is named by the package URL or supplied beside the descriptor.
