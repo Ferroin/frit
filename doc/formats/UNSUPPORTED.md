@@ -2057,7 +2057,7 @@ identification.
 #### Sharp X1 raw floppy disk image
 
 - **Support Planned**: Actual ROMs Required
-- **File Extensions**: `.2d`, `.2hd`, `.dx1`, `.tfd`
+- **File Extensions**: `.2d`, `.2hd`, `.dup`, `.dx1`, `.hdm`, `.tfd`, `.xdf`
 
 X Millennium uses the same raw-sector reader for these extensions. Representative disks are needed to validate
 geometry and distinguish X1 images from similarly named formats on other systems.
