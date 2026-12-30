@@ -2675,6 +2675,17 @@ ZX Spectrum +3 disk images in DSK and extended DSK formats are shared with the A
 
 Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establish detection heuristics.
 
+#### Sinclair ZX Spectrum input recording in RZX format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.rzx`
+
+Block-structured input recording starting with a 10-byte header (`RZX!` signature, major and minor version bytes, and
+4-byte little-endian flags) followed by typed blocks including creator metadata (`0x10`), embedded or external
+snapshots (`0x30`), frame instruction-fetch and port-input logs (`0x80`), and optional digital signatures.
+
+[Libretro Fuse documentation](https://docs.libretro.com/library/fuse/)
+
 ### SnowFish
 
 #### SnowFish application in SFA format
