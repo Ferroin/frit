@@ -56,6 +56,20 @@ def test_missing_libretro_id_cache_action(plugin_id: str, format_ids: tuple[str,
     assert plugin.rom_info_cache_action(other, '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
 
 
+def test_fallback_chd_cache_action() -> None:
+    '''Generic CHD images MUST be hashed again for each release that changed them, whichever of them an upgrade crosses.'''
+    plugin_type = export_module.FRIT_PLUGINS['fallback_disc']
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    plugin = plugin_type(None)
+    for previous, current in (
+        ('0.1.0', '0.3.0'), ('0.2.0', '0.3.0'), ('0.3.0', '0.2.0'), ('0.1.0', '0.4.0'), ('0.2.0', '0.4.0'), ('0.3.0', '0.4.0'),
+    ):
+        assert plugin.rom_info_cache_action('unknown-chd', previous, current) is ROMInfoCacheAction.REFRESH_ALL
+    assert plugin.rom_info_cache_action('unknown-chd', '0.1.0', '0.2.0') is ROMInfoCacheAction.KEEP
+    assert plugin.rom_info_cache_action('unknown-chd', '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
+    assert plugin.rom_info_cache_action('unknown-cue', '0.2.0', '0.3.0') is ROMInfoCacheAction.KEEP
+
+
 def test_j2me_cache_action() -> None:
     '''Descriptors and JAR files MUST be detected again for the release that pairs them.'''
     plugin_type = export_module.FRIT_PLUGINS['j2me_midp']

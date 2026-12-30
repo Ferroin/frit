@@ -77,6 +77,7 @@ lazy from . import (
 lazy from ..registry import FORMAT_REGISTRY as REGISTRY
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from typing import Final, Self
 
 #: The manufacturer packages and platform modules providing the built-in ROM formats.
@@ -216,13 +217,14 @@ _CHD_PLUGINS: Final = frozendict({
     ('sony', 'ps2'): (True, True),
     ('threedo', 'threedo'): (True, False),
 })
-_CHD_CHANGES: Final = frozendict({
+_CHD_CHANGES: Final[Mapping[tuple[str, str], Mapping[str, tuple[int, int, int] | frozenset[tuple[int, int, int]]]]] = frozendict({
     # BIN/CUE images had no libretro ID. Those of CHD images of all systems are found without reading the parent of the CHD.
     ('atari', 'jaguarcd'): frozendict({'atari-jaguar-cd-chd': (0, 3, 0), 'atari-jaguar-cd-cue': (0, 3, 0)}),
     # BIN/CUE and CHD images had no libretro ID. RetroArch does not decode ISZ images of any system, so their libretro ID is
     # the CRC32 of the file, as is that of bare images without the .iso extension.
     ('fallback', 'disc'): frozendict({
-        'unknown-chd': (0, 3, 0),
+        # The data for hashing also changed after 0.2.0.
+        'unknown-chd': frozenset({(0, 2, 0), (0, 3, 0)}),
         'unknown-cue': (0, 3, 0),
         'unknown-iso9660': (0, 3, 0),
         'unknown-isz': (0, 3, 0),

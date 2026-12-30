@@ -147,11 +147,16 @@ def chd_plugin(
     target_module: str,
     cd: bool = False,
     dvd: bool = False,
-    changed_formats: Mapping[str, tuple[int, int, int]] = frozendict(),
+    changed_formats: Mapping[str, tuple[int, int, int] | frozenset[tuple[int, int, int]]] = frozendict(),
 ) -> type[FormatPlugin[FormatPluginConfig]]:
     '''Build a FormatPlugin subclass whose configuration holds the CHD write options returned by get_cd_options() and get_dvd_options().
 
-       `changed_formats` maps the IDs of formats whose data for hashing changed to the last release before the change.'''
+       `changed_formats` maps the IDs of formats whose data for hashing changed to the last release before the change, or
+       to a frozenset of the last releases before each change if there were several.'''
+    changes = {
+        format_id: releases if isinstance(releases, frozenset) else frozenset((releases,))
+        for format_id, releases in changed_formats.items()
+    }
     config_cls: type[FormatPluginConfig]
     if cd and dvd:
         config_cls = CHDPluginConfig
@@ -175,7 +180,7 @@ def chd_plugin(
         def rom_info_cache_action(
             self: Self, format_id: str, previous_version: str, current_version: str,
         ) -> ROMInfoCacheAction:
-            if format_id in changed_formats and crossed_release(previous_version, current_version, changed_formats[format_id]):
+            if any(crossed_release(previous_version, current_version, release) for release in changes.get(format_id, ())):
                 return ROMInfoCacheAction.REFRESH_ALL
             return super().rom_info_cache_action(format_id, previous_version, current_version)
 
