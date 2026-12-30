@@ -1450,7 +1450,7 @@ track/sector records.
 #### NEC PC-9800 / PC-9801 floppy disk image in D88 format
 
 - **Support Planned**: Actual ROMs Required
-- **File Extensions**: `.d88`, `.d98`
+- **File Extensions**: `.d88`, `.d98`, `.88d`, `.98d`
 
 Starts with a 32-byte header (16-byte disk name, flags, media type, disk size) and track offset table. Because the
 D88 container is shared with PC-88, Sharp X1, and X68000, actual PC-98 disks are needed to validate platform
