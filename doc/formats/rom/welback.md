@@ -13,7 +13,7 @@ plugin.
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
-- **File Extensions**: `.bin`, `.cb`
+- **File Extensions**: `.bin`, `.cb`, `.duck`
 - **Format ID**: `welback-megaduck`
 - **Converts From**: None
 

@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 
 @pytest.mark.parametrize('size', (0x2000, 0x4000, 0x8000, 0xc000))
-@pytest.mark.parametrize('name', ('game.sg', 'game.sgd', 'game.bin'))
+@pytest.mark.parametrize('name', ('game.sg', 'game.sgd', 'game.bin', 'game.mv', 'game.sc', 'game.sc3', 'game.sg1'))
 def test_heuristic(size: int, name: str, tmp_path: Path) -> None:
     '''Dumps of up to 48 KiB that start properly and access the VDP MUST be heuristic matches.'''
     path = tmp_path / name

@@ -111,6 +111,7 @@ class FMTownsD88(
         'fmt-d88',
     }),
     file_extensions=frozenset({
+        '.d77',
         '.d88',
     }),
     platform=PLATFORM,
@@ -505,7 +506,7 @@ class FMTownsHDD(
     meta=_MagneticROMMeta,
     name='Fujitsu FM Towns Hard Disk Image',
     id='fujitsu-fm-towns-hdd',
-    file_extensions=frozenset({'.h0', '.h1', '.h2', '.h3', '.hdi'}),
+    file_extensions=frozenset({'.h0', '.h1', '.h2', '.h3', '.h4', '.h5', '.h6', '.hdi'}),
     platform=PLATFORM,
     media_types=(MagneticMedia.HARD_DISK,),
     headers=(FMTownsHDDHeader,),

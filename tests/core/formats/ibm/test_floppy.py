@@ -40,10 +40,11 @@ def _floppy(*, cylinders: int = 40, heads: int = 1, sectors: int = 8) -> bytes:
 
 
 def test_raw_floppy_standard_size_without_bpb(tmp_path: Path) -> None:
-    path = tmp_path / 'blank.ima'
-    path.write_bytes(bytes(1440 * 1024))
-    assert RawFloppy.file_match(path) is FormatMatch.EXTENSION_MATCH
-    image = RawFloppy(path)
+    for ext in ('.ima', '.flp', '.vfd'):
+        path = tmp_path / f'blank{ext}'
+        path.write_bytes(bytes(1440 * 1024))
+        assert RawFloppy.file_match(path) is FormatMatch.EXTENSION_MATCH
+    image = RawFloppy(tmp_path / 'blank.ima')
     assert image.geometry.cylinders == 80
     assert image.geometry.heads == 2
     assert image.geometry.sectors == 18
@@ -56,6 +57,10 @@ def test_raw_floppy_bpb_and_sector_data(tmp_path: Path) -> None:
     path.write_bytes(data)
     assert RawFloppy.file_match(path) is FormatMatch.HEURISTIC_MATCH
     assert RawFloppy.file_match(path, ignore_extensions=True) is FormatMatch.NO_MATCH
+    for ext in ('.flp', '.vfd'):
+        alias = tmp_path / f'formatted{ext}'
+        alias.write_bytes(data)
+        assert RawFloppy.file_match(alias) is FormatMatch.HEURISTIC_MATCH
     image = RawFloppy(path)
     assert image.media is MagneticMedia.FLOPPY_525
     assert image.info['cylinders'] == 42

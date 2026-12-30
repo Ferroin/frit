@@ -3233,6 +3233,12 @@
       ".81": [
         "sinclair-zx81-p"
       ],
+      ".88d": [
+        "unknown-d88"
+      ],
+      ".98d": [
+        "unknown-d88"
+      ],
       ".a26": [
         "atari-2600"
       ],
@@ -3248,8 +3254,14 @@
         "atari-jaguar-dri",
         "atari-jaguar-dri-abs"
       ],
+      ".acsi": [
+        "atari-st-hdd"
+      ],
       ".agb": [
         "nintendo-gameboy-advance"
+      ],
+      ".ahd": [
+        "atari-st-hdd"
       ],
       ".app": [
         "atari-st-gemdos",
@@ -3539,6 +3551,10 @@
       ".d71": [
         "commodore-8bit-d71"
       ],
+      ".d77": [
+        "fujitsu-fm-towns-d88",
+        "unknown-d88"
+      ],
       ".d80": [
         "commodore-8bit-d80",
         "sinclair-zx-spectrum-d80"
@@ -3552,6 +3568,9 @@
       ".d88": [
         "fujitsu-fm-towns-d88",
         "nec-pc-88-d88",
+        "unknown-d88"
+      ],
+      ".d98": [
         "unknown-d88"
       ],
       ".dck": [
@@ -3623,6 +3642,9 @@
         "unknown-dsk",
         "unknown-edsk"
       ],
+      ".duck": [
+        "welback-megaduck"
+      ],
       ".dump": [
         "sony-playstation-2-bdv2"
       ],
@@ -3666,8 +3688,14 @@
         "super-nintendo-entertainment-system-raw",
         "super-nintendo-entertainment-system-swc"
       ],
+      ".flp": [
+        "ibm-pc-floppy"
+      ],
       ".fon": [
         "microsoft-windows-ne"
+      ],
+      ".g41": [
+        "commodore-8bit-g64"
       ],
       ".g64": [
         "commodore-8bit-g64"
@@ -3734,6 +3762,15 @@
       ".h3": [
         "fujitsu-fm-towns-hdd"
       ],
+      ".h4": [
+        "fujitsu-fm-towns-hdd"
+      ],
+      ".h5": [
+        "fujitsu-fm-towns-hdd"
+      ],
+      ".h6": [
+        "fujitsu-fm-towns-hdd"
+      ],
       ".hd": [
         "atari-st-hdd"
       ],
@@ -3762,6 +3799,9 @@
       ".hunk": [
         "commodore-amiga-hunk"
       ],
+      ".ide": [
+        "atari-st-hdd"
+      ],
       ".iie": [
         "apple-ii-iie"
       ],
@@ -3780,6 +3820,12 @@
         "sony-playstation-2-raw2352",
         "sony-playstation-2-raw2448",
         "unknown-udf"
+      ],
+      ".ins": [
+        "unknown-cue"
+      ],
+      ".inst": [
+        "unknown-cue"
       ],
       ".int": [
         "mattel-intellivision-raw"
@@ -3980,6 +4026,9 @@
       ],
       ".msa": [
         "atari-st-msa"
+      ],
+      ".mv": [
+        "sega-sg-1000"
       ],
       ".mx1": [
         "microsoft-msx-cartridge"
@@ -4241,6 +4290,12 @@
       ".sad": [
         "sinclair-zx-spectrum-sad"
       ],
+      ".sc": [
+        "sega-sg-1000"
+      ],
+      ".sc3": [
+        "sega-sg-1000"
+      ],
       ".sc8": [
         "chip8-bytecode"
       ],
@@ -4251,6 +4306,9 @@
         "microsoft-windows-pe",
         "microsoft-windows-pe32plus",
         "sinclair-zx-spectrum-scr"
+      ],
+      ".scsi": [
+        "atari-st-hdd"
       ],
       ".sfc": [
         "bandai-sufami-turbo-copier",
@@ -4265,6 +4323,9 @@
         "sega-pico",
         "sega-sg-1000"
       ],
+      ".sg1": [
+        "sega-sg-1000"
+      ],
       ".sgb": [
         "nintendo-gameboy-cgb-supported",
         "nintendo-gameboy-cgb-unsupported"
@@ -4275,6 +4336,9 @@
       ".sgx": [
         "nec-supergrafx-copier",
         "nec-supergrafx-raw"
+      ],
+      ".shd": [
+        "atari-st-hdd"
       ],
       ".shlb": [
         "apple-macos-pef"
@@ -4448,6 +4512,10 @@
         "sinclair-zx81-tzx",
         "unknown-tzx"
       ],
+      ".u88": [
+        "nec-pc-88-d88",
+        "unknown-d88"
+      ],
       ".udi": [
         "sinclair-zx-spectrum-udi"
       ],
@@ -4477,6 +4545,9 @@
       ],
       ".vec": [
         "gce-vectrex"
+      ],
+      ".vfd": [
+        "ibm-pc-floppy"
       ],
       ".vhd": [
         "ibm-pc-vhd"

@@ -157,6 +157,11 @@ class GenericCUE(
     }),
     file_extensions=frozenset({
         '.cue',
+        '.ins',
+        '.inst',
+    }),
+    output_extensions=frozenset({
+        '.cue',
     }),
     fallback=True,
     multi_file=True,

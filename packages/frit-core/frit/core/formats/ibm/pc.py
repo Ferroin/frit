@@ -1855,7 +1855,7 @@ class RawFloppy(
         'ibm-pc-td0': _convert_to_raw_floppy,
     }),
     priority=PRIORITY_HEURISTIC,
-    file_extensions=frozenset({'.img', '.ima'}),
+    file_extensions=frozenset({'.flp', '.ima', '.img', '.vfd'}),
     preferred_extension='.img',
     platform=Platform.IBM_PC,
     media_types=(MagneticMedia.FLOPPY_525, MagneticMedia.FLOPPY_35),

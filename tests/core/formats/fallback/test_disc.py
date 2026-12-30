@@ -62,7 +62,7 @@ def _write_cue(tmp_path: Path, iso: bytes, *, high_density: bool = False, pregap
 def test_metadata() -> None:
     '''The formats MUST be fallbacks with the specified IDs, aliases, and file extensions.'''
     expected = (
-        (GenericCUE, 'unknown-cue', 'cue', {'.cue'}),
+        (GenericCUE, 'unknown-cue', 'cue', {'.cue', '.ins', '.inst'}),
         (GenericISO9660, 'unknown-iso9660', 'iso9660', {'.iso'}),
         (GenericUDF, 'unknown-udf', 'udf', {'.iso', '.img'}),
         (GenericCHD, 'unknown-chd', 'chd', {'.chd'}),
@@ -109,6 +109,20 @@ def test_cue(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     assert rom.match_unreproducible == frozenset()
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
     check_libretro_id(rom, retroarch_cue_crc(path))
+
+
+@pytest.mark.parametrize('extension', ('.ins', '.inst'))
+def test_cue_gog_alias_extensions(extension: str, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''GOG CUE sheets with .ins and .inst extensions referencing .gog tracks MUST be detected as GenericCUE.'''
+    iso = get_test_data('iso9660-plain.iso').read_bytes()
+    (tmp_path / 'game.gog').write_bytes(iso)
+    sheet = tmp_path / f'game{extension}'
+    sheet.write_text('FILE "game.gog" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n', encoding='utf-8')
+
+    assert REGISTRY.detect_format(sheet) == [(GenericCUE, FormatMatch.FULL_MATCH)]
+    rom = GenericCUE(sheet)
+    assert isinstance(rom['track01'], ISO9660Image)
+    assert rom['file01'].read() == iso
 
 
 

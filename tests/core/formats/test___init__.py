@@ -236,3 +236,26 @@ def test_bare_image_libretro_cache_action(plugin_id: str, format_ids: tuple[str,
         assert format_id in export_module.REGISTRY.formats
         assert plugin.rom_info_cache_action(format_id, '0.3.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
         assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
+
+
+@pytest.mark.parametrize(('plugin_id', 'format_id'), (
+    ('atari_st', 'atari-st-hdd'),
+    ('commodore_cbm8bit', 'commodore-8bit-g64'),
+    ('fallback_d88', 'unknown-d88'),
+    ('fallback_disc', 'unknown-cue'),
+    ('fujitsu_fmtowns', 'fujitsu-fm-towns-d88'),
+    ('fujitsu_fmtowns', 'fujitsu-fm-towns-hdd'),
+    ('ibm_pc', 'ibm-pc-floppy'),
+    ('nec_pc88', 'nec-pc-88-d88'),
+    ('sega_sg1k', 'sega-sg-1000'),
+    ('welback_megaduck', 'welback-megaduck'),
+))
+def test_alias_extension_cache_action(plugin_id: str, format_id: str) -> None:
+    '''Formats gaining alias file extensions MUST refresh cached reports across the release.'''
+    plugin_type = export_module.FRIT_PLUGINS[plugin_id]
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    plugin = plugin_type(None)
+    assert format_id in export_module.REGISTRY.formats
+    assert plugin.rom_info_cache_action(format_id, '0.2.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
+    assert plugin.rom_info_cache_action(format_id, '0.3.0', '0.3.1') is ROMInfoCacheAction.REFRESH_ALL
+    assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP

@@ -1658,8 +1658,13 @@ class AtariSTHDD(
     name='Atari ST / TT / Falcon Hard Disk Image',
     id='atari-st-hdd',
     file_extensions=frozenset({
+        '.acsi',
+        '.ahd',
         '.hd',
+        '.ide',
         '.img',
+        '.scsi',
+        '.shd',
     }),
     platform=PLATFORM,
     media_types=(MagneticMedia.HARD_DISK,),

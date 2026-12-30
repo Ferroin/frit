@@ -18,7 +18,7 @@ FAT entry attributes and creation, modification, and access timestamps are parse
 - **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (media type and filesystem)
-- **File Extensions**: `.d88`
+- **File Extensions**: `.d77`, `.d88`
 - **Format ID**: `fujitsu-fm-towns-d88`
 - **Converts From**: None
 
@@ -211,7 +211,7 @@ Decoded sectors from ordinary single-volume images expose recognized FAT12/FAT16
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: `IPL4` boot sector and `SCSI` partition table signature, raw or after a 4,096-byte HDI header
-- **File Extensions**: `.h0`, `.h1`, `.h2`, `.h3`, `.hdi`
+- **File Extensions**: `.h0`, `.h1`, `.h2`, `.h3`, `.h4`, `.h5`, `.h6`, `.hdi`
 - **Format ID**: `fujitsu-fm-towns-hdd`
 - **Converts From**: None
 

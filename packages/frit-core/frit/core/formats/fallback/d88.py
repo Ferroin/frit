@@ -29,7 +29,7 @@ class GenericD88(
     id='unknown-d88',
     priority=PRIORITY_FALLBACK,
     aliases=frozenset({'d88'}),
-    file_extensions=frozenset({'.d88'}),
+    file_extensions=frozenset({'.88d', '.98d', '.d77', '.d88', '.d98', '.u88'}),
     fallback=True,
     platform=Platform.UNKNOWN,
     media_types=(MagneticMedia.FLOPPY_8, MagneticMedia.FLOPPY_525, MagneticMedia.FLOPPY_35),

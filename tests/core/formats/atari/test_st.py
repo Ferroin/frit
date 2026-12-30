@@ -1047,6 +1047,10 @@ def test_st_hdd_ahdi_icd_mbr_and_swapped(tmp_path: Path) -> None:
     p_ahdi.write_bytes(ahdi_blob)
     assert AtariSTHDD.file_match(p_ahdi) is FormatMatch.FULL_MATCH
     assert ATARI_ST.file_match(p_ahdi) is FormatMatch.FULL_MATCH
+    for ext in ('.acsi', '.ahd', '.ide', '.scsi', '.shd'):
+        p_alias = tmp_path / f'disk{ext}'
+        p_alias.write_bytes(ahdi_blob)
+        assert AtariSTHDD.file_match(p_alias) is FormatMatch.FULL_MATCH
     rom = AtariSTHDD(p_ahdi)
     assert rom.media == MagneticMedia.HARD_DISK
     hdr = rom.headers['Atari ST Hard Disk Partition Table']
