@@ -188,6 +188,8 @@ def test_bad_structure(tmp_path: Path) -> None:
     ('Test Game (USA).GCM', None),
     ('Test Game (USA) (Disc 2).gcm', None),
     ('Test Game (USA).img', None),
+    ('Test Game (USA).bin', None),
+    ('Test Game (USA)', None),
 ))
 def test_libretro_id_depends_on_extension(name: str, serial: str | None, tmp_path: Path) -> None:
     '''Only images with the .iso extension MUST be identified by serial number, as by extension_to_file_type() in RetroArch.'''
@@ -199,7 +201,7 @@ def test_libretro_id_depends_on_extension(name: str, serial: str | None, tmp_pat
     # The derived ID is the one RetroArch records for the same image with the .iso extension.
     derived = 'DL-DOL-GTSE-1-USA' if 'Disc 2' in name else 'DL-DOL-GTSE-USA'
     assert rom.hashes['libretro_derived_id'] == f'{derived}|serial'
-    assert rom.libretro_derived_id_first is name.lower().endswith('.gcm')
+    assert rom.libretro_derived_id_first is (serial is None)
 
 
 def test_structure_match_without_extension(tmp_path: Path) -> None:

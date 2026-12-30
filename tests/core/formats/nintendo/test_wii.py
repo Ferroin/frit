@@ -552,6 +552,8 @@ def test_wii_iso_without_encryption(hashed: bool, tmp_path: Path) -> None:
     ('game (USA).GCM', None),
     ('game (USA) (Disc 2).gcm', None),
     ('game (USA).img', None),
+    ('game (USA).bin', None),
+    ('game (USA)', None),
 ))
 def test_libretro_id_depends_on_extension(name: str, serial: str | None, tmp_path: Path) -> None:
     '''Only images with the .iso extension MUST be identified by serial number, as by extension_to_file_type() in RetroArch.'''
@@ -564,7 +566,7 @@ def test_libretro_id_depends_on_extension(name: str, serial: str | None, tmp_pat
     check_libretro_id(rom, libretro_crc(data) if serial is None else f'{serial}|serial')
     # The derived ID is the one RetroArch records for the same image with the .iso extension.
     assert rom.hashes['libretro_derived_id'] == f'{retroarch_serial(data, name)}|serial'
-    assert rom.libretro_derived_id_first is name.lower().endswith('.gcm')
+    assert rom.libretro_derived_id_first is (serial is None)
 
 
 def _wii_gcz(iso: bytes) -> bytes:

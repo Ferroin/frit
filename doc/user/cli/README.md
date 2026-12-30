@@ -276,9 +276,10 @@ RetroArch does not recognize a ROM that is only a `DERIVED_IDENTIFIER` match unl
 Use `--min-match IDENTIFIER` to leave these matches out.
 
 FRIT looks for only one of the two libretro IDs if any of the DATs has it. This is `libretro_crc` for most formats. For
-compressed disc images that RetroArch does not know, such as ISZ and GCZ, and for `.gcm` images, it is
-`libretro_derived_id`, so that FRIT does not have to read the whole file for a CRC32 that is hardly ever listed. If a
-DAT lists both IDs of such an image, use `--min-match IDENTIFIER` to find the entry with its CRC32.
+compressed disc images that RetroArch does not know, such as ISZ and GCZ, and for GameCube and Wii images without the
+`.iso` extension, such as `.gcm`, it is `libretro_derived_id`, so that FRIT does not have to read the whole file for a
+CRC32 that is hardly ever listed. If a DAT lists both IDs of such an image, use `--min-match IDENTIFIER` to find the
+entry with its CRC32.
 
 ## Filter DAT entries
 
