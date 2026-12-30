@@ -2047,7 +2047,7 @@ images. No freely licensed samples are available.
 #### Sharp X1 floppy disk image in D88 format
 
 - **Support Planned**: Actual ROMs Required
-- **File Extensions**: `.d88`
+- **File Extensions**: `.d88`, `.88d`
 
 Uses the shared D88 container header and track offset table. Actual Sharp X1 disks are needed to validate platform
 identification.
