@@ -887,6 +887,10 @@ class MILCDDisc(_DreamcastSystemIDBase, meta=_OpticalROMMeta, base=True):
         return OpticalMedia.CD
 
     @property
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        return retroarch.disc_crc_data(self.__source, self.path.name)
+
+    @property
     def disc_regions(self: Self) -> frozendict[str, tuple[ROMPart, ...]]:
         return frozendict({'whole_disc': tuple(self._parts[f'track{track.number:02}'] for track in self.__source.tracks)})
 

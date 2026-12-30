@@ -35,6 +35,7 @@ def test_atari_5200_cache_action() -> None:
 @pytest.mark.parametrize(('plugin_id', 'format_ids', 'other'), (
     ('atari_jaguarcd', ('atari-jaguar-cd-cue',), 'atari-jaguar-cd-chd'),
     ('fallback_disc', ('unknown-chd', 'unknown-cue'), 'unknown-toc'),
+    ('sega_dreamcast', ('media-mil-cd-chd', 'media-mil-cd-cue'), 'media-mil-cd-iso'),
     (
         'sony_psp',
         ('sony-playstation-portable-chd', 'sony-playstation-portable-chd-cd', 'sony-playstation-portable-iso'),
