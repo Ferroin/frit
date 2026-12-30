@@ -290,7 +290,8 @@ and info accept `exclude_dat_formats` and `exclude_container_formats`. `dat_matc
 server-local DAT or `dat_data` and `dat_filename` for a Base64 upload. To match against
 [managed databases](#databases), pass their IDs in `db_ids`. The tool uses the configured `dats` path when you omit
 these options. It also accepts `format`, `exclude_rom_formats`, `exclude_container_formats`, `dat_formats`,
-`exclude_dat_formats`, `min_match` (default `'IDENTIFIER'`), `recursive` (default `true`), and `strict` (default `false`).
+`exclude_dat_formats`, `min_match` (default `'DERIVED_IDENTIFIER'`, see
+[match strengths](../cli/README.md#match-strengths)), `recursive` (default `true`), and `strict` (default `false`).
 Omit these exclusion lists or pass `null` to use the [configured defaults](../CONFIG.md#exclude-formats); pass `[]` to
 clear a configured exclusion. Excluded IDs and aliases are matched ignoring case, and unknown IDs are logged as a
 warning and ignored. ROM format exclusions filter autodetection, not the explicit `format` selection. Tool argument
@@ -510,7 +511,7 @@ These arguments are accepted:
 `rom_report`, `dat_report`, `lr_report`, and `ra_report` scan a server-local `directory` and report on the ROMs in it,
 as the [CLI report commands](../cli/README.md) do. `report_format` selects `json` (the default, unlike the CLI's
 `csv`), `yaml`, or `csv`. Set `output_path` to write the report to a new server-local file instead of returning it.
-Every report accepts `min_match`, which defaults to `'IDENTIFIER'` for `dat_report` and to `'POSSIBLE_MATCH'` for the
+Every report accepts `min_match`, which defaults to `'DERIVED_IDENTIFIER'` for `dat_report` and to `'POSSIBLE_MATCH'` for the
 others.
 
 - `rom_report` accepts `hashes`, selected as for `rom_info`.

@@ -10,7 +10,8 @@ import zlib
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, ClassVar, cast
 lazy import gzip
 
 lazy from io import BytesIO
@@ -19,8 +20,11 @@ import pytest
 
 from frit.core.dat.types import FILE_HASHES, MATCH_HASHES, DatabaseEntry, DumpStatus, EntryItem, ItemKind
 from frit.core.rom.base import ROMFile, ROMView, ROMViewRole, ViewDerivation
-from tests.helpers import ViewHashes
+from tests.helpers import UNDERIVED_META, IdentifierROM, ViewHashes
 lazy from frit.core.dat.match import (
+    DEFAULT_MIN_MATCH,
+    DERIVED_IDENTIFIERS,
+    DIRECT_IDENTIFIERS,
     IDENTIFIERS,
     RECORDED_IDENTIFIER_NAMES,
     RECORDED_IDENTIFIERS,
@@ -36,7 +40,7 @@ lazy from frit.core.dat.match import (
     unmatched_items,
 )
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.hash import OPTIONAL_HASHES, hash_data
+lazy from frit.core.rom.hash import IDENTIFIER_HASHES, OPTIONAL_HASHES, hash_data
 lazy from tests.disc_descriptors import DescriptorTrack, cbn_image, write_ccd, write_companion_cue
 
 if TYPE_CHECKING:
@@ -51,6 +55,7 @@ DATA: Final = b'frit test data'
 @dataclass(slots=True, kw_only=True)
 class FakeROM:
     '''Stand-in for a ROM providing only what MatchSubject uses.'''
+    META: ClassVar[SimpleNamespace] = UNDERIVED_META
     views: tuple[ROMView, ...] = ()
     unreproducible: frozenset[str] = frozenset()
     hashes: ViewHashes = field(default_factory=ViewHashes)
@@ -90,7 +95,8 @@ def digest(name: str) -> str:
 def test_match_kind_order() -> None:
     '''Match kinds MUST be ordered from weakest to strongest.'''
     assert list(MatchKind) == sorted(MatchKind)
-    assert MatchKind.NAME < MatchKind.IDENTIFIER < MatchKind.PARTIAL < MatchKind.DERIVED < MatchKind.EXACT
+    assert MatchKind.NAME < MatchKind.DERIVED_IDENTIFIER < MatchKind.IDENTIFIER < MatchKind.PARTIAL < MatchKind.DERIVED < MatchKind.EXACT
+    assert DEFAULT_MIN_MATCH is MatchKind.DERIVED_IDENTIFIER
 
 
 def test_subject_view() -> None:
@@ -213,10 +219,60 @@ def test_match_subject_without_serial(serial: object) -> None:
 
 def test_identifiers() -> None:
     '''The identifiers MUST use the names used by frit.core.'''
-    assert IDENTIFIERS == ('retroachievements_hash', 'libretro_crc')
+    assert set(IDENTIFIERS) == IDENTIFIER_HASHES
+    assert DIRECT_IDENTIFIERS == ('retroachievements_hash', 'libretro_crc')
+    assert DERIVED_IDENTIFIERS == {'libretro_derived_id': 'libretro_crc'}
+    assert IDENTIFIERS == (*DIRECT_IDENTIFIERS, *DERIVED_IDENTIFIERS)
+    assert RECORDED_IDENTIFIERS['libretro_derived_id'] == RECORDED_IDENTIFIERS['libretro_crc']
     assert tuple(RECORDED_IDENTIFIERS) == IDENTIFIERS
     assert RECORDED_IDENTIFIER_NAMES == {'retroachievements_hash', 'libretro_crc', 'libretro_serial'}
     assert RECORDED_IDENTIFIER_NAMES.isdisjoint(MATCH_HASHES)
+
+
+@pytest.mark.parametrize('derived_first', (False, True))
+def test_identifier_order(derived_first: bool) -> None:
+    '''The derived libretro ID MUST only be used if it is separate and matches by it are wanted, in the order given by the ROM.'''
+    rom = IdentifierROM('A', 'B', derived_first=derived_first, path=Path('game.bin'))
+    subject = MatchSubject(cast('ROM', rom))
+    order = ('libretro_derived_id', 'libretro_crc') if derived_first else ('libretro_crc', 'libretro_derived_id')
+
+    assert subject.has_distinct_derived_identifier('libretro_derived_id')
+    assert subject.prefer_derived_identifier('libretro_derived_id') is derived_first
+    for minimum in MatchKind:
+        expected = order if minimum <= MatchKind.DERIVED_IDENTIFIER else ('libretro_crc',)
+        assert subject.identifier_order('retroachievements_hash', minimum) == ('retroachievements_hash',)
+        assert subject.identifier_order('libretro_crc', minimum) == expected
+        assert subject.without_fallback().identifier_order('libretro_crc', minimum) == expected[:1]
+    assert rom.computed == []
+
+    for method in (subject.has_distinct_derived_identifier, subject.prefer_derived_identifier):
+        with pytest.raises(KeyError):
+            method('libretro_crc')
+    with pytest.raises(KeyError):
+        subject.identifier_order('libretro_derived_id', MatchKind.NAME)
+
+
+@pytest.mark.parametrize('meta', (UNDERIVED_META, SimpleNamespace(libretro_derived_id=ViewHashes, lr_crc=ViewHashes)))
+def test_identifier_order_same(meta: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A derived libretro ID that is always the libretro ID MUST NOT be used.'''
+    monkeypatch.setattr(FakeROM, 'META', meta)
+    subject = MatchSubject(cast('ROM', FakeROM()))
+    assert not subject.has_distinct_derived_identifier('libretro_derived_id')
+    assert not subject.prefer_derived_identifier('libretro_derived_id')
+    assert subject.identifier_order('libretro_crc', MatchKind.NAME) == ('libretro_crc',)
+
+
+def test_without_fallback_shares() -> None:
+    '''What a subject without fallbacks computes MUST be shared with the original subject.'''
+    rom = IdentifierROM('A', 'Not Supported', derived_first=True, path=Path('game.bin'), views=(view().view,))
+    subject = MatchSubject(cast('ROM', rom))
+    first = subject.without_fallback()
+
+    assert first.views is subject.views
+    assert first.identifier('libretro_derived_id') is None
+    assert subject.identifier('libretro_derived_id') is None
+    assert subject.identifier('libretro_crc') == first.identifier('libretro_crc') == 'A'
+    assert rom.computed == ['libretro_derived_id', 'libretro_crc']
 
 
 @pytest.mark.parametrize('item, expected', (
@@ -472,7 +528,7 @@ def test_rom_matcher_match() -> None:
 
     assert Matcher().match(rom) == ()
     assert Matcher().match(rom, minimum=MatchKind.NAME) == ()
-    assert calls == [(rom, MatchKind.IDENTIFIER), (rom, MatchKind.NAME)]
+    assert calls == [(rom, MatchKind.DERIVED_IDENTIFIER), (rom, MatchKind.NAME)]
 
 
 def test_subject_view_hashes_concurrent() -> None:

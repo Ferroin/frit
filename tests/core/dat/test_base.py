@@ -5,7 +5,7 @@
 
    Expected hash values for ROMs are computed independently with hashlib and zlib.'''
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, ClassVar, cast
 lazy import gzip
 lazy import hashlib
 lazy import os
@@ -13,15 +13,17 @@ lazy import zlib
 
 lazy from io import BytesIO
 lazy from shutil import copyfile
-lazy from types import new_class
+lazy from types import SimpleNamespace, new_class
 lazy from zipfile import ZipFile
 
 import pytest
 
 from frit.core.dat import collection
+from frit.core.dat.match import MatchKind, MatchSubject, SubjectView
+from tests.helpers import UNDERIVED_META, IdentifierROM, ViewHashes, write_dreamcast_sheet
 lazy from frit.core.dat.base import FileDatabase, MemoryDatabase, SourceChanged
+lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.dat.lru import LRUCache
-lazy from frit.core.dat.match import MatchKind, MatchSubject, SubjectView
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus
 lazy from frit.core.file import open_file
@@ -34,7 +36,6 @@ lazy from frit.core.rom.hash import hash_data
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from frit.core.util import path_fingerprint, replace_file
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd
-lazy from tests.helpers import ViewHashes, write_dreamcast_sheet
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -399,6 +400,7 @@ class _FakeROM:
     '''Stand-in for a ROM with a serial number and no usable identifiers.'''
 
     __slots__ = ('hashes', 'match_unreproducible', 'match_views', 'path', 'serial')
+    META: ClassVar[SimpleNamespace] = UNDERIVED_META
 
     def __init__(self: Self, path: Path, views: tuple[ROMView, ...] = (), unreproducible: frozenset[str] = frozenset()) -> None:
         self.path = path
@@ -406,6 +408,40 @@ class _FakeROM:
         self.hashes = ViewHashes({'retroachievements_hash': 'Not Supported', 'libretro_crc': ''})
         self.match_views = views
         self.match_unreproducible = unreproducible
+
+
+@pytest.mark.parametrize(('libretro_id', 'derived_id', 'derived_first', 'minimum', 'expected', 'computed'), (
+    ('CRC', 'SERIAL', True, MatchKind.DERIVED_IDENTIFIER, ('Serial', 'DERIVED_IDENTIFIER'), 'D'),
+    ('CRC', 'SERIAL', False, MatchKind.DERIVED_IDENTIFIER, ('CRC', 'IDENTIFIER'), 'L'),
+    ('CRC', 'Not Supported', True, MatchKind.DERIVED_IDENTIFIER, ('CRC', 'IDENTIFIER'), 'DL'),
+    ('MISSING', 'SERIAL', False, MatchKind.DERIVED_IDENTIFIER, ('Serial', 'DERIVED_IDENTIFIER'), 'LD'),
+    ('CRC', 'SERIAL', True, MatchKind.IDENTIFIER, ('CRC', 'IDENTIFIER'), 'L'),
+    ('MISSING', 'SERIAL', True, MatchKind.IDENTIFIER, None, 'L'),
+))
+@pytest.mark.parametrize('cached', (False, True))
+def test_match_derived_identifier(
+    cached: bool, libretro_id: str, derived_id: str, derived_first: bool, minimum: MatchKind, expected: tuple[str, str] | None,
+    computed: str, test_format: type[FileDatabase], tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''A single database MUST be searched for the second libretro ID of a ROM only if it does not have the first one.'''
+    caplog.set_level('DEBUG', 'frit.core.dat.base')
+    path = _write(
+        tmp_path / 'db.testdb', 'entry|Serial|||', 'item|x.bin||libretro_serial=serial|||', 'entry|CRC|||', 'item|x.bin||libretro_crc=crc|||',
+    )
+    database = test_format(path)
+    if cached:
+        disk = DiskCache(tmp_path / 'cache')
+        disk.store(database)
+        database = disk.load_cached(((path, test_format),))[0]
+
+    for batch in (1, 2):
+        roms = [IdentifierROM(libretro_id, derived_id, derived_first=derived_first, path=tmp_path / 'game.isz') for _ in range(batch)]
+        caplog.clear()
+        for matches in database.match_subjects(tuple(MatchSubject(cast('ROM', rom)) for rom in roms), minimum=minimum):
+            assert [(match.entry.name, match.kind.name) for match in matches] == ([] if expected is None else [expected])
+        assert [rom.computed for rom in roms] == [[{'L': 'libretro_crc', 'D': 'libretro_derived_id'}[name] for name in computed]] * batch
+        logged = [record for record in caplog.records if 'by its libretro_derived_id' in record.getMessage()]
+        assert len(logged) == (batch if expected == ('Serial', 'DERIVED_IDENTIFIER') else 0)
 
 
 def test_match_serial_and_name(test_format: type[FileDatabase], tmp_path: Path) -> None:
