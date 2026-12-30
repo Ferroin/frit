@@ -267,6 +267,7 @@ _CHD_CHANGES: Final = frozendict({
     ('sega', 'dreamcast'): frozendict({
         'media-mil-cd-chd': (0, 3, 0),
         'media-mil-cd-cue': (0, 3, 0),
+        'media-mil-cd-iso': (0, 3, 0),
         'media-mil-cd-isz': (0, 3, 0),
         'sega-dreamcast-chd': (0, 3, 0),
         'sega-dreamcast-cue': (0, 3, 0),
