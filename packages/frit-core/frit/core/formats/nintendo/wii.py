@@ -367,8 +367,8 @@ class LibRetroWiiSerial(
        in, so the value is then `Not Supported`.
 
        Other ISO images use frit.core.rom.optical.retroarch.LibRetroBareImage, as they are also detected by their
-       contents with file extensions that RetroArch does not read the serial number for. For them, and for ISZ and GCZ
-       images, which RetroArch does not read, this is the derived libretro ID, and the serial number is read from the
+       contents with file extensions that RetroArch does not read the serial number for. For them, and for ISZ, GCZ, and
+       NFS images, which RetroArch does not read, this is the derived libretro ID, and the serial number is read from the
        start of the disc, as it would be from an ISO image of it.'''
     __slots__ = (
         '__value',
@@ -383,7 +383,7 @@ class LibRetroWiiSerial(
 
         # RetroArch only decodes the first 0x440 bytes of CISO images. They hold everything that it uses of Wii
         # discs, so no more than that is decoded for the derived ID either.
-        decoded = isinstance(rom, (WiiCISO, WiiGCZ, WiiISO, WiiNKitGCZ))
+        decoded = isinstance(rom, (WiiCISO, WiiGCZ, WiiISO, WiiNFS, WiiNKitGCZ))
         data, size = (rom['data'], _LIBRETRO_PROBE_SIZE) if decoded else (rom['raw'], retroarch.SCAN_SIZE)
 
         with preserve_stream_position(data):
@@ -1069,6 +1069,7 @@ def _open_nfs(file: FileObjectInfo) -> tuple[NFSFile, tuple[tuple[str, ROBinary]
 
 
 class WiiNFS(
+    UnscannedImageMixin,
     WiiDisc,
     meta=_OpticalROMMeta,
     name='Nintendo Wii Optical Disc Image (NFS)',
@@ -1088,6 +1089,7 @@ class WiiNFS(
     ),
     ra_hash=RAWiiHash,
     lr_crc=LibRetroDescriptorCRC,
+    libretro_derived_id=LibRetroWiiSerial,
 ):
     '''Nintendo Wii Optical Disc images in the NFS format of Wii titles released for the Wii U.
 
@@ -1097,7 +1099,10 @@ class WiiNFS(
 
        `file01` and onwards are the other files of the image, as described for _open_nfs(): the later
        `hif_NNNNNN.nfs` files, followed by the `htk.bin` file holding the key of the title. An archive holds an NFS
-       image if it holds exactly one `content/hif_000000.nfs` file.'''
+       image if it holds exactly one `content/hif_000000.nfs` file.
+
+       RetroArch's database scanner does not read NFS images, so the libretro ID is the CRC32 of the first file of the
+       image. The derived libretro ID is the disc ID.'''
     __slots__ = ()
 
     @classmethod
