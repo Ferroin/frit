@@ -2321,6 +2321,20 @@ records.
 
 [EasyRPG liblcf LDB reader](https://github.com/EasyRPG/liblcf/blob/6854310c3432e553fd4ae672ce861899c80c3bd0/src/ldb_reader.cpp)
 
+### RPG Maker XP / VX / VX Ace
+
+#### RPG Maker XP / VX / VX Ace project descriptor
+
+- **Support Planned**: Yes
+- **File Extensions**: Descriptor `.rxproj`, `.rvproj`, or `.rvproj2`, companion `Game.ini`, and `Data/` (`.rxdata`, `.rvdata`, or `.rvdata2`)
+
+Single-line plain-text project marker file containing the engine version string (`RPGXP`, `RPGVX`, or `RPGVXAce`
+followed by a version number) that anchors an RPG Maker XP, VX, or VX Ace game directory. FRIT has no selection path
+for this format.
+
+[mkxp-z repository](https://github.com/mkxp-z/mkxp-z),
+[Libretro mkxp-z documentation](https://docs.libretro.com/library/mkxp-z/)
+
 ### Rumbledethumps Picocomputer 6502
 
 #### Rumbledethumps Picocomputer 6502 program in RP6502 format
