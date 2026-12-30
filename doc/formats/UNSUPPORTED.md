@@ -2651,6 +2651,17 @@ and detection heuristics.
 
 Images start with the `X68SCSI1` signature followed by the Human68k partition table.
 
+#### Sharp X68000 PX68k launcher descriptor
+
+- **Support Planned**: Yes
+- **File Extensions**: Descriptor `.cmd`, referenced floppy disk images
+
+Plain-text command-line script starting with `px68k` followed by quoted absolute or relative paths to floppy disk
+images to mount into FDD0 and FDD1 at startup. FRIT has no selection path for this format.
+
+[px68k-libretro repository](https://github.com/libretro/px68k-libretro),
+[Libretro PX68k documentation](https://docs.libretro.com/library/px68k/)
+
 ### Sinclair ZX Spectrum
 
 ZX Spectrum +3 disk images in DSK and extended DSK formats are shared with the Amstrad CPC and are documented under
