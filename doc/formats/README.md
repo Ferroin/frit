@@ -767,6 +767,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sony PlayStation Vita package in PKG format](./UNSUPPORTED.md#sony-playstation-vita-package-in-pkg-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation Vita package in VPK format](./UNSUPPORTED.md#sony-playstation-vita-package-in-vpk-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PocketStation application in MCS format](./UNSUPPORTED.md#sony-pocketstation-application-in-mcs-format) | ❌ | ❌ | ❌ | — | — |
+| [Sony PocketStation application in PSS format](./UNSUPPORTED.md#sony-pocketstation-application-in-pss-format) | ❌ | ❌ | ❌ | — | — |
 | [Sunplus Native32 ARGB application in SGM format](./UNSUPPORTED.md#sunplus-native32-argb-application-in-sgm-format) | ❌ | ❌ | ❌ | — | — |
 | [Sunplus Native32 YUV application in SMF / SSL format](./UNSUPPORTED.md#sunplus-native32-yuv-application-in-smf--ssl-format) | ❌ | ❌ | ❌ | — | — |
 | [Sunplus SPMP8000 / SPCA556 program in NGame1.0 format](./UNSUPPORTED.md#sunplus-spmp8000--spca556-program-in-ngame10-format) | ❌ | ❌ | ❌ | — | — |
