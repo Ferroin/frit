@@ -88,6 +88,21 @@ pulse durations.
 
 [MAME CSW cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/csw_cas.cpp)
 
+### Amstrad CPC / Sinclair ZX Spectrum
+
+#### Amstrad CPC / Sinclair ZX Spectrum sound rip in AY format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.ay`
+
+Big-endian sound rip container starting with `ZXAYEMUL` (or `ZXAYAMAD`), followed by file and player versions, relative
+16-bit pointers to author and miscellaneous strings, song count and default song indices, and a song table referencing
+per-song Z80 memory blocks and playback parameters.
+
+[AY File Format specification](https://vgmrips.net/wiki/AY_File_Format),
+[Game Music Emu](https://github.com/libgme/game-music-emu),
+[Libretro Game Music Emu documentation](https://docs.libretro.com/library/gme/)
+
 ### Apple II
 
 #### Apple II program in APL format
