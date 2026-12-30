@@ -35,7 +35,7 @@ def test_atari_5200_cache_action() -> None:
 @pytest.mark.parametrize(('plugin_id', 'format_ids', 'other'), (
     ('atari_jaguarcd', ('atari-jaguar-cd-cue',), 'atari-jaguar-cd-chd'),
     ('fallback_disc', ('unknown-chd', 'unknown-cue'), 'unknown-toc'),
-    ('sega_dreamcast', ('media-mil-cd-chd', 'media-mil-cd-cue'), 'media-mil-cd-iso'),
+    ('sega_dreamcast', ('media-mil-cd-chd', 'media-mil-cd-cue', 'media-mil-cd-iso'), 'media-mil-cd-toc'),
     (
         'sony_psp',
         ('sony-playstation-portable-chd', 'sony-playstation-portable-chd-cd', 'sony-playstation-portable-iso'),
@@ -43,7 +43,7 @@ def test_atari_5200_cache_action() -> None:
     ),
 ))
 def test_missing_libretro_id_cache_action(plugin_id: str, format_ids: tuple[str, ...], other: str) -> None:
-    '''Disc images MUST be hashed again for the release that identifies those that had no libretro ID as RetroArch does.'''
+    '''Disc images MUST be hashed again for the release that identifies those with a missing or wrong libretro ID as RetroArch does.'''
     plugin_type = export_module.FRIT_PLUGINS[plugin_id]
     assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
     plugin = plugin_type(None)

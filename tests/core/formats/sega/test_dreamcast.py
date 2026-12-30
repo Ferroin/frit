@@ -719,6 +719,33 @@ def test_mil_cd_libretro_id_without_serial(tmp_path: Path, write_disc: DiscWrite
     check_libretro_id(MILCDISO(iso), None)
 
 
+@pytest.mark.parametrize('product_number, expected', (
+    (b'T12345N', 'T-12345N-1|serial'),
+    (b'610-7390', '610-7390|serial'),
+))
+def test_mil_cd_libretro_serial(product_number: bytes, expected: str, tmp_path: Path, write_disc: DiscWriter) -> None:
+    '''MIL-CD images with a product number MUST be identified as RetroArch does.
+
+       detect_dc_game() inserts a hyphen after the `T`, and adds no disc suffix to product numbers with an unknown prefix.
+       detect_system() only finds the system ID in raw sectors, so ISO images have no ID, and RetroArch does not read files
+       with other extensions as ISO images, and identifies them by the CRC32 of the file.'''
+    audio = bytes(4 * RAW_SECTOR)
+    sectors = (dreamcast_boot_sector(DreamcastSystemID(product_number=product_number)), *([bytes(BLOCK)] * 15))
+    data = b''.join(raw_sector(4 + index, sector) for index, sector in enumerate(sectors))
+    cue = write_disc([('AUDIO', audio), ('MODE1/2352', data)], name='milcd (Disc 2)', separate=True)
+    chd = tmp_path / 'milcd (Disc 2).chd'
+    chd.write_bytes(_mil_cd_chd(audio, data))
+    for rom in (MILCDCUE(cue), MILCDCHD(chd)):
+        assert rom.serial == product_number.decode()
+        check_libretro_id(rom, expected)
+
+    cooked = b''.join(sectors)
+    for name, libretro_id in (('milcd.iso', None), ('milcd.img', libretro_crc(cooked))):
+        path = tmp_path / name
+        path.write_bytes(cooked)
+        check_libretro_id(MILCDISO(path), libretro_id)
+
+
 def test_mil_cd_isz_libretro_id(tmp_path: Path) -> None:
     '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
     boot_data = dreamcast_tracks(filesystem=False)[2].data

@@ -56,6 +56,7 @@ from ...rom.optical.base import (
 from ...rom.optical.chd.file import CHDTuning
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import HIGH_DENSITY_LBA, CUETrackType
+from ...rom.optical.retroarch import LibRetroBareImage
 from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MEDIA, PRIORITY_MULTI_FILE, PRIORITY_STEP
 lazy from ...file import open_file, retain_opened_file
@@ -372,7 +373,7 @@ class LibRetroDreamcastSerial(
     DeferredHash,
     name='Disc serial number, or CRC32 of the primary data track',
 ):
-    '''Deferred hash for the libretro playlist ID of a Dreamcast disc.
+    '''Deferred hash for the libretro playlist ID of a Dreamcast GD-ROM or MIL-CD.
 
        This is `<serial>|serial` when RetroArch detects a serial number. Otherwise, it is the CRC32 of the
        primary data track as described for frit.core.rom.optical.base.LibRetroSerial. Unlike that class, the disc
@@ -385,7 +386,7 @@ class LibRetroDreamcastSerial(
         self.__value = ''
 
     def update(self: Self, rom: ROM) -> None:
-        if not isinstance(rom, DreamcastDisc):
+        if not isinstance(rom, _DreamcastSystemIDBase):
             raise TypeError('LibRetroDreamcastSerial can only hash Dreamcast disc images')
 
         serial = rom._libretro_full_serial
@@ -394,7 +395,7 @@ class LibRetroDreamcastSerial(
             self.__value = f'{serial}|serial'
             return
 
-        # DreamcastDisc reports no serial number to LibRetroSerial, so it falls back to the CRC32.
+        # Dreamcast formats report no serial number to LibRetroSerial, so it falls back to the CRC32.
         fallback = LibRetroSerial()
         fallback.update(rom)
         self.__value = fallback.value
@@ -405,12 +406,28 @@ class LibRetroDreamcastSerial(
 
 
 class _DreamcastSystemIDBase(OpticalROM, meta=_OpticalROMMeta, base=True):
-    '''Shared system ID metadata properties for Dreamcast GD-ROM and MIL-CD formats.'''
+    '''Shared system ID metadata and libretro ID properties for Dreamcast GD-ROM and MIL-CD formats.'''
     __slots__ = ()
 
     @property
     def _system_id_fields(self: Self) -> frozendict[str, str]:
         raise NotImplementedError
+
+    @property
+    def _libretro_serial(self: Self) -> str | None:
+        # LibRetroDreamcastSerial handles serial numbers itself, and only uses LibRetroSerial for the CRC32 fallback.
+        return None
+
+    @property
+    def _libretro_full_serial(self: Self) -> str | None:
+        '''The serial number RetroArch detects for the disc, as for frit.core.rom.optical.retroarch.disc_serial().'''
+        assert self._disc_source is not None
+        return retroarch.disc_serial(self._disc_source, self.path.name, suffix_name=self._disc_source.libretro_source)
+
+    @property
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        assert self._disc_source is not None
+        return retroarch.disc_crc_data(self._disc_source, self.path.name)
 
     @property
     def serial(self: Self) -> str | None:
@@ -558,20 +575,6 @@ class DreamcastDisc(
         last = disc.high_density_data[-1]
 
         return retroachievements_hash(disc.boot_header, disc.high_density_data[0], last if last[0] == disc.lbas[-1] else None)
-
-    @property
-    def _libretro_serial(self: Self) -> str | None:
-        # LibRetroDreamcastSerial handles serial numbers itself, and only uses LibRetroSerial for the CRC32 fallback.
-        return None
-
-    @property
-    def _libretro_full_serial(self: Self) -> str | None:
-        '''The serial number RetroArch detects for the disc, as for frit.core.rom.optical.retroarch.disc_serial().'''
-        return retroarch.disc_serial(self.__source, self.path.name, suffix_name=self.__source.libretro_source)
-
-    @property
-    def _libretro_crc_data(self: Self) -> ROMPart | None:
-        return retroarch.disc_crc_data(self.__source, self.path.name)
 
     @property
     def filesystem(self: Self) -> ISO9660Image | None:
@@ -887,10 +890,6 @@ class MILCDDisc(_DreamcastSystemIDBase, meta=_OpticalROMMeta, base=True):
         return OpticalMedia.CD
 
     @property
-    def _libretro_crc_data(self: Self) -> ROMPart | None:
-        return retroarch.disc_crc_data(self.__source, self.path.name)
-
-    @property
     def disc_regions(self: Self) -> frozendict[str, tuple[ROMPart, ...]]:
         return frozendict({'whole_disc': tuple(self._parts[f'track{track.number:02}'] for track in self.__source.tracks)})
 
@@ -927,7 +926,7 @@ class MILCDCUE(
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
     ra_hash=RADreamcastHash,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroDreamcastSerial,
     converter=optical_converter('cue', 'media-mil-cd', 'nrg', 'toc', 'ccd', 'cdi', 'chd', 'iso', 'isz', 'mds'),
 ):
     '''Dreamcast MIL-CD disc images in BIN/CUE format.'''
@@ -1014,7 +1013,7 @@ class MILCDCHD(
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
     ra_hash=RADreamcastHash,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroDreamcastSerial,
     converter=optical_converter('chd-cd', 'media-mil-cd', 'nrg', 'ccd', 'cdi', 'cue', 'toc', 'iso', 'isz', 'mds', plugin_id='sega_dreamcast'),
 ):
     '''Dreamcast MIL-CD disc images in CD-style CHD format (`chdman createcd`).'''
@@ -1035,7 +1034,7 @@ class MILCDISO(
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
     ra_hash=RADreamcastHash,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroBareImage,
     converter=optical_converter('iso', 'media-mil-cd', 'nrg', 'ccd', 'cdi', 'chd', 'cue', 'toc', 'mds', 'isz'),
 ):
     '''Dreamcast MIL-CD disc images in ISO format with 2048-byte sectors.'''
