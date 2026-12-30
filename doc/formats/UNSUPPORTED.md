@@ -2925,6 +2925,18 @@ memory card image holding PocketStation applications.
 [Pokket repository](https://github.com/mentalfoundry/Pokket),
 [Libretro PokketStation documentation](https://docs.libretro.com/library/pokketstation/)
 
+#### Sony PocketStation application in PSS format
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.pss`
+
+Single-application PocketStation save format loaded by Pokket alongside `.mcs` to boot an individual application
+through the PocketStation BIOS. Its exact header and byte layout (and whether it differs from `.mcs` or raw save block
+data) require verification from Pokket's loader source, and no freely licensed samples were found.
+
+[Pokket repository](https://github.com/mentalfoundry/Pokket),
+[Libretro PokketStation documentation](https://docs.libretro.com/library/pokketstation/)
+
 ### Spectravideo SVI-318 / SVI-328
 
 #### Spectravideo SVI-318 / SVI-328 cartridge dump
