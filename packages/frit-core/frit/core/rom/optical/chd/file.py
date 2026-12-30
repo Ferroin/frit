@@ -89,6 +89,10 @@ class CHDError(ROMException, OSError, ValueError):
        library or codec that caused it, if any, is its `__cause__`.'''
 
 
+class CHDMissingParentError(CHDError):
+    '''Raised when a hunk that is stored in the parent of a CHD is read without the parent.'''
+
+
 @unique
 class HunkStorage(IntEnum):
     '''How a hunk is stored, independent of the CHD version.'''
@@ -607,6 +611,36 @@ class CHDFile:
             has_parent=self._parent is not None,
         )
 
+    def without_parent(self: Self) -> CHDFile:
+        '''A view of this CHD as presented by readers that open it without its parent, or this CHD if it has none.
+
+           Reading hunks stored in the parent raises CHDMissingParentError, except for version 5 CHDs with an
+           uncompressed map. That does not tell such hunks from unallocated ones, so they are read as zero bytes.'''
+        if self._parent is None:
+            return self
+
+        view = CHDFile.__new__(CHDFile)
+        view._file = self._file
+        view._header = self._header
+        view._map = self._map
+        view._metadata = self._metadata
+        view._parent = None
+        view._codecs = self._codecs
+        # The caches also hold hunks read from the parent. The native decoder is only used for hunks stored in this CHD.
+        view._cache = Cache(maxsize=self._cache_hunks)
+        view._partial_cache = Cache(maxsize=self._cache_hunks)
+        view._native = self._native
+        view._cache_hunks = self._cache_hunks
+        view._lock = self._lock
+        view._tuning = self._tuning
+
+        if isinstance(self._header, CHDHeaderV5) and not self._header.codecs:
+            view._map = tuple(
+                HunkEntry(storage=HunkStorage.UNALLOCATED) if entry.storage is HunkStorage.PARENT else entry for entry in self._map
+            )
+
+        return view
+
     @property
     def header(self: Self) -> CHDHeader:
         return self._header
@@ -712,7 +746,7 @@ class CHDFile:
                 data = (entry.offset.to_bytes(8, 'big') * -(-size // 8))[:size]
             case HunkStorage.PARENT:
                 if self._parent is None:
-                    raise CHDError('CHD parent hunk referenced without a parent')
+                    raise CHDMissingParentError('CHD parent hunk referenced without a parent')
                 parent_size = len(self._parent.hunk_map) * self._parent.header.hunk_bytes
                 if entry.offset + size > parent_size:
                     raise CHDError('CHD parent hunk extends beyond the parent image')

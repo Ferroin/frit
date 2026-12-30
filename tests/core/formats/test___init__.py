@@ -33,7 +33,7 @@ def test_atari_5200_cache_action() -> None:
 
 
 @pytest.mark.parametrize(('plugin_id', 'format_ids', 'other'), (
-    ('atari_jaguarcd', ('atari-jaguar-cd-cue',), 'atari-jaguar-cd-chd'),
+    ('atari_jaguarcd', ('atari-jaguar-cd-chd', 'atari-jaguar-cd-cue'), 'atari-jaguar-cd-toc'),
     ('fallback_disc', ('unknown-chd', 'unknown-cue'), 'unknown-toc'),
     ('sega_dreamcast', ('media-mil-cd-chd', 'media-mil-cd-cue', 'media-mil-cd-iso'), 'media-mil-cd-toc'),
     (
@@ -83,11 +83,11 @@ def test_playstation_2_cache_action() -> None:
 
 @pytest.mark.parametrize('module', ('bd', 'cd', 'dvd', 'sacd', 'umd'))
 def test_media_libretro_cache_action(module: str) -> None:
-    '''BIN/CUE and CD-style CHD images MUST be hashed again for the release that changes how their libretro IDs are found.'''
+    '''BIN/CUE and CHD images MUST be hashed again for the release that changes how their libretro IDs are found.'''
     plugin_type = export_module.FRIT_PLUGINS[f'media_{module}']
     assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
     plugin = plugin_type(None)
-    suffixes = ('-cue', '-chd' if module == 'cd' else '-chd-cd')
+    suffixes = ('-cue', '-chd', '-chd-cd')
     format_ids = [
         fmt.META.id for fmt in FORMAT_REGISTRY.formats.values()
         if fmt.__module__ == f'frit.core.formats.media.{module}' and fmt.META.id.endswith(suffixes)

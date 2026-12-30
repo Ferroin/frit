@@ -46,10 +46,9 @@ lazy from ...rom.optical.chd.content import CHDParentError, open_chd_file
 lazy from ...rom.optical.chd.dvd import CHDDVD
 lazy from ...rom.optical.chd.hard_disk import CHDHardDisk
 lazy from ...rom.optical.chd.laserdisc import CHDLaserdisc
-lazy from ...rom.optical.cue import HIGH_DENSITY_LBA, CUETrackType
+lazy from ...rom.optical.cue import HIGH_DENSITY_LBA, CUETrack, CUETrackType
 lazy from ...rom.optical.isz import isz_capacity, load_isz
 lazy from ...types.format import FormatMatch, InvalidFormat
-lazy from ...util import preserve_stream_position
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence
@@ -59,7 +58,6 @@ if TYPE_CHECKING:
     from ...file.patch import Patch
     from ...rom.base import CanonicalData, ROMFSImage, ROMPart
     from ...rom.optical.chd.file import CHDFile
-    from ...rom.optical.cue import CUETrack
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
@@ -415,9 +413,8 @@ class GenericCHD(
             return None
 
         data = self._parts['data']
-        with preserve_stream_position(data):
-            data.seek(0)
-            return retroarch.serial(data.read(retroarch.SCAN_SIZE), '')
+        track = CUETrack(data, start=0, size=data.size, number=1, track_type=CUETrackType.MODE1_2048)
+        return retroarch.chd_serial(self.__view.chd, (track,))
 
     @property
     def _libretro_crc_data(self: Self) -> ROMPart | None:
@@ -425,7 +422,11 @@ class GenericCHD(
             return retroarch.disc_crc_data(self._disc_source, self.path.name)
 
         # RetroArch reads DVDs as a single track, and finds no tracks in hard disk, laserdisc, and raw images.
-        return self._parts['data'] if isinstance(self.__view, CHDDVD) else None
+        if not isinstance(self.__view, CHDDVD):
+            return None
+
+        chd = self.__view.chd
+        return retroarch.chd_crc_data(chd, ()) if chd.header.has_parent else self._parts['data']
 
     @property
     def disc_regions(self: Self) -> frozendict[str, tuple[ROMPart, ...]]:

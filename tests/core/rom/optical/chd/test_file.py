@@ -26,6 +26,7 @@ from frit.core.rom.optical.chd.file import (
     CHDHeaderV4,
     CHDHeaderV5,
     CHDLogicalFile,
+    CHDMissingParentError,
     ChecksumType,
     HunkStorage,
     read_header,
@@ -586,3 +587,42 @@ def test_chd_file_window_md5_and_writer_edge_cases() -> None:
             win.close()
     finally:
         set_max_threads(previous)
+
+
+@pytest.mark.parametrize('version', (3, 4))
+def test_without_parent_legacy(version: int) -> None:
+    '''A view without the parent MUST NOT read hunks from it, even if they were read before, and MUST NOT change the CHD.'''
+    chd = legacy(version, (plain(A), LegacyHunk(kind=5, value=0), LegacyHunk(kind=4, value=1)), parent=parent_chd(version), flags=1)
+    assert chd.read_logical(0, 3 * HUNK) == A + B + B
+
+    view = chd.without_parent()
+    assert view.without_parent() is view
+    assert view.read_logical(0, HUNK) == A
+    for index in (1, 2):
+        with pytest.raises(CHDMissingParentError, match='without a parent'):
+            view.read_hunk(index)
+    assert chd.read_logical(0, 3 * HUNK) == A + B + B
+
+
+def test_without_parent_v5(chd_backend: str) -> None:
+    chd = v5((zhunk(A), V5Hunk(code=6, value=0)), (0, 6), parent=parent_chd(4), parent_sha1=PARENT_SHA1)
+    assert chd.read_logical(0, 2 * HUNK) == A + B
+
+    view = chd.without_parent()
+    assert view.header is chd.header
+    assert view.read_hunk(0) == A
+    with pytest.raises(CHDMissingParentError):
+        view.read_logical(0, 2 * HUNK)
+
+
+def test_without_parent_v5_uncompressed() -> None:
+    '''Hunks in the parent of a CHD with an uncompressed map are recorded as unallocated ones are.'''
+    data = build_v5_uncompressed(hunk_bytes=HUNK, blocks=(0, 1), data=A, parent_sha1=PARENT_SHA1)
+    chd = CHDFile(BytesIO(data), parent=parent_chd(4))
+    assert chd.read_logical(0, 2 * HUNK) == B + A
+    assert chd.without_parent().read_logical(0, 2 * HUNK) == bytes(HUNK) + A
+
+
+def test_without_parent_none() -> None:
+    chd = legacy(4, (plain(A),))
+    assert chd.without_parent() is chd
