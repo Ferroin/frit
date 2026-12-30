@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMFSImage, ROMMedia
-from ...rom.hash import RANotSupported
+from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.magnetic.base import MagneticMedia, _MagneticROMMeta
 from ...rom.magnetic.disk.dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader, open_cpm
 from ...types.format import PRIORITY_FALLBACK
@@ -68,7 +68,7 @@ class GenericDSK(
     headers=(CPCDSKHeader,),
     file_size=FileSizeConstraint(minimum=0x100),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
     multi_image=True,
 ):
     '''Standard CPCEMU DSK images without a more specific match.'''
@@ -89,7 +89,7 @@ class GenericExtendedDSK(
     headers=(CPCExtendedDSKHeader,),
     file_size=FileSizeConstraint(minimum=0x100),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
     multi_image=True,
 ):
     '''Extended CPCEMU DSK images without a more specific match.'''

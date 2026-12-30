@@ -8,7 +8,7 @@ lazy from struct import unpack
 
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
-from ...rom.hash import RANotSupported
+from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.validated import ValidatedImage
 from ...types.format import PRIORITY_FALLBACK
 
@@ -70,7 +70,7 @@ class GenericWAV(
     media_types=(ROMMedia.DIGITAL_FILE,),
     file_size=FileSizeConstraint(minimum=12),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''WAVE audio without a more specific platform match.'''
     __slots__ = ()

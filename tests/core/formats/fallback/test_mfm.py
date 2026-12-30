@@ -23,6 +23,7 @@ from frit.core.rom.magnetic.disk.mfm import (
     read_mfm_track_sectors,
 )
 from frit.core.types.format import FormatMatch
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -81,6 +82,7 @@ def test_generic_mfm_detection_and_metadata(tmp_path: Path) -> None:
 
     assert FORMAT_REGISTRY.detect_format(path) == [(GenericMFM, FormatMatch.FULL_MATCH)]
     rom = GenericMFM(path)
+    check_ids(rom, path.read_bytes())
     assert rom.META.platform is Platform.UNKNOWN
     assert rom.media is ROMMedia.UNKNOWN
     header = rom.headers[MFMHeader.META.name]

@@ -10,6 +10,7 @@ from frit.core.formats import REGISTRY as FORMAT_REGISTRY
 from frit.core.formats.commodore.amiga import AmigaHunkExecutable
 from frit.core.formats.platform import Platform
 from frit.core.types.format import FormatMatch
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -35,6 +36,7 @@ def test_amiga_hunk_detection_and_metadata(tmp_path: Path) -> None:
 
     assert FORMAT_REGISTRY.detect_format(path) == [(AmigaHunkExecutable, FormatMatch.FULL_MATCH)]
     rom = AmigaHunkExecutable(path)
+    check_ids(rom, path.read_bytes())
     assert rom.META.platform is Platform.COMMODORE_AMIGA
     header = rom.headers['Amiga Hunk header']
     assert header['Resident Libraries'].value == ()

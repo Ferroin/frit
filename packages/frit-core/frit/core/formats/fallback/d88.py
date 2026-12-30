@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
-from ...rom.hash import RANotSupported
+from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.magnetic.base import MagneticMedia, _MagneticROMMeta
 from ...rom.magnetic.disk.d88 import D88ROM, HEADER_SIZE
 from ...types.format import PRIORITY_FALLBACK
@@ -35,7 +35,7 @@ class GenericD88(
     media_types=(MagneticMedia.FLOPPY_8, MagneticMedia.FLOPPY_525, MagneticMedia.FLOPPY_35),
     file_size=FileSizeConstraint(minimum=HEADER_SIZE),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
     multi_image=True,
 ):
     '''D88 images with one or more disks and no more specific platform match.'''

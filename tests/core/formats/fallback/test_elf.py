@@ -13,6 +13,7 @@ from frit.core.formats.fallback.elf import GenericELF
 from frit.core.formats.platform import Platform
 from frit.core.formats.sony.ps2 import PlayStation2ELF
 from frit.core.types.format import FormatMatch
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -57,6 +58,7 @@ def test_generic_elf_object_types_and_metadata(tmp_path: Path, elf_type: int, ex
 
     assert FORMAT_REGISTRY.detect_format(path) == [(GenericELF, FormatMatch.FULL_MATCH)]
     rom = GenericELF(path)
+    check_ids(rom, path.read_bytes())
     assert rom.META.platform is Platform.UNKNOWN
     assert rom.META.fallback is True
     header = rom.headers['ELF header']

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint
-from ...rom.hash import RANotSupported
+from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.magnetic.base import MagneticMedia
 from ...rom.magnetic.tape.tzx import TZX_MAGIC, tzx
 from ...rom.validated import ValidatedImage
@@ -29,7 +29,7 @@ class GenericTZX(
     media_types=(MagneticMedia.COMPACT_CASSETTE,),
     file_size=FileSizeConstraint(minimum=10),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''TZX cassette images that do not match any more specific platform.'''
     __slots__ = ()

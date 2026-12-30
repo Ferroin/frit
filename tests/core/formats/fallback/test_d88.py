@@ -11,6 +11,7 @@ from frit.core.rom.base import ROMMedia
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import FormatMatch
 lazy from tests.core.rom.magnetic.disk.d88image import d88, sector
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,6 +26,7 @@ def test_generic_d88(tmp_path: Path) -> None:
     assert FORMAT_REGISTRY['d88'] is GenericD88
     assert FORMAT_REGISTRY.detect_format(path) == [(GenericD88, FormatMatch.FULL_MATCH)]
     rom = GenericD88(path)
+    check_ids(rom, path.read_bytes())
     assert rom.media is ROMMedia.UNKNOWN
     assert rom.filesystems == (None, None)
     assert rom.info['disks'] == (

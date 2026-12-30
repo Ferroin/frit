@@ -289,6 +289,20 @@ _CHD_CHANGES: Final = frozendict({
 })
 # Formats with a libretro ID that changed after 0.3.0, for modules with plugins that need nothing else.
 _LIBRETRO_ID_CHANGES: Final = frozendict({
+    # These had no libretro ID.
+    ('apple', 'macos'): frozenset({'apple-macos-pef'}),
+    ('commodore', 'amiga'): frozenset({'commodore-amiga-hunk'}),
+    ('fallback', 'coff'): frozenset({'unknown-coff'}),
+    ('fallback', 'csw'): frozenset({'unknown-csw'}),
+    ('fallback', 'd88'): frozenset({'unknown-d88'}),
+    ('fallback', 'dsk'): frozenset({'unknown-dsk', 'unknown-edsk'}),
+    ('fallback', 'elf'): frozenset({'unknown-elf'}),
+    ('fallback', 'mfm'): frozenset({'unknown-mfm'}),
+    ('fallback', 'raw'): frozenset({'unknown-raw'}),
+    ('fallback', 'td0'): frozenset({'unknown-td0'}),
+    ('fallback', 'tzx'): frozenset({'unknown-tzx'}),
+    ('fallback', 'voc'): frozenset({'unknown-voc'}),
+    ('fallback', 'wav'): frozenset({'unknown-wav'}),
     # The product code is used for CXI files.
     ('nintendo', 'n3ds'): frozenset({'nintendo-3ds-cxi'}),
 })

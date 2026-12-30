@@ -15,6 +15,7 @@ from frit.core.formats.platform import Platform
 from frit.core.formats.sinclair.zx_spectrum import CSW as SpectrumCSW
 from frit.core.rom.magnetic.tape.csw import CSW_MAGIC
 from frit.core.types.format import FormatMatch
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -65,6 +66,7 @@ def test_generic_csw_detection_and_metadata(tmp_path: Path) -> None:
     assert FORMAT_REGISTRY.detect_format(v1) == [(GenericCSW, FormatMatch.FULL_MATCH)]
     assert SpectrumCSW.file_match(v1) is FormatMatch.NO_MATCH
     rom = GenericCSW(v1)
+    check_ids(rom, v1.read_bytes())
     assert rom.META.platform is Platform.UNKNOWN
     assert rom.info['version'] == '1.1'
     assert rom.info['sample_rate'] == 44100

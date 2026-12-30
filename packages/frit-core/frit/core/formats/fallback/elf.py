@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Final, Self, cast
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
-from ...rom.hash import RANotSupported
+from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
@@ -157,7 +157,7 @@ class GenericELF(
     headers=(GenericELFHeader,),
     file_size=FileSizeConstraint(minimum=0x34),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''ELF files that do not match a more specific platform.'''
     __slots__ = ()

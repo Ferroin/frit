@@ -13,6 +13,7 @@ lazy from frit.core.formats.fallback import GenericTZX
 lazy from frit.core.formats.sinclair.zx_spectrum import TZX as SpectrumTZX
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import FormatMatch
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -33,6 +34,7 @@ def test_generic_tzx(tmp_path: Path) -> None:
     assert SpectrumTZX.file_match(path) is FormatMatch.NO_MATCH
     assert FORMAT_REGISTRY.detect_format(path) == [(GenericTZX, FormatMatch.FULL_MATCH)]
     rom = GenericTZX(path)
+    check_ids(rom, path.read_bytes())
     assert rom.info['version'] == '1.20'
     assert rom.info['blocks'] == 3
     assert rom['data'].read() == data

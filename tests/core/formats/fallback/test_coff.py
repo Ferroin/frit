@@ -11,6 +11,7 @@ from frit.core.formats.atari.jaguar import AtariJaguarCOFF
 from frit.core.formats.fallback.coff import GenericCOFF
 from frit.core.formats.platform import Platform
 from frit.core.types.format import FormatMatch
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -37,6 +38,7 @@ def test_generic_coff_detection_and_metadata(tmp_path: Path) -> None:
 
     assert FORMAT_REGISTRY.detect_format(path) == [(GenericCOFF, FormatMatch.FULL_MATCH)]
     rom = GenericCOFF(path)
+    check_ids(rom, path.read_bytes())
     assert rom.META.platform is Platform.UNKNOWN
     assert rom.META.fallback is True
     header = rom.headers['COFF header']

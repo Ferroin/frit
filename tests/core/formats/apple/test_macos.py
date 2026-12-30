@@ -10,6 +10,7 @@ from frit.core.formats import REGISTRY as FORMAT_REGISTRY
 from frit.core.formats.apple.macos import MacOSPEFExecutable
 from frit.core.formats.platform import Platform
 from frit.core.types.format import FormatMatch
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -28,6 +29,7 @@ def test_macos_pef_detection_and_metadata(tmp_path: Path) -> None:
 
     assert FORMAT_REGISTRY.detect_format(path) == [(MacOSPEFExecutable, FormatMatch.FULL_MATCH)]
     rom = MacOSPEFExecutable(path)
+    check_ids(rom, path.read_bytes())
     assert rom.META.platform is Platform.APPLE_MACOS
     header = rom.headers['Mac OS PEF header']
     assert header['Architecture'].value == 'PowerPC'

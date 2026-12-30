@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
-from ...rom.hash import RANotSupported
+from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.exceptions import BadHeader
 from ...rom.magnetic.tape.voc import VOC_HEADER_SIZE, VOCHeader, voc_blocks
 from ...rom.validated import ValidatedImage
@@ -45,7 +45,7 @@ class GenericVOC(
     media_types=(ROMMedia.DIGITAL_FILE,),
     file_size=FileSizeConstraint(minimum=VOC_HEADER_SIZE),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''Creative Voice File audio without a more specific platform match.'''
     __slots__ = ()
