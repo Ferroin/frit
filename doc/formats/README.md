@@ -804,6 +804,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [IBM PC / MS-DOS game descriptor in Geardox GDOX format](./UNSUPPORTED.md#ibm-pc--ms-dos-game-descriptor-in-geardox-gdox-format) | ❌ | ❌ | ❌ | — | — |
 | [Java ME application descriptor in JAD format](./rom/j2me.md#java-me-application-descriptor-in-jad-format) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [Jupiter Cantab Jupiter Ace snapshot in ACE format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-snapshot-in-ace-format) | ❌ | ❌ | ❌ | — | — |
+| [LaserDisc arcade game in DirkSimple format](./UNSUPPORTED.md#laserdisc-arcade-game-in-dirksimple-format) | ❌ | ❌ | ❌ | — | — |
 | [LaserDisc arcade game in Singe 1 format](./UNSUPPORTED.md#laserdisc-arcade-game-in-singe-1-format) | ❌ | ❌ | ❌ | — | — |
 | [LaserDisc arcade game in Singe 2 format](./UNSUPPORTED.md#laserdisc-arcade-game-in-singe-2-format) | ❌ | ❌ | ❌ | — | — |
 | [LaserDisc arcade ROM and media set with Daphne framefile](./UNSUPPORTED.md#laserdisc-arcade-rom-and-media-set-with-daphne-framefile) | ❌ | ❌ | ❌ | — | — |

@@ -1551,6 +1551,18 @@ batch file from a framefile. FRIT has no selection path for this format.
 [Libretro core documentation](https://docs.libretro.com/library/hypseushw/),
 [Format documentation](https://github.com/Reznnate/hypseushw#how-to-set-up-your-games)
 
+#### LaserDisc arcade game in DirkSimple format
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: Video `.ogv`, engine Lua scripts `.lua` under `data/games/<game>/`
+
+Ogg Theora/Vorbis video file (`OggS` container) whose filename stem selects a companion Lua game script (`game.lua`) in
+DirkSimple's data directory. Representative game setups are needed to determine reliable detection rules distinguishing
+DirkSimple media from generic Ogg Theora videos. FRIT has no selection path for this format.
+
+[DirkSimple repository](https://github.com/icculus/DirkSimple),
+[Libretro DirkSimple documentation](https://docs.libretro.com/library/dirksimple/)
+
 ### LavaX
 
 #### LavaX program in LAV format
