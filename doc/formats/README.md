@@ -740,6 +740,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Nokia N-Gage installation package in SIS format](./UNSUPPORTED.md#nokia-n-gage-installation-package-in-sis-format) | ❌ | ❌ | ❌ | — | — |
 | [NTT DoCoMo i-appli with binary ADF descriptor](./UNSUPPORTED.md#ntt-docomo-i-appli-with-binary-adf-descriptor) | ❌ | ❌ | ❌ | — | — |
 | [NTT DoCoMo i-appli with text JAM descriptor](./UNSUPPORTED.md#ntt-docomo-i-appli-with-text-jam-descriptor) | ❌ | ❌ | ❌ | — | — |
+| [Omicron game cartridge](./UNSUPPORTED.md#omicron-game-cartridge) | ❌ | ❌ | ❌ | — | — |
 | [Palm OS record database in PDB format](./rom/palm.md#palm-os-record-database-in-pdb-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [Palm OS resource database in PRC format](./rom/palm.md#palm-os-resource-database-in-prc-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [Palm OS web clipping application in PQA format](./rom/palm.md#palm-os-web-clipping-application-in-pqa-format) | ✅ | ✅ | ❌ | — | ❌ |
