@@ -19,6 +19,7 @@ from frit.core.formats.nintendo.nes import iNES
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.exceptions import ROMTooSmall
 from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.upstream_ids import check_ids, check_libretro_id
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -101,3 +102,21 @@ def test_raw_archive(extra_file: bool, tmp_path: Path) -> None:
             UnknownRaw(source)
     else:
         assert UnknownRaw(source)['raw'].read() == b'data'
+
+
+@pytest.mark.parametrize('name', ('file', 'file.xyz', 'file.bin', 'file.img', 'file.3DS', 'file.pbp', 'file.xex'))
+def test_raw_libretro_id(name: str, tmp_path: Path) -> None:
+    '''RetroArch identifies files by the CRC32 of the file, also those of other kinds that it finds no serial number in.'''
+    path = tmp_path / name
+    path.write_bytes(b'arbitrary data')
+    check_ids(UnknownRaw(path), b'arbitrary data')
+
+
+@pytest.mark.parametrize('suffix', (
+    '7z', 'apk', 'bz2', 'chd', 'ciso', 'cue', 'gdi', 'ISO', 'lutro', 'rar', 'rvz', 'wbfs', 'wia', 'wua', 'wud', 'wux', 'xiso', 'zar', 'zip', 'zst',
+))
+def test_raw_libretro_id_missing(suffix: str, tmp_path: Path) -> None:
+    '''RetroArch never uses the CRC32 of files with the extension of an archive or of an image it reads.'''
+    path = tmp_path / f'file.{suffix}'
+    path.write_bytes(b'arbitrary data')
+    check_libretro_id(UnknownRaw(path), None)

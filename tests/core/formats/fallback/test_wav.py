@@ -13,6 +13,7 @@ import pytest
 lazy from frit.core.formats.fallback import GenericWAV
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import FormatMatch
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -31,6 +32,7 @@ def test_generic_wav(tmp_path: Path, signature: bytes, endian: str) -> None:
     assert FORMAT_REGISTRY['wav'] is GenericWAV
     assert FORMAT_REGISTRY.detect_format(path) == [(GenericWAV, FormatMatch.FULL_MATCH)]
     rom = GenericWAV(path)
+    check_ids(rom, path.read_bytes())
     assert rom.info['channels'] == 1
     assert rom.info['sample_rate'] == 8000
     assert rom.info['sample_width'] == 8

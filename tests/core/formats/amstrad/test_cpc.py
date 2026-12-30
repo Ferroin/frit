@@ -31,6 +31,7 @@ lazy from frit.core.rom.magnetic.base import MagneticMedia
 lazy from frit.core.rom.magnetic.disk.dsk import read_dsk
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.formats.microsoft.helpers import Volume, floppy
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -201,6 +202,7 @@ def test_generic_dsk(
     assert generic.file_match(_write(tmp_path, data, 'renamed.bin')) is FormatMatch.STRUCTURE_MATCH
 
     rom = generic(path)
+    check_ids(rom, data)
     assert rom.dsk is not None and (rom.dsk.extended, rom.dsk.tracks) == (extended, 35)
     assert rom.media is ROMMedia.UNKNOWN
     assert rom.filesystem is None

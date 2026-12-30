@@ -12,6 +12,7 @@ from frit.core.formats.sinclair.zx_spectrum import TD0 as SpectrumTD0
 from frit.core.rom.base import ROMMedia
 from frit.core.rom.magnetic.disk.td0 import td0_crc
 from frit.core.types.format import FormatMatch
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -53,6 +54,7 @@ def test_generic_td0_detection_and_metadata(tmp_path: Path) -> None:
     assert FORMAT_REGISTRY.detect_format(path) == [(GenericTD0, FormatMatch.FULL_MATCH)]
     assert SpectrumTD0.file_match(path) is FormatMatch.NO_MATCH
     rom = GenericTD0(path)
+    check_ids(rom, path.read_bytes())
     assert rom.META.platform is Platform.UNKNOWN
     assert rom.media is ROMMedia.UNKNOWN
     assert rom.info['version'] == '2.1'

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Self, cast
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
-from ...rom.hash import RANotSupported
+from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
@@ -84,7 +84,7 @@ class AmigaHunkExecutable(
     headers=(AmigaHunkHeader,),
     file_size=FileSizeConstraint(minimum=0x14),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''An AmigaOS Hunk executable file.'''
     __slots__ = ()

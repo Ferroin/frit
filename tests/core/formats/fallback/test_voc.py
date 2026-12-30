@@ -14,6 +14,7 @@ lazy from frit.core.formats.amstrad.cpc import CPCVOC
 lazy from frit.core.formats.fallback import GenericVOC
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import FormatMatch
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -34,6 +35,7 @@ def test_generic_voc(tmp_path: Path, codec: int) -> None:
     assert CPCVOC.file_match(path) is FormatMatch.NO_MATCH
     assert FORMAT_REGISTRY.detect_format(path) == [(GenericVOC, FormatMatch.FULL_MATCH)]
     rom = GenericVOC(path)
+    check_ids(rom, path.read_bytes())
     assert rom.info['version'] == (1, 20)
     assert rom.info['data_offset'] == 28
     assert rom.info['blocks'] == 2

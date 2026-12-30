@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
-from ...rom.hash import RANotSupported
+from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFMHeader
 from ...types.format import PRIORITY_FALLBACK
@@ -37,7 +37,7 @@ class GenericMFM(
     headers=(MFMHeader,),
     file_size=FileSizeConstraint(minimum=MFM_HEADER_SIZE),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
     multi_image=True,
 ):
     '''HxC MFM floppy disk images without a more specific platform match.'''

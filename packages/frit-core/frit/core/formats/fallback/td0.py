@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
-from ...rom.hash import RANotSupported
+from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.magnetic.base import MagneticMedia
 from ...rom.magnetic.disk.td0 import td0_info
 from ...rom.validated import ValidatedImage
@@ -36,7 +36,7 @@ class GenericTD0(
     media_types=_MEDIA,
     file_size=FileSizeConstraint(minimum=13),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
     multi_image=True,
 ):
     '''TeleDisk (TD0) floppy disk images without a more specific platform match.'''

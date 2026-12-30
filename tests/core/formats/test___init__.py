@@ -151,7 +151,20 @@ def test_isz_libretro_cache_action(plugin_id: str, format_id: str) -> None:
 
 
 @pytest.mark.parametrize(('plugin_id', 'format_ids'), (
+    ('apple_macos', ('apple-macos-pef',)),
+    ('commodore_amiga', ('commodore-amiga-hunk',)),
     ('dosbox_pure', ('dosbox-pure-dosc', 'dosbox-pure-dosz')),
+    ('fallback_coff', ('unknown-coff',)),
+    ('fallback_csw', ('unknown-csw',)),
+    ('fallback_d88', ('unknown-d88',)),
+    ('fallback_dsk', ('unknown-dsk', 'unknown-edsk')),
+    ('fallback_elf', ('unknown-elf',)),
+    ('fallback_mfm', ('unknown-mfm',)),
+    ('fallback_raw', ('unknown-raw',)),
+    ('fallback_td0', ('unknown-td0',)),
+    ('fallback_tzx', ('unknown-tzx',)),
+    ('fallback_voc', ('unknown-voc',)),
+    ('fallback_wav', ('unknown-wav',)),
     ('ibm_pc', (
         'ibm-pc-dsk', 'ibm-pc-edsk', 'ibm-pc-floppy', 'ibm-pc-hd-raw', 'ibm-pc-mfm', 'ibm-pc-qcow', 'ibm-pc-qcow2', 'ibm-pc-td0', 'ibm-pc-vhd',
     )),
