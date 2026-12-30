@@ -1957,6 +1957,18 @@ detectable geometry and partition cues.
 [Libretro core documentation](https://docs.libretro.com/library/neko_project_ii_kai/),
 [Format documentation](https://github.com/AZO234/NP2kai/blob/5939e0c6d5985c4c08fc70f289a83290e5d3e6f7/fdd/sxsihdd.c)
 
+#### NEC PC-9800 / PC-9801 NP2kai launcher descriptor
+
+- **Support Planned**: Yes
+- **File Extensions**: Descriptor `.cmd`, referenced floppy, hard disk, and CD-ROM images
+
+Plain-text UTF-8 command-line script starting with `np2kai` (or listing image paths directly) followed by quoted or
+unquoted paths to floppy, hard disk, and CD-ROM images resolved relative to the descriptor or as absolute paths, which
+NP2kai mounts by extension. FRIT has no selection path for this format.
+
+[NP2kai repository](https://github.com/AZO234/NP2kai),
+[Libretro Neko Project II Kai documentation](https://docs.libretro.com/library/neko_project_ii_kai/)
+
 ### Nichibutsu My Vision
 
 #### Nichibutsu My Vision cartridge dump

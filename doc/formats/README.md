@@ -821,6 +821,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Multi-platform sound rip in VGM format](./UNSUPPORTED.md#multi-platform-sound-rip-in-vgm-format) | ❌ | ❌ | ❌ | — | — |
 | [Namco System 246 / 256 arcade game descriptor in ACGAME format](./UNSUPPORTED.md#namco-system-246--256-arcade-game-descriptor-in-acgame-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC Engine sound rip in HES format](./rom/nec.md#nec-pc-engine-sound-rip-in-hes-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [NEC PC-9800 / PC-9801 NP2kai launcher descriptor](./UNSUPPORTED.md#nec-pc-9800--pc-9801-np2kai-launcher-descriptor) | ❌ | ❌ | ❌ | — | — |
 | [NES / Famicom sound rip in NSF format](./rom/nintendo.md#nes--famicom-sound-rip-in-nsf-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [NES / Famicom sound rip in NSFe format](./rom/nintendo.md#nes--famicom-sound-rip-in-nsfe-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Nintendo Game Boy Advance sound rip in GSF format](./rom/nintendo.md#nintendo-game-boy-advance-sound-rip-in-gsf-format) | ✅ | ✅ | ❌ | — | ❌ |
