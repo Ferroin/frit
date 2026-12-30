@@ -798,6 +798,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Commodore PC64 file container in P00 / S00 / U00 / R00 format](./UNSUPPORTED.md#commodore-pc64-file-container-in-p00--s00--u00--r00-format) | ❌ | ❌ | ❌ | — | — |
 | [DOSBox Pure configuration overlay in DOSC format](./rom/dosbox.md#dosbox-pure-configuration-overlay-in-dosc-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
 | [EasyRPG game launcher descriptor](./UNSUPPORTED.md#easyrpg-game-launcher-descriptor) | ❌ | ❌ | ❌ | — | — |
+| [Galaksija memory snapshot in GAL format](./UNSUPPORTED.md#galaksija-memory-snapshot-in-gal-format) | ❌ | ❌ | ❌ | — | — |
 | [GamePark GP32 firmware dump](./UNSUPPORTED.md#gamepark-gp32-firmware-dump) | ❌ | ❌ | ❌ | — | — |
 | [Java ME application descriptor in JAD format](./rom/j2me.md#java-me-application-descriptor-in-jad-format) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [Jupiter Cantab Jupiter Ace snapshot in ACE format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-snapshot-in-ace-format) | ❌ | ❌ | ❌ | — | — |
