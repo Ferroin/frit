@@ -716,6 +716,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [MS-DOS batch script](./rom/microsoft.md#ms-dos-batch-script) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [MS-DOS executable in MZ format](./rom/microsoft.md#ms-dos-executable-in-mz-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [MS-DOS program in COM format](./rom/microsoft.md#ms-dos-program-in-com-format) | ⚠️ | ✅ | ❌ | — | ✅ |
+| [Mythroad application package in MRP format](./UNSUPPORTED.md#mythroad-application-package-in-mrp-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo 3DS application bundle in BCCI format](./rom/nintendo.md#nintendo-3ds-application-bundle-in-bcci-format) | ✅ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Nintendo 3DS application bundle in BCXI format](./rom/nintendo.md#nintendo-3ds-application-bundle-in-bcxi-format) | ✅ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Nintendo 3DS distribution archive in CIA format](./rom/nintendo.md#nintendo-3ds-distribution-archive-in-cia-format) | ✅ | ⚠️ | ✅ | ⚠️ | ❌ |
