@@ -663,8 +663,8 @@ class LibRetro3DSID(
 ):
     '''Deferred hash for the libretro playlist ID of a 3DS image.
 
-       RetroArch's database scanner identifies `.3ds` and `.cci` files by the product code in the header of their
-       executable NCCH partition, recorded as `<product code>|serial`. Files with no readable product code, and
+       RetroArch's database scanner identifies `.3ds`, `.cci`, and `.cxi` files by the product code in the header
+       of their executable NCCH partition, recorded as `<product code>|serial`. Files with no readable product code, and
        files with other extensions, such as Z3DS images, are identified by the CRC32 of the file as stored,
        recorded as `<CRC32>|crc` with the CRC32 written as 8 uppercase hexadecimal digits.'''
     __slots__ = (
@@ -677,7 +677,7 @@ class LibRetro3DSID(
     def update(self: Self, rom: ROM) -> None:
         data = rom['raw']
         with preserve_stream_position(data):
-            if rom.path.suffix.lower() in {'.3ds', '.cci'} and (code := _libretro_product_code(data)) is not None:
+            if rom.path.suffix.lower() in {'.3ds', '.cci', '.cxi'} and (code := _libretro_product_code(data)) is not None:
                 self.__value = f'{code}|serial'
                 return
 

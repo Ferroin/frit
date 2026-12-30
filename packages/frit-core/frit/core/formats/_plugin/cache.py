@@ -3,10 +3,14 @@
 
 '''Cache compatibility helpers shared by the built-in ROM format plugins.'''
 
-from typing import ClassVar, Self
+from typing import TYPE_CHECKING, ClassVar, Self
 
-from ...plugin import FormatPlugin
+from ...plugin import FormatPlugin, PluginKind
 lazy from ...plugin import ROMInfoCacheAction
+lazy from ...registry import FORMAT_REGISTRY
+
+if TYPE_CHECKING:
+    from collections.abc import Collection
 
 
 def crossed_release(previous: str, current: str, release: tuple[int, int, int]) -> bool:
@@ -38,3 +42,33 @@ class PlatformDetectionPlugin(FormatPlugin):
         if format_id in self._IDENTIFIER_CHANGED_FORMATS and crossed_release(previous_version, current_version, (0, 3, 0)):
             return ROMInfoCacheAction.REFRESH_ALL
         return super().rom_info_cache_action(format_id, previous_version, current_version)
+
+
+def libretro_id_plugin(
+    plugin_id: str, *, module: str, name: str, target_module: str, changed_formats: Collection[str],
+) -> type[FormatPlugin]:
+    '''Build a FormatPlugin subclass for the formats of `target_module` that refreshes reports with outdated libretro IDs.
+
+       `changed_formats` holds the IDs of the formats with a libretro ID that changed after 0.3.0. The other arguments
+       are as described for frit.core.plugin.format_plugin().'''
+
+    class _LibRetroIDPlugin(
+        FormatPlugin,
+        name=name,
+        kind=PluginKind.ROM,
+        registry=lambda: FORMAT_REGISTRY,
+        modules=(target_module,),
+    ):
+        __slots__ = ()
+
+        def rom_info_cache_action(
+            self: Self, format_id: str, previous_version: str, current_version: str,
+        ) -> ROMInfoCacheAction:
+            if format_id in changed_formats and crossed_release(previous_version, current_version, (0, 3, 0)):
+                return ROMInfoCacheAction.REFRESH_ALL
+            return super().rom_info_cache_action(format_id, previous_version, current_version)
+
+    _LibRetroIDPlugin.__module__ = module
+    _LibRetroIDPlugin.__name__ = f'{plugin_id}_plugin'
+    _LibRetroIDPlugin.__qualname__ = f'{plugin_id}_plugin'
+    return _LibRetroIDPlugin

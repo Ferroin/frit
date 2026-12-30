@@ -15,7 +15,7 @@
 
 from typing import TYPE_CHECKING
 
-from ._plugin.cache import PlatformDetectionPlugin, crossed_release
+from ._plugin.cache import PlatformDetectionPlugin, crossed_release, libretro_id_plugin
 from ._plugin.chd import CHDCDPluginConfig, chd_plugin
 from ._plugin.ds import DSPlugin
 from ._plugin.neosd import NeoSDPlugin
@@ -286,6 +286,11 @@ _CHD_CHANGES: Final = frozendict({
     }),
     # The libretro ID uses the data track that RetroArch selects.
     ('threedo', 'threedo'): frozendict({'3do-3do-chd': (0, 3, 0), '3do-3do-cue': (0, 3, 0), '3do-3do-isz': (0, 3, 0)}),
+})
+# Formats with a libretro ID that changed after 0.3.0, for modules with plugins that need nothing else.
+_LIBRETRO_ID_CHANGES: Final = frozendict({
+    # The product code is used for CXI files.
+    ('nintendo', 'n3ds'): frozenset({'nintendo-3ds-cxi'}),
 })
 
 
@@ -739,6 +744,16 @@ _CONFIGURED_PLUGINS: Final = frozendict({
             changed_formats=_CHD_CHANGES.get(key, frozendict()),
         )
         for key, (cd, dvd) in _CHD_PLUGINS.items()
+    },
+    **{
+        key: libretro_id_plugin(
+            f'{key[0]}_{key[1]}',
+            module=__name__,
+            name=f'Built-in {key[0]} {key[1]} ROM formats',
+            target_module=f'{__name__}.{key[0]}.{key[1]}',
+            changed_formats=changed,
+        )
+        for key, changed in _LIBRETRO_ID_CHANGES.items()
     },
 })
 FRIT_PLUGINS: Final = frozendict({

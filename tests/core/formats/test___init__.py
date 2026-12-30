@@ -160,9 +160,10 @@ def test_isz_libretro_cache_action(plugin_id: str, format_id: str) -> None:
     ('microsoft_windows', (
         'microsoft-windows-le', 'microsoft-windows-lx', 'microsoft-windows-ne', 'microsoft-windows-pe', 'microsoft-windows-pe32plus',
     )),
+    ('nintendo_n3ds', ('nintendo-3ds-cxi',)),
 ))
-def test_pc_libretro_id_cache_action(plugin_id: str, format_ids: tuple[str, ...]) -> None:
-    '''Files MUST be hashed again for the release that gives them a libretro ID.'''
+def test_libretro_id_cache_action(plugin_id: str, format_ids: tuple[str, ...]) -> None:
+    '''Files MUST be hashed again for the release that gives them a libretro ID or changes it.'''
     plugin_type = export_module.FRIT_PLUGINS[plugin_id]
     assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
     plugin = plugin_type(None)
