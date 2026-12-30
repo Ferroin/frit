@@ -786,6 +786,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Atari ST TOS firmware image](./rom/atari.md#atari-st-tos-firmware-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [Bandai WonderSwan sound rip in WSR format](./rom/bandai.md#bandai-wonderswan-sound-rip-in-wsr-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [BizHawk Multidisk Bundler XML](./rom/bizhawk.md#bizhawk-multidisk-bundler-xml) | ✅ | ✅ | ❌ | — | ❌ |
+| [Commodore 8-bit VICE flip list in VFL format](./UNSUPPORTED.md#commodore-8-bit-vice-flip-list-in-vfl-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga encrypted Kickstart firmware image](./UNSUPPORTED.md#commodore-amiga-encrypted-kickstart-firmware-image) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga Kickstart firmware image](./UNSUPPORTED.md#commodore-amiga-kickstart-firmware-image) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga unpacked WHDLoad installation](./UNSUPPORTED.md#commodore-amiga-unpacked-whdload-installation) | ❌ | ❌ | ❌ | — | — |

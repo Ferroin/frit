@@ -721,6 +721,18 @@ and the SPI flash payload.
 [Tapecart TCRT Format specification](https://github.com/ikorb/tapecart/blob/master/doc/TCRT%20Format.md),
 [Libretro VICE documentation](https://docs.libretro.com/library/vice/)
 
+#### Commodore 8-bit VICE flip list in VFL format
+
+- **Support Planned**: Yes
+- **File Extensions**: Descriptor `.vfl` and referenced disk images (such as `.d64`, `.g64`, `.d71`, `.d81`)
+
+Plain-text VICE multi-disk playlist beginning with `# Vice fliplist file` (or `; Vice fliplist file`), followed by
+`UNIT <n>` directives and one disk image path per line resolved relative to the descriptor or as absolute paths. FRIT
+has no selection path for this format.
+
+[VICE Emulator Documentation](https://vice-emu.sourceforge.io/),
+[Libretro VICE documentation](https://docs.libretro.com/library/vice/)
+
 ### Commodore Amiga
 
 #### Commodore Amiga floppy disk image in HxC MFM format
