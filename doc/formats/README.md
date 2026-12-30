@@ -816,6 +816,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [M3U Playlist](./rom/media.md#m3u-playlist) | ✅ | ✅ | ❌ | — | ✅ |
 | [Mednafen Apple II configuration in MAI format](./rom/apple.md#mednafen-apple-ii-configuration-in-mai-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Microsoft Xbox 360 game archive in ZAR format](./UNSUPPORTED.md#microsoft-xbox-360-game-archive-in-zar-format) | ❌ | ❌ | ❌ | — | — |
+| [MSX / Sega Master System / Game Gear sound rip in KSS format](./UNSUPPORTED.md#msx--sega-master-system--game-gear-sound-rip-in-kss-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC Engine sound rip in HES format](./rom/nec.md#nec-pc-engine-sound-rip-in-hes-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [NES / Famicom sound rip in NSF format](./rom/nintendo.md#nes--famicom-sound-rip-in-nsf-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [NES / Famicom sound rip in NSFe format](./rom/nintendo.md#nes--famicom-sound-rip-in-nsfe-format) | ✅ | ✅ | ❌ | — | ❌ |

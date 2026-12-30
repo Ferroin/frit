@@ -1782,6 +1782,21 @@ supplied from MicroW8's base module template.
 [MicroW8 repository](https://github.com/exoticorn/microw8),
 [Libretro MicroW8 documentation](https://docs.libretro.com/library/microw8/)
 
+### MSX / Sega Master System / Game Gear
+
+#### MSX / Sega Master System / Game Gear sound rip in KSS format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.kss`
+
+Little-endian Z80 sound rip starting with `KSCC` (16-byte standard header) or `KSSX` (extended header with extra size
+byte at `0x0E`). The header records load, init, and play addresses, data length, bank configuration, and sound chip
+flags before the Z80 payload and optional banks.
+
+[KSS File Format specification](https://vgmrips.net/wiki/KSS_File_Format),
+[Game Music Emu](https://github.com/libgme/game-music-emu),
+[Libretro Game Music Emu documentation](https://docs.libretro.com/library/gme/)
+
 ### NEC PC-9800 / PC-9801
 
 #### NEC PC-9800 / PC-9801 floppy disk image in HxC MFM format
