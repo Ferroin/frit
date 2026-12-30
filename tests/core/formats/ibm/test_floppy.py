@@ -17,8 +17,10 @@ from frit.core.rom.header.exceptions import BadHeader
 from frit.core.rom.magnetic.base import MagneticMedia
 from frit.core.types.format import FormatMatch
 lazy from frit.core.file import open_file
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from frit.core.rom.base import ROM
@@ -524,3 +526,18 @@ def test_dsk_transcode_rejects_zero_tracks(extended: bool) -> None:
     image[0x30] = 0
     with pytest.raises(ValueError, match='no tracks'):
         pc.transcode_dsk(bytes(image), extended=extended)
+
+
+@pytest.mark.parametrize(('name', 'format_class', 'build'), (
+    ('floppy.img', RawFloppy, bytes),
+    ('floppy.ima', RawFloppy, bytes),
+    ('floppy.dsk', PCStandardDSK, _dsk),
+    ('extended.dsk', PCExtendedDSK, _edsk),
+    ('floppy.mfm', PCMFMDisk, _mfm_fixture),
+))
+def test_libretro_id(name: str, format_class: type[ROM], build: Callable[[bytes], bytes], tmp_path: Path) -> None:
+    '''The libretro ID MUST be the CRC32 of the file, as RetroArch does not list the extensions of floppy images in extension_to_file_type().'''
+    data = build(_floppy())
+    path = tmp_path / name
+    path.write_bytes(data)
+    check_ids(format_class(path), data)

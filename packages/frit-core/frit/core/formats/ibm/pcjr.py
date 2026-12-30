@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Final
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import HeaderROM
-from ...rom.hash import RANotSupported
+from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
@@ -51,7 +51,7 @@ class PCjrCartridge(
     canonical_extension='.bin',
     file_size=FileSizeConstraint(minimum=0x201, maximum=0x10200),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''A JrRipCart image with a 512-byte header and cartridge payload.'''
     __slots__ = ()

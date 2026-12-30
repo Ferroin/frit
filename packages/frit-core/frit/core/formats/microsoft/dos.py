@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Final, Self, cast
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
-from ...rom.hash import RANotSupported
+from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
@@ -105,7 +105,7 @@ class DOSMZExecutable(
     headers=(DOSMZHeader,),
     file_size=FileSizeConstraint(minimum=0x20),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''An MS-DOS executable in MZ format.'''
     __slots__ = ()
@@ -122,7 +122,7 @@ class DOSBatchScript(
     headers=(),
     file_size=FileSizeConstraint(minimum=1),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''A plain-text batch script for the MS-DOS command processor.'''
     __slots__ = ()
@@ -153,7 +153,7 @@ class DOSCOMProgram(
     headers=(),
     file_size=FileSizeConstraint(minimum=1, maximum=0xff00),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''A headerless program loaded at offset 0x0100 by MS-DOS.'''
     __slots__ = ()

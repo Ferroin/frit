@@ -150,15 +150,28 @@ def test_isz_libretro_cache_action(plugin_id: str, format_id: str) -> None:
     assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
 
 
-def test_dosbox_pure_cache_action() -> None:
-    '''Reports of game packages MUST be made again for the release that lists their softpatches, unless they are hashed again anyway.'''
-    plugin_type = export_module.FRIT_PLUGINS['dosbox_pure']
+@pytest.mark.parametrize(('plugin_id', 'format_ids'), (
+    ('dosbox_pure', ('dosbox-pure-dosc', 'dosbox-pure-dosz')),
+    ('ibm_pc', (
+        'ibm-pc-dsk', 'ibm-pc-edsk', 'ibm-pc-floppy', 'ibm-pc-hd-raw', 'ibm-pc-mfm', 'ibm-pc-qcow', 'ibm-pc-qcow2', 'ibm-pc-td0', 'ibm-pc-vhd',
+    )),
+    ('ibm_pcjr', ('ibm-pcjr-jrc',)),
+    ('microsoft_dos', ('microsoft-dos-bat', 'microsoft-dos-com', 'microsoft-dos-mz')),
+    ('microsoft_windows', (
+        'microsoft-windows-le', 'microsoft-windows-lx', 'microsoft-windows-ne', 'microsoft-windows-pe', 'microsoft-windows-pe32plus',
+    )),
+))
+def test_pc_libretro_id_cache_action(plugin_id: str, format_ids: tuple[str, ...]) -> None:
+    '''Files MUST be hashed again for the release that gives them a libretro ID.'''
+    plugin_type = export_module.FRIT_PLUGINS[plugin_id]
     assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
     plugin = plugin_type(None)
-    assert plugin.rom_info_cache_action('dosbox-pure-dosz', '0.2.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
-    assert plugin.rom_info_cache_action('dosbox-pure-dosz', '0.3.0', '0.3.1') is ROMInfoCacheAction.REFRESH_METADATA
-    assert plugin.rom_info_cache_action('dosbox-pure-dosz', '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
-    assert plugin.rom_info_cache_action('dosbox-pure-dosc', '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
+    for format_id in format_ids:
+        assert format_id in export_module.REGISTRY.formats
+        assert plugin.rom_info_cache_action(format_id, '0.2.0', '0.4.0') is ROMInfoCacheAction.REFRESH_ALL
+        assert plugin.rom_info_cache_action(format_id, '0.3.0', '0.3.1') is ROMInfoCacheAction.REFRESH_ALL
+        assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
+    assert plugin.rom_info_cache_action('unrelated', '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
 
 
 def test_nuon_cache_action() -> None:

@@ -24,7 +24,7 @@ from ..platform import Platform
 from ...rom.base import ROM, FileSizeConstraint, ROMFile, ROMPart
 from ...rom.convert import ROMConverter
 from ...rom.fs.filesystem import _Extent, _Stream
-from ...rom.hash import RANotSupported
+from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
@@ -1539,7 +1539,7 @@ class RawHardDisk(
     headers=(),
     file_size=_RAW_SIZE,
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''An image containing the disk's logical sectors in order.'''
     __slots__ = ()
@@ -1593,7 +1593,7 @@ class QCOW2(
     file_size=FileSizeConstraint(minimum=72),
     supports_softpatching=False,
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''A QCOW2 disk exposing the active unencrypted guest disk.'''
     __slots__ = ('_layout',)
@@ -1662,7 +1662,7 @@ class QCOW(
     file_size=FileSizeConstraint(minimum=48),
     supports_softpatching=False,
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''QCOW v1 disk image with a seekable unencrypted guest view.'''
     __slots__ = ('_layout',)
@@ -1726,7 +1726,7 @@ class VHD(
     file_size=FileSizeConstraint(minimum=1023),
     supports_softpatching=False,
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''Fixed, dynamic, or differencing Microsoft VHD disk image.'''
     __slots__ = ('_layout',)
@@ -1862,7 +1862,7 @@ class RawFloppy(
     headers=(),
     file_size=FileSizeConstraint(minimum=MIN_FLOPPY, maximum=MAX_FLOPPY, alignment=SECTOR_SIZE),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''An IBM PC diskette stored as consecutive 512-byte sectors.'''
     __slots__ = ('_geometry',)
@@ -1978,7 +1978,7 @@ class PCStandardDSK(
     headers=(CPCDSKHeader,),
     file_size=FileSizeConstraint(minimum=0x100),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''Standard CPCEMU DSK holding an IBM PC floppy diskette.'''
     __slots__ = ()
@@ -2006,7 +2006,7 @@ class PCExtendedDSK(
     headers=(CPCExtendedDSKHeader,),
     file_size=FileSizeConstraint(minimum=0x100),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''Extended CPCEMU DSK holding an IBM PC floppy diskette.'''
     __slots__ = ()
@@ -2035,7 +2035,7 @@ class PCMFMDisk(
     headers=(MFMHeader,),
     file_size=FileSizeConstraint(minimum=MFM_HEADER_SIZE),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''IBM PC HxC MFM track bitstreams.'''
     __slots__ = ('_mfm', '_geometry')
@@ -2093,7 +2093,7 @@ class PCTeleDisk(
     headers=(TD0Header,),
     file_size=FileSizeConstraint(minimum=TD0_MIN_SIZE),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''IBM PC Sydex TeleDisk track and sector records.'''
     __slots__ = ('_td0', '_geometry')

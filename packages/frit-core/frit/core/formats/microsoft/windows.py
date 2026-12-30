@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Self, cast
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
-from ...rom.hash import RANotSupported
+from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import HeaderFieldMeta
@@ -92,7 +92,7 @@ class WindowsNEExecutable(
     headers=(WindowsNEHeader,),
     file_size=FileSizeConstraint(minimum=0x80),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''A 16-bit Windows New Executable (NE) file.'''
     __slots__ = ()
@@ -175,7 +175,7 @@ class WindowsLEExecutable(
     headers=(WindowsLEHeader,),
     file_size=FileSizeConstraint(minimum=0x80),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''A Windows Linear Executable (LE) file.'''
     __slots__ = ()
@@ -211,7 +211,7 @@ class WindowsLXExecutable(
     headers=(WindowsLXHeader,),
     file_size=FileSizeConstraint(minimum=0x80),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''A Linear Executable (LX) file.'''
     __slots__ = ()
@@ -294,7 +294,7 @@ class WindowsPEExecutable(
     headers=(WindowsPEHeader,),
     file_size=FileSizeConstraint(minimum=0x9c),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''A 32-bit Windows Portable Executable (PE32) file.'''
     __slots__ = ()
@@ -330,7 +330,7 @@ class WindowsPE32PlusExecutable(
     headers=(WindowsPE32PlusHeader,),
     file_size=FileSizeConstraint(minimum=0x9c),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''A 64-bit Windows Portable Executable (PE32+) file.'''
     __slots__ = ()

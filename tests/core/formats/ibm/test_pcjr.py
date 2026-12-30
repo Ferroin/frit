@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from frit.core.formats.ibm.pcjr import PCjrCartridge
 from frit.core.types.format import FormatMatch
 lazy from tests.helpers import canonical_files
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -37,3 +38,14 @@ def test_jrc_bad_signature_and_truncated_payload(tmp_path: Path) -> None:
     path = tmp_path / 'empty.jrc'
     path.write_bytes(b'PCjr' + bytes(508))
     assert PCjrCartridge.file_match(path) is FormatMatch.INVALID
+
+
+def test_libretro_id(tmp_path: Path) -> None:
+    '''The libretro ID MUST be the CRC32 of the file, as RetroArch does not list `.jrc` in extension_to_file_type().'''
+    data = b'PCjr' + bytes(range(254)) * 2 + b'\x55\xaa\x01' + bytes(509)
+    path = tmp_path / 'program.jrc'
+    path.write_bytes(data)
+    rom = PCjrCartridge(path)
+    # The header is part of the file that RetroArch reads.
+    assert rom['data'].size == len(data) - 0x200
+    check_ids(rom, data)

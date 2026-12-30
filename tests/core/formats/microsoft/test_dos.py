@@ -3,16 +3,22 @@
 
 '''Tests for MS-DOS program formats.'''
 
+import struct
+
 from typing import TYPE_CHECKING
-lazy import struct
+
+import pytest
 
 from frit.core.formats import REGISTRY as FORMAT_REGISTRY
 from frit.core.formats.microsoft.dos import DOSBatchScript, DOSCOMProgram, DOSMZExecutable
 from frit.core.formats.platform import Platform
 from frit.core.types.format import FormatMatch
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from frit.core.rom.base import ROM
 
 
 def _build_dos_mz(*, magic: bytes = b'MZ', relocs: int = 0) -> bytes:
@@ -84,3 +90,15 @@ def test_batch_supports_bell_and_ansi_sequences(tmp_path: Path) -> None:
     path.write_bytes(payload)
     assert DOSBatchScript.file_match(path) is FormatMatch.HEURISTIC_MATCH
     assert DOSBatchScript(path)['raw'].read() == payload
+
+
+@pytest.mark.parametrize(('name', 'format_class', 'data'), (
+    ('program.exe', DOSMZExecutable, _build_dos_mz(relocs=1)),
+    ('start.bat', DOSBatchScript, b'@echo off\r\nREM \x82\r\n\x1a\0'),
+    ('program.com', DOSCOMProgram, b'\xb4\x4c\xcd\x21'),
+))
+def test_libretro_id(name: str, format_class: type[ROM], data: bytes, tmp_path: Path) -> None:
+    '''The libretro ID MUST be the CRC32 of the file, as RetroArch does not list `.exe`, `.bat`, or `.com` in extension_to_file_type().'''
+    path = tmp_path / name
+    path.write_bytes(data)
+    check_ids(format_class(path), data)

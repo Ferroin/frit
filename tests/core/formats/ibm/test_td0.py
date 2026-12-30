@@ -13,6 +13,7 @@ from frit.core.formats.ibm.pc import PCStandardDSK, PCTeleDisk, RawFloppy
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.rom.magnetic.disk.td0 import td0_crc
 from frit.core.types.format import FormatMatch
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -57,6 +58,8 @@ def test_advanced_compression_and_comment(tmp_path: Path) -> None:
     assert PCTeleDisk.file_match(path) is FormatMatch.HEURISTIC_MATCH
     assert disk.info['comment'] == 'A\nxyz'
     assert disk['disk'].read() == b'AB' * 256
+    # RetroArch reads the file as it is stored, without decompressing it.
+    check_ids(disk, path.read_bytes())
     with pytest.raises(ValueError, match='TeleDisk capture information'):
         RawFloppy.convert(disk, tmp_path / 'comment.ima')
 
@@ -180,3 +183,13 @@ def test_huffman_frequency_rescaling() -> None:
             node = parent
         assert tree.read_symbol(reversed(bits)) == expected
     assert tree.frequencies[pc._ROOT] < 32768
+
+
+def test_libretro_id(tmp_path: Path) -> None:
+    '''The libretro ID MUST be the CRC32 of the file, as RetroArch does not list `.td0` in extension_to_file_type().'''
+    data = _header() + _track(1) + _record(b'AB' * 256) + b'\x05\x00\x01\x00\x01AB\xff'
+    path = tmp_path / 'floppy.td0'
+    path.write_bytes(data)
+    rom = PCTeleDisk(path)
+    assert rom['disk'].read() == b'AB' * 256
+    check_ids(rom, data)

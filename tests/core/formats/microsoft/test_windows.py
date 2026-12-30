@@ -3,8 +3,11 @@
 
 '''Tests for Microsoft Windows NE, LE, LX, PE, and PE32+ executable formats.'''
 
+import struct
+
 from typing import TYPE_CHECKING
-lazy import struct
+
+import pytest
 
 from frit.core.formats import REGISTRY as FORMAT_REGISTRY
 from frit.core.formats.microsoft.dos import DOSMZExecutable
@@ -17,9 +20,12 @@ from frit.core.formats.microsoft.windows import (
 )
 from frit.core.formats.platform import Platform
 from frit.core.types.format import FormatMatch
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from frit.core.rom.base import ROM
 
 
 def _mz_stub(lfanew: int = 0x40) -> bytes:
@@ -113,3 +119,17 @@ def test_windows_pe_and_pe32_plus(tmp_path: Path) -> None:
     h64 = WindowsPE32PlusExecutable(pe64).headers['Windows PE32+ header']
     assert h64['Machine'].value == 'AMD64'
     assert h64['Image Base'].value == 0x1_4000_0000
+
+
+@pytest.mark.parametrize(('name', 'format_class', 'data'), (
+    ('win16.exe', WindowsNEExecutable, _build_ne()),
+    ('driver.vxd', WindowsLEExecutable, _build_le_lx(b'LE')),
+    ('library.dll', WindowsLXExecutable, _build_le_lx(b'LX')),
+    ('app32.exe', WindowsPEExecutable, _build_pe()),
+    ('app64.exe', WindowsPE32PlusExecutable, _build_pe(pe32_plus=True)),
+))
+def test_libretro_id(name: str, format_class: type[ROM], data: bytes, tmp_path: Path) -> None:
+    '''The libretro ID MUST be the CRC32 of the file, as RetroArch does not list the extensions of executables in extension_to_file_type().'''
+    path = tmp_path / name
+    path.write_bytes(data)
+    check_ids(format_class(path), data)
