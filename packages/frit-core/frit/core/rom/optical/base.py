@@ -942,7 +942,7 @@ class OpticalROM(
 
     def _separate_file_view(self: Self, source: DiscSource, name: str, data: ROMPart, part: str | None = None) -> ROMView:
         '''The view of a file separate from the one the image was loaded from.'''
-        if name in source.decoded_files:
+        if name in source.stored_files:
             derivations = frozenset({ViewDerivation.DECOMPRESSED})
             return ROMView(name=name, role=ROMViewRole.DERIVED, data=data, part=part, derivations=derivations)
         return ROMView(name=name, role=ROMViewRole.STORED, data=data, part=part, path=self._stored_path(data))
@@ -1021,7 +1021,8 @@ class DiscSource:
        it is of a DVD. `gd_rom` indicates that a TOC descriptor marks a high-density area.
        `session_starts` holds the number of the first track of each recorded CD session.
        `auxiliary_files` holds companion files other than the track data or descriptor.
-       `decoded_files` holds the names of the separate files whose data was decoded, rather than presented as stored.
+       `stored_files` maps the names of the separate files whose data in `files` was decoded, such as compressed images,
+       to their data as stored.
        `shared_names` maps the names of the files that can be renamed together to the ends of their names, as described
        for frit.core.rom.base.ROM.renamable_files.
        `chd` is the CHD reader when the image was loaded from a CHD.
@@ -1040,7 +1041,7 @@ class DiscSource:
     gd_rom: bool = False
     session_starts: tuple[int, ...] = ()
     auxiliary_files: frozendict[str, ROBinary] = frozendict()
-    decoded_files: frozenset[str] = frozenset()
+    stored_files: frozendict[str, ROBinary] = frozendict()
     shared_names: frozendict[str, str] = frozendict()
     chd: CHDFile | None = None
     has_raw_sectors: bool = True
@@ -1075,7 +1076,9 @@ def canonical_tracks(views: Sequence[ROMView], source: DiscSource) -> CanonicalD
 def retain_disc_sources(*sources: DiscSource, borrowed: tuple[object, ...] = ()) -> AbstractContextManager[None]:
     '''Close owned streams and decoders if analysis of the loaded discs fails.'''
     return retain_loaded_resources(
-        *(resource for source in sources for resource in (*source.files.values(), *source.auxiliary_files.values(), source.chd)),
+        *(resource for source in sources for resource in (
+            *source.stored_files.values(), *source.files.values(), *source.auxiliary_files.values(), source.chd,
+        )),
         borrowed=borrowed,
     )
 
@@ -1099,8 +1102,8 @@ class SiblingFiles(Mapping[str, 'ROBinary']):
        Files are kept in the order they are first opened. Files that cannot be opened raise KeyError. Files are
        opened with the container formats listed in `skip_container_formats` excluded, as described for
        frit.core.file.node.get_node(). If `decode` is given, it returns the stream to use for each opened file, and
-       `decoded` holds the names of the files for which it returned another stream than that of the file.'''
-    __slots__ = ('__directory', '__files', '__skip_container_formats', '__decode', '__decoded')
+       `stored` holds the streams of the files for which it returned another one.'''
+    __slots__ = ('__directory', '__files', '__skip_container_formats', '__decode', '__stored')
 
     def __init__(
         self: Self, directory: Path, skip_container_formats: Collection[str] = (), *,
@@ -1110,7 +1113,7 @@ class SiblingFiles(Mapping[str, 'ROBinary']):
         self.__files: dict[str, ROBinary] = {}
         self.__skip_container_formats = frozenset(skip_container_formats)
         self.__decode = decode
-        self.__decoded: set[str] = set()
+        self.__stored: dict[str, ROBinary] = {}
 
     def __getitem__(self: Self, key: str) -> ROBinary:
         if key not in self.__files:
@@ -1121,7 +1124,7 @@ class SiblingFiles(Mapping[str, 'ROBinary']):
                 raise KeyError(key) from exc
 
             if stream is not opened.file:
-                self.__decoded.add(key)
+                self.__stored[key] = opened.file
             self.__files[key] = stream
 
         return self.__files[key]
@@ -1133,9 +1136,9 @@ class SiblingFiles(Mapping[str, 'ROBinary']):
         return len(self.__files)
 
     @property
-    def decoded(self: Self) -> frozenset[str]:
-        '''The names of the opened files whose data was decoded.'''
-        return frozenset(self.__decoded)
+    def stored(self: Self) -> frozendict[str, ROBinary]:
+        '''The data as stored of the opened files whose data was decoded.'''
+        return frozendict(self.__stored)
 
     def path(self: Self, name: str) -> Path:
         '''The path of the file with the given name.'''
@@ -1232,7 +1235,7 @@ def _load_sheet(
         raw=ROMFile(file=file.unpatched_file, name=file.path.name),
         files=track_files,
         auxiliary_files=frozendict(auxiliary),
-        decoded_files=files.decoded,
+        stored_files=files.stored,
         shared_names=frozendict(shared),
         has_raw_sectors=not isinstance(sheet, CUESheet) or sheet.has_raw_sectors,
         separate_files=True,

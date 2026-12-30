@@ -272,6 +272,10 @@ def test_cbn_cue(tmp_path: Path) -> None:
         encoding='ascii',
     )
     rom = PlayStationCUE(cue)
+    # RetroArch does not decode CBN images, so it finds no serial number, and uses the CRC32 of the stored file.
+    assert retroarch_serial(encoded, 'game.cbin') is None
+    check_libretro_id(rom, retroarch_cue_crc(cue))
+    assert rom.hashes['libretro_crc'] == libretro_crc(encoded)
     assert tuple((view.name, view.role, view.part, view.derivations, view.path) for view in rom.match_views) == (
         ('game.cue', ROMViewRole.STORED, 'raw', frozenset(), cue),
         ('game.cbin', ROMViewRole.DERIVED, 'file01', frozenset({ViewDerivation.DECOMPRESSED}), None),
