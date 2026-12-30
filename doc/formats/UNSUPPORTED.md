@@ -3130,6 +3130,20 @@ The `TigerDMGC` cartridge string identifies the image, and the header gives the 
 
 Headerless dumps require real ROMs to establish detection heuristics.
 
+### VaporSpec
+
+#### VaporSpec cartridge in VAPORBIN format
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.vaporbin`
+
+Self-contained cartridge bundle for the VaporSpec fantasy console holding compiled bytecode and optional ROM asset
+data. Complete documentation of the binary header, magic signature (if any), and section layout from `minkcv/vm` is
+required to establish detection and parsing.
+
+[VaporSpec repository](https://github.com/minkcv/vm),
+[Libretro VaporSpec documentation](https://docs.libretro.com/library/vaporspec/)
+
 ### Videoton TV Computer
 
 #### Videoton TV Computer cassette program in CAS format

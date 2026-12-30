@@ -778,6 +778,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [TI-83 Plus flash application transfer file](./UNSUPPORTED.md#ti-83-plus-flash-application-transfer-file) | ❌ | ❌ | ❌ | — | — |
 | [TIC-80 cartridge](./rom/tic80.md#tic-80-cartridge) | ⚠️ | ⚠️ | ❌ | — | ✅ |
 | [Uzebox game dump](./rom/uzebox.md#uzebox-game-dump) | ⚠️ | ⚠️ | ❌ | — | ✅ |
+| [VaporSpec cartridge in VAPORBIN format](./UNSUPPORTED.md#vaporspec-cartridge-in-vaporbin-format) | ❌ | ❌ | ❌ | — | — |
 | [Vircon32 virtual console ROM](./rom/vircon32.md#vircon32-virtual-console-rom) | ✅ | ✅ | ❌ | — | ✅ |
 | [VM Labs NUON executable in BLES format](./rom/vmlabs.md#vm-labs-nuon-executable-in-bles-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [VM Labs NUON executable in COFF format](./rom/vmlabs.md#vm-labs-nuon-executable-in-coff-format) | ✅ | ✅ | ❌ | — | ❌ |
