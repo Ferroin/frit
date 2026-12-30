@@ -2573,6 +2573,17 @@ geometry and distinguish X1 images from similarly named formats on other systems
 
 [X Millennium floppy loader](https://github.com/r-type/xmil-libretro/blob/b07506c0cae31d260db28cb079148857d6ca2e93/fdd/fddfile.c)
 
+#### Sharp X1 X Millennium launcher descriptor
+
+- **Support Planned**: Yes
+- **File Extensions**: Descriptor `.cmd`, referenced floppy disk images
+
+Plain-text command-line launcher script used by the X Millennium libretro core to mount multiple floppy disk images on
+startup by listing their paths. FRIT has no selection path for this format.
+
+[xmil-libretro repository](https://github.com/r-type/xmil-libretro),
+[Libretro X Millennium documentation](https://docs.libretro.com/library/xmil/)
+
 ### Sharp X68000
 
 #### Sharp X68000 floppy disk image in HxC MFM format

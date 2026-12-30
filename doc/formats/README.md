@@ -845,6 +845,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sega Lindbergh Linux Loader launcher descriptor](./UNSUPPORTED.md#sega-lindbergh-linux-loader-launcher-descriptor) | ❌ | ❌ | ❌ | — | — |
 | [Sega Saturn sound rip in SSF format](./rom/sega.md#sega-saturn-sound-rip-in-ssf-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sega TMSS boot firmware image](./rom/sega.md#sega-tmss-boot-firmware-image) | ✅ | ✅ | ❌ | — | ❌ |
+| [Sharp X1 X Millennium launcher descriptor](./UNSUPPORTED.md#sharp-x1-x-millennium-launcher-descriptor) | ❌ | ❌ | ❌ | — | — |
 | [Sinclair ZX Spectrum multi-load snapshot in SLT format](./rom/sinclair.md#sinclair-zx-spectrum-multi-load-snapshot-in-slt-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum screen dump in SCR format](./rom/sinclair.md#sinclair-zx-spectrum-screen-dump-in-scr-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum snapshot in SNA format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-sna-format) | ⚠️ | ✅ | ❌ | — | ❌ |
