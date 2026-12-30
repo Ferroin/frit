@@ -89,7 +89,10 @@ def test_tgc(tmp_path: Path) -> None:
     assert GameCubeTGC.file_match(path) is FormatMatch.FULL_MATCH
     rom = GameCubeTGC(path)
     _assert_file(rom, 'data', 'file.bin', b'\x01\x02\x03')
+    # RetroArch does not read TGC images as disc images, so it identifies them by the CRC32 of the file.
     check_libretro_id(rom, libretro_crc(path.read_bytes()))
+    assert rom.hashes['libretro_derived_id'] == 'DL-DOL-GTSE-USA|serial'
+    assert rom.libretro_derived_id_first
     for target_format in (GameCubeISO, GameCubeRVZ):
         target = tmp_path / f'tgc.{target_format.META.id}'
         target_format.convert(rom, target)
