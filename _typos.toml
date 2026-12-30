@@ -60,4 +60,5 @@ extend-ignore-re = [
 ]
 
 [type.md.extend-words]
+aci = "aci"  # Apple II cassette interface image.
 gam = "gam"  # BBK electronic dictionary game package.

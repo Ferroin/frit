@@ -154,6 +154,18 @@ metadata, `META` holds key-value tags, and `STRM` (v2) or `RWCP`/`SLVD` (v3) hol
 [Applesauce A2R 3.x Disk Image Reference](https://applesaucefdc.com/a2r/),
 [Applesauce A2R 2.x Disk Image Reference](https://applesaucefdc.com/a2r2-reference/)
 
+#### Apple II cassette image in ACI format
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.aci`
+
+Digital cassette tape image format loaded by POM2 alongside `.wav` recordings without a documented magic header. A
+specification of the exact `.aci` binary container layout and representative freely licensed `.aci` samples are needed
+to establish detection and parsing.
+
+[POM2 Apple II emulator](https://github.com/habib256/pom2),
+[Libretro POM2 documentation](https://docs.libretro.com/library/pom2/)
+
 ### Apple Macintosh
 
 #### Apple Macintosh raw disk image
