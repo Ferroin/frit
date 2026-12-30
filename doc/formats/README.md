@@ -787,6 +787,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [VM Labs NUON program image in NUONROM-DISK format](./rom/vmlabs.md#vm-labs-nuon-program-image-in-nuonrom-disk-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [WASM-4 game dump](./rom/wasm4.md#wasm-4-game-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Zeebo zipped BREW application](./UNSUPPORTED.md#zeebo-zipped-brew-application) | ❌ | ❌ | ❌ | — | — |
+| [ZMAEE application in APP format](./UNSUPPORTED.md#zmaee-application-in-app-format) | ❌ | ❌ | ❌ | — | — |
 
 ### Other Formats
 

@@ -3242,6 +3242,21 @@ No freely licensed sample archive was found.
 [Zeebx archive reader](https://github.com/ZeebxTeam/zeebx-emu/blob/b51116beccfd7eac79483adf25fde0e35aa60c6a/src/loader/archive.rs),
 [rcheevos archive member pairing](https://github.com/RetroAchievements/rcheevos/pull/564)
 
+### ZMAEE
+
+#### ZMAEE application in APP format
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.app`
+
+Native ARMv4T/ARMv5TE application binary for the ZMAEE feature-phone and smartwatch runtime, typically stored in
+per-application directories with companion resources. Complete documentation of the binary header, entry-point and
+relocation structure, and companion file layout is required to distinguish ZMAEE `.app` files from other `.app`
+formats, and no freely licensed sample was found.
+
+[ZmaeeEmu repository](https://github.com/AloysHF/ZmaeeEmu),
+[Libretro ZmaeeEmu documentation](https://docs.libretro.com/library/zmaeeemu/)
+
 ## Patch formats
 
 ### Sega Saturn
