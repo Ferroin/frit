@@ -43,7 +43,11 @@ class LibRetroRawID(
 
        RetroArch's database scanner picks how to identify a file from its extension alone. The value is that of
        frit.core.rom.hash.LibRetroCRC, unless RetroArch never uses the CRC32 of files with the extension, such as
-       archives and disc images. It is then `Not Supported`, even if RetroArch would find a serial number in the file.'''
+       archives and disc images. It is then `Not Supported`, even if RetroArch would find a serial number in the file.
+
+       RetroArch looks for a serial number in files with the extensions `.3ds`, `.cci`, `.cxi`, `.pbp`, `.pkg`, `.vpk`,
+       `.xcp`, and `.xex` before it uses their CRC32, and records no ID for some `.pkg` files. This is not replicated, so
+       the CRC32 is also given for those.'''
     __slots__ = (
         '__value',
     )
