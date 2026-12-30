@@ -160,7 +160,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
     def dat_report(
         directory: str, dat_data: str | None = None, dat_filename: str | None = None, dat_path: str | None = None,
-        db_ids: list[str] | None = None, min_match: str = 'IDENTIFIER',
+        db_ids: list[str] | None = None, min_match: str = 'DERIVED_IDENTIFIER',
         report_format: Literal['json', 'yaml', 'csv'] = 'json', output_path: str | None = None, *,
         dat_formats: list[str] | None = None, exclude_dat_formats: list[str] | None = None,
         recursive: bool = True, strict: bool = False, filters: DatFilters | None = None, autopatch: bool = True,
@@ -175,7 +175,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         Patches found beside a ROM are applied to it, unless autopatch is false.
 
         Supply DATs by path or Base64 data and filename, or use managed db_ids. With no source, use configured DATs.
-        min_match accepts NAME, IDENTIFIER, PARTIAL, DERIVED, EXACT, or MISSING (include unmatched DAT entries).
+        min_match accepts NAME, DERIVED_IDENTIFIER (the libretro ID that the data of the ROM would have in a format that
+        RetroArch recognizes), IDENTIFIER, PARTIAL, DERIVED, EXACT, or MISSING (include unmatched DAT entries).
         Return report text as JSON, YAML, or CSV, or write it to a new local output_path.
         match_hashes selects the hashes that files are matched by, from the hashes that FDAT records: crc32, md5, sha1,
         sha256, sha512, sha3_224, sha3_256, sha3_384, sha3_512, blake2b, blake2b_256, blake2s, blake3, xxh3_64, and

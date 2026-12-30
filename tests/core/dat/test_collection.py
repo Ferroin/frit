@@ -9,23 +9,27 @@ lazy import json
 lazy import os
 lazy import re
 lazy import threading
+lazy import zlib
 
 lazy from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+lazy from io import BytesIO
 lazy from multiprocessing import get_context
+lazy from types import new_class
 lazy from zipfile import ZipFile
 
 import pytest
 
 from frit.core.dat import collection
+from frit.core.dat.match import MatchKind, MatchSubject
 lazy from frit.core.dat.collection import DatabaseCollection, ScanError, populate_cache, safe_member
 lazy from frit.core.dat.diskcache import DiskCache, _Index
 lazy from frit.core.dat.filter import EntryFilter
 lazy from frit.core.dat.formats.frit_cache import HEADER, DATCache, write_cache
 lazy from frit.core.dat.formats.logiqx import LogiqxDAT
-lazy from frit.core.dat.match import MatchKind, MatchSubject
+lazy from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.types.format import InvalidFormat
-lazy from tests.helpers import query_dat_index, read_dat_index, require_symlinks
+lazy from tests.helpers import UNDERIVED_META, IdentifierROM, query_dat_index, read_dat_index, require_symlinks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterator, Mapping
@@ -35,6 +39,7 @@ if TYPE_CHECKING:
 
     from frit.core.dat.base import FileDatabase
     from frit.core.dat.diskcache import PruneResult, StoreResult
+    from frit.core.dat.match import DatabaseMatch
     from frit.core.rom.base import ROM
 
 
@@ -137,6 +142,7 @@ def test_match(test_format: type[FileDatabase], tmp_path: Path) -> None:
     class FakeROM:
         __slots__ = ()
 
+        META = UNDERIVED_META
         path = root / 'game.bin'
         serial = 'SER-1'
         hashes = {'retroachievements_hash': '', 'libretro_crc': ''}
@@ -151,6 +157,148 @@ def test_match(test_format: type[FileDatabase], tmp_path: Path) -> None:
         ('A', MatchKind.NAME),
         ('C', MatchKind.NAME),
     ]
+
+
+@pytest.fixture(params=('direct', 'cached'))
+def derived_collection(request: pytest.FixtureRequest, test_format: type[FileDatabase], tmp_path: Path) -> DatabaseCollection:
+    '''Databases of which the first has no identifiers, and the others list different libretro IDs.'''
+    root = tmp_path / 'dats'
+    root.mkdir()
+    (root / 'a.testdb').write_bytes(_db('Hashes', 'entry|game|||', 'item|a.bin|1|crc32=00000000|||'))
+    (root / 'b.testdb').write_bytes(_db('Other', 'entry|Other|||', 'item|b.bin||libretro_crc=other|||'))
+    (root / 'c.testdb').write_bytes(_db(
+        'Derived', 'entry|Filler|||', 'item|c.bin||libretro_crc=filler|||', 'entry|By derived ID|||', 'item|c.bin||libretro_serial=serial|||',
+    ))
+    (root / 'd.testdb').write_bytes(_db('Direct', 'entry|By ID|||', 'item|d.bin||libretro_crc=crc|||'))
+    if request.param == 'direct':
+        return DatabaseCollection.scan(root)
+    disk_cache = DiskCache(tmp_path / 'cache')
+    DatabaseCollection.scan(root, disk_cache=disk_cache)
+    found = DatabaseCollection.scan(root, disk_cache=disk_cache)
+    assert all(isinstance(database, DATCache) for database in found)
+    return found
+
+
+@pytest.mark.parametrize(('libretro_id', 'derived_id', 'derived_first', 'minimum', 'expected', 'computed'), (
+    # The first ID is found, so the other one is not computed, even though it is in another database.
+    ('CRC', 'SERIAL', True, MatchKind.DERIVED_IDENTIFIER, [('Derived', 'DERIVED_IDENTIFIER')], 'D'),
+    ('CRC', 'SERIAL', False, MatchKind.DERIVED_IDENTIFIER, [('Direct', 'IDENTIFIER')], 'L'),
+    # The first ID is in none of the databases, or the ROM does not have it.
+    ('CRC', 'MISSING', True, MatchKind.DERIVED_IDENTIFIER, [('Direct', 'IDENTIFIER')], 'DL'),
+    ('CRC', 'Not Supported', True, MatchKind.DERIVED_IDENTIFIER, [('Direct', 'IDENTIFIER')], 'DL'),
+    ('MISSING', 'SERIAL', False, MatchKind.DERIVED_IDENTIFIER, [('Derived', 'DERIVED_IDENTIFIER')], 'LD'),
+    ('MISSING', 'MISSING', True, MatchKind.DERIVED_IDENTIFIER, [], 'DL'),
+    # The IDs are equal, so the match is as strong as that of a format with a single ID.
+    ('SERIAL', 'SERIAL', False, MatchKind.DERIVED_IDENTIFIER, [('Derived', 'IDENTIFIER')], 'L'),
+    # Matches by the derived ID are not wanted, so it is not computed.
+    ('CRC', 'SERIAL', True, MatchKind.IDENTIFIER, [('Direct', 'IDENTIFIER')], 'L'),
+    ('MISSING', 'SERIAL', False, MatchKind.IDENTIFIER, [], 'L'),
+    # Matches by name are kept if an ID is only found in the second step.
+    ('MISSING', 'SERIAL', False, MatchKind.NAME, [('Derived', 'DERIVED_IDENTIFIER'), ('Hashes', 'NAME')], 'LD'),
+))
+def test_match_derived_identifier(
+    libretro_id: str, derived_id: str, derived_first: bool, minimum: MatchKind, expected: list[tuple[str, str]], computed: str,
+    derived_collection: DatabaseCollection, tmp_path: Path,
+) -> None:
+    '''All databases MUST be searched for the first of the libretro IDs of a ROM before the other one is computed.'''
+    names = [{'L': 'libretro_crc', 'D': 'libretro_derived_id'}[name] for name in computed]
+
+    def subject() -> tuple[MatchSubject, IdentifierROM]:
+        rom = IdentifierROM(libretro_id, derived_id, derived_first=derived_first, path=tmp_path / 'game.isz')
+        return MatchSubject(cast('ROM', rom)), rom
+
+    single, single_rom = subject()
+    assert [(match.database.name, match.kind.name) for match in derived_collection.match_subject(single, minimum=minimum)] == expected
+    assert single_rom.computed == names
+
+    batch = tuple(subject() for _ in range(3))
+    for matches in derived_collection.match_subjects(tuple(item for item, _ in batch), minimum=minimum):
+        assert [(match.database.name, match.kind.name) for match in matches] == expected
+    assert [rom.computed for _, rom in batch] == [names] * 3
+
+
+def test_match_derived_identifier_batch(derived_collection: DatabaseCollection, tmp_path: Path) -> None:
+    '''The ROMs of a batch MUST each get their own matches, and only those that need it MUST have another ID computed.'''
+    roms = [
+        IdentifierROM(libretro_id, derived_id, derived_first=derived_first, path=tmp_path / 'other.gcm')
+        for libretro_id, derived_id, derived_first in (
+            ('CRC', 'SERIAL', True), ('CRC', 'MISSING', True), ('OTHER', 'SERIAL', False), ('MISSING', 'SERIAL', False),
+        )
+    ]
+    results = derived_collection.match_subjects(tuple(MatchSubject(cast('ROM', rom)) for rom in roms))
+    assert [[(match.entry.name, match.kind) for match in matches] for matches in results] == [
+        [('By derived ID', MatchKind.DERIVED_IDENTIFIER)], [('By ID', MatchKind.IDENTIFIER)], [('Other', MatchKind.IDENTIFIER)],
+        [('By derived ID', MatchKind.DERIVED_IDENTIFIER)],
+    ]
+    assert [len(rom.computed) for rom in roms] == [1, 2, 1, 2]
+    match, = results[0]
+    assert match.identifiers == {'libretro_derived_id'}
+    assert [(item.view, item.matched) for item in match.items] == [(None, {'libretro_derived_id'})]
+
+
+def test_match_derived_identifier_filtered(derived_collection: DatabaseCollection, tmp_path: Path) -> None:
+    '''An identifier MUST count as found if the filter rejects the entry it is recorded for.'''
+    rom = IdentifierROM('CRC', 'SERIAL', derived_first=True, path=tmp_path / 'other.isz')
+    filtered = derived_collection.with_filter(EntryFilter(exclude=(re.compile('derived'),)))
+    result = filtered.match_subject_filtered(MatchSubject(cast('ROM', rom)))
+    assert result.matches == ()
+    assert [match.entry.name for match in result.filtered] == ['By derived ID']
+    assert rom.computed == ['libretro_derived_id']
+
+
+@pytest.mark.parametrize('minimum', (MatchKind.DERIVED_IDENTIFIER, MatchKind.NAME))
+def test_match_derived_identifier_unrecorded(minimum: MatchKind, derived_collection: DatabaseCollection, tmp_path: Path) -> None:
+    '''Neither of the libretro IDs MUST be computed if no database has any.'''
+    rom = IdentifierROM('CRC', 'SERIAL', derived_first=True, path=tmp_path / 'other.isz')
+    subject = MatchSubject(cast('ROM', rom))
+    assert DatabaseCollection((derived_collection[0],)).match_subjects((subject, subject), minimum=minimum) == ((), ())
+    assert rom.computed == []
+
+
+@pytest.mark.parametrize('derived_first', (False, True))
+@pytest.mark.parametrize('cached', (False, True))
+def test_match_derived_identifier_strength(cached: bool, derived_first: bool, test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Finding the derived libretro ID of a ROM MUST NOT weaken a match by its data or serial number, or lose one in another database.'''
+    data = b'data'
+    crc = f'{zlib.crc32(data):08x}'
+    root = tmp_path / 'dats'
+    root.mkdir()
+    (root / 'a.testdb').write_bytes(_db(
+        'A', 'entry|Exact|||', f'item|x.bin|4|crc32={crc}|||',
+        'entry|Exact and ID|||', f'item|x.bin|4|crc32={crc};libretro_crc=serial|||',
+        'entry|Partial and ID|||', f'item|x.bin|4|crc32={crc};libretro_crc=serial|||', 'item|y.bin|4|crc32=00000000|||',
+        'entry|Serial and ID||SER-1|', 'item|x.bin||libretro_crc=serial|||', 'entry|ID|||', 'item|x.bin||libretro_crc=serial|||',
+    ))
+    (root / 'b.testdb').write_bytes(_db('B', 'entry|Exact|||', f'item|x.bin|4|crc32={crc}|||'))
+    disk_cache = DiskCache(tmp_path / 'cache') if cached else None
+    DatabaseCollection.scan(root, disk_cache=disk_cache)
+    found = DatabaseCollection.scan(root, disk_cache=disk_cache)
+    view = ROMView(name='x.bin', role=ROMViewRole.STORED, data=ROMFile(file=BytesIO(data), name='x.bin'), part='raw')
+    rom = IdentifierROM('CRC', 'SERIAL', derived_first=derived_first, path=tmp_path / 'x.isz', views=(view,), serial='SER-1')
+    subject = MatchSubject(cast('ROM', rom))
+
+    derived = {'libretro_derived_id'}
+    for matches in (found.match_subject(subject), *found.match_subjects((subject, subject))):
+        assert [(match.database.name, match.entry.name, match.kind.name, match.identifiers) for match in matches] == [
+            ('A', 'Exact', 'EXACT', set()), ('A', 'Exact and ID', 'EXACT', derived), ('B', 'Exact', 'EXACT', set()),
+            ('A', 'Partial and ID', 'PARTIAL', derived), ('A', 'Serial and ID', 'IDENTIFIER', {'serial', *derived}),
+            ('A', 'ID', 'DERIVED_IDENTIFIER', derived),
+        ]
+
+
+def test_match_overridden(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''A database whose match_subject() only takes the parameters of earlier plugin API versions MUST work in a collection.'''
+    path = tmp_path / 'db.testdb'
+    path.write_bytes(_db('DB', 'entry|By ID|||', 'item|x.bin||libretro_crc=crc|||'))
+    match = test_format.match_subject
+
+    def match_subject(self: FileDatabase, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
+        return match(self, subject, minimum=minimum)
+
+    overridden = new_class('Overridden', (test_format,), {'base': True}, lambda ns: ns.update({'__slots__': (), 'match_subject': match_subject}))
+    rom = IdentifierROM('CRC', 'SERIAL', derived_first=True, path=tmp_path / 'game.isz')
+    matches = DatabaseCollection((overridden(path),)).match_subject(MatchSubject(cast('ROM', rom)))
+    assert [(found.entry.name, found.kind) for found in matches] == [('By ID', MatchKind.IDENTIFIER)]
 
 
 def test_without_hashes(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -205,6 +353,7 @@ def test_filtered_match(test_format: type[FileDatabase], tmp_path: Path) -> None
     class FakeROM:
         __slots__ = ()
 
+        META = UNDERIVED_META
         path = root / 'game.bin'
         serial = 'SER-1'
         hashes = {'retroachievements_hash': '', 'libretro_crc': ''}

@@ -224,9 +224,9 @@ Use `frit rom verify` to check the data of a CHD FRIT can decode. Disk items can
 
 Each DAT entry that a ROM matches at least as strongly as `--min-match` is listed once for each such ROM. A ROM that
 matches several entries is only listed with the entries it matches most strongly. `--min-match` takes a `dat match`
-match strength (`NAME`, `IDENTIFIER`, `PARTIAL`, `DERIVED`, or `EXACT`), ignoring case, and defaults to `IDENTIFIER`.
-It also accepts `MISSING`, which lists ROMs matched with any strength and, in addition, every DAT entry that no listed
-ROM matched, with the status `MISSING` and an empty path.
+[match strength](#match-strengths), ignoring case, and defaults to `DERIVED_IDENTIFIER`. It also accepts
+`MISSING`, which lists ROMs matched with any strength and, in addition, every DAT entry that no listed ROM matched, with
+the status `MISSING` and an empty path.
 
 `--report-format` selects `csv` (the default), `yaml`, or `json`, written as for `rom report`, with one row or object per
 listed entry and ROM. Rows are sorted by DAT name, entry name, and path:
@@ -257,6 +257,27 @@ and the files under `DIRECTORY` are processed in parallel by
 parses them itself when [`cache.dat.disk-entries`](../CONFIG.md#cache) is `0`. The command accepts
 `--autopatch/--no-autopatch`, the ROM, patch, container, and DAT format exclusion options, and `--dat-format` as
 `dat match` does.
+
+### Match strengths
+
+`dat match` and `dat report` tell how strongly a ROM matches a DAT entry, from weakest to strongest:
+
+| Strength | What matched |
+| --- | --- |
+| `NAME` | Only the name of the ROM file. |
+| `DERIVED_IDENTIFIER` | Only the [derived libretro ID](#derived-libretro-id), which the data of the ROM would have in another format. |
+| `IDENTIFIER` | Only a serial number, RetroAchievements hash, or libretro ID of the ROM. |
+| `PARTIAL` | The data of some of the files of the entry. |
+| `DERIVED` | The data of all files of the entry, but not all of them as they are stored. |
+| `EXACT` | The data of all files of the entry as they are stored. |
+
+RetroArch does not recognize a ROM that is only a `DERIVED_IDENTIFIER` match unless it is converted to another format.
+Use `--min-match IDENTIFIER` to leave these matches out.
+
+FRIT looks for only one of the two libretro IDs if any of the DATs has it. This is `libretro_crc` for most formats. For
+compressed disc images that RetroArch does not know, such as ISZ and GCZ, and for `.gcm` images, it is
+`libretro_derived_id`, so that FRIT does not have to read the whole file for a CRC32 that is hardly ever listed. If a
+DAT lists both IDs of such an image, use `--min-match IDENTIFIER` to find the entry with its CRC32.
 
 ## Filter DAT entries
 

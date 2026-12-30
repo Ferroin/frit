@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import rich_click as click
 
-from frit.core.dat.match import MatchKind
+from frit.core.dat.match import DEFAULT_MIN_MATCH, MatchKind
 from frit.core.dat.types import FILE_HASHES
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.match import MatchSubject
@@ -95,9 +95,9 @@ _MATCH_KIND_TYPE: Final = click.Choice(tuple(m.name for m in MatchKind), case_se
 )
 @EXCLUDE_DAT_FORMATS
 @click.option(
-    '--min-match', 'min_match', default=MatchKind.IDENTIFIER.name,
+    '--min-match', 'min_match', default=DEFAULT_MIN_MATCH.name,
     type=_MATCH_KIND_TYPE,
-    help='Minimum match strength to report.',
+    help='Minimum match strength to report. IDENTIFIER leaves out ROMs that libretro databases only have in another format.',
 )
 @match_hashes_option()
 @click.option(
@@ -130,7 +130,7 @@ def match(
     exclude_container_formats: Sequence[str] = (),
     dat_fmt: Sequence[str] = (),
     exclude_dat_formats: Sequence[str] = (),
-    min_match: str = MatchKind.IDENTIFIER.name,
+    min_match: str = DEFAULT_MIN_MATCH.name,
     match_hashes: Sequence[str] = FILE_HASHES,
     recursive: bool = True,
     strict: bool = False,

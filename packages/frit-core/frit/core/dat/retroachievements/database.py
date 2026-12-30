@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 lazy from dataclasses import replace
 
 from frit.core.dat.base import ROMDatabase
-from frit.core.dat.match import DatabaseMatch, ItemMatch, MatchKind, MatchSubject
+from frit.core.dat.match import DEFAULT_MIN_MATCH, DatabaseMatch, ItemMatch, MatchKind, MatchSubject
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, SupportStatus
 lazy from frit.core.rom.helpers.playlist import retroachievements_target
 
@@ -154,7 +154,7 @@ class RetroAchievementsDatabase(ROMDatabase):
         '''Return True if the platform of a ROM maps to the console of the database.'''
         return self.console.id in console_ids(rom.META.platform, format_id=rom.META.id)
 
-    def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
+    def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = DEFAULT_MIN_MATCH) -> tuple[DatabaseMatch, ...]:
         target = self._target_subject(subject)
         if target is None:
             return ()
@@ -255,7 +255,7 @@ class RetroAchievementsCached(RetroAchievementsDatabase):
         selected = self._cache.games(self.console.id, md5)
         return _CachedGameSelection(self._cache, self.console, selected).match_hash(md5)
 
-    def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
+    def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = DEFAULT_MIN_MATCH) -> tuple[DatabaseMatch, ...]:
         target = self._target_subject(subject)
         if target is None:
             return ()

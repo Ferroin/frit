@@ -408,7 +408,7 @@ def database_match(
     options: ROMOptions,
     collection: DatabaseCollection,
     label: str,
-    min_match: str = 'IDENTIFIER',
+    min_match: str = 'DERIVED_IDENTIFIER',
     entry_filter: EntryFilter | None = None,
     match_hashes: Sequence[str] | None = None,
     *,

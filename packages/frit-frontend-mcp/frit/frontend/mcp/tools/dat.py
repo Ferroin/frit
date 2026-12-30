@@ -121,7 +121,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         exclude_container_formats: list[str] | None = None,
         dat_formats: list[str] | None = None,
         exclude_dat_formats: list[str] | None = None,
-        min_match: str = 'IDENTIFIER',
+        min_match: str = 'DERIVED_IDENTIFIER',
         recursive: bool = True,
         strict: bool = False,
         db_ids: list[str] | None = None,
@@ -143,6 +143,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         first if needed, and dat_formats, exclude_dat_formats, recursive, and strict do not apply.
         If all are omitted, the configured `dats` path is used instead, and the DAT files under it are cached on disk.
         raw_fallback enables the raw format for unrecognized files. If omitted, use the raw-fallback configuration key.
+        min_match is the weakest kind of match to return: NAME, DERIVED_IDENTIFIER (the libretro ID that the data of the
+        ROM would have in a format that RetroArch recognizes), IDENTIFIER, PARTIAL, DERIVED, or EXACT.
         When several DAT entries match the ROM, the order of the entries in matches is not guaranteed.
         For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
         its Base64 data instead of data, with filename naming the primary file.

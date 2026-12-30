@@ -13,7 +13,8 @@
    written in hexadecimal, and `serial` as a binary value.'''
 
 from importlib import import_module
-from typing import TYPE_CHECKING, Protocol, cast
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, ClassVar, Protocol, cast
 lazy import hashlib
 lazy import zlib
 
@@ -24,12 +25,12 @@ import pytest
 
 from frit.core.dat.formats import libretro_rdb
 from frit.core.dat.registry import DATABASE_REGISTRY
+from tests.helpers import UNDERIVED_META, IdentifierROM, ViewHashes
 lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.dat.formats.libretro_rdb import LibretroRDB
 lazy from frit.core.dat.match import MatchKind, MatchSubject
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
-lazy from tests.helpers import ViewHashes
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -190,6 +191,7 @@ def test_match(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
 class _IdentifiedROM:
     '''Stand-in for a ROM with a libretro ID, and a plain serial number that no record has.'''
     __slots__ = ('hashes', 'match_unreproducible', 'match_views', 'path', 'serial')
+    META: ClassVar[SimpleNamespace] = UNDERIVED_META
 
     def __init__(self: Self, identifier: str) -> None:
         self.hashes = ViewHashes({'retroachievements_hash': '', 'libretro_crc': identifier})
@@ -232,3 +234,22 @@ def test_match_libretro_id(records: tuple[str, ...], identifier: str, expected: 
             assert match.kind is MatchKind.IDENTIFIER
             assert match.identifiers == {'libretro_crc'}
             assert [(item.view, item.matched) for item in match.items] == [(None, {'libretro_crc'})]
+
+
+@pytest.mark.parametrize('name', ('CRC', 'Serial'))
+def test_match_derived_libretro_id(name: str, tmp_path: Path) -> None:
+    '''The derived libretro ID of a ROM MUST match the same fields of records as a libretro ID, also in the cache.'''
+    path = _write(tmp_path / 'test.rdb', _rdb(
+        {'name': 'CRC', 'crc': bytes.fromhex('0a1b2c3d'), 'size': 1}, {'name': 'Serial', 'serial': b'DL-DOL-GTSE-USA'},
+    ))
+    database = LibretroRDB(path)
+    disk = DiskCache(tmp_path / 'cache')
+    disk.store(database)
+    cached = disk.load_cached(((path, LibretroRDB),))[0]
+    derived_id = {'CRC': '0A1B2C3D|crc', 'Serial': 'DL-DOL-GTSE-USA|serial'}[name]
+    subject = MatchSubject(cast('ROM', IdentifierROM('FFFFFFFF|crc', derived_id, derived_first=False, path=Path('disc.gcz'))))
+
+    for matches in (database.match_subject(subject), cached.match_subject(subject), *cached.match_subjects((subject, subject))):
+        assert [(match.entry.name, match.kind, match.identifiers) for match in matches] == [
+            (name, MatchKind.DERIVED_IDENTIFIER, {'libretro_derived_id'}),
+        ]

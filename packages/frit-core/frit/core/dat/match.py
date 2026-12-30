@@ -7,6 +7,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import IntEnum, auto, unique
 from typing import TYPE_CHECKING
+lazy from copy import copy
 lazy from pathlib import PurePath
 lazy from threading import Lock
 
@@ -29,12 +30,19 @@ if TYPE_CHECKING:
     from .base import ROMDatabase
     from .types import DatabaseEntry, EntryItem
 
-IDENTIFIERS: Final = ('retroachievements_hash', 'libretro_crc')
+DIRECT_IDENTIFIERS: Final = ('retroachievements_hash', 'libretro_crc')
+'''Names of the identifiers that other software uses for a ROM in the format it is in, as named by frit.core.rom.hash.Hashes.'''
+
+DERIVED_IDENTIFIERS: Final = frozendict({'libretro_derived_id': 'libretro_crc'})
+'''Names of the identifiers that the data of a ROM would have in another format, with the DIRECT_IDENTIFIERS they stand in for.'''
+
+IDENTIFIERS: Final = (*DIRECT_IDENTIFIERS, *DERIVED_IDENTIFIERS)
 '''Names of the identifiers of a ROM as a whole that a MatchSubject provides, as named by frit.core.rom.hash.Hashes.'''
 
 RECORDED_IDENTIFIERS: Final = frozendict({
     'retroachievements_hash': ('retroachievements_hash',),
     'libretro_crc': ('libretro_crc', LIBRETRO_SERIAL),
+    'libretro_derived_id': ('libretro_crc', LIBRETRO_SERIAL),
 })
 '''The names that the values of each of the IDENTIFIERS can be recorded under in EntryItem.hashes.'''
 
@@ -56,6 +64,11 @@ class MatchKind(IntEnum):
     '''How a ROM matched an entry in a ROM database, from weakest to strongest.
 
        `NAME` means only the name of the ROM matched the entry.
+       `DERIVED_IDENTIFIER` means only one of the DERIVED_IDENTIFIERS
+       matched, which the data of the ROM would have in another format.
+       Software that uses these identifiers does not recognize the ROM in
+       the format that it is in. Unlike for `DERIVED`, no files were
+       compared by their data.
        `IDENTIFIER` means only an identifier of the ROM as a whole, such as
        its serial number, RetroAchievements hash, or libretro ID, matched.
        `PARTIAL` means the data of some, but not all, of the files of the
@@ -68,10 +81,15 @@ class MatchKind(IntEnum):
        the files of the entry matched the files of the ROM as they are
        stored.'''
     NAME = auto()
+    DERIVED_IDENTIFIER = auto()
     IDENTIFIER = auto()
     PARTIAL = auto()
     DERIVED = auto()
     EXACT = auto()
+
+
+DEFAULT_MIN_MATCH: Final = MatchKind.DERIVED_IDENTIFIER
+'''The weakest kind of match that is returned by default.'''
 
 
 class SubjectView(ObjectInfo):
@@ -194,6 +212,7 @@ class MatchSubject:
        Raises ValueError if `hashes` holds a name that is not one of the
        MATCH_HASHES, or one whose optional dependency is not installed.'''
     __slots__ = (
+        '__fallback',
         '__hashes',
         '__identified',
         '__identifiers',
@@ -207,6 +226,7 @@ class MatchSubject:
         self.__hashes = tuple(name for name in MATCH_HASHES if name in selected)
         self.__rom = rom
         self.__views = tuple(SubjectView(view, self.__hashes, rom_hashes=rom.hashes) for view in rom.match_views)
+        self.__fallback = True
         self.__identified = True
         self.__identifiers: dict[str, str | None] = {}
         self.__lock = Lock()
@@ -274,6 +294,47 @@ class MatchSubject:
                 self.__identifiers[name] = None if value in INVALID_IDENTIFIERS else value
 
             return self.__identifiers[name]
+
+    def has_distinct_derived_identifier(self: Self, name: str, /) -> bool:
+        '''Return whether one of the DERIVED_IDENTIFIERS of the ROM can differ from the identifier it stands in for.'''
+        if name not in DERIVED_IDENTIFIERS:
+            raise KeyError(name)
+
+        meta = self.__rom.META
+        return meta.libretro_derived_id is not None and meta.libretro_derived_id is not meta.lr_crc
+
+    def prefer_derived_identifier(self: Self, name: str, /) -> bool:
+        '''Return whether to look for one of the DERIVED_IDENTIFIERS of the ROM before the identifier it stands in for.'''
+        return self.has_distinct_derived_identifier(name) and self.__rom.libretro_derived_id_first
+
+    def identifier_order(self: Self, name: str, minimum: MatchKind, /) -> tuple[str, ...]:
+        '''Return the names of the identifiers to look for in place of one of the DIRECT_IDENTIFIERS, in order.
+
+           Each of them is only needed if the ones before it were not found.
+           Derived identifiers are only included if `minimum` allows matches
+           by them, and they can differ from the direct one. Only the first
+           name is returned for a subject from without_fallback().'''
+        if name not in DIRECT_IDENTIFIERS:
+            raise KeyError(name)
+
+        order = [name]
+
+        if minimum <= MatchKind.DERIVED_IDENTIFIER:
+            for derived, direct in DERIVED_IDENTIFIERS.items():
+                if direct == name and self.has_distinct_derived_identifier(derived):
+                    order.insert(0 if self.prefer_derived_identifier(derived) else len(order), derived)
+
+        return tuple(order if self.__fallback else order[:1])
+
+    def without_fallback(self: Self) -> MatchSubject:
+        '''Return a subject for the same ROM that is only matched by the first of each identifier_order().
+
+           What either of the subjects computes is shared by both. This lets
+           a DatabaseCollection look for the first identifier in all of its
+           databases before the next one is computed.'''
+        ret = copy(self)
+        ret.__fallback = False
+        return ret
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -344,12 +405,12 @@ class ROMMatcher(ABC):
     '''Interface for objects that match ROMs against ROM databases.'''
     __slots__ = ()
 
-    def match(self: Self, rom: ROM, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
+    def match(self: Self, rom: ROM, /, *, minimum: MatchKind = DEFAULT_MIN_MATCH) -> tuple[DatabaseMatch, ...]:
         '''Match a ROM, returning the matches at least as strong as `minimum`, strongest first.'''
         return self.match_subject(MatchSubject(rom), minimum=minimum)
 
     @abstractmethod
-    def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
+    def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = DEFAULT_MIN_MATCH) -> tuple[DatabaseMatch, ...]:
         '''Match a prepared ROM, returning the matches at least as strong as `minimum`, strongest first.'''
 
 
@@ -485,6 +546,9 @@ def entry_kind(
 
 
 __all__: Final = (
+    'DEFAULT_MIN_MATCH',
+    'DERIVED_IDENTIFIERS',
+    'DIRECT_IDENTIFIERS',
     'IDENTIFIERS',
     'INVALID_IDENTIFIERS',
     'RECORDED_IDENTIFIERS',

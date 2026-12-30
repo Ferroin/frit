@@ -26,7 +26,7 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint, record_path_dependency, track_path_dependencies
 lazy from frit.core.version import VERSION
 
-from .match import RECORDED_IDENTIFIER_NAMES, DatabaseMatch, MatchKind, MatchSubject, ROMMatcher
+from .match import DEFAULT_MIN_MATCH, DIRECT_IDENTIFIERS, RECORDED_IDENTIFIER_NAMES, DatabaseMatch, MatchKind, MatchSubject, ROMMatcher
 lazy from .diskcache import DiskCache, source_file
 lazy from .formats.frit_cache import DATCache
 lazy from .lru import LRUCache
@@ -379,7 +379,7 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
 
         return tuple(ret)
 
-    def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
+    def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = DEFAULT_MIN_MATCH) -> tuple[DatabaseMatch, ...]:
         '''Match a prepared ROM against the entries of every database in the collection that pass its filter.
 
            Matches are returned strongest first, and in the order of the
@@ -387,30 +387,62 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         return self.match_subject_filtered(subject, minimum=minimum).matches
 
     def match_subjects(
-        self: Self, subjects: Sequence[MatchSubject], /, *, minimum: MatchKind = MatchKind.IDENTIFIER,
+        self: Self, subjects: Sequence[MatchSubject], /, *, minimum: MatchKind = DEFAULT_MIN_MATCH,
     ) -> tuple[tuple[DatabaseMatch, ...], ...]:
         '''Match a bounded batch against every database and return one result per subject in input order.
 
            Each subject's matches are those described for match_subject().'''
         return tuple(result.matches for result in self.match_subjects_filtered(subjects, minimum=minimum))
 
-    def match_subject_filtered(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> FilteredMatches:
+    def match_subject_filtered(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = DEFAULT_MIN_MATCH) -> FilteredMatches:
         '''Match a prepared ROM against every database in the collection, splitting the matches by the filter.
 
            Since every match at least as strong as `minimum` is found, the
            matches of the entries that pass the filter are the same as if
-           the other entries were not in the databases at all.'''
-        return self.__split([match for database in self.__databases for match in database.match_subject(subject, minimum=minimum)])
+           the other entries were not in the databases at all.
+
+           The databases are treated as one for the identifiers that are only
+           looked for if others are not found, as given by
+           MatchSubject.identifier_order(). If any database has the first
+           identifier, the others are not computed, even if the filter
+           rejects the entry it is recorded for.'''
+        return self.__match((subject,), minimum)[0]
 
     def match_subjects_filtered(
-        self: Self, subjects: Sequence[MatchSubject], /, *, minimum: MatchKind = MatchKind.IDENTIFIER,
+        self: Self, subjects: Sequence[MatchSubject], /, *, minimum: MatchKind = DEFAULT_MIN_MATCH,
     ) -> tuple[FilteredMatches, ...]:
         '''Match a bounded batch against every database, returning the results of match_subject_filtered() in input order.'''
-        matches: list[list[DatabaseMatch]] = [[] for _ in subjects]
-        for database in self.__databases:
-            for combined, result in zip(matches, database.match_subjects(subjects, minimum=minimum), strict=True):
-                combined.extend(result)
-        return tuple(map(self.__split, matches))
+        return self.__match(subjects, minimum)
+
+    def __match(self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, /) -> tuple[FilteredMatches, ...]:
+        '''Match a batch in up to two steps, so that an identifier is only computed if no database has the one to look for before it.'''
+        orders = [[subject.identifier_order(name, minimum) for name in DIRECT_IDENTIFIERS] for subject in subjects]
+        first = [
+            subject.without_fallback() if any(len(order) > 1 for order in names) else subject
+            for subject, names in zip(subjects, orders, strict=True)
+        ]
+        # The matches of each subject by the positions of the databases they are from.
+        found: list[dict[int, tuple[DatabaseMatch, ...]]] = [{} for _ in subjects]
+
+        for position, database in enumerate(self.__databases):
+            for matches, result in zip(found, database.match_subjects(first, minimum=minimum), strict=True):
+                if result:
+                    matches[position] = result
+
+        pending = []
+        for i, names in enumerate(orders):
+            identified = {name for result in found[i].values() for match in result for name in match.identifiers}
+            if any(len(order) > 1 and order[0] not in identified for order in names):
+                pending.append(i)
+
+        if pending:
+            remaining = [subjects[i] for i in pending]
+            for position, database in enumerate(self.__databases):
+                for i, fallback in zip(pending, database._match_fallback(remaining, minimum), strict=True):
+                    if fallback is not None:
+                        found[i][position] = fallback
+
+        return tuple(self.__split([match for _, result in sorted(matches.items()) for match in result]) for matches in found)
 
     def __split(self: Self, matches: list[DatabaseMatch], /) -> FilteredMatches:
         '''Sort matches strongest first, keeping the order of equally strong ones, and split them by the filter.'''

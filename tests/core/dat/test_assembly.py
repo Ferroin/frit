@@ -5,7 +5,8 @@
 
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, ClassVar, cast
 lazy import hashlib
 lazy import pickle
 
@@ -26,12 +27,12 @@ from frit.core.dat.assembly import (
 )
 from frit.core.dat.types import FILE_HASHES, DatabaseEntry, DumpStatus, EntryItem, ItemKind
 from frit.core.rom.base import ROMFile, ROMView, ROMViewRole, ViewDerivation
+from tests.helpers import UNDERIVED_META, ViewHashes
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.frontend._common.dat_filter import build_filter
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_companion_cue, write_mds, write_toc
-lazy from tests.helpers import ViewHashes
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -47,6 +48,7 @@ ACCEPTED: Final = frozenset({ViewDerivation.PATCHED, ViewDerivation.EXTRACTED, V
 @dataclass(slots=True, kw_only=True)
 class FakeROM:
     '''Stand-in for a ROM providing only what matching uses.'''
+    META: ClassVar[SimpleNamespace] = UNDERIVED_META
     match_views: tuple[ROMView, ...]
     match_unreproducible: frozenset[str] = frozenset()
     path: Path = Path('game.bin')

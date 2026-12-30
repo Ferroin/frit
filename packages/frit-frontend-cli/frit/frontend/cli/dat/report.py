@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, cast
 import rich_click as click
 
 from frit.core.dat.flags import EntryFlag
-from frit.core.dat.match import MatchKind
+from frit.core.dat.match import DEFAULT_MIN_MATCH, MatchKind
 from frit.core.dat.types import FILE_HASHES
 from frit.core.types.format import FormatMatch
 lazy from frit.core.dat.collection import DatabaseCollection
@@ -215,9 +215,10 @@ def _paths(ctx: click.Context, args: tuple[str, ...], databases: bool) -> tuple[
 @progress_option()
 @REPORT_FORMAT_OPTION
 @click.option(
-    '--min-match', 'min_match', default=MatchKind.IDENTIFIER.name,
+    '--min-match', 'min_match', default=DEFAULT_MIN_MATCH.name,
     type=_MATCH_LEVEL_TYPE,
-    help=f'Minimum match strength for a ROM to be listed in the report. {MISSING} also lists the DAT entries that no ROM matched.',
+    help='Minimum match strength for a ROM to be listed in the report. IDENTIFIER leaves out ROMs that libretro databases only have '
+         f'in another format. {MISSING} also lists the DAT entries that no ROM matched.',
 )
 @match_hashes_option()
 @autopatch_option()
@@ -239,7 +240,7 @@ def report(
     ctx: click.Context,
     args: tuple[str, ...],
     report_format: str = 'csv',
-    min_match: str = MatchKind.IDENTIFIER.name,
+    min_match: str = DEFAULT_MIN_MATCH.name,
     match_hashes: Sequence[str] = FILE_HASHES,
     autopatch: bool = True,
     raw_fallback: bool = True,

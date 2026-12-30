@@ -47,7 +47,7 @@ lazy from itertools import batched
 
 from frit.core.dat.base import FileDatabase, _DatabaseIndex, _MatchIndex
 from frit.core.dat.lru import LRUCache
-from frit.core.dat.match import RECORDED_IDENTIFIER_NAMES, MatchKind
+from frit.core.dat.match import DEFAULT_MIN_MATCH, DIRECT_IDENTIFIERS, RECORDED_IDENTIFIER_NAMES, MatchKind
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus, info_mapping
 lazy from frit.core.sqlite import connect
 lazy from frit.core.types.format import InvalidFormat
@@ -433,15 +433,41 @@ class _SQLiteIndex(_MatchIndex):
         return self.__db.execute(query.format(','.join('?' for _ in values)), values)
 
     def prefetch(self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, /) -> None:
-        '''Populate the scalar lookup caches for a batch, including misses.'''
+        '''Populate the scalar lookup caches for a batch, including misses.
+
+           The identifiers that are only looked for if others are not found
+           are looked up last, and only for the ROMs that need them.'''
         if not self.unsized:
             sizes = {view.size for subject in subjects for view in subject.views}
             for size_group in batched(sizes, _LOOKUP_BATCH_SIZE):
                 found = set(_column(self.__select('SELECT size FROM sizes WHERE size IN ({})', size_group)))
                 self.__sizes.update((size, size in found) for size in size_group)
 
-        keys = dict.fromkeys(key for subject in subjects for key in self.hash_keys(subject))
-        for group in batched(keys, _LOOKUP_BATCH_SIZE):
+        self.__prefetch_locations(key for subject in subjects for key in self.hash_keys(subject, minimum))
+        self.prefetch_fallback(subjects, minimum)
+
+        serials = {serial.casefold() for subject in subjects if (serial := subject.serial) is not None}
+        self.__prefetch_entries(
+            serials, self.__serials, 'SELECT serial, entry FROM serials WHERE serial IN ({}) ORDER BY serial, entry',
+        )
+
+        if minimum <= MatchKind.NAME:
+            names = {subject.rom.path.stem.casefold() for subject in subjects}
+            self.__prefetch_entries(
+                names, self.__names, 'SELECT name, entry FROM names WHERE name IN ({}) ORDER BY name, entry',
+            )
+
+    def prefetch_fallback(self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, /) -> None:
+        '''Populate the caches for only the fallback_keys() of a batch, including misses.'''
+        first = (
+            key for subject in subjects for name in DIRECT_IDENTIFIERS
+            if len(order := subject.identifier_order(name, minimum)) > 1 for key in self.identifier_keys(subject, order[0])
+        )
+        self.__prefetch_locations(first)
+        self.__prefetch_locations(key for subject in subjects for key in self.fallback_keys(subject, minimum))
+
+    def __prefetch_locations(self: Self, keys: Iterable[tuple[str, str]], /) -> None:
+        for group in batched(dict.fromkeys(key for key in keys if key not in self.__locations), _LOOKUP_BATCH_SIZE):
             # The request ordinals map rows back to their original Python keys,
             # which may encode as SQLite TEXT or BLOB values.
             values = tuple(value for i, (name, digest) in enumerate(group) for value in (i, self.__hash_ids[name], _index_value(digest)))
@@ -456,17 +482,6 @@ class _SQLiteIndex(_MatchIndex):
             for i, entry, item in self.__db.execute(query.format(placeholders), values):
                 hits[i].append((entry, item))
             self.__locations.update((key, tuple(rows)) for key, rows in zip(group, hits, strict=True))
-
-        serials = {serial.casefold() for subject in subjects if (serial := subject.serial) is not None}
-        self.__prefetch_entries(
-            serials, self.__serials, 'SELECT serial, entry FROM serials WHERE serial IN ({}) ORDER BY serial, entry',
-        )
-
-        if minimum <= MatchKind.NAME:
-            names = {subject.rom.path.stem.casefold() for subject in subjects}
-            self.__prefetch_entries(
-                names, self.__names, 'SELECT name, entry FROM names WHERE name IN ({}) ORDER BY name, entry',
-            )
 
     def __prefetch_entries(self: Self, keys: set[str], cache: dict[str, tuple[int, ...]], query: str, /) -> None:
         for group in batched(keys, _LOOKUP_BATCH_SIZE):
@@ -841,7 +856,7 @@ class DATCache(
         check_disks = minimum <= MatchKind.DERIVED and 'sha1' in subject.hashes
         return any(view.size in sizes or (check_disks and view.disk_sha1 is not None) for view in subject.views)
 
-    def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
+    def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = DEFAULT_MIN_MATCH) -> tuple[DatabaseMatch, ...]:
         '''Match a ROM as described for frit.core.dat.base.ROMDatabase.match_subject(), reading only the chunks that may match.
 
            The entries that the match index shows may match are taken from
@@ -856,7 +871,7 @@ class DATCache(
             return self._match_entries(subject, minimum, index, found.__getitem__)
 
     def match_subjects(
-        self: Self, subjects: Sequence[MatchSubject], /, *, minimum: MatchKind = MatchKind.IDENTIFIER,
+        self: Self, subjects: Sequence[MatchSubject], /, *, minimum: MatchKind = DEFAULT_MIN_MATCH,
     ) -> tuple[tuple[DatabaseMatch, ...], ...]:
         '''Match prepared ROMs, sharing index queries and candidate chunks across the batch.'''
         if len(subjects) < 2:
@@ -875,6 +890,30 @@ class DATCache(
                 found = self.__candidate_entries(candidates, index, batch=True)
                 for i, subject in zip(positions, active, strict=True):
                     matches[i] = self._match_entries(subject, minimum, index, found.__getitem__)
+        return tuple(matches)
+
+    def _match_fallback(
+        self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, /,
+    ) -> tuple[tuple[DatabaseMatch, ...] | None, ...]:
+        '''Match ROMs as described for frit.core.dat.base.ROMDatabase._match_fallback(), sharing index queries across the batch.'''
+        matches: list[tuple[DatabaseMatch, ...] | None] = [None] * len(subjects)
+        summary = self.__match_summary
+        # As for match_subject(), the summary is only used for caches held immutable by a reader lock.
+        if self.__index_token is not None and summary is not None and not summary[1]:
+            return tuple(matches)
+        if not self._records_fallback(subjects, minimum):
+            return tuple(matches)
+
+        with self._open_index() as index:
+            index.prefetch_fallback(subjects, minimum)
+            positions = [
+                i for i, subject in enumerate(subjects) if any(index.locations(*key) for key in index.fallback_keys(subject, minimum))
+            ]
+
+        if positions:
+            results = self.match_subjects(tuple(subjects[i] for i in positions), minimum=minimum)
+            for i, result in zip(positions, results, strict=True):
+                matches[i] = result
         return tuple(matches)
 
     def __candidate_entries(

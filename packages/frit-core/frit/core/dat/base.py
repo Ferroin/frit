@@ -3,6 +3,8 @@
 
 '''Base classes for ROM databases.'''
 
+import logging
+
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from contextlib import contextmanager
@@ -20,7 +22,20 @@ lazy from frit.core.file import FileObjectInfo, open_file
 lazy from frit.core.file.node import Archive, ArchiveMemberFile, get_node
 lazy from frit.core.util import has_extension, path_fingerprint, record_path_dependency, stream_lock, track_path_dependencies
 
-from .match import RECORDED_IDENTIFIERS, WEAK_HASHES, DatabaseMatch, ItemMatch, MatchKind, MatchSubject, ROMMatcher, entry_kind, item_matches_view
+from .match import (
+    DEFAULT_MIN_MATCH,
+    DERIVED_IDENTIFIERS,
+    DIRECT_IDENTIFIERS,
+    RECORDED_IDENTIFIERS,
+    WEAK_HASHES,
+    DatabaseMatch,
+    ItemMatch,
+    MatchKind,
+    MatchSubject,
+    ROMMatcher,
+    entry_kind,
+    item_matches_view,
+)
 from .types import MATCH_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, ItemKind, SupportStatus
 lazy from .match import own_sheet, unmatched_items
 lazy from .write import WritableDatabase
@@ -41,6 +56,8 @@ if TYPE_CHECKING:
 
 type _ProbePrefix = tuple[Path | FileObjectInfo, frozenset[str], int, bytes, frozenset[PathDependency]]
 type _ArchiveProbe = Callable[[ArchiveMemberFile, int], tuple[bytes, PathDependency] | None]
+
+_LOGGER: Final = logging.getLogger(__name__)
 
 _PROBE_PREFIXES: Final[ContextVar[tuple[_ProbePrefix, ...] | None]] = ContextVar('_PROBE_PREFIXES', default=None)
 _ARCHIVE_PROBE: Final[ContextVar[_ArchiveProbe | None]] = ContextVar('_ARCHIVE_PROBE', default=None)
@@ -159,27 +176,56 @@ class _MatchIndex(ABC):
                 if name in self.hash_names:
                     yield name, view.hashes[name]
 
-    def hash_keys(self: Self, subject: MatchSubject, /) -> Iterator[tuple[str, str]]:
-        '''Yield lookup keys for hashes and identifiers supported by the index.'''
+    def hash_keys(self: Self, subject: MatchSubject, minimum: MatchKind, /) -> Iterator[tuple[str, str]]:
+        '''Yield lookup keys for the hashes, and the first identifiers to look for, that are supported by the index.'''
         for view in subject.views:
             yield from self.view_hash_keys(view)
 
-        for _, recorded, value in self.identifier_keys(subject):
-            yield recorded, value
+        for first, *_ in self.__identifier_orders(subject, minimum):
+            yield from self.identifier_keys(subject, first)
 
-    def identifier_keys(self: Self, subject: MatchSubject, /) -> Iterator[tuple[str, str, str]]:
-        '''Yield the name of each identifier of a ROM that the index supports, with the lookup key for each name it is recorded under.'''
-        for name, names in RECORDED_IDENTIFIERS.items():
-            if not self.hash_names.isdisjoint(names) and (value := subject.identifier(name)) is not None:
-                value = value.lower()
+    def fallback_keys(self: Self, subject: MatchSubject, minimum: MatchKind, /) -> Iterator[tuple[str, str]]:
+        '''Yield lookup keys for the other identifiers of a ROM, in place of those that hash_keys() gave but that are not recorded.'''
+        for first, *others in self.__identifier_orders(subject, minimum):
+            if others and not self.__identifier_locations(subject, first):
+                for other in others:
+                    yield from self.identifier_keys(subject, other)
 
-                for recorded in names:
-                    if recorded in self.hash_names:
-                        yield name, recorded, value
+    def identifier_keys(self: Self, subject: MatchSubject, name: str, /) -> Iterator[tuple[str, str]]:
+        '''Yield the lookup key for each name that one of the IDENTIFIERS of a ROM is recorded under in the index.
+
+           The identifier is only computed if the index has any of them.'''
+        names = [recorded for recorded in RECORDED_IDENTIFIERS[name] if recorded in self.hash_names]
+
+        if names and (value := subject.identifier(name)) is not None:
+            for recorded in names:
+                yield recorded, value.lower()
+
+    def __identifier_orders(self: Self, subject: MatchSubject, minimum: MatchKind, /) -> Iterator[tuple[str, ...]]:
+        '''Yield MatchSubject.identifier_order() for each of the DIRECT_IDENTIFIERS that the index has any of.'''
+        for name in DIRECT_IDENTIFIERS:
+            if not self.hash_names.isdisjoint(RECORDED_IDENTIFIERS[name]):
+                yield subject.identifier_order(name, minimum)
+
+    def __identifier_locations(self: Self, subject: MatchSubject, name: str, /) -> list[tuple[int, int]]:
+        return [location for key in self.identifier_keys(subject, name) for location in self.locations(*key)]
+
+    def identified(self: Self, subject: MatchSubject, minimum: MatchKind, /) -> Iterator[tuple[str, list[tuple[int, int]]]]:
+        '''Yield the names of the identifiers that a ROM is found by, with the indexes of the entries and files recorded with them.
+
+           For each of the DIRECT_IDENTIFIERS, this is only the first one of
+           MatchSubject.identifier_order() that is recorded, and the ones
+           after it are not computed.'''
+        for order in self.__identifier_orders(subject, minimum):
+            for identifier in order:
+                if locations := self.__identifier_locations(subject, identifier):
+                    yield identifier, locations
+                    break
 
     def candidates(self: Self, subject: MatchSubject, minimum: MatchKind) -> frozenset[int]:
         '''Return the entry indexes that matching may request for `subject`.'''
-        ret = {e for name, value in self.hash_keys(subject) for e, _ in self.locations(name, value)}
+        ret = {e for view in subject.views for key in self.view_hash_keys(view) for e, _ in self.locations(*key)}
+        ret.update(e for _, locations in self.identified(subject, minimum) for e, _ in locations)
 
         if subject.serial is not None:
             ret.update(self.serial_entries(subject.serial.casefold()))
@@ -336,7 +382,7 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
         '''The names of the hashes and identifiers recorded for any file in the database.'''
         return self._index.hash_names
 
-    def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
+    def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = DEFAULT_MIN_MATCH) -> tuple[DatabaseMatch, ...]:
         '''Match a prepared ROM against the entries of the database.
 
            The views of the ROM are compared against the files of each
@@ -345,24 +391,58 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
            frit.core.dat.match.item_matches_view(), and the strength of the
            match is determined as described for frit.core.dat.match.entry_kind().
            Entries whose files did not match by data are IDENTIFIER matches
-           if one of the IDENTIFIERS of the ROM matched one recorded for a
-           file, or the serial number of the ROM matched one recorded for
-           the entry or a file, and are otherwise NAME matches if the name
+           if one of the DIRECT_IDENTIFIERS of the ROM matched one recorded
+           for a file, or the serial number of the ROM matched one recorded
+           for the entry or a file. Otherwise, they are DERIVED_IDENTIFIER
+           matches if one of the DERIVED_IDENTIFIERS did, and NAME matches if the name
            of the ROM file without its extension matched the name of the
            entry or of one of its files without their extensions.
+
+           Only one of a derived identifier and the direct one that it
+           stands in for is used, in the order given by
+           MatchSubject.identifier_order(). If the first one is found, the
+           other one is not computed.
 
            Matches are returned strongest first, and in the order of the
            entries when equally strong.'''
         return self._match_entries(subject, minimum, self._index, self._entry)
 
     def match_subjects(
-        self: Self, subjects: Sequence[MatchSubject], /, *, minimum: MatchKind = MatchKind.IDENTIFIER,
+        self: Self, subjects: Sequence[MatchSubject], /, *, minimum: MatchKind = DEFAULT_MIN_MATCH,
     ) -> tuple[tuple[DatabaseMatch, ...], ...]:
         '''Match a batch of prepared ROMs, returning a match tuple for each subject in input order.
 
            The results for each subject follow match_subject(). Callers
            processing large collections should pass bounded batches.'''
         return tuple(self.match_subject(subject, minimum=minimum) for subject in subjects)
+
+    def _match_fallback(
+        self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, /,
+    ) -> tuple[tuple[DatabaseMatch, ...] | None, ...]:
+        '''Match ROMs that no database has the first of an identifier_order() of by the identifiers after it.
+
+           This is the second step of matching against a DatabaseCollection,
+           after matching against each of its databases with subjects from
+           MatchSubject.without_fallback(). The result for a subject is None
+           if the database does not have any of its other identifiers.
+           Otherwise, it holds all of the matches of the subject, including
+           those that the first step has found.'''
+        if not self._records_fallback(subjects, minimum):
+            return (None,) * len(subjects)
+
+        index = self._index
+        return tuple(
+            self.match_subject(subject, minimum=minimum) if any(index.locations(*key) for key in index.fallback_keys(subject, minimum)) else None
+            for subject in subjects
+        )
+
+    def _records_fallback(self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, /) -> bool:
+        '''Return whether any file is recorded with the kind of identifiers that _match_fallback() looks for, without computing them.'''
+        names = {
+            recorded for subject in subjects for name in DIRECT_IDENTIFIERS
+            for other in subject.identifier_order(name, minimum)[1:] for recorded in RECORDED_IDENTIFIERS[other]
+        }
+        return bool(names) and not self.recorded_hashes.isdisjoint(names)
 
     def _entry(self: Self, index: int, /) -> DatabaseEntry:
         '''Return the entry at a nonnegative index, as used for matching.'''
@@ -395,8 +475,12 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
                     if matched is not None:
                         by_data[e].append(ItemMatch(item=item, view=view, matched=matched))
 
-        for name, recorded, value in index.identifier_keys(subject):
-            for e, i in index.locations(recorded, value):
+        for name, locations in index.identified(subject, minimum):
+            if name in DERIVED_IDENTIFIERS:
+                order = 'before' if subject.prefer_derived_identifier(name) else 'after'
+                _LOGGER.debug(f'Found {subject.rom.path} in {self.name} by its {name}, looked for {order} its {DERIVED_IDENTIFIERS[name]}')
+
+            for e, i in locations:
                 by_data[e].append(ItemMatch(item=entry_at(e).items[i], view=None, matched=frozenset({name})))
                 identified[e].add(name)
 
@@ -415,7 +499,12 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
             kind = entry_kind(entry, items, subject.unreproducible, sheet)
 
             if kind is None:
-                kind = MatchKind.IDENTIFIER if e in identified else MatchKind.NAME
+                if e not in identified:
+                    kind = MatchKind.NAME
+                elif identified[e] <= DERIVED_IDENTIFIERS.keys():
+                    kind = MatchKind.DERIVED_IDENTIFIER
+                else:
+                    kind = MatchKind.IDENTIFIER
 
             if kind < minimum:
                 continue

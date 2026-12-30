@@ -334,12 +334,15 @@ from frit.core.registry import FORMAT_REGISTRY
 rom = FORMAT_REGISTRY['nes'](Path('game.nes'))
 cache = DiskCache(Path('/tmp/frit-dat-cache'))
 collection = DatabaseCollection.scan(Path('/path/to/dats'), disk_cache=cache)
-matches = collection.match(rom, minimum=MatchKind.IDENTIFIER)
+matches = collection.match(rom, minimum=MatchKind.PARTIAL)
 ```
 
 - `DatabaseCollection.scan()` discovers and loads DAT files from a file, directory, or archive, optionally caching
   parsed databases in a `DiskCache`. When matching a single `ROM` against several databases or collections separately,
   wrap it in `frit.core.dat.match.MatchSubject(rom)` so its digests and identifiers are computed at most once.
+- Without `minimum`, matches at least as strong as `frit.core.dat.match.DEFAULT_MIN_MATCH` are returned. This includes
+  `DERIVED_IDENTIFIER` matches, for which the libretro ID that the ROM would have in a format known to RetroArch was found.
+  Pass `MatchKind.IDENTIFIER` to leave them out.
 - `MatchSubject(rom, hashes)` matches files by the given hashes from `frit.core.dat.types.MATCH_HASHES` instead of the
   default `FILE_HASHES`. `DatabaseCollection.without_hashes()` returns the databases that record none of them.
 - DAT matching uses only the patched data of a patched ROM, including any match views derived from that data.

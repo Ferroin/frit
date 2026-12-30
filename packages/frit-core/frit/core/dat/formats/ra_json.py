@@ -16,7 +16,7 @@ lazy from itertools import accumulate
 
 from frit.core.dat.base import FileDatabase
 from frit.core.dat.formats.frit_cache import DEFAULT_MEM_ENTRIES
-from frit.core.dat.match import DatabaseMatch, ItemMatch, MatchKind, MatchSubject
+from frit.core.dat.match import DEFAULT_MIN_MATCH, DatabaseMatch, ItemMatch, MatchKind, MatchSubject
 from frit.core.dat.retroachievements.database import HASH, RetroAchievementsDatabase, game_entry
 from frit.core.dat.retroachievements.snapshot import FORMAT, InvalidSnapshot, SnapshotEntry, SnapshotIndex, decode_chunk
 lazy from frit.core.dat.lru import LRUCache
@@ -192,7 +192,7 @@ class RetroAchievementsSnapshot(
     def _game_for(self: Self, index: int) -> Game:
         return self.__record(index).game
 
-    def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
+    def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = DEFAULT_MIN_MATCH) -> tuple[DatabaseMatch, ...]:
         '''Match a ROM by its RetroAchievements hash, reading only the chunks that may hold it.
 
            NAME matches are only possible by reading every chunk, which is

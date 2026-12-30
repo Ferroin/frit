@@ -6,6 +6,7 @@
 from contextlib import closing, contextmanager
 from io import BytesIO
 from threading import Lock
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Final, cast
 lazy import json
 lazy import os
@@ -379,12 +380,55 @@ def load_seven_zip_fallback() -> ModuleType:
     return module
 
 
+#: Stand-in for the metadata of a ROM without a separate derived libretro ID.
+UNDERIVED_META: Final = SimpleNamespace(libretro_derived_id=None, lr_crc=None)
+
+
 class ViewHashes(dict[str, str]):
     '''Stand-in for the Hashes of a ROM that has the given identifiers, and hashes its views each time.'''
     __slots__ = ()
 
     def match_digests(self: Self, view: ROMView, names: tuple[str, ...]) -> frozendict[str, str]:
         return hash_data(view.data, names)
+
+
+class _RecordedIdentifiers(ViewHashes):
+    '''The hashes of an IdentifierROM.'''
+    __slots__ = ('computed',)
+
+    def __init__(self: Self, identifiers: dict[str, str]) -> None:
+        super().__init__(identifiers)
+        self.computed: list[str] = []
+
+    def __getitem__(self: Self, name: str) -> str:
+        self.computed.append(name)
+        return super().__getitem__(name)
+
+
+class IdentifierROM:
+    '''Stand-in for a ROM whose derived libretro ID is separate from its libretro ID.
+
+       `computed` lists the libretro IDs that were looked up, in order.'''
+    __slots__ = ('hashes', 'libretro_derived_id_first', 'match_views', 'path', 'serial')
+
+    META: Final = SimpleNamespace(libretro_derived_id=ViewHashes, lr_crc=None)
+    match_unreproducible: Final[frozenset[str]] = frozenset()
+
+    def __init__(
+        self: Self, libretro_id: str, derived_id: str, *, derived_first: bool, path: Path, views: tuple[ROMView, ...] = (),
+        serial: str | None = None,
+    ) -> None:
+        self.hashes = _RecordedIdentifiers({
+            'retroachievements_hash': 'Not Supported', 'libretro_crc': libretro_id, 'libretro_derived_id': derived_id,
+        })
+        self.libretro_derived_id_first = derived_first
+        self.match_views = views
+        self.path = path
+        self.serial = serial
+
+    @property
+    def computed(self: Self) -> list[str]:
+        return [name for name in self.hashes.computed if name != 'retroachievements_hash']
 
 
 class ShortStream(BytesIO):
