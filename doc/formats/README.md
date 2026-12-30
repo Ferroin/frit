@@ -235,6 +235,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Bandai Playdia disc image in cdrdao TOC format](./UNSUPPORTED.md#bandai-playdia-disc-image-in-cdrdao-toc-format) | ❌ | ❌ | ❌ | — | — |
 | [Bandai Playdia disc image in CHD format](./UNSUPPORTED.md#bandai-playdia-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — | — |
 | [Bandai Playdia disc image in CloneCD format](./UNSUPPORTED.md#bandai-playdia-disc-image-in-clonecd-format) | ❌ | ❌ | ❌ | — | — |
+| [Bandai Playdia disc image in ISO format](./UNSUPPORTED.md#bandai-playdia-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
 | [Bandai Playdia disc image in MDS/MDF format](./UNSUPPORTED.md#bandai-playdia-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — | — |
 | [Bandai Playdia disc image in Nero NRG format](./UNSUPPORTED.md#bandai-playdia-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — | — |
 | [BD-Video Disc Image (BIN/CUE)](./rom/media.md#bd-video-disc-image-bincue) | ✅ | ✅ | ✅ | ✅ | ❌ |

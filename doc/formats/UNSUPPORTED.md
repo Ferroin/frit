@@ -499,6 +499,17 @@ data.
 Mode 2 CD-ROM disc images in Nero NRG format; discs are identified by their ISO 9660 volume and Playdia-specific boot
 data.
 
+#### Bandai Playdia disc image in ISO format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.iso`
+
+Single-track Playdia CD-ROM disc image accepted by PlaydiaEmu alongside BIN/CUE, holding an ISO 9660 volume and
+Playdia-specific CD-XA and boot data.
+
+[PlaydiaEmu repository](https://github.com/AloysHF/PlaydiaEmu),
+[Libretro PlaydiaEmu documentation](https://docs.libretro.com/library/playdiaemu/)
+
 ### Bandai Tamagotchi P1
 
 #### Bandai Tamagotchi P1 program ROM dump
