@@ -354,6 +354,18 @@ and duplicate sector records. Real `.pro` dumps are needed to verify detection a
 
 [Atari800 SIO disk reader](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/src/sio.c)
 
+#### Atari 8-bit computer sound rip in SAP format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.sap`
+
+Atari 8-bit POKEY sound rip beginning with a `SAP` header line followed by ASCII metadata tags (`AUTHOR`, `NAME`,
+`DATE`, `TYPE`, `INIT`, `PLAY`, `SONGS`, `DEFSONG`, `FASTPLAY`, `STEREO`, `TIME`) and a 6502 binary payload.
+
+[SAP file format specification](https://asap.sourceforge.net/sap.html),
+[Game Music Emu](https://github.com/libgme/game-music-emu),
+[Libretro Game Music Emu documentation](https://docs.libretro.com/library/gme/)
+
 ### Atari Jaguar
 
 #### Atari Jaguar ROM image in Alpine Board format
