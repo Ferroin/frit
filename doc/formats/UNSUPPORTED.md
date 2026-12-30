@@ -117,6 +117,18 @@ identified for Amstrad PCW by the 16-byte PCW disk specification in Track 0, Sid
 [Amstrad CP/M disc formats](https://www.seasip.info/Cpm/amsform.html),
 [Libretro ZEsarPCW documentation](https://docs.libretro.com/library/zesarpcw/)
 
+#### Amstrad PCW disk image in extended DSK format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.dsk`
+
+Extended CPCEMU DSK image starting with the 256-byte `EXTENDED CPC DSK File` disk information block with per-track size
+tables and per-sector recorded lengths, identified for Amstrad PCW by the Track 0, Side 0, Sector 1 disk specification
+and `0xFF` boot sector checksum as for standard DSK images.
+
+[Amstrad CP/M disc formats](https://www.seasip.info/Cpm/amsform.html),
+[Libretro ZEsarPCW documentation](https://docs.libretro.com/library/zesarpcw/)
+
 ### Apple II
 
 #### Apple II program in APL format
