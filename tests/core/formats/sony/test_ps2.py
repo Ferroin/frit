@@ -587,7 +587,7 @@ def test_bare_image_libretro_id(tmp_path: Path) -> None:
 
 
 def test_isz_libretro_id(tmp_path: Path) -> None:
-    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
+    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file. The derived ID is that of the disc.'''
     primary, _ = build_isz(_cooked_iso())
     path = tmp_path / 'disc.isz'
     path.write_bytes(primary)
@@ -595,6 +595,8 @@ def test_isz_libretro_id(tmp_path: Path) -> None:
     rom = PlayStation2ISZ(path)
     assert rom.serial == 'SLUS-20001'
     check_libretro_id(rom, libretro_crc(primary))
+    assert rom.hashes['libretro_derived_id'] == f'{retroarch_serial(_cooked_iso(), path.name)}|serial' == 'SLUS-20001|serial'
+    assert rom.libretro_derived_id_first
 
 
 def test_libretro_crc_stored_pregap(tmp_path: Path) -> None:

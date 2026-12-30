@@ -40,6 +40,7 @@ from ...rom.optical.base import (
     LibRetroSerial,
     OpticalMedia,
     OpticalROM,
+    UnscannedImageMixin,
     _OpticalROMMeta,
     load_chd,
     load_iso,
@@ -425,16 +426,18 @@ class PSPISO(
 
 
 class PSPISZ(
-    PSPISO, meta=_OpticalROMMeta, name='Sony PlayStation Portable Disc Image (ISZ)',
+    UnscannedImageMixin, PSPISO, meta=_OpticalROMMeta, name='Sony PlayStation Portable Disc Image (ISZ)',
     id='sony-playstation-portable-isz',
     aliases=frozenset({'sony-psp-isz', 'playstation-portable-isz', 'psp-isz'}),
     file_extensions=frozenset({'.isz'}),
     priority=PRIORITY_MULTI_FILE, platform=PLATFORM, multi_file=True,
     media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroDescriptorCRC,
+    libretro_derived_id=LibRetroSerial,
 ):
     '''UltraISO compressed image of the corresponding disc.
 
-       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.'''
+       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.
+       The derived libretro ID is that of the disc.'''
     __slots__ = ()
 
     @classmethod

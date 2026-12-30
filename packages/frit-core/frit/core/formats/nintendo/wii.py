@@ -22,7 +22,7 @@ from ..platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
-from ...rom.optical.base import LibRetroDescriptorCRC, OpticalMedia, OpticalROM, _OpticalROMMeta
+from ...rom.optical.base import LibRetroDescriptorCRC, OpticalMedia, OpticalROM, UnscannedImageMixin, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.retroarch import LibRetroBareImage
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_MULTI_FILE
@@ -366,6 +366,9 @@ class LibRetroWiiSerial(
        multi-disc suffix, recorded as `<serial>|serial`. RetroArch records no ID for images it finds no serial number
        in, so the value is then `Not Supported`.
 
+       RetroArch does not read ISZ images, but their serial number is read from the start of the disc for the derived
+       libretro ID, as it would be from an ISO image of it.
+
        Other ISO images use frit.core.rom.optical.retroarch.LibRetroBareImage, as they are also detected by their
        contents with file extensions that RetroArch does not read the serial number for.'''
     __slots__ = (
@@ -379,8 +382,9 @@ class LibRetroWiiSerial(
         if not isinstance(rom, WiiDisc):
             raise TypeError(f'LibRetroWiiSerial only supports WiiDisc, got {type(rom).__name__}')
 
+        data = rom['data'] if isinstance(rom, (WiiCISO, WiiISZ)) else rom['raw']
         # RetroArch only decodes the first 0x440 bytes of CISO images.
-        data, size = (rom['data'], _LIBRETRO_CISO_PROBE_SIZE) if isinstance(rom, WiiCISO) else (rom['raw'], retroarch.SCAN_SIZE)
+        size = _LIBRETRO_CISO_PROBE_SIZE if isinstance(rom, WiiCISO) else retroarch.SCAN_SIZE
 
         with preserve_stream_position(data):
             data.seek(0)
@@ -703,6 +707,7 @@ class WiiISO(
 
 
 class WiiISZ(
+    UnscannedImageMixin,
     WiiISO,
     meta=_OpticalROMMeta,
     name='Nintendo Wii Optical Disc Image (ISZ)',
@@ -720,10 +725,12 @@ class WiiISZ(
     ),
     ra_hash=RAWiiHash,
     lr_crc=LibRetroDescriptorCRC,
+    libretro_derived_id=LibRetroWiiSerial,
 ):
     '''UltraISO compressed image of the corresponding disc.
 
-       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.'''
+       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.
+       The derived libretro ID is that of the disc.'''
     __slots__ = ()
 
     @property

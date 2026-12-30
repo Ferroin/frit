@@ -211,4 +211,4 @@ def load_isz(file: FileObjectInfo, *, max_size: int, mode2: bool = False, allow_
             raise ValueError('ISZ image does not contain whole ISO sectors')
         source = block_disc_source(file, image, track_type=track_type)
         names = isz_shared_names(file.path.name, (name for name, _ in files))
-        return replace(source, auxiliary_files=frozendict(files), shared_names=names)
+        return replace(source, auxiliary_files=frozendict(files), shared_names=names, compressed=True)

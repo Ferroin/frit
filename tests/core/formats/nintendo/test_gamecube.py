@@ -194,7 +194,12 @@ def test_libretro_id_depends_on_extension(name: str, serial: str | None, tmp_pat
     data = build_image()
     path = tmp_path / name
     path.write_bytes(data)
-    check_libretro_id(GameCubeISO(path), libretro_crc(data) if serial is None else f'{serial}|serial')
+    rom = GameCubeISO(path)
+    check_libretro_id(rom, libretro_crc(data) if serial is None else f'{serial}|serial')
+    # The derived ID is the one RetroArch records for the same image with the .iso extension.
+    derived = 'DL-DOL-GTSE-1-USA' if 'Disc 2' in name else 'DL-DOL-GTSE-USA'
+    assert rom.hashes['libretro_derived_id'] == f'{derived}|serial'
+    assert rom.libretro_derived_id_first is name.lower().endswith('.gcm')
 
 
 def test_structure_match_without_extension(tmp_path: Path) -> None:
@@ -380,6 +385,8 @@ def test_gamecube_container_formats(fmt: str, suffix: str, build: Callable[[byte
     assert rom.hashes['retroachievements_hash'] == expected_ra_hash(iso_data)
     # RetroArch does not read GCZ images as disc images, so it identifies them by the CRC32 of the file.
     check_libretro_id(rom, libretro_crc(path.read_bytes()) if fmt == 'gcz' else 'DL-DOL-GTSE-USA|serial')
+    assert rom.hashes['libretro_derived_id'] == 'DL-DOL-GTSE-USA|serial'
+    assert rom.libretro_derived_id_first is (fmt == 'gcz')
 
     data = rom['data']
     assert data.seek(0, 2) == size
@@ -423,5 +430,6 @@ def test_split_isz(tmp_path: Path) -> None:
 
 
 def test_isz_libretro_id(tmp_path: Path) -> None:
-    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
-    check_isz_libretro_id(GameCubeISZ, tmp_path, build_image())
+    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file. The derived ID is that of the disc.'''
+    check_isz_libretro_id(GameCubeISZ, tmp_path, build_image(), serial='DL-DOL-GTSE-USA')
+    check_isz_libretro_id(GameCubeISZ, tmp_path, build_image(), serial='DL-DOL-GTSE-1-USA', name='Game (Disc 2)')

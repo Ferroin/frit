@@ -65,13 +65,22 @@ def build_isz(data: bytes, *, split: bool = False, plain: bool = False, encrypti
     return header.ljust(64, b'\0') + mask(table) + mask(bytes(entries)) + payload, continuation
 
 
-def check_isz_libretro_id(fmt: type[ROM], directory: Path, data: bytes) -> None:
-    '''Check the libretro ID of a split ISZ image of a disc holding `data`, read as `fmt`.
+def check_isz_libretro_id(
+    fmt: type[ROM], directory: Path, data: bytes, *, serial: str | None, name: str = 'libretro',
+) -> None:
+    '''Check the libretro IDs of a split ISZ image of a disc holding `data`, read as `fmt`.
 
        RetroArch's database scanner does not decode ISZ images, as extension_to_file_type() in tasks/task_database.c does
-       not list their extension. The ID MUST be the CRC32 of the scanned file, without the other files of a split image.'''
+       not list their extension. The ID MUST be the CRC32 of the scanned file, without the other files of a split image.
+
+       The derived ID is the one RetroArch records for the disc in a format it does read. `serial` is the serial number it
+       detects, with the disc suffix given by `name`, which it only finds in full 2352-byte sectors for most CDs. It is None
+       if RetroArch falls back to the CRC32 of the data track.'''
     primary, continuation = build_isz(data, split=True)
-    path = directory / 'libretro.isz'
+    path = directory / f'{name}.isz'
     path.write_bytes(primary)
-    (directory / 'libretro.i01').write_bytes(continuation)
-    check_libretro_id(fmt(path), libretro_crc(primary))
+    (directory / f'{name}.i01').write_bytes(continuation)
+    rom = fmt(path)
+    check_libretro_id(rom, libretro_crc(primary))
+    assert rom.hashes['libretro_derived_id'] == (libretro_crc(data) if serial is None else f'{serial}|serial')
+    assert rom.libretro_derived_id_first

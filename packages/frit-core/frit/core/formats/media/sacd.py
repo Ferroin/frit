@@ -14,6 +14,7 @@ from ...rom.optical.base import (
     LibRetroDescriptorCRC,
     LibRetroSerial,
     OpticalMedia,
+    UnscannedImageMixin,
     _OpticalROMMeta,
     load_chd,
     load_cue,
@@ -170,6 +171,7 @@ class SACDISO(
 
 
 class SACDISZ(
+    UnscannedImageMixin,
     SACDISO,
     meta=_OpticalROMMeta,
     name='Super Audio CD Disc Image (ISZ)',
@@ -181,10 +183,12 @@ class SACDISZ(
     media_types=_SACD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroDescriptorCRC,
+    libretro_derived_id=LibRetroSerial,
 ):
     '''UltraISO compressed image of the corresponding disc.
 
-       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.'''
+       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.
+       The derived libretro ID is that of the disc.'''
     __slots__ = ()
 
     @classmethod

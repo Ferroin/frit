@@ -163,8 +163,8 @@ def test_toc(tmp_path: Path) -> None:
 
 
 def test_isz_libretro_id(tmp_path: Path) -> None:
-    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
-    check_isz_libretro_id(DVDVideoISZ, tmp_path, build_iso9660({'VIDEO_TS/VIDEO_TS.IFO': _ifo()}))
+    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file. The derived ID is that of the disc.'''
+    check_isz_libretro_id(DVDVideoISZ, tmp_path, build_iso9660({'VIDEO_TS/VIDEO_TS.IFO': _ifo()}), serial=None)
 
 
 def test_bare_image_libretro_id(tmp_path: Path) -> None:

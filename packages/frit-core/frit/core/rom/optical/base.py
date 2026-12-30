@@ -612,6 +612,19 @@ class LibRetroDescriptorCRC(
         return self.__value
 
 
+class UnscannedImageMixin:
+    '''Mixin for formats of compressed disc images that RetroArch's database scanner does not read as disc images.
+
+       The libretro ID of such an image is the CRC32 of the whole file, which can be several gigabytes. The databases of
+       libretro list the serial number or CRC32 of the disc instead, so they are searched for the derived ID first. The
+       mixin MUST come before the class of the disc in the bases of a format.'''
+    __slots__ = ()
+
+    @property
+    def libretro_derived_id_first(self: Self) -> bool:
+        return True
+
+
 @dataclass(kw_only=True, frozen=True, slots=True)
 class _OpticalROMMeta(_ROMMeta):
     '''Dataclass providing information about an OpticalROM format.
@@ -1036,7 +1049,10 @@ class DiscSource:
        `exact` indicates that the files are exactly those the image was made from, as is needed for
        frit.core.rom.base.ROM.canonical_data. It has to be set explicitly, as nothing can find a wrong value.
        `sheet` is the extension of the sheet that described the files, such as `.cue`, if the image does not hold
-       that sheet, and None if they are a single ISO image without one.'''
+       that sheet, and None if they are a single ISO image without one.
+       `compressed` indicates that the image holds a single track in a compressed format that RetroArch does not read.
+       Its IDs for the track, as if it was stored in a format that it does read, are then available from
+       frit.core.rom.optical.retroarch.disc_serial() and disc_crc_data().'''
     raw: ROMPart
     files: frozendict[str, ROBinary]
     separate_files: bool
@@ -1053,6 +1069,7 @@ class DiscSource:
     has_raw_sectors: bool = True
     exact: bool = False
     sheet: str | None = None
+    compressed: bool = False
 
 
 def canonical_tracks(views: Sequence[ROMView], source: DiscSource) -> CanonicalData | None:

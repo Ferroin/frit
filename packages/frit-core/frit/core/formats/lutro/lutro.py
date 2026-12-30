@@ -56,6 +56,21 @@ class LutroLibRetroID(
         return self.__value
 
 
+class LutroPackageLibRetroID(
+    DeferredHash,
+    name='Lutro libretro ID of `.lutro` packages',
+):
+    '''Deferred hash for the libretro ID of a Lutro game package if it had the `.lutro` extension, which is always `00000000|crc`.'''
+    __slots__ = ()
+
+    def update(self: Self, rom: ROM) -> None:
+        pass
+
+    @property
+    def value(self: Self) -> str:
+        return '00000000|crc'
+
+
 class Lutro(
     FlatROM,
     name='Lutro Game Package',
@@ -68,6 +83,7 @@ class Lutro(
     headers=(LutroHeader,),
     ra_hash=RANotSupported,
     lr_crc=LutroLibRetroID,
+    libretro_derived_id=LutroPackageLibRetroID,
 ):
     '''A ZIP package with a Lutro entry script at its root.'''
     __slots__ = ()

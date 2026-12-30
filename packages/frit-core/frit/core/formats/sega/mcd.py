@@ -38,6 +38,7 @@ from ...rom.optical.base import (
     LibRetroSerial,
     OpticalMedia,
     OpticalROM,
+    UnscannedImageMixin,
     _OpticalROMMeta,
     load_ccd,
     load_chd,
@@ -687,6 +688,7 @@ class MegaCDISO(
 
 
 class MegaCDISZ(
+    UnscannedImageMixin,
     MegaCDISO,
     meta=_OpticalROMMeta,
     name='Sega Mega CD / Sega CD Disc Image (ISZ)',
@@ -705,10 +707,12 @@ class MegaCDISZ(
     ),
     ra_hash=RAMegaCDHash,
     lr_crc=LibRetroDescriptorCRC,
+    libretro_derived_id=LibRetroMegaCDSerial,
 ):
     '''UltraISO compressed image of the corresponding disc.
 
-       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.'''
+       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.
+       The derived libretro ID is that of the disc.'''
     __slots__ = ()
 
     @classmethod

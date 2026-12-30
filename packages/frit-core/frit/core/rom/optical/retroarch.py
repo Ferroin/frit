@@ -579,13 +579,35 @@ def _cue_files(source: DiscSource) -> frozendict[str, ROBinary]:
     return source.files | source.stored_files
 
 
+def _compressed_serial(track: CUETrack, suffix_name: str) -> str | None:
+    '''The serial number RetroArch reads from an image that holds `track` in a format it supports, as described for disc_serial().'''
+    with preserve_stream_position(track):
+        track.seek(0)
+        data = track.read(SCAN_SIZE)
+
+    found = serial(data, suffix_name)
+
+    if found is not None or track.sector_size != 2048:
+        return found
+
+    # The error detection and correction data is left out, as RetroArch only looks for text.
+    mode2 = track.track_type is CUETrackType.MODE2_2048
+    prefix = _CD_SYNC + bytes((0, 0, 0, 2 if mode2 else 1)) + bytes(8 if mode2 else 0)
+    framed = b''.join((prefix + data[start:start + 2048]).ljust(2352, b'\0') for start in range(0, len(data), 2048))
+    return serial(framed[:SCAN_SIZE], suffix_name)
+
+
 def disc_serial(source: DiscSource, name: str, *, suffix_name: str = '') -> str | None:
     '''The serial number RetroArch reads from the BIN/CUE, CHD, or GDI image `source` loaded from the file `name`.
 
        The serial number is read as described for serial(), with the disc suffix given by `suffix_name`, which is none
        by default, from the span cue_track() selects for BIN/CUE images, the track chd_track() selects for CHD images,
-       with its pregap, and the whole file of the first track that is not an AUDIO track for GDI images. None is returned
-       for other images. Use LibRetroBareImage for images without a descriptor.
+       with its pregap, and the whole file of the first track that is not an AUDIO track for GDI images. RetroArch does
+       not read compressed images such as ISZ files, so the serial number is what it would read from an image it supports
+       of the same disc. This is the data as stored, or if it finds none there, the same data in full 2352-byte sectors,
+       which are the only ones it finds the serial number of PlayStation, Mega CD, Saturn, and Dreamcast discs in.
+
+       None is returned for other images. Use LibRetroBareImage for images without a descriptor.
 
        As intfstream_file_get_serial_fd() does, None is also returned if the part of a BIN/CUE span that is searched
        starts after the beginning of its file and extends past the end of it.'''
@@ -593,6 +615,9 @@ def disc_serial(source: DiscSource, name: str, *, suffix_name: str = '') -> str 
 
     if source.chd is not None:
         return chd_serial(source.chd, source.tracks, suffix_name=suffix_name)
+
+    if source.compressed:
+        return _compressed_serial(source.tracks[0], suffix_name)
 
     if suffix == 'cue':
         files = _cue_files(source)
@@ -622,13 +647,17 @@ def disc_crc_data(source: DiscSource, name: str) -> ROMPart | None:
 
        This is the span cue_track() selects for BIN/CUE images, the track chd_track() selects for CHD images, with its
        pregap, and the file gdi_find_track_internal() selects for GDI images, which is the largest file holding a track
-       that is not an AUDIO track, the first of equally large ones. None is returned for other images, which RetroArch
-       identifies only by serial number or by the CRC32 of the whole file, and if no data is selected.
+       that is not an AUDIO track, the first of equally large ones. For compressed images, as described for
+       disc_serial(), it is their only track as stored. None is returned for other images, which RetroArch identifies only by
+       serial number or by the CRC32 of the whole file, and if no data is selected.
 
        A BIN/CUE span that extends past the end of its file is read as the whole file if it starts at the beginning, as
        by task_database_crc_open(). RetroArch fails to read any other such span, so None is returned.'''
     if source.chd is not None:
         return chd_crc_data(source.chd, source.tracks)
+
+    if source.compressed:
+        return source.tracks[0]
 
     suffix = name.lower().rpartition('.')[2]
 

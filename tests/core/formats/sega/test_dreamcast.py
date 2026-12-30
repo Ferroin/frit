@@ -747,10 +747,10 @@ def test_mil_cd_libretro_serial(product_number: bytes, expected: str, tmp_path: 
 
 
 def test_mil_cd_isz_libretro_id(tmp_path: Path) -> None:
-    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
+    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file. The derived ID is that of the disc.'''
     boot_data = dreamcast_tracks(filesystem=False)[2].data
     cooked = b''.join(boot_data[off + 0x10:off + 0x10 + 2048] for off in range(0, len(boot_data), RAW_SECTOR))
-    check_isz_libretro_id(MILCDISZ, tmp_path, cooked)
+    check_isz_libretro_id(MILCDISZ, tmp_path, cooked, serial='T-12345N')
 
 
 def test_mil_cd_filesystem_and_invalid(tmp_path: Path, write_disc: DiscWriter) -> None:

@@ -101,8 +101,8 @@ def test_toc(tmp_path: Path) -> None:
 
 
 def test_isz_libretro_id(tmp_path: Path) -> None:
-    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
-    check_isz_libretro_id(SACDISZ, tmp_path, _sacd_image())
+    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file. The derived ID is that of the disc.'''
+    check_isz_libretro_id(SACDISZ, tmp_path, _sacd_image(), serial=None)
 
 
 def test_bare_image_libretro_id(tmp_path: Path) -> None:
