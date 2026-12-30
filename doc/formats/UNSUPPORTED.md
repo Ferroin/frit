@@ -895,6 +895,18 @@ its `SLAVE` tool type.
 [Libretro core documentation](https://docs.libretro.com/library/puae/),
 [Format documentation](https://www.whdload.de/docs/en/howto.html)
 
+#### Commodore Amiga emulator configuration in UAE format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.uae`
+
+Plain-text `key=value` configuration file (with `#` comments) used by WinUAE, PUAE, and Amiberry to specify Amiga
+hardware parameters, Kickstart ROMs (`kickstart_rom_file`), floppy and hard disk paths (`floppy0`, `hardfile`), and UI
+metadata (`description`). Detection relies on the `.uae` extension and recognized UAE option keys.
+
+[libretro/libretro-uae](https://github.com/libretro/libretro-uae),
+[Amiberry repository](https://github.com/BlitterStudio/amiberry)
+
 ### Commodore Amiga CD32
 
 #### Commodore Amiga CD32 disc image in BIN/CUE format

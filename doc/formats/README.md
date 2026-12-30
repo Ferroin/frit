@@ -789,6 +789,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Commodore 8-bit emulator snapshot in VSF format](./UNSUPPORTED.md#commodore-8-bit-emulator-snapshot-in-vsf-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 8-bit VICE flip list in VFL format](./UNSUPPORTED.md#commodore-8-bit-vice-flip-list-in-vfl-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 8-bit VICE-libretro command file in CMD format](./UNSUPPORTED.md#commodore-8-bit-vice-libretro-command-file-in-cmd-format) | ❌ | ❌ | ❌ | — | — |
+| [Commodore Amiga emulator configuration in UAE format](./UNSUPPORTED.md#commodore-amiga-emulator-configuration-in-uae-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga encrypted Kickstart firmware image](./UNSUPPORTED.md#commodore-amiga-encrypted-kickstart-firmware-image) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga Kickstart firmware image](./UNSUPPORTED.md#commodore-amiga-kickstart-firmware-image) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga unpacked WHDLoad installation](./UNSUPPORTED.md#commodore-amiga-unpacked-whdload-installation) | ❌ | ❌ | ❌ | — | — |
