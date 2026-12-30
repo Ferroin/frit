@@ -40,6 +40,7 @@ class PC88D88(
     }),
     file_extensions=frozenset({
         '.d88',
+        '.u88',
     }),
     platform=Platform.NEC_PC_8000_8800,
     media_types=(MagneticMedia.FLOPPY_525,),

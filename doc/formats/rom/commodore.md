@@ -171,7 +171,7 @@ ignored.
 - **Supported Filesystems**: [Commodore DOS](../filesystem.md#commodore-dos)
 - **Verified Against Real Dumps**: No
 - **Detection**: Header signature (`GCR-1541`) and track tables
-- **File Extensions**: `.g64`
+- **File Extensions**: `.g41`, `.g64`
 - **Format ID**: `commodore-8bit-g64`
 - **Converts From**: None
 

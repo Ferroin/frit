@@ -790,7 +790,7 @@ up to 1 MiB are parsed. Program data remains compressed and library references a
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
-- **File Extensions**: `.sg`, `.sgd`, `.bin`
+- **File Extensions**: `.bin`, `.mv`, `.sc`, `.sc3`, `.sg`, `.sg1`, `.sgd`
 - **Format ID**: `sega-sg-1000`
 - **Converts From**: None
 

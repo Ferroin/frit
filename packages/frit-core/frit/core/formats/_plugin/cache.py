@@ -33,11 +33,12 @@ class PlatformDetectionPlugin(FormatPlugin):
 
     _CHANGED_FORMATS: ClassVar[tuple[str, ...]]
     _IDENTIFIER_CHANGED_FORMATS: ClassVar[tuple[str, ...]] = ()
+    _RELEASE: ClassVar[tuple[int, int, int]] = (0, 2, 0)
 
     def rom_info_cache_action(
         self: Self, format_id: str, previous_version: str, current_version: str,
     ) -> ROMInfoCacheAction:
-        if format_id in self._CHANGED_FORMATS and crossed_release(previous_version, current_version, (0, 2, 0)):
+        if format_id in self._CHANGED_FORMATS and crossed_release(previous_version, current_version, self._RELEASE):
             return ROMInfoCacheAction.REFRESH_ALL
         if format_id in self._IDENTIFIER_CHANGED_FORMATS and crossed_release(previous_version, current_version, (0, 3, 0)):
             return ROMInfoCacheAction.REFRESH_ALL

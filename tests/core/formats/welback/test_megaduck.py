@@ -31,7 +31,7 @@ def _rom(hits: int = 8, size: int = 16384) -> bytes:
     return bytes(data)
 
 
-@pytest.mark.parametrize('extension', ('.bin', '.cb'))
+@pytest.mark.parametrize('extension', ('.bin', '.cb', '.duck'))
 @pytest.mark.parametrize('size', (16384, 131072))
 def test_detection(extension: str, size: int, tmp_path: Path) -> None:
     '''Hardware accesses MUST provide a heuristic match and registry detection.'''

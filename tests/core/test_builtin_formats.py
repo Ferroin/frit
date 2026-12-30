@@ -257,10 +257,10 @@ def test_builtin_modules() -> None:
     assert set(PLUGIN_MANAGER.default_modules) == core
 
 
-@pytest.mark.parametrize(('format_id', 'extension'), (('arcade', '.zip'), ('7z', '.7z'), ('zip', '.zip')))
+@pytest.mark.parametrize(('format_id', 'extension'), (('arcade', '.zip'), ('unknown-cue', '.cue'), ('7z', '.7z'), ('zip', '.zip')))
 def test_restricted_output_extensions(format_id: str, extension: str) -> None:
     '''Formats with extensions that are wrong for the files FRIT writes MUST NOT allow them for these files.'''
-    registry: Any = FORMAT_REGISTRY if format_id == 'arcade' else CONTAINER_REGISTRY
+    registry: Any = FORMAT_REGISTRY if format_id in {'arcade', 'unknown-cue'} else CONTAINER_REGISTRY
     fmt = registry[format_id]
     assert fmt.META.output_extensions == {extension} < fmt.META.file_extensions
     assert registry.output_extension(fmt) == extension

@@ -624,6 +624,16 @@ class _FMTownsPlugin(
     # The CRC32 of the file was used, which RetroArch only does for images it does not read.
     _IDENTIFIER_CHANGED_FORMATS = ('fujitsu-fm-towns-chd', 'fujitsu-fm-towns-cue', 'fujitsu-fm-towns-iso')
 
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        if (
+            format_id in ('fujitsu-fm-towns-d88', 'fujitsu-fm-towns-hdd')
+            and crossed_release(previous_version, current_version, (0, 3, 0))
+        ):
+            return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
+
 
 class _PCPlugin(
     PlatformDetectionPlugin,
@@ -636,7 +646,7 @@ class _PCPlugin(
     _CHANGED_FORMATS = (
         'ibm-pc-dsk', 'ibm-pc-edsk', 'ibm-pc-floppy', 'ibm-pc-hd-raw', 'ibm-pc-mfm', 'ibm-pc-qcow', 'ibm-pc-qcow2', 'ibm-pc-td0', 'ibm-pc-vhd',
     )
-    # Disk images had no libretro ID.
+    # Disk images had no libretro ID, and ibm-pc-floppy gained alias extensions.
     _IDENTIFIER_CHANGED_FORMATS = _CHANGED_FORMATS
 
 
@@ -662,6 +672,13 @@ class _PC88Plugin(
 ):
     __slots__ = ()
     _CHANGED_FORMATS = ('nec-pc-88-d88', 'nec-pc-88-mfm', 'nec-pc-88-td0')
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        if format_id == 'nec-pc-88-d88' and crossed_release(previous_version, current_version, (0, 3, 0)):
+            return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
 class _CPCPlugin(
@@ -754,17 +771,80 @@ class _NUONPlugin(
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
+class _AtariSTPlugin(
+    PlatformDetectionPlugin,
+    name='Built-in atari st ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.atari.st',),
+):
+    __slots__ = ()
+    _CHANGED_FORMATS = ('atari-st-hdd',)
+    _RELEASE = (0, 3, 0)
+
+
+class _CBM8BitPlugin(
+    PlatformDetectionPlugin,
+    name='Built-in commodore cbm8bit ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.commodore.cbm8bit',),
+):
+    __slots__ = ()
+    _CHANGED_FORMATS = ('commodore-8bit-g64',)
+    _RELEASE = (0, 3, 0)
+
+
+class _FallbackD88Plugin(
+    PlatformDetectionPlugin,
+    name='Built-in fallback d88 ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.fallback.d88',),
+):
+    __slots__ = ()
+    _CHANGED_FORMATS = ('unknown-d88',)
+    _RELEASE = (0, 3, 0)
+
+
+class _SG1000Plugin(
+    PlatformDetectionPlugin,
+    name='Built-in sega sg1k ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.sega.sg1k',),
+):
+    __slots__ = ()
+    _CHANGED_FORMATS = ('sega-sg-1000',)
+    _RELEASE = (0, 3, 0)
+
+
+class _MegaDuckPlugin(
+    PlatformDetectionPlugin,
+    name='Built-in welback megaduck ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.welback.megaduck',),
+):
+    __slots__ = ()
+    _CHANGED_FORMATS = ('welback-megaduck',)
+    _RELEASE = (0, 3, 0)
+
+
 _CONFIGURED_PLUGINS: Final = frozendict({
     ('dosbox', 'pure'): _DOSBoxPurePlugin,
     ('amstrad', 'cpc'): _CPCPlugin,
     ('apple', 'apple2'): _AppleIIPlugin,
+    ('atari', 'a5200'): _Atari5200Plugin,
+    ('atari', 'a7800'): _Atari7800Plugin,
+    ('atari', 'st'): _AtariSTPlugin,
+    ('commodore', 'cbm8bit'): _CBM8BitPlugin,
+    ('fallback', 'd88'): _FallbackD88Plugin,
     ('fujitsu', 'fmtowns'): _FMTownsPlugin,
     ('ibm', 'pc'): _PCPlugin,
     ('ibm', 'pcjr'): _PCjrPlugin,
     ('j2me', 'midp'): _J2MEPlugin,
     ('lutro', 'lutro'): _LutroPlugin,
-    ('atari', 'a5200'): _Atari5200Plugin,
-    ('atari', 'a7800'): _Atari7800Plugin,
     ('microsoft', 'dos'): _DOSPlugin,
     ('microsoft', 'msx'): _MSXPlugin,
     ('microsoft', 'windows'): _WindowsPlugin,
@@ -775,6 +855,7 @@ _CONFIGURED_PLUGINS: Final = frozendict({
     ('nintendo', 'gamecube'): GameCubePlugin,
     ('nintendo', 'snes'): _SNESPlugin,
     ('nintendo', 'wii'): WiiPlugin,
+    ('sega', 'sg1k'): _SG1000Plugin,
     ('sinclair', 'zx80'): _ZX80Plugin,
     ('sinclair', 'zx81'): _ZX81Plugin,
     ('sinclair', 'zx_spectrum'): _SpectrumPlugin,
@@ -782,6 +863,7 @@ _CONFIGURED_PLUGINS: Final = frozendict({
     ('sony', 'ps1'): _PlayStationPlugin,
     ('sony', 'psp'): PSPPlugin,
     ('vmlabs', 'nuon'): _NUONPlugin,
+    ('welback', 'megaduck'): _MegaDuckPlugin,
     **{
         key: chd_plugin(
             f'{key[0]}_{key[1]}',

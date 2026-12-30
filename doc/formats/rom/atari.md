@@ -497,7 +497,7 @@ parsed.
 - **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: 512-byte sector alignment and valid AHDI, ICD, or Atari ST DOS MBR partition table in the root sector
-- **File Extensions**: `.hd`, `.img`
+- **File Extensions**: `.acsi`, `.ahd`, `.hd`, `.ide`, `.img`, `.scsi`, `.shd`
 - **Format ID**: `atari-st-hdd`
 - **Converts From**: None
 

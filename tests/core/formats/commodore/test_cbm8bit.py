@@ -895,6 +895,9 @@ def test_g64_valid(tmp_path: Path) -> None:
 
     assert CBMG64.file_match(path) == FormatMatch.FULL_MATCH
     assert FORMAT_REGISTRY.detect_format(path)[0] == (CBMG64, FormatMatch.FULL_MATCH)
+    alias = tmp_path / 'disk.g41'
+    alias.write_bytes(data)
+    assert CBMG64.file_match(alias) == FormatMatch.FULL_MATCH
     rom = CBMG64(path)
     header = rom.headers['G64 Header']
     assert header['Version'].value == 0

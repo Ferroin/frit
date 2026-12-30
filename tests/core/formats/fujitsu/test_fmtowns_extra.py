@@ -134,6 +134,10 @@ def test_fmtowns_hdd_raw_and_hdi(tmp_path: Path) -> None:
     raw_path = tmp_path / 'disk.h0'
     raw_path.write_bytes(bytes(raw))
     assert FORMAT_REGISTRY.detect_format(raw_path) == [(FMTownsHDD, FormatMatch.FULL_MATCH)]
+    for ext in ('.h4', '.h5', '.h6'):
+        alias_path = tmp_path / f'disk{ext}'
+        alias_path.write_bytes(bytes(raw))
+        assert FORMAT_REGISTRY.detect_format(alias_path) == [(FMTownsHDD, FormatMatch.FULL_MATCH)]
     rom_raw = FMTownsHDD(raw_path)
     check_ids(rom_raw, bytes(raw))
     assert rom_raw.headers[FMTownsHDDHeader.META.name]['Headered HDI'].value is False

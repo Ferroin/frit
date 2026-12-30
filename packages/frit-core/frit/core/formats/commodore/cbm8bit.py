@@ -2339,6 +2339,7 @@ class CBMG64(
     name='Commodore 1541 GCR Disk Image in G64 Format',
     id='commodore-8bit-g64',
     file_extensions=frozenset({
+        '.g41',
         '.g64',
     }),
     platform=PLATFORM,

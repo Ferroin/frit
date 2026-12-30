@@ -57,7 +57,7 @@ sample rate, compression, initial polarity, and encoded byte count. Standard has
   [N88-BASIC (FAT8)](../filesystem.md#n88-basic-fat8)
 - **Verified Against Real Dumps**: No
 - **Detection**: File extension and disk structure
-- **File Extensions**: `.d88`
+- **File Extensions**: `.88d`, `.98d`, `.d77`, `.d88`, `.d98`, `.u88`
 - **Format ID**: `unknown-d88`
 - **Converts From**: None
 
@@ -82,11 +82,12 @@ flags, and UDF file entry timestamps, ownership, permissions, link counts, and i
   [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
-  `.sbi` subchannel file.
+- **File Extensions**: `.cue`, `.ins`, or `.inst` descriptor, referenced track files (commonly `.bin`, `.gog`, `.wav`,
+  `.aif`/`.aiff`, or `.mp3`), optional `.sbi` subchannel file.
 - **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
   shares the CUE sheet’s stem and directory.
-- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
+- **ROM Selection**: Supply the `.cue`, `.ins`, or `.inst` path, including its member path when archived. FRIT locates
+  the companion files.
 - **Format ID**: `unknown-cue`
 - **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-iso9660`, `unknown-isz`, `unknown-mds`, `unknown-
   nrg`, `unknown-toc`, `unknown-udf`

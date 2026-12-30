@@ -19,7 +19,7 @@ are exposed.
 - **Supported Filesystems**: [N88-BASIC (FAT8)](../filesystem.md#n88-basic-fat8)
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (media type and filesystem)
-- **File Extensions**: `.d88`
+- **File Extensions**: `.d88`, `.u88`
 - **Format ID**: `nec-pc-88-d88`
 - **Converts From**: None
 

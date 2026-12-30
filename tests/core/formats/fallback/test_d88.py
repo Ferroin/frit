@@ -25,6 +25,10 @@ def test_generic_d88(tmp_path: Path) -> None:
 
     assert FORMAT_REGISTRY['d88'] is GenericD88
     assert FORMAT_REGISTRY.detect_format(path) == [(GenericD88, FormatMatch.FULL_MATCH)]
+    for ext in ('.88d', '.98d', '.d77', '.d98', '.u88'):
+        alias = tmp_path / f'disk{ext}'
+        alias.write_bytes(disk)
+        assert FORMAT_REGISTRY.detect_format(alias) == [(GenericD88, FormatMatch.FULL_MATCH)]
     rom = GenericD88(path)
     check_ids(rom, path.read_bytes())
     assert rom.media is ROMMedia.UNKNOWN

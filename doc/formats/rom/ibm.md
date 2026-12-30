@@ -102,7 +102,7 @@ Select this format explicitly for images without IBM PC boot-sector evidence.
 - **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: File extension, a standard diskette size, or matching BIOS parameter block geometry
-- **File Extensions**: `.ima`, `.img`
+- **File Extensions**: `.flp`, `.ima`, `.img`, `.vfd`
 - **Format ID**: `ibm-pc-floppy`
 - **Converts From**: `ibm-pc-dsk`, `ibm-pc-edsk`, `ibm-pc-mfm`, `ibm-pc-td0`
 

@@ -74,6 +74,9 @@ def test_d88(tmp_path: Path) -> None:
     path = _write(tmp_path, 'disk.d88', image)
     assert FMTownsD88.file_match(path) == FormatMatch.HEURISTIC_MATCH
     assert [c.META.id for c, _ in REGISTRY.detect_format(path)] == ['fujitsu-fm-towns-d88']
+    d77_path = _write(tmp_path, 'disk.d77', image)
+    assert FMTownsD88.file_match(d77_path) == FormatMatch.HEURISTIC_MATCH
+    assert [c.META.id for c, _ in REGISTRY.detect_format(d77_path)] == ['fujitsu-fm-towns-d88']
     assert GenericD88(path).filesystems[0] is not None
     rom = FMTownsD88(path)
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(image, usedforsecurity=False).hexdigest()

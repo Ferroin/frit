@@ -191,6 +191,10 @@ def test_pc88_d88(tmp_path: Path) -> None:
     path = _write(tmp_path, image + d88([None], name=b'BLANK', media=0x00))
     assert PC88D88.file_match(path) == FormatMatch.HEURISTIC_MATCH
     assert [c.META.id for c, _ in REGISTRY.detect_format(path)] == ['nec-pc-88-d88']
+    u88_path = tmp_path / 'disk.u88'
+    u88_path.write_bytes(image)
+    assert PC88D88.file_match(u88_path) == FormatMatch.HEURISTIC_MATCH
+    assert [c.META.id for c, _ in REGISTRY.detect_format(u88_path)] == ['nec-pc-88-d88']
     rom = PC88D88(path)
     assert GenericD88(path).filesystems[0] is not None
     assert rom.media == MagneticMedia.FLOPPY_525

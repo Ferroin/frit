@@ -32,7 +32,7 @@ class MegaDuck(
     id='welback-megaduck',
     priority=PRIORITY_HEURISTIC,
     aliases=frozenset(('welback-cougarboy', 'megaduck', 'cougarboy')),
-    file_extensions=frozenset(('.bin', '.cb')),
+    file_extensions=frozenset(('.bin', '.cb', '.duck')),
     platform=Platform.WELBACK_MEGA_DUCK,
     media_types=(ROMMedia.CARTRIDGE,),
     file_size=FileSizeConstraint(minimum=16384, maximum=131072),
