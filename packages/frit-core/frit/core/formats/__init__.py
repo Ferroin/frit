@@ -265,6 +265,8 @@ _CHD_CHANGES: Final = frozendict({
     ('nec', 'pcfx'): frozendict({'nec-pc-fx-chd': (0, 3, 0), 'nec-pc-fx-cue': (0, 3, 0)}),
     ('philips', 'cdi'): frozendict({'philips-cd-i-chd': (0, 3, 0), 'philips-cd-i-cue': (0, 3, 0)}),
     ('sega', 'dreamcast'): frozendict({
+        'media-mil-cd-chd': (0, 3, 0),
+        'media-mil-cd-cue': (0, 3, 0),
         'media-mil-cd-isz': (0, 3, 0),
         'sega-dreamcast-chd': (0, 3, 0),
         'sega-dreamcast-cue': (0, 3, 0),

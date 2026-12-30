@@ -79,7 +79,7 @@ lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, cht2, deflate
 lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_cdi
 lazy from tests.isz_images import check_isz_libretro_id
-lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_cue_crc
+lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_chd_crc, retroarch_cue_crc
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -692,6 +692,31 @@ def test_mil_cd_cue_chd_iso(tmp_path: Path, write_disc: DiscWriter) -> None:
         assert rom.disc_regions['whole_disc'] == tuple(rom[f'track{n:02}'] for n in range(1, 2 if fmt is MILCDISO else 3))
         # MIL-CD priority (690) takes precedence over Enhanced CD (700).
         assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
+
+
+def test_mil_cd_libretro_id_without_serial(tmp_path: Path, write_disc: DiscWriter) -> None:
+    '''MIL-CD images with a blank product number MUST be identified as RetroArch does.
+
+       detect_dc_game() finds no serial number for them, so BIN/CUE and CHD images are identified by the CRC32 of the data
+       track, and ISO images have no ID.'''
+    audio = bytes(4 * RAW_SECTOR)
+    sectors = (dreamcast_boot_sector(DreamcastSystemID(product_number=b'')), *(bytes((index,)) * BLOCK for index in range(1, 16)))
+    data = b''.join(raw_sector(4 + index, sector) for index, sector in enumerate(sectors))
+    assert libretro_serial(data, 'milcd') is None
+
+    cue = write_disc([('AUDIO', audio), ('MODE1/2352', data)], name='milcd', separate=True)
+    rom = MILCDCUE(cue)
+    assert rom.serial is None
+    assert retroarch_cue_crc(cue) == libretro_crc(data)
+    check_libretro_id(rom, libretro_crc(data))
+
+    chd = tmp_path / 'milcd.chd'
+    chd.write_bytes(_mil_cd_chd(audio, data))
+    check_libretro_id(MILCDCHD(chd), retroarch_chd_crc([('AUDIO', audio), ('MODE1_RAW', data)]))
+
+    iso = tmp_path / 'milcd.iso'
+    iso.write_bytes(b''.join(sectors))
+    check_libretro_id(MILCDISO(iso), None)
 
 
 def test_mil_cd_isz_libretro_id(tmp_path: Path) -> None:
