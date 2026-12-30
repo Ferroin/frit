@@ -819,6 +819,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Microsoft Xbox 360 game archive in ZAR format](./UNSUPPORTED.md#microsoft-xbox-360-game-archive-in-zar-format) | ❌ | ❌ | ❌ | — | — |
 | [MSX / Sega Master System / Game Gear sound rip in KSS format](./UNSUPPORTED.md#msx--sega-master-system--game-gear-sound-rip-in-kss-format) | ❌ | ❌ | ❌ | — | — |
 | [Multi-platform sound rip in VGM format](./UNSUPPORTED.md#multi-platform-sound-rip-in-vgm-format) | ❌ | ❌ | ❌ | — | — |
+| [Namco System 246 / 256 arcade game descriptor in ACGAME format](./UNSUPPORTED.md#namco-system-246--256-arcade-game-descriptor-in-acgame-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC Engine sound rip in HES format](./rom/nec.md#nec-pc-engine-sound-rip-in-hes-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [NES / Famicom sound rip in NSF format](./rom/nintendo.md#nes--famicom-sound-rip-in-nsf-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [NES / Famicom sound rip in NSFe format](./rom/nintendo.md#nes--famicom-sound-rip-in-nsfe-format) | ✅ | ✅ | ❌ | — | ❌ |
