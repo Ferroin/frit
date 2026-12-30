@@ -27,6 +27,7 @@ lazy from frit.core.rom.optical.base import OPTICAL_MEDIA_TYPES, OpticalMedia
 lazy from frit.core.rom.optical.chd._native import NativeHunks
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.helpers import canonical_files, require_sparse_files
+lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_chd_crc, retroarch_serial, retroarch_single_track_id
 
 from .ciso_builder import ciso
 from .psp_builder import EXECUTABLE, chd, image, sfo
@@ -161,14 +162,23 @@ def test_non_game(tmp_path: Path, files: dict[str, bytes]) -> None:
         PSPISO(path)
 
 
-def test_homebrew(tmp_path: Path) -> None:
+@pytest.mark.parametrize('kind,fmt', (('iso', PSPISO), ('chd', PSPCHD), ('chd-cd', PSPCHDCD)))
+def test_homebrew(tmp_path: Path, kind: str, fmt: type[PSPDisc]) -> None:
     # No UMD_DATA.BIN, retail system identifier, or serial is needed for an unencrypted homebrew game.
     data = bytearray(image({'PSP_GAME\\PARAM.SFO': sfo((('CATEGORY', 0x0204, b'UG\0'),)),
                             'PSP_GAME\\SYSDIR\\EBOOT.BIN': b'\x7fELF'}))
     data[0x8008:0x8028] = b'HOMEBREW'.ljust(32)
-    rom = PSPISO(write(tmp_path, 'iso', bytes(data)))
+    path = write(tmp_path, kind, bytes(data))
+    rom = fmt(path)
     assert rom.serial is None
-    assert rom.hashes['libretro_crc'] == 'Not Supported'
+    check_libretro_id(rom, retroarch_single_track_id(kind, path, bytes(data)))
+
+
+def test_iso_other_extension(tmp_path: Path) -> None:
+    '''RetroArch only reads files with the .iso extension as ISO images, and identifies others by the CRC32 of the file.'''
+    path = tmp_path / 'game.img'
+    path.write_bytes(image())
+    check_libretro_id(PSPISO(path), libretro_crc(image()))
 
 
 def test_archive(tmp_path: Path) -> None:
@@ -243,7 +253,6 @@ def test_compressed_chd(tmp_path: Path, backend: str, cd: bool, track_type: str,
     path.write_bytes(chd(image(), cd=cd, track_type=track_type, compressed=True))
     rom = fmt(path)
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(sfo() + EXECUTABLE, usedforsecurity=False).hexdigest()
-    assert rom.hashes['libretro_crc'] == 'UCUS-00001|serial'
     rom.filesystem.seek(0)
     assert rom.filesystem.read() == image()
     if track_type == 'MODE1_RAW':
@@ -252,8 +261,12 @@ def test_compressed_chd(tmp_path: Path, backend: str, cd: bool, track_type: str,
             b'\0' + b'\xff' * 10 + b'\0' + bytes((0, 2, index % 75, 1)) + image()[offset:offset + 2048] + bytes(288)
             for index, offset in enumerate(range(0, len(image()), 2048))
         )
+        # RetroArch scans raw sectors as they are stored, in which it does not detect the system of PSP discs.
+        assert retroarch_serial(expected, path.name) is None
+        check_libretro_id(rom, retroarch_chd_crc([('MODE1_RAW', expected)]))
     else:
         expected = image()
+        assert rom.hashes['libretro_crc'] == 'UCUS-00001|serial'
     assert rom.hashes['md5'] == hashlib.md5(expected, usedforsecurity=False).hexdigest()
 
 
