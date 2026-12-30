@@ -2359,6 +2359,20 @@ Text record headers provide destination addresses, byte lengths, and CRC-32 valu
 [Libretro core documentation](https://docs.libretro.com/library/rp6502/),
 [Format documentation](https://picocomputer.github.io/sdk.html#rom-file-format)
 
+### RVVM
+
+#### RVVM virtual machine configuration
+
+- **Support Planned**: Yes
+- **File Extensions**: Descriptor `.rvvm`, referenced firmware, kernel, and disk image files (commonly `.img` or `.bin`)
+
+Line-oriented plain-text configuration file for the RVVM RISC-V virtual machine specifying options such as `rv64`,
+`rv32`, `mem=`, `smp=`, `cmdline=`, and relative paths for `bootrom=`, `kernel=`, and `nvme=` drive images. FRIT has no
+selection path for this format.
+
+[RVVM repository](https://github.com/LekKit/RVVM),
+[Libretro RVVM documentation](https://docs.libretro.com/library/rvvm/)
+
 ### ScummVM
 
 #### ScummVM game launcher descriptor
