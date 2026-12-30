@@ -641,6 +641,7 @@ class GameCubeNKitISO(
 
 
 class GameCubeNKitGCZ(
+    UnscannedImageMixin,
     GameCubeDisc,
     meta=_OpticalROMMeta,
     name='Nintendo GameCube Game Disc Image (NKit GCZ)',
@@ -650,9 +651,13 @@ class GameCubeNKitGCZ(
     platform=PLATFORM,
     ra_hash=RANotSupported,
     lr_crc=LibRetroDescriptorCRC,
+    libretro_derived_id=LibRetroGameCubeSerial,
     media_types=(OpticalMedia.GCGD,),
 ):
-    '''Nintendo GameCube disc images in NKit GCZ format.'''
+    '''Nintendo GameCube disc images in NKit GCZ format.
+
+       RetroArch's database scanner does not decode GCZ images, so the libretro ID is the CRC32 of the GCZ file. The
+       derived libretro ID is the serial number of the disc.'''
 
     __slots__ = ()
 

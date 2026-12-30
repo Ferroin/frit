@@ -15,6 +15,7 @@ from frit.core.formats.fujitsu.fmtowns import (
     FMTownsHDD,
     FMTownsHDDHeader,
     FMTownsISO,
+    FMTownsISZ,
     FMTownsMFM,
     FMTownsMFMHeader,
     FMTownsTD0,
@@ -36,6 +37,7 @@ from tests.upstream_ids import (
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.fallback import GenericTD0
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from tests.isz_images import check_isz_libretro_id
 lazy from tests.pregap_images import check_chd_pregap, check_cue_pregap
 
 if TYPE_CHECKING:
@@ -103,6 +105,8 @@ def test_fmtowns_disc_libretro_id(tmp_path: Path) -> None:
     FMTownsCHD.convert(rom, chd)
     check_libretro_id(FMTownsCHD(chd), retroarch_chd_crc([('MODE1', data)]))
 
+    check_isz_libretro_id(FMTownsISZ, tmp_path, data, serial=None)
+
 
 def test_fmtowns_disc_libretro_serial(tmp_path: Path) -> None:
     '''RetroArch detects the serial numbers of other systems, which it looks for in all disc images.'''
@@ -119,6 +123,7 @@ def test_fmtowns_disc_libretro_serial(tmp_path: Path) -> None:
     for fmt, name in ((FMTownsCUE, 'disc.cue'), (FMTownsCHD, 'disc.chd')):
         fmt.convert(rom, tmp_path / name)
         check_libretro_id(fmt(tmp_path / name), f'{serial}|serial')
+    check_isz_libretro_id(FMTownsISZ, tmp_path, bytes(data), serial=serial)
 
 
 def test_fmtowns_disc_pregap(tmp_path: Path) -> None:
