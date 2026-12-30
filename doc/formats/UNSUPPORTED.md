@@ -1797,6 +1797,21 @@ flags before the Z80 payload and optional banks.
 [Game Music Emu](https://github.com/libgme/game-music-emu),
 [Libretro Game Music Emu documentation](https://docs.libretro.com/library/gme/)
 
+### Multiple platforms
+
+#### Multi-platform sound rip in VGM format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.vgm`
+
+Little-endian sample-accurate sound chip register log starting with `Vgm `, EOF offset, BCD version (up to 1.71), sound
+chip clock rates, sample and loop counts, and a relative offset to an optional UTF-16 GD3 metadata block, followed by a
+command stream ending at `0x66`.
+
+[VGM Specification](https://vgmrips.net/wiki/VGM_Specification),
+[Game Music Emu](https://github.com/libgme/game-music-emu),
+[Libretro Game Music Emu documentation](https://docs.libretro.com/library/gme/)
+
 ### NEC PC-9800 / PC-9801
 
 #### NEC PC-9800 / PC-9801 floppy disk image in HxC MFM format
