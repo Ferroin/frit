@@ -745,6 +745,18 @@ version bytes, a 16-byte null-padded machine name (such as `C64`, `VIC20`, `C128
 [VICE File Formats Specification](https://vice-emu.sourceforge.io/vice_17.html),
 [Libretro VICE documentation](https://docs.libretro.com/library/vice/)
 
+#### Commodore 8-bit VICE-libretro command file in CMD format
+
+- **Support Planned**: Yes
+- **File Extensions**: Descriptor `.cmd` and referenced media images
+
+Plain-text command-line option file loaded by `vice-libretro` containing VICE flags and paths to disk, tape, or
+cartridge images without a fixed signature. Detection relies on the `.cmd` extension and recognized VICE flags; FRIT
+has no selection path for this format.
+
+[libretro/vice-libretro](https://github.com/libretro/vice-libretro),
+[Libretro VICE documentation](https://docs.libretro.com/library/vice/)
+
 ### Commodore Amiga
 
 #### Commodore Amiga floppy disk image in HxC MFM format
