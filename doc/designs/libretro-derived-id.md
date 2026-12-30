@@ -10,8 +10,8 @@
 
 FRIT computes a `libretro_crc` identifier (`lr_crc`) for each ROM to match what RetroArch's database scanner produces for that file. Because
 RetroArch's scanner selects its hashing method strictly from the file extension rather than the ROM's contents, formats whose extensions are not in
-RetroArch's special-case table—such as UltraISO `.isz` optical images, GameCube `.gcz` and `.gcm` images, and Lutro `.love` archives—fall back to a
-whole-file CRC32 instead of the platform's serial or track-based identifier.
+RetroArch's special-case table—such as UltraISO `.isz` optical images, GameCube and Wii `.gcz` and `.gcm` images, and Lutro `.love` archives—fall
+back to a whole-file CRC32 instead of the platform's serial or track-based identifier.
 
 This design introduces a companion identifier, `libretro_derived_id`, representing what RetroArch's scanner would compute if the ROM's contained data
 were stored in a scanner-recognized format for that platform. It lets users and automated tools check whether a ROM would be recognized by libretro
@@ -23,15 +23,17 @@ without converting or renaming the file, and enables database matching to fall b
 RetroArch's database scanner dispatches by file extension alone. Many libretro cores load compressed or alternate-extension formats that RetroArch's
 scanner does not recognize as serial- or track-hashed disc formats:
 
-- 14 optical `.isz` formats (GameCube, Wii, PlayStation 1, PlayStation 2, PSP, Mega CD, Saturn, 3DO, MIL-CD, BD-Video, DVD-Video, SACD, UMD-Video,
-  and generic optical discs) fall back to whole-file CRC32 in RetroArch instead of extracting the disc serial or track CRC.
-- GameCube `.gcz` and `.gcm` images fall back to whole-file CRC32 instead of extracting the GameCube disc serial (`DL-DOL-XXXX-YYY|serial`).
+- 15 optical `.isz` formats (GameCube, Wii, PlayStation 1, PlayStation 2, PSP, Mega CD, Saturn, 3DO, MIL-CD, FM Towns, BD-Video, DVD-Video, SACD,
+  UMD-Video, and generic optical discs) fall back to whole-file CRC32 in RetroArch instead of extracting the disc serial or track CRC.
+- GameCube and Wii `.gcz` images (including NKit GCZ), and bare GameCube and Wii disc images with any extension other than `.iso` (such as `.gcm`),
+  fall back to whole-file CRC32 instead of extracting the disc serial (`DL-DOL-XXXX-YYY|serial` for GameCube, `<disc ID>|serial` for Wii).
+- GameCube `.tgc` and Wii `.nfs` images fall back to the CRC32 of the scanned file in the same way.
 - Lutro `.love` archives fall back to whole-file CRC32 instead of the `.lutro` sentinel (`00000000|crc`).
 
 Because `libretro_crc` intentionally reproduces RetroArch's exact scanner behavior, fixing those formats to match RetroArch means their
 `libretro_crc` will be a whole-file CRC32 that does not match serial-keyed RetroArch Database (RDB) entries. Users who store games in `.isz`, `.gcz`,
-`.gcm`, or `.love` currently have no way in FRIT to verify whether the contained ROM data would be recognized by libretro's databases without first
-decompressing, converting, or renaming the files on disk.
+`.gcm`, `.tgc`, `.nfs`, or `.love` otherwise have no way in FRIT to verify whether the contained ROM data would be recognized by libretro's databases
+without first decompressing, converting, or renaming the files on disk.
 
 The proposed solution adds a `libretro_derived_id` hash entry to `ROM.hashes` (with a backwards-compatible ROM class parameter defaulting to
 `lr_crc`), introduces `MatchKind.DERIVED_IDENTIFIER` below `MatchKind.IDENTIFIER` as the new default minimum match strength, adds a ROM property
@@ -45,8 +47,9 @@ FRIT's CLI and MCP interfaces.
 - Preserve backwards compatibility for all existing ROM format subclasses and direct `Hashes()` callers by making `libretro_derived_id` optional and
   defaulting it to `lr_crc`, with zero duplicate hash computation for non-divergent formats (formats whose `libretro_derived_id` equals
   `libretro_crc`).
-- Cover the divergent formats (formats whose `libretro_derived_id` can differ from `libretro_crc`) identified in the libretro format audit: the 14
-  `.isz` formats, GameCube `.gcz` and `.gcm`, and Lutro `.love`.
+- Cover the divergent formats (formats whose `libretro_derived_id` can differ from `libretro_crc`) identified in the libretro format audit: the 15
+  `.isz` formats, GameCube and Wii `.gcz` (including NKit GCZ), GameCube and Wii bare images such as `.gcm`, GameCube `.tgc`, Wii `.nfs`, and
+  Lutro `.love`.
 - Introduce `MatchKind.DERIVED_IDENTIFIER` below `MatchKind.IDENTIFIER` as the new default `minimum` match strength (`DEFAULT_MIN_MATCH`), matching
   `libretro_derived_id` against `libretro_crc` database indexes when it differs from `libretro_crc`.
 - Allow ROM formats to declare whether `libretro_derived_id` is checked before or after `libretro_crc` during libretro database matching, avoiding
@@ -71,8 +74,10 @@ FRIT's CLI and MCP interfaces.
 - Adding a `match_kind` column to `frit lr report`.
 - Filtering or special-casing Lutro's `00000000|crc` sentinel during derived-identifier matching (the false-positive risk is accepted as a
   consequence of libretro's own design).
-- Auditing or adding derived IDs for formats outside the initial audit set (additional formats can opt in later through the same ROM class
-  interface).
+- Adding derived IDs for every format that RetroArch identifies by the CRC32 of the scanned file (the remaining ones are listed under
+  [Future Improvements](#future-improvements), and can opt in later through the same ROM class interface).
+- Rebuilding the raw sectors of a whole disc to match databases made from raw dumps (see [Alternative
+  J](#alternative-j-rebuild-the-raw-sectors-of-isz-images-to-match-raw-dumps)).
 
 ## Open Questions
 
@@ -136,10 +141,12 @@ None. All architectural, matching, caching, and CLI/MCP contract questions are r
     subclass defaults to `libretro_derived_id=None` (aliased to its own `lr_crc`) unless it explicitly passes `libretro_derived_id`.
 - **`ROM.libretro_derived_id_first` instance property:** Expose a `libretro_derived_id_first` property on `ROM` returning `False` by default,
   consistent with existing matching hooks on `ROM` (`match_views`, `match_unreproducible`, `canonical_data`).
-  - Subclasses for expensive compressed formats (`.isz`, `.gcz`) override this property to return `True`.
-  - Dual-extension classes (`GameCubeISO`, which handles both `.iso` and `.gcm`) override it to inspect the inner ROM filename suffix (returning
-    `True` for `.gcm` and `False` for `.iso`), avoiding 1.4 GB raw-file CRC32 scans on `.gcm` while preserving direct `IDENTIFIER` matching on
-    `.iso`.
+  - Formats of compressed or wrapped disc images that the scanner does not read inherit `UnscannedImageMixin` (`frit.core.rom.optical.base`), which
+    returns `True`. The mixin must come before the disc class in the bases of a format.
+  - `GameCubeISO` and `WiiISO`, which handle bare images with any extension, return `True` unless the name of the image ends with `.iso`. They use
+    `is_iso_name()` from `frit.core.rom.optical.retroarch`, the same check that decides whether `libretro_crc` is the serial or a whole-file CRC32.
+    This avoids reading 1.4–8.5 GB on `.gcm`, `.img`, and similar files while preserving direct `IDENTIFIER` matching on `.iso`.
+- **Plugin API:** The two additions raise `PLUGIN_API_VERSION` from `1.4` to `1.5`.
 
 ### 2. Hash Registry, Computation Aliasing, and Disk Caching (`frit.core.rom.hash`, `frit.core.rom.cache`)
 
@@ -171,8 +178,8 @@ None. All architectural, matching, caching, and CLI/MCP contract questions are r
 - **Hash selection:** Add `'libretro_derived_id'` to `HASH_SELECTORS` and `DEFAULT_HASHES`.
 - **Backwards-compatible `Hashes` and computation aliasing:**
   - `Hashes.__init__` accepts an optional `libretro_derived_id` hash class (defaulting to `None`).
-  - When `libretro_derived_id` is `None` or the same class as `lr_crc`, `Hashes` aliases `'libretro_derived_id'` to `'libretro_crc'` during
-    computation: `DeferredHash` (on-demand metadata/stream hash) and `FullHash` (streaming whole-file hash) execute at most once.
+  - When `libretro_derived_id` is `None` or the same class as `lr_crc`, `Hashes` stores both under one key, aliasing `'libretro_derived_id'` to
+    `'libretro_crc'`: `DeferredHash` (on-demand metadata/stream hash) and `FullHash` (streaming whole-file hash) execute at most once.
   - `Hashes.info` evaluates hash selection independently for `'libretro_crc'` and `'libretro_derived_id'` (if `'libretro_derived_id'` is selected
     while `'libretro_crc'` is unselected, `'libretro_derived_id'` computes and returns its value while `'libretro_crc'` reports `'Skipped'`).
   - `Hashes.known()` emits `'libretro_derived_id'` alongside `'libretro_crc'` even when aliased (~35 bytes per cached ROM in the `WITHOUT ROWID`
@@ -182,21 +189,36 @@ None. All architectural, matching, caching, and CLI/MCP contract questions are r
   [AGENTS.md](../../AGENTS.md). Because `_REPORT_COMPATIBILITY` is hashed into both `selection_signature` and `content_signature`, all pre-existing
   ROM disk cache records (selections, hashes, and `rom_info` metadata) refresh automatically on upgrade with no SQLite schema change.
 
-### 3. Initial Divergent Format Declarations (`frit.core.formats.*`)
+### 3. Divergent Format Declarations (`frit.core.formats.*`)
 
-These declarations are gated on the prerequisite `lr_crc` bug fixes under [Issue #191](https://github.com/Ferroin/frit/issues/191) (including
-[Issue #211](https://github.com/Ferroin/frit/issues/211) for `WiiISZ`) landing first so `lr_crc` reflects RetroArch's whole-file CRC32 on these
-extensions:
+These declarations depend on the prerequisite `lr_crc` bug fixes under [Issue #191](https://github.com/Ferroin/frit/issues/191) (including
+[Issue #211](https://github.com/Ferroin/frit/issues/211) for `WiiISZ`), so that `lr_crc` reflects RetroArch's whole-file CRC32 on these extensions.
+All of them except Lutro are derived-first.
 
-- **14 `.isz` optical formats:** GameCube (`GameCubeISZ`), Wii (`WiiISZ`), PS1 (`PlayStationISZ`), PS2 (`PlayStation2ISZ`), PSP (`PSPISZ`),
-  Mega CD (`MegaCDISZ`), Saturn (`SaturnISZ`), 3DO (`ThreeDOISZ`), MIL-CD (`MILCDISZ`), BD-Video (`BDVideoISZ`), DVD-Video (`DVDVideoISZ`),
-  SACD (`SACDISZ`), UMD-Video (`UMDVideoISZ`), and generic disc (`GenericISZ`). Each declares its platform's serial hash class as
-  `libretro_derived_id` and overrides `libretro_derived_id_first` to return `True`.
-- **GameCube `.gcz` (`GameCubeGCZ`):** Declares `libretro_derived_id=LibRetroGameCubeSerial` and overrides `libretro_derived_id_first` to return
-  `True`.
-- **GameCube `.gcm` (`GameCubeISO`):** Declares `libretro_derived_id=LibRetroGameCubeSerial` and overrides `libretro_derived_id_first` to return
-  `True` when the inner filename ends with `.gcm` and `False` otherwise.
-- **Lutro `.love` (`Lutro`):** Declares `libretro_derived_id=LutroLibRetroID` (`00000000|crc`) with default `libretro_derived_id_first=False`.
+| Formats | `libretro_derived_id` | Derived-first |
+| :--- | :--- | :--- |
+| PS1, PS2, PSP, 3DO, FM Towns, BD-Video, DVD-Video, SACD, UMD-Video, and generic ISZ | `LibRetroSerial` | Yes |
+| Mega CD ISZ | `LibRetroMegaCDSerial` | Yes |
+| Saturn ISZ | `LibRetroSaturnSerial` | Yes |
+| MIL-CD ISZ | `LibRetroDreamcastSerial` | Yes |
+| GameCube ISZ, GCZ, NKit GCZ, and TGC | `LibRetroGameCubeSerial` | Yes |
+| GameCube bare images (`GameCubeISO`) | `LibRetroGameCubeSerial` | Unless named `.iso` |
+| Wii ISZ, GCZ, NKit GCZ, and NFS | `LibRetroWiiSerial` | Yes |
+| Wii bare images (`WiiISO`) | `LibRetroWiiSerial` | Unless named `.iso` |
+| Lutro `.love` (`Lutro`) | `LutroPackageLibRetroID` | No |
+
+- **Wii:** `LibRetroWiiSerial` decodes only the first 0x440 bytes of the disc for bare, GCZ, NKit GCZ, and NFS images. This is all that RetroArch
+  decodes of CISO images, and holds everything that it uses to identify a Wii disc.
+- **TGC:** The derived ID is the serial of the GameCube disc held in the file.
+- **Lutro:** `LutroPackageLibRetroID` is always `00000000|crc`, the ID of any file with the `.lutro` extension. The existing `lr_crc` class cannot be
+  reused, because it selects the ID by the extension of the file.
+- **MIL-CD:** `LibRetroDreamcastSerial` is used because `LibRetroSerial` does not give the ID that other MIL-CD formats have.
+- **CD serials in ISZ images:** RetroArch finds the serials of PS1, Mega CD, Saturn, and Dreamcast discs only in full 2352-byte sectors, while ISZ
+  images usually hold only the 2048 bytes of user data. ISZ loaders set `DiscSource.compressed`, for which
+  `frit.core.rom.optical.retroarch.disc_serial()` scans the first 600,000 bytes as stored, and then again with the sync pattern and sector headers
+  added. Error correction data is left out, since RetroArch only looks for text.
+- **ISZ images without a serial (such as 3DO and FM Towns):** The derived ID is the CRC32 of the track as stored. If this is 2048-byte data, it does
+  not match databases made from raw 2352-byte dumps.
 - *(Non-divergent; unchanged)* **M3U playlists (`M3UPlaylist` / `PlaylistROM`):** Keep default `libretro_derived_id=None` (aliased to
   `LibRetroPlaylistCRC`).
 
@@ -205,21 +227,21 @@ extensions:
 ```text
 DatabaseCollection (multi-DB run, minimum <= DERIVED_IDENTIFIER)
   |
-  +-- Pass 1 (run-wide primary pass, identifier_fallback=False):
-  |     - Derived-first subjects (.isz, .gcz, .gcm): probe 'libretro_crc'
-  |       index with libretro_derived_id across all databases (skip lr_crc)
-  |     - Default-order subjects (.love, etc.): probe 'libretro_crc' index
+  +-- Pass 1 (run-wide primary pass, subjects from without_fallback()):
+  |     - Derived-first subjects (.isz, .gcz, .gcm, etc.): probe the
+  |       libretro ID index with libretro_derived_id across all databases
+  |       (skip lr_crc)
+  |     - Default-order subjects (.love, etc.): probe the libretro ID index
   |       with libretro_crc across all databases
   |
-  +-- Pass 2 (run-wide secondary fallback):
+  +-- Pass 2 (run-wide secondary fallback, _match_fallback()):
         Only for subjects with ZERO primary-identifier hits across Pass 1:
-        - Probe only databases indexing 'libretro_crc' with secondary ID
+        - Probe only databases that record libretro IDs with secondary ID
           (libretro_crc for derived-first; libretro_derived_id for default)
-        - Merge hits into existing (database, entry_index) matches by
-          precedence (EXACT > DERIVED > PARTIAL > IDENTIFIER >
-          DERIVED_IDENTIFIER > NAME)
+        - A database with a hit matches the subject in full again, and the
+          result replaces that of the same database from Pass 1
 
-Single-database ROMDatabase.match_subject() (identifier_fallback=True):
+Single-database ROMDatabase.match_subject() (ordinary subject):
   Runs primary identifier, then secondary fallback immediately on zero
   primary hits in that database.
 ```
@@ -234,7 +256,8 @@ Single-database ROMDatabase.match_subject() (identifier_fallback=True):
   - Confirmed unaffected callers: `frit.frontend._common.selection` (`manage` / `fixdat`) passes `minimum=MatchKind.PARTIAL`, and
     `frit.frontend._common.generate` passes `minimum=MatchKind.DERIVED`.
 - **Declarative derived-identifier registry:** Export `DIRECT_IDENTIFIERS` (`retroachievements_hash`, `libretro_crc`) and `DERIVED_IDENTIFIERS`
-  (`{'libretro_derived_id': 'libretro_crc'}`) from `frit.core.dat.match` while keeping `'libretro_derived_id'` in `IDENTIFIERS` so
+  (`{'libretro_derived_id': 'libretro_crc'}`) from `frit.core.dat.match`, and look the derived ID up under the same recorded names as
+  `libretro_crc` (`RECORDED_IDENTIFIERS`: `libretro_crc` and the RDB serial), while keeping `'libretro_derived_id'` in `IDENTIFIERS` so
   `MatchSubject.identifier()` applies `INVALID_IDENTIFIERS` filtering (which normalizes `''`, `'Not Supported'`, and `'Requires Encryption Key'` to
   `None`). This keeps `ROMDatabase`, `_MatchIndex`, and `frit-dat-cache-v1` format-agnostic with no DAT cache schema bump.
 - **Precedence-ordered `MatchKind` resolution per entry:**
@@ -244,23 +267,32 @@ Single-database ROMDatabase.match_subject() (identifier_fallback=True):
   4. Name match: `NAME`.
   - Whole-ROM identifier matches create an `ItemMatch` with `view=None` (indicating a whole-ROM identifier match rather than a file-view byte hash)
     and record `'libretro_derived_id'` in `ItemMatch.matched` and `DatabaseMatch.identifiers` so callers know which identifier matched.
+- **Identifier order (`MatchSubject.identifier_order()`):** For each direct identifier, this gives the identifiers to look for in its place, in
+  order. It includes the derived one only if `minimum <= DERIVED_IDENTIFIER` and the format declares a distinct class, and puts it first if
+  `ROM.libretro_derived_id_first` is `True`. Each identifier is only computed if the ones before it are not found.
 - **Run-scoped two-pass fallback (`DatabaseCollection` + `ROMDatabase`):**
-  - Add an internal keyword parameter `identifier_fallback: bool = True` to `ROMDatabase.match_subject()`, `ROMDatabase.match_subjects()`, and
-    `DATCache`'s overrides. Direct single-database callers keep default `identifier_fallback=True` (falling back immediately on zero primary hits in
-    that database).
+  - Whether a subject falls back is state of the `MatchSubject`, not a parameter of the matching methods (see
+    [Alternative I](#alternative-i-pass-an-identifier_fallback-parameter-to-the-matching-methods)). `MatchSubject.without_fallback()` returns a copy
+    that shares everything computed with the original, but whose `identifier_order()` gives only the first identifier. Direct single-database callers
+    use ordinary subjects, which fall back immediately on zero primary hits in that database.
   - `DatabaseCollection.match_subject_filtered()` and `match_subjects_filtered()` coordinate fallback across the run as a whole:
-    - **Pass 1:** Match all databases in the collection with `identifier_fallback=False`, probing only each subject's primary identifier
+    - **Pass 1:** Match all databases in the collection using `without_fallback()` subjects, probing only each subject's primary identifier
       (`libretro_derived_id` for derived-first subjects when `minimum <= DERIVED_IDENTIFIER`, `libretro_crc` for default-order subjects).
     - **Pass 2:** For subjects that received zero primary-identifier hits across all databases in Pass 1 (including derived-first subjects where
-      `libretro_derived_id` is `None`), run a secondary-identifier-only pass over only the databases whose `recorded_hashes` include
-      `'libretro_crc'` (skipping non-libretro DATs such as Redump, No-Intro, or MAME). Merge any new hits into existing `(database, entry_index)`
-      matches by precedence without downgrading stronger matches.
+      `libretro_derived_id` is `None`), call `ROMDatabase._match_fallback()` with the original subjects. It returns `None` for databases that do not
+      record libretro IDs (such as Redump, No-Intro, or MAME DATs, for which the secondary identifier is not computed) or that have no secondary hit.
+      Otherwise, it returns all matches of the subject in that database, which replace those from Pass 1. As this is an ordinary match of the
+      database, stronger matches are never downgraded.
+  - The entry filter of a collection is applied after matching. A primary identifier found only in an entry that the filter rejects still counts as
+    found.
 - **Batched `DATCache` prefetching (`frit.core.dat.formats.frit_cache`):**
-  - Replace `_MatchIndex.hash_keys()`'s unconditional `IDENTIFIERS` loop with `minimum`-aware primary and secondary identifier key helpers.
-  - When `identifier_fallback=True`, `_SQLiteIndex.prefetch()` runs two stages (Stage 1: view hashes + primary identifiers; Stage 2: secondary
-    identifiers only for subjects whose Stage 1 *primary-identifier* lookup returned zero hits, including `derived is None`). When
-    `identifier_fallback=False` (Pass 1 of `DatabaseCollection`), `_SQLiteIndex.prefetch()` runs Stage 1 only; Pass 2 prefetches secondary
-    identifiers in a single batch for the unmatched subset.
+  - `_MatchIndex.hash_keys()` gives the view hashes and primary identifiers, and `_MatchIndex.fallback_keys()` gives the secondary identifiers of
+    subjects without a primary hit. Both take `minimum`.
+  - `_SQLiteIndex.prefetch()` looks up view hashes and primary identifiers first, and then calls `prefetch_fallback()` for the secondary identifiers
+    of only the subjects whose *primary-identifier* lookup returned zero hits, including those without a derived ID. For `without_fallback()`
+    subjects there are none, so only the first stage runs.
+  - `DATCache._match_fallback()` prefetches the secondary identifiers in a single batch, and matches the subjects that have a hit using the same open
+    index, so nothing is looked up twice.
 
 ### 5. CLI and MCP Frontends
 
@@ -287,14 +319,16 @@ Single-database ROMDatabase.match_subject() (identifier_fallback=True):
 
 - **Performance & I/O:**
   - Non-divergent formats perform zero extra hash computation and add one ~35-byte row per cached ROM to `ROMDiskCache`.
-  - Expensive disc formats (`.isz`, `.gcz`, `.gcm`) use `libretro_derived_id_first=True`, avoiding multi-gigabyte raw-file CRC32 scans during
-    libretro database matching whenever the fixed-offset disc header serial matches.
+  - Expensive disc formats use `libretro_derived_id_first=True`, avoiding multi-gigabyte raw-file CRC32 scans during libretro database matching
+    whenever the derived ID matches. Reading a serial takes at most the first 600,000 bytes of the disc. ISZ images without a serial are still read
+    completely for the CRC32 of their track.
   - Batched `DATCache.match_subjects()` preserves batched SQLite queries via two-stage prefetching without degrading to per-ROM queries.
 - **Concurrency & Thread Safety:**
   - All aliased reads and writes in `Hashes` occur under `Hashes`'s re-entrant lock, preserving free-threaded Python safety per
     [AGENTS.md](../../AGENTS.md).
   - `MatchSubject.identifier()` continues to cache identifier values under its lock.
 - **Rollout, Migration & Rollback:**
+  - Matching method signatures are unchanged, so existing plugins with their own `ROMDatabase` subclasses keep working.
   - Ship together with the prerequisite `lr_crc` fixes ([Issue #191](https://github.com/Ferroin/frit/issues/191)) and RDB `<serial>|serial` indexing
     in the same release to avoid an intermediate regression window.
   - Incrementing `_REPORT_COMPATIBILITY` (`5 -> 6`) invalidates all pre-existing ROM disk cache records (selections, hashes, and `rom_info`
@@ -313,6 +347,8 @@ Single-database ROMDatabase.match_subject() (identifier_fallback=True):
     matching (`--min-match DERIVED_IDENTIFIER`) returns the `DERIVED_IDENTIFIER` serial match and skips `libretro_crc`, whereas
     `--min-match IDENTIFIER` queries `libretro_crc` and returns `IDENTIFIER`. Mitigation: document this precedence behavior clearly in CLI/MCP help
     and docs.
+  - *Serials in 2048-byte ISZ images:* Adding the sector framing relies on RetroArch only looking for text in the scanned data. If its scanner
+    changes, `disc_serial()` has to be updated with it.
   - *Corrupt or truncated disc headers:* If an `.isz`, `.gcz`, or `.gcm` header is corrupt or lacks a serial, `libretro_derived_id` returns an
     invalid identifier normalized to `None`; derived-first matching treats `None` as a miss and falls back to `libretro_crc` (including in Stage 2
     batch prefetching).
@@ -397,6 +433,20 @@ Single-database ROMDatabase.match_subject() (identifier_fallback=True):
 - **Reason for Rejection:** Keeping `frit lr report` minimal (users can run `frit lr lookup` for full match metadata) and preserving MCP
   `scan_report()`'s alphabetical CSV ordering avoids unnecessary schema churn.
 
+### Alternative I: Pass an `identifier_fallback` Parameter to the Matching Methods
+
+- **Pros:** Makes the two passes of a `DatabaseCollection` explicit in the signatures of `match_subject()` and `match_subjects()`.
+- **Cons:** DAT format plugins can override these methods, and would fail with a `TypeError` when a collection passes a parameter that they do not
+  know.
+- **Reason for Rejection:** Keeping the state in the `MatchSubject` (`without_fallback()`) has the same effect with unchanged signatures.
+
+### Alternative J: Rebuild the Raw Sectors of ISZ Images to Match Raw Dumps
+
+- **Pros:** The CRC32 of discs without a serial, such as 3DO, could match databases made from raw 2352-byte dumps.
+- **Cons:** Needs error correction data to be computed for every sector of the disc, which takes about 2 minutes per 600 MB.
+- **Reason for Rejection:** The cost is out of proportion for an identifier that is computed by default. Only the start of the disc is framed, to
+  find serials.
+
 --------------------------------------------------------------------------------
 
 ## Additional Resources
@@ -410,17 +460,20 @@ Single-database ROMDatabase.match_subject() (identifier_fallback=True):
 
 ## Future Improvements
 
-- **Additional compressed or wrapper formats:** Future formats whose extensions RetroArch's scanner does not recognize (for example, additional
-  compressed optical or cartridge formats) can declare `libretro_derived_id` (and override `libretro_derived_id_first` when appropriate) with no
-  further changes to core hashing, caching, or matching.
+- **Additional formats:** These formats are still identified only by the CRC32 of the scanned file. They can declare `libretro_derived_id` (and
+  override `libretro_derived_id_first` when appropriate) with no further changes to core hashing, caching, or matching:
+  - Discs with a descriptor that RetroArch does not read: CCD, CDI, MDS, NRG, and TOC. This needs a decision on which track identifies the disc.
+  - Compressed or wrapped images: PSP and PS2 CSO and ZSO, PS1 CBN and ECM, PS2 BDV2, and Xbox CCI.
+  - Bare images of platforms other than GameCube and Wii that do not have the `.iso` extension, such as `.bin` and `.img`.
 
 --------------------------------------------------------------------------------
 
 ## Detailed Implementation Plan
 
 The work is partitioned into four incremental phases. Each phase leaves the repository buildable and passes its targeted test checkpoint before the
-next phase begins. Phase 4 is explicitly gated on the prerequisite `lr_crc` bug fixes under [Issue #191](https://github.com/Ferroin/frit/issues/191)
-(including [Issue #211](https://github.com/Ferroin/frit/issues/211)) landing first.
+next phase begins. Phase 4 also covers the formats that were added after the initial audit. It is explicitly gated on the prerequisite `lr_crc` bug
+fixes under [Issue #191](https://github.com/Ferroin/frit/issues/191) (including [Issue #211](https://github.com/Ferroin/frit/issues/211)) landing
+first.
 
 ### Target Files to Modify
 
@@ -435,6 +488,7 @@ next phase begins. Phase 4 is explicitly gated on the prerequisite `lr_crc` bug 
     (`FlatROM`, `HeaderROM`, `OpticalROM`, `MagneticROM`) forward `**kwargs` unchanged.
   - Add an instance property `libretro_derived_id_first(self: Self) -> bool` on `ROM` returning `False` by default.
   - Pass `libretro_derived_id=self.META.libretro_derived_id` when constructing `Hashes` in `ROM.hashes`.
+  - Raise `PLUGIN_API_VERSION` in `packages/frit-core/frit/core/plugin.py` from `(1, 4)` to `(1, 5)`.
 
 ##### 2. `packages/frit-core/frit/core/rom/hash.py` (Modify)
 
@@ -446,11 +500,10 @@ next phase begins. Phase 4 is explicitly gated on the prerequisite `lr_crc` bug 
     libretro_derived_id: type[ROMHash] | None = None)` and store `self.__aliased_derived = libretro_derived_id is None or libretro_derived_id is
     lr_crc`.
   - Update `Hashes.__getitem__` `@overload` to include `'libretro_derived_id'` in the `Literal[...]` returning `str`.
-  - Implement computation aliasing under `self.__lock`:
-    - `__getitem__('libretro_derived_id')` delegates to `self['libretro_crc']` when `self.__aliased_derived` is `True`.
-    - `__compute_full()` skips registering a duplicate `FullHash` for `'libretro_derived_id'` when aliased, and treats `'libretro_crc'` as selected
-      whenever `'libretro_crc' in selected or (self.__aliased_derived and 'libretro_derived_id' in selected)`.
-    - `preload()` normalizes an incoming `'libretro_derived_id'` entry into `'libretro_crc'` when aliased.
+  - Implement computation aliasing under `self.__lock`, with a private helper that maps `'libretro_derived_id'` to the key `'libretro_crc'` when
+    `self.__aliased_derived` is `True`:
+    - `__getitem__()`, `preload()`, and the selection in `__compute_full()` map their keys with it.
+    - `__compute_full()` skips registering a duplicate `FullHash` for `'libretro_derived_id'` when aliased.
     - `known()` emits `'libretro_derived_id'` alongside `'libretro_crc'` (using `'libretro_crc'`'s value when aliased) so `ROMDiskCache` always has
       the row needed by `rom_info._render_section()`.
     - `Hashes.info` checks `selected` independently for `'libretro_crc'` and `'libretro_derived_id'`.
@@ -475,6 +528,7 @@ next phase begins. Phase 4 is explicitly gated on the prerequisite `lr_crc` bug 
     `ROMMatcher.match_subject()`.
   - Update `IDENTIFIERS` to include `'libretro_derived_id'`; export `DIRECT_IDENTIFIERS: Final = ('retroachievements_hash', 'libretro_crc')` and
     `DERIVED_IDENTIFIERS: Final = frozendict({'libretro_derived_id': 'libretro_crc'})`.
+  - Add `MatchSubject.identifier_order(name, minimum)` and `MatchSubject.without_fallback()`, as described in the Technical Plan.
   - Add `MatchSubject.prefer_derived_identifier(name)` (checking `self.__rom.libretro_derived_id_first` for `'libretro_derived_id'`) and
     `MatchSubject.has_distinct_derived_identifier(name)` (checking `META.libretro_derived_id is not None and META.libretro_derived_id is not
     META.lr_crc`).
@@ -483,25 +537,22 @@ next phase begins. Phase 4 is explicitly gated on the prerequisite `lr_crc` bug 
 
 - **Type / Scope:** Generic `ROMDatabase` and `_MatchIndex` matching
 - **Proposed Changes:**
-  - Update `ROMDatabase.match_subject()` and `match_subjects()` default `minimum` to `DEFAULT_MIN_MATCH`, and add internal
-    `identifier_fallback: bool = True` plus a secondary-identifier-only helper (`_match_secondary_identifiers()`) for `DatabaseCollection` Pass 2.
-  - Replace `_MatchIndex.hash_keys()`'s unconditional `IDENTIFIERS` loop with `minimum`-aware primary and secondary identifier key helpers, and
-    update `_MatchIndex.candidates(subject, minimum)` to honor `identifier_fallback` and short-circuit on derived-first hits without computing
-    `libretro_crc`.
-  - Update `ROMDatabase._match_entries()` to use `DIRECT_IDENTIFIERS` and `DERIVED_IDENTIFIERS`, track `derived_identified` separately from
-    `identified`, resolve `MatchKind` by highest precedence without downgrading (`EXACT > DERIVED > PARTIAL > IDENTIFIER > DERIVED_IDENTIFIER >
-    NAME`), record `'libretro_derived_id'` in `ItemMatch.matched` and `DatabaseMatch.identifiers`, and emit `DEBUG` logs for derived-first and
-    fallback paths.
+  - Update `ROMDatabase.match_subject()` and `match_subjects()` default `minimum` to `DEFAULT_MIN_MATCH`, and add the internal method
+    `_match_fallback()` for `DatabaseCollection` Pass 2.
+  - Replace `_MatchIndex.hash_keys()`'s unconditional `IDENTIFIERS` loop with `minimum`-aware `hash_keys()`, `fallback_keys()`, and `identified()`,
+    and update `_MatchIndex.candidates(subject, minimum)` to short-circuit on primary-identifier hits without computing the secondary one.
+  - Update `ROMDatabase._match_entries()` to use `_MatchIndex.identified()` and `DERIVED_IDENTIFIERS`, resolve `MatchKind` by highest precedence
+    without downgrading (`EXACT > DERIVED > PARTIAL > IDENTIFIER > DERIVED_IDENTIFIER > NAME`), record `'libretro_derived_id'` in `ItemMatch.matched`
+    and `DatabaseMatch.identifiers`, and emit a `DEBUG` log for each ROM found by a derived identifier, saying whether it was looked for first.
 
 ##### 6. `packages/frit-core/frit/core/dat/formats/frit_cache.py` (Modify)
 
 - **Type / Scope:** SQLite-backed `DATCache` and `_SQLiteIndex`
 - **Proposed Changes:**
-  - Update `DATCache.match_subject()` and `match_subjects()` default `minimum` to `DEFAULT_MIN_MATCH`, forward `identifier_fallback: bool = True`,
-    and implement `_match_secondary_identifiers()` using batched SQLite prefetch over only the secondary identifier keys.
-  - Update `_SQLiteIndex.prefetch(subjects, minimum, *, identifier_fallback=True)` to run Stage 1 (view hashes + primary identifiers) always, and
-    Stage 2 (secondary identifiers for subjects with zero Stage 1 *primary-identifier* hits, including `derived is None`) only when
-    `identifier_fallback` is `True`.
+  - Update `DATCache.match_subject()` and `match_subjects()` default `minimum` to `DEFAULT_MIN_MATCH`, and override `_match_fallback()` to look up
+    only the secondary identifier keys in a batch, and match the subjects with a hit using the same open index.
+  - Update `_SQLiteIndex.prefetch(subjects, minimum)` to look up view hashes and primary identifiers, and then the secondary identifiers with
+    `prefetch_fallback()` for subjects with zero *primary-identifier* hits.
   - Keep `_match_summary()` and `frit-dat-cache-v1` schema unchanged.
 
 ##### 7. `packages/frit-core/frit/core/dat/collection.py` (Modify)
@@ -510,12 +561,13 @@ next phase begins. Phase 4 is explicitly gated on the prerequisite `lr_crc` bug 
 - **Proposed Changes:**
   - Update `match_subject()`, `match_subjects()`, `match_subject_filtered()`, and `match_subjects_filtered()` default `minimum` to
     `DEFAULT_MIN_MATCH`.
-  - In `match_subject_filtered()` and `match_subjects_filtered()`, run Pass 1 across all databases with `identifier_fallback=False`, track which
-    subjects received a primary-identifier hit across the collection, and run Pass 2 (`_match_secondary_identifiers()`) only for unmatched subjects
-    against databases whose `recorded_hashes` contain `'libretro_crc'`, merging any new hits into existing `(database, entry_index)` matches by
-    precedence.
+  - In `match_subject_filtered()` and `match_subjects_filtered()`, run Pass 1 across all databases with subjects from `without_fallback()`, track
+    which subjects received a primary-identifier hit across the collection, and run Pass 2 (`_match_fallback()`) only for the other subjects. Its
+    results replace those of the same database from Pass 1.
 - **Phase 2 Checkpoint:** Run `tests/core/dat/test_match.py`, `tests/core/dat/test_base.py`, `tests/core/dat/test_collection.py`, and
   `tests/core/dat/formats/test_frit_cache.py`.
+- `packages/frit-core/frit/core/dat/formats/ra_json.py` and `packages/frit-core/frit/core/dat/retroachievements/database.py` also change their
+  default `minimum` to `DEFAULT_MIN_MATCH`.
 
 #### Phase 3: Configuration, Common Frontend, CLI, MCP, and Documentation
 
@@ -578,7 +630,7 @@ next phase begins. Phase 4 is explicitly gated on the prerequisite `lr_crc` bug 
 - **Proposed Changes:**
   - Add `derived: bool = False` to `lr_crc()`, selecting `'libretro_derived_id'` vs `'libretro_crc'` from `rom.hashes` (caching is handled
     transparently by `_local_rom`).
-  - Update `database_match()` default `min_match` from `'IDENTIFIER'` to `DEFAULT_MIN_MATCH.name` (`'DERIVED_IDENTIFIER'`).
+  - Update `database_match()` default `min_match` from `'IDENTIFIER'` to `'DERIVED_IDENTIFIER'`.
 
 ##### 16. `packages/frit-frontend-mcp/frit/frontend/mcp/tools/rom.py` (Modify)
 
@@ -591,15 +643,15 @@ next phase begins. Phase 4 is explicitly gated on the prerequisite `lr_crc` bug 
 
 - **Type / Scope:** MCP `dat_match`, `dat_report`, and `lr_report` tools
 - **Proposed Changes:**
-  - Update `dat_match()` and `dat_report()` default `min_match` to `DEFAULT_MIN_MATCH.name` (`'DERIVED_IDENTIFIER'`) and document
-    `DERIVED_IDENTIFIER` in their tool docstrings.
+  - Update `dat_match()` and `dat_report()` default `min_match` to `'DERIVED_IDENTIFIER'` and document `DERIVED_IDENTIFIER` in their tool docstrings.
   - In `lr_report()`, add `'libretro_derived_id': subject.identifier('libretro_derived_id')` to the row dictionary (preserving existing sorted CSV
     column order) and update its tool docstring.
 
-##### 18. `doc/PLUGIN_DEVELOPMENT.md`, `doc/user/CONFIG.md`, `doc/user/cli/README.md`, `doc/user/mcp/README.md` (Modify)
+##### 18. `doc/DEVELOPERS.md`, `doc/PLUGIN_DEVELOPMENT.md`, `doc/user/CONFIG.md`, `doc/user/cli/README.md`, `doc/user/mcp/README.md` (Modify)
 
 - **Type / Scope:** Developer and user documentation
 - **Proposed Changes:**
+  - `doc/DEVELOPERS.md`: Document `DEFAULT_MIN_MATCH` and how to leave out `DERIVED_IDENTIFIER` matches.
   - `doc/PLUGIN_DEVELOPMENT.md`: Document `libretro_derived_id` on `ROM` subclasses and the `ROM.libretro_derived_id_first` property.
   - `doc/user/CONFIG.md`: Add `libretro_derived_id` to the default `hashes` list and selector documentation, explaining its relation to `lr_crc`.
   - `doc/user/cli/README.md`: Document `libretro_derived_id` in `--hashes`, human-readable suppression in `frit rom info`, `frit lr crc --derived`,
@@ -611,23 +663,24 @@ next phase begins. Phase 4 is explicitly gated on the prerequisite `lr_crc` bug 
   `tests/frontend/cli/dat/test_match.py`, `tests/frontend/cli/dat/test_report.py`, `tests/frontend/mcp/test_lr.py`,
   `tests/frontend/mcp/test__worker.py`, and `tests/frontend/mcp/tools/test_report.py`.
 
-#### Phase 4: Initial Divergent Format Declarations (Gated on Issue #191 / #211 Prerequisites)
+#### Phase 4: Divergent Format Declarations (Gated on Issue #191 / #211 Prerequisites)
 
-##### 19. 14 Divergent `.isz` Optical Format Modules (Modify)
+##### 19. 15 Divergent `.isz` Optical Format Modules (Modify)
 
-- **Type / Scope:** ROM format declarations (each class sets `libretro_derived_id` as mapped below and overrides `libretro_derived_id_first` to
-  return `True`; see also item 20 for additional `gamecube.py` changes):
+- **Type / Scope:** ROM format declarations (each class sets `libretro_derived_id` as mapped below and inherits `UnscannedImageMixin`;
+  see also item 20 for additional `gamecube.py` and `wii.py` changes):
 
 | File | Class | `libretro_derived_id` |
 | :--- | :--- | :--- |
 | `packages/frit-core/frit/core/formats/fallback/disc.py` | `GenericISZ` | `LibRetroSerial` |
+| `packages/frit-core/frit/core/formats/fujitsu/fmtowns.py` | `FMTownsISZ` | `LibRetroSerial` |
 | `packages/frit-core/frit/core/formats/media/bd.py` | `BDVideoISZ` | `LibRetroSerial` |
 | `packages/frit-core/frit/core/formats/media/dvd.py` | `DVDVideoISZ` | `LibRetroSerial` |
 | `packages/frit-core/frit/core/formats/media/sacd.py` | `SACDISZ` | `LibRetroSerial` |
 | `packages/frit-core/frit/core/formats/media/umd.py` | `UMDVideoISZ` | `LibRetroSerial` |
 | `packages/frit-core/frit/core/formats/nintendo/gamecube.py` | `GameCubeISZ` | `LibRetroGameCubeSerial` |
 | `packages/frit-core/frit/core/formats/nintendo/wii.py` | `WiiISZ` | `LibRetroWiiSerial` (requires [Issue #211](https://github.com/Ferroin/frit/issues/211)) |
-| `packages/frit-core/frit/core/formats/sega/dreamcast.py` | `MILCDISZ` | `LibRetroSerial` |
+| `packages/frit-core/frit/core/formats/sega/dreamcast.py` | `MILCDISZ` | `LibRetroDreamcastSerial` |
 | `packages/frit-core/frit/core/formats/sega/mcd.py` | `MegaCDISZ` | `LibRetroMegaCDSerial` |
 | `packages/frit-core/frit/core/formats/sega/saturn.py` | `SaturnISZ` | `LibRetroSaturnSerial` |
 | `packages/frit-core/frit/core/formats/sony/ps1.py` | `PlayStationISZ` | `LibRetroSerial` |
@@ -635,19 +688,28 @@ next phase begins. Phase 4 is explicitly gated on the prerequisite `lr_crc` bug 
 | `packages/frit-core/frit/core/formats/sony/psp.py` | `PSPISZ` | `LibRetroSerial` |
 | `packages/frit-core/frit/core/formats/threedo/threedo.py` | `ThreeDOISZ` | `LibRetroSerial` |
 
-##### 20. `packages/frit-core/frit/core/formats/nintendo/gamecube.py` (Modify)
+- **Supporting Changes in `packages/frit-core/frit/core/rom/optical/`:**
+  - `base.py`: Add `UnscannedImageMixin`, and `DiscSource.compressed` (default `False`).
+  - `isz.py`: Set `compressed=True` on the loaded `DiscSource`.
+  - `retroarch.py`: Return the serial and track of compressed images from `disc_serial()` and `disc_crc_data()`, adding the sector framing described
+    in the Technical Plan if no serial is found in the data as stored. Add `is_iso_name()`, and use it in `LibRetroBareImage`.
 
-- **Type / Scope:** GameCube `.gcz` and `.gcm` format declarations (see also item 19 for `GameCubeISZ`)
+##### 20. `packages/frit-core/frit/core/formats/nintendo/gamecube.py`, `packages/frit-core/frit/core/formats/nintendo/wii.py` (Modify)
+
+- **Type / Scope:** GameCube and Wii format declarations (see also item 19 for `GameCubeISZ` and `WiiISZ`)
 - **Proposed Changes:**
-  - On `GameCubeGCZ`, set `libretro_derived_id=LibRetroGameCubeSerial` and override `libretro_derived_id_first` to return `True`.
-  - On `GameCubeISO` (which handles both `.iso` and `.gcm`), set `libretro_derived_id=LibRetroGameCubeSerial` and override
-    `libretro_derived_id_first` to return `True` when the inner filename suffix is `.gcm` and `False` otherwise.
+  - On `GameCubeGCZ`, `GameCubeNKitGCZ`, and `GameCubeTGC`, set `libretro_derived_id=LibRetroGameCubeSerial` and inherit `UnscannedImageMixin`.
+  - On `WiiGCZ`, `WiiNKitGCZ`, and `WiiNFS`, set `libretro_derived_id=LibRetroWiiSerial` and inherit `UnscannedImageMixin`.
+  - On `GameCubeISO` and `WiiISO` (which handle bare images with any extension), set the same class for their platform and override
+    `libretro_derived_id_first` to return `not is_iso_name(...)` for the name of the image.
+  - Update `LibRetroWiiSerial` to read the start of the decoded disc for bare, GCZ, NKit GCZ, and NFS images.
 
 ##### 21. `packages/frit-core/frit/core/formats/lutro/lutro.py` (Modify)
 
 - **Type / Scope:** Lutro `.love` / `.lutro` format declaration
 - **Proposed Changes:**
-  - On `Lutro`, set `libretro_derived_id=LutroLibRetroID` (keeping default `libretro_derived_id_first=False`).
+  - Add `LutroPackageLibRetroID`, which is always `00000000|crc`, and set `libretro_derived_id=LutroPackageLibRetroID` on `Lutro` (keeping default
+    `libretro_derived_id_first=False`).
 
 ##### 22. Test Suite Updates (Modify)
 
@@ -657,19 +719,20 @@ next phase begins. Phase 4 is explicitly gated on the prerequisite `lr_crc` bug 
     aliasing (`update()` called once on non-divergent formats, `known()` emits `'libretro_derived_id'`, `preload()` normalizes aliased entries,
     `__compute_full()` selection handling, independent selection in `Hashes.info`), and thread-safe concurrent access.
   - `tests/core/rom/test_cache.py`: Test `libretro_derived_id` persistence and playlist `min_hash_size` exemption.
-  - Format tests under `tests/core/formats/` (specifically `tests/core/formats/nintendo/test_gamecube.py`,
-    `tests/core/formats/nintendo/test_wii.py`, `tests/core/formats/lutro/test_lutro.py`, and representative `.isz` format test modules such as
-    `tests/core/formats/sony/test_ps1.py`, `tests/core/formats/sony/test_ps2.py`, `tests/core/formats/sega/test_saturn.py`): Verify distinct
-    `libretro_crc` vs `libretro_derived_id` values and `libretro_derived_id_first` behavior.
+  - Format tests under `tests/core/formats/` (specifically `tests/core/formats/nintendo/test_gamecube.py`, `tests/core/formats/nintendo/test_wii.py`,
+    `tests/core/formats/lutro/test_lutro.py`, and representative `.isz` format test modules such as `tests/core/formats/sony/test_ps1.py`,
+    `tests/core/formats/sony/test_ps2.py`, `tests/core/formats/sega/test_saturn.py`), and `tests/core/formats/nintendo/test_tgc_nkit.py`: Verify
+    distinct `libretro_crc` vs `libretro_derived_id` values and `libretro_derived_id_first` behavior.
 - **Core DAT Matching & Cache:**
   - `tests/core/dat/test_match.py`: Test `MatchKind` ordering, `DEFAULT_MIN_MATCH`, `DERIVED_IDENTIFIERS`, and `MatchSubject` helpers.
   - `tests/core/dat/test_base.py` & `tests/core/dat/test_collection.py`: Test single-DB and run-scoped two-pass `DatabaseCollection` matching
     (confirming a derived-first ROM matched in database 2 never computes `libretro_crc` when database 1 misses; confirming unmatched derived-first
-    ROMs fall back to `libretro_crc` in Pass 2 only on `'libretro_crc'`-indexed databases; confirming Pass 2 merges into existing `(database, index)`
-    matches by precedence without downgrading `EXACT`/`DERIVED`/`PARTIAL`/`IDENTIFIER`; confirming `minimum=MatchKind.IDENTIFIER` filtering and
+    ROMs fall back to `libretro_crc` in Pass 2 only on `'libretro_crc'`-indexed databases; confirming Pass 2 keeps the matches
+    found by data without downgrading `EXACT`/`DERIVED`/`PARTIAL`/`IDENTIFIER`; confirming `minimum=MatchKind.IDENTIFIER` filtering and
     `'libretro_derived_id'` provenance).
-  - `tests/core/dat/formats/test_frit_cache.py`: Test single-subject and batched `match_subjects()` two-stage prefetching (including `derived is
-    None` as a Stage 1 miss) and `frit-dat-cache-v1` backwards compatibility.
+  - The same tests also run against `DATCache` instances, covering batched two-stage prefetching (including a derived ID of `None` as a primary miss)
+    and that a fallback hit opens the index only once and repeats no lookup.
+  - `tests/core/dat/formats/test_libretro_rdb.py`: Test matching derived IDs against the serials of an RDB.
 - **Frontend Common, CLI, and MCP:**
   - `tests/frontend/_common/test_rom_info.py` & `tests/frontend/_common/test_rom_environment.py`: Verify cached `rom_info()` hits SQLite without
     reloading non-divergent ROMs, verify `libretro_derived_id` renders as an identifier, and verify `_REPORT_COMPATIBILITY == 6` invalidates rev-5
@@ -688,13 +751,13 @@ next phase begins. Phase 4 is explicitly gated on the prerequisite `lr_crc` bug 
 ### Verification Plan
 
 - **Unit & Integration Tests:** Run `uv run --no-group pex-bootstrap pytest --cov` (`pex-bootstrap` is the standalone packaging dependency group
-  excluded during development) in the `actual_lr_crc` worktree, and verify all new/changed tests pass inside the standard command sandbox (so no
-  tests require the `sandbox_unsafe` pytest mark).
+  excluded during development) in the `libretro-derived-id` worktree, and verify all new/changed tests pass inside the standard command sandbox (so
+  no tests require the `sandbox_unsafe` pytest mark).
 - **Test Coverage Requirement:** Target 100% statement and branch coverage on all modified modules (reporting any module below 90% per
   [AGENTS.md](../../AGENTS.md)).
 - **Static Analysis, Linting & Compliance:** Run all Prek (the repository's pre-commit hook runner) checks (`ruff check`, `mypy`, `reuse lint`,
   `typos`, `uv lock --check`) and update copyright year headers on all modified files.
-- **Cross-Platform Verification:** Push `actual_lr_crc` to `win-test` (the remote Windows test host) and run the test suite on Windows per
+- **Cross-Platform Verification:** Push `libretro-derived-id` to `win-test` (the remote Windows test host) and run the test suite on Windows per
   [AGENTS.md](../../AGENTS.md), combining Linux and Windows coverage data before finalizing.
 
 --------------------------------------------------------------------------------
