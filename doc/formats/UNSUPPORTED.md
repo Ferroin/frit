@@ -166,6 +166,19 @@ to establish detection and parsing.
 [POM2 Apple II emulator](https://github.com/habib256/pom2),
 [Libretro POM2 documentation](https://docs.libretro.com/library/pom2/)
 
+#### Apple II archive and disk image in NuFX (ShrinkIt) format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.shk`, `.sdk`, `.bxy`, `.sea`
+
+NuFX (ShrinkIt) archive starting with a 48-byte `NuFile` master header carrying a CRC, record count, timestamps,
+version, and master EOF, followed by `NuFx` record headers and compressed file or disk-image (`.sdk`) threads. `.bxy`
+prepends a 128-byte Binary II header (`0x0A 0x47 0x4C`, `0x02` at offset `0x12`), and `.sea` prepends a self-extracting
+executable stub before the `NuFile` header.
+
+[CiderPress II NuFX Format Notes](https://ciderpress2.com/formatdoc/NuFX-notes.html),
+[CiderPress II Binary II Format Notes](https://ciderpress2.com/formatdoc/BinaryII-notes.html)
+
 ### Apple Macintosh
 
 #### Apple Macintosh raw disk image
