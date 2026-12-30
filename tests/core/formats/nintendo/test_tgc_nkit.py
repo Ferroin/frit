@@ -118,6 +118,8 @@ def test_gamecube_nkit(
     _assert_file(rom, 'data', 'file.bin', b'abc')
     assert rom['data'].read() == disc
     check_libretro_id(rom, libretro_crc(path.read_bytes()) if compressed else 'DL-DOL-GTSE-USA|serial')
+    assert rom.hashes['libretro_derived_id'] == 'DL-DOL-GTSE-USA|serial'
+    assert rom.libretro_derived_id_first is compressed
     for target_format in (GameCubeISO, GameCubeRVZ):
         target = tmp_path / f'gamecube.{target_format.META.id}'
         target_format.convert(rom, target)
@@ -182,6 +184,8 @@ def test_wii_nkit(
     _assert_file(rom, 'sys', 'boot.txt', b'Hello Wii Filesystem!')
     serial = retroarch_serial(compact, path.name)
     check_libretro_id(rom, libretro_crc(path.read_bytes()) if source_format is WiiNKitGCZ else f'{serial}|serial')
+    assert rom.hashes['libretro_derived_id'] == f'{serial}|serial'
+    assert rom.libretro_derived_id_first is (source_format is WiiNKitGCZ)
     data = rom['data'].read()
     assert data[0x7_0000:0x7_0000 + len(plain)] == plain
     for target_format in (WiiISO, WiiRVZ):

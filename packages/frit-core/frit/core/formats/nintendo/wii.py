@@ -92,7 +92,7 @@ _ENCRYPTION_DISABLED_OFFSET: Final = 0x61
 
 #: The number of sectors decrypted at once by partition streams.
 _DECRYPT_SECTORS: Final = 16
-_LIBRETRO_CISO_PROBE_SIZE: Final = 0x440
+_LIBRETRO_PROBE_SIZE: Final = 0x440
 
 _TICKET_KEY_OFFSET: Final = 0x1BF
 _TICKET_TITLE_ID_OFFSET: Final = 0x1DC
@@ -366,11 +366,10 @@ class LibRetroWiiSerial(
        multi-disc suffix, recorded as `<serial>|serial`. RetroArch records no ID for images it finds no serial number
        in, so the value is then `Not Supported`.
 
-       RetroArch does not read ISZ images, but their serial number is read from the start of the disc for the derived
-       libretro ID, as it would be from an ISO image of it.
-
        Other ISO images use frit.core.rom.optical.retroarch.LibRetroBareImage, as they are also detected by their
-       contents with file extensions that RetroArch does not read the serial number for.'''
+       contents with file extensions that RetroArch does not read the serial number for. For them, and for ISZ and GCZ
+       images, which RetroArch does not read, this is the derived libretro ID, and the serial number is read from the
+       start of the disc, as it would be from an ISO image of it.'''
     __slots__ = (
         '__value',
     )
@@ -382,9 +381,10 @@ class LibRetroWiiSerial(
         if not isinstance(rom, WiiDisc):
             raise TypeError(f'LibRetroWiiSerial only supports WiiDisc, got {type(rom).__name__}')
 
-        data = rom['data'] if isinstance(rom, (WiiCISO, WiiISZ)) else rom['raw']
-        # RetroArch only decodes the first 0x440 bytes of CISO images.
-        size = _LIBRETRO_CISO_PROBE_SIZE if isinstance(rom, WiiCISO) else retroarch.SCAN_SIZE
+        # RetroArch only decodes the first 0x440 bytes of CISO images. They hold everything that it uses of Wii
+        # discs, so no more than that is decoded for the derived ID either.
+        decoded = isinstance(rom, (WiiCISO, WiiGCZ, WiiISO, WiiNKitGCZ))
+        data, size = (rom['data'], _LIBRETRO_PROBE_SIZE) if decoded else (rom['raw'], retroarch.SCAN_SIZE)
 
         with preserve_stream_position(data):
             data.seek(0)
@@ -696,10 +696,18 @@ class WiiISO(
     ),
     ra_hash=RAWiiHash,
     lr_crc=LibRetroBareImage,
+    libretro_derived_id=LibRetroWiiSerial,
     converter=optical_converter('disc', 'nintendo-wii', 'ciso', 'gcz', 'nfs', 'rvz', 'wbfs', 'wia', 'isz', 'nkit-iso', 'nkit-gcz'),
 ):
-    '''Nintendo Wii Optical Disc images in ISO format.'''
+    '''Nintendo Wii Optical Disc images in ISO format.
+
+       RetroArch's database scanner only reads the disc ID of images with the `.iso` extension, so the libretro ID is
+       the CRC32 of the file for others, such as `.gcm`. The derived libretro ID is always the disc ID.'''
     __slots__ = ()
+
+    @property
+    def libretro_derived_id_first(self: Self) -> bool:
+        return self.path.suffix.lower() == '.gcm'
 
     @classmethod
     def _load(cls: type[WiiISO], file: FileObjectInfo) -> ROBinary:
@@ -749,6 +757,7 @@ class WiiISZ(
 
 
 class WiiGCZ(
+    UnscannedImageMixin,
     _EncryptedWiiDisc,
     meta=_OpticalROMMeta,
     name='Nintendo Wii Optical Disc Image (GCZ)',
@@ -766,8 +775,12 @@ class WiiGCZ(
     ),
     ra_hash=RAWiiHash,
     lr_crc=LibRetroDescriptorCRC,
+    libretro_derived_id=LibRetroWiiSerial,
 ):
-    '''Nintendo Wii Optical Disc images in Dolphin's GCZ format.'''
+    '''Nintendo Wii Optical Disc images in Dolphin's GCZ format.
+
+       RetroArch's database scanner does not decode GCZ images, so the libretro ID is the CRC32 of the GCZ file. The
+       derived libretro ID is the disc ID of the disc.'''
     __slots__ = ()
     _CANONICAL_IMAGE = True
 
@@ -1180,6 +1193,7 @@ class WiiNKitISO(
 
 
 class WiiNKitGCZ(
+    UnscannedImageMixin,
     _EncryptedWiiDisc,
     meta=_OpticalROMMeta,
     name='Nintendo Wii Optical Disc Image (NKit GCZ)',
@@ -1189,9 +1203,13 @@ class WiiNKitGCZ(
     platform=PLATFORM,
     ra_hash=RANotSupported,
     lr_crc=LibRetroDescriptorCRC,
+    libretro_derived_id=LibRetroWiiSerial,
     media_types=(OpticalMedia.WOD_SL, OpticalMedia.WOD_DL),
 ):
-    '''Nintendo Wii disc images in NKit GCZ format.'''
+    '''Nintendo Wii disc images in NKit GCZ format.
+
+       RetroArch's database scanner does not decode GCZ images, so the libretro ID is the CRC32 of the GCZ file. The
+       derived libretro ID is the disc ID of the disc.'''
 
     __slots__ = ()
 

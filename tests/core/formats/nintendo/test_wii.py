@@ -560,7 +560,11 @@ def test_libretro_id_depends_on_extension(name: str, serial: str | None, tmp_pat
     path.write_bytes(data)
     if serial is not None:
         assert retroarch_serial(data, name) == serial
-    check_libretro_id(WiiISO(path), libretro_crc(data) if serial is None else f'{serial}|serial')
+    rom = WiiISO(path)
+    check_libretro_id(rom, libretro_crc(data) if serial is None else f'{serial}|serial')
+    # The derived ID is the one RetroArch records for the same image with the .iso extension.
+    assert rom.hashes['libretro_derived_id'] == f'{retroarch_serial(data, name)}|serial'
+    assert rom.libretro_derived_id_first is name.lower().endswith('.gcm')
 
 
 def _wii_gcz(iso: bytes) -> bytes:
@@ -617,6 +621,8 @@ def test_wii_encrypted_container_formats(
         serial = retroarch_serial(iso_bytes[:0x440] if suffix == '.ciso' else stored, path.name)
         assert serial == 'RSTE01'
         check_libretro_id(rom, f'{serial}|serial')
+    assert rom.hashes['libretro_derived_id'] == f'{retroarch_serial(iso_bytes, path.name)}|serial'
+    assert rom.libretro_derived_id_first is (suffix == '.gcz')
 
     wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': DUMMY_COMMON_KEY_HEX})
     rom = cls(path)

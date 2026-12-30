@@ -33,6 +33,7 @@ from ...rom.optical.base import (
     LibRetroSerial,
     OpticalMedia,
     OpticalROM,
+    UnscannedImageMixin,
     _OpticalROMMeta,
     load_ccd,
     load_chd,
@@ -440,6 +441,7 @@ class FMTownsISO(
 
 
 class FMTownsISZ(
+    UnscannedImageMixin,
     FMTownsISO,
     meta=_OpticalROMMeta,
     name='Fujitsu FM Towns Disc Image (ISZ)',
@@ -451,8 +453,12 @@ class FMTownsISZ(
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
     lr_crc=LibRetroDescriptorCRC,
+    libretro_derived_id=LibRetroSerial,
 ):
-    '''FM Towns CD-ROM disc images in UltraISO ISZ format.'''
+    '''FM Towns CD-ROM disc images in UltraISO ISZ format.
+
+       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.
+       The derived libretro ID is that of the disc.'''
     __slots__ = ()
 
     @classmethod
