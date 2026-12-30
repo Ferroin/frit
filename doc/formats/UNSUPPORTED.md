@@ -1767,6 +1767,21 @@ Their hash tables and data blocks reconstruct the game filesystem.
 [Libretro core documentation](https://docs.libretro.com/library/xenia_edge/),
 [Format documentation](https://reverseengineering.wiki/index.php/Format%3ASTFS_%28Xbox_360_package%29)
 
+### MicroW8
+
+#### MicroW8 cartridge in UW8 format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.uw8`
+
+Byte `0x00` selects the format version: `0x00` is an uncompressed standard WebAssembly binary module (starting with
+`\0asm`), while `0x01` is a size-coded packed module with the 8-byte WebAssembly header stripped and omitted sections
+supplied from MicroW8's base module template.
+
+[MicroW8 documentation](https://exoticorn.github.io/microw8/),
+[MicroW8 repository](https://github.com/exoticorn/microw8),
+[Libretro MicroW8 documentation](https://docs.libretro.com/library/microw8/)
+
 ### NEC PC-9800 / PC-9801
 
 #### NEC PC-9800 / PC-9801 floppy disk image in HxC MFM format

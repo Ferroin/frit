@@ -712,6 +712,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Microsoft Xbox 360 executable in XEX format](./UNSUPPORTED.md#microsoft-xbox-360-executable-in-xex-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox 360 game package in STFS format](./UNSUPPORTED.md#microsoft-xbox-360-game-package-in-stfs-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox 360 game package in SVOD format](./UNSUPPORTED.md#microsoft-xbox-360-game-package-in-svod-format) | ❌ | ❌ | ❌ | — | — |
+| [MicroW8 cartridge in UW8 format](./UNSUPPORTED.md#microw8-cartridge-in-uw8-format) | ❌ | ❌ | ❌ | — | — |
 | [MS-DOS batch script](./rom/microsoft.md#ms-dos-batch-script) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [MS-DOS executable in MZ format](./rom/microsoft.md#ms-dos-executable-in-mz-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [MS-DOS program in COM format](./rom/microsoft.md#ms-dos-program-in-com-format) | ⚠️ | ✅ | ❌ | — | ✅ |
