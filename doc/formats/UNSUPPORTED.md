@@ -1828,6 +1828,20 @@ GZIP-compressed bytecode (`.mr`) and ARM `.ext` payloads.
 [MrpEmu repository](https://github.com/AloysHF/MrpEmu),
 [Libretro MrpEmu documentation](https://docs.libretro.com/library/mrpemu/)
 
+### Namco System 246 / 256
+
+#### Namco System 246 / 256 arcade game descriptor in ACGAME format
+
+- **Support Planned**: Yes
+- **File Extensions**: Descriptor `.acgame`, executable `.elf`, security dongle `.bin` or `.ps2`, media image
+  (`.chd`, `.img`, `.iso`), optional memory card and SRAM `.bin`
+
+INI-formatted manifest used by PCEE2 and PCSX2 arcade builds with `[game]` (`name`, `gameid`, `platform`) and `[data]`
+(`elf`, `dongle`, `mediasrc`, `media`, optional `card`, `sram`) keys linking a Namco System 246/256 game's component
+files. FRIT has no selection path for this format.
+
+[pcee2-libretro repository](https://github.com/WizzardSK/pcee2-libretro)
+
 ### NEC PC-9800 / PC-9801
 
 #### NEC PC-9800 / PC-9801 floppy disk image in HxC MFM format
