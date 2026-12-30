@@ -1393,6 +1393,20 @@ export descriptors, load address, and entry point describe the executable for th
 [Libretro core documentation](https://docs.libretro.com/library/dingooemu/),
 [Format documentation](https://github.com/AloysHF/DingooEmu/blob/1992af8c08b48fffa42ea3f65e5610b6655580b3/crates/dingooemu-core/src/package.rs)
 
+### IBM PC / MS-DOS
+
+#### IBM PC / MS-DOS game descriptor in Geardox GDOX format
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.gdox`
+
+Text-based game descriptor and configuration file used by Geardox to specify machine profiles, execution targets, and
+disk setup for an MS-DOS or Windows game directory. A complete specification of the file syntax, supported keys, and
+reliable detection rules is required, along with freely licensed sample `.gdox` files.
+
+[Geardox repository](https://github.com/drhelius/Geardox),
+[Libretro Geardox documentation](https://docs.libretro.com/library/geardox/)
+
 ### Interton VC 4000
 
 #### Interton VC 4000 program in PGM format
