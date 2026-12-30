@@ -103,6 +103,20 @@ per-song Z80 memory blocks and playback parameters.
 [Game Music Emu](https://github.com/libgme/game-music-emu),
 [Libretro Game Music Emu documentation](https://docs.libretro.com/library/gme/)
 
+### Amstrad PCW
+
+#### Amstrad PCW disk image in DSK format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.dsk`
+
+Standard CPCEMU DSK image starting with the 256-byte `MV - CPC` disk information block and fixed-size tracks,
+identified for Amstrad PCW by the 16-byte PCW disk specification in Track 0, Side 0, Sector 1 (format `0x00`, `0x03`, or
+`0xE5`-filled 173 KiB default) and, on bootable disks, a boot sector checksum of `0xFF`.
+
+[Amstrad CP/M disc formats](https://www.seasip.info/Cpm/amsform.html),
+[Libretro ZEsarPCW documentation](https://docs.libretro.com/library/zesarpcw/)
+
 ### Apple II
 
 #### Apple II program in APL format
