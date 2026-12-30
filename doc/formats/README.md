@@ -419,6 +419,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sony PlayStation encrypted disc image in PBP format](./UNSUPPORTED.md#sony-playstation-encrypted-disc-image-in-pbp-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation Portable disc image in CD-style CHD format](./rom/sony.md#sony-playstation-portable-disc-image-in-cd-style-chd-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sony PlayStation Portable disc image in CHD format](./rom/sony.md#sony-playstation-portable-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Sony PlayStation Portable disc image in CISO v2 format](./UNSUPPORTED.md#sony-playstation-portable-disc-image-in-ciso-v2-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation Portable disc image in CSO format](./rom/sony.md#sony-playstation-portable-disc-image-in-cso-format) | ⚠️ | ⚠️ | ❌ | ✅ | ✅ |
 | [Sony PlayStation Portable disc image in ISO format](./rom/sony.md#sony-playstation-portable-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Sony PlayStation Portable disc image in ISZ format](./rom/sony.md#sony-playstation-portable-disc-image-in-isz-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
