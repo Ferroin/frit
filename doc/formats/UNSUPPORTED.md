@@ -2335,6 +2335,17 @@ for this format.
 [mkxp-z repository](https://github.com/mkxp-z/mkxp-z),
 [Libretro mkxp-z documentation](https://docs.libretro.com/library/mkxp-z/)
 
+#### RPG Maker XP / VX / VX Ace game archive in MKXPZ format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.mkxpz`
+
+Standard ZIP or 7-Zip archive renamed to `.mkxpz` for `mkxp-z` containing an RPG Maker XP, VX, or VX Ace game directory
+(`Game.ini`, `Data/`, `Graphics/`, and optional project descriptor).
+
+[mkxp-z repository](https://github.com/mkxp-z/mkxp-z),
+[Libretro mkxp-z documentation](https://docs.libretro.com/library/mkxp-z/)
+
 ### Rumbledethumps Picocomputer 6502
 
 #### Rumbledethumps Picocomputer 6502 program in RP6502 format
