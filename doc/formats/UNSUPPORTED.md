@@ -1686,6 +1686,21 @@ Headers describe sections, entry point, imports, and resources. The PE layout is
 
 Freely licensed samples: [ScummVM 1.5.0 ARM package, scummvm.exe](https://downloads.scummvm.org/frs/scummvm/1.5.0/scummvm-1.5.0-wince.zip) (`GPL-2.0-or-later`, [license](https://raw.githubusercontent.com/scummvm/scummvm/v1.5.0/base/main.cpp))
 
+### Microsoft Xbox
+
+#### Microsoft Xbox disc image in CHD format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.chd`
+
+Standalone DVD-style CHD (2,048-byte logical sectors, created with `chdman createdvd`) wrapping either a full Xbox ISO
+(XDVDFS game partition at offset `0x18300000`) or an XISO (game partition at offset `0`), supported by `hakuX-lr`.
+Detection and certificate parsing follow the existing Xbox ISO and XISO formats via `default.xbe` (`XBEH`).
+
+[hakuX-lr repository](https://github.com/portare-ch/hakuX-lr),
+[Libretro hakuX documentation](https://docs.libretro.com/library/hakux/),
+[MAME chdman documentation](https://docs.mamedev.org/tools/chdman.html#createdvd)
+
 ### Microsoft Xbox 360
 
 #### Microsoft Xbox 360 disc image in ISO format

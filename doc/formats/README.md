@@ -300,6 +300,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Microsoft Xbox 360 disc image in ISO format](./UNSUPPORTED.md#microsoft-xbox-360-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox 360 disc image in XISO format](./UNSUPPORTED.md#microsoft-xbox-360-disc-image-in-xiso-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox disc image in CCI format](./rom/microsoft.md#microsoft-xbox-disc-image-in-cci-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Microsoft Xbox disc image in CHD format](./UNSUPPORTED.md#microsoft-xbox-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox disc image in ISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Microsoft Xbox disc image in XISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-xiso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | — | ✅ |
