@@ -26,7 +26,6 @@ import pytest
 from frit.core.formats.sega.mcd import (
     LibRetroMegaCDSerial,
     RAMegaCDHash,
-    libretro_serial,
     parse_disc_id,
     parse_regions,
     parse_system_id,
@@ -43,10 +42,12 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFSFile, ROMPart
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
 lazy from frit.core.rom.optical.cue import CUETrack
+lazy from frit.core.rom.systems.megacd import libretro_serial
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import check_descriptor_formats
 lazy from tests.isz_images import check_isz_libretro_id
 lazy from tests.pregap_images import check_chd_pregap, check_cue_pregap
+lazy from tests.upstream_ids import check_bare_image_ids, check_libretro_id, libretro_crc
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -183,8 +184,10 @@ def test_single_track(tmp_path: Path, ext: str, raw: bool) -> None:
     assert rom.system_id == SYSTEM_ID
     assert rom.disc_id == DISC_ID
     assert rom.hashes['retroachievements_hash'] == _ra_hash()
-    if not raw:
-        assert rom.hashes['libretro_crc'] == 'Not Supported'
+    if path.suffix == '.bin':
+        check_libretro_id(rom, libretro_crc(track))
+    elif not raw:
+        check_libretro_id(rom, None)
     assert rom.hashes['sha1'] == hashlib.sha1(track).hexdigest()
     assert isinstance(rom['track01'], ISO9660Image)
     assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
@@ -478,10 +481,11 @@ def test_pregap_serial(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize('product_code', (b'', bytes(16), b'GM', b'GM T-', b'GM MK-'))
-@pytest.mark.parametrize('suffix', ('bin', 'iso'))
-def test_raw_always_has_libretro_serial(tmp_path: Path, suffix: str, product_code: bytes) -> None:
-    '''detect_scd_game() finds a serial number, which can be empty, in any raw track with the disc identifier.'''
-    path = tmp_path / f'disc.{suffix}'
+def test_raw_iso_always_has_libretro_serial(tmp_path: Path, product_code: bytes) -> None:
+    '''detect_scd_game() finds a serial number, which can be empty, in any raw track with the disc identifier.
+
+       Files with other extensions are identified by their CRC32.'''
+    path = tmp_path / 'disc.iso'
     path.write_bytes(build_track(BootSector(product_code=product_code)))
     rom = MegaCDRaw(path)
     source = rom._disc_source
@@ -498,3 +502,8 @@ def test_raw_always_has_libretro_serial(tmp_path: Path, suffix: str, product_cod
 def test_isz_libretro_id(tmp_path: Path) -> None:
     '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
     check_isz_libretro_id(MegaCDISZ, tmp_path, build_track(raw=False))
+
+
+def test_bare_image_libretro_id(tmp_path: Path) -> None:
+    '''RetroArch identifies ISO images only by serial number, and images with other extensions by the CRC32 of the file.'''
+    check_bare_image_ids(MegaCDISO, tmp_path, build_track(raw=False))

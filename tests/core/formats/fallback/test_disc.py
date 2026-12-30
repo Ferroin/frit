@@ -35,7 +35,7 @@ lazy from tests.core.formats.sony.psp_builder import chd
 lazy from tests.core.rom.optical.chd.builder import TRACK1_SHA1, TRACK2_SHA1, TRACK3_SHA1, LegacyHunk, build_legacy
 lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, tracks_from_cue, write_ccd, write_mds, write_toc
 lazy from tests.helpers import canonical_files
-lazy from tests.upstream_ids import check_libretro_id, retroarch_chd_crc, retroarch_cue_crc, retroarch_serial
+lazy from tests.upstream_ids import check_bare_image_ids, check_libretro_id, retroarch_chd_crc, retroarch_cue_crc, retroarch_serial
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -212,7 +212,7 @@ def test_filesystem_image(
     assert rom['raw'].read() == path.read_bytes()
     rom['data'].seek(0)
     assert rom['data'].read() == path.read_bytes()
-    assert rom.hashes['libretro_crc'] == 'Not Supported'
+    check_bare_image_ids(fmt, tmp_path, path.read_bytes())
 
 
 def test_filesystem_image_structure_match(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:

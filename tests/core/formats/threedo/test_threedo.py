@@ -59,6 +59,7 @@ lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import check_descriptor_formats
 lazy from tests.isz_images import check_isz_libretro_id
 lazy from tests.pregap_images import check_chd_pregap, check_cue_pregap
+lazy from tests.upstream_ids import check_bare_image_ids, check_libretro_id, libretro_crc
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -194,7 +195,7 @@ def test_single_track(tmp_path: Path, extension: str, raw: bool) -> None:
         assert _read(rom[part]) == track
     assert rom.hashes['sha1'] == hashlib.sha1(track).hexdigest()
     assert rom.hashes['retroachievements_hash'] == _expected_hash(Disc())
-    assert rom.hashes['libretro_crc'] == 'Not Supported'
+    check_libretro_id(rom, None if extension == '.iso' else libretro_crc(track))
 
 
 def test_opera_directories_and_avatars(tmp_path: Path) -> None:
@@ -472,3 +473,9 @@ def test_pregap_crc(tmp_path: Path) -> None:
 def test_isz_libretro_id(tmp_path: Path) -> None:
     '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
     check_isz_libretro_id(ThreeDOISZ, tmp_path, b''.join(user_data()))
+
+
+def test_bare_image_libretro_id(tmp_path: Path) -> None:
+    '''RetroArch identifies ISO images only by serial number, and images with other extensions by the CRC32 of the file.'''
+    check_bare_image_ids(ThreeDOCooked, tmp_path, b''.join(user_data()))
+    check_bare_image_ids(ThreeDOISO, tmp_path, build_track())

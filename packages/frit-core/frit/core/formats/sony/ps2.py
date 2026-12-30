@@ -762,14 +762,15 @@ class PlayStation2ISO(
         OpticalMedia.DVD_9,
     ),
     ra_hash=RAPlayStation2Hash,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroBareImage,
     converter=optical_converter('iso', 'sony-playstation-2', 'nrg', 'ccd', 'chd', 'chd-cd', 'cso', 'cue', 'toc', 'mds', 'zso', 'isz'),
 ):
     '''PlayStation 2 disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
        Images are loaded as described for frit.core.rom.optical.base.load_iso(). CD-ROM images dumped as 2048-byte
        sectors are reported as single-layer DVD-ROMs because ISO images carry no media metadata. RetroArch
-       identifies ISO images only by serial number, so the libretro ID is `Not Supported` when it detects none.'''
+       identifies images with the `.iso` extension only by serial number, so their libretro ID is `Not Supported` when it
+       detects none, and others by the CRC32 of the file.'''
     __slots__ = ()
 
     @classmethod

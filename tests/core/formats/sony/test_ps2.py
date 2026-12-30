@@ -20,7 +20,7 @@ import pytest
 
 from frit.core.formats.sony.ps2 import PlayStation2Raw2336, PlayStation2Raw2352, PlayStation2Raw2448
 from tests.core.formats.sony.conftest import BLOCK, RAW_SECTOR, Disc, build_track, exe
-from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_chd_crc, retroarch_cue_crc, retroarch_serial
+from tests.upstream_ids import check_bare_image_ids, check_libretro_id, libretro_crc, retroarch_chd_crc, retroarch_cue_crc, retroarch_serial
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sony import PLAYSTATION_2, PlayStation2CHD, PlayStation2CHDCD, PlayStation2CUE, PlayStation2Disc, PlayStation2ISO, ps2
 lazy from frit.core.formats.sony.ps2 import (
@@ -579,6 +579,11 @@ def test_libretro_serial_file_name_encoding(write_disc: DiscWriter, tmp_path: Pa
     cue.write_bytes(cue.read_text(encoding='utf-8').encode(encoding))
 
     check_libretro_id(PlayStation2CUE(cue), 'SLUS-20001|serial')
+
+
+def test_bare_image_libretro_id(tmp_path: Path) -> None:
+    '''RetroArch identifies ISO images only by serial number, and images with other extensions by the CRC32 of the file.'''
+    check_bare_image_ids(PlayStation2ISO, tmp_path, _cooked_iso())
 
 
 def test_isz_libretro_id(tmp_path: Path) -> None:

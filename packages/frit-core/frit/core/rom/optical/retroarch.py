@@ -179,7 +179,7 @@ class LibRetroBareImage(
        recorded as `<CRC32>|crc` with the CRC32 written as 8 uppercase hexadecimal digits.
 
        The Wii U and Xbox discs RetroArch also looks for in ISO images that have no other serial number are not
-       considered, as no format using this hash holds them.'''
+       considered, as FRIT has separate formats for those discs.'''
     __slots__ = (
         '__value',
     )
@@ -509,12 +509,12 @@ def _chd_data(chd: CHDFile, tracks: Sequence[CUETrack], *, first: bool) -> ROMPa
 
 
 def disc_serial(source: DiscSource, name: str, *, suffix_name: str = '') -> str | None:
-    '''The serial number RetroArch reads from the BIN/CUE, CHD, GDI, or ISO image `source` loaded from the file `name`.
+    '''The serial number RetroArch reads from the BIN/CUE, CHD, or GDI image `source` loaded from the file `name`.
 
        The serial number is read as described for serial(), with the disc suffix given by `suffix_name`, which is none
        by default, from the span cue_track() selects for BIN/CUE images, the track chd_track() selects for CHD images,
-       with its pregap, the whole file of the first track that is not an AUDIO track for GDI images, and the whole file
-       for ISO images. None is returned for other images, which RetroArch does not read the serial number of.'''
+       with its pregap, and the whole file of the first track that is not an AUDIO track for GDI images. None is returned
+       for other images. Use LibRetroBareImage for images without a descriptor.'''
     suffix = name.lower().rpartition('.')[2]
 
     if source.chd is not None:
@@ -534,8 +534,6 @@ def disc_serial(source: DiscSource, name: str, *, suffix_name: str = '') -> str 
         if first is None:
             return None
         data, offset, size = source.files[first.file_name], 0, SCAN_SIZE
-    elif suffix == 'iso':
-        data, offset, size = source.raw, 0, SCAN_SIZE
     else:
         return None
 

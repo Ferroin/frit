@@ -21,6 +21,7 @@ from ...rom.optical.base import (
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
+from ...rom.optical.retroarch import LibRetroBareImage
 from ...types.format import PRIORITY_MEDIA
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
@@ -163,7 +164,7 @@ class BDVideoISO(
     platform=PLATFORM,
     media_types=_BD_MEDIA_TYPES,
     ra_hash=RANotSupported,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroBareImage,
     converter=optical_converter('iso', 'media-bd-video', 'chd', 'chd-cd', 'cue', 'toc', 'isz'),
 ):
     '''BD-Video disc images in ISO format with 2048-byte sectors.'''

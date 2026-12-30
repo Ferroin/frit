@@ -51,7 +51,7 @@ lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import cbn_image, check_descriptor_formats
 lazy from tests.isz_images import check_isz_libretro_id
 lazy from tests.pregap_images import check_chd_pregap, check_cue_pregap
-lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_cue_crc, retroarch_serial
+lazy from tests.upstream_ids import check_bare_image_ids, check_libretro_id, libretro_crc, retroarch_cue_crc, retroarch_serial
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -874,3 +874,8 @@ def test_pregap_serial(tmp_path: Path) -> None:
 def test_isz_libretro_id(tmp_path: Path) -> None:
     '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
     check_isz_libretro_id(PlayStationISZ, tmp_path, _cooked(build_track(_bootable())))
+
+
+def test_bare_image_libretro_id(tmp_path: Path) -> None:
+    '''RetroArch identifies ISO images only by serial number, and images with other extensions by the CRC32 of the file.'''
+    check_bare_image_ids(PlayStationISO, tmp_path, _cooked(build_track(_bootable())))

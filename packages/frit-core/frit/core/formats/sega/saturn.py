@@ -51,6 +51,7 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
+from ...rom.optical.retroarch import LibRetroBareImage
 from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ...file import open_file
@@ -593,14 +594,15 @@ class SaturnISO(
         OpticalMedia.CD,
     ),
     ra_hash=RASaturnHash,
-    lr_crc=LibRetroSaturnSerial,
+    lr_crc=LibRetroBareImage,
     converter=optical_converter('iso', 'sega-saturn', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds', 'isz'),
 ):
     '''Saturn disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
        Images are loaded as described for frit.core.rom.optical.base.load_iso(), with track 1 treated as a Mode 1 data track.
-       Other tracks, such as audio tracks, cannot be stored in ISO images. RetroArch identifies ISO images only by
-       serial number, so the libretro ID is `Not Supported` when it detects none.'''
+       Other tracks, such as audio tracks, cannot be stored in ISO images. RetroArch identifies images with the
+       `.iso` extension only by serial number, so their libretro ID is `Not Supported` when it detects none, and others by
+       the CRC32 of the file.'''
     __slots__ = ()
 
     @classmethod

@@ -181,6 +181,21 @@ def check_libretro_id(rom: ROM, expected: str | None) -> None:
     assert rom.hashes['libretro_crc'] == ('Not Supported' if expected is None else expected)
 
 
+def check_bare_image_ids(fmt: type[ROM], directory: Path, data: bytes) -> None:
+    '''Check the libretro IDs of a disc image without a descriptor that holds `data`, read as `fmt`.
+
+       extension_to_file_type() in tasks/task_database.c selects serial number detection for the `.iso` extension, without
+       a fallback, and does not list extensions such as `.img` and `.bin`, so the ID is the CRC32 of the file for them.'''
+    path = directory / 'libretro.iso'
+    path.write_bytes(data)
+    serial = retroarch_serial(data, path.name)
+    check_libretro_id(fmt(path), None if serial is None else f'{serial}|serial')
+    for suffix in ('.img', '.bin'):
+        path = path.with_suffix(suffix)
+        path.write_bytes(data)
+        check_libretro_id(fmt(path), libretro_crc(data))
+
+
 #: RetroArch's MAGIC_NUMBERS table in tasks/task_database_cue.c, in order: system name, magic number, and offset.
 _MAGIC_NUMBERS: Final = (
     ('Nintendo - GameCube', b'\xc2\x33\x9f\x3d', 0x1c),

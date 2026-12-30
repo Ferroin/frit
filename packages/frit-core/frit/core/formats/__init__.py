@@ -220,13 +220,20 @@ _CHD_CHANGES: Final = frozendict({
     # BIN/CUE images had no libretro ID.
     ('atari', 'jaguarcd'): frozendict({'atari-jaguar-cd-cue': (0, 3, 0)}),
     # BIN/CUE and CHD images had no libretro ID. RetroArch does not decode ISZ images of any system, so their libretro ID is
-    # the CRC32 of the file.
-    ('fallback', 'disc'): frozendict({'unknown-chd': (0, 3, 0), 'unknown-cue': (0, 3, 0), 'unknown-isz': (0, 3, 0)}),
+    # the CRC32 of the file, as is that of bare images without the .iso extension.
+    ('fallback', 'disc'): frozendict({
+        'unknown-chd': (0, 3, 0),
+        'unknown-cue': (0, 3, 0),
+        'unknown-iso9660': (0, 3, 0),
+        'unknown-isz': (0, 3, 0),
+        'unknown-udf': (0, 3, 0),
+    }),
     # The libretro IDs of BIN/CUE images are also found if the CUE sheet names files with UTF-8 characters, and those
     # of CD-style CHD images include the pregap of the data track.
     ('media', 'bd'): frozendict({
         'media-bd-video-chd-cd': (0, 3, 0),
         'media-bd-video-cue': (0, 3, 0),
+        'media-bd-video-iso': (0, 3, 0),
         'media-bd-video-isz': (0, 3, 0),
     }),
     ('media', 'cd'): frozendict({
@@ -248,16 +255,19 @@ _CHD_CHANGES: Final = frozendict({
     ('media', 'dvd'): frozendict({
         'media-dvd-video-chd-cd': (0, 3, 0),
         'media-dvd-video-cue': (0, 3, 0),
+        'media-dvd-video-iso': (0, 3, 0),
         'media-dvd-video-isz': (0, 3, 0),
     }),
     ('media', 'sacd'): frozendict({
         'media-sacd-chd-cd': (0, 3, 0),
         'media-sacd-cue': (0, 3, 0),
+        'media-sacd-iso': (0, 3, 0),
         'media-sacd-isz': (0, 3, 0),
     }),
     ('media', 'umd'): frozendict({
         'media-umd-video-chd-cd': (0, 3, 0),
         'media-umd-video-cue': (0, 3, 0),
+        'media-umd-video-iso': (0, 3, 0),
         'media-umd-video-isz': (0, 3, 0),
     }),
     # The libretro ID uses the data track that RetroArch selects.
@@ -273,8 +283,19 @@ _CHD_CHANGES: Final = frozendict({
         'sega-dreamcast-cue': (0, 3, 0),
         'sega-dreamcast-gdi': (0, 3, 0),
     }),
-    ('sega', 'mcd'): frozendict({'sega-mega-cd-chd': (0, 3, 0), 'sega-mega-cd-cue': (0, 3, 0), 'sega-mega-cd-isz': (0, 3, 0)}),
-    ('sega', 'saturn'): frozendict({'sega-saturn-chd': (0, 3, 0), 'sega-saturn-cue': (0, 3, 0), 'sega-saturn-isz': (0, 3, 0)}),
+    ('sega', 'mcd'): frozendict({
+        'sega-mega-cd-chd': (0, 3, 0),
+        'sega-mega-cd-cue': (0, 3, 0),
+        'sega-mega-cd-iso': (0, 3, 0),
+        'sega-mega-cd-isz': (0, 3, 0),
+        'sega-mega-cd-raw': (0, 3, 0),
+    }),
+    ('sega', 'saturn'): frozendict({
+        'sega-saturn-chd': (0, 3, 0),
+        'sega-saturn-cue': (0, 3, 0),
+        'sega-saturn-iso': (0, 3, 0),
+        'sega-saturn-isz': (0, 3, 0),
+    }),
     ('snk', 'neocd'): frozendict({'snk-neo-geo-cd-chd': (0, 3, 0), 'snk-neo-geo-cd-cue': (0, 3, 0)}),
     # The libretro ID follows RetroArch's own detection.
     ('sony', 'ps2'): frozendict({
@@ -285,7 +306,13 @@ _CHD_CHANGES: Final = frozendict({
         'sony-playstation-2-isz': (0, 3, 0),
     }),
     # The libretro ID uses the data track that RetroArch selects.
-    ('threedo', 'threedo'): frozendict({'3do-3do-chd': (0, 3, 0), '3do-3do-cue': (0, 3, 0), '3do-3do-isz': (0, 3, 0)}),
+    ('threedo', 'threedo'): frozendict({
+        '3do-3do-chd': (0, 3, 0),
+        '3do-3do-cooked': (0, 3, 0),
+        '3do-3do-cue': (0, 3, 0),
+        '3do-3do-iso': (0, 3, 0),
+        '3do-3do-isz': (0, 3, 0),
+    }),
 })
 # Formats with a libretro ID that changed after 0.3.0, for modules with plugins that need nothing else.
 _LIBRETRO_ID_CHANGES: Final = frozendict({
