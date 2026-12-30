@@ -688,6 +688,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [GamePark GP32 executable in FXE format](./UNSUPPORTED.md#gamepark-gp32-executable-in-fxe-format) | ❌ | ❌ | ❌ | — | — |
 | [Gemei A330 application in CCDL format](./UNSUPPORTED.md#gemei-a330-application-in-ccdl-format) | ❌ | ❌ | ❌ | — | — |
 | [Handheld electronic game simulator bundle in MGW format](./rom/madrigal.md#handheld-electronic-game-simulator-bundle-in-mgw-format) | ⚠️ | ✅ | ❌ | — | ✅ |
+| [Infocom Z-Machine story file](./UNSUPPORTED.md#infocom-z-machine-story-file) | ❌ | ❌ | ❌ | — | — |
 | [Interton VC 4000 program in PGM format](./UNSUPPORTED.md#interton-vc-4000-program-in-pgm-format) | ❌ | ❌ | ❌ | — | — |
 | [Interton VC 4000 program in TVC format](./UNSUPPORTED.md#interton-vc-4000-program-in-tvc-format) | ❌ | ❌ | ❌ | — | — |
 | [Java ME application archive in JAR format](./rom/j2me.md#java-me-application-archive-in-jar-format) | ✅ | ✅ | ❌ | — | ✅ |

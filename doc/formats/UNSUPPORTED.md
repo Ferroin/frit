@@ -1407,6 +1407,21 @@ reliable detection rules is required, along with freely licensed sample `.gdox` 
 [Geardox repository](https://github.com/drhelius/Geardox),
 [Libretro Geardox documentation](https://docs.libretro.com/library/geardox/)
 
+### Infocom Z-Machine
+
+#### Infocom Z-Machine story file
+
+- **Support Planned**: Yes
+- **File Extensions**: `.z1`, `.z2`, `.z3`, `.z4`, `.z5`, `.z6`, `.z7`, `.z8`, `.dat`
+
+Big-endian 64-byte header beginning with the Z-Machine version (`1`–`8`) at offset `0x00`, followed by the release
+number (`0x02`), memory-map and table pointers (`0x04`–`0x0F`, `0x18`), a 6-byte ASCII `YYMMDD` serial code
+(`0x12`–`0x17`), scaled file length (`0x1A`–`0x1B`), and a 16-bit checksum (`0x1C`–`0x1D`). `.dat` is an older Infocom
+extension for the same raw story file layout.
+
+[Z-Machine Standards Document 1.1](https://inform-fiction.org/zmachine/standards/z1point1/sect11.html),
+[Libretro MojoZork documentation](https://docs.libretro.com/library/mojozork/)
+
 ### Interton VC 4000
 
 #### Interton VC 4000 program in PGM format
