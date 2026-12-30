@@ -1812,6 +1812,22 @@ command stream ending at `0x66`.
 [Game Music Emu](https://github.com/libgme/game-music-emu),
 [Libretro Game Music Emu documentation](https://docs.libretro.com/library/gme/)
 
+### Mythroad
+
+#### Mythroad application package in MRP format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.mrp`
+
+Package starting with a 240-byte (or extended) header marked by the 4-byte `MRPG` signature at offset `0x00`,
+little-endian file-list, total, and header lengths (`0x04`–`0x0F`), GB2312 internal and display names (`0x10`–`0x33`),
+authorization string, app ID, version, and flags (`0x34`–`0x4F`), followed by metadata, a file table, and
+GZIP-compressed bytecode (`.mr`) and ARM `.ext` payloads.
+
+[mrpbuilder repository](https://github.com/vmrp/mrpbuilder),
+[MrpEmu repository](https://github.com/AloysHF/MrpEmu),
+[Libretro MrpEmu documentation](https://docs.libretro.com/library/mrpemu/)
+
 ### NEC PC-9800 / PC-9801
 
 #### NEC PC-9800 / PC-9801 floppy disk image in HxC MFM format
