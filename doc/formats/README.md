@@ -769,6 +769,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 
 | Format | Detect | Read | Write | Filesystem Access | Verified Against Real Dumps |
 |:--- |:---:|:---:|:---:|:---:|:---:|
+| [Amstrad CPC / Sinclair ZX Spectrum sound rip in AY format](./UNSUPPORTED.md#amstrad-cpc--sinclair-zx-spectrum-sound-rip-in-ay-format) | ❌ | ❌ | ❌ | — | — |
 | [Amstrad CPC snapshot in SNA format](./rom/amstrad.md#amstrad-cpc-snapshot-in-sna-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Arcade ROM set in FinalBurn Neo / MAME format](./rom/arcade.md#arcade-rom-set-in-finalburn-neo--mame-format) | ✅ | ✅ | ✅ | — | ✅ |
 | [Atari ST TOS firmware image](./rom/atari.md#atari-st-tos-firmware-image) | ✅ | ✅ | ❌ | — | ❌ |
