@@ -85,8 +85,8 @@ dump: they are downloadable titles that were converted to cartridge images. Only
    loose files over files in containers.
 9. **Trimmed games are present.** `dat fixdat` does not list a file as missing if a trimmed ROM matches it.
 10. **Tested with real tools.** Synthetic ROMs that were trimmed by Rom Weaver (all systems), RetroMultiTools (GBA and
-    DS) and ndstrim-rs (DS and DSi) match the full ROMs they were made from. GodMode9 and GodMode9i are tested too if
-    they can be run.
+    DS) and ndstrim-rs (DS and DSi) match the full ROMs they were made from. GodMode9 (all systems) and GodMode9i (DS
+    and DSi) are tested too if they can be run.
 
 ## Non-Goals
 
@@ -945,8 +945,8 @@ the commit that changes the behavior they cover. These short names are used in p
   data from real games.
   - Rom Weaver, with and without its footer: GBA, DS, DSi and 3DS.
   - RetroMultiTools: GBA and DS. ndstrim-rs: DS and DSi.
-  - GodMode9 (3DS) and GodMode9i (GBA, DS and DSi). Before this PR is started, it is decided whether they can be run. If
-    not, files are cut as in their source code, and marked as such in the manifest.
+  - GodMode9 (GBA, DS, DSi and 3DS) and GodMode9i (DS and DSi). Before this PR is started, it is decided whether they
+    can be run. If not, files are cut as in their source code, and marked as such in the manifest.
 - `tests/core/dat/test_trim.py` (Create): each file without a footer against a DAT of the full ROMs, both padding bytes,
   a GBA ROM whose full dump has the third known size that fits, and a file cut inside a run of padding. Files with a
   footer do not match yet, which the test states as the behavior until PR 4.
