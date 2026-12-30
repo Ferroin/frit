@@ -450,6 +450,24 @@ class _GameBoyPlugin(
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
+class _SNESPlugin(
+    FormatPlugin,
+    name='Built-in nintendo snes ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.nintendo.snes',),
+):
+    __slots__ = ()
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        # Game folders had no libretro ID.
+        if format_id == 'super-nintendo-entertainment-system-bml' and crossed_release(previous_version, current_version, (0, 3, 0)):
+            return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
+
+
 class _Atari5200Plugin(
     FormatPlugin,
     name='Built-in Atari 5200 ROM formats',
@@ -671,6 +689,7 @@ _CONFIGURED_PLUGINS: Final = frozendict({
     ('nintendo', 'fds'): _FDSPlugin,
     ('nintendo', 'gameboy'): _GameBoyPlugin,
     ('nintendo', 'gamecube'): GameCubePlugin,
+    ('nintendo', 'snes'): _SNESPlugin,
     ('nintendo', 'wii'): WiiPlugin,
     ('sinclair', 'zx80'): _ZX80Plugin,
     ('sinclair', 'zx81'): _ZX81Plugin,

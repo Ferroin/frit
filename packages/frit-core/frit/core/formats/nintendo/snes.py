@@ -48,6 +48,7 @@ if TYPE_CHECKING:
     from typing import Any, Final, Self
 
     from ...file import FileObjectInfo
+    from ...rom.base import ROMPart
     from ...rom.header.core import VariableHeader
     from ...types.file import ROBinary
     from ...types.info import InfoDict
@@ -1197,7 +1198,7 @@ class SNESBML(
     multi_file=True,
     supports_softpatching=False,
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''A Super Famicom game manifest and its sibling cartridge components.'''
     __slots__ = ('__game', '__manifest_path')
@@ -1245,8 +1246,9 @@ class SNESBML(
             resources.pop_all()
 
     @property
-    def _hash_data(self: Self) -> None:
-        return None
+    def _hash_data(self: Self) -> ROMPart:
+        # RetroArch identifies the manifest that is opened, and does not follow it to the cartridge components.
+        return self[_MANIFEST]
 
     @property
     def primary_path(self: Self) -> Path:

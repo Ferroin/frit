@@ -13,6 +13,7 @@ lazy from zipfile import ZipFile
 import pytest
 
 from frit.core.formats.nintendo import snes
+from tests.upstream_ids import check_ids
 lazy from frit.core.formats.nintendo.snes import SNES, SNESHeadered, SNESRaw
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import FormatMatch
@@ -443,6 +444,11 @@ def test_bml_game_folder(tmp_path: Path, get_test_data: Callable[[str], Path]) -
     assert (snes.SNESBML, FormatMatch.FULL_MATCH) in FORMAT_REGISTRY.detect_format(folder)
     assert snes.SNESBML.file_match(manifest) == FormatMatch.FULL_MATCH
     rom = snes.SNESBML(folder)
+    # RetroArch does not list `.bml` in extension_to_file_type(), so it identifies the manifest and not the program data.
+    check_ids(rom, manifest.read_bytes())
+    check_ids(snes.SNESBML(manifest), manifest.read_bytes())
+    assert rom.hashes['crc32'] is None
+    assert rom.hashes['retroachievements_hash'] == 'Not Supported'
     assert rom.primary_path == manifest
     assert set(rom) == {'manifest.bml', 'program.rom', 'data.rom', 'track-1.pcm'}
     assert {view.name: view.path for view in rom.match_views} == {name: folder / name for name in rom}
@@ -452,13 +458,15 @@ def test_bml_game_folder(tmp_path: Path, get_test_data: Callable[[str], Path]) -
 
 
 def test_bml_game_archive(tmp_path: Path, get_test_data: Callable[[str], Path]) -> None:
+    manifest = b'cartridge region=NTSC\n  rom name=program.rom\ninformation\n  title: Test Game\n'
     path = tmp_path / 'game.zip'
     with ZipFile(path, 'w') as archive:
-        archive.writestr('game.sfc/manifest.bml', 'cartridge region=NTSC\n  rom name=program.rom\ninformation\n  title: Test Game\n')
+        archive.writestr('game.sfc/manifest.bml', manifest)
         archive.writestr('game.sfc/program.rom', get_test_data('240pSuite.sfc').read_bytes())
         archive.writestr('game.sfc/dsp1.program.rom', b'firmware')
     assert (snes.SNESBML, FormatMatch.FULL_MATCH) in FORMAT_REGISTRY.detect_format(path)
     rom = snes.SNESBML(path)
+    check_ids(rom, manifest)
     assert rom.primary_path == path / 'game.sfc' / 'manifest.bml'
     assert {view.path for view in rom.match_views} == {rom.primary_path, *rom.secondary_paths}
     assert rom['dsp1.program.rom'].read() == b'firmware'
@@ -533,3 +541,19 @@ def test_game_doctor_and_bml_edge_cases(tmp_path: Path, get_test_data: Callable[
     (bad_prog / 'manifest.bml').write_text('game\n  name: x\n  board: TEST\n', encoding='utf-8')
     (bad_prog / 'program.rom').write_bytes(bytes(0x8000))
     assert snes.SNESBML.file_match(bad_prog) is FormatMatch.BAD_STRUCTURE
+
+
+@pytest.mark.parametrize(('format_id', 'old', 'new', 'refresh'), (
+    ('super-nintendo-entertainment-system-bml', '0.2.0', '0.4.0', True),
+    ('super-nintendo-entertainment-system-bml', '0.3.0', '0.3.1', True),
+    ('super-nintendo-entertainment-system-bml', '0.4.0', '0.3.0', True),
+    ('super-nintendo-entertainment-system-bml', '0.4.0', '0.5.0', False),
+    ('super-nintendo-entertainment-system-raw', '0.3.0', '0.4.0', False),
+))
+def test_bml_cache_action(format_id: str, old: str, new: str, refresh: bool) -> None:
+    '''Game folders MUST be hashed again for the release that gives them a libretro ID.'''
+    from frit.core.formats import _SNESPlugin
+    from frit.core.plugin import ROMInfoCacheAction
+
+    expected = ROMInfoCacheAction.REFRESH_ALL if refresh else ROMInfoCacheAction.KEEP
+    assert _SNESPlugin(None).rom_info_cache_action(format_id, old, new) is expected
