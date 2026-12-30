@@ -295,6 +295,20 @@ from standard DRI and Jaguar Server headers.
 [Libretro core documentation](https://docs.libretro.com/library/virtual_jaguar/),
 [Format documentation](https://github.com/libretro/virtualjaguar-libretro/blob/cf21e71681b244439e17762811c52b12cd534c64/src/core/file.c)
 
+### Atari Jaguar CD
+
+#### Atari Jaguar CD disc image in BigPImage format
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.bigpimg`
+
+Proprietary single-file compressed disc image format created and loaded by the closed-source BigPEmu emulator. A
+specification or source-level description of the file header, table of contents, sector storage, and compression layout
+is required, along with representative `.bigpimg` samples to verify detection and parsing.
+
+[BigPEmu User Manual](https://www.richwhitehouse.com/jaguar/index.php?content=userman#bigpimg),
+[BigPEmu FAQ](https://www.richwhitehouse.com/jaguar/index.php?content=faq#q_nochuds)
+
 ### Bandai / Benesse Pocket Challenge V2
 
 #### Bandai / Benesse Pocket Challenge V2 cartridge dump
