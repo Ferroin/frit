@@ -168,6 +168,13 @@ def serial(data: bytes, name: str, *, scannable: int | None = None) -> str | Non
     return None if found is None else found + libretro_disc_suffix(name)
 
 
+def is_iso_name(name: str) -> bool:
+    '''Return whether RetroArch's database scanner reads the serial number of a disc image without a descriptor named `name`.
+
+       It identifies those that do not have the `.iso` extension by the CRC32 of the file.'''
+    return name.lower().endswith('.iso')
+
+
 class LibRetroBareImage(
     DeferredHash,
     name='Disc serial number of ISO images, or CRC32 of the file',
@@ -199,7 +206,7 @@ class LibRetroBareImage(
         with preserve_stream_position(data):
             data.seek(0)
 
-            if name.lower().endswith('.iso'):
+            if is_iso_name(name):
                 found = serial(data.read(SCAN_SIZE), name)
                 self.__value = 'Not Supported' if found is None else f'{found}|serial'
                 return

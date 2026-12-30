@@ -707,7 +707,8 @@ class WiiISO(
 
     @property
     def libretro_derived_id_first(self: Self) -> bool:
-        return self.path.suffix.lower() == '.gcm'
+        # The libretro ID is only the CRC32 of the whole file if RetroArch does not read the image.
+        return not retroarch.is_iso_name(self._libretro_source)
 
     @classmethod
     def _load(cls: type[WiiISO], file: FileObjectInfo) -> ROBinary:

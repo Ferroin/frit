@@ -31,6 +31,7 @@ from ...rom.optical.retroarch import LibRetroBareImage
 from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MULTI_FILE, FormatMatch, InvalidFormat
 lazy from ...file import open_file, retain_loaded_resources, retain_opened_file
+lazy from ...rom.optical import retroarch
 lazy from ...rom.optical.gcwii import BlockStream, CISOFile, GCZFile, standard_disc_size
 lazy from ...rom.optical.isz import isz_capacity, isz_shared_names, load_isz_image
 lazy from ...rom.optical.nkit import open_nkit, reject_nkit
@@ -449,7 +450,8 @@ class GameCubeISO(
 
     @property
     def libretro_derived_id_first(self: Self) -> bool:
-        return self.path.suffix.lower() == '.gcm'
+        # The libretro ID is only the CRC32 of the whole file if RetroArch does not read the image.
+        return not retroarch.is_iso_name(self._libretro_source)
 
     @classmethod
     def _load(cls: type[GameCubeISO], file: FileObjectInfo) -> ROBinary:
