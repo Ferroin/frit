@@ -444,6 +444,9 @@ class _GameBoyPlugin(
                 return ROMInfoCacheAction.REFRESH_ALL
             if min(old, new) <= (0, 1, 0) < max(old, new):
                 return ROMInfoCacheAction.REFRESH_ALL
+        # GBX files had no libretro ID.
+        if format_id == 'nintendo-gameboy-gbx' and crossed_release(previous_version, current_version, (0, 3, 0)):
+            return ROMInfoCacheAction.REFRESH_ALL
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 

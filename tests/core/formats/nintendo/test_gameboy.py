@@ -12,6 +12,7 @@ lazy from io import BytesIO
 import pytest
 
 from frit.core.formats.nintendo import gameboy as gb
+from tests.upstream_ids import check_ids
 lazy import frit.core.formats.nintendo.gameboy as format_module
 
 lazy from frit.core.file import file_source, open_file
@@ -338,6 +339,8 @@ def test_gbx_detection_and_conversion(
     path.write_bytes(payload + footer)
     assert FORMAT_REGISTRY.detect_format(path) == [(gb.GameBoyGBX, FormatMatch.FULL_MATCH)]
     rom = gb.GameBoyGBX(path)
+    # RetroArch lists none of the extensions in extension_to_file_type(), so the footer is part of what it identifies.
+    check_ids(rom, payload + footer)
     header = rom.headers[gb.GBXFooter.META.name]
     assert header['Mapper'].value == 'MBC5'
     assert header['Battery'].value == header['Rumble'].value == 1
@@ -392,11 +395,13 @@ def test_gbx_invalid_footer(footer: bytes, payload: bytes, tmp_path: Path) -> No
     ('nintendo-gameboy-color', '0.2.0', '0.1.0', True),
     ('nintendo-gameboy-gbx', 'unknown', '0.2.0', True),
     ('nintendo-gameboy-gbx', '0.2.0', '0.2.0', False),
+    ('nintendo-gameboy-gbx', '0.3.0', '0.4.0', True),
+    ('nintendo-gameboy-gbx', '0.4.0', '0.5.0', False),
     ('nintendo-gameboy-color', '0.2.0', '0.3.0', False),
     ('nintendo-gameboy-gbs', '0.1.0', '0.2.0', False),
 ))
 def test_gbx_cache_transition(format_id: str, old: str, new: str, refresh: bool) -> None:
-    '''Recheck cached Game Boy cartridge formats across the introduction of GBX detection.'''
+    '''Recheck cached Game Boy cartridge formats across the introduction of GBX detection and of the libretro ID of GBX files.'''
     from frit.core.formats import _GameBoyPlugin
     from frit.core.plugin import ROMInfoCacheAction
 
