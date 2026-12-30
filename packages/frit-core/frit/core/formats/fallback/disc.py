@@ -35,6 +35,7 @@ from ...rom.optical.base import (
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
+from ...rom.optical.retroarch import LibRetroBareImage
 from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_FALLBACK, PRIORITY_STEP
 lazy from ...file import open_file
@@ -802,7 +803,7 @@ class GenericISO9660(
     platform=PLATFORM,
     media_types=_IMAGE_MEDIA,
     ra_hash=RANotSupported,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroBareImage,
     converter=optical_converter('iso9660', 'unknown', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds', 'udf', 'isz'),
 ):
     '''Images of an ISO 9660 filesystem with 2048-byte sectors that do not match any more specific format.'''
@@ -829,7 +830,7 @@ class GenericUDF(
     platform=PLATFORM,
     media_types=_IMAGE_MEDIA,
     ra_hash=RANotSupported,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroBareImage,
     converter=optical_converter('udf', 'unknown', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'iso9660', 'mds', 'isz'),
 ):
     '''Images of a UDF filesystem that do not match any more specific format.

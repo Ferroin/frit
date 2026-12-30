@@ -21,6 +21,7 @@ from ...rom.optical.base import (
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
+from ...rom.optical.retroarch import LibRetroBareImage
 from ...types.format import PRIORITY_MEDIA
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.helpers.sfo import parse_sfo
@@ -173,7 +174,7 @@ class UMDVideoISO(
     platform=Platform.SONY_PLAYSTATION_PORTABLE,
     media_types=_UMD_MEDIA_TYPES,
     ra_hash=RANotSupported,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroBareImage,
     converter=optical_converter('iso', 'media-umd-video', 'chd', 'chd-cd', 'cue', 'toc', 'isz'),
 ):
     '''UMD Video disc images in ISO format with 2048-byte sectors.'''

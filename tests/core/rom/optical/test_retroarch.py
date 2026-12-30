@@ -352,9 +352,6 @@ def test_disc_serial_and_crc_data() -> None:
     audio_chd = _source('disc.chd', b'MComprHD', {}, (_track(1, CUETrackType.AUDIO, bytes(2352)),), chd=True)
     assert retroarch.disc_serial(audio_chd, 'disc.chd') is None
 
-    iso = _source('disc.iso', data, {'disc.iso': data})
-    assert retroarch.disc_serial(iso, 'disc.iso') == 'ULUS-10041'
-    assert retroarch.disc_crc_data(iso, 'disc.iso') is None
     toc = _source('disc.toc', b'CD_ROM\n', {'a.bin': data})
     assert retroarch.disc_serial(toc, 'disc.toc') is None
     assert retroarch.disc_crc_data(toc, 'disc.toc') is None

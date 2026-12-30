@@ -16,7 +16,7 @@ lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import write_iso_toc
 lazy from tests.helpers import canonical_files
 lazy from tests.isz_images import check_isz_libretro_id
-lazy from tests.upstream_ids import check_ids, check_libretro_id, retroarch_single_track_id
+lazy from tests.upstream_ids import check_bare_image_ids, check_ids, check_libretro_id, retroarch_single_track_id
 
 lazy from ._builder import build_cd_chd, build_dvd_chd, build_iso9660, write_cue
 
@@ -96,6 +96,14 @@ def test_toc(tmp_path: Path) -> None:
 def test_isz_libretro_id(tmp_path: Path) -> None:
     '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
     check_isz_libretro_id(BDVideoISZ, tmp_path, build_iso9660({
+        'BDMV/index.bdmv': b'INDX0200' + bytes(32),
+        'BDMV/MovieObject.bdmv': b'MOBJ0200' + bytes(32),
+    }))
+
+
+def test_bare_image_libretro_id(tmp_path: Path) -> None:
+    '''RetroArch identifies ISO images only by serial number, and images with other extensions by the CRC32 of the file.'''
+    check_bare_image_ids(BDVideoISO, tmp_path, build_iso9660({
         'BDMV/index.bdmv': b'INDX0200' + bytes(32),
         'BDMV/MovieObject.bdmv': b'MOBJ0200' + bytes(32),
     }))

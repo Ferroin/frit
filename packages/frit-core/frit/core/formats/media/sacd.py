@@ -21,6 +21,7 @@ from ...rom.optical.base import (
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
+from ...rom.optical.retroarch import LibRetroBareImage
 from ...types.format import PRIORITY_MEDIA
 lazy from ...rom.optical.cue import CUETrackType
 lazy from ...rom.optical.isz import isz_capacity, load_isz
@@ -157,7 +158,7 @@ class SACDISO(
     platform=PLATFORM,
     media_types=_SACD_MEDIA_TYPES,
     ra_hash=RANotSupported,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroBareImage,
     converter=optical_converter('iso', 'media-sacd', 'chd', 'chd-cd', 'cue', 'toc', 'isz'),
 ):
     '''Super Audio CD disc images in ISO format with 2048-byte sectors.'''

@@ -45,6 +45,7 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
+from ...rom.optical.retroarch import LibRetroBareImage
 from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ...file import open_file, retain_opened_file
@@ -593,7 +594,7 @@ class ThreeDOCooked(
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
     ra_hash=RAThreeDOHash,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroBareImage,
 ):
     '''3DO disc images stored as a single Mode 1 data track with 2048-byte sectors.'''
     __slots__ = ()
@@ -621,7 +622,7 @@ class ThreeDOISO(
         OpticalMedia.CD,
     ),
     ra_hash=RAThreeDOHash,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroBareImage,
     converter=optical_converter('raw', '3do-3do', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds', 'isz'),
 ):
     '''Single raw Mode 1 data track stored in a BIN or ISO file with 2352-byte sectors.'''
