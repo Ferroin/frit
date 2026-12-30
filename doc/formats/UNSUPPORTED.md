@@ -1563,6 +1563,18 @@ DirkSimple media from generic Ogg Theora videos. FRIT has no selection path for 
 [DirkSimple repository](https://github.com/icculus/DirkSimple),
 [Libretro DirkSimple documentation](https://docs.libretro.com/library/dirksimple/)
 
+#### LaserDisc arcade DirkSimple launcher descriptor
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.dirksimple`
+
+Content extension accepted by the DirkSimple libretro core alongside `.ogv`. Complete documentation of the file syntax,
+supported directives, and referenced media layout from the DirkSimple libretro loader is required, along with
+representative freely licensed samples.
+
+[DirkSimple repository](https://github.com/icculus/DirkSimple),
+[Libretro DirkSimple documentation](https://docs.libretro.com/library/dirksimple/)
+
 ### LavaX
 
 #### LavaX program in LAV format
