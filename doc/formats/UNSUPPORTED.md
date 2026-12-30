@@ -2436,6 +2436,21 @@ and the locations of the FAT (block 254) and directory (blocks 241–253).
 
 Headerless 64 KiB dumps of the VMU mask ROM. Real dumps are needed to establish detection heuristics.
 
+### Sega Genesis / Mega Drive
+
+#### Sega Genesis / Mega Drive sound rip in GYM format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.gym`
+
+Logged Yamaha YM2612 and SN76489 register-write stream with an optional 428-byte `GYMX` header carrying song, game,
+publisher, emulator, dumper, comment, loop start, and optional zlib-packed stream metadata. Headerless files begin
+directly with command bytes (`0x00`–`0x03`).
+
+[GYM File Format specification](https://vgmrips.net/wiki/GYM_File_Format),
+[Game Music Emu](https://github.com/libgme/game-music-emu),
+[Libretro Game Music Emu documentation](https://docs.libretro.com/library/gme/)
+
 ### Sega Lindbergh
 
 #### Sega Lindbergh extracted arcade game dump
