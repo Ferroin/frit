@@ -406,8 +406,8 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sony PlayStation 3 disc image in ISO format](./UNSUPPORTED.md#sony-playstation-3-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 3 disc image in ISZ format](./UNSUPPORTED.md#sony-playstation-3-disc-image-in-isz-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation disc image in BIN/CUE format](./rom/sony.md#sony-playstation-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ |✅ |
-| [Sony PlayStation disc image in cdrdao TOC format](./rom/sony.md#sony-playstation-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sony PlayStation disc image in CBN format](./rom/sony.md#sony-playstation-disc-image-in-cbn-format) | ✅ | ✅ | ❌ | ✅ | ✅ |
+| [Sony PlayStation disc image in cdrdao TOC format](./rom/sony.md#sony-playstation-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sony PlayStation disc image in CHD format](./rom/sony.md#sony-playstation-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Sony PlayStation disc image in CloneCD format](./rom/sony.md#sony-playstation-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sony PlayStation disc image in Error Code Modeler (ECM) format](./rom/sony.md#sony-playstation-disc-image-in-error-code-modeler-ecm-format) | ✅ | ✅ | ❌ | ✅ | ✅ |
