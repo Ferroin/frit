@@ -501,7 +501,14 @@ def test_cxi_and_zcxi_round_trip(tmp_path: Path) -> None:
     cxi = Nintendo3DSCXI(cxi_path)
     assert cxi['data'].read() == data
     assert 'fs0' in cxi
-    assert cxi.hashes['libretro_crc'] == f'{zlib.crc32(data):08X}|crc'
+    # RetroArch reads the product code of .cxi files, but not of files with other extensions such as .app.
+    assert cxi.hashes['libretro_crc'] == 'CTR-P-TEST|serial'
+    app_path = tmp_path / 'game.app'
+    app_path.write_bytes(data)
+    assert Nintendo3DSCXI(app_path).hashes['libretro_crc'] == f'{zlib.crc32(data):08X}|crc'
+    without_code = data[:0x150] + bytes(0x10) + data[0x160:]
+    cxi_path.with_name('blank.cxi').write_bytes(without_code)
+    assert Nintendo3DSCXI(cxi_path.with_name('blank.cxi')).hashes['libretro_crc'] == f'{zlib.crc32(without_code):08X}|crc'
 
     assert Nintendo3DSZCXI.convert(cxi, zcxi_path) is None
     assert Nintendo3DSZCXI.file_match(zcxi_path) is FormatMatch.FULL_MATCH
