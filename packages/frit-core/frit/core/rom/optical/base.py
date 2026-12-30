@@ -25,6 +25,7 @@ lazy from .ccd import CCDImage
 lazy from .cdi import read_cdi
 lazy from .chd.cd import CHDCD
 lazy from .chd.content import open_chd_file
+lazy from .chd.file import CHDMissingParentError
 lazy from .gdi import GDISheet
 lazy from .mds import MDS_SIGNATURE, InterleavedTrack, MDSDescriptor
 lazy from .nrg import read_nrg
@@ -527,7 +528,8 @@ class LibRetroSerial(
 
        The serial number, the name the disc suffix is derived from, and the primary data track are obtained from
        the `_libretro_serial`, `_libretro_source`, and `_libretro_crc_data` properties of the OpticalROM. If no
-       serial number is detected and no primary data track is available, the value is `Not Supported`.'''
+       serial number is detected and no primary data track is available, or part of it is in the parent of a CHD image,
+       which RetroArch does not open, the value is `Not Supported`.'''
     __slots__ = (
         '__value',
     )
@@ -562,8 +564,12 @@ class LibRetroSerial(
         with preserve_stream_position(data):
             data.seek(0)
 
-            while block := data.read(0x10_0000):
-                crc = zlib.crc32(block, crc)
+            try:
+                while block := data.read(0x10_0000):
+                    crc = zlib.crc32(block, crc)
+            except CHDMissingParentError:
+                self.__value = 'Not Supported'
+                return
 
         self.__value = f'{crc:08X}|crc'
 

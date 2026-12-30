@@ -23,18 +23,18 @@ import pytest
 from frit.core.rom.optical import retroarch
 from frit.core.rom.optical.retroarch import LibRetroBareImage, detect_system, ps2_serial, psp_serial, serial, wii_serial
 lazy from frit.core.file import open_file
-lazy from frit.core.formats.fallback.disc import GenericCUE
+lazy from frit.core.formats.fallback.disc import GenericCHD, GenericCUE
 lazy from frit.core.formats.sony.ps1 import PlayStationCUE, PlayStationRaw
 lazy from frit.core.rom.base import ROMFile
 lazy from frit.core.rom.optical.base import DiscSource, load_chd, load_cue
 lazy from frit.core.rom.optical.cue import CUETrack, CUETrackType
 lazy from frit.core.rom.systems import dreamcast, gamecube, megacd, playstation, saturn
 lazy from tests.core.formats.sony.conftest import Disc, build_track, exe
-lazy from tests.core.rom.optical.chd.builder import build_v5_uncompressed, cht2
-lazy from tests.upstream_ids import check_libretro_id, retroarch_cue_crc
+lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, build_v5_uncompressed, cht2, deflate
+lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_cue_crc
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
     from pathlib import Path
 
     from frit.core.rom.optical.chd.file import CHDFile
@@ -317,7 +317,9 @@ def _source(name: str, raw: bytes, files: dict[str, bytes], tracks: tuple[CUETra
         raw=ROMFile(file=io.BytesIO(raw), name=name), files=frozendict({key: io.BytesIO(value) for key, value in files.items()}),
         separate_files=not chd, tracks=tracks, libretro_source=name, lbas=tuple(0 for _ in tracks),
         # DVD-style images have no track metadata.
-        chd=cast('CHDFile', SimpleNamespace(find_metadata=lambda _tag: iter(()))) if chd else None,
+        chd=cast('CHDFile', SimpleNamespace(
+            header=SimpleNamespace(has_parent=False), find_metadata=lambda _tag: iter(()),
+        )) if chd else None,
     )
 
 
@@ -450,6 +452,96 @@ def test_chd_pregap(tmp_path: Path, pgtype: str, prefix: bytes) -> None:
         assert crc_data.read(9) == data[offset:offset + 9]
     # The magic number of PSP discs is in sector 16, counting from the start of the data that is read.
     assert retroarch.disc_serial(source, 'disc.chd') == serial(data, '')
+
+
+def _write_child(directory: Path, data: bytes, inherited: Collection[int], *, cd: bool, compressed: bool = True) -> Path:
+    '''Write a CHD image of a disc with one track of 2048-byte sectors, with the `inherited` hunks of 2 sectors only in its parent.'''
+    sector = 2448 if cd else 2048
+    sectors = [data[offset:offset + 2048].ljust(sector, b'\0') for offset in range(0, len(data), 2048)]
+    hunks = [b''.join(sectors[index:index + 2]) for index in range(0, len(sectors), 2)]
+    metadata = [cht2(1, 'MODE1', len(sectors)) if cd else (b'DVD ', b'\0')]
+    digest = b'\x11' * 20
+
+    def build(stored: Collection[int], parent_sha1: bytes) -> bytearray:
+        return bytearray(build_v5(
+            hunk_bytes=2 * sector, unit_bytes=sector, codecs=(b'zlib',), metadata=metadata, parent_sha1=parent_sha1,
+            symbols=[0 if index in stored else 6 for index in range(len(hunks))],
+            hunks=[
+                V5Hunk(code=0, data=deflate(hunk), plain=hunk) if index in stored else V5Hunk(code=6, value=index * 2)
+                for index, hunk in enumerate(hunks)
+            ],
+        ))
+
+    parent = build(range(len(hunks)), bytes(20))
+    # The SHA-1 digest of the image, which is not checked against its data.
+    parent[84:104] = digest
+    (directory / 'parent.chd').write_bytes(parent)
+    path = directory / 'child.chd'
+
+    if compressed:
+        path.write_bytes(build(set(range(len(hunks))) - set(inherited), digest))
+    else:
+        image = bytearray(build_v5_uncompressed(
+            hunk_bytes=2 * sector, blocks=[0 if index in inherited else index + 1 for index in range(len(hunks))],
+            data=b''.join(hunks), metadata=metadata, parent_sha1=digest,
+        ))
+        struct.pack_into('>I', image, 0x3c, sector)
+        path.write_bytes(image)
+
+    return path
+
+
+def _psp_data(serial_offset: int | None) -> bytes:
+    data = bytearray(b'\1' * 0x10000)
+    data[0x8008:0x8010] = b'PSP GAME'
+    if serial_offset is not None:
+        data[serial_offset:serial_offset + 10] = b'ULUS-99999'
+    return bytes(data)
+
+
+@pytest.mark.parametrize('cd', (False, True))
+@pytest.mark.parametrize(('serial_offset', 'inherited', 'has_serial'), (
+    # The serial number is found before the scan reaches data in the parent.
+    pytest.param(0x1000, (15,), True, id='after-serial'),
+    pytest.param(0x1000, (0,), False, id='before-serial'),
+    # The 3072 bytes from 0x1800 are read at once, and part of them is in the parent.
+    pytest.param(0x1c00, (2,), False, id='same-window'),
+    pytest.param(0x1000, (8,), False, id='magic'),
+    pytest.param(None, (15,), False, id='no-serial'),
+    pytest.param(None, tuple(range(16)), False, id='all'),
+))
+def test_chd_child(tmp_path: Path, serial_offset: int | None, inherited: tuple[int, ...], has_serial: bool, cd: bool) -> None:
+    '''RetroArch does not open the parent of a CHD image, so it finds no ID if it needs data in the parent.'''
+    data = _psp_data(serial_offset)
+    path = _write_child(tmp_path, data, inherited, cd=cd)
+    rom = GenericCHD(path)
+
+    rom['data'].seek(0)
+    assert rom['data'].read() == data
+    check_libretro_id(rom, 'ULUS-99999|serial' if has_serial else None)
+
+
+@pytest.mark.parametrize('cd', (False, True))
+def test_chd_child_without_inherited_data(tmp_path: Path, cd: bool) -> None:
+    '''A CHD image with a parent it needs no data from is identified as one without a parent.'''
+    data = _psp_data(None)
+    check_libretro_id(GenericCHD(_write_child(tmp_path, data, (), cd=cd)), libretro_crc(data))
+
+
+@pytest.mark.parametrize('cd', (False, True))
+@pytest.mark.parametrize(('serial_offset', 'inherited', 'has_serial'), ((0x5000, (2,), True), (0x1000, (1,), False)))
+def test_chd_child_uncompressed(tmp_path: Path, serial_offset: int, inherited: tuple[int, ...], has_serial: bool, cd: bool) -> None:
+    '''RetroArch reads data in the parent of an uncompressed CHD image as zero bytes.'''
+    data = _psp_data(serial_offset)
+    path = _write_child(tmp_path, data, inherited, cd=cd, compressed=False)
+    rom = GenericCHD(path)
+
+    rom['data'].seek(0)
+    assert rom['data'].read() == data
+    zeroed = bytearray(data)
+    for hunk in inherited:
+        zeroed[hunk * 4096:(hunk + 1) * 4096] = bytes(4096)
+    check_libretro_id(rom, 'ULUS-99999|serial' if has_serial else libretro_crc(bytes(zeroed)))
 
 
 def test_zeros() -> None:

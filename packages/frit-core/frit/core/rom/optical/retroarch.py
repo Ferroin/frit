@@ -17,9 +17,9 @@ lazy import zlib
 from ..hash import DeferredHash
 from ...types.file import ROFileBase
 lazy from .base import ConcatenatedROMPart, OpticalROM, libretro_disc_suffix
-lazy from .chd.cd import stored_tracks
-lazy from .chd.file import CHDError
-lazy from .cue import CUETrackType
+lazy from .chd.cd import CHDCD, stored_tracks
+lazy from .chd.file import CHDError, CHDLogicalFile, CHDMissingParentError
+lazy from .cue import CUETrack, CUETrackType
 lazy from ..base import ROMFile
 lazy from ..systems import dreamcast, gamecube, megacd, playstation, saturn
 lazy from ...util import preserve_stream_position
@@ -29,7 +29,6 @@ if TYPE_CHECKING:
 
     from .base import DiscSource
     from .chd.file import CHDFile
-    from .cue import CUETrack
     from ..base import ROM, ROMPart
     from ...types.file import ROBinary
 
@@ -65,6 +64,8 @@ _PSP_SERIAL: Final = re.compile(
     rb'(?:ULES|ULUS|ULJS|ULEM|ULUM|ULJM|UCES|UCUS|UCJS|UCAS|UCKS|ULKS|ULAS|'
     rb'NPEH|NPUH|NPJH|NPHH|NPEG|NPUG|NPJG|NPHG|NPEZ|NPUZ|NPJZ)-',
 )
+# The size of the blocks that RetroArch scans for serial numbers, from SERIAL_WINDOW_READ.
+_SCAN_WINDOW: Final = 3072
 _C_SPACE: Final = b' \t\n\v\f\r'
 
 
@@ -137,12 +138,13 @@ def wii_serial(data: bytes) -> str | None:
     return game_id.decode('latin-1')
 
 
-def serial(data: bytes, name: str) -> str | None:
+def serial(data: bytes, name: str, *, scannable: int | None = None) -> str | None:
     '''The serial number intfstream_get_serial() reads from a file or data track starting with `data`.
 
        `name` is the name of the file it is read from, which gives the disc suffix described for
        frit.core.rom.optical.base.libretro_disc_suffix(). None is returned if RetroArch detects no system or no serial
-       number, which it does not for CD-i discs.'''
+       number, which it does not for CD-i discs. If `scannable` is given, only as many bytes of `data` are scanned for the
+       serial numbers of PlayStation, PlayStation 2, and PlayStation Portable discs, which have no fixed position.'''
     match detect_system(data):
         case 'Nintendo - GameCube':
             return gamecube.libretro_serial(data[:4].decode('latin-1'), name)
@@ -155,11 +157,11 @@ def serial(data: bytes, name: str) -> str | None:
         case 'Sega - Saturn':
             return saturn.libretro_serial(data, name)
         case 'Sony - PlayStation':
-            found = playstation.libretro_serial(data)
+            found = playstation.libretro_serial(data[:scannable])
         case 'Sony - PlayStation 2':
-            found = ps2_serial(data)
+            found = ps2_serial(data[:scannable])
         case 'Sony - PlayStation Portable':
-            found = psp_serial(data)
+            found = psp_serial(data[:scannable])
         case _:
             found = None
 
@@ -467,15 +469,19 @@ def chd_track(tracks: Sequence[CUETrack], *, first: bool, pregaps: Mapping[int, 
        The first track is read if it starts with the sync pattern of a raw sector, as CD-i discs store their data in
        AUDIO tracks. Otherwise, if `first`, the first track that is not an AUDIO track is read for the serial number,
        as by CHDSTREAM_TRACK_FIRST_DATA, and if not, the track that is not an AUDIO track with the most sectors, the
-       first of equally large ones, is read for the CRC32, as by CHDSTREAM_TRACK_PRIMARY.'''
+       first of equally large ones, is read for the CRC32, as by CHDSTREAM_TRACK_PRIMARY. A first track with a start that
+       cannot be read without the parent of the CHD is not taken to be of a CD-i disc.'''
     if not tracks:
         return None
 
     if not pregaps.get(tracks[0].number):
         with preserve_stream_position(tracks[0]):
             tracks[0].seek(0)
-            if tracks[0].read(len(_CD_SYNC)) == _CD_SYNC:
-                return tracks[0]
+            try:
+                if tracks[0].read(len(_CD_SYNC)) == _CD_SYNC:
+                    return tracks[0]
+            except CHDMissingParentError:
+                pass
 
     data = [track for track in tracks if track.track_type is not CUETrackType.AUDIO]
 
@@ -488,24 +494,84 @@ def chd_track(tracks: Sequence[CUETrack], *, first: bool, pregaps: Mapping[int, 
     return max(data, key=lambda track: (track.size // track.sector_size, -track.number))
 
 
-def _chd_data(chd: CHDFile, tracks: Sequence[CUETrack], *, first: bool) -> ROMPart | None:
-    '''The data RetroArch reads from the track chd_track() selects from a CHD image, or None if it selects none.
+def _chd_data(chd: CHDFile, tracks: Sequence[CUETrack], *, first: bool) -> tuple[ROMPart, int] | None:
+    '''The data RetroArch reads from the track chd_track() selects from a CHD image and its sector size, or None if it selects none.
 
        chdstream_open() reads the frames stored for the track, which include a pregap with a PGTYPE starting with `V`.
-       It takes other pregaps to be stored separately, and presents zero bytes in place of them.'''
+       It takes other pregaps to be stored separately, and presents zero bytes in place of them.
+
+       RetroArch does not open the parent of a CHD image, so the data is presented as described for
+       frit.core.rom.optical.chd.file.CHDFile.without_parent().'''
+    if chd.header.has_parent:
+        chd = chd.without_parent()
+        try:
+            tracks = CHDCD(chd).tracks
+        except CHDError:
+            tracks = (CUETrack(CHDLogicalFile(chd), start=0, size=chd.logical_bytes, number=1, track_type=CUETrackType.MODE1_2048),)
+
     try:
         stored = stored_tracks(chd, tracks)
     except CHDError:
         # DVD-style images describe no tracks, and are read as a single track.
-        return chd_track(tracks, first=first)
+        track = chd_track(tracks, first=first)
+        return None if track is None else (track, track.sector_size)
 
     pregaps = {info.number: info.pregap for info, _ in stored if info.pregap and not info.pregap_stored}
     track = chd_track(tuple(track for _, track in stored), first=first, pregaps=pregaps)
 
-    if track is None or track.number not in pregaps:
-        return track
+    if track is None:
+        return None
 
-    return ConcatenatedROMPart((_Zeros(pregaps[track.number] * track.sector_size), track), name=track.name)
+    if track.number not in pregaps:
+        return track, track.sector_size
+
+    pregap = _Zeros(pregaps[track.number] * track.sector_size)
+    return ConcatenatedROMPart((pregap, track), name=track.name), track.sector_size
+
+
+def chd_serial(chd: CHDFile, tracks: Sequence[CUETrack], *, suffix_name: str = '') -> str | None:
+    '''The serial number RetroArch reads from a CHD image holding `tracks`, as described for disc_serial().
+
+       RetroArch takes data it cannot read to not match any magic number, and stops scanning for a serial number at the
+       first block it cannot read all of. This only happens for data in the parent of a CHD image.'''
+    selected = _chd_data(chd, tracks, first=True)
+
+    if selected is None:
+        return None
+
+    track, sector_size = selected
+
+    with preserve_stream_position(track):
+        track.seek(0)
+        try:
+            return serial(track.read(SCAN_SIZE), suffix_name)
+        except CHDMissingParentError:
+            pass
+
+        # Hunks hold whole sectors, so each sector can either be read completely or not at all.
+        data = bytearray()
+        scannable = None
+        while len(data) < SCAN_SIZE:
+            track.seek(len(data))
+            try:
+                sector = track.read(sector_size)
+            except CHDMissingParentError:
+                if scannable is None:
+                    scannable = len(data) // _SCAN_WINDOW * _SCAN_WINDOW
+                sector = bytes(sector_size)
+            if not sector:
+                break
+            data += sector
+
+    return serial(bytes(data[:SCAN_SIZE]), suffix_name, scannable=scannable)
+
+
+def chd_crc_data(chd: CHDFile, tracks: Sequence[CUETrack]) -> ROMPart | None:
+    '''The data RetroArch computes the CRC32 of for a CHD image holding `tracks`, as described for disc_crc_data().
+
+       Reading it raises CHDMissingParentError if part of it is in the parent of the CHD image.'''
+    selected = _chd_data(chd, tracks, first=False)
+    return None if selected is None else selected[0]
 
 
 def _cue_files(source: DiscSource) -> frozendict[str, ROBinary]:
@@ -526,17 +592,15 @@ def disc_serial(source: DiscSource, name: str, *, suffix_name: str = '') -> str 
     suffix = name.lower().rpartition('.')[2]
 
     if source.chd is not None:
-        track = _chd_data(source.chd, source.tracks, first=True)
-        if track is None:
-            return None
-        data: ROBinary = track
-        offset, size = 0, SCAN_SIZE
-    elif suffix == 'cue':
+        return chd_serial(source.chd, source.tracks, suffix_name=suffix_name)
+
+    if suffix == 'cue':
         files = _cue_files(source)
         span = cue_track(_read_all(source.raw), files, first=True)
         if span is None or span[1] < 0 or (file := files.get(span[0])) is None:
             return None
-        data, offset, size = file, span[1], min(span[2], _SERIAL_PROBE_SPAN)
+        data: ROBinary = file
+        offset, size = span[1], min(span[2], _SERIAL_PROBE_SPAN)
         if offset and offset + size > _size(file):
             return None
     elif suffix == 'gdi':
@@ -564,7 +628,7 @@ def disc_crc_data(source: DiscSource, name: str) -> ROMPart | None:
        A BIN/CUE span that extends past the end of its file is read as the whole file if it starts at the beginning, as
        by task_database_crc_open(). RetroArch fails to read any other such span, so None is returned.'''
     if source.chd is not None:
-        return _chd_data(source.chd, source.tracks, first=False)
+        return chd_crc_data(source.chd, source.tracks)
 
     suffix = name.lower().rpartition('.')[2]
 

@@ -217,8 +217,8 @@ _CHD_PLUGINS: Final = frozendict({
     ('threedo', 'threedo'): (True, False),
 })
 _CHD_CHANGES: Final = frozendict({
-    # BIN/CUE images had no libretro ID.
-    ('atari', 'jaguarcd'): frozendict({'atari-jaguar-cd-cue': (0, 3, 0)}),
+    # BIN/CUE images had no libretro ID. Those of CHD images of all systems are found without reading the parent of the CHD.
+    ('atari', 'jaguarcd'): frozendict({'atari-jaguar-cd-chd': (0, 3, 0), 'atari-jaguar-cd-cue': (0, 3, 0)}),
     # BIN/CUE and CHD images had no libretro ID. RetroArch does not decode ISZ images of any system, so their libretro ID is
     # the CRC32 of the file, as is that of bare images without the .iso extension.
     ('fallback', 'disc'): frozendict({
@@ -231,6 +231,7 @@ _CHD_CHANGES: Final = frozendict({
     # The libretro IDs of BIN/CUE images are also found if the CUE sheet names files with UTF-8 characters, and those
     # of CD-style CHD images include the pregap of the data track.
     ('media', 'bd'): frozendict({
+        'media-bd-video-chd': (0, 3, 0),
         'media-bd-video-chd-cd': (0, 3, 0),
         'media-bd-video-cue': (0, 3, 0),
         'media-bd-video-iso': (0, 3, 0),
@@ -253,18 +254,21 @@ _CHD_CHANGES: Final = frozendict({
         'media-vcd-cue': (0, 3, 0),
     }),
     ('media', 'dvd'): frozendict({
+        'media-dvd-video-chd': (0, 3, 0),
         'media-dvd-video-chd-cd': (0, 3, 0),
         'media-dvd-video-cue': (0, 3, 0),
         'media-dvd-video-iso': (0, 3, 0),
         'media-dvd-video-isz': (0, 3, 0),
     }),
     ('media', 'sacd'): frozendict({
+        'media-sacd-chd': (0, 3, 0),
         'media-sacd-chd-cd': (0, 3, 0),
         'media-sacd-cue': (0, 3, 0),
         'media-sacd-iso': (0, 3, 0),
         'media-sacd-isz': (0, 3, 0),
     }),
     ('media', 'umd'): frozendict({
+        'media-umd-video-chd': (0, 3, 0),
         'media-umd-video-chd-cd': (0, 3, 0),
         'media-umd-video-cue': (0, 3, 0),
         'media-umd-video-iso': (0, 3, 0),
