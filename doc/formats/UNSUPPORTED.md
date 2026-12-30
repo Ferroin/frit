@@ -1509,7 +1509,7 @@ Legacy T98 hard disk image starting with a 256-byte header recording the cylinde
 #### NEC PC-9800 / PC-9801 raw floppy disk image
 
 - **Support Planned**: Actual ROMs Required
-- **File Extensions**: `.2hd`, `.dup`, `.xdf`
+- **File Extensions**: `.2hd`, `.dup`, `.tfd`, `.xdf`
 
 Headerless raw sector images shared across PC-98 and other Japanese PCs. Actual PC-98 disks are needed to validate
 geometry and platform checks.
