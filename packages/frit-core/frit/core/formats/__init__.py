@@ -476,6 +476,24 @@ class _Atari5200Plugin(
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
+class _Atari7800Plugin(
+    FormatPlugin,
+    name='Built-in atari a7800 ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.atari.a7800',),
+):
+    __slots__ = ()
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        # CDF descriptors had no libretro ID.
+        if format_id == 'atari-7800-cdf' and crossed_release(previous_version, current_version, (0, 3, 0)):
+            return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
+
+
 class _DOSBoxPurePlugin(
     PlatformDetectionPlugin,
     name='Built-in dosbox pure ROM formats',
@@ -645,6 +663,7 @@ _CONFIGURED_PLUGINS: Final = frozendict({
     ('j2me', 'midp'): _J2MEPlugin,
     ('lutro', 'lutro'): _LutroPlugin,
     ('atari', 'a5200'): _Atari5200Plugin,
+    ('atari', 'a7800'): _Atari7800Plugin,
     ('microsoft', 'dos'): _DOSPlugin,
     ('microsoft', 'msx'): _MSXPlugin,
     ('nec', 'pc88'): _PC88Plugin,

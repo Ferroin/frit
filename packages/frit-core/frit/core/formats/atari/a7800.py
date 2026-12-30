@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from typing import Any, Final, Self
 
     from ...file import FileObjectInfo
+    from ...rom.base import ROMPart
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
@@ -555,7 +556,7 @@ class Atari7800CDF(
     multi_file=True,
     supports_softpatching=False,
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''Class for Atari 7800 cartridge dumps described by a ProSystem CDF file.
 
@@ -613,8 +614,9 @@ class Atari7800CDF(
         return self.__rom_part_name
 
     @property
-    def _hash_data(self: Self) -> None:
-        return None
+    def _hash_data(self: Self) -> ROMPart:
+        # RetroArch identifies the descriptor that is opened, and does not follow it to the ROM file.
+        return self[self.path.name]
 
     @property
     def primary_path(self: Self) -> Path:
