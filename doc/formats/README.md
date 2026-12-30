@@ -466,6 +466,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Apple II disk image in ProDOS order](./rom/apple.md#apple-ii-disk-image-in-prodos-order) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Apple II disk image in WOZ format](./rom/apple.md#apple-ii-disk-image-in-woz-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Apple II floppy image in SimSystem IIE format](./rom/apple.md#apple-ii-floppy-image-in-simsystem-iie-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Apple II flux disk image in A2R format](./UNSUPPORTED.md#apple-ii-flux-disk-image-in-a2r-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple II ProDOS hard disk image in HDV format](./rom/apple.md#apple-ii-prodos-hard-disk-image-in-hdv-format) | ⚠️ | ✅ | ❌ | ✅ | ❌ |
 | [Apple II universal disk image in 2IMG format](./rom/apple.md#apple-ii-universal-disk-image-in-2img-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Apple Macintosh disk image in Disk Copy 4.2 format](./UNSUPPORTED.md#apple-macintosh-disk-image-in-disk-copy-42-format) | ❌ | ❌ | ❌ | — | — |

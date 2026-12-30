@@ -142,6 +142,18 @@ boundary. Representative files are needed to validate detection of this signatur
 [Libretro core documentation](https://docs.libretro.com/library/applewin/),
 [Format documentation](https://github.com/AppleWin/AppleWin/blob/d3c98baeca3d1b79651080fcc0fb8a4528bf0b78/source/DiskImageHelper.cpp)
 
+#### Apple II flux disk image in A2R format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.a2r`
+
+Chunk-based raw magnetic flux capture starting with the 8-byte signature `A2R2` or `A2R3` followed by
+`0xFF 0x0A 0x0D 0x0A` and little-endian tagged chunks. The `INFO` chunk records disk type, write-protection, and creator
+metadata, `META` holds key-value tags, and `STRM` (v2) or `RWCP`/`SLVD` (v3) hold flux transition timings.
+
+[Applesauce A2R 3.x Disk Image Reference](https://applesaucefdc.com/a2r/),
+[Applesauce A2R 2.x Disk Image Reference](https://applesaucefdc.com/a2r2-reference/)
+
 ### Apple Macintosh
 
 #### Apple Macintosh raw disk image
