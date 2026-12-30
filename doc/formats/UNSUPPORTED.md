@@ -179,6 +179,19 @@ executable stub before the `NuFile` header.
 [CiderPress II NuFX Format Notes](https://ciderpress2.com/formatdoc/NuFX-notes.html),
 [CiderPress II Binary II Format Notes](https://ciderpress2.com/formatdoc/BinaryII-notes.html)
 
+#### Apple II disk image in Disk Copy 4.2 format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.dc`, `.dc42`, `.image`
+
+Uses the same 84-byte Disk Copy 4.2 header as Macintosh images (Pascal disk name, big-endian data and tag sizes,
+checksums, encoding, and `0x0100` magic at offset `0x52`), followed by sector data and optional tags. Apple II images
+are distinguished by format byte `0x24` (800 KiB Apple II GCR) or by a ProDOS or Apple DOS filesystem in the payload
+when format byte `0x22` is used.
+
+[CiderPress II Disk Copy Format Notes](https://ciderpress2.com/formatdoc/DiskCopy-notes.html),
+[Libretro POM2 documentation](https://docs.libretro.com/library/pom2/)
+
 ### Apple Macintosh
 
 #### Apple Macintosh raw disk image
