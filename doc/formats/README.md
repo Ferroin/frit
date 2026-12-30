@@ -125,6 +125,7 @@ verification status.
 | [Epoch Super Cassette Vision split cartridge dump](./UNSUPPORTED.md#epoch-super-cassette-vision-split-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Fairchild Channel F cartridge dump](./rom/fairchild.md#fairchild-channel-f-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Fairchild Channel F Videocart image](./rom/fairchild.md#fairchild-channel-f-videocart-image) | ✅ | ✅ | ❌ | — | ❌ |
+| [Funtech Super A'Can cartridge dump](./UNSUPPORTED.md#funtech-super-acan-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [GamePark GP32 SmartMedia card image](./UNSUPPORTED.md#gamepark-gp32-smartmedia-card-image) | ❌ | ❌ | ❌ | — | — |
 | [GCE Vectrex raw cartridge dump](./rom/gce.md#gce-vectrex-raw-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [IBM PCjr cartridge dump in JrRipCart JRC format](./rom/ibm.md#ibm-pcjr-cartridge-dump-in-jrripcart-jrc-format) | ✅ | ✅ | ❌ | — | ❌ |

@@ -1318,6 +1318,21 @@ nonbootable media, are needed to distinguish them from other platforms' raw FAT 
 [Geartowns floppy reader](https://github.com/drhelius/Geartowns/blob/f05914f54da3f20c0dc494d855db1591d430fce4/src/drive/floppy_image.cpp#L48),
 [Geartowns supported media](https://docs.libretro.com/library/geartowns/)
 
+### Funtech Super A'Can
+
+#### Funtech Super A'Can cartridge dump
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.bin`, `.rom`
+
+Headerless raw binary cartridge mask-ROM dump mapped into the Motorola 68000 address space (512 KiB to 4 MiB) with no
+internal title or checksum header. Representative dumps are needed to determine whether 68000 vector table values or
+cartridge layout cues can heuristically distinguish Super A'Can images from other raw 68000 binaries; no freely
+licensed samples were found.
+
+[Super A'Can emulator notes](https://github.com/splash5/superacan-notes),
+[Libretro FunACan documentation](https://docs.libretro.com/library/funacan/)
+
 ### GamePark GP32
 
 #### GamePark GP32 SmartMedia card image
