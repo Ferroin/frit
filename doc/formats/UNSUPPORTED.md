@@ -2465,6 +2465,17 @@ recognition rules for the supported title-specific directory layouts.
 [Libretro core documentation](https://docs.libretro.com/library/linuxloader/),
 [Format documentation](https://github.com/WizzardSK/linuxloader-libretro/blob/libretro/docs/guide-linux.md)
 
+#### Sega Lindbergh Linux Loader launcher descriptor
+
+- **Support Planned**: Yes
+- **File Extensions**: Descriptor `.lindbergh`, referenced game executable (`.elf`, `.exe`, or extensionless) and companion files
+
+Plain-text launcher file used by `linuxloader-libretro` containing the relative or absolute path to an extracted Sega
+Lindbergh game executable. FRIT has no selection path for this format.
+
+[linuxloader-libretro repository](https://github.com/WizzardSK/linuxloader-libretro),
+[Libretro Linux Loader documentation](https://docs.libretro.com/library/linuxloader/)
+
 ### Sega NAOMI / Atomiswave
 
 #### Sega NAOMI and Atomiswave decrypted cartridge image
