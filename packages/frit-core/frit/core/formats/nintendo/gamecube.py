@@ -667,6 +667,7 @@ class GameCubeNKitGCZ(
 
 
 class GameCubeTGC(
+    UnscannedImageMixin,
     GameCubeDisc,
     meta=_OpticalROMMeta,
     name='Nintendo GameCube Game Disc Image (TGC)',
@@ -676,9 +677,13 @@ class GameCubeTGC(
     platform=PLATFORM,
     ra_hash=RANotSupported,
     lr_crc=LibRetroDescriptorCRC,
+    libretro_derived_id=LibRetroGameCubeSerial,
     media_types=(OpticalMedia.GCGD,),
 ):
-    '''Nintendo GameCube disc images in TGC format.'''
+    '''Nintendo GameCube disc images in TGC format.
+
+       RetroArch's database scanner does not read TGC images, so the libretro ID is the CRC32 of the TGC file. The
+       derived libretro ID is the serial number of the disc.'''
 
     __slots__ = ()
 
