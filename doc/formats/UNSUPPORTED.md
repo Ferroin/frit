@@ -733,6 +733,18 @@ has no selection path for this format.
 [VICE Emulator Documentation](https://vice-emu.sourceforge.io/),
 [Libretro VICE documentation](https://docs.libretro.com/library/vice/)
 
+#### Commodore 8-bit emulator snapshot in VSF format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.vsf`
+
+Binary VICE machine snapshot starting with the 19-byte `VICE Snapshot File\x1a` signature, major and minor format
+version bytes, a 16-byte null-padded machine name (such as `C64`, `VIC20`, `C128`, `PET`, or `CBM-II`), a
+`VICE Version\x1a` header, and versioned hardware state modules.
+
+[VICE File Formats Specification](https://vice-emu.sourceforge.io/vice_17.html),
+[Libretro VICE documentation](https://docs.libretro.com/library/vice/)
+
 ### Commodore Amiga
 
 #### Commodore Amiga floppy disk image in HxC MFM format
