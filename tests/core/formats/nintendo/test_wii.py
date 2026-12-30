@@ -1118,6 +1118,8 @@ def test_wii_nfs(tmp_path: Path) -> None:
     assert data.read(len(iso_bytes)) == iso_bytes
     # RetroArch does not read NFS images as discs, and identifies each file by its CRC32.
     check_libretro_id(rom, libretro_crc(path.read_bytes()))
+    assert rom.hashes['libretro_derived_id'] == f'{retroarch_serial(iso_bytes, "game.iso")}|serial' == 'RSTE01|serial'
+    assert rom.libretro_derived_id_first
 
 
 def test_nfs_conversion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
