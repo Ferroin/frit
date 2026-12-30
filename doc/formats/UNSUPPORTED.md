@@ -1628,6 +1628,22 @@ required.
 [JraEmu repository](https://github.com/AloysHF/JraEmu),
 [Libretro JraEmu documentation](https://docs.libretro.com/library/jraemu/)
 
+### MediaTek MRE / Vogins VRE
+
+#### MediaTek MRE / Vogins VRE application in VXP format
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.vxp`
+
+ARMv5TE application binary for MediaTek MRE and Vogins VRE feature phones, occurring in ELF-based, flat, and
+zlib/LZMA1-compressed layouts with MRE metadata tags. Complete documentation of the header, tag trailer, and
+compression layouts across VRE and MRE versions is required to distinguish `.vxp` files reliably from generic ELF or
+raw binaries.
+
+[VxpEmu repository](https://github.com/AloysHF/VxpEmu),
+[mre-makefile repository](https://github.com/gtrxAC/mre-makefile),
+[Libretro VxpEmu documentation](https://docs.libretro.com/library/vxpemu/)
+
 ### Microsoft Windows CE / Windows Mobile
 
 #### Microsoft Windows CE / Windows Mobile installation cabinet with binary manifest
