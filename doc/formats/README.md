@@ -832,6 +832,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Nintendo Wii U game archive in WUA format](./UNSUPPORTED.md#nintendo-wii-u-game-archive-in-wua-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo Wii U title in Loadiine format](./UNSUPPORTED.md#nintendo-wii-u-title-in-loadiine-format) | ❌ | ❌ | ❌ | — | — |
 | [RPG Maker 2000 / 2003 game database in LDB format](./UNSUPPORTED.md#rpg-maker-2000--2003-game-database-in-ldb-format) | ❌ | ❌ | ❌ | — | — |
+| [RPG Maker XP / VX / VX Ace project descriptor](./UNSUPPORTED.md#rpg-maker-xp--vx--vx-ace-project-descriptor) | ❌ | ❌ | ❌ | — | — |
 | [ScummVM game launcher descriptor](./UNSUPPORTED.md#scummvm-game-launcher-descriptor) | ❌ | ❌ | ❌ | — | — |
 | [Sega CD / Mega CD boot firmware image](./rom/sega.md#sega-cd--mega-cd-boot-firmware-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sega Dreamcast VMU BIOS ROM dump](./UNSUPPORTED.md#sega-dreamcast-vmu-bios-rom-dump) | ❌ | ❌ | ❌ | — | — |
