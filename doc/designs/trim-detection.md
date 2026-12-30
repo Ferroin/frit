@@ -86,13 +86,14 @@ dump: they are downloadable titles that were converted to cartridge images. Only
 9. **Trimmed games are present.** `dat fixdat` does not list a file as missing if a trimmed ROM matches it.
 10. **Tested with real tools.** Synthetic ROMs that were trimmed by Rom Weaver (all systems), RetroMultiTools (GBA and
     DS) and ndstrim-rs (DS and DSi) match the full ROMs they were made from. GodMode9 (all systems) and GodMode9i (DS
-    and DSi) are tested too if they can be run.
+    and DSi) are tested too if they can be run. The cases in "Known limits" are excepted.
 
 ## Non-Goals
 
 - Reporting a file as trimmed because it is smaller than its header says, or because of its name.
-- Restoring data other than padding. This excludes DS trims that lost the 136-byte signature after the game data, and
-  DSi-enhanced games that lost their DSi data.
+- Restoring data other than padding made of one repeated byte. This excludes DS trims that lost the 136-byte signature
+  after the game data, DSi and DSi-enhanced games that lost their DSi data, and trims that removed both `00` and `FF`
+  bytes. See "Known limits".
 - Full dumps whose size is neither a known size nor declared by the ROM, such as some GBA homebrew, unless the file has
   a footer.
 - Encrypted dumps, and dumps with the header of a copier.
@@ -310,6 +311,23 @@ collection, which all commands do. Calling `match_subject()` of a single databas
 
 Identifiers, such as RetroAchievements hashes, are not calculated for candidates. The one for DS and DSi does not depend
 on the padding, so trimmed DS ROMs already match by it.
+
+### Known limits
+
+Files that some tools trimmed do not match. In the first two cases below, the tool removed more than one repeated byte.
+The file does not record what was lost, so no rule can restore it. In the third, FRIT does not recognize the file. All of
+them are reported like any other file that no DAT lists, and `fixdat` lists the game as missing.
+
+| Tool | Files affected | Reason |
+| --- | --- | --- |
+| ndstrim (the original in C, not ndstrim-rs) | All DSi and DSi-enhanced games | It only reads the used size of the DS part, and cuts off the DSi data after it |
+| RetroMultiTools | Dumps with both `00` and `FF` bytes after the last other byte, if the size that it cuts to lies before the end of the `00` bytes | It treats both as padding, and cuts to a power of two |
+| RetroMultiTools | 3DS images whose last partition ends in `00` or `FF` bytes, if it cuts into that partition | FRIT does not accept an image whose partitions are incomplete, so it has no candidates |
+
+These cases were found by running the tools on synthetic ROMs. In the local collection, ndstrim would damage all 7
+DSi-enhanced games. RetroMultiTools removes only padding from the 3 of 347 full GBA, DS and 3DS dumps that it trims at
+all. A DS or DSi file that was cut into its used data is still detected, and matches if only one repeated byte was
+removed.
 
 ### The Rom Weaver formats
 
@@ -724,6 +742,7 @@ evidence, or because of how the existing code works.
 | The target has no room for the temporary full dump | The write fails with the existing error for a full disk, and the temporary file is deleted. The user documentation states the space needed |
 | DATs without CRC32s are matched slowly | Only candidates of a size that such a file has are hashed, and the ROM cache keeps the hashes |
 | Looking for footers slows down runs on compressed archives | Measured in stage 3. Files of a known size can be left out |
+| A tool removed data that cannot be restored, so a game that the user has is listed as missing | The user documentation names the tools and cases in "Known limits" |
 | Rom Weaver changes its footer | Its magic would change too, so FRIT would not recognize the file and would not restore wrong data |
 
 ## Additional Resources
@@ -934,7 +953,7 @@ the commit that changes the behavior they cover. These short names are used in p
 - `doc/designs/dat.md`, `doc/designs/fixdat.md`, `doc/designs/dat-generate.md`: the search, and what it means for each
   command.
 - `doc/user/cli/README.md`, `doc/user/cli/dat-fixdat.md`, `doc/user/mcp/README.md`: the new output, that trims without a
-  footer are only found through a DAT, and that a strong hash is needed.
+  footer are only found through a DAT, that a strong hash is needed, and the known limits.
 - `doc/DEVELOPERS.md`: the search step, and `SubjectView.padding`.
 - `doc/formats/rom/nintendo.md`, `doc/formats/README.md`: that trimmed dumps of these formats are matched.
 
@@ -945,11 +964,13 @@ the commit that changes the behavior they cover. These short names are used in p
   data from real games.
   - Rom Weaver, with and without its footer: GBA, DS, DSi and 3DS.
   - RetroMultiTools: GBA and DS. ndstrim-rs: DS and DSi.
+  - The cases in "Known limits": a DSi-enhanced ROM trimmed by ndstrim, and a GBA and a 3DS ROM trimmed by
+    RetroMultiTools.
   - GodMode9 (GBA, DS, DSi and 3DS) and GodMode9i (DS and DSi). Before this PR is started, it is decided whether they
     can be run. If not, files are cut as in their source code, and marked as such in the manifest.
 - `tests/core/dat/test_trim.py` (Create): each file without a footer against a DAT of the full ROMs, both padding bytes,
-  a GBA ROM whose full dump has the third known size that fits, and a file cut inside a run of padding. Files with a
-  footer do not match yet, which the test states as the behavior until PR 4.
+  a GBA ROM whose full dump has the third known size that fits, and a file cut inside a run of padding. The files for
+  "Known limits" do not match. Files with a footer do not match yet, which the test states as the behavior until PR 4.
 - `tests/core/dat/test_match.py`, `test_base.py`, `test_collection.py`, `formats/test_frit_cache.py`, `test_assembly.py`
   (Modify): each rule of "The padding search", with the same results from cached and uncached DATs.
   - No search after a match by data, also if the filter rejects it, or if it is weaker than `minimum`.
@@ -1196,7 +1217,7 @@ the commit that changes the behavior they cover. These short names are used in p
   - Match one GBA and one 3DS ROM that no DAT lists against a DAT without CRC32s, and note the time.
   - Match the 11 converted 3DS titles. None may be reported as trimmed, unless a DAT lists exactly the padded file.
   - Trim a copy of at least one dump of each system with each tool that supports it, outside the repository and without
-    a footer. Each has to match its full dump.
+    a footer. Each has to match its full dump, except for the cases in "Known limits".
 - **By hand, before PR 3 is merged:** run `manage` with both options on a folder with trimmed and full dumps of each
   platform. Load the output of `--untrim` in igir or RomVault, two other ROM managers, which must accept all of it.
 - **By hand, before PR 4 is merged:**
