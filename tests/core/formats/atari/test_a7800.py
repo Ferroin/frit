@@ -230,6 +230,10 @@ def test_cdf_basic_and_convert(tmp_path: Path) -> None:
 
     assert a78.Atari7800CDF.file_match(cdf) == FormatMatch.FULL_MATCH
     rom = a78.Atari7800CDF(cdf)
+    # RetroArch does not list `.cdf` in extension_to_file_type(), so it identifies the descriptor and not the ROM file.
+    check_ids(rom, cdf.read_bytes())
+    assert rom.hashes['crc32'] is None
+    assert rom.hashes['retroachievements_hash'] == 'Not Supported'
     assert rom.cartridge_type == 'Normal'
     assert rom.title == 'Synthetic Game'
     assert rom.rom_part_name == 'game.bin'
@@ -261,6 +265,7 @@ def test_cdf_with_coretone(tmp_path: Path) -> None:
 
     assert a78.Atari7800CDF.file_match(cdf) == FormatMatch.FULL_MATCH
     rom = a78.Atari7800CDF(cdf)
+    check_ids(rom, cdf.read_bytes())
     assert set(rom) == {'game.cdf', 'game.bin', 'samples.dat', 'instruments.dat', 'song1.dat'}
     assert {view.name: view.path for view in rom.match_views} == {name: tmp_path / name for name in rom}
     assert not any(view.derivations for view in rom.match_views)
@@ -303,3 +308,19 @@ def test_a7800_cdf_edge_cases(tmp_path: Path) -> None:
     raw_rom = a78.Atari7800Headerless(rom_file)
     with pytest.raises(TypeError, match='Expected Atari7800CDF'):
         a78._convert_cdf_to_raw(raw_rom, tmp_path / 'out.bin')
+
+
+@pytest.mark.parametrize(('format_id', 'old', 'new', 'refresh'), (
+    ('atari-7800-cdf', '0.2.0', '0.4.0', True),
+    ('atari-7800-cdf', '0.3.0', '0.3.1', True),
+    ('atari-7800-cdf', '0.4.0', '0.3.0', True),
+    ('atari-7800-cdf', '0.4.0', '0.5.0', False),
+    ('atari-7800-a78', '0.3.0', '0.4.0', False),
+))
+def test_cdf_cache_action(format_id: str, old: str, new: str, refresh: bool) -> None:
+    '''CDF descriptors MUST be hashed again for the release that gives them a libretro ID.'''
+    from frit.core.formats import _Atari7800Plugin
+    from frit.core.plugin import ROMInfoCacheAction
+
+    expected = ROMInfoCacheAction.REFRESH_ALL if refresh else ROMInfoCacheAction.KEEP
+    assert _Atari7800Plugin(None).rom_info_cache_action(format_id, old, new) is expected
