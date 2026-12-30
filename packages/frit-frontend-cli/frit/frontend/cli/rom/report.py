@@ -43,6 +43,7 @@ COLUMNS: Final = (
     'sha256',
     'retroachievements_hash',
     'libretro_id',
+    'libretro_derived_id',
 )
 
 #: Name of the report, without its extension, when no path is given for it.
@@ -71,6 +72,7 @@ def _describe(
         hashes['sha256'],
         hashes['retroachievements_hash'],
         hashes['libretro_crc'],
+        hashes['libretro_derived_id'],
     ),)
 
 

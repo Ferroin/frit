@@ -7,6 +7,7 @@
     "rows": [
         {
             "database": null,
+            "libretro_derived_id": "<crc32 of game.bin>|crc",
             "libretro_id": "<crc32 of game.bin>|crc",
             "name": null,
             "path": "disc/game.cue",
@@ -14,6 +15,7 @@
         },
         {
             "database": null,
+            "libretro_derived_id": "00000000|crc",
             "libretro_id": "00000000|crc",
             "name": null,
             "path": "list.m3u",
@@ -21,6 +23,7 @@
         },
         {
             "database": null,
+            "libretro_derived_id": "<crc32 of loose.nes>|crc",
             "libretro_id": "<crc32 of loose.nes>|crc",
             "name": null,
             "path": "loose.nes",
@@ -28,6 +31,7 @@
         },
         {
             "database": "Synthetic",
+            "libretro_derived_id": "<crc32 of inner.sms>|crc",
             "libretro_id": "<crc32 of inner.sms>|crc",
             "name": "Inner",
             "path": "nested/inner.sms",
@@ -35,6 +39,7 @@
         },
         {
             "database": null,
+            "libretro_derived_id": "<crc32 of first.nes>|crc",
             "libretro_id": "<crc32 of first.nes>|crc",
             "name": null,
             "path": "pack.zip/first.nes",
@@ -42,6 +47,7 @@
         },
         {
             "database": null,
+            "libretro_derived_id": "<crc32 of second.sms>|crc",
             "libretro_id": "<crc32 of second.sms>|crc",
             "name": null,
             "path": "pack.zip/second.sms",
@@ -49,6 +55,7 @@
         },
         {
             "database": "Synthetic",
+            "libretro_derived_id": "<crc32 of patched.sms, patched>|crc",
             "libretro_id": "<crc32 of patched.sms, patched>|crc",
             "name": "Patched",
             "path": "patched.sms",

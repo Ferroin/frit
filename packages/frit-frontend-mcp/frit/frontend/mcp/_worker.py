@@ -392,11 +392,13 @@ def rom_info(
     return {'result': sanitize_paths(info, path, filename)}
 
 
-def lr_crc(roms: ROMCache, path: Path, filename: str, options: ROMOptions, *, cache: CacheConfig | None = None) -> dict[str, Any]:
-    '''Return the libretro CRC identifier of a ROM.'''
+def lr_crc(
+    roms: ROMCache, path: Path, filename: str, options: ROMOptions, *, cache: CacheConfig | None = None, derived: bool = False,
+) -> dict[str, Any]:
+    '''Return the libretro CRC identifier of a ROM, or its derived one if `derived` is set.'''
     with _local_rom(roms, path, filename, options, cache) as rom:
         try:
-            return {'result': rom.hashes['libretro_crc']}
+            return {'result': rom.hashes['libretro_derived_id' if derived else 'libretro_crc']}
         except (FRITException, OSError, ValueError) as error:
             raise ToolError(str(error)) from error
 

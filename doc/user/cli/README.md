@@ -128,6 +128,7 @@ the CSV column names:
 | `crc32`, `md5`, `sha1`, `sha256` | Standard digests of the ROM. |
 | `retroachievements_hash` | RetroAchievements hash, or a note such as `Not Supported` when there is none, as printed by `rom info`. |
 | `libretro_id` | Libretro ID, as printed by `lr crc`. |
+| `libretro_derived_id` | Derived libretro ID, as printed by `lr crc --derived`. |
 
 The ROM is loaded as the first of the matching formats that can load it, in the order of the `formats` column, unless
 several of them tie as described below. The report is written to `REPORTFILE`, or to
@@ -570,7 +571,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `ra hash ROMFILE` | Print the RetroAchievements hash. |
 | `ra lookup ROMFILE` | Look up a ROM in RetroAchievements data. |
 | `ra report DIRECTORY [REPORTFILE]` | Report RetroAchievements matches for ROMs under a directory. |
-| `lr crc ROMFILE` | Print the libretro ID. |
+| `lr crc ROMFILE` | Print the libretro ID, or the derived one with `--derived`. |
 | `lr lookup ROMFILE` | Match a ROM against the local libretro database. |
 | `lr report DIRECTORY [REPORTFILE]` | Report libretro database matches for the ROMs under a directory. |
 | `db list` | List the databases that FRIT manages and the state of their local copies. |
@@ -1081,10 +1082,13 @@ The [`consoles` option](../CONFIG.md#database-options) selects consoles for regu
 
 `db update libretro` downloads the `libretro` [database](#databases), so it needs the `remote` extra
 (`frit-frontend-cli[remote]`). `lr lookup` and `lr report` read local files and need no extra. `lr crc ROMFILE`
-prints the libretro ID of a ROM.
+prints the libretro ID of a ROM, which is the one that RetroArch's database scanner records for the file. `--derived`
+prints its derived libretro ID instead, which is the one the scanner would record for the same game in a format whose
+contents it reads. They only differ for a few formats, such as ISZ and GCZ disc images.
 
 ```sh
 frit lr crc game.nes
+frit lr crc --derived game.gcz
 frit db update libretro
 frit lr lookup game.nes
 frit lr report --database-path /path/to/lr_db /path/to/roms
@@ -1102,7 +1106,7 @@ files. In `lr report`, this bar appears before the ROM scan progress bar.
 `lr report DIRECTORY [REPORTFILE]` uses the ROM detection, archive handling, and softpatching options of `rom report`
 and the database matching of `lr lookup`. With `--database-path`, it matches against the RDB files in that directory
 instead, loading them through the [DAT cache](#dat-cache). The columns are `path` relative to DIRECTORY, `libretro_id`,
-`database`, `name`, and `rom_name`, in that order. Each match gets a row. If no match is found, the last three fields
+`libretro_derived_id`, `database`, `name`, and `rom_name`, in that order. Each match gets a row. If no match is found, the last three fields
 are empty. An unavailable ID or an absent record field is also empty.
 
 Use `--report-format` to select CSV (the default), YAML, or JSON. Empty fields are null in YAML and JSON.
