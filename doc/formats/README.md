@@ -217,6 +217,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Apple Pippin disc image in ISZ format](./UNSUPPORTED.md#apple-pippin-disc-image-in-isz-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple Pippin disc image in MDS/MDF format](./UNSUPPORTED.md#apple-pippin-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple Pippin disc image in Nero NRG format](./UNSUPPORTED.md#apple-pippin-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — | — |
+| [Atari Jaguar CD disc image in BigPImage format](./UNSUPPORTED.md#atari-jaguar-cd-disc-image-in-bigpimage-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari Jaguar CD disc image in BIN/CUE format](./rom/atari.md#atari-jaguar-cd-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | — | ❌ |
 | [Atari Jaguar CD disc image in cdrdao TOC format](./rom/atari.md#atari-jaguar-cd-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | — | ❌ |
 | [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ✅ | ✅ | ✅ | — | ❌ |
