@@ -508,6 +508,11 @@ def _chd_data(chd: CHDFile, tracks: Sequence[CUETrack], *, first: bool) -> ROMPa
     return ConcatenatedROMPart((_Zeros(pregaps[track.number] * track.sector_size), track), name=track.name)
 
 
+def _cue_files(source: DiscSource) -> frozendict[str, ROBinary]:
+    '''The files of a BIN/CUE image as stored. RetroArch does not decode any of them, such as CBN images.'''
+    return source.files | source.stored_files
+
+
 def disc_serial(source: DiscSource, name: str, *, suffix_name: str = '') -> str | None:
     '''The serial number RetroArch reads from the BIN/CUE, CHD, or GDI image `source` loaded from the file `name`.
 
@@ -527,8 +532,9 @@ def disc_serial(source: DiscSource, name: str, *, suffix_name: str = '') -> str 
         data: ROBinary = track
         offset, size = 0, SCAN_SIZE
     elif suffix == 'cue':
-        span = cue_track(_read_all(source.raw), source.files, first=True)
-        if span is None or span[1] < 0 or (file := source.files.get(span[0])) is None:
+        files = _cue_files(source)
+        span = cue_track(_read_all(source.raw), files, first=True)
+        if span is None or span[1] < 0 or (file := files.get(span[0])) is None:
             return None
         data, offset, size = file, span[1], min(span[2], _SERIAL_PROBE_SPAN)
         if offset and offset + size > _size(file):
@@ -572,9 +578,10 @@ def disc_crc_data(source: DiscSource, name: str) -> ROMPart | None:
     if suffix != 'cue':
         return None
 
-    span = cue_track(_read_all(source.raw), source.files, first=False)
+    files = _cue_files(source)
+    span = cue_track(_read_all(source.raw), files, first=False)
 
-    if span is None or span[1] < 0 or (file := source.files.get(span[0])) is None:
+    if span is None or span[1] < 0 or (file := files.get(span[0])) is None:
         return None
 
     file_name, offset, size = span

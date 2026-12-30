@@ -597,7 +597,7 @@ def test_match_views_extracted_files() -> None:
 
 def test_match_views_decoded_files() -> None:
     '''Separate files decoded when loading the image MUST be DERIVED views of decompressed data.'''
-    rom = _disc_rom(replace(_source(separate_files=True), decoded_files=frozenset({'track02.bin'})))
+    rom = _disc_rom(replace(_source(separate_files=True), stored_files=frozendict({'track02.bin': BytesIO()})))
 
     assert tuple((view.name, view.role, view.derivations) for view in rom.match_views) == (
         ('disc.cue', ROMViewRole.STORED, frozenset()),
