@@ -8,16 +8,16 @@
 '''
 
 import re
+import zlib
 
 from contextlib import contextmanager
 from io import BytesIO
 from typing import TYPE_CHECKING, ClassVar, Self, cast
 lazy import hashlib
-lazy import zlib
 
 lazy from concurrent.futures import ThreadPoolExecutor
 lazy from functools import partial
-lazy from threading import Event, get_ident
+lazy from threading import Barrier, Event, get_ident
 lazy from zipfile import ZipFile
 
 import pytest
@@ -29,11 +29,13 @@ import frit.core.rom.hash as hash_module
 from frit.core.rom.hash import (
     DEFAULT_HASHES,
     HASH_SELECTORS,
+    IDENTIFIER_HASHES,
     OPTIONAL_HASHES,
     SKIPPED,
     BLAKE3Hash,
     ContainerHash,
     DeferredHash,
+    FullHash,
     Hashes,
     HashlibHash,
     LibRetroCRC,
@@ -403,8 +405,8 @@ def test_hash_selectors_cover_hashlib() -> None:
     '''Every algorithm in hashlib.algorithms_guaranteed and the optional hashes MUST be selectable, before the identifiers.'''
     assert set(STANDARD) == {'crc32', *hashlib.algorithms_guaranteed, 'blake2b_256', *OPTIONAL}
     assert OPTIONAL_HASHES == {'blake3': 'blake3', 'xxh3_64': 'xxhash', 'xxh3_128': 'xxhash'}
-    assert tuple(HASH_SELECTORS) == (*STANDARD, 'ra_hash', 'lr_crc')
-    assert DEFAULT_HASHES == ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
+    assert tuple(HASH_SELECTORS) == (*STANDARD, 'ra_hash', 'lr_crc', 'libretro_derived_id')
+    assert DEFAULT_HASHES == ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc', 'libretro_derived_id')
 
 
 def test_all_standard_digests() -> None:
@@ -491,11 +493,12 @@ def test_optional_digests_missing() -> None:
 
     _FailingHash.failures = 0
     hashes = _hashes(b'abc')
-    assert tuple(hashes) == (*(name for name in STANDARD if name not in OPTIONAL), 'retroachievements_hash', 'libretro_crc')
+    identifiers = ('retroachievements_hash', 'libretro_crc', 'libretro_derived_id')
+    assert tuple(hashes) == (*(name for name in STANDARD if name not in OPTIONAL), *identifiers)
     assert 'blake3' not in hashes
 
     with select_hashes(expected):
-        assert set(hashes.info) == {*expected[:-2], 'retroachievements_hash', 'libretro_crc', 'components', 'container'}
+        assert set(hashes.info) == {*expected[:-3], *identifiers, 'components', 'container'}
 
 
 @pytest.mark.parametrize(('name', 'length'), (('shake_128', 0x20), ('shake_256', 0x40)))
@@ -710,19 +713,19 @@ ALL: Final = DEFAULT_HASHES
     ('SHA1, Ra_Hash', ALL, ('sha1', 'ra_hash')),
     ('md5,+sha1,-md5', ALL, ('sha1',)),
     ('md5,sha1,md5', ALL, ('md5', 'sha1')),
-    ('-sha256', ALL, ('crc32', 'md5', 'sha1', 'ra_hash', 'lr_crc')),
+    ('-sha256', ALL, ('crc32', 'md5', 'sha1', 'ra_hash', 'lr_crc', 'libretro_derived_id')),
     ('-sha256', ('md5', 'sha256'), ('md5',)),
     ('+lr_crc', ('md5',), ('md5', 'lr_crc')),
     ('-md5,crc32', ('md5', 'sha1'), ('crc32', 'sha1')),
     ('default', ('md5',), ALL),
-    ('default,-ra_hash', (), ('crc32', 'md5', 'sha1', 'sha256', 'lr_crc')),
+    ('default,-ra_hash', (), ('crc32', 'md5', 'sha1', 'sha256', 'lr_crc', 'libretro_derived_id')),
     ('-md5,DEFAULT', ('md5',), ALL),
-    ('crc32,default,-sha1', (), ('crc32', 'md5', 'sha256', 'ra_hash', 'lr_crc')),
+    ('crc32,default,-sha1', (), ('crc32', 'md5', 'sha256', 'ra_hash', 'lr_crc', 'libretro_derived_id')),
     ('-crc32', (), ()),
     ('all', ('md5',), available_hashes()),
-    ('ALL,-ra_hash,-lr_crc', (), tuple(name for name in STANDARD if name in available_hashes())),
+    ('ALL,-ra_hash,-lr_crc,-LIBRETRO_DERIVED_ID', (), tuple(name for name in STANDARD if name in available_hashes())),
     ('sha3_256,+BLAKE2B', ALL, ('sha3_256', 'blake2b')),
-    ('+shake_256,-md5', ALL, ('crc32', 'sha1', 'sha256', 'shake_256', 'ra_hash', 'lr_crc')),
+    ('+shake_256,-md5', ALL, ('crc32', 'sha1', 'sha256', 'shake_256', 'ra_hash', 'lr_crc', 'libretro_derived_id')),
     ('all,default', (), ALL),
 ))
 def test_parse_hash_selection(value: str, current: tuple[str, ...], expected: tuple[str, ...]) -> None:
@@ -732,7 +735,7 @@ def test_parse_hash_selection(value: str, current: tuple[str, ...], expected: tu
 
 def test_parse_hash_selection_default_current() -> None:
     '''Selections MUST start from the default hashes when no current selection is given.'''
-    assert parse_hash_selection('-md5') == ('crc32', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
+    assert parse_hash_selection('-md5') == ('crc32', 'sha1', 'sha256', 'ra_hash', 'lr_crc', 'libretro_derived_id')
 
 
 @pytest.mark.parametrize('value', ('bogus', '+', 'md5,-bogus', '*md5', 'md5;sha1', '+-md5', '--md5'))
@@ -746,7 +749,7 @@ def test_parse_hash_selection_unknown(value: str) -> None:
     ((), ALL, ()),
     ((' sha1 ', 'CRC32'), ALL, ('crc32', 'sha1')),
     (('-md5', '+lr_crc'), ('md5', 'sha1'), ('sha1', 'lr_crc')),
-    (('default', '-ra_hash'), (), ('crc32', 'md5', 'sha1', 'sha256', 'lr_crc')),
+    (('default', '-ra_hash'), (), ('crc32', 'md5', 'sha1', 'sha256', 'lr_crc', 'libretro_derived_id')),
     (('all', '-crc32'), (), tuple(name for name in available_hashes() if name != 'crc32')),
     (('sha512', 'shake_128'), ALL, ('sha512', 'shake_128')),
 ))
@@ -808,6 +811,7 @@ def test_select_hashes_info(hashlib_names: list[str]) -> None:
             'crc32': crc,
             'retroachievements_hash': SKIPPED,
             'libretro_crc': f'{crc.upper()}|crc',
+            'libretro_derived_id': SKIPPED,
             'components': {},
             'container': {},
         }
@@ -815,7 +819,9 @@ def test_select_hashes_info(hashlib_names: list[str]) -> None:
     assert hashlib_names == []
 
     with select_hashes(()):
-        assert hashes.info == {'retroachievements_hash': SKIPPED, 'libretro_crc': SKIPPED, 'components': {}, 'container': {}}
+        assert hashes.info == {
+            **dict.fromkeys(('retroachievements_hash', 'libretro_crc', 'libretro_derived_id'), SKIPPED), 'components': {}, 'container': {},
+        }
 
     # Direct access is not limited by the selection.
     with select_hashes(('crc32',)):
@@ -864,6 +870,7 @@ def test_select_hashes_components_and_identifiers(hashlib_names: list[str]) -> N
             'sha1': _digests(b'whole', ('sha1',))['sha1'],
             'retroachievements_hash': _digests(b'legacy', ('md5',))['md5'],
             'libretro_crc': SKIPPED,
+            'libretro_derived_id': SKIPPED,
             'components': {'part': _digests(b'part', ('sha1',)), 'all': _digests(b'whole', ('sha1',))},
             'container': {},
         }
@@ -1208,8 +1215,8 @@ def test_preload_ignores_unusable() -> None:
         HashValue(view='rom/components/a', algorithm='crc32', value=None, size=4),
         HashValue(view='files/a/rom', algorithm='crc32', value='x', size=4),
     ))
-    assert _rows(hashes) == {('rom', 'libretro_crc'): (None, 4, None)}
-    assert hashes['libretro_crc'] is None
+    assert _rows(hashes) == {('rom', 'libretro_crc'): (None, 4, None), ('rom', 'libretro_derived_id'): (None, 4, None)}
+    assert all(hashes[name] is None for name in ('libretro_crc', 'libretro_derived_id'))
 
 
 @pytest.mark.parametrize('access', ('whole', 'components', 'container', 'preload'))
@@ -1444,3 +1451,151 @@ def test_compute_within() -> None:
     assert active == []
     with select_hashes(('sha1',)), pytest.raises(AssertionError):
         assert hashes['sha1']
+
+
+class _CountingID(DeferredHash, name='Counting'):
+    '''Deferred hash that counts how often it is computed.'''
+    __slots__ = ()
+    computed: ClassVar[int] = 0
+
+    def update(self: Self, rom: ROM) -> None:
+        _CountingID.computed += 1
+
+    @property
+    def value(self: Self) -> str:
+        return 'DERIVED|serial'
+
+
+class _CountingCRC(FullHash, name='Counting CRC32'):
+    '''Full hash that counts how often it is given data.'''
+    __slots__ = ('__state',)
+    updates: ClassVar[int] = 0
+
+    def __init__(self: Self) -> None:
+        self.__state = 0
+
+    def update(self: Self, value: bytes) -> None:
+        _CountingCRC.updates += 1
+        self.__state = zlib.crc32(value, self.__state)
+
+    @property
+    def value(self: Self) -> str:
+        return f'{self.__state:08X}|crc'
+
+
+@pytest.fixture
+def counters(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Start counting how often the libretro IDs are computed.'''
+    monkeypatch.setattr(_CountingID, 'computed', 0)
+    monkeypatch.setattr(_CountingCRC, 'updates', 0)
+
+
+CRC_ID: Final = f'{zlib.crc32(b"abc"):08X}|crc'
+
+
+def test_identifier_hashes() -> None:
+    '''IDENTIFIER_HASHES MUST hold the keys of all selectable hashes that are not standard digests.'''
+    assert IDENTIFIER_HASHES == {key for name, key in HASH_SELECTORS.items() if name not in STANDARD}
+
+
+def _abc_hashes(libretro_id: type[FullHash | DeferredHash], derived_id: type[FullHash | DeferredHash] | None = None) -> Hashes:
+    '''Get the hashes of a ROM that holds `abc`.'''
+    rom = _FakeROM(b'abc')
+    hashes = rom.hashes = Hashes(cast('ROM', rom), RAFullMD5, libretro_id, derived_id)
+    return hashes
+
+
+@pytest.mark.usefixtures('counters')
+@pytest.mark.parametrize('names', (
+    ('libretro_crc', 'libretro_derived_id'), ('libretro_derived_id', 'libretro_crc'), ('crc32', 'libretro_derived_id', 'libretro_crc'),
+))
+@pytest.mark.parametrize('explicit', (False, True))
+def test_derived_id_alias(names: tuple[str, ...], explicit: bool) -> None:
+    '''The libretro ID MUST be used as the derived one, and computed once, if there is no separate hash class for that.'''
+    hashes = _abc_hashes(_CountingCRC, _CountingCRC) if explicit else _abc_hashes(_CountingCRC)
+    values = {name: hashes[name] for name in names}
+    assert values['libretro_crc'] == values['libretro_derived_id'] == CRC_ID
+    assert hashes.info['libretro_derived_id'] == CRC_ID
+    assert _CountingCRC.updates == 1
+
+
+@pytest.mark.usefixtures('counters')
+def test_derived_id_alias_deferred() -> None:
+    '''A deferred libretro ID MUST be computed once if it is also the derived one.'''
+    hashes = _abc_hashes(_CountingID)
+    assert hashes['libretro_derived_id'] == hashes['libretro_crc'] == 'DERIVED|serial'
+    assert _CountingID.computed == 1
+
+
+@pytest.mark.usefixtures('counters')
+def test_derived_id_alias_same_pass() -> None:
+    '''Selecting only the derived ID MUST compute the libretro ID it is taken from in the same pass as other hashes.'''
+    hashes = _abc_hashes(_CountingCRC)
+    with select_hashes(('md5', 'libretro_derived_id')):
+        assert hashes['md5'] == hashlib.md5(b'abc', usedforsecurity=False).hexdigest()
+        assert _CountingCRC.updates == 1
+        info = hashes.info
+    assert info['libretro_crc'] == SKIPPED
+    assert info['libretro_derived_id'] == CRC_ID
+    assert _CountingCRC.updates == 1
+
+
+@pytest.mark.usefixtures('counters')
+def test_derived_id_distinct() -> None:
+    '''A separate hash class for the derived libretro ID MUST be used, without computing one ID for the other.'''
+    hashes = _abc_hashes(_CountingCRC, _CountingID)
+    assert hashes['libretro_derived_id'] == 'DERIVED|serial'
+    assert _CountingCRC.updates == 0
+    assert _rows(hashes) == {('rom', 'libretro_derived_id'): ('DERIVED|serial', 3, None)}
+    assert hashes['libretro_crc'] == CRC_ID
+
+    with select_hashes(('lr_crc',)):
+        info = hashes.info
+        assert (info['libretro_crc'], info['libretro_derived_id']) == (CRC_ID, SKIPPED)
+    with select_hashes(('libretro_derived_id',)):
+        info = hashes.info
+        assert (info['libretro_crc'], info['libretro_derived_id']) == (SKIPPED, 'DERIVED|serial')
+    assert _CountingID.computed == 1
+
+
+@pytest.mark.usefixtures('counters')
+def test_derived_id_distinct_full() -> None:
+    '''A derived libretro ID computed from the data MUST be computed in the same pass as the other selected hashes.'''
+    hashes = _abc_hashes(_CountingID, _CountingCRC)
+    assert hashes['retroachievements_hash'] == hashlib.md5(b'abc', usedforsecurity=False).hexdigest()
+    assert _CountingCRC.updates == 1
+    assert hashes['libretro_derived_id'] == CRC_ID
+    assert hashes['libretro_crc'] == 'DERIVED|serial'
+    assert _CountingCRC.updates == 1
+
+
+@pytest.mark.usefixtures('counters')
+@pytest.mark.parametrize('stored', ('libretro_crc', 'libretro_derived_id'))
+def test_derived_id_preload(stored: str) -> None:
+    '''Both libretro IDs MUST be known if they are the same and either is, and MUST be kept apart otherwise.'''
+    values = (HashValue(view='rom', algorithm=stored, value=CRC_ID, size=3),)
+    hashes = _abc_hashes(_CountingCRC)
+    hashes.preload(values)
+    assert hashes['libretro_crc'] == hashes['libretro_derived_id'] == CRC_ID
+    assert _CountingCRC.updates == 0
+    assert _rows(hashes) == dict.fromkeys((('rom', 'libretro_crc'), ('rom', 'libretro_derived_id')), (CRC_ID, 3, None))
+
+    distinct = _abc_hashes(_CountingCRC, _CountingID)
+    distinct.preload(values)
+    assert set(_rows(distinct)) == {('rom', stored)}
+
+
+@pytest.mark.usefixtures('counters')
+def test_derived_id_concurrent() -> None:
+    '''Threads asking for either libretro ID at once MUST all get it, and it MUST only be computed once.'''
+    hashes = _abc_hashes(_CountingID)
+    names = ('libretro_crc', 'libretro_derived_id') * 4
+    barrier = Barrier(len(names))
+
+    def get(name: str) -> str | None:
+        barrier.wait(timeout=30)
+        return hashes[name]
+
+    with ThreadPoolExecutor(len(names)) as pool:
+        assert set(pool.map(get, names)) == {'DERIVED|serial'}
+    assert _CountingID.computed == 1

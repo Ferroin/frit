@@ -571,12 +571,16 @@ HASH_SELECTORS: Final = frozendict({
     **{name: name for name in _DIGESTS},
     'ra_hash': 'retroachievements_hash',
     'lr_crc': 'libretro_crc',
+    'libretro_derived_id': 'libretro_derived_id',
 })
 
-#: The names of the hashes that are reported by default, in their canonical order.
-DEFAULT_HASHES: Final = ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
+#: The keys in Hashes of the hashes that identify a ROM to other software instead of describing the bytes of its data.
+IDENTIFIER_HASHES: Final = frozenset({'retroachievements_hash', 'libretro_crc', 'libretro_derived_id'})
 
-#: The value reported for the RetroAchievements hash and the libretro identifier when they are not selected.
+#: The names of the hashes that are reported by default, in their canonical order.
+DEFAULT_HASHES: Final = ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc', 'libretro_derived_id')
+
+#: The value reported for the hashes in IDENTIFIER_HASHES when they are not selected.
 SKIPPED: Final = 'Skipped'
 
 #: The value that selects DEFAULT_HASHES in a selection parsed by parse_hash_selection().
@@ -887,10 +891,16 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
        was not installed when the instance was created are not part of
        the mapping. RetroAchievements and
        libretro identifiers use their own format-specific data. Hashes
-       are computed on demand. Disc tracks that form the whole stream
-       share a read with the selected whole-disc digests, and a single
-       track that is the whole disc reports those digests instead of
-       computing its own. CHD container
+       are computed on demand.
+
+       The derived libretro identifier is that of the data of the ROM in a
+       format that RetroArch recognizes. If the format of the ROM has no
+       hash class of its own for it, it is the libretro identifier, which
+       is then only computed once.
+
+       Disc tracks that form the whole stream share a read with the
+       selected whole-disc digests, and a single track that is the whole
+       disc reports those digests instead of computing its own. CHD container
        checksums can be verified from the same logical reads as the tracks.
        Standard digests that a container records for the whole byte stream
        are reused as described for set_verify_recorded_hashes().
@@ -912,6 +922,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
        If computing a hash fails, nothing computed as part of that
        attempt is retained, and the next access computes it again.'''
     __slots__ = (
+        '__aliased_derived',
         '__chd_container',
         '__component_recorded',
         '__component_streams',
@@ -930,8 +941,12 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
         '__trusted_components',
     )
 
-    def __init__(self: Self, rom: ROM, ra_hash: type[ROMHash], lr_crc: type[ROMHash]) -> None:
+    def __init__(
+        self: Self, rom: ROM, ra_hash: type[ROMHash], lr_crc: type[ROMHash], libretro_derived_id: type[ROMHash] | None = None,
+    ) -> None:
         self.__rom = rom
+        # If True, the derived libretro identifier is only kept as the libretro identifier.
+        self.__aliased_derived = libretro_derived_id is None or libretro_derived_id is lr_crc
         self.__chd_container: dict[CHDFile, frozendict[str, ContainerHash]] = {}
         self.__component_streams: frozendict[str, ROBinary] | None = None
         self.__components: dict[str, dict[str, str]] = {}
@@ -952,6 +967,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
             **{name: _DIGESTS[name] for name in available_hashes() if name in _DIGESTS},
             'retroachievements_hash': ra_hash,
             'libretro_crc': lr_crc,
+            'libretro_derived_id': lr_crc if libretro_derived_id is None else libretro_derived_id,
         })
 
     def __contains__(self: Self, key: Any) -> bool:
@@ -964,12 +980,14 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
         return iter(self.__factories)
 
     @overload
-    def __getitem__(self: Self, key: Literal['retroachievements_hash', 'libretro_crc']) -> str: ...
+    def __getitem__(self: Self, key: Literal['retroachievements_hash', 'libretro_crc', 'libretro_derived_id']) -> str: ...
 
     @overload
     def __getitem__(self: Self, key: str) -> str | None: ...
 
     def __getitem__(self: Self, key: str) -> str | None:
+        key = self.__stored_key(key)
+
         with self.__lock:
             if key not in self.__computed:
                 with self.__computing():
@@ -977,6 +995,10 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
 
             result = self.__computed[key]
             return result.value if result is not None else None
+
+    def __stored_key(self: Self, key: str) -> str:
+        '''Return the key that the value of a hash is kept under.'''
+        return 'libretro_crc' if self.__aliased_derived and key == 'libretro_derived_id' else key
 
     def __compute(self: Self, key: str) -> None:
         if key in self.__in_progress:
@@ -1115,9 +1137,11 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
         standard = key in _DIGESTS
         include_standard = standard or whole is legacy
         include_ids = not standard or whole is legacy
-        selected = _SELECTED.get()
+        selected = frozenset(map(self.__stored_key, _SELECTED.get()))
         full = {}
         for name, factory in self.__factories.items():
+            if name != self.__stored_key(name):
+                continue
             if name in self.__computed or not (include_standard if name in _DIGESTS else include_ids):
                 continue
             # Other hashes are only computed in the same pass if they are selected.
@@ -1332,7 +1356,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
             for value in values:
                 if value.view == 'rom':
                     if value.algorithm in self.__factories:
-                        self.__computed[value.algorithm] = None if value.value is None else _PreloadedValue(value=value.value)
+                        self.__computed[self.__stored_key(value.algorithm)] = None if value.value is None else _PreloadedValue(value=value.value)
                 elif value.value is None:
                     continue
                 elif value.view.startswith(_COMPONENT_VIEW):
@@ -1358,7 +1382,8 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
            container are only included once all of them were worked out, and
            their size is 0. So is that of digests given to preload() for a
            view that match_digests() was not called for. Digests of the
-           original identifier input are left out.'''
+           original identifier input are left out. If the derived libretro
+           identifier is the libretro identifier, both are included.'''
         with self.__lock:
             values: list[HashValue] = []
             if self.__computed or any(self.__components.values()):
@@ -1369,6 +1394,8 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
                     sizes |= {name: size for name, _, size in whole.components if size is not None}
                 size = sum(sizes.values()) if whole is None else _stream_size(whole)
                 computed = {key: None if result is None else result.value for key, result in self.__computed.items()}
+                if self.__aliased_derived and 'libretro_crc' in computed:
+                    computed['libretro_derived_id'] = computed['libretro_crc']
                 values.extend(HashValue(view='rom', algorithm=key, value=value, size=size) for key, value in computed.items())
                 for name in dict.fromkeys((*streams, *self.__components)):
                     digests = dict(self.__components.get(name, {}))

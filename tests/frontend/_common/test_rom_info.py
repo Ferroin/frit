@@ -92,6 +92,20 @@ def test_reuses_metadata_and_hashes(reports: Reports) -> None:
     assert reports.loads == 2
 
 
+def test_reuses_derived_id(reports: Reports) -> None:
+    '''The derived libretro ID MUST be known without loading the ROM again if it is the same as the libretro ID.'''
+    assert reports('lr_crc') == reports.direct('lr_crc')
+    report = reports('libretro_derived_id')
+    assert report == reports.direct('libretro_derived_id')
+    assert repr(reports('lr_crc', 'libretro_derived_id')) == repr(reports.direct('lr_crc', 'libretro_derived_id'))
+    assert reports.loads == 1
+    assert isinstance(report, dict)
+    hashes = report['hashes']
+    assert isinstance(hashes, dict)
+    assert hashes['libretro_crc'] == 'Skipped'
+    assert str(hashes['libretro_derived_id']).endswith('|crc')
+
+
 def test_report_without_hashes(reports: Reports) -> None:
     '''A report made without hashes MUST be used for others without hashes, and MUST be replaced by one with hashes.'''
     for _ in range(2):
@@ -236,13 +250,16 @@ def test_render_report() -> None:
     container = {'b': {'type': 'md5', 'value': '3', 'valid': True}}
     assert _render(('crc32',)) == {
         'hashes': {
-            'crc32': '1', 'retroachievements_hash': 'Skipped', 'libretro_crc': 'Skipped', 'components': {'a': {'crc32': '2'}},
-            'container': container,
+            'crc32': '1', 'retroachievements_hash': 'Skipped', 'libretro_crc': 'Skipped', 'libretro_derived_id': 'Skipped',
+            'components': {'a': {'crc32': '2'}}, 'container': container,
         },
         'parts': [{'hashes': {'crc32': '4'}}, 1],
     }
     assert _render(('libretro_crc',)) == {
-        'hashes': {'retroachievements_hash': 'Skipped', 'components': {'a': {}}, 'container': container}, 'parts': [{'hashes': {}}, 1],
+        'hashes': {
+            'retroachievements_hash': 'Skipped', 'libretro_derived_id': 'Skipped', 'components': {'a': {}}, 'container': container,
+        },
+        'parts': [{'hashes': {}}, 1],
     }
 
 

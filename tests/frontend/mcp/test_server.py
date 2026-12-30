@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 _CORE_TOOL_NAMES: Final = frozenset({
     'features',
-    *(f'hash_{name}' for name in available_hashes() if name not in ('ra_hash', 'lr_crc')),
+    *(f'hash_{name}' for name in available_hashes() if name not in ('ra_hash', 'lr_crc', 'libretro_derived_id')),
     'rom_format_list',
     'rom_format_info',
     'rom_format_detect',

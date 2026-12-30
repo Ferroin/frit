@@ -47,7 +47,7 @@ DEFAULT_LIMITS_DUMP: Final[dict[str, int | dict[str, int]]] = {
     },
 }
 #: Dumped value of the `hashes` key when all hashes are selected.
-DEFAULT_HASHES_DUMP: Final = ['crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc']
+DEFAULT_HASHES_DUMP: Final = ['crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc', 'libretro_derived_id']
 
 
 def _default_mcp() -> dict[str, object]:

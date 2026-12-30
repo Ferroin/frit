@@ -186,13 +186,13 @@ def test_rom_info_skip_hashes(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize(('configured', 'hashes', 'expected'), (
-    (None, None, ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')),
+    (None, None, ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc', 'libretro_derived_id')),
     (None, ['sha1', ' LR_CRC '], ('sha1', 'lr_crc')),
-    (None, ['-sha256', '-ra_hash'], ('crc32', 'md5', 'sha1', 'lr_crc')),
+    (None, ['-sha256', '-ra_hash'], ('crc32', 'md5', 'sha1', 'lr_crc', 'libretro_derived_id')),
     (None, [], ()),
     (('md5',), None, ('md5',)),
     (('md5',), ['+crc32'], ('crc32', 'md5')),
-    ((), ['default', '-md5'], ('crc32', 'sha1', 'sha256', 'ra_hash', 'lr_crc')),
+    ((), ['default', '-md5'], ('crc32', 'sha1', 'sha256', 'ra_hash', 'lr_crc', 'libretro_derived_id')),
 ))
 def test_rom_info_hashes(configured: tuple[str, ...] | None, hashes: list[str] | None, expected: tuple[str, ...]) -> None:
     '''The hashes argument MUST select the reported hashes, starting from the configured hashes.'''
@@ -206,6 +206,7 @@ def test_rom_info_hashes(configured: tuple[str, ...] | None, hashes: list[str] |
     expected_hashes = {name: full['hashes'][name] for name in ('crc32', 'md5', 'sha1', 'sha256') if name in expected} | {
         'retroachievements_hash': full['hashes']['retroachievements_hash'] if 'ra_hash' in expected else 'Skipped',
         'libretro_crc': full['hashes']['libretro_crc'] if 'lr_crc' in expected else 'Skipped',
+        'libretro_derived_id': full['hashes']['libretro_derived_id'] if 'libretro_derived_id' in expected else 'Skipped',
         'components': {
             name: {k: v for k, v in digests.items() if k in expected} for name, digests in full['hashes']['components'].items()
         },

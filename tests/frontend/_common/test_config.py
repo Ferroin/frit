@@ -288,7 +288,7 @@ def test_apply_key_change_and_list_ops(monkeypatch: pytest.MonkeyPatch) -> None:
     base = {'version': 1}
     # Appending to unset `hashes` starts from DEFAULT_HASHES.
     with_blake3 = apply_key_change(base, ('hashes', ListWriteOp.APPEND), value='blake3')
-    assert with_blake3['hashes'] == ['crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc', 'blake3']
+    assert with_blake3['hashes'] == ['crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc', 'libretro_derived_id', 'blake3']
 
     # Extending an already-present list appends the new items.
     extended = apply_key_change(with_blake3, ('hashes', ListWriteOp.EXTEND), value=['xxh3_64', 'xxh3_128'])

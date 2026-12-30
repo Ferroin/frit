@@ -57,6 +57,7 @@ lazy from pathlib import Path
 lazy from threading import Condition
 
 from ..types.exceptions import FRITException
+lazy from .hash import IDENTIFIER_HASHES
 lazy from .helpers.playlist import PlaylistROM
 lazy from ..filelock import FileLock
 lazy from ..plugin import ROMInfoCacheAction
@@ -102,9 +103,6 @@ _PRUNE_BATCH: Final = 1024
 _REMEMBERED_BYTES: Final = 8
 # An estimate of what a row of metadata takes in addition to its values, including its index entry and unused space on its page.
 _METADATA_OVERHEAD: Final = 160
-
-# The hashes that identify a ROM to other software instead of describing the bytes of a view.
-_IDENTIFIERS: Final = frozenset({'libretro_crc', 'retroachievements_hash'})
 
 _SELECTION: Final = 0
 _CONTENT: Final = 1
@@ -1677,7 +1675,7 @@ class ROMDiskCache:
         playlist = None
         for value in result.hashes:
             if value.size < self.__min_hash_size and not _is_container_view(value.view):
-                if value.algorithm not in _IDENTIFIERS:
+                if value.algorithm not in IDENTIFIER_HASHES:
                     continue
                 if playlist is None:
                     playlist = is_playlist(result.format_id)

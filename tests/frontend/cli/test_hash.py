@@ -60,7 +60,7 @@ from frit.core.rom.hash import HASH_SELECTORS
 from frit.frontend.cli.hash import HASH
 from frit.frontend.mcp.server import create_server
 
-expected = set(HASH_SELECTORS) - {'ra_hash', 'lr_crc', 'blake3', 'xxh3_64', 'xxh3_128'}
+expected = set(HASH_SELECTORS) - {'ra_hash', 'lr_crc', 'libretro_derived_id', 'blake3', 'xxh3_64', 'xxh3_128'}
 assert set(HASH.commands) == expected
 tools = create_server()._tool_manager.list_tools()
 assert {tool.name for tool in tools if tool.name.startswith('hash_')} == {f'hash_{name}' for name in expected}

@@ -20,7 +20,17 @@ from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom, open_rom, rom_loade
 from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
-from ..util import ExitStatus, autopatch_option, emit_output, get_config, processing_status, progress_option, raw_fallback_option
+from ..util import (
+    ExitStatus,
+    OutputFormat,
+    autopatch_option,
+    emit_output,
+    get_config,
+    get_output_format,
+    processing_status,
+    progress_option,
+    raw_fallback_option,
+)
 lazy from .._verify import run_verification
 
 if TYPE_CHECKING:
@@ -28,9 +38,45 @@ if TYPE_CHECKING:
     from typing import Final
 
     from frit.core.rom.base import ROM
+    from frit.core.types.info import SafeInfoProp
     from frit.frontend._common.rom_cache import CachedROM
 
 _LOGGER: Final = logging.getLogger(__name__)
+#: The key in the metadata of the Click context for whether the `--hashes` option asks for the derived libretro ID by name or with `all`.
+_DERIVED_ID_REQUESTED: Final = f'{__name__}.derived_id_requested'
+
+
+def _requests_derived_id(value: str) -> bool:
+    '''Return whether the items of a hash selection, applied in order, end up asking for the derived libretro ID.
+
+       Selecting it as one of the default hashes does not count.'''
+    requested = False
+
+    for item in value.split(','):
+        match item.strip().lower():
+            case 'libretro_derived_id' | '+libretro_derived_id' | 'all':
+                requested = True
+            case 'default' | '-libretro_derived_id':
+                requested = False
+
+    return requested
+
+
+def _omit_same_derived_id(value: SafeInfoProp) -> SafeInfoProp:
+    '''Return information about a ROM without the derived libretro IDs that are the same as the libretro ID reported with them.'''
+    if isinstance(value, list):
+        return [_omit_same_derived_id(item) for item in value]
+
+    if not isinstance(value, dict):
+        return value
+
+    ret = {key: _omit_same_derived_id(item) for key, item in value.items()}
+    hashes = ret.get('hashes')
+
+    if isinstance(hashes, dict) and hashes.get('libretro_derived_id') == hashes.get('libretro_crc'):
+        hashes.pop('libretro_derived_id', None)
+
+    return ret
 
 
 def _parse_hashes(ctx: click.Context, param: click.Parameter, value: str | None) -> tuple[str, ...]:
@@ -39,6 +85,8 @@ def _parse_hashes(ctx: click.Context, param: click.Parameter, value: str | None)
 
     if value is None:
         return configured
+
+    ctx.meta[_DERIVED_ID_REQUESTED] = _requests_derived_id(value)
 
     try:
         return parse_hash_selection(value, configured)
@@ -57,7 +105,7 @@ def _parse_hashes(ctx: click.Context, param: click.Parameter, value: str | None)
         'Prefix a hash with + to add it to the hashes selected by the hashes configuration key, or with - to remove it, '
         f'use {DEFAULT_SELECTION!r} to select the default hashes ({", ".join(DEFAULT_HASHES)}), and use {ALL_SELECTION!r} to '
         'select all available hashes. Hashes that are not selected are left out, except that '
-        'ra_hash and lr_crc are reported as Skipped. Defaults to the hashes configuration key.'
+        'ra_hash, lr_crc, and libretro_derived_id are reported as Skipped. Defaults to the hashes configuration key.'
     ),
 )
 @click.option(
@@ -132,6 +180,11 @@ def info(
        Container checksums are always reported. --skip-hashes takes
        precedence over --hashes.
 
+       The libretro_derived_id is the libretro ID that the data of the ROM
+       would have in a format that RetroArch's database scanner recognizes.
+       In the human output format, it is left out if it is the same as the
+       libretro ID, unless --hashes selects it by name or with `all`.
+
        For a list of supported ROM formats, run `frit rom format list`.
 
        For a list of supported patch formats, run `frit patch format list`.'''
@@ -146,6 +199,10 @@ def info(
             yield rom
 
     output = rom_info(cache, settings, load, hashes=None if skip_hashes else get_config().hashes if hashes is None else hashes)
+
+    if get_output_format() is OutputFormat.HUMAN and not ctx.meta.get(_DERIVED_ID_REQUESTED, False):
+        output = _omit_same_derived_id(output)
+
     emit_output(output)
 
 

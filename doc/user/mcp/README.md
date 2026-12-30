@@ -277,6 +277,8 @@ starts from the [`hashes` configuration option](../CONFIG.md#hashes) unless the 
 selects the default hashes, and `all` selects every available hash. Pass `[]` to select no hashes, and omit it or pass
 `null` to use the configuration option. Unknown hash names, including empty strings, and hashes whose extra is not
 installed produce a tool error. `skip_hashes` takes precedence over `hashes`.
+The result always includes the [derived libretro ID](../cli/README.md#derived-libretro-id) as `libretro_derived_id`, even
+if it is the same as `libretro_crc`. It is `Skipped` if it is not selected.
 With hashing enabled, the top-level standard digests, such as CRC32 and SHA256, cover the whole ROM file or
 reconstructed disc image when available. The `components` mapping holds hashes for headerless data, tracks, companion
 files, or chip files as applicable. The `container` mapping reports supported stored checksums and their verification

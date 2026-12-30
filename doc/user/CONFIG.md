@@ -60,7 +60,7 @@ limits:
     max-normalization-size: 64MiB
     max-records: 1000000
     max-metadata-size: 1MiB
-hashes: [crc32, md5, sha1, sha256, ra_hash, lr_crc]
+hashes: [crc32, md5, sha1, sha256, ra_hash, lr_crc, libretro_derived_id]
 verify-container-hashes: false
 cache:
   path: /var/cache/frit
@@ -178,16 +178,22 @@ Use `-1` or `null` to disable the limit.
 
 A list of the hashes that ROM information reports, from the standard digests `crc32`, `md5`, `sha1`, `sha224`,
 `sha256`, `sha384`, `sha512`, `sha3_224`, `sha3_256`, `sha3_384`, `sha3_512`, `blake2b`, `blake2b_256`, `blake2s`, `blake3`,
-`shake_128`, `shake_256`, `xxh3_64`, and `xxh3_128`, and the identifiers `ra_hash` (the RetroAchievements hash) and
-`lr_crc` (the libretro ID). `crc32` and the digests that Python's `hashlib` module always provides need nothing else.
+`shake_128`, `shake_256`, `xxh3_64`, and `xxh3_128`, and the identifiers `ra_hash` (the RetroAchievements hash),
+`lr_crc` (the libretro ID), and `libretro_derived_id` (the derived libretro ID).
+`crc32` and the digests that Python's `hashlib` module always provides need nothing else.
 `blake3` needs the `frit-core[blake3]` extra, and `xxh3_64` and `xxh3_128` need the `frit-core[xxhash]` extra; listing
 one of them without its extra installed is an error. `shake_128` and `shake_256` digests are 256 and 512 bits long,
 `blake3` digests are 256 bits long, and `xxh3_64` and `xxh3_128` digests are 64 and 128 bits long. Names are matched
 ignoring case, and unknown names are an error. Defaults to
-`crc32`, `md5`, `sha1`, `sha256`, `ra_hash`, and `lr_crc`. Standard digests that are not listed are neither computed
-nor reported, for the ROM as a whole and for its components, while the RetroAchievements hash and libretro ID are
+`crc32`, `md5`, `sha1`, `sha256`, `ra_hash`, `lr_crc`, and `libretro_derived_id`. Standard digests that are not listed
+are neither computed nor reported, for the ROM as a whole and for its components, while the identifiers are
 reported as `Skipped`. Container checksums are always reported. The `features` CLI command and MCP tool list the
 hash names that can be used with the extras that are installed.
+
+The libretro ID is what RetroArch's database scanner records for the file as it is. RetroArch goes by the extension of
+the file, so for a format it does not know, such as an ISZ or GCZ disc image, this is only the CRC32 of the file. The
+derived libretro ID is what it would record if the same data were stored in a format it knows, such as the serial number
+of the disc. It is the same as the libretro ID for all other formats, and is then not computed separately.
 
 This list is the default for the CLI `rom info --hashes` option and for the `hashes` argument of the MCP `rom_info` and
 `rom_report` tools, which can add hashes to it, remove hashes from it, select the default hashes with `default`, or select all
