@@ -444,6 +444,20 @@ def test_match_derived_identifier(
         assert len(logged) == (batch if expected == ('Serial', 'DERIVED_IDENTIFIER') else 0)
 
 
+@pytest.mark.parametrize('hashes', ('crc32=00000000', 'retroachievements_hash=0'))
+def test_fallback_without_identifiers(hashes: str, test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Neither libretro ID of a ROM MUST be computed to search a cached database that lists none for the second one.'''
+    path = _write(tmp_path / 'db.testdb', 'entry|Game|||', f'item|x.bin|1|{hashes}|||')
+    disk = DiskCache(tmp_path / 'cache')
+    disk.store(test_format(path))
+    database = disk.load_cached(((path, test_format),))[0]
+    rom = IdentifierROM('CRC', 'SERIAL', derived_first=True, path=tmp_path / 'game.isz')
+    subject = MatchSubject(cast('ROM', rom))
+
+    assert database._match_fallback((subject,), MatchKind.DERIVED_IDENTIFIER) == (None,)
+    assert rom.computed == []
+
+
 def test_match_serial_and_name(test_format: type[FileDatabase], tmp_path: Path) -> None:
     '''ROMs MUST match by serial number as IDENTIFIER matches, and by name as NAME matches only when requested.'''
     database = test_format(_write(
