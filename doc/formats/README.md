@@ -778,6 +778,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Amstrad CPC snapshot in SNA format](./rom/amstrad.md#amstrad-cpc-snapshot-in-sna-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Apple II archive and disk image in NuFX (ShrinkIt) format](./UNSUPPORTED.md#apple-ii-archive-and-disk-image-in-nufx-shrinkit-format) | ❌ | ❌ | ❌ | — | — |
 | [Arcade ROM set in FinalBurn Neo / MAME format](./rom/arcade.md#arcade-rom-set-in-finalburn-neo--mame-format) | ✅ | ✅ | ✅ | — | ✅ |
+| [Atari 8-bit computer sound rip in SAP format](./UNSUPPORTED.md#atari-8-bit-computer-sound-rip-in-sap-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari ST TOS firmware image](./rom/atari.md#atari-st-tos-firmware-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [Bandai WonderSwan sound rip in WSR format](./rom/bandai.md#bandai-wonderswan-sound-rip-in-wsr-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [BizHawk Multidisk Bundler XML](./rom/bizhawk.md#bizhawk-multidisk-bundler-xml) | ✅ | ✅ | ❌ | — | ❌ |
