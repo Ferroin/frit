@@ -2227,6 +2227,20 @@ maps the first stored 512-byte sector to sector `0x80002` of a full card image.
 [Libretro core documentation](https://docs.libretro.com/library/oberon/),
 [Format documentation](https://github.com/pdewacht/oberon-risc-emu/blob/26c8ac5737c71811803c87ad51f1f0d6e62e71fe/src/disk.c)
 
+### Omicron
+
+#### Omicron game cartridge
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.omicron`
+
+Java/libGDX fantasy console cartridge built by `omicron-player` as a ZIP/JAR-based package of game classes, properties,
+and numbered assets. Complete documentation of the required archive entries and manifest or properties keys is required
+to distinguish `.omicron` cartridges from ordinary ZIP and JAR archives.
+
+[Omicron repository](https://github.com/msx80/Omicron),
+[Libretro Omicron documentation](https://docs.libretro.com/library/omicron/)
+
 ### Oric
 
 #### Oric cassette image in CSW format
