@@ -2713,6 +2713,20 @@ encrypted with PGD (marked by `\0PGD` at offset 0x400 of the disc data). Decrypt
 
 [PSP Development Wiki: PBP](https://www.psdevwiki.com/psp/PBP)
 
+### Sony PlayStation 2
+
+#### Sony PlayStation 2 disc image in CISO v2 format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.cso`
+
+Uses the same 24-byte `CISO` header as CISO v1 with version byte `2` at offset `0x14`, followed by `(total_blocks + 1)`
+32-bit block offsets. Unlike CISO v1, uncompressed blocks are identified by stored size (`>= block_size`), and bit 31 of
+compressed block index entries selects raw LZ4 (`1`) or raw DEFLATE (`0`) per block.
+
+[maxcso repository](https://github.com/unknownbrackets/maxcso),
+[PCSX2 CsoFileReader](https://github.com/PCSX2/pcsx2/blob/master/pcsx2/CDVD/CsoFileReader.cpp)
+
 ### Sony PlayStation 3
 
 #### Sony PlayStation 3 disc image in DVD-style CHD format
