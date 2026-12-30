@@ -3184,6 +3184,17 @@ reliable NUON disc detection distinct from generic DVD-Video or ISO 9660 images.
 [NuanceResurrection repository](https://github.com/andkrau/NuanceResurrection),
 [Libretro Nuance documentation](https://docs.libretro.com/library/nuance/)
 
+#### VM Labs NUON disc image in CHD format
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.chd`
+
+CHD container wrapping a VM Labs NUON optical disc image loaded by Nuance via `libchdr`. Representative retail and
+homebrew disc images are needed to establish reliable NUON filesystem detection after decoding.
+
+[NuanceResurrection repository](https://github.com/andkrau/NuanceResurrection),
+[Libretro Nuance documentation](https://docs.libretro.com/library/nuance/)
+
 ### VTech CreatiVision
 
 #### VTech CreatiVision raw cartridge dump

@@ -451,6 +451,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Video CD Disc Image (CloneCD)](./rom/media.md#video-cd-disc-image-clonecd) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Video CD Disc Image (MDS/MDF)](./rom/media.md#video-cd-disc-image-mdsmdf) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Video CD Disc Image (Nero NRG)](./rom/media.md#video-cd-disc-image-nero-nrg) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [VM Labs NUON disc image in CHD format](./UNSUPPORTED.md#vm-labs-nuon-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — | — |
 | [VM Labs NUON disc image in ISO format](./UNSUPPORTED.md#vm-labs-nuon-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
 
 ### Magnetic Disk Formats
