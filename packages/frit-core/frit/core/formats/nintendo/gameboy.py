@@ -618,7 +618,7 @@ class GameBoyGBX(
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(GBXFooter,),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
     file_size=FileSizeConstraint(minimum=_GBX_FOOTER_SIZE + 1, maximum=_GBX_FOOTER_SIZE + 0xFFFF_FFFF),
 ):
     '''A raw cartridge dump with a GBX cartridge metadata footer.'''
