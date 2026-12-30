@@ -23,6 +23,7 @@ from frit.core.dat.match import MatchKind, MatchSubject, SubjectView
 from tests.helpers import UNDERIVED_META, IdentifierROM, ViewHashes, write_dreamcast_sheet
 lazy from frit.core.dat.base import FileDatabase, MemoryDatabase, SourceChanged
 lazy from frit.core.dat.diskcache import DiskCache
+lazy from frit.core.dat.formats.frit_cache import DATCache
 lazy from frit.core.dat.lru import LRUCache
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus
@@ -40,7 +41,7 @@ lazy from tests.disc_descriptors import DescriptorTrack, write_ccd
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Final, Self
+    from typing import Any, Final, Self
 
     from frit.core.rom.base import ROM
     from frit.core.types.file import ROBinary
@@ -456,6 +457,43 @@ def test_fallback_without_identifiers(hashes: str, test_format: type[FileDatabas
 
     assert database._match_fallback((subject,), MatchKind.DERIVED_IDENTIFIER) == (None,)
     assert rom.computed == []
+
+
+def test_fallback_hit_index_queries(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The index of a cached database MUST be opened once to match a batch by fallback identifiers, without repeating a lookup.'''
+    path = _write(
+        tmp_path / 'db.testdb', 'entry|Serial|||', 'item|x.bin||libretro_serial=serial|||', 'entry|Other|||', 'item|x.bin||libretro_crc=other|||',
+    )
+    disk = DiskCache(tmp_path / 'cache')
+    disk.store(test_format(path))
+    database = disk.load_cached(((path, test_format),))[0]
+    subjects = tuple(
+        MatchSubject(cast('ROM', IdentifierROM('MISSING', derived, derived_first=False, path=tmp_path / 'game.isz')))
+        for derived in ('SERIAL', 'Not Supported', 'SERIAL')
+    )
+    with database._open_index() as index:
+        connection = cast('Any', index)._SQLiteIndex__db
+    queries: list[str] = []
+    opened: list[DATCache] = []
+    original = DATCache._open_index
+
+    def open_index(cache: DATCache) -> object:
+        opened.append(cache)
+        return original(cache)
+
+    monkeypatch.setattr(DATCache, '_open_index', open_index)
+    connection.set_trace_callback(queries.append)
+    try:
+        results = database._match_fallback(subjects, MatchKind.DERIVED_IDENTIFIER)
+    finally:
+        connection.set_trace_callback(None)
+
+    expected = [('Serial', MatchKind.DERIVED_IDENTIFIER)]
+    assert [None if result is None else [(match.entry.name, match.kind) for match in result] for result in results] == [expected, None, expected]
+    # The names of the hashes a cache records are also read from its index.
+    assert len(opened) == 2
+    # One lookup is for the first identifier of all ROMs, and one for the second.
+    assert sum('JOIN hashes' in query or 'FROM hashes' in query for query in queries) == 2
 
 
 def test_match_serial_and_name(test_format: type[FileDatabase], tmp_path: Path) -> None:

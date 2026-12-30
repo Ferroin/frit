@@ -884,13 +884,19 @@ class DATCache(
         matches: list[tuple[DatabaseMatch, ...]] = [()] * len(subjects)
         if positions:
             with self._open_index() as index:
-                active = tuple(subjects[i] for i in positions)
-                index.prefetch(active, minimum)
-                candidates = frozenset().union(*(index.candidates(subject, minimum) for subject in active))
-                found = self.__candidate_entries(candidates, index, batch=True)
-                for i, subject in zip(positions, active, strict=True):
-                    matches[i] = self._match_entries(subject, minimum, index, found.__getitem__)
+                found = self.__match_batch(tuple(subjects[i] for i in positions), minimum, index)
+            for i, result in zip(positions, found, strict=True):
+                matches[i] = result
         return tuple(matches)
+
+    def __match_batch(
+        self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, index: _SQLiteIndex, /,
+    ) -> tuple[tuple[DatabaseMatch, ...], ...]:
+        '''Match prepared ROMs using an open index. What has already been looked up in it is not looked up again.'''
+        index.prefetch(subjects, minimum)
+        candidates = frozenset().union(*(index.candidates(subject, minimum) for subject in subjects))
+        found = self.__candidate_entries(candidates, index, batch=True)
+        return tuple(self._match_entries(subject, minimum, index, found.__getitem__) for subject in subjects)
 
     def _match_fallback(
         self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, /,
@@ -909,11 +915,10 @@ class DATCache(
             positions = [
                 i for i, subject in enumerate(subjects) if any(index.locations(*key) for key in index.fallback_keys(subject, minimum))
             ]
+            results = self.__match_batch(tuple(subjects[i] for i in positions), minimum, index) if positions else ()
 
-        if positions:
-            results = self.match_subjects(tuple(subjects[i] for i in positions), minimum=minimum)
-            for i, result in zip(positions, results, strict=True):
-                matches[i] = result
+        for i, result in zip(positions, results, strict=True):
+            matches[i] = result
         return tuple(matches)
 
     def __candidate_entries(
