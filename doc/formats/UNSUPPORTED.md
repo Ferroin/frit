@@ -3170,6 +3170,20 @@ pulses in an otherwise generic WAV file.
 [Libretro core documentation](https://docs.libretro.com/library/ep128emu/),
 [Format documentation](https://github.com/hightower70/tvc-tape)
 
+### VM Labs NUON
+
+#### VM Labs NUON disc image in ISO format
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.iso`, `.img`
+
+Raw 2,048-byte sector optical disc image containing an ISO 9660 or ISO 9660/UDF bridge filesystem holding NUON boot
+files (`NUON.CD`, `nuon.run`, or `cd_app.cof`). Representative retail and homebrew disc images are needed to establish
+reliable NUON disc detection distinct from generic DVD-Video or ISO 9660 images.
+
+[NuanceResurrection repository](https://github.com/andkrau/NuanceResurrection),
+[Libretro Nuance documentation](https://docs.libretro.com/library/nuance/)
+
 ### VTech CreatiVision
 
 #### VTech CreatiVision raw cartridge dump
