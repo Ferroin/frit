@@ -375,7 +375,7 @@
                         },
                         "container": {},
                         "crc32": "<crc32 of game.bin>",
-                        "libretro_crc": "Not Supported",
+                        "libretro_crc": "<crc32 of game.bin>|crc",
                         "md5": "<md5 of game.bin>",
                         "retroachievements_hash": "Not Supported",
                         "sha1": "<sha1 of game.bin>",

@@ -34,6 +34,7 @@ def test_atari_5200_cache_action() -> None:
 
 @pytest.mark.parametrize(('plugin_id', 'format_ids', 'other'), (
     ('atari_jaguarcd', ('atari-jaguar-cd-cue',), 'atari-jaguar-cd-chd'),
+    ('fallback_disc', ('unknown-chd', 'unknown-cue'), 'unknown-toc'),
     (
         'sony_psp',
         ('sony-playstation-portable-chd', 'sony-playstation-portable-chd-cd', 'sony-playstation-portable-iso'),
@@ -52,15 +53,6 @@ def test_missing_libretro_id_cache_action(plugin_id: str, format_ids: tuple[str,
         assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
     assert other in export_module.REGISTRY.formats
     assert plugin.rom_info_cache_action(other, '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
-
-
-def test_fallback_chd_cache_action() -> None:
-    plugin_type = export_module.FRIT_PLUGINS['fallback_disc']
-    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
-    plugin = plugin_type(None)
-    assert plugin.rom_info_cache_action('unknown-chd', '0.1.0', '0.3.0') is ROMInfoCacheAction.REFRESH_ALL
-    assert plugin.rom_info_cache_action('unknown-chd', '0.2.0', '0.3.0') is ROMInfoCacheAction.REFRESH_ALL
-    assert plugin.rom_info_cache_action('unknown-cue', '0.2.0', '0.3.0') is ROMInfoCacheAction.KEEP
 
 
 def test_j2me_cache_action() -> None:

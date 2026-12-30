@@ -7,7 +7,7 @@
     "rows": [
         {
             "database": null,
-            "libretro_id": null,
+            "libretro_id": "<crc32 of game.bin>|crc",
             "name": null,
             "path": "disc/game.cue",
             "rom_name": null

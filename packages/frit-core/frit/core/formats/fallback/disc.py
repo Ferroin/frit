@@ -39,6 +39,7 @@ from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_FALLBACK, PRIORITY_STEP
 lazy from ...file import open_file
 lazy from ...rom.base import ROMFile
+lazy from ...rom.optical import retroarch
 lazy from ...rom.optical.chd.cd import CHDCD
 lazy from ...rom.optical.chd.content import CHDParentError, open_chd_file
 lazy from ...rom.optical.chd.dvd import CHDDVD
@@ -47,6 +48,7 @@ lazy from ...rom.optical.chd.laserdisc import CHDLaserdisc
 lazy from ...rom.optical.cue import HIGH_DENSITY_LBA, CUETrackType
 lazy from ...rom.optical.isz import isz_capacity, load_isz
 lazy from ...types.format import FormatMatch, InvalidFormat
+lazy from ...util import preserve_stream_position
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence
@@ -252,6 +254,15 @@ class GenericCUE(
         return None
 
     @property
+    def _libretro_serial(self: Self) -> str | None:
+        # RetroArch detects serial numbers whichever platform the disc is for. LibRetroSerial adds the disc suffix.
+        return retroarch.disc_serial(self.__source, self.path.name)
+
+    @property
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        return retroarch.disc_crc_data(self.__source, self.path.name)
+
+    @property
     def disc_regions(self: Self) -> frozendict[str, tuple[ROMPart, ...]]:
         '''All tracks as `whole_disc` for CD-ROMs, or as `single_density` and `high_density` for GD-ROMs.'''
         return _regions(self._parts, self.__source.tracks, self.__source.lbas, self.__gd_rom)
@@ -392,6 +403,28 @@ class GenericCHD(
     def serial(self: Self) -> None:
         '''Always None, as serial numbers are specific to each platform.'''
         return None
+
+    @property
+    def _libretro_serial(self: Self) -> str | None:
+        # RetroArch detects serial numbers whichever platform the disc is for. LibRetroSerial adds the disc suffix.
+        if self._disc_source is not None:
+            return retroarch.disc_serial(self._disc_source, self.path.name)
+
+        if not isinstance(self.__view, CHDDVD):
+            return None
+
+        data = self._parts['data']
+        with preserve_stream_position(data):
+            data.seek(0)
+            return retroarch.serial(data.read(retroarch.SCAN_SIZE), '')
+
+    @property
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        if self._disc_source is not None:
+            return retroarch.disc_crc_data(self._disc_source, self.path.name)
+
+        # RetroArch reads DVDs as a single track, and finds no tracks in hard disk, laserdisc, and raw images.
+        return self._parts['data'] if isinstance(self.__view, CHDDVD) else None
 
     @property
     def disc_regions(self: Self) -> frozendict[str, tuple[ROMPart, ...]]:

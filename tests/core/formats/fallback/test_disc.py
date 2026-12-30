@@ -31,9 +31,11 @@ lazy from frit.core.formats.sony import PlayStationCHD, PlayStationCUE
 lazy from frit.core.rom.hash import select_hashes
 lazy from frit.core.rom.optical.cue import CUETrack
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.core.formats.sony.psp_builder import chd
 lazy from tests.core.rom.optical.chd.builder import TRACK1_SHA1, TRACK2_SHA1, TRACK3_SHA1, LegacyHunk, build_legacy
 lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, tracks_from_cue, write_ccd, write_mds, write_toc
 lazy from tests.helpers import canonical_files
+lazy from tests.upstream_ids import check_libretro_id, retroarch_chd_crc, retroarch_cue_crc, retroarch_serial
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -106,7 +108,7 @@ def test_cue(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     assert rom.match_views[1].data is rom['file01']
     assert rom.match_unreproducible == frozenset()
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
-    assert rom.hashes['libretro_crc'] == 'Not Supported'
+    check_libretro_id(rom, retroarch_cue_crc(path))
 
 
 
@@ -309,7 +311,7 @@ def test_chd_cd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     assert rom.canonical_data is not None and rom.canonical_data.sheets == ('.cue',)
     assert rom.match_unreproducible == frozenset({'.cue', '.gdi'})
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
-    assert rom.hashes['libretro_crc'] == 'Not Supported'
+    check_libretro_id(rom, retroarch_chd_crc([('MODE1', files[' (Track 1).bin']), ('AUDIO', files[' (Track 3).bin'])]))
 
 
 def test_chd_gd_rom(get_test_data: Callable[[str], Path]) -> None:
@@ -350,8 +352,9 @@ def test_chd_dvd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     assert rom['track01'].read() == rom['data'].read()
     rom['data'].seek(0)
     # The SHA-1 digest of the original image, from tests/data/chd.md.
-    assert hashlib.sha1((canonical_files(rom) or {})['.iso'], usedforsecurity=False).hexdigest() == \
-        '0bf2ac64efe992e8a45836941c11a0aecd8eb89f'  # pragma: allowlist secret
+    data = (canonical_files(rom) or {})['.iso']
+    assert hashlib.sha1(data, usedforsecurity=False).hexdigest() == '0bf2ac64efe992e8a45836941c11a0aecd8eb89f'  # pragma: allowlist secret
+    check_libretro_id(rom, retroarch_chd_crc([('DVD', data)]))
     assert rom['data'].size % 0x800 == 0
     assert 'fs0' not in rom
     assert tuple((view.role, view.part) for view in rom.match_views) == (
@@ -359,6 +362,33 @@ def test_chd_dvd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
         (ROMViewRole.DERIVED, 'data'),
     )
     assert rom.match_unreproducible == frozenset()
+
+
+@pytest.mark.parametrize('kind', ('cue', 'chd-cd', 'chd-dvd'))
+def test_libretro_serial(kind: str, tmp_path: Path) -> None:
+    '''BIN/CUE and CHD images MUST be identified by the serial number that RetroArch detects, although the platform is unknown.'''
+    contents = bytearray(0x800 * 32)
+    contents[0x8008:0x8010] = b'PSP GAME'
+    contents[0x8373:0x837d] = b'ULUS-99999'
+    data = bytes(contents)
+    rom: GenericCUE | GenericCHD
+    if kind == 'cue':
+        rom = GenericCUE(_write_cue(tmp_path, data, name='Game (Disc 2).cue'))
+    else:
+        path = tmp_path / 'Game (Disc 2).chd'
+        path.write_bytes(chd(data, cd=kind == 'chd-cd'))
+        rom = GenericCHD(path)
+
+    serial = retroarch_serial(data, rom.path.name)
+    assert serial == 'ULUS-99999-1'
+    assert rom.serial is None
+    check_libretro_id(rom, f'{serial}|serial')
+
+
+@pytest.mark.parametrize('fixture', ('chd-hard-disk.chd', 'chd-laserdisc.chd', 'chd-raw.chd'))
+def test_chd_without_tracks_libretro_id(fixture: str, get_test_data: Callable[[str], Path]) -> None:
+    '''CHD files without tracks MUST NOT have a libretro ID, as chdstream_open() in RetroArch fails to open a track of them.'''
+    check_libretro_id(GenericCHD(get_test_data(fixture)), None)
 
 
 @pytest.mark.parametrize('fixture, expected', (

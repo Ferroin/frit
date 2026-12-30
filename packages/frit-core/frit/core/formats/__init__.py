@@ -219,8 +219,9 @@ _CHD_PLUGINS: Final = frozendict({
 _CHD_CHANGES: Final = frozendict({
     # BIN/CUE images had no libretro ID.
     ('atari', 'jaguarcd'): frozendict({'atari-jaguar-cd-cue': (0, 3, 0)}),
-    # RetroArch does not decode ISZ images of any system, so their libretro ID is the CRC32 of the file.
-    ('fallback', 'disc'): frozendict({'unknown-chd': (0, 2, 0), 'unknown-isz': (0, 3, 0)}),
+    # BIN/CUE and CHD images had no libretro ID. RetroArch does not decode ISZ images of any system, so their libretro ID is
+    # the CRC32 of the file.
+    ('fallback', 'disc'): frozendict({'unknown-chd': (0, 3, 0), 'unknown-cue': (0, 3, 0), 'unknown-isz': (0, 3, 0)}),
     # The libretro IDs of BIN/CUE images are also found if the CUE sheet names files with UTF-8 characters, and those
     # of CD-style CHD images include the pregap of the data track.
     ('media', 'bd'): frozendict({
