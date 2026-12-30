@@ -1234,5 +1234,8 @@ def test_wii_constructor_closes_input_on_failure(
 
 
 def test_isz_libretro_id(tmp_path: Path) -> None:
-    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
-    check_isz_libretro_id(WiiISZ, tmp_path, _build_wii_iso()[0])
+    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file. The derived ID is that of the disc.'''
+    data = _build_wii_iso()[0]
+    for name, serial in (('Game', 'RSTE01'), ('Game (Disc 2)', 'RSTE01-1')):
+        assert retroarch_serial(data, name) == serial
+        check_isz_libretro_id(WiiISZ, tmp_path, data, serial=serial, name=name)

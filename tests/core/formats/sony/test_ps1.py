@@ -876,8 +876,14 @@ def test_pregap_serial(tmp_path: Path) -> None:
 
 
 def test_isz_libretro_id(tmp_path: Path) -> None:
-    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
-    check_isz_libretro_id(PlayStationISZ, tmp_path, _cooked(build_track(_bootable())))
+    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file. The derived ID is that of the disc.'''
+    # RetroArch reads no serial number from discs that boot from PSX.EXE.
+    check_isz_libretro_id(PlayStationISZ, tmp_path, _cooked(build_track(_bootable())), serial=None)
+
+    # The license string that identifies the system is only at the position RetroArch reads it from in full sectors.
+    track = build_track(Disc(files={'SYSTEM.CNF': b'BOOT = cdrom:\\SLUS_007.12;1', 'SLUS_007.12': exe()}))
+    assert retroarch_serial(track, 'game.bin') == 'SLUS-00712'
+    check_isz_libretro_id(PlayStationISZ, tmp_path, _cooked(track), serial='SLUS-00712')
 
 
 def test_bare_image_libretro_id(tmp_path: Path) -> None:

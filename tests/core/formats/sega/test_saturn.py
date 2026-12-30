@@ -388,8 +388,9 @@ def test_pregap_serial(tmp_path: Path) -> None:
 
 
 def test_isz_libretro_id(tmp_path: Path) -> None:
-    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
-    check_isz_libretro_id(SaturnISZ, tmp_path, _track(raw=False))
+    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file. The derived ID is that of the disc.'''
+    check_isz_libretro_id(SaturnISZ, tmp_path, _track(raw=False), serial='T-99901G')
+    check_isz_libretro_id(SaturnISZ, tmp_path, _track(raw=False), serial='T-99901G-1', name='Game (Disc 2)')
 
 
 def test_bare_image_libretro_id(tmp_path: Path) -> None:

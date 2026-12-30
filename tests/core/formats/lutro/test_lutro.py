@@ -48,6 +48,8 @@ def test_lutro_libretro_crc(suffix: str, use_sentinel: bool, tmp_path: Path) -> 
     rom = Lutro(path)
     expected = '00000000|crc' if use_sentinel else libretro_crc(data)
     assert rom.hashes['libretro_crc'] == expected
+    assert rom.hashes['libretro_derived_id'] == '00000000|crc'
+    assert not rom.libretro_derived_id_first
 
 
 @pytest.mark.parametrize(('entry', 'suffix'), (('main.lua', '.love'), ('main.luac', '.lutro')))

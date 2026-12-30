@@ -25,7 +25,7 @@ from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMFile, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
 from ...rom.helpers.executable.dol import _DOL_FULL_HEADER_SIZE, _DOL_HEADER_SIZE, GameCubeDOLHeader, parse_dol_header
-from ...rom.optical.base import LibRetroDescriptorCRC, OpticalMedia, OpticalROM, _OpticalROMMeta
+from ...rom.optical.base import LibRetroDescriptorCRC, OpticalMedia, OpticalROM, UnscannedImageMixin, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.retroarch import LibRetroBareImage
 from ...types.exceptions import FRITException
@@ -438,10 +438,18 @@ class GameCubeISO(
     ),
     ra_hash=RAGameCubeHash,
     lr_crc=LibRetroBareImage,
+    libretro_derived_id=LibRetroGameCubeSerial,
     converter=optical_converter('disc', 'nintendo-gamecube', 'ciso', 'gcz', 'rvz', 'wia', 'isz', 'nkit-iso', 'nkit-gcz', 'tgc'),
 ):
-    '''GameCube disc images in ISO format, holding the data of the whole disc as stored on it.'''
+    '''GameCube disc images in ISO format, holding the data of the whole disc as stored on it.
+
+       RetroArch's database scanner only reads the serial number of images with the `.iso` extension, so the libretro ID
+       is the CRC32 of the file for others, such as `.gcm`. The derived libretro ID is always the serial number.'''
     __slots__ = ()
+
+    @property
+    def libretro_derived_id_first(self: Self) -> bool:
+        return self.path.suffix.lower() == '.gcm'
 
     @classmethod
     def _load(cls: type[GameCubeISO], file: FileObjectInfo) -> ROBinary:
@@ -449,6 +457,7 @@ class GameCubeISO(
 
 
 class GameCubeISZ(
+    UnscannedImageMixin,
     GameCubeISO,
     meta=_OpticalROMMeta,
     name='Nintendo GameCube Game Disc Image (ISZ)',
@@ -466,10 +475,12 @@ class GameCubeISZ(
     ),
     ra_hash=RAGameCubeHash,
     lr_crc=LibRetroDescriptorCRC,
+    libretro_derived_id=LibRetroGameCubeSerial,
 ):
     '''UltraISO compressed image of the corresponding disc.
 
-       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.'''
+       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.
+       The derived libretro ID is that of the disc.'''
     __slots__ = ()
 
     @property
@@ -518,6 +529,7 @@ class GameCubeRVZ(
 
 
 class GameCubeGCZ(
+    UnscannedImageMixin,
     GameCubeDisc,
     meta=_OpticalROMMeta,
     name='Nintendo GameCube Game Disc Image (GCZ)',
@@ -535,8 +547,12 @@ class GameCubeGCZ(
     ),
     ra_hash=RAGameCubeHash,
     lr_crc=LibRetroDescriptorCRC,
+    libretro_derived_id=LibRetroGameCubeSerial,
 ):
-    '''GameCube disc images in Dolphin's GCZ format.'''
+    '''GameCube disc images in Dolphin's GCZ format.
+
+       RetroArch's database scanner does not decode GCZ images, so the libretro ID is the CRC32 of the GCZ file. The
+       derived libretro ID is the serial number of the disc.'''
     __slots__ = ()
     _CANONICAL_IMAGE = True
 

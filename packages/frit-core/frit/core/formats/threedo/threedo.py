@@ -33,6 +33,7 @@ from ...rom.optical.base import (
     LibRetroSerial,
     OpticalMedia,
     OpticalROM,
+    UnscannedImageMixin,
     _OpticalROMMeta,
     load_ccd,
     load_chd,
@@ -634,6 +635,7 @@ class ThreeDOISO(
 
 
 class ThreeDOISZ(
+    UnscannedImageMixin,
     ThreeDOISO,
     meta=_OpticalROMMeta,
     name='3DO Interactive Multiplayer Disc Image (ISZ)',
@@ -650,10 +652,12 @@ class ThreeDOISZ(
     ),
     ra_hash=RAThreeDOHash,
     lr_crc=LibRetroDescriptorCRC,
+    libretro_derived_id=LibRetroSerial,
 ):
     '''UltraISO compressed image of the corresponding disc.
 
-       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.'''
+       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.
+       The derived libretro ID is that of the disc.'''
     __slots__ = ()
 
     @classmethod

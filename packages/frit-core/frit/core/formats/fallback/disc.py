@@ -27,6 +27,7 @@ from ...rom.optical.base import (
     LibRetroSerial,
     OpticalMedia,
     OpticalROM,
+    UnscannedImageMixin,
     _OpticalROMMeta,
     load_ccd,
     load_cue,
@@ -573,6 +574,7 @@ class GenericCCD(
 
 
 class GenericISZ(
+    UnscannedImageMixin,
     _GenericDescriptorImage,
     meta=_OpticalROMMeta,
     name='Generic ISZ disc image',
@@ -586,12 +588,14 @@ class GenericISZ(
     media_types=_IMAGE_MEDIA,
     ra_hash=RANotSupported,
     lr_crc=LibRetroDescriptorCRC,
+    libretro_derived_id=LibRetroSerial,
 ):
     '''UltraISO ISZ images that do not match any more specific format.
 
        The decoded sector data is exposed as one track and hashed for the standard ROM hashes.
 
-       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.'''
+       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.
+       The derived libretro ID is that of the disc.'''
     __slots__ = ()
 
     @classmethod
@@ -609,6 +613,17 @@ class GenericISZ(
         assert source is not None
         track = source.tracks[0]
         return OpticalMedia.CD if track.track_type is CUETrackType.MODE1_2352 else image_media(track.size)
+
+    @property
+    def _libretro_serial(self: Self) -> str | None:
+        # RetroArch detects serial numbers whichever platform the disc is for. LibRetroSerial adds the disc suffix.
+        assert self._disc_source is not None
+        return retroarch.disc_serial(self._disc_source, self.path.name)
+
+    @property
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        assert self._disc_source is not None
+        return retroarch.disc_crc_data(self._disc_source, self.path.name)
 
 
 class GenericMDS(

@@ -24,7 +24,7 @@ lazy from tests.core.formats.sony.conftest import Disc, build_track, exe
 lazy from tests.core.formats.sony.psp_builder import EXECUTABLE, image, sfo
 lazy from tests.core.formats.threedo.conftest import LAUNCHME, build_track as build_3do_track, user_data
 lazy from tests.isz_images import build_isz, mask
-lazy from tests.upstream_ids import check_libretro_id, libretro_crc
+lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_serial
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -50,6 +50,7 @@ def test_split_psp(tmp_path: Path, first: str, second: str) -> None:
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(sfo() + EXECUTABLE, usedforsecurity=False).hexdigest()
     # RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.
     check_libretro_id(rom, libretro_crc(primary))
+    assert rom.hashes['libretro_derived_id'] == f'{retroarch_serial(data, first)}|serial'
     assert rom.serial == 'UCUS00001'
     target = tmp_path / 'decoded.iso'
     PSPISO.convert(rom, target)
@@ -76,6 +77,9 @@ def test_generic_isz(
     assert rom['track01'] is rom['fs0']
     assert rom.hashes['sha256'] == hashlib.sha256(data).hexdigest()
     check_libretro_id(rom, libretro_crc(primary))
+    # RetroArch detects no serial number for the disc, and identifies it by the CRC32 of the data track.
+    assert rom.hashes['libretro_derived_id'] == libretro_crc(data)
+    assert rom.libretro_derived_id_first
 
     target = tmp_path / 'decoded.iso'
     destination.convert(rom, target)
@@ -141,6 +145,8 @@ def test_3do_conversion(tmp_path: Path, raw: bool) -> None:
     path.write_bytes(build_isz(data, sector=2352 if raw else 2048)[0])
     assert ThreeDOISZ.file_match(path) is FormatMatch.FULL_MATCH
     rom = ThreeDOISZ(path)
+    # RetroArch reads the sectors of the track as they are stored in a CHD image.
+    assert rom.hashes['libretro_derived_id'] == libretro_crc(data)
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(user_data()[0][:132] + LAUNCHME, usedforsecurity=False).hexdigest()
     output = tmp_path / 'game.iso'
     ThreeDOISO.convert(rom, output)

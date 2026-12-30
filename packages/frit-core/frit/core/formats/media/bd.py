@@ -14,6 +14,7 @@ from ...rom.optical.base import (
     LibRetroDescriptorCRC,
     LibRetroSerial,
     OpticalMedia,
+    UnscannedImageMixin,
     _OpticalROMMeta,
     load_chd,
     load_cue,
@@ -176,6 +177,7 @@ class BDVideoISO(
 
 
 class BDVideoISZ(
+    UnscannedImageMixin,
     BDVideoISO,
     meta=_OpticalROMMeta,
     name='BD-Video Disc Image (ISZ)',
@@ -187,10 +189,12 @@ class BDVideoISZ(
     media_types=_BD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroDescriptorCRC,
+    libretro_derived_id=LibRetroSerial,
 ):
     '''UltraISO compressed image of the corresponding disc.
 
-       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.'''
+       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.
+       The derived libretro ID is that of the disc.'''
     __slots__ = ()
 
     @classmethod

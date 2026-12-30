@@ -40,6 +40,7 @@ from ...rom.optical.base import (
     LibRetroSerial,
     OpticalMedia,
     OpticalROM,
+    UnscannedImageMixin,
     _OpticalROMMeta,
     load_ccd,
     load_chd,
@@ -611,6 +612,7 @@ class SaturnISO(
 
 
 class SaturnISZ(
+    UnscannedImageMixin,
     SaturnISO,
     meta=_OpticalROMMeta,
     name='Sega Saturn Disc Image (ISZ)',
@@ -628,10 +630,12 @@ class SaturnISZ(
     ),
     ra_hash=RASaturnHash,
     lr_crc=LibRetroDescriptorCRC,
+    libretro_derived_id=LibRetroSaturnSerial,
 ):
     '''UltraISO compressed image of the corresponding disc.
 
-       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.'''
+       RetroArch's database scanner does not decode ISZ images, so the libretro ID is the CRC32 of the ISZ file.
+       The derived libretro ID is that of the disc.'''
     __slots__ = ()
 
     @classmethod

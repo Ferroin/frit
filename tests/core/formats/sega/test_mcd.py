@@ -500,8 +500,9 @@ def test_raw_iso_always_has_libretro_serial(tmp_path: Path, product_code: bytes)
 
 
 def test_isz_libretro_id(tmp_path: Path) -> None:
-    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file.'''
-    check_isz_libretro_id(MegaCDISZ, tmp_path, build_track(raw=False))
+    '''RetroArch does not decode ISZ images, and identifies them by the CRC32 of the file. The derived ID is that of the disc.'''
+    check_isz_libretro_id(MegaCDISZ, tmp_path, build_track(raw=False), serial='T-12345')
+    check_isz_libretro_id(MegaCDISZ, tmp_path, build_track(raw=False), serial='T-12345-1', name='Game (Disc 2)')
 
 
 def test_bare_image_libretro_id(tmp_path: Path) -> None:
