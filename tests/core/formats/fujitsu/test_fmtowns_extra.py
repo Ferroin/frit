@@ -24,10 +24,19 @@ from frit.core.rom.base import ROMFSFile
 from frit.core.rom.magnetic.disk.td0 import td0_crc
 from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.core.formats.microsoft.helpers import Volume, dir_entry
-from tests.upstream_ids import check_ids
+from tests.upstream_ids import (
+    check_bare_image_ids,
+    check_ids,
+    check_libretro_id,
+    libretro_crc,
+    retroarch_chd_crc,
+    retroarch_cue_crc,
+    retroarch_serial,
+)
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.fallback import GenericTD0
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from tests.pregap_images import check_chd_pregap, check_cue_pregap
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -77,6 +86,45 @@ def test_fmtowns_iso_and_conversion(tmp_path: Path) -> None:
     chd_out = tmp_path / 'out.chd'
     FMTownsCHD.convert(rom, chd_out)
     assert FORMAT_REGISTRY.detect_format(chd_out) == [(FMTownsCHD, FormatMatch.FULL_MATCH)]
+
+
+def test_fmtowns_disc_libretro_id(tmp_path: Path) -> None:
+    '''BIN/CUE and CHD images are identified by the CRC32 of the data track, and ISO images only by serial number.'''
+    data = _build_fmtowns_iso()
+    check_bare_image_ids(FMTownsISO, tmp_path, data)
+    rom = FMTownsISO(tmp_path / 'libretro.iso')
+
+    cue = tmp_path / 'out.cue'
+    FMTownsCUE.convert(rom, cue)
+    assert retroarch_cue_crc(cue) == libretro_crc(data)
+    check_libretro_id(FMTownsCUE(cue), libretro_crc(data))
+
+    chd = tmp_path / 'out.chd'
+    FMTownsCHD.convert(rom, chd)
+    check_libretro_id(FMTownsCHD(chd), retroarch_chd_crc([('MODE1', data)]))
+
+
+def test_fmtowns_disc_libretro_serial(tmp_path: Path) -> None:
+    '''RetroArch detects the serial numbers of other systems, which it looks for in all disc images.'''
+    data = bytearray(_build_fmtowns_iso())
+    data[0x8008:0x8010] = b'PSP GAME'
+    data[0x1000:0x100a] = b'ULUS-99999'
+    serial = retroarch_serial(bytes(data), 'disc.iso')
+    assert serial == 'ULUS-99999'
+
+    iso = tmp_path / 'disc.iso'
+    iso.write_bytes(data)
+    rom = FMTownsISO(iso)
+    check_libretro_id(rom, f'{serial}|serial')
+    for fmt, name in ((FMTownsCUE, 'disc.cue'), (FMTownsCHD, 'disc.chd')):
+        fmt.convert(rom, tmp_path / name)
+        check_libretro_id(fmt(tmp_path / name), f'{serial}|serial')
+
+
+def test_fmtowns_disc_pregap(tmp_path: Path) -> None:
+    '''The pregap of the data track MUST be included, as RetroArch reads it.'''
+    check_cue_pregap(FMTownsCUE, tmp_path, 'MODE1/2048', _build_fmtowns_iso())
+    check_chd_pregap(FMTownsCHD, tmp_path, 'MODE1', _build_fmtowns_iso())
 
 
 def test_fmtowns_hdd_raw_and_hdi(tmp_path: Path) -> None:

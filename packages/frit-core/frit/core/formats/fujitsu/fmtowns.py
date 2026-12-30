@@ -30,6 +30,7 @@ from ...rom.optical.base import (
     ConcatenatedROMPart,
     DiscSource,
     LibRetroDescriptorCRC,
+    LibRetroSerial,
     OpticalMedia,
     OpticalROM,
     _OpticalROMMeta,
@@ -43,11 +44,13 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
+from ...rom.optical.retroarch import LibRetroBareImage
 from ...types.format import PRIORITY_HEURISTIC, PRIORITY_MULTI_FILE, FormatMatch, InvalidFormat
 lazy from ...file import open_file
 lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.magnetic.disk.mfm import read_mfm_track_sectors
+lazy from ...rom.optical import retroarch
 lazy from ...rom.optical.isz import isz_capacity, load_isz
 lazy from ...types.exceptions import FRITException
 lazy from ...util import file_size, stream_lock
@@ -274,6 +277,15 @@ class FMTownsDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
         return None
 
     @property
+    def _libretro_serial(self: Self) -> str | None:
+        # RetroArch detects serial numbers whichever platform the disc is for. LibRetroSerial adds the disc suffix.
+        return retroarch.disc_serial(self.__source, self.path.name)
+
+    @property
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        return retroarch.disc_crc_data(self.__source, self.path.name)
+
+    @property
     def info(self: Self) -> InfoDict:
         return super().info | {
             'volume_id': self.__disc.filesystem.name,
@@ -291,7 +303,7 @@ class FMTownsCUE(
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
-    lr_crc=LibRetroDescriptorCRC,
+    lr_crc=LibRetroSerial,
     converter=optical_converter('cue', 'fujitsu-fm-towns', 'ccd', 'chd', 'iso', 'isz', 'mds', 'nrg', 'toc'),
 ):
     '''FM Towns CD-ROM disc images in BIN/CUE format.'''
@@ -393,7 +405,7 @@ class FMTownsCHD(
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
-    lr_crc=LibRetroDescriptorCRC,
+    lr_crc=LibRetroSerial,
     converter=optical_converter(
         'chd-cd', 'fujitsu-fm-towns', 'ccd', 'cue', 'iso', 'isz', 'mds', 'nrg', 'toc', plugin_id='fujitsu_fmtowns',
     ),
@@ -415,7 +427,7 @@ class FMTownsISO(
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
-    lr_crc=LibRetroDescriptorCRC,
+    lr_crc=LibRetroBareImage,
     converter=optical_converter('iso', 'fujitsu-fm-towns', 'ccd', 'chd', 'cue', 'isz', 'mds', 'nrg', 'toc'),
 ):
     '''FM Towns single-track CD-ROM disc images in ISO format.'''

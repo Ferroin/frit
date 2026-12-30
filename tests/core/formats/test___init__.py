@@ -113,6 +113,7 @@ def test_media_libretro_cache_action(module: str) -> None:
 
 
 @pytest.mark.parametrize(('plugin_id', 'format_ids'), (
+    ('fujitsu_fmtowns', ('fujitsu-fm-towns-chd', 'fujitsu-fm-towns-cue')),
     ('nec_pcecd', ('nec-pc-engine-cd-chd', 'nec-pc-engine-cd-cue')),
     ('nec_pcfx', ('nec-pc-fx-chd', 'nec-pc-fx-cue')),
     ('philips_cdi', ('philips-cd-i-chd', 'philips-cd-i-cue')),
@@ -215,6 +216,7 @@ def test_nuon_cache_action() -> None:
 
 @pytest.mark.parametrize(('plugin_id', 'format_ids'), (
     ('fallback_disc', ('unknown-iso9660', 'unknown-udf')),
+    ('fujitsu_fmtowns', ('fujitsu-fm-towns-iso',)),
     ('media_bd', ('media-bd-video-iso',)),
     ('media_dvd', ('media-dvd-video-iso',)),
     ('media_sacd', ('media-sacd-iso',)),
