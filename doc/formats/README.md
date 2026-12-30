@@ -699,6 +699,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [LowRes NX program](./rom/lowresnx.md#lowres-nx-program) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [Lutro game package](./rom/lutro.md#lutro-game-package) | ✅ | ✅ | ❌ | — | ✅ |
 | [MediaTek JRA application package in JRA format](./UNSUPPORTED.md#mediatek-jra-application-package-in-jra-format) | ❌ | ❌ | ❌ | — | — |
+| [MediaTek MRE / Vogins VRE application in VXP format](./UNSUPPORTED.md#mediatek-mre--vogins-vre-application-in-vxp-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Windows CE / Windows Mobile / Tiger Gizmondo native ARM executable in PE32 format](./UNSUPPORTED.md#microsoft-windows-ce--windows-mobile--tiger-gizmondo-native-arm-executable-in-pe32-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Windows CE / Windows Mobile installation cabinet with binary manifest](./UNSUPPORTED.md#microsoft-windows-ce--windows-mobile-installation-cabinet-with-binary-manifest) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Windows CE / Windows Mobile installation cabinet with XML manifest](./UNSUPPORTED.md#microsoft-windows-ce--windows-mobile-installation-cabinet-with-xml-manifest) | ❌ | ❌ | ❌ | — | — |
