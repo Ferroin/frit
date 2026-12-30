@@ -6,6 +6,7 @@
 from typing import TYPE_CHECKING
 lazy import json
 lazy import os
+lazy import zlib
 
 lazy from dataclasses import replace
 lazy from io import BytesIO
@@ -47,12 +48,22 @@ def clear_environments() -> Iterator[None]:
     rom_environment_module._clear()
 
 
-def test_lrid(get_test_data: Callable[[str], Path]) -> None:
-    '''The lrid command MUST print the libretro CRC of the ROM.'''
+@pytest.mark.parametrize('options', ((), ('--derived',)))
+def test_lrid(options: tuple[str, ...], get_test_data: Callable[[str], Path]) -> None:
+    '''The lrid command MUST print the libretro CRC of the ROM, which is also the derived ID for most formats.'''
     path = get_test_data('240pee.nes')
-    result = CliRunner().invoke(info_module.lrid, ('--format', INES, '--no-autopatch', str(path)))
+    result = CliRunner().invoke(info_module.lrid, ('--format', INES, '--no-autopatch', *options, str(path)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert result.output == f'{iNES(path, autopatch=False).hashes["libretro_crc"]}\n'
+
+
+def test_lrid_derived(tmp_path: Path) -> None:
+    '''The derived ID of a .love package MUST be the one RetroArch gives .lutro packages.'''
+    path = tmp_path / 'game.love'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('main.lua', '')
+    outputs = [CliRunner().invoke(info_module.lrid, (*options, str(path))).output for options in ((), ('--derived',))]
+    assert outputs == [f'{zlib.crc32(path.read_bytes()):08X}|crc\n', '00000000|crc\n']
 
 
 def test_rahash(get_test_data: Callable[[str], Path]) -> None:

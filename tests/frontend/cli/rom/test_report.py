@@ -68,7 +68,9 @@ def _summary(result: Any) -> tuple[int, int, int]:
 def _read_csv(path: Path) -> list[dict[str, str]]:
     '''Read a CSV report, checking that it uses the Excel dialect and has the expected header.'''
     raw = path.read_bytes()
-    assert raw.startswith(b'path,match,formats,autopatched,media,size,crc32,md5,sha1,sha256,retroachievements_hash,libretro_id\r\n')
+    assert raw.startswith(
+        b'path,match,formats,autopatched,media,size,crc32,md5,sha1,sha256,retroachievements_hash,libretro_id,libretro_derived_id\r\n',
+    )
 
     with open(path, encoding='utf-8', newline='') as file:
         return list(csv.DictReader(file, dialect='excel'))
@@ -103,6 +105,7 @@ def test_csv_report(workers: int, nes_data: bytes, tmp_path: Path, monkeypatch: 
         'sha256': rom.hashes['sha256'],
         'retroachievements_hash': rom.hashes['retroachievements_hash'],
         'libretro_id': rom.hashes['libretro_crc'],
+        'libretro_derived_id': rom.hashes['libretro_derived_id'],
     }
     assert rows == [expected, expected | {'path': os.path.join('sub', 'deeper', 'other.nes')}]
 

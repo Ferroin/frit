@@ -39,8 +39,9 @@ if TYPE_CHECKING:
 
     from .._report import Row
 
-COLUMNS: Final = ('path', 'libretro_id', 'database', 'name', 'rom_name')
+COLUMNS: Final = ('path', 'libretro_id', 'libretro_derived_id', 'database', 'name', 'rom_name')
 DEFAULT_REPORT_NAME: Final = 'frit-lr-report'
+_DATABASE_COLUMN: Final = COLUMNS.index('database')
 _MATCH_LEVEL_TYPE: Final = click.Choice(tuple(m.name for m in FormatMatch if m is not FormatMatch.UNDETECTABLE), case_sensitive=False)
 
 type _DatabaseOptions = tuple[Path | None, tuple[str, ...], int, Path, int, EntryFilter | None]
@@ -82,16 +83,16 @@ def _describe(
 
     subject = MatchSubject(load_rom(path, formats, options, chosen=chosen))
     relative = str(path.relative_to(options.root))
-    identifier = subject.identifier('libretro_crc')
+    identifiers = (subject.identifier('libretro_crc'), subject.identifier('libretro_derived_id'))
     result = collection.match_subject_filtered(subject)
     matches = result.matches
 
     if not matches:
-        return ((relative, identifier, None, None, None, bool(result.filtered)),)
+        return ((relative, *identifiers, None, None, None, bool(result.filtered)),)
 
     return tuple(
         (
-            relative, identifier, match.database.name,
+            relative, *identifiers, match.database.name,
             cast('str | None', match.entry.extra.get('name', match.entry.name)),
             cast('str | None', match.entry.extra.get('rom_name', match.entry.items[0].name if match.entry.items else None)),
             False,
@@ -134,9 +135,9 @@ def report(
 
        Scans files and archive members, and asks which format to load
        ROMs as when several match equally well, as rom report does. Each
-       row lists the ROM's relative path and libretro ID, the database
-       name, and the matched record's name and rom_name. Multiple matches
-       get one row each. Unavailable IDs and unmatched database fields
+       row lists the ROM's relative path, libretro ID, and derived
+       libretro ID, the database name, and the matched record's name and
+       rom_name. Multiple matches get one row each. Unavailable IDs and unmatched database fields
        are left empty.
 
        The report is written to REPORTFILE, which must not exist, or to
@@ -191,7 +192,7 @@ def report(
 
     rows = sorted(result.items, key=lambda row: str(row[0]))
     paths = {row[0] for row in rows}
-    matched = {row[0] for row in rows if row[2] is not None}
+    matched = {row[0] for row in rows if row[_DATABASE_COLUMN] is not None}
     filtered = {row[0] for row in rows if row[-1]}
     write_report(output, report_format, COLUMNS, [row[:-1] for row in rows])
     summary = {

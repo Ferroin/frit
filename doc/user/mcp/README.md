@@ -141,7 +141,7 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `rom_format_list` | None | Sorted ROM format IDs. |
 | `rom_format_info` | `format_id` | ROM format metadata. |
 | `rom_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
-| `lr_crc` | `data`, `filename` | Libretro CRC identifier. |
+| `lr_crc` | `data`, `filename` | Libretro CRC identifier, or the derived one with `derived`. |
 | `lr_lookup` | `data`, `filename` | Local libretro match results (`matched`, `matches`, `filtered`, `errors`). Accepts [`filters`](#filtering-database-entries). |
 | `db_list` | None | The databases that FRIT manages, keyed by database ID, with the state of their local copies. |
 | `db_update` | `db_id` (one ID or a list) | Fetch a database and parse it for matching; optional `force` and `match`. Returns whether the parsed data was updated, how many databases it holds, whether it is `incomplete`, and the files that could not be parsed. |
@@ -581,12 +581,12 @@ counts these ROMs there instead of in `ignored`, and also gives the number of DA
 `filtered_entries`. Each row has the `path` of the ROM relative to
 `directory`, its `format`, and the `format_match` level of its detection. `rom_report` rows hold the ROM metadata
 under `rom`, and match rows hold the match results under `matches`, rather than the flat columns of the CLI reports.
-`lr_report` rows also give the `libretro_id`.
+`lr_report` rows also give the `libretro_id` and the `libretro_derived_id`.
 
 ## Libretro
 
 `lr_crc` and `lr_lookup` accept the same ROM data and format options as `rom_info`. `lr_crc` returns the
-same identifier as `frit lr crc`.
+same identifier as `frit lr crc`, or as `frit lr crc --derived` if `derived` is true.
 
 `lr_lookup` matches against the `libretro` [database](../cli/README.md#databases), as fetched by `db_update`, or kept
 by RetroArch on the server if it has not been fetched, parsing its files first if needed. If there is no copy of

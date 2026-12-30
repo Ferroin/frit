@@ -296,6 +296,10 @@ def rahash(
 
 @click.command(name='crc')
 @click.option(
+    '--derived', is_flag=True, default=False,
+    help='Print the derived libretro ID, which identifies the game rather than the file.',
+)
+@click.option(
     '--format', 'fmt', default=None,
     type=ROM_ID_TYPE, metavar='FORMAT',
     help='Assume the ROM is the specified format instead of attempting to auto-detect.',
@@ -341,8 +345,14 @@ def lrid(
     exclude_rom_formats: Sequence[str] = (),
     exclude_patch_formats: Sequence[str] = (),
     exclude_container_formats: Sequence[str] = (),
+    derived: bool = False,
 ) -> None:
     '''Print the libretro ID of a ROM.
+
+       This is the ID that RetroArch's database scanner records for the
+       file. With --derived, it is the one the scanner would record for
+       the same game in a format whose contents it reads, which is only
+       different for some formats, such as compressed disc images.
 
        In the human output format, the value is printed as a raw,
        unquoted string on a line by itself, so it is not interpreted as
@@ -365,7 +375,7 @@ def lrid(
     with open_rom(
         ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats,
     ) as rom, processing_status('Hashing ROM'):
-        output = rom.hashes['libretro_crc']
+        output = rom.hashes['libretro_derived_id' if derived else 'libretro_crc']
     emit_output(output)
 
 

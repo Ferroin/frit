@@ -262,7 +262,7 @@ def test_lr_report_managed(tools: Tools, roms: Path, monkeypatch: pytest.MonkeyP
     assert result['reported'] == 1
     row, = json.loads(result['report'])['rows']
     assert row['matches'] == []
-    assert 'libretro_id' in row
+    assert row['libretro_id'] == row['libretro_derived_id'] is not None
     assert len(collection.subjects) == 1
 
 

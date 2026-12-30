@@ -311,7 +311,11 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             subject = MatchSubject(rom)
             result = collection.match_subject_filtered(subject)
             return _Described(
-                row={'libretro_id': subject.identifier('libretro_crc'), 'matches': [match.serializable_info for match in result.matches]},
+                row={
+                    'libretro_id': subject.identifier('libretro_crc'),
+                    'libretro_derived_id': subject.identifier('libretro_derived_id'),
+                    'matches': [match.serializable_info for match in result.matches],
+                },
                 filtered=bool(result.filtered) and not result.matches,
             )
 

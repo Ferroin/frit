@@ -27,6 +27,7 @@ lazy from frit.core.rom.hash import LibRetroCRC
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.rom.info import info
 lazy from frit.frontend.cli.util import ExitStatus
+lazy from tests.dolphin_images import build_gamecube_image
 lazy from tests.frontend.cli.helpers import log_messages
 lazy from tests.frontend.report_library import make_report_library
 lazy from tests.helpers import FetchGeneration
@@ -34,7 +35,7 @@ lazy from tests.helpers import FetchGeneration
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Final, Self
+    from typing import Any, Final, Self
 
     from frit.core.dat.plugin import FetchProgress
 
@@ -184,12 +185,12 @@ def test_report(
     archive_path = os.path.join('archive.zip', 'game.sms')
     identifier = None if report_format == 'yaml' else f'{crc.hex().upper()}|crc'
     other_id = None if report_format == 'yaml' else f'{zlib.crc32(other):08X}|crc'
-    columns = ['path', 'libretro_id', 'database', 'name', 'rom_name']
+    columns = ['path', 'libretro_id', 'libretro_derived_id', 'database', 'name', 'rom_name']
     expected = [
-        [archive_path, identifier, 'Master System', 'Game', 'original.sms'],
-        [archive_path, identifier, 'Master System', None, 'alternate.sms'],
-        [archive_path, identifier, 'Other', 'Name only', None],
-        [os.path.join('nested', 'other.sms'), other_id, None, None, None],
+        [archive_path, identifier, identifier, 'Master System', 'Game', 'original.sms'],
+        [archive_path, identifier, identifier, 'Master System', None, 'alternate.sms'],
+        [archive_path, identifier, identifier, 'Other', 'Name only', None],
+        [os.path.join('nested', 'other.sms'), other_id, other_id, None, None, None],
     ]
     if report_format == 'csv':
         with output.open(encoding='utf-8', newline='') as stream:
@@ -389,7 +390,7 @@ def test_worker_collection(lr_config: Path, tmp_path: Path) -> None:
         scanned = module._worker_collection((root, (), 1, tmp_path / 'cache', 10, None))
         assert [db.name for db in scanned] == ['First']
         # Also exercise _describe with collection=None so it resolves via _worker_collection.
-        from typing import Any, cast
+        from typing import cast
 
         from frit.core.types.exceptions import FRITException
         from frit.core.types.format import FormatMatch
@@ -452,9 +453,47 @@ def test_filtered(workers: int, lr_config: Path, get_test_data: Callable[[str], 
     result = runner.invoke(CLI, (*report, '-X', 'Game', str(roms), str(tmp / 'none.json')))
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == {'reported': 1, 'matched': 0, 'filtered': 1, 'ignored': 0, 'errors': 0}
-    assert json.loads((tmp / 'none.json').read_text(encoding='utf-8')) == [
-        {'path': 'game.sms', 'libretro_id': f'{crc.hex().upper()}|crc', 'database': None, 'name': None, 'rom_name': None},
-    ]
+    identifier = f'{crc.hex().upper()}|crc'
+    assert json.loads((tmp / 'none.json').read_text(encoding='utf-8')) == [{
+        'path': 'game.sms', 'libretro_id': identifier, 'libretro_derived_id': identifier, 'database': None, 'name': None, 'rom_name': None,
+    }]
+
+
+def test_derived_identifier(lr_config: Path, tmp_path: Path) -> None:
+    '''Images RetroArch identifies by the CRC32 of the file MUST match the entry for the serial number of the disc by default.'''
+    roms = tmp_path / 'roms'
+    roms.mkdir()
+    path = roms / 'game.gcm'
+    path.write_bytes(build_gamecube_image())
+    databases = tmp_path / 'lr_db'
+    databases.mkdir()
+    database = databases / 'Nintendo - GameCube.rdb'
+    database.write_bytes(_make_rdb(({'name': 'Test Game', 'serial': b'DL-DOL-GTSE-USA'},)))
+
+    def run(*args: str) -> Any:
+        result = CliRunner().invoke(CLI, ('-c', str(lr_config), '--output-format', 'json', *args))
+        assert result.exit_code == ExitStatus.SUCCESS, result.output
+        return json.loads(result.stdout)
+
+    identifier = f'{zlib.crc32(path.read_bytes()):08X}|crc'
+    assert (run('lr', 'crc', str(path)), run('lr', 'crc', '--derived', str(path))) == (identifier, 'DL-DOL-GTSE-USA|serial')
+
+    for command in (('lr', 'lookup'), ('dat', 'match', str(database)), ('dat', 'match', '--min-match', 'derived_identifier', str(database))):
+        assert [(match['entry'], match['kind']) for match in run(*command, str(path))['matches']] == [('Test Game', 'DERIVED_IDENTIFIER')]
+    assert run('dat', 'match', '--min-match', 'IDENTIFIER', str(database), str(path))['matches'] == []
+
+    output = tmp_path / 'lr.json'
+    assert run('lr', 'report', '--report-format', 'json', str(roms), str(output))['matched'] == 1
+    assert json.loads(output.read_text(encoding='utf-8')) == [{
+        'path': 'game.gcm', 'libretro_id': identifier, 'libretro_derived_id': 'DL-DOL-GTSE-USA|serial',
+        'database': 'Nintendo - GameCube', 'name': 'Test Game', 'rom_name': None,
+    }]
+
+    output = tmp_path / 'dat.json'
+    assert run('dat', 'report', '--report-format', 'json', str(database), str(roms), str(output))['matched'] == 1
+    assert [(row['game'], row['status']) for row in json.loads(output.read_text(encoding='utf-8'))] == [('Test Game', 'DERIVED_IDENTIFIER')]
+    strict = run('dat', 'report', '--min-match', 'IDENTIFIER', str(database), str(roms), str(tmp_path / 'strict.csv'))
+    assert (strict['matched'], strict['ignored']) == (0, 1)
 
 
 @pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)))

@@ -12,6 +12,7 @@
             {
                 "format": "m3u",
                 "format_match": "HEURISTIC_MATCH",
+                "libretro_derived_id": "00000000|crc",
                 "libretro_id": "00000000|crc",
                 "matches": [],
                 "path": "list.m3u"
@@ -19,6 +20,7 @@
             {
                 "format": "nintendo-entertainment-system-ines",
                 "format_match": "FULL_MATCH",
+                "libretro_derived_id": "<crc32 of loose.nes>|crc",
                 "libretro_id": "<crc32 of loose.nes>|crc",
                 "matches": [],
                 "path": "loose.nes"
@@ -26,6 +28,7 @@
             {
                 "format": "sega-master-system-modern",
                 "format_match": "PARTIAL_STRUCTURE_MATCH",
+                "libretro_derived_id": "<crc32 of patched.sms, patched>|crc",
                 "libretro_id": "<crc32 of patched.sms, patched>|crc",
                 "matches": [
                     {
@@ -97,6 +100,7 @@
             {
                 "format": "atari-2600",
                 "format_match": "POSSIBLE_MATCH",
+                "libretro_derived_id": "<crc32 of tied.bin>|crc",
                 "libretro_id": "<crc32 of tied.bin>|crc",
                 "matches": [],
                 "path": "tied.bin"
@@ -104,6 +108,7 @@
             {
                 "format": "unknown-cue",
                 "format_match": "FULL_MATCH",
+                "libretro_derived_id": "<crc32 of game.bin>|crc",
                 "libretro_id": "<crc32 of game.bin>|crc",
                 "matches": [],
                 "path": "disc/game.cue"
@@ -111,6 +116,7 @@
             {
                 "format": "sega-master-system-modern",
                 "format_match": "FULL_MATCH",
+                "libretro_derived_id": "<crc32 of inner.sms>|crc",
                 "libretro_id": "<crc32 of inner.sms>|crc",
                 "matches": [
                     {
@@ -180,6 +186,7 @@
             {
                 "format": "nintendo-entertainment-system-ines",
                 "format_match": "FULL_MATCH",
+                "libretro_derived_id": "<crc32 of first.nes>|crc",
                 "libretro_id": "<crc32 of first.nes>|crc",
                 "matches": [],
                 "path": "pack.zip/first.nes"
@@ -187,6 +194,7 @@
             {
                 "format": "sega-master-system-modern",
                 "format_match": "PARTIAL_STRUCTURE_MATCH",
+                "libretro_derived_id": "<crc32 of second.sms>|crc",
                 "libretro_id": "<crc32 of second.sms>|crc",
                 "matches": [],
                 "path": "pack.zip/second.sms"

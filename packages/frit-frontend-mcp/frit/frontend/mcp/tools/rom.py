@@ -225,8 +225,13 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         *,
         file_path: str | None = None,
         files: dict[str, str] | None = None,
+        derived: bool = False,
     ) -> dict[str, Any]:
         '''Return the libretro CRC identifier of submitted ROM bytes.
+
+        This is the ID that RetroArch's database scanner records for the file. If derived is true, it is the one that the
+        scanner would record for the same game in a format whose contents it reads, which is only different for some
+        formats, such as compressed disc images.
 
         Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         Automatic patch discovery is disabled, as for rom_info.
@@ -238,6 +243,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         with submitted_source(data, filename, file_path, files) as (path, name):
             return _worker.lr_crc(
                 state.roms, path, name, options, cache=state.snapshot.config.cache if file_path is not None else None,
+                derived=derived,
             )
 
     def ra_hash(
