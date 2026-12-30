@@ -391,6 +391,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sony PlayStation 2 disc image in CD-style CHD format](./rom/sony.md#sony-playstation-2-disc-image-in-cd-style-chd-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sony PlayStation 2 disc image in cdrdao TOC format](./rom/sony.md#sony-playstation-2-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sony PlayStation 2 disc image in CHD format](./rom/sony.md#sony-playstation-2-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Sony PlayStation 2 disc image in CISO v2 format](./UNSUPPORTED.md#sony-playstation-2-disc-image-in-ciso-v2-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 2 disc image in CloneCD format](./rom/sony.md#sony-playstation-2-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sony PlayStation 2 disc image in CSO format](./rom/sony.md#sony-playstation-2-disc-image-in-cso-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sony PlayStation 2 disc image in ISO format](./rom/sony.md#sony-playstation-2-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
