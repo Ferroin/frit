@@ -70,7 +70,8 @@ def retroarch_cue_crc(cue: Path) -> str | None:
        track or the end of its file, with every INDEX converted to a byte offset as if sectors held 2352 bytes. A first
        AUDIO track starting with the sync pattern of a raw sector counts as a CD-i data track. The ID is the CRC32 of
        the selected span of its file. There is none if an INDEX has an invalid time, which it can also have if
-       the sheet does not end in a line break, as described for _cue_tokens(). The fallback to the first track of a
+       the sheet does not end in a line break, as described for _cue_tokens(), or if the span extends past the end of its
+       file, unless it starts at the beginning of the file, which is then read whole. The fallback to the first track of a
        second session is not followed.'''
     tokens = _cue_tokens(cue.read_text())
     largest = 0
@@ -125,6 +126,8 @@ def retroarch_cue_crc(cue: Path) -> str | None:
     if best is None:
         return None
     path, offset, size = best
+    if offset and offset + size > path.stat().st_size:
+        return None
     with path.open('rb') as stream:
         stream.seek(offset)
         return libretro_crc(stream.read(size))

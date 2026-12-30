@@ -514,7 +514,10 @@ def disc_serial(source: DiscSource, name: str, *, suffix_name: str = '') -> str 
        The serial number is read as described for serial(), with the disc suffix given by `suffix_name`, which is none
        by default, from the span cue_track() selects for BIN/CUE images, the track chd_track() selects for CHD images,
        with its pregap, and the whole file of the first track that is not an AUDIO track for GDI images. None is returned
-       for other images. Use LibRetroBareImage for images without a descriptor.'''
+       for other images. Use LibRetroBareImage for images without a descriptor.
+
+       As intfstream_file_get_serial_fd() does, None is also returned if the part of a BIN/CUE span that is searched
+       starts after the beginning of its file and extends past the end of it.'''
     suffix = name.lower().rpartition('.')[2]
 
     if source.chd is not None:
@@ -528,6 +531,8 @@ def disc_serial(source: DiscSource, name: str, *, suffix_name: str = '') -> str 
         if span is None or span[1] < 0 or (file := source.files.get(span[0])) is None:
             return None
         data, offset, size = file, span[1], min(span[2], _SERIAL_PROBE_SPAN)
+        if offset and offset + size > _size(file):
+            return None
     elif suffix == 'gdi':
         # The offset of the track in its file is ignored.
         first = next((track for track in source.tracks if track.track_type is not CUETrackType.AUDIO), None)
@@ -548,7 +553,10 @@ def disc_crc_data(source: DiscSource, name: str) -> ROMPart | None:
        This is the span cue_track() selects for BIN/CUE images, the track chd_track() selects for CHD images, with its
        pregap, and the file gdi_find_track_internal() selects for GDI images, which is the largest file holding a track
        that is not an AUDIO track, the first of equally large ones. None is returned for other images, which RetroArch
-       identifies only by serial number or by the CRC32 of the whole file, and if no data is selected.'''
+       identifies only by serial number or by the CRC32 of the whole file, and if no data is selected.
+
+       A BIN/CUE span that extends past the end of its file is read as the whole file if it starts at the beginning, as
+       by task_database_crc_open(). RetroArch fails to read any other such span, so None is returned.'''
     if source.chd is not None:
         return _chd_data(source.chd, source.tracks, first=False)
 
@@ -570,8 +578,12 @@ def disc_crc_data(source: DiscSource, name: str) -> ROMPart | None:
         return None
 
     file_name, offset, size = span
-    available = max(0, _size(file) - offset)
-    return ROMFile(file=file, start=min(offset, _size(file)), size=min(size, available), name=file_name)
+    available = _size(file) - offset
+
+    if offset and size > available:
+        return None
+
+    return ROMFile(file=file, start=offset, size=min(size, available), name=file_name)
 
 
 def _read_all(part: ROBinary) -> bytes:
