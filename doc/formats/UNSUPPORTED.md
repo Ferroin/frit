@@ -1440,6 +1440,20 @@ dumps. A complete specification of the `.pgm` layout and freely licensed sample 
 Signetics 2650 cassette binary format starting with byte `0x02` and a big-endian load address; documentation of how VC
 4000 `.tvc` files differ from Elektor TV Games Computer `.tvc` files and freely licensed samples are still needed.
 
+### Java ME
+
+#### SquirrelJME class library container in SQC format
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.sqc`
+
+SquirrelJME class library container bundling compiled runtime suites for the SquirrelJME virtual machine. Complete
+documentation of the binary container header and suite directory layout from SquirrelJME's NanoCoat loader is required
+to establish detection and parsing.
+
+[SquirrelJME repository](https://github.com/SquirrelJME/SquirrelJME),
+[Libretro SquirrelJME documentation](https://docs.libretro.com/library/squirreljme/)
+
 ### Jupiter Cantab Jupiter Ace
 
 #### Jupiter Cantab Jupiter Ace cassette image in TAP format
