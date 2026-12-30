@@ -23,6 +23,7 @@ import pytest
 from frit.core.rom.optical import retroarch
 from frit.core.rom.optical.retroarch import LibRetroBareImage, detect_system, ps2_serial, psp_serial, serial, wii_serial
 lazy from frit.core.file import open_file
+lazy from frit.core.formats.fallback.disc import GenericCUE
 lazy from frit.core.formats.sony.ps1 import PlayStationCUE, PlayStationRaw
 lazy from frit.core.rom.base import ROMFile
 lazy from frit.core.rom.optical.base import DiscSource, load_chd, load_cue
@@ -30,6 +31,7 @@ lazy from frit.core.rom.optical.cue import CUETrack, CUETrackType
 lazy from frit.core.rom.systems import dreamcast, gamecube, megacd, playstation, saturn
 lazy from tests.core.formats.sony.conftest import Disc, build_track, exe
 lazy from tests.core.rom.optical.chd.builder import build_v5_uncompressed, cht2
+lazy from tests.upstream_ids import check_libretro_id, retroarch_cue_crc
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -355,6 +357,47 @@ def test_disc_serial_and_crc_data() -> None:
     toc = _source('disc.toc', b'CD_ROM\n', {'a.bin': data})
     assert retroarch.disc_serial(toc, 'disc.toc') is None
     assert retroarch.disc_crc_data(toc, 'disc.toc') is None
+
+
+@pytest.mark.parametrize(('lead', 'tail', 'expected_serial', 'has_crc'), (
+    pytest.param(0, 0, 'ULUS-10041', True, id='from-start'),
+    pytest.param(1, 0, None, False, id='offset'),
+    # Only the part that is searched for a serial number has to be in the file.
+    pytest.param(1, 600 * 1024, 'ULUS-10041', False, id='offset-large'),
+))
+def test_cue_span_past_end(lead: int, tail: int, expected_serial: str | None, has_crc: bool) -> None:
+    '''A span that extends past the end of its file is only read if it starts at the beginning of the file.'''
+    track = bytearray(0x10000)
+    track[0x8008:0x8010] = b'PSP GAME'
+    track[0x9000:0x900a] = b'ULUS-10041'
+    data = bytes(lead * 2352) + track + bytes(tail)
+    sheet = _sheet(
+        'FILE "a.bin" BINARY', 'TRACK 01 MODE1/2048', f'INDEX 01 00:00:{lead:02}', 'TRACK 02 AUDIO', 'INDEX 01 00:10:00',
+    )
+    source = _source('disc.cue', sheet, {'a.bin': data})
+
+    assert retroarch.disc_serial(source, 'disc.cue') == expected_serial
+    crc_data = retroarch.disc_crc_data(source, 'disc.cue')
+    if has_crc:
+        assert crc_data is not None
+        assert crc_data.read() == data
+    else:
+        assert crc_data is None
+
+
+@pytest.mark.parametrize('start', (0, 10))
+def test_cue_span_past_end_image(tmp_path: Path, start: int) -> None:
+    '''Tracks with 2048-byte sectors can span past the end of their file, as RetroArch computes offsets for 2352-byte sectors.'''
+    (tmp_path / 'disc.bin').write_bytes(b'\1' * 200 * 2048 + bytes(10 * 2352))
+    path = tmp_path / 'disc.cue'
+    path.write_text(
+        f'FILE "disc.bin" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:{start:02}\n'
+        '  TRACK 02 AUDIO\n    INDEX 01 00:02:50\n',
+    )
+    expected = retroarch_cue_crc(path)
+
+    assert (expected is None) is bool(start)
+    check_libretro_id(GenericCUE(path), expected)
 
 
 def test_disc_crc_data_gdi() -> None:
