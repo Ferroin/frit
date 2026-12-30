@@ -418,11 +418,12 @@ from ordinary soundtrack tones.
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.gam`
 
-The documented layout stores a 6502 entry point at `0x40` and a data offset at `0x42`. Support needs
-a reliable discriminator and a description of the game information block across device models.
-No freely licensed GAM sample was found.
+The documented layout stores a 6502 entry point at `0x40` and a data offset at `0x42`, and is also used by BBK Longman
+4980 / 4988 dictionaries. Support needs a reliable discriminator and a description of the game information block across
+device models. No freely licensed GAM sample was found.
 
-[Libretro core documentation](https://docs.libretro.com/library/bbkemu/),
+[Libretro BBKEmu core documentation](https://docs.libretro.com/library/bbkemu/),
+[Libretro GAM4980 core documentation](https://docs.libretro.com/library/gam4980/),
 [Format documentation](https://github.com/AloysHF/BBKEmu/blob/4debb45c12ced0fc65da5229a1ee96f7a5fec5e8/docs/Game-File-Formats.md)
 
 ### Bit Corporation Gamate
