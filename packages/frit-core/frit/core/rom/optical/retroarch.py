@@ -558,7 +558,7 @@ def chd_serial(chd: CHDFile, tracks: Sequence[CUETrack], *, suffix_name: str = '
             except CHDMissingParentError:
                 if scannable is None:
                     scannable = len(data) // _SCAN_WINDOW * _SCAN_WINDOW
-                sector = bytes(sector_size)
+                sector = bytes(min(sector_size, track.size - len(data)))
             if not sector:
                 break
             data += sector
