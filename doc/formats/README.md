@@ -842,6 +842,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sega Dreamcast VMU flash image](./UNSUPPORTED.md#sega-dreamcast-vmu-flash-image) | ❌ | ❌ | ❌ | — | — |
 | [Sega Genesis / Mega Drive sound rip in GYM format](./UNSUPPORTED.md#sega-genesis--mega-drive-sound-rip-in-gym-format) | ❌ | ❌ | ❌ | — | — |
 | [Sega Lindbergh extracted arcade game dump](./UNSUPPORTED.md#sega-lindbergh-extracted-arcade-game-dump) | ❌ | ❌ | ❌ | — | — |
+| [Sega Lindbergh Linux Loader launcher descriptor](./UNSUPPORTED.md#sega-lindbergh-linux-loader-launcher-descriptor) | ❌ | ❌ | ❌ | — | — |
 | [Sega Saturn sound rip in SSF format](./rom/sega.md#sega-saturn-sound-rip-in-ssf-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sega TMSS boot firmware image](./rom/sega.md#sega-tmss-boot-firmware-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum multi-load snapshot in SLT format](./rom/sinclair.md#sinclair-zx-spectrum-multi-load-snapshot-in-slt-format) | ⚠️ | ✅ | ❌ | — | ❌ |
