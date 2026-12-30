@@ -2090,7 +2090,7 @@ track/sector records.
 #### Sharp X68000 disk image in XDF / HDM format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.xdf`, `.hdm`, `.2hd`
+- **File Extensions**: `.xdf`, `.hdm`, `.2hd`, `.dup`
 
 Headerless 1,232 KiB (1,261,568 bytes; 77 tracks × 2 sides × 8 sectors × 1,024 bytes) images holding a Human68k FAT12
 volume.
