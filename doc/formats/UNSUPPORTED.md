@@ -612,6 +612,20 @@ produces 32 KiB homebrew images, so detection needs extension or known hashes fo
 
 Freely licensed samples: [PVong 0.1](https://github.com/joffb/pvong/releases/download/0.1/pvong.bin) (`MIT`, [license](https://github.com/joffb/pvong/blob/a8d044bf3b39122159cf3f174696dea900edf37e/LICENSE.md))
 
+### ChaiLove
+
+#### ChaiLove loose game script
+
+- **Support Planned**: Yes
+- **File Extensions**: Entry script `.chai` (conventionally `main.chai`) and optional companion asset files in the same directory
+
+Plain-text ChaiScript game entry script defining ChaiLove callbacks (`load`, `update`, `draw`) and optionally
+referencing loose companion assets in the same directory mounted via PhysicsFS. Detection relies on the `.chai`
+extension and ChaiLove API structure; FRIT has no selection path for this format.
+
+[Libretro ChaiLove documentation](https://docs.libretro.com/library/chailove/),
+[libretro-chailove repository](https://github.com/libretro/libretro-chailove)
+
 ### Clydeware GameTank
 
 #### Clydeware GameTank raw cartridge dump in GTR format
