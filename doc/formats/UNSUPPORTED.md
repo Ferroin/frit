@@ -1760,7 +1760,7 @@ FRIT has no selection path for this format.
 #### NTT DoCoMo i-appli with binary ADF descriptor
 
 - **Support Planned**: Documentation Required
-- **File Extensions**: Descriptor `.adf`, application archive `.jar`, optional security and storage data `.sec` and `.sto`
+- **File Extensions**: Descriptor `.adf`, application archive `.jar`, optional security and storage data `.sec`, `.sto`, `.sp`, and `.sp0`–`.sp9`
 
 The binary descriptor stores metadata offsets and lengths, including the main class and package URL.
 Support needs reliable identification, an authoritative application-name offset, and confirmation
