@@ -412,6 +412,19 @@ is required, along with representative `.bigpimg` samples to verify detection an
 [BigPEmu User Manual](https://www.richwhitehouse.com/jaguar/index.php?content=userman#bigpimg),
 [BigPEmu FAQ](https://www.richwhitehouse.com/jaguar/index.php?content=faq#q_nochuds)
 
+### Atari ST
+
+#### Atari ST HatariB GEMDOS hard disk directory in GEM format
+
+- **Support Planned**: Yes
+- **File Extensions**: Marker `.gem` and adjacent directory sharing the `.gem` file's base name
+
+HatariB uses an empty or dummy `.gem` marker file next to a host directory of the same base name to mount that
+directory as an emulated GEMDOS hard drive. Detection relies on the `.gem` extension and the matching sibling directory;
+FRIT has no selection path for this format.
+
+[HatariB repository](https://github.com/bbbradsmith/hatariB)
+
 ### Bandai / Benesse Pocket Challenge V2
 
 #### Bandai / Benesse Pocket Challenge V2 cartridge dump
