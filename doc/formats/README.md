@@ -461,6 +461,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Amstrad PCW disk image in DSK format](./UNSUPPORTED.md#amstrad-pcw-disk-image-in-dsk-format) | ❌ | ❌ | ❌ | — | — |
 | [Amstrad PCW disk image in extended DSK format](./UNSUPPORTED.md#amstrad-pcw-disk-image-in-extended-dsk-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple II 13-sector DOS disk image](./rom/apple.md#apple-ii-13-sector-dos-disk-image) | ✅ | ✅ | ❌ | ✅ | ✅ |
+| [Apple II disk image in Disk Copy 4.2 format](./UNSUPPORTED.md#apple-ii-disk-image-in-disk-copy-42-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple II disk image in DOS order](./rom/apple.md#apple-ii-disk-image-in-dos-order) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Apple II disk image in NIB format](./rom/apple.md#apple-ii-disk-image-in-nib-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Apple II disk image in ProDOS order](./rom/apple.md#apple-ii-disk-image-in-prodos-order) | ✅ | ✅ | ❌ | ✅ | ❌ |
