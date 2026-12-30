@@ -2912,6 +2912,19 @@ applications are identified within it by their save headers.
 
 Headerless 16 KiB dumps of the built-in kernel. Real dumps are needed to establish detection heuristics.
 
+#### Sony PocketStation memory card image in DexDrive GME format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.gme`
+
+InterAct DexDrive PlayStation memory card container (134,976 bytes total) starting with a 3,904-byte (`0xF40`) header
+identified by the 12-byte ASCII signature `123-456-STD\0` at offset `0x00`, followed by a raw 128 KiB PlayStation
+memory card image holding PocketStation applications.
+
+[psx-spx](https://problemkaputt.de/psx-spx.htm),
+[Pokket repository](https://github.com/mentalfoundry/Pokket),
+[Libretro PokketStation documentation](https://docs.libretro.com/library/pokketstation/)
+
 ### Spectravideo SVI-318 / SVI-328
 
 #### Spectravideo SVI-318 / SVI-328 cartridge dump

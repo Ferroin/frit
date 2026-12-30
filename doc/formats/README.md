@@ -864,6 +864,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sony PlayStation Vita game dump in NoNpDrm format](./UNSUPPORTED.md#sony-playstation-vita-game-dump-in-nonpdrm-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PocketStation kernel ROM dump](./UNSUPPORTED.md#sony-pocketstation-kernel-rom-dump) | ❌ | ❌ | ❌ | — | — |
 | [Sony PocketStation memory card image](./UNSUPPORTED.md#sony-pocketstation-memory-card-image) | ❌ | ❌ | ❌ | — | — |
+| [Sony PocketStation memory card image in DexDrive GME format](./UNSUPPORTED.md#sony-pocketstation-memory-card-image-in-dexdrive-gme-format) | ❌ | ❌ | ❌ | — | — |
 | [SquirrelJME class library container in SQC format](./UNSUPPORTED.md#squirreljme-class-library-container-in-sqc-format) | ❌ | ❌ | ❌ | — | — |
 | [Super NES sound rip in SNSF format](./rom/nintendo.md#super-nes-sound-rip-in-snsf-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Super NES sound rip in SPC format](./rom/nintendo.md#super-nes-sound-rip-in-spc-format) | ✅ | ✅ | ❌ | — | ❌ |
