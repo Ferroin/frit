@@ -32,6 +32,23 @@ def test_atari_5200_cache_action() -> None:
     assert plugin.rom_info_cache_action('atari-5200', '0.2.0', '0.3.0') is ROMInfoCacheAction.KEEP
 
 
+@pytest.mark.parametrize(('plugin_id', 'format_ids', 'other'), (
+    ('atari_jaguarcd', ('atari-jaguar-cd-cue',), 'atari-jaguar-cd-chd'),
+))
+def test_missing_libretro_id_cache_action(plugin_id: str, format_ids: tuple[str, ...], other: str) -> None:
+    '''Disc images MUST be hashed again for the release that identifies those that had no libretro ID as RetroArch does.'''
+    plugin_type = export_module.FRIT_PLUGINS[plugin_id]
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    plugin = plugin_type(None)
+    for format_id in format_ids:
+        assert format_id in export_module.REGISTRY.formats
+        for previous, current in (('0.1.0', '0.4.0'), ('0.2.0', '0.4.0'), ('0.3.0', '0.3.1')):
+            assert plugin.rom_info_cache_action(format_id, previous, current) is ROMInfoCacheAction.REFRESH_ALL
+        assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
+    assert other in export_module.REGISTRY.formats
+    assert plugin.rom_info_cache_action(other, '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
+
+
 def test_fallback_chd_cache_action() -> None:
     plugin_type = export_module.FRIT_PLUGINS['fallback_disc']
     assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)

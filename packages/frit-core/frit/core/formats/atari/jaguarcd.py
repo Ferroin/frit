@@ -28,6 +28,7 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ...file import FileObjectInfo, open_file, retain_opened_file
+lazy from ...rom.optical import retroarch
 lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.chd.cd import CHDCD
 lazy from ...rom.optical.chd.content import open_chd_file
@@ -294,6 +295,11 @@ class AtariJaguarCDDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
         return None
 
     @property
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        # RetroArch only falls back to an audio track for CUE sheets, which are always loaded as a DiscSource.
+        return None if self._disc_source is None else retroarch.disc_crc_data(self._disc_source, self.path.name)
+
+    @property
     def disc_regions(self: Self) -> frozendict[str, tuple[ROMPart, ...]]:
         tracks = self.__source.tracks
         data_track = tracks[self.__data_index]
@@ -349,7 +355,10 @@ class AtariJaguarCDCUE(
     lr_crc=LibRetroSerial,
     converter=optical_converter('cue', 'atari-jaguar-cd', 'nrg', 'toc', 'ccd', 'cdi', 'chd', 'mds'),
 ):
-    '''Class for Atari Jaguar CD disc images in BIN/CUE format.'''
+    '''Class for Atari Jaguar CD disc images in BIN/CUE format.
+
+       Jaguar CD discs have no data tracks, so the libretro ID is the CRC32 of the first track of the second session.
+       RetroArch only finds that track if the CUE sheet has a `REM SESSION` remark for the session.'''
     __slots__ = ()
 
     @classmethod
@@ -454,7 +463,9 @@ class AtariJaguarCDCHD(
     lr_crc=LibRetroSerial,
     converter=optical_converter('chd-cd', 'atari-jaguar-cd', 'nrg', 'ccd', 'cdi', 'cue', 'toc', 'mds', plugin_id='atari_jaguarcd'),
 ):
-    '''Class for Atari Jaguar CD disc images in CHD format.'''
+    '''Class for Atari Jaguar CD disc images in CHD format.
+
+       These have no libretro ID, as RetroArch only reads data tracks from CHD images.'''
     __slots__ = ()
 
     @classmethod

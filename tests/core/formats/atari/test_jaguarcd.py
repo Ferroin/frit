@@ -19,6 +19,7 @@ lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, cht2, deflate
 lazy from tests.disc_descriptors import check_descriptor_formats
+lazy from tests.upstream_ids import check_libretro_id, libretro_crc
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -38,9 +39,12 @@ def _jaguar_data_track(sectors: int = 2) -> bytes:
     return (header + _PROGRAM).ljust(sectors * _RAW_SECTOR, b'\0')[:sectors * _RAW_SECTOR]
 
 
-def _write_cue(tmp_path: Path, name: str, tracks: list[tuple[str, bytes]]) -> Path:
+def _write_cue(tmp_path: Path, name: str, tracks: list[tuple[str, bytes]], *, session: int = 0) -> Path:
+    '''Write a CUE sheet with one file per track. If `session` is given, a remark marks that track as the start of session 2.'''
     lines: list[str] = []
     for idx, (track_type, data) in enumerate(tracks, start=1):
+        if idx == session:
+            lines.append('REM SESSION 02')
         bin_name = f'{name}_t{idx}.bin'
         (tmp_path / bin_name).write_bytes(data)
         lines.append(f'FILE "{bin_name}" BINARY')
@@ -129,7 +133,6 @@ def test_jaguar_cd_cue_and_chd(tmp_path: Path) -> None:
         assert rom.disc_regions['data'] == (rom['track02'],)
         assert rom.disc_regions['audio'] == (rom['track01'],)
         assert rom.hashes['retroachievements_hash'] == hashlib.md5(_PROGRAM, usedforsecurity=False).hexdigest()
-        assert rom.hashes['libretro_crc'] == 'Not Supported'
         assert rom.hashes['md5'] == hashlib.md5(audio + data_track, usedforsecurity=False).hexdigest()
         assert rom.hashes.components['track02']['md5'] == hashlib.md5(data_track, usedforsecurity=False).hexdigest()
         rom['raw'].seek(0)
@@ -146,6 +149,21 @@ def test_jaguar_cd_cue_and_chd(tmp_path: Path) -> None:
             data = AtariJaguarCDCUE(exported)['data']
             data.seek(0)
             assert data.read() == data_track
+
+
+def test_libretro_id(tmp_path: Path) -> None:
+    '''Images MUST be identified as RetroArch does, which only selects a track of a disc without data tracks for some CUE sheets.
+
+       cue_find_track_internal() in tasks/task_database_cue.c falls back to the first track of the second session, given by a
+       REM SESSION remark. chdstream_find_special_track() in libretro-common/streams/chd_stream.c has no such fallback.'''
+    first = _jaguar_data_track(2)
+    tracks = [('AUDIO', _audio_sector(0x11) * 2), ('AUDIO', first), ('AUDIO', _audio_sector(0x22) * 3)]
+    check_libretro_id(AtariJaguarCDCUE(_write_cue(tmp_path, 'sessions', tracks, session=2)), libretro_crc(first))
+    check_libretro_id(AtariJaguarCDCUE(_write_cue(tmp_path, 'unmarked', tracks)), None)
+
+    path = tmp_path / 'disc.chd'
+    path.write_bytes(_build_jaguar_chd(tracks))
+    check_libretro_id(AtariJaguarCDCHD(path), None)
 
 
 def test_jaguar_cd_invalid(tmp_path: Path) -> None:
