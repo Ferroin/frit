@@ -1637,7 +1637,7 @@ Freely licensed samples:
 #### Nintendo Wii U disc image in WUD format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.wud`
+- **File Extensions**: `.wud`, `.iso`
 
 Raw, uncompressed 1:1 sector-by-sector image of an encrypted Wii U optical disc (25,025,314,816 bytes) carrying the
 `WUP-` product code in its disc header.
