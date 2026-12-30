@@ -658,6 +658,25 @@ def _define_media(media_types: tuple[str, ...], **kwargs: bool) -> type[flat.Fla
 
 
 @pytest.mark.usefixtures('no_registration')
+def test_derived_libretro_id_metadata(tmp_path: Path) -> None:
+    '''The derived libretro ID MUST be the libretro ID unless the format itself has a class for it, and is not tried first.'''
+    class Derived(flat.FlatROM, media_types=(ROMMedia.DIGITAL_FILE,), libretro_derived_id=RAFullMD5, **_MEDIA_KWARGS):
+        __slots__ = ()
+
+    class Child(Derived, media_types=(ROMMedia.DIGITAL_FILE,), **_MEDIA_KWARGS):
+        __slots__ = ()
+
+    path = tmp_path / 'game.bin'
+    path.write_bytes(b'data')
+    assert Derived.META.libretro_derived_id is RAFullMD5
+    assert Child.META.libretro_derived_id is None
+    derived, child = Derived(path), Child(path)
+    assert derived.hashes['libretro_derived_id'] == derived.hashes['retroachievements_hash']
+    assert child.hashes['libretro_derived_id'] == child.hashes['libretro_crc'] == derived.hashes['libretro_crc']
+    assert not derived.libretro_derived_id_first
+
+
+@pytest.mark.usefixtures('no_registration')
 def test_media_meta_and_info(tmp_path: Path) -> None:
     '''A single media type MUST be reported by the format metadata, the `media` property, and the ROM info.'''
     fmt = _define_media((ROMMedia.DIGITAL_FILE,))

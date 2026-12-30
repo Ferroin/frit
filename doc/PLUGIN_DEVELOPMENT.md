@@ -136,6 +136,30 @@ Formats based on `frit.core.rom.flat.FlatROM` can override
 [`FlatROM._probe_structure()`](../packages/frit-core/frit/core/rom/flat.py)
 to screen files cheaply before parsing headers during autodetection without a matching extension.
 
+## libretro identifiers
+
+Starting with plugin API 1.5, a ROM format class can say which libretro ID its data would have in another format. The
+`lr_crc` class parameter of a ROM format is the hash class for the ID that RetroArch's database scanner records for a
+file in that format. RetroArch goes by the extension of the file, so for a format it does not know, this is the CRC32 of
+the file, even if it identifies the same data by a serial number in other formats.
+
+For such a format, set `libretro_derived_id` to the hash class for the ID that the data would have in a format RetroArch
+knows. Leave it out if it cannot differ from `lr_crc`, which is then used for both and only computed once:
+
+```python
+class ExampleCompressedDisc(ExampleDisc, ..., lr_crc=LibRetroDescriptorCRC, libretro_derived_id=ExampleSerial):
+    @property
+    def libretro_derived_id_first(self):
+        return True
+```
+
+The parameter is not inherited, so repeat it for each subclass that needs it. Databases are searched for only one of the
+two IDs if it is found. `ROM.libretro_derived_id_first` is `False` by default, so that `lr_crc` is tried first. Return
+`True` if `lr_crc` has to read all of a large file, and the databases of libretro are not expected to list the result.
+
+Earlier versions refuse the class parameter, so a plugin module with such a format must set
+`FRIT_PLUGIN_API_MIN_VERSION = (1, 5)`.
+
 ## ROM match views
 
 `frit.core.rom.base.ROM.match_views` lists the data of a ROM that can be compared with the files recorded in a DAT, as

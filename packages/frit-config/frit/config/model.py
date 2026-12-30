@@ -681,10 +681,10 @@ class Config(_Model):
     hashes: tuple[str, ...] = Field(default=DEFAULT_HASHES, description=(
         f'List of the hashes that ROM information reports, from {", ".join(f"`{x}`" for x in HASH_SELECTORS)}, matched '
         f'ignoring case. Defaults to {", ".join(f"`{x}`" for x in DEFAULT_HASHES)}. Standard digests that are left out are not '
-        'reported, while a left out RetroAchievements hash (`ra_hash`) or libretro identifier (`lr_crc`) is reported as '
-        f'`Skipped`. {", ".join(f"`{x}`" for x in OPTIONAL_HASHES)} are an error unless the frit-core extra that provides '
-        'them is installed. The default for the `hashes` option of the CLI `rom info` command and of the MCP `rom_info` '
-        'and `rom_report` tools.'
+        'reported, while a left out RetroAchievements hash (`ra_hash`), libretro identifier (`lr_crc`), or derived libretro '
+        f'identifier (`libretro_derived_id`) is reported as `Skipped`. {", ".join(f"`{x}`" for x in OPTIONAL_HASHES)} are an error '
+        'unless the frit-core extra that provides them is installed. The default for the `hashes` option of the CLI '
+        '`rom info` command and of the MCP `rom_info` and `rom_report` tools.'
     ))
     raw_fallback: StrictBool = Field(default=True, alias='raw-fallback', description=(
         'Whether rom info, dat match, and dat report use the unrecognized file fallback.'

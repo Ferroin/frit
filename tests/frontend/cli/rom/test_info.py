@@ -91,18 +91,18 @@ def test_info_skip_hashes(get_test_data: Callable[[str], Path], monkeypatch: pyt
     assert yaml.safe_load(result.output) == expected
 
 
-ALL_HASHES: Final = ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
+ALL_HASHES: Final = ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc', 'libretro_derived_id')
 
 
 @pytest.mark.parametrize(('configured', 'options', 'expected'), (
     ('', ('--hashes', 'crc32,ra_hash'), ('crc32', 'ra_hash')),
-    ('', ('--hashes', '-SHA256,-lr_crc'), ('crc32', 'md5', 'sha1', 'ra_hash')),
+    ('', ('--hashes', '-SHA256,-lr_crc'), ('crc32', 'md5', 'sha1', 'ra_hash', 'libretro_derived_id')),
     ('', ('--hashes', ''), ()),
     ('hashes: [md5]\n', (), ('md5',)),
     ('hashes: [md5]\n', ('--hashes', '+sha1'), ('md5', 'sha1')),
     ('hashes: [md5]\n', ('--hashes', 'crc32'), ('crc32',)),
     ('hashes: []\n', ('--hashes', 'default'), ALL_HASHES),
-    ('hashes: []\n', ('--hashes', 'default,-md5'), ('crc32', 'sha1', 'sha256', 'ra_hash', 'lr_crc')),
+    ('hashes: []\n', ('--hashes', 'default,-md5'), ('crc32', 'sha1', 'sha256', 'ra_hash', 'lr_crc', 'libretro_derived_id')),
 ))
 def test_info_hashes(
     configured: str, options: tuple[str, ...], expected: tuple[str, ...], get_test_data: Callable[[str], Path], tmp_path: Path,
@@ -120,6 +120,7 @@ def test_info_hashes(
     expected_hashes = {name: full['hashes'][name] for name in standard if name in expected} | {
         'retroachievements_hash': full['hashes']['retroachievements_hash'] if 'ra_hash' in expected else 'Skipped',
         'libretro_crc': full['hashes']['libretro_crc'] if 'lr_crc' in expected else 'Skipped',
+        'libretro_derived_id': full['hashes']['libretro_derived_id'] if 'libretro_derived_id' in expected else 'Skipped',
         'components': {
             name: {k: v for k, v in digests.items() if k in expected} for name, digests in full['hashes']['components'].items()
         },
@@ -127,6 +128,56 @@ def test_info_hashes(
     }
     assert full['hashes']['components']
     assert output == full | {'hashes': expected_hashes}
+
+
+@pytest.mark.parametrize(('hashes', 'derived', 'shown'), (
+    (None, 'A|serial', True),
+    (None, 'B|crc', False),
+    (None, 'Skipped', True),
+    ('default', 'B|crc', False),
+    ('libretro_derived_id', 'B|crc', True),
+    ('sha1, +LibRetro_Derived_ID', 'B|crc', True),
+    ('ALL', 'B|crc', True),
+    ('all,-libretro_derived_id', 'B|crc', False),
+    ('all,-libretro_derived_id', 'Skipped', True),
+    ('libretro_derived_id,default', 'B|crc', False),
+    ('-lr_crc', 'B|crc', False),
+    ('crc32', 'B|crc', False),
+))
+@pytest.mark.parametrize('output_format', ('human', 'json', 'json-terse', 'yaml', 'shell'))
+def test_info_derived_id_shown(
+    hashes: str | None, derived: str, shown: bool, output_format: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Human output MUST leave out derived libretro IDs that are the same as the libretro ID unless they were asked for.'''
+    config = tmp_path / 'config.yaml'
+    config.write_text('version: 1\ncache: {rom: {max-size: 0}}\n')
+    ids = {'libretro_crc': 'B|crc', 'libretro_derived_id': derived}
+    output = {'hashes': ids | {'components': {}}, 'members': [{'name': 'a', 'hashes': dict(ids)}, 'text']}
+    monkeypatch.setattr(rom_util, 'get_rom', lambda *args, **kwargs: SimpleNamespace(serializable_info_with_hashes=lambda names: output))
+    rom = tmp_path / 'game.nes'
+    rom.touch()
+    options = () if hashes is None else ('--hashes', hashes)
+    result = CliRunner().invoke(CLI, ('-c', str(config), '--output-format', output_format, 'rom', 'info', *options, str(rom)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    count = 2 if shown or output_format != 'human' else 0
+    assert result.stdout.lower().count('libretro_derived_id') == count
+    # The information itself, which can be shared with a cache, is not changed.
+    assert output['hashes'] == ids | {'components': {}}
+
+
+@pytest.mark.parametrize(('options', 'shown'), (
+    ((), False),
+    (('--hashes', 'crc32'), False),
+    (('--hashes', '-lr_crc'), True),
+    (('--hashes', '-libretro_derived_id'), True),
+    (('--hashes', '+libretro_derived_id'), True),
+    (('--skip-hashes',), False),
+))
+def test_info_derived_id_same(options: tuple[str, ...], shown: bool, get_test_data: Callable[[str], Path]) -> None:
+    '''Human output for a format with a single libretro ID MUST show the derived one only if it differs or was asked for.'''
+    result = CliRunner().invoke(CLI, ('rom', 'info', *options, '--format', INES, '--no-autopatch', str(get_test_data('240pee.nes'))))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert ('libretro_derived_id' in result.stdout) is shown
 
 
 @pytest.mark.parametrize(('options', 'message'), (

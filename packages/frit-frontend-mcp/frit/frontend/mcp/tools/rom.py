@@ -103,16 +103,18 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         Set skip_hashes to True to skip computing hashes and return empty hash mappings; it takes precedence over hashes.
         hashes is a list of strings selecting the hashes to compute for the ROM and its components, from crc32, md5,
         sha1, sha224, sha256, sha384, sha512, sha3_224, sha3_256, sha3_384, sha3_512, blake2b, blake2b_256, blake2s, blake3,
-        shake_128, shake_256, xxh3_64, xxh3_128, ra_hash (retroachievements_hash), and lr_crc (libretro_crc). blake3,
-        xxh3_64, and xxh3_128 need optional packages, and selecting one that is not installed is an error; the
-        features tool lists the hashes that can be selected. shake_128 and shake_256 digests are 256 and 512 bits
-        long. Items are applied in order, starting from the hashes configuration key, or from none if the first item
-        has no prefix: a + prefix adds a hash, a - prefix removes one, "default" selects crc32, md5, sha1, sha256,
-        ra_hash, and lr_crc, and "all" selects every available hash. For example, ["crc32", "sha1"] selects only
-        those two, and ["-sha256"] selects the configured hashes except SHA256.
-        Unselected standard digests are left out, while unselected retroachievements_hash and libretro_crc values are
-        "Skipped". Container checksums are always reported. Omit hashes or pass null to use the hashes configuration
-        key; pass [] to select no hashes.
+        shake_128, shake_256, xxh3_64, xxh3_128, ra_hash (retroachievements_hash), lr_crc (libretro_crc), and
+        libretro_derived_id, the libretro identifier that the data of the ROM would have in a format that RetroArch's
+        database scanner recognizes, which is the same as libretro_crc for most formats. blake3, xxh3_64, and xxh3_128
+        need optional packages, and selecting one that is not installed is an error; the features tool lists the hashes
+        that can be selected. shake_128 and shake_256 digests are 256 and 512 bits long.
+        Items are applied in order, starting from the hashes configuration key, or from none if the first item has no
+        prefix: a + prefix adds a hash, a - prefix removes one, "default" selects crc32, md5, sha1, sha256, ra_hash,
+        lr_crc, and libretro_derived_id, and "all" selects every available hash. For example, ["crc32", "sha1"] selects
+        only those two, and ["-sha256"] selects the configured hashes except SHA256.
+        Unselected standard digests are left out, while unselected retroachievements_hash, libretro_crc, and
+        libretro_derived_id values are "Skipped". Container checksums are always reported. Omit hashes or pass null to
+        use the hashes configuration key; pass [] to select no hashes.
         For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
         its Base64 data instead of data, with filename naming the primary file.
         '''

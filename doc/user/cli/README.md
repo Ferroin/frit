@@ -605,14 +605,15 @@ including for any arcade set members. By default, `rom info` computes and report
 Use `rom info --hashes LIST ROMFILE` to choose the hashes to compute. `LIST` is a comma-separated list of hash names,
 which are matched ignoring case. The names of the standard digests are `crc32`, `md5`, `sha1`, `sha224`, `sha256`,
 `sha384`, `sha512`, `sha3_224`, `sha3_256`, `sha3_384`, `sha3_512`, `blake2b`, `blake2b_256`, `blake2s`, `blake3`, `shake_128`,
-`shake_256`, `xxh3_64`, and `xxh3_128`, and those of the identifiers are `ra_hash` (the RetroAchievements hash) and
-`lr_crc` (the libretro ID). `shake_128` and `shake_256` digests are 256 and 512 bits long. `blake3` needs the
+`shake_256`, `xxh3_64`, and `xxh3_128`, and those of the identifiers are `ra_hash` (the RetroAchievements hash),
+`lr_crc` (the libretro ID), and `libretro_derived_id` (the
+[derived libretro ID](#derived-libretro-id)). `shake_128` and `shake_256` digests are 256 and 512 bits long. `blake3` needs the
 `frit-core[blake3]` extra, and `xxh3_64` and `xxh3_128` need the `frit-core[xxhash]` extra; selecting one of them
 without its extra installed is an error. `frit features` lists the names that can be used, and explains how to install
 the extras that are missing. The selection
 applies to the top-level and `components` hashes, but not to `container` checksums, which are always reported.
-Standard digests that are not selected are left out, while `retroachievements_hash` and `libretro_crc` are reported as
-`Skipped` when they are not selected:
+Standard digests that are not selected are left out, while `retroachievements_hash`, `libretro_crc`, and
+`libretro_derived_id` are reported as `Skipped` when they are not selected:
 
 ```sh
 frit rom info --hashes crc32,sha1 game.nes
@@ -621,8 +622,8 @@ frit rom info --hashes crc32,sha1 game.nes
 The items of `LIST` are applied in order. A name prefixed with `+` adds that hash to the current selection, and a name
 prefixed with `-` removes it. The selection starts out as the hashes selected by the
 [`hashes` configuration option](../CONFIG.md#hashes), or empty if the first item is a name without a prefix. The item
-`default` replaces the selection with the default hashes, `crc32`, `md5`, `sha1`, `sha256`, `ra_hash`, and `lr_crc`,
-even if the configuration selects others, and the item `all` replaces it with every available hash:
+`default` replaces the selection with the default hashes, `crc32`, `md5`, `sha1`, `sha256`, `ra_hash`, `lr_crc`, and
+`libretro_derived_id`, even if the configuration selects others, and the item `all` replaces it with every available hash:
 
 ```sh
 frit rom info --hashes -sha256,-ra_hash game.nes
@@ -631,6 +632,22 @@ frit rom info --hashes all game.nes
 ```
 
 `--skip-hashes` takes precedence over `--hashes`.
+
+#### Derived libretro ID
+
+`libretro_crc` is the libretro ID that RetroArch's database scanner records for the file as it is. RetroArch goes by the
+extension of the file, so for a format it does not know, such as an ISZ or GCZ disc image, this is only the CRC32 of the
+file, which its databases do not list. `libretro_derived_id` is the ID it would record if the same data were stored in a
+format it knows, such as the serial number of the disc. If the two differ, converting the ROM can make RetroArch
+recognize it.
+
+For most formats, both are the same. The human output format then leaves `libretro_derived_id` out, unless you select it
+by name or with `all`. The other output formats always include it:
+
+```sh
+frit rom info game.gcz
+frit rom info --hashes lr_crc,libretro_derived_id game.nes
+```
 
 The top-level CRC32, MD5, SHA1, and SHA256 cover the whole ROM file as loaded, including any applied softpatches,
 or a reconstructable optical disc image. They are omitted for other multi-file ROMs and for disc images with missing

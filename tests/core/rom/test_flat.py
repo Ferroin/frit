@@ -305,7 +305,7 @@ def test_gzip_container_hashes(tmp_path: Path) -> None:
     assert rom.hashes.serializable_info == {
         'crc32': rom.hashes['crc32'], 'md5': rom.hashes['md5'], 'sha1': rom.hashes['sha1'], 'sha256': rom.hashes['sha256'],
         'retroachievements_hash': rom.hashes['retroachievements_hash'], 'libretro_crc': rom.hashes['libretro_crc'],
-        'components': {},
+        'libretro_derived_id': rom.hashes['libretro_crc'], 'components': {},
         'container': {
             'game.a26.gz:member01:crc32': {'type': 'crc32', 'value': '352441c2', 'valid': True},
             'game.a26.gz:member02:crc32': {'type': 'crc32', 'value': 'c71c0011', 'valid': True},

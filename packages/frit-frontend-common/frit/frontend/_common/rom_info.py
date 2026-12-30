@@ -18,7 +18,7 @@
 from typing import TYPE_CHECKING, cast
 lazy from contextlib import suppress
 
-from frit.core.rom.hash import HASH_SELECTORS
+from frit.core.rom.hash import HASH_SELECTORS, IDENTIFIER_HASHES
 from frit.core.types.exceptions import FRITException
 lazy from frit.core.rom.cache import HashValue
 lazy from frit.core.rom.hash import SKIPPED, normalize_hash_names
@@ -41,7 +41,6 @@ if TYPE_CHECKING:
     type _Hashes = Mapping[tuple[str, str], HashValue]
 
 _ALGORITHMS: Final = tuple(HASH_SELECTORS.values())
-_IDENTIFIERS: Final = frozenset({'retroachievements_hash', 'libretro_crc'})
 
 
 class _Missing(FRITException):
@@ -95,7 +94,7 @@ def _digests(view: str, hashes: _Hashes, selected: frozenset[str]) -> dict[str |
     '''Return the selected digests of a view, leaving out those that do not apply to it.'''
     result: dict[str | int, SafeInfoProp] = {}
     for algorithm in _ALGORITHMS:
-        if algorithm in selected and algorithm not in _IDENTIFIERS:
+        if algorithm in selected and algorithm not in IDENTIFIER_HASHES:
             digest = hashes.get((view, algorithm))
             if digest is None:
                 raise _Missing
@@ -113,7 +112,7 @@ def _render_section(template: SafeInfoProp, view: str, hashes: _Hashes, selected
 
     result = _digests(f'{view}rom', hashes, selected)
     for algorithm in _ALGORITHMS:
-        if algorithm not in _IDENTIFIERS:
+        if algorithm not in IDENTIFIER_HASHES:
             continue
         if algorithm not in selected:
             result[algorithm] = SKIPPED

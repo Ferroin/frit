@@ -169,6 +169,7 @@ def test_exclude_formats_dump() -> None:
 @pytest.mark.parametrize(('raw', 'expected'), (
     (['crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc'], ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')),
     (['LR_CRC', 'Sha1', 'sha1'], ('sha1', 'lr_crc')),
+    (['Libretro_Derived_ID', 'lr_crc'], ('lr_crc', 'libretro_derived_id')),
     (['XXH3_128', 'blake3', 'sha3_256', 'xxh3_64'], ('sha3_256', 'blake3', 'xxh3_64', 'xxh3_128')),
     ([], ()),
 ))
@@ -186,7 +187,7 @@ def test_hashes(raw: list[str], expected: tuple[str, ...]) -> None:
 
 def test_hashes_default() -> None:
     '''The default hashes MUST be selected by default.'''
-    assert Config(version=1).hashes == ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
+    assert Config(version=1).hashes == ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc', 'libretro_derived_id')
 
 
 @pytest.mark.parametrize('raw', ('crc32', 'crc32,md5', ['bogus'], ['default'], ['all'], ['+md5'], ['-md5'], [1], None))

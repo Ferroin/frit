@@ -523,6 +523,7 @@ def test_playlist(caches: Caches) -> None:
     small = replace(CRC32, size=10)
     identifiers = (
         replace(small, algorithm='retroachievements_hash', value='ab' * 16), replace(small, algorithm='libretro_crc', value='00000000|crc'),
+        replace(small, algorithm='libretro_derived_id', value='00000000|crc'),
     )
     signature = 'selection'
 
@@ -541,7 +542,7 @@ def test_playlist(caches: Caches) -> None:
     cache = caches.open(check=check)
     store()
     found = cache.lookup(caches.request('game.m3u')).hashes
-    assert {value.algorithm for value in found} == {'crc32', 'retroachievements_hash', 'libretro_crc'}
+    assert {value.algorithm for value in found} == {'crc32', 'retroachievements_hash', 'libretro_crc', 'libretro_derived_id'}
     assert caches.names() == {'game.m3u'}
     os.utime(entry, (1_000_000_002, 1_000_000_002))
     assert cache.lookup(caches.request('game.m3u')).hashes == ()

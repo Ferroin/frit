@@ -107,6 +107,7 @@ class _ROMMeta(_FormatMeta):
     multi_file: bool = False
     multi_image: bool = False
     tuning: ROMTuning = ROMTuning()
+    libretro_derived_id: type[DeferredHash | FullHash] | None = None
 
     @property
     def info(self: Self) -> InfoDict:
@@ -585,6 +586,13 @@ class ROM(
        - `lr_crc` is a DeferredHash or FullHash class that implements the libretro
        'crc32' ID for the ROM format.
 
+       - `libretro_derived_id` is an optional DeferredHash or FullHash class that
+       implements the libretro ID that the data of the ROM would have in a
+       format that RetroArch's database scanner recognizes for the platform.
+       It only has to be given for formats for which this can differ from
+       `lr_crc`, which is used if it is None. Like the other parameters, it
+       is not inherited by subclasses.
+
        - `supports_softpatching` is a boolean indicating whether frit
        supports softpatching of this ROM format.
 
@@ -664,6 +672,7 @@ class ROM(
         multi_file: bool = False,
         multi_image: bool = False,
         tuning: ROMTuning = ROMTuning(),
+        libretro_derived_id: type[DeferredHash | FullHash] | None = None,
         **kwargs: Any,
     ) -> None:
         if not base:
@@ -690,6 +699,7 @@ class ROM(
             multi_file=multi_file,
             multi_image=multi_image,
             tuning=tuning,
+            libretro_derived_id=libretro_derived_id,
             **kwargs,
         )
 
@@ -956,6 +966,19 @@ class ROM(
 
            The default implementation returns an empty set.'''
         return frozenset()
+
+    @property
+    def libretro_derived_id_first(self: Self) -> bool:
+        '''Whether databases are searched for the derived libretro ID of the ROM before its libretro ID.
+
+           Only one of the two is needed if it is found, so this should be
+           True for ROMs whose libretro ID is expensive to compute, but
+           not expected to be recorded in the databases of libretro, such as
+           the CRC32 of a compressed disc image. It has no effect if the
+           format has no `libretro_derived_id`.
+
+           The default implementation returns False.'''
+        return False
 
     @property
     def path(self: Self) -> Path:
@@ -1319,6 +1342,7 @@ class ROM(
                     rom=self,
                     ra_hash=self.META.ra_hash,
                     lr_crc=self.META.lr_crc,
+                    libretro_derived_id=self.META.libretro_derived_id,
                 )
 
             return self.__hashes
