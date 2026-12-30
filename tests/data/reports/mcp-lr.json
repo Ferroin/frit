@@ -104,7 +104,7 @@
             {
                 "format": "unknown-cue",
                 "format_match": "FULL_MATCH",
-                "libretro_id": null,
+                "libretro_id": "<crc32 of game.bin>|crc",
                 "matches": [],
                 "path": "disc/game.cue"
             },

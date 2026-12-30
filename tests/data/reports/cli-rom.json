@@ -9,7 +9,7 @@
             "autopatched": false,
             "crc32": "<crc32 of game.bin>",
             "formats": "unknown-cue",
-            "libretro_id": "Not Supported",
+            "libretro_id": "<crc32 of game.bin>|crc",
             "match": "FULL_MATCH",
             "md5": "<md5 of game.bin>",
             "media": "CD-ROM",
