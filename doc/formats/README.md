@@ -847,6 +847,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sega TMSS boot firmware image](./rom/sega.md#sega-tmss-boot-firmware-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sharp X1 X Millennium launcher descriptor](./UNSUPPORTED.md#sharp-x1-x-millennium-launcher-descriptor) | ❌ | ❌ | ❌ | — | — |
 | [Sharp X68000 PX68k launcher descriptor](./UNSUPPORTED.md#sharp-x68000-px68k-launcher-descriptor) | ❌ | ❌ | ❌ | — | — |
+| [Sinclair ZX Spectrum input recording in RZX format](./UNSUPPORTED.md#sinclair-zx-spectrum-input-recording-in-rzx-format) | ❌ | ❌ | ❌ | — | — |
 | [Sinclair ZX Spectrum multi-load snapshot in SLT format](./rom/sinclair.md#sinclair-zx-spectrum-multi-load-snapshot-in-slt-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum screen dump in SCR format](./rom/sinclair.md#sinclair-zx-spectrum-screen-dump-in-scr-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum snapshot in SNA format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-sna-format) | ⚠️ | ✅ | ❌ | — | ❌ |
