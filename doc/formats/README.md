@@ -800,6 +800,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [EasyRPG game launcher descriptor](./UNSUPPORTED.md#easyrpg-game-launcher-descriptor) | ❌ | ❌ | ❌ | — | — |
 | [Galaksija memory snapshot in GAL format](./UNSUPPORTED.md#galaksija-memory-snapshot-in-gal-format) | ❌ | ❌ | ❌ | — | — |
 | [GamePark GP32 firmware dump](./UNSUPPORTED.md#gamepark-gp32-firmware-dump) | ❌ | ❌ | ❌ | — | — |
+| [IBM PC / MS-DOS game descriptor in Geardox GDOX format](./UNSUPPORTED.md#ibm-pc--ms-dos-game-descriptor-in-geardox-gdox-format) | ❌ | ❌ | ❌ | — | — |
 | [Java ME application descriptor in JAD format](./rom/j2me.md#java-me-application-descriptor-in-jad-format) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [Jupiter Cantab Jupiter Ace snapshot in ACE format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-snapshot-in-ace-format) | ❌ | ❌ | ❌ | — | — |
 | [LaserDisc arcade game in Singe 1 format](./UNSUPPORTED.md#laserdisc-arcade-game-in-singe-1-format) | ❌ | ❌ | ❌ | — | — |
