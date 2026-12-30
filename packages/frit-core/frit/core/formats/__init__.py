@@ -621,6 +621,8 @@ class _FMTownsPlugin(
 ):
     __slots__ = ()
     _CHANGED_FORMATS = ('fujitsu-fm-towns-d88', 'fujitsu-fm-towns-mfm', 'fujitsu-fm-towns-td0')
+    # The CRC32 of the file was used, which RetroArch only does for images it does not read.
+    _IDENTIFIER_CHANGED_FORMATS = ('fujitsu-fm-towns-chd', 'fujitsu-fm-towns-cue', 'fujitsu-fm-towns-iso')
 
 
 class _PCPlugin(
