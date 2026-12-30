@@ -2830,6 +2830,20 @@ distinguish these programs from other PowerPC64 ELF executables.
 [Libretro core documentation](https://docs.libretro.com/library/rpcs3/),
 [Format documentation](https://playstationdev.wiki/ps3/SELF_-_SPRX)
 
+### Sony PlayStation Portable
+
+#### Sony PlayStation Portable disc image in CISO v2 format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.cso`
+
+Uses the same 24-byte `CISO` header as CISO v1 with version byte `2` at offset `0x14`, followed by `(total_blocks + 1)`
+32-bit block offsets. Unlike CISO v1, uncompressed blocks are identified by stored size (`>= block_size`), and bit 31 of
+compressed block index entries selects raw LZ4 (`1`) or raw DEFLATE (`0`) per block.
+
+[maxcso repository](https://github.com/unknownbrackets/maxcso),
+[PPSSPP BlockDevices](https://github.com/hrydgard/ppsspp/blob/master/Core/FileSystems/BlockDevices.cpp)
+
 ### Sony PlayStation Vita
 
 #### Sony PlayStation Vita game card image in PSV format
