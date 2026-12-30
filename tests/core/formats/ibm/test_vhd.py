@@ -16,6 +16,7 @@ from frit.core.formats.ibm import pc
 from frit.core.formats.ibm.pc import QCOW2, VHD, RawHardDisk
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -257,3 +258,16 @@ def test_vhd_parent_honors_excluded_container_formats(tmp_path: Path) -> None:
     assert VHD(child)['disk'].read() == b'C' * 512 + b'P' * 1536
     with pytest.raises(BadHeader, match='Cannot find a VHD parent'):
         VHD(child, skip_container_formats={'gzip'})
+
+
+@pytest.mark.parametrize('layout', ('fixed', 'dynamic', 'differencing'))
+def test_vhd_libretro_id(tmp_path: Path, layout: str) -> None:
+    '''The libretro ID MUST be the CRC32 of the file, as RetroArch does not list `.vhd` in extension_to_file_type().'''
+    parent = b'P' * 2048 + _footer(2048, 2)
+    (tmp_path / 'parent.vhd').write_bytes(parent)
+    data = parent if layout == 'fixed' else bytes(_sparse(parent='parent.vhd' if layout == 'differencing' else None))
+    path = tmp_path / 'disk.vhd'
+    path.write_bytes(data)
+    rom = VHD(path)
+    assert rom.info['disk_type'] == layout
+    check_ids(rom, data)

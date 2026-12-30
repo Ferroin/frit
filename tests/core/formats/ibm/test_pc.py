@@ -18,6 +18,7 @@ from frit.core.rom.header.exceptions import BadHeader
 from frit.core.rom.magnetic.disk.mbr import partitions
 from frit.core.types.format import FormatMatch
 from frit.core.util import read_bounded_at
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -216,3 +217,11 @@ def test_mbr_partition_parser_preserves_stream_position(valid: bool) -> None:
     source.seek(11)
     assert partitions(source) == (((6, 512, 1536),) if valid else None)
     assert source.tell() == 11
+
+
+def test_raw_hard_disk_libretro_id(tmp_path: Path) -> None:
+    '''The libretro ID MUST be the CRC32 of the file, as RetroArch does not list `.img` in extension_to_file_type().'''
+    data = _raw_disk()
+    path = tmp_path / 'hard-disk.img'
+    path.write_bytes(data)
+    check_ids(RawHardDisk(path), data)

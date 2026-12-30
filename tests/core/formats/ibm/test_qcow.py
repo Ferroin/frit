@@ -18,6 +18,7 @@ from frit.core.formats.ibm.pc import QCOW, QCOW2, RawHardDisk
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
 lazy from tests.helpers import require_symlinks
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -214,3 +215,14 @@ def test_qcow_backing_honors_excluded_container_formats(tmp_path: Path) -> None:
     (tmp_path / 'base.raw.gz').write_bytes(encoded)
     assert QCOW(path)['disk'].read() == data
     assert QCOW(path, skip_container_formats={'gzip'})['disk'].read() == encoded[:1024]
+
+
+@pytest.mark.parametrize('compressed', (False, True))
+@pytest.mark.parametrize('backing', (b'', b'base.raw'))
+def test_qcow_libretro_id(tmp_path: Path, compressed: bool, backing: bytes) -> None:
+    '''The libretro ID MUST be the CRC32 of the file, as RetroArch does not list `.qcow` in extension_to_file_type().'''
+    path = tmp_path / 'disk.qcow'
+    image, _ = _qcow(compressed=compressed, backing=backing)
+    path.write_bytes(image)
+    (tmp_path / 'base.raw').write_bytes(b'X' * 1024)
+    check_ids(QCOW(path), bytes(image))

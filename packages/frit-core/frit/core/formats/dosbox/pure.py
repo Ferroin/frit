@@ -12,7 +12,7 @@ from ..platform import Platform
 from ...rom.base import AuxiliaryFile, AuxiliaryRole, FileSizeConstraint, ROMFSDir, ROMFSFile, ROMFSImage, ROMMedia, ROMPart
 from ...rom.flat import FlatROM
 from ...rom.fs.filesystem import _Extent, _Stream
-from ...rom.hash import RANotSupported
+from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.helpers.zip_package import ZIP_SIGNATURE_FIELDS
@@ -185,7 +185,7 @@ class DOSZ(
     headers=(DOSBoxZIPHeader,),
     file_size=FileSizeConstraint(minimum=22),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''A DOSBox Pure DOS game archive.'''
     __slots__ = ('_overlay_paths',)
@@ -221,7 +221,7 @@ class DOSC(
     headers=(DOSBoxZIPHeader,),
     file_size=FileSizeConstraint(minimum=22),
     ra_hash=RANotSupported,
-    lr_crc=RANotSupported,
+    lr_crc=LibRetroCRC,
 ):
     '''ZIP package containing an overlay for a DOSBox Pure game archive.'''
     __slots__ = ()

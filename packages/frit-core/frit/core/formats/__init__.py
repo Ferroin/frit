@@ -328,6 +328,35 @@ class _DOSPlugin(
     ) -> ROMInfoCacheAction:
         if format_id in ('microsoft-dos-bat', 'microsoft-dos-com') and crossed_release(previous_version, current_version, (0, 2, 0)):
             return ROMInfoCacheAction.REFRESH_ALL
+        # Programs had no libretro ID.
+        if (
+            format_id in ('microsoft-dos-bat', 'microsoft-dos-com', 'microsoft-dos-mz')
+            and crossed_release(previous_version, current_version, (0, 3, 0))
+        ):
+            return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
+
+
+class _WindowsPlugin(
+    FormatPlugin,
+    name='Built-in microsoft windows ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.microsoft.windows',),
+):
+    __slots__ = ()
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        # Executables had no libretro ID.
+        if (
+            format_id in (
+                'microsoft-windows-le', 'microsoft-windows-lx', 'microsoft-windows-ne', 'microsoft-windows-pe', 'microsoft-windows-pe32plus',
+            )
+            and crossed_release(previous_version, current_version, (0, 3, 0))
+        ):
+            return ROMInfoCacheAction.REFRESH_ALL
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
@@ -527,18 +556,8 @@ class _DOSBoxPurePlugin(
 ):
     __slots__ = ()
     _CHANGED_FORMATS = ('dosbox-pure-dosc', 'dosbox-pure-dosz')
-
-    def rom_info_cache_action(
-        self: Self, format_id: str, previous_version: str, current_version: str,
-    ) -> ROMInfoCacheAction:
-        action = super().rom_info_cache_action(format_id, previous_version, current_version)
-        # The softpatches of a package were not reported as auxiliary files.
-        if (
-            action is ROMInfoCacheAction.KEEP and format_id == 'dosbox-pure-dosz'
-            and crossed_release(previous_version, current_version, (0, 3, 0))
-        ):
-            return ROMInfoCacheAction.REFRESH_METADATA
-        return action
+    # Packages had no libretro ID, and the softpatches of game packages were not reported as auxiliary files.
+    _IDENTIFIER_CHANGED_FORMATS = _CHANGED_FORMATS
 
 
 class _FMTownsPlugin(
@@ -563,6 +582,8 @@ class _PCPlugin(
     _CHANGED_FORMATS = (
         'ibm-pc-dsk', 'ibm-pc-edsk', 'ibm-pc-floppy', 'ibm-pc-hd-raw', 'ibm-pc-mfm', 'ibm-pc-qcow', 'ibm-pc-qcow2', 'ibm-pc-td0', 'ibm-pc-vhd',
     )
+    # Disk images had no libretro ID.
+    _IDENTIFIER_CHANGED_FORMATS = _CHANGED_FORMATS
 
 
 class _PCjrPlugin(
@@ -574,6 +595,8 @@ class _PCjrPlugin(
 ):
     __slots__ = ()
     _CHANGED_FORMATS = ('ibm-pcjr-jrc',)
+    # Cartridge images had no libretro ID.
+    _IDENTIFIER_CHANGED_FORMATS = _CHANGED_FORMATS
 
 
 class _PC88Plugin(
@@ -690,6 +713,7 @@ _CONFIGURED_PLUGINS: Final = frozendict({
     ('atari', 'a7800'): _Atari7800Plugin,
     ('microsoft', 'dos'): _DOSPlugin,
     ('microsoft', 'msx'): _MSXPlugin,
+    ('microsoft', 'windows'): _WindowsPlugin,
     ('nec', 'pc88'): _PC88Plugin,
     ('nintendo', 'ds'): DSPlugin,
     ('nintendo', 'fds'): _FDSPlugin,

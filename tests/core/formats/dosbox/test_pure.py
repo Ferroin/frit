@@ -16,6 +16,7 @@ from frit.core.formats.dosbox.pure import DOSC, DOSZ
 from frit.core.rom.base import AuxiliaryFile, AuxiliaryRole, ROMFSDir, ROMFSFile, ROMFSImage
 from frit.core.types.format import FormatMatch
 lazy from frit.core.file.patch.ips import IPSPatch
+lazy from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -208,3 +209,16 @@ def test_dosc_windows_paths_and_configuration_names(tmp_path: Path) -> None:
     assert rom.info['launch_configurations'] == ('Setup',)
     names = rom.headers['DOSBox Pure ZIP directory']['Members'].value
     assert names in (['[Setup]\\DOS.YML', '[]\\DOS.YML'], ['[Setup]/DOS.YML', '[]/DOS.YML'])
+
+
+def test_libretro_id(tmp_path: Path) -> None:
+    '''The libretro ID MUST be the CRC32 of the file, as RetroArch does not list `.dosz` or `.dosc` in extension_to_file_type().'''
+    package, overlay = tmp_path / 'game.dosz', tmp_path / 'game.dosc'
+    for path in (package, overlay):
+        with zipfile.ZipFile(path, 'w') as archive:
+            archive.writestr('GAME.CFG', path.suffix)
+    rom = DOSZ(package)
+    # The overlay is not part of the file that RetroArch reads.
+    assert rom.auxiliary_paths == (overlay,)
+    check_ids(rom, package.read_bytes())
+    check_ids(DOSC(overlay), overlay.read_bytes())
