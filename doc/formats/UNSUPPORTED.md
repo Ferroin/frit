@@ -1613,6 +1613,21 @@ the cue sheet and its referenced track.
 [Libretro core documentation](https://docs.libretro.com/library/hyperscanemu/),
 [Format documentation](https://github.com/AloysHF/HyperScanEmu/blob/3e2b8cef5821159531551f97da3cea86f2fefeb4/docs/Game-File-Formats.md)
 
+### MediaTek JRA
+
+#### MediaTek JRA application package in JRA format
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.jra`
+
+Application package for the MediaTek feature-phone JRA runtime bundling manifests, ARMv5/Thumb executable modules, and
+binary resources (`.bin`, `.eda`) in an archive container. Complete documentation of the container signatures, manifest
+format, and entry structure across packed and embedded variants, plus representative freely licensed `.jra` samples, is
+required.
+
+[JraEmu repository](https://github.com/AloysHF/JraEmu),
+[Libretro JraEmu documentation](https://docs.libretro.com/library/jraemu/)
+
 ### Microsoft Windows CE / Windows Mobile
 
 #### Microsoft Windows CE / Windows Mobile installation cabinet with binary manifest
