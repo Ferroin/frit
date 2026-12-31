@@ -1553,8 +1553,8 @@ def test_tied_auxiliary_files(library: Library, monkeypatch: pytest.MonkeyPatch)
         assert _auxiliary_names(game) == expected
 
 
-CCI = 'nintendo-3ds-cci'
-ZCCI = 'nintendo-3ds-zcci'
+CCI: Final = 'nintendo-3ds-cci'
+ZCCI: Final = 'nintendo-3ds-zcci'
 GBA_USED: Final = 0x8000
 GBA_SIZE: Final = 0x20000
 CCI_SIZE: Final = 0x80000
@@ -1658,7 +1658,7 @@ def test_partly_trimmed_game(untrim: bool, library: Library) -> None:
     assert [len(_read(file.sources[0])) for file in files] == [GBA_SIZE if untrim else GBA_USED, len(other)]
 
 
-PADDED = f'untrimmed-{CCI_SIZE}-ff'
+PADDED: Final = f'untrimmed-{CCI_SIZE}-ff'
 
 
 @pytest.mark.parametrize(('stored', 'convert', 'untrim', 'expected'), (
@@ -1693,8 +1693,8 @@ def _with_footer(data: bytes, size: int) -> bytes:
     return data + Footer(padding_byte=0xff, removed=size - len(data)).to_bytes()
 
 
-CCI_RWT = f'{CCI}-rom-weaver-trimmed'
-ZCCI_RWT = f'{ZCCI}-rom-weaver-trimmed'
+CCI_RWT: Final = f'{CCI}-rom-weaver-trimmed'
+ZCCI_RWT: Final = f'{ZCCI}-rom-weaver-trimmed'
 #: How a file with a footer is written, by its format, the conversions as given by run_manage(), and the option:
 #: its extension, the format it is converted to, whether its part is that of the full dump, and whether it counts as not converted.
 FOOTER_CASES: Final[tuple[tuple[str, dict[str, str], bool, tuple[str, str | None, bool, bool]], ...]] = (
@@ -1789,15 +1789,21 @@ def test_full_image_preference(library: Library, cci: bytes) -> None:
     assert library.files(library.select(untrim=False).games[0]) == {'item.cci': 'trimmed.cci'}
 
 
-@pytest.mark.parametrize(('convert', 'bound'), (({}, True), ({ZCCI: CCI}, False)))
+@pytest.mark.parametrize(('stored', 'convert', 'bound'), (
+    (ZCCI, {}, True),
+    (ZCCI, {ZCCI: CCI}, False),
+    (ZCCI_RWT, {}, True),
+    (ZCCI_RWT, {ZCCI_RWT: ZCCI}, True),
+    (ZCCI_RWT, {ZCCI: CCI, ZCCI_RWT: CCI}, False),
+))
 def test_auxiliary_files_of_trimmed_image(
-    convert: dict[str, str], bound: bool, library: Library, cci: bytes, monkeypatch: pytest.MonkeyPatch,
+    stored: str, convert: dict[str, str], bound: bool, library: Library, cci: bytes, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     '''The auxiliary files of a trimmed ROM MUST be kept if it is only compressed again, but not if its format changes.'''
-    _zcci(library, 'rom.zcci', cci)
+    _zcci(library, 'rom.zcci', _with_footer(cci, CCI_SIZE) if stored == ZCCI_RWT else cci)
     path = library.write('rom.aux', b'aux')
     monkeypatch.setattr(
-        FORMAT_REGISTRY[ZCCI], '_auxiliary_files', lambda _: (AuxiliaryFile(path=path, role=AuxiliaryRole.OTHER),), raising=False,
+        FORMAT_REGISTRY[stored], '_auxiliary_files', lambda _: (AuxiliaryFile(path=path, role=AuxiliaryRole.OTHER),), raising=False,
     )
     game, = library.select(convert=convert).games
 
@@ -1805,10 +1811,10 @@ def test_auxiliary_files_of_trimmed_image(
     assert game.auxiliary_skipped_paths == (() if bound else (path,))
 
 
-GBA = 'nintendo-gameboy-advance'
-GBA_RWT = f'{GBA}-rom-weaver-trimmed'
-GBA_PADDED = f'untrimmed-{GBA_SIZE}-ff'
-GBA_FULL = _gba(GBA_SIZE)
+GBA: Final = 'nintendo-gameboy-advance'
+GBA_RWT: Final = f'{GBA}-rom-weaver-trimmed'
+GBA_PADDED: Final = f'untrimmed-{GBA_SIZE}-ff'
+GBA_FULL: Final = _gba(GBA_SIZE)
 
 
 @pytest.mark.parametrize('untrim', (True, False))
@@ -1866,6 +1872,17 @@ def test_untrimmable_full_dump(untrim: bool, library: Library, cci: bytes) -> No
     assert (file.convert, file.sources[0].part) == ((ZCCI, PADDED) if untrim else (None, None))
     assert game.not_converted == (path,)
     assert file.trim_result is (TrimResult.UNTRIMMED if untrim else TrimResult.KEPT)
+
+
+@pytest.mark.parametrize('matched', (True, False))
+def test_unmatched_untrimmable(matched: bool, library: Library, caplog: pytest.LogCaptureFixture) -> None:
+    '''Whether a ROM can be trimmed MUST only be checked if a DAT matches it.'''
+    data = GBA_FULL[:-1] + b'\x01'
+    library.dat('dat', {'Game': {'game.gba': data if matched else GBA_FULL}})
+    library.write('rom.gba', data)
+    with caplog.at_level('INFO'):
+        assert len(library.select(convert={GBA: GBA_RWT}).games) == (1 if matched else 0)
+    assert len([record for record in caplog.records if record.getMessage().startswith('Not trimming')]) == (1 if matched else 0)
 
 
 @pytest.mark.parametrize('with_dat', (True, False))
