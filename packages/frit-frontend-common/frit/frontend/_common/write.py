@@ -1141,6 +1141,9 @@ class _Writer:
 
            Returns None if there is none, or if this fails for any reason,
            as the output can then still be made from the source.'''
+        if self.__options.reflink is Reflink.NEVER:
+            return None
+
         for earlier in self.__plan.copies.get(position, ()):
             files = self.__written.get(earlier, ())
 
