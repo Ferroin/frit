@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Self, cast, override
 lazy from concurrent.futures import ThreadPoolExecutor
 lazy from io import BytesIO
 lazy from random import Random
-lazy from zlib import crc32
+lazy from zlib import crc32, crc32_combine
 
 import pytest
 
@@ -16,6 +16,7 @@ from frit.core.rom.flat import FlatROM
 from frit.core.rom.hash import LibRetroCRC, RAFullMD5
 from frit.core.rom.trim import TrimRules
 lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.core.rom import trim
 lazy from frit.core.rom.base import ROMFile, ROMViewRole
 lazy from frit.core.rom.trim import PaddedPart, Padding, padded_crc32
 lazy from frit.core.util import stream_lock
@@ -242,13 +243,21 @@ def test_padded_crc32(size: int, byte: int) -> None:
     assert padded_crc32(crc32(data), size, Padding(size=4096, byte=byte)) == crc32(data.ljust(4096, bytes((byte,))))
 
 
-def test_large_padded_crc32() -> None:
-    '''The calculated CRC32 MUST also be right for more than 4 GiB of padding.'''
+def test_large_padded_crc32(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The calculated CRC32 MUST also be right for more than 4 GiB of padding, with only lengths that zlib accepts on Windows.'''
+    lengths = []
+
+    def combine(first: int, second: int, length: int) -> int:
+        lengths.append(length)
+        return crc32_combine(first, second, length)
+
+    monkeypatch.setattr(trim, 'crc32_combine', combine)
     block = b'\xff' * 0x100_0000
     expected = crc32(b'data')
     for _ in range(257):
         expected = crc32(block, expected)
     assert padded_crc32(crc32(b'data'), 4, Padding(size=4 + 257 * len(block), byte=0xff)) == expected
+    assert max(lengths) < 1 << 31
 
 
 def test_padded_crc32_of_negative_size() -> None:
