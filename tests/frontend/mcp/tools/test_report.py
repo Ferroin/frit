@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 lazy import base64
 lazy import csv
+lazy import hashlib
 lazy import json
 lazy import wave
 lazy import zlib
@@ -31,7 +32,7 @@ lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.frontend._common.scan import load_rom
 lazy from frit.frontend.mcp.tools import ToolState, create_tools
 lazy from tests.frontend.report_library import make_report_library
-lazy from tests.helpers import require_symlinks
+lazy from tests.helpers import require_symlinks, synthetic_gba_rom
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -146,6 +147,28 @@ def test_dat_report_patched_data_only(tools: Tools, roms: Path, include_patched:
 
     assert matches() == ([('Patched', 'DERIVED')] if include_patched else [])
     assert matches(autopatch=False) == [('Original', 'EXACT')]
+
+
+def test_trimmed(tools: Tools, tmp_path: Path) -> None:
+    '''dat_report and dat_match MUST give the sizes and the padding byte for a trimmed ROM.'''
+    data = synthetic_gba_rom(1024)
+    full = data.ljust(0x20000, b'\xff')
+    (tmp_path / 'trimmed').mkdir()
+    path = tmp_path / 'trimmed' / 'game.gba'
+    path.write_bytes(data)
+    dat = tmp_path / 'full.dat'
+    dat.write_text(
+        '<?xml version="1.0"?>\n<datafile><header><name>Full</name></header><game name="Game"><description>Game</description>'
+        f'<rom name="game.gba" size="{len(full)}" sha1="{hashlib.sha1(full, usedforsecurity=False).hexdigest()}"/></game></datafile>\n',
+        encoding='utf-8',
+    )
+    row, = json.loads(tools['dat_report'](str(path.parent), dat_path=str(dat))['result']['report'])['rows']
+
+    for matches in (row['matches'], tools['dat_match'](file_path=str(path), dat_path=str(dat))['result']['matches']):
+        match, = matches
+        view = match['items'][0]['view']
+        assert (match['kind'], view['derivations']) == ('DERIVED', ['padding_restored'])
+        assert (view['stored_size'], view['full_size'], view['padding_byte']) == (1024, len(full), 0xff)
 
 
 def test_rom_report_invalid_hashes(tools: Tools, roms: Path) -> None:

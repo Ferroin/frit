@@ -39,6 +39,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         parsed first if needed. Automatic patch discovery is disabled, as for rom_info.
         For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
         its Base64 data instead of data, with filename naming the primary file.
+        A trimmed ROM of a format with known cartridge sizes also matches by its full dump. The view of such a match gives
+        stored_size, full_size, and padding_byte.
         filters selects the database records to look the ROM up in, with the ROM filtering options of igir
         (https://igir.io/roms/filtering/) as keys, except those for MAME devices and categories, which libretro
         databases do not record. Matches of the other records are counted in filtered. Regular expressions in filters

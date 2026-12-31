@@ -185,6 +185,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         result names the DATs that record none of the selected hashes.
         Each match lists required files that the ROM lacks or has with other data in missing, and sheets such as CUE that
         could not be checked in unverified: those a disc image cannot reproduce, or whose data the DAT does not record.
+        A trimmed ROM of a format with known cartridge sizes matches as DERIVED if the DAT has a strong hash, such as
+        SHA-1, of the full dump. The view of such a match gives stored_size, full_size, and padding_byte.
         filters selects the DAT entries that ROMs are matched against and that are listed as missing, with the ROM
         filtering options of igir (https://igir.io/roms/filtering/) as keys. ROMs whose only matches are of the other
         entries are counted in filtered instead of ignored, and the entries left out in filtered_entries. Regular

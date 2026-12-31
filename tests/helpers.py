@@ -380,8 +380,8 @@ def load_seven_zip_fallback() -> ModuleType:
     return module
 
 
-#: Stand-in for the metadata of a ROM without a separate derived libretro ID.
-UNDERIVED_META: Final = SimpleNamespace(libretro_derived_id=None, lr_crc=None)
+#: Stand-in for the metadata of a ROM without a separate derived libretro ID or rules for trimming.
+UNDERIVED_META: Final = SimpleNamespace(libretro_derived_id=None, lr_crc=None, trimming=None)
 
 
 class ViewHashes(dict[str, str]):
@@ -564,6 +564,16 @@ def synthetic_n64_rom(serial: bytes = b'AB', *, swapped: bool = False) -> bytes:
     if swapped:
         data[::2], data[1::2] = data[1::2], data[::2]
 
+    return bytes(data)
+
+
+def synthetic_gba_rom(size: int) -> bytes:
+    '''Build a Game Boy Advance ROM of the given size that only has a valid header, as described in GBATEK, GBA Cartridge Header.'''
+    data = bytearray(size)
+    data[0x04:0xa0] = NINTENDO_LOGO
+    data[0xa0:0xb2] = b'FRIT TEST\0\0\0ATEE00'
+    data[0xb2] = 0x96
+    data[0xbd] = -(sum(data[0xa0:0xbd]) + 0x19) & 0xff
     return bytes(data)
 
 

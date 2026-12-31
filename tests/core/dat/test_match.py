@@ -252,7 +252,7 @@ def test_identifier_order(derived_first: bool) -> None:
         subject.identifier_order('libretro_derived_id', MatchKind.NAME)
 
 
-@pytest.mark.parametrize('meta', (UNDERIVED_META, SimpleNamespace(libretro_derived_id=ViewHashes, lr_crc=ViewHashes)))
+@pytest.mark.parametrize('meta', (UNDERIVED_META, SimpleNamespace(libretro_derived_id=ViewHashes, lr_crc=ViewHashes, trimming=None)))
 def test_identifier_order_same(meta: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
     '''A derived libretro ID that is always the libretro ID MUST NOT be used.'''
     monkeypatch.setattr(FakeROM, 'META', meta)

@@ -40,7 +40,7 @@ Per-format DAT documentation lives under `doc/formats/dat/`.
 - **Match Kind (`MatchKind`):** Five-level ordered enum measuring ROM-to-DAT match strength: `NAME` (filename only) <
   `IDENTIFIER` (platform ID such as `retroachievements_hash`, `libretro_crc`, or serial) < `PARTIAL` (some files of a
   multi-file entry matched) < `DERIVED` (all files matched, at least one via derived data such as patched,
-  header-stripped, extracted, or CHD header SHA-1) < `EXACT` (all files matched exact stored bytes).
+  header-stripped, extracted, or padded data, or CHD header SHA-1) < `EXACT` (all files matched exact stored bytes).
 - **ROM View (`ROMView` / `SubjectView`):** Normalized data slice of a `ROM` (see [doc/designs/rom.md](rom.md))
   classified as `STORED` or `DERIVED`, wrapped as `SubjectView` by `MatchSubject` for DAT comparison.
 - **Write Loss (`WriteLoss` / `WriteReport`):** Structured record of data omitted or altered during DAT conversion
@@ -201,7 +201,9 @@ loss-tracked conversion in `frit.core.dat`, bridged to CLI and MCP frontends by 
   `EXACT`). Callers can restrict hash algorithms via `match-hashes` config, CLI `--match-hashes`, or MCP `match_hashes`
   (bridged by `frit.frontend._common.match_hashes`). `unmatched_items()` gives the required files that are missing, and
   the sheets that cannot be checked, which limit a match to `DERIVED` (see
-  [doc/designs/dat-generate.md](dat-generate.md#items-without-data)).
+  [doc/designs/dat-generate.md](dat-generate.md#items-without-data)). For a ROM whose data a database does not have,
+  `DatabaseCollection` then looks for the full dump that it may have been trimmed from (see
+  [doc/designs/trim-detection.md](trim-detection.md#the-padding-search)).
 - **Entry filtering (`filter.py`, `flags.py`, `intl.py`):** `EntryFilter` composes `FieldPattern`, `AnyOf`, `AllOf`,
   and `Not` predicates over normalized release flags (`flags.py`) and region/language codes (`intl.py`), matching
   `igir` filtering semantics with Python regular expressions, except for some regions:

@@ -130,7 +130,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         clrmamepro-txt. flags sets its write flags, as listed by dat_format_info.
 
         A file is present if any file in source holds its data, wherever it is: in an archive or a disc image, with an added
-        header, or before or after a patch beside it is applied. autopatch turns the latter off. manage cannot use all of
+        header, trimmed, or before or after a patch beside it is applied. autopatch turns the latter off. manage cannot use all of
         these. Files that cannot be read count as missing. The CUE or GDI sheet of a disc is not listed if disc images such
         as CHD files hold all of its tracks. raw_fallback also compares files that no format recognizes. If omitted, the
         raw-fallback configuration key is used. Without it, files of incomplete discs may be listed needlessly.
@@ -142,7 +142,8 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         complete if none is; unchecked if none of its files can be checked, with the reason; skipped because of
         skip_absent_dats; or unwritable if the format can hold no hashes of the missing files. games_missing and
         files_missing count what is missing, which only the fixdat lists. files_uncheckable counts files that are never
-        listed, because the DAT has none of the selected hashes for them, and games_uncheckable their games. unrecordable
+        listed, because the DAT has none of the selected hashes for them, and games_uncheckable their games. files_trimmed
+        counts files that are present only in trimmed ROMs. unrecordable
         names missing files that the format could not hold. errors lists the paths that could not be read, whose files are
         listed as missing. matched is the number of files that matched any DAT; if it is 0, source may be wrong.
         '''

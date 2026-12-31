@@ -162,6 +162,14 @@ def match(
        sheets for which the DAT records neither a size nor hashes. A ROM
        with a sheet of the same kind still matches as DERIVED.
 
+       If a DAT does not have the data of the ROM, but its format has
+       known cartridge sizes, frit also looks for the full dump that it
+       may have been trimmed from. This needs a strong hash, such as
+       SHA-1, in the DAT. Such a match is DERIVED, and its `view` gives the
+       size of the data that is present as `stored_size`, that of the full
+       dump as `full_size`, and the value of the byte that pads it as
+       `padding_byte`.
+
        The ROM filtering options select the DAT entries to match against,
        as the options of the same names of igir do; see
        https://igir.io/roms/filtering/. Regular expressions use Python

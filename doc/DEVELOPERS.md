@@ -353,6 +353,10 @@ matches = collection.match(rom, minimum=MatchKind.PARTIAL)
 - The `view` of each `ItemMatch` says where the matched data came from: `derivations` holds the `ViewDerivation` values
   that describe how it differs from the stored files, and `path` is the file it presents unchanged, if there is one.
   Format plugins should state the derivations of every derived view they provide.
+- If a database does not have the data of a ROM whose format defines `trim_rules`, the full dumps that the ROM may have
+  been trimmed from are looked up as well. Such a match is `DERIVED`, its view has the derivation `PADDING_RESTORED`, and
+  `SubjectView.padding` holds the size of the full dump and the byte that pads it. It needs the size of the file and a
+  hash that is not in `WEAK_HASHES`. Patched ROMs are never searched for this way.
 - Managed databases configured on a `PluginManager` are returned by `frit.core.dat.plugin.database_plugins()`, keyed by
   database ID; each `DatabasePlugin` exposes `fetch()`, `populate()`, `status()`, `export()`, and `collection`
   and `remote_collection` properties returning a `DatabaseCollection` for the local copy and for remote lookups, or

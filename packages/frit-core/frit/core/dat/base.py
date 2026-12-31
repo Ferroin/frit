@@ -46,6 +46,7 @@ if TYPE_CHECKING:
     from typing import Any, ClassVar, Final, Self
 
     from frit.core.file.node import CreateFlag, Node
+    from frit.core.rom.trim import Padding
     from frit.core.types.file import ROBinary
     from frit.core.types.info import InfoDict
     from frit.core.util import PathDependency, PathFingerprint
@@ -244,13 +245,16 @@ class _DatabaseIndex(_MatchIndex):
        indexes of the entries and files they are recorded for, and
        `hash_names` holds the names that appear in it. `sizes` holds the
        recorded file sizes, and `unsized` is True if any non-disk file has
-       one of the MATCH_HASHES and no size. `serials` and `names` map casefolded serial numbers
-       and names of entries and of their files, without extensions, to the
-       indexes of the entries they are recorded for.'''
+       one of the MATCH_HASHES and no size. `sizes_without_crc32` holds the
+       sizes of the non-disk files that have one of them, but no CRC32.
+       `serials` and `names` map casefolded serial numbers and names of
+       entries and of their files, without extensions, to the indexes of
+       the entries they are recorded for.'''
     hashes: dict[tuple[str, str], list[tuple[int, int]]]
     hash_names: frozenset[str]
     sizes: frozenset[int]
     unsized: bool
+    sizes_without_crc32: frozenset[int]
     serials: dict[str, list[int]]
     names: dict[str, list[int]]
 
@@ -260,6 +264,7 @@ class _DatabaseIndex(_MatchIndex):
         serials: defaultdict[str, list[int]] = defaultdict(list)
         names: defaultdict[str, list[int]] = defaultdict(list)
         sizes = set()
+        sizes_without_crc32 = set()
         unsized = False
 
         for e, entry in enumerate(entries):
@@ -277,9 +282,14 @@ class _DatabaseIndex(_MatchIndex):
                     entry_serials.add(item.serial.casefold())
                     serials[item.serial.casefold()].append(e)
 
+                hashed = item.kind is not ItemKind.DISK and not item.hashes.keys().isdisjoint(MATCH_HASHES)
+
                 if item.size is not None:
                     sizes.add(item.size)
-                elif item.kind is not ItemKind.DISK and not item.hashes.keys().isdisjoint(MATCH_HASHES):
+
+                    if hashed and 'crc32' not in item.hashes:
+                        sizes_without_crc32.add(item.size)
+                elif hashed:
                     unsized = True
 
                 entry_names.add(PurePosixPath(item.name).stem.casefold())
@@ -292,6 +302,7 @@ class _DatabaseIndex(_MatchIndex):
             hash_names=frozenset(name for name, _ in hashes),
             sizes=frozenset(sizes),
             unsized=unsized,
+            sizes_without_crc32=frozenset(sizes_without_crc32),
             serials=dict(serials),
             names=dict(names),
         )
@@ -403,6 +414,10 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
            MatchSubject.identifier_order(). If the first one is found, the
            other one is not computed.
 
+           Trimmed ROMs are only matched by the data that they have. The
+           search for their full data is part of matching against a
+           frit.core.dat.collection.DatabaseCollection.
+
            Matches are returned strongest first, and in the order of the
            entries when equally strong.'''
         return self._match_entries(subject, minimum, self._index, self._entry)
@@ -443,6 +458,60 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
             for other in subject.identifier_order(name, minimum)[1:] for recorded in RECORDED_IDENTIFIERS[other]
         }
         return bool(names) and not self.recorded_hashes.isdisjoint(names)
+
+    def _match_untrimmed(self: Self, subjects: Sequence[MatchSubject], /) -> tuple[tuple[DatabaseMatch, ...], ...]:
+        '''Match ROMs that may be trimmed by the data they would have with their padding restored, returning one result per subject.
+
+           This is the last step of matching against a DatabaseCollection.
+           Only the matches by restored data are returned. There are none
+           for a ROM that a file in the database matches by the data that it
+           has, or if the database has no strong hash that is selected.'''
+        if not self._can_prove_padding(subjects, self.recorded_hashes):
+            return ((),) * len(subjects)
+
+        index = self._index
+        ret = []
+
+        for subject in subjects:
+            paddings = self._possible_paddings(subject, index, self._entry, lambda: index.sizes_without_crc32)
+            ret.append(self.match_subject(subject.with_candidates(paddings), minimum=MatchKind.PARTIAL) if paddings else ())
+
+        return tuple(ret)
+
+    @staticmethod
+    def _can_prove_padding(subjects: Sequence[MatchSubject], recorded: Collection[str], /) -> bool:
+        '''Return whether any of the `recorded` hashes is selected, and can prove that restored data is right.'''
+        return any(name in recorded and name not in WEAK_HASHES for subject in subjects for name in subject.hashes)
+
+    @staticmethod
+    def _possible_paddings(
+        subject: MatchSubject,
+        index: _MatchIndex,
+        entry_at: Callable[[int], DatabaseEntry],
+        sizes_without_crc32: Callable[[], Collection[int]],
+        /,
+    ) -> tuple[Padding, ...]:
+        '''Return the candidates of a ROM that its data has to be hashed for, or none if a file matches the data that it has.
+
+           `sizes_without_crc32` returns the sizes described for
+           _DatabaseIndex, and is only called if the CRC32 of a candidate is not recorded.'''
+        paddings = tuple(padding for padding in subject.candidates if index.has_size(padding.size))
+
+        if not paddings or any(
+            item_matches_view(entry_at(e).items[i], view) is not None
+            for view in subject.views for key in index.view_hash_keys(view) for e, i in index.locations(*key)
+        ):
+            return ()
+
+        ret = []
+
+        for padding in paddings:
+            crc32 = subject.candidate_crc32(padding) if 'crc32' in index.hash_names else None
+
+            if (crc32 is not None and index.locations('crc32', crc32)) or padding.size in sizes_without_crc32():
+                ret.append(padding)
+
+        return tuple(ret)
 
     def _entry(self: Self, index: int, /) -> DatabaseEntry:
         '''Return the entry at a nonnegative index, as used for matching.'''
