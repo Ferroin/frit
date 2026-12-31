@@ -13,6 +13,7 @@ import pytest
 
 lazy from frit.core.formats.nintendo import gba
 lazy from frit.core.formats.nintendo.gba import GameBoyAdvance
+lazy from frit.core.rom.base import ROMFile
 lazy from frit.core.rom.trim import Padding
 lazy from frit.core.types.format import FormatMatch
 lazy from tests.helpers import synthetic_gba_rom
@@ -121,3 +122,11 @@ def test_largest_size_has_no_candidates(tmp_path: Path) -> None:
         file.write(synthetic_gba_rom(1024))
         file.truncate(64 * 1024 * 1024)
     assert GameBoyAdvance(path).padding_candidates() == ()
+
+
+@pytest.mark.parametrize('size', (0, 1, 0xbf, 0xc0, 0xc1, 0x200))
+@pytest.mark.parametrize('byte', (0x00, 0x5a))
+def test_padding_start_of_small_data(byte: int, size: int) -> None:
+    '''Bytes that a ROM of the smallest size needs MUST NOT be taken for padding.'''
+    data = ROMFile(file=BytesIO(bytes((byte,)) * size), name='rom', allow_empty=True)
+    assert gba._padding_start(data) == (size if byte else min(size, gba._GBA_MIN_SIZE))

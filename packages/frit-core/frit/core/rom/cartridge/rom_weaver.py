@@ -12,19 +12,19 @@
    The layout is described at
    https://github.com/rom-weaver/rom-weaver/blob/main/docs/development/trim-revert-footer.md'''
 
-import io
-import os
-
 from abc import abstractmethod
 from dataclasses import dataclass
 from struct import Struct
 from typing import TYPE_CHECKING, Final, Self, cast
-from zlib import crc32
+lazy import io
+lazy import os
+
+lazy from zlib import crc32
 
 from ..base import ROM, ROMFile
 from ..flat import FlatROM
-from ..trim import PaddedPart, Padding
 lazy from ..optical.base import ConcatenatedROMPart
+lazy from ..trim import PaddedPart, Padding
 lazy from ...file.expansion import get_max_expanded_size
 lazy from ...registry import FORMAT_REGISTRY
 lazy from ...types.format import InvalidFormat
@@ -88,8 +88,8 @@ class Footer:
 def read_footer(data: ROBinary, max_size: int) -> Footer | None:
     '''Return the footer at the end of some data, or None if there is no valid one.
 
-       A footer is not valid if the full size of the ROM would be larger than
-       `max_size` or than FRIT's limit for expanded data. The older layout is
+       A footer is not valid if the full size of the ROM would be 0, or larger
+       than `max_size` or than FRIT's limit for expanded data. The older layout is
        checked first, as Rom Weaver does. The position in the data is
        preserved.'''
     with stream_lock(data), preserve_stream_position(data):
@@ -106,17 +106,22 @@ def read_footer(data: ROBinary, max_size: int) -> Footer | None:
             continue
 
         removed = int.from_bytes(footer[-9:-4], 'little')
-        if size - footer_size + removed <= max_size:
+        if 0 < size - footer_size + removed <= max_size:
             return Footer(padding_byte=footer[-10], removed=removed, footer_size=footer_size)
 
     return None
 
 
 class TrimmedPart(ROMFile):
-    '''The data of a ROM before the footer, which `footer` holds.'''
+    '''The data of a ROM before the footer, which `footer` holds.
+
+       Raises ValueError if the ROM is smaller than the footer.'''
     __slots__ = ('__footer',)
 
     def __init__(self: Self, data: ROMPart, footer: Footer) -> None:
+        if data.size < footer.footer_size:
+            raise ValueError(f'The ROM ({data.size} bytes) is smaller than its footer ({footer.footer_size} bytes)')
+
         super().__init__(file=data, name=data.name, size=data.size - footer.footer_size, allow_empty=True)
         self.__footer = footer
 
@@ -152,7 +157,8 @@ def trimmed_with_footer(data: ROMPart, cut: int) -> ROMPart:
 
        Raises InvalidFormat if the full dump cannot be restored from this, as
        the removed bytes are not all the same, if there are none, or if `cut`
-       is not in the data. The position in the data is preserved.'''
+       is not in the data. Raises ValueError if the data ends early. The
+       position in the data is preserved.'''
     size = data.size
 
     if not 0 < cut <= size:
@@ -171,6 +177,9 @@ def trimmed_with_footer(data: ROMPart, cut: int) -> ROMPart:
                 position += len(chunk) - len(chunk.lstrip(padding))
                 raise InvalidFormat(f'Cannot trim the ROM: the bytes to remove are not all the same, the first that differs is at {position:#x}')
             position += len(chunk)
+
+    if position != size:
+        raise ValueError('Truncated stream data')
 
     footer = Footer(padding_byte=padding[0], removed=size - cut)
     return ConcatenatedROMPart((ROMFile(file=data, name=data.name, size=cut), io.BytesIO(footer.to_bytes())), name=data.name)
