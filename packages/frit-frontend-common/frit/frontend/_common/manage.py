@@ -104,6 +104,10 @@ class ManageOptions:
        are copied without any change, including archives, and to all further
        copies of a game that the template gives several folders.
 
+       `untrim` selects whether trimmed ROMs that match a DAT are written as
+       full dumps, or copied as they are, as described for
+       select_with_dats().
+
        `auxiliary_files` selects the auxiliary files to copy with the ROMs,
        as described for parse_auxiliary_files(). It is None if it was not
        given, which selects those that are not patches.
@@ -132,6 +136,7 @@ class ManageOptions:
     container_exclude: tuple[str, ...] = ()
     container_exclude_regex: tuple[str, ...] = ()
     convert: Mapping[str, str] = frozendict()
+    untrim: bool = True
     auxiliary_files: tuple[str, ...] | None = None
     raw_fallback: bool | None = None
     autopatch: bool = True
@@ -370,7 +375,7 @@ def _select(
                 dats.collection, options=scan_options, sources=dats.sources, choose_format=choose_format, dat_folders=dats.folders,
                 hashes=options.match_hashes, executor=executor, observer=observer, max_pending=max_pending, cancelled=cancelled,
                 archive_finder=archive_finder, convert=convert, tokens=tokens, dat_file_names=dats.file_names,
-                aux_filter=aux_filter,
+                aux_filter=aux_filter, untrim=options.untrim,
             )
         except (DatChanged, SourceChanged) as error:
             raise ManageDatError(str(error)) from error

@@ -80,7 +80,9 @@ if TYPE_CHECKING:
 
 _LOGGER: Final = logging.getLogger(__name__)
 
-ACCEPTED_DERIVATIONS: Final = frozenset({ViewDerivation.PATCHED, ViewDerivation.EXTRACTED, ViewDerivation.DECOMPRESSED})
+ACCEPTED_DERIVATIONS: Final = frozenset({
+    ViewDerivation.PATCHED, ViewDerivation.EXTRACTED, ViewDerivation.DECOMPRESSED, ViewDerivation.PADDING_RESTORED,
+})
 '''The ways in which data may differ from the stored files and still supply a file of a DAT, as described for GameAssembler.'''
 
 #: Extensions of the sheets that may hold the names of the other files of the disc. The files of a CCD sheet are found by its name.
@@ -124,6 +126,13 @@ class SkipReason(StrEnum):
     UNMATCHED = 'unmatched'
     PLAYLIST = 'playlist'
     UNRECOGNIZED = 'unrecognized'
+
+
+@unique
+class TrimResult(StrEnum):
+    '''What is done with a trimmed ROM: it is written as a full dump, or kept as it is.'''
+    UNTRIMMED = 'untrimmed'
+    KEPT = 'kept'
 
 
 @unique
@@ -193,7 +202,14 @@ class SelectedFile:
        that it is written instead of, and the only item of `sources` refers
        to the file that the ROM is loaded from. `size` is 0 and `digests` is
        empty, as neither is known before the conversion, and `disk` is
-       False, as a converted disk is handled like any other file.'''
+       False, as a converted disk is handled like any other file.
+
+       `trim_result` is only set if the file comes from a trimmed ROM. If it
+       is `UNTRIMMED`, the part of the source holds the full dump, also for a
+       ROM that is converted, whose format in `convert` is then its own if it
+       only has to be compressed again. If it is `KEPT`, `size` is that of
+       the trimmed ROM, and `digests` is empty, as the hashes that matched
+       are those of the full dump.'''
     name: str
     size: int
     sources: tuple[SourceRef, ...]
@@ -206,6 +222,7 @@ class SelectedFile:
     header_only: bool = False
     convert: str | None = None
     originals: tuple[SelectedFile, ...] = ()
+    trim_result: TrimResult | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -745,18 +762,22 @@ def _extensions(format_id: str, /) -> frozenset[str]:
     return cast('type[ROM]', FORMAT_REGISTRY[format_id]).META.file_extensions
 
 
-def _converted_file(name: str, rom: FoundROM, originals: tuple[SelectedFile, ...], target: str) -> SelectedFile:
-    '''Return the file that stands for a ROM that is converted to the format `target`, given its name without the extension.'''
+def _converted_file(name: str, rom: FoundROM, originals: tuple[SelectedFile, ...], target: str, part: str | None = None) -> SelectedFile:
+    '''Return the file that stands for a ROM that is converted to the format `target`, given its name without the extension.
+
+       `part` is the part with the full dump if this is converted instead of
+       the trimmed ROM itself.'''
     ending = FORMAT_REGISTRY.output_extension(cast('type[ROM]', FORMAT_REGISTRY[target]))
     return SelectedFile(
         name=f'{name}{ending}',
         size=0,
-        sources=(rom.reference,),
+        sources=(rom.reference if part is None else replace(rom.reference, part=part),),
         matched=frozenset(found for file in originals for found in file.matched),
         ending=ending,
         header_only=any(file.header_only for file in originals),
         convert=target,
         originals=originals,
+        trim_result=next((file.trim_result for file in originals if file.trim_result is not None), None),
     )
 
 
@@ -993,7 +1014,8 @@ class _AuxiliaryBinder:
                 elif (path := self.__scanned(missing)) not in self.__regular:
                     skipped[path] = reason
 
-            converted = game.files[index or 0].convert is not None
+            # A trimmed ROM that is only compressed again keeps its format, so the files still fit.
+            converted = game.files[index or 0].convert not in {None, rom.reference.format}
 
             for found in rom.auxiliaries:
                 path = self.__scanned(found.path)
@@ -1488,6 +1510,11 @@ def collect_records(
     )
 
 
+def _is_padded(record: MatchRecord) -> bool:
+    '''Whether a record is that of the full dump of a trimmed ROM.'''
+    return ViewDerivation.PADDING_RESTORED in record.derivations
+
+
 def _is_usable(record: MatchRecord) -> bool:
     '''Whether the data of a record can be read again, by its path, as a part of its ROM, or by copying its ROM whole.'''
     return record.path is not None or record.part is not None or record.image
@@ -1511,7 +1538,7 @@ def _match(loaded: tuple[_LoadedROM, ...], hashes: tuple[str, ...], collection: 
                 tuple(filter(_is_usable, match_records(subject, group, collection, found.rom.primary_path)))
                 for group in (matches.matches, matches.filtered)
             )
-            whole = any(record.image or record.sheet is not None for record in records)
+            whole = any(record.image or record.sheet is not None or _is_padded(record) for record in records)
             yield _describe(found, whole=whole, records=records, filtered=filtered)
         except Exception as exc:
             yield exc
@@ -1645,6 +1672,35 @@ def _record_paths(rom: FoundROM, record: MatchRecord) -> tuple[Path, ...]:
     return rom.paths
 
 
+def _stored_file(rom: FoundROM) -> SelectedFile:
+    '''Return the description of the file that a trimmed ROM was loaded from.'''
+    return next(file for file in rom.files if file.sources[0].path == rom.path)
+
+
+def _preferred_copies(game: AssembledGame, untrim: bool) -> AssembledGame:
+    '''Return a game without the sources that are not used because of trimmed ROMs.
+
+       Sources that do not need padding are preferred if `untrim` is True,
+       and those that do otherwise. For each file, the others are left out if
+       there is a preferred one. Ways to put the game together that still
+       need any of the others, from separate files or as a whole ROM, are
+       then left out if there is one that does not.'''
+    if not any(_is_padded(record) for records in (*game.items.values(), *game.images.values()) for record in records):
+        return game
+
+    items = frozendict(
+        (position, frozenset(record for record in records if _is_padded(record) is not untrim) or records)
+        for position, records in game.items.items()
+    )
+    direct = game.direct and all(_is_padded(record) is not untrim for records in items.values() for record in records)
+    images = frozendict((source, records) for source, records in game.images.items() if any(map(_is_padded, records)) is not untrim)
+
+    if direct:
+        return replace(game, items=items, images=images)
+
+    return replace(game, items=frozendict(), images=images) if images else replace(game, items=items)
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _Chosen:
     '''A file of a game with the ROM that its preferred source belongs to, and the paths that its data comes from.'''
@@ -1664,11 +1720,13 @@ class _Selector:
         '__folder',
         '__roms',
         '__tokens',
+        '__untrim',
     )
 
     def __init__(
         self: Self, collection: DatabaseCollection, dat_folders: Sequence[str], roms: Mapping[Path, FoundROM], root: Path,
         convert: Mapping[str, str], tokens: Collection[PathToken], dat_file_names: Sequence[str | None], binder: _AuxiliaryBinder,
+        untrim: bool,
     ) -> None:
         self.__binder = binder
         self.__collection = collection
@@ -1678,6 +1736,7 @@ class _Selector:
         self.__folder = disk_folders(root)
         self.__roms = roms
         self.__tokens = tokens
+        self.__untrim = untrim
 
     def __rom(self: Self, source: object) -> FoundROM:
         return self.__roms[cast('Path', source)]
@@ -1751,7 +1810,13 @@ class _Selector:
             name = strip_extension(name, _extensions(rom.reference.format))
 
         originals = tuple(self.__item(items[position], game.items[position], preferred=rom).file for position in positions)
-        file = _converted_file(f'{folder}{separator}{name}', rom, originals, self.__convert[rom.reference.format])
+        part = None
+
+        if self.__untrim:
+            records = (record for position in positions for record in game.items[position] if record.source == rom.source)
+            part = next((record.part for record in records if _is_padded(record)), None)
+
+        file = _converted_file(f'{folder}{separator}{name}', rom, originals, self.__convert[rom.reference.format], part)
         return _Chosen(file=file, rom=rom, paths=(*rom.paths, *rom.reference.patches))
 
     def __items_game(self: Self, game: AssembledGame, members: tuple[Path | None, ...] | None = None) -> SelectedGame:
@@ -1792,10 +1857,28 @@ class _Selector:
         return self.__binder.bind(selected, owners.values())
 
     def __image_game(self: Self, game: AssembledGame, rom: FoundROM) -> SelectedGame:
-        '''Return a game that is a copy of a whole ROM.'''
+        '''Return a game that is a copy of a whole ROM.
+
+           The full dump of a trimmed ROM is not in a file of its own here,
+           so it is always converted, if only to the same format.'''
         matched = frozenset(name for record in game.images[rom.source] for name in record.matched)
-        files = tuple(replace(file, matched=matched) for file in rom.files)
-        selected = _convert_game(self.__game(game, GameKind.IMAGE, files, (*rom.paths, *rom.reference.patches)), rom, self.__convert)
+        padded = next(filter(_is_padded, game.images[rom.source]), None)
+        kept = None if padded is None else TrimResult.KEPT
+        files = tuple(replace(file, matched=matched, trim_result=kept) for file in rom.files)
+        convert = self.__convert
+
+        if padded is not None and self.__untrim:
+            hashes = self.__collection[game.database][game.entry].items[padded.item].hashes
+            full = replace(
+                _stored_file(rom), size=padded.size, sources=(_record_source(rom, padded),), matched=padded.matched,
+                digests=frozendict((name, hashes[name]) for name in sorted(padded.matched)), trim_result=TrimResult.UNTRIMMED,
+            )
+            selected = self.__game(game, GameKind.IMAGE, (full,), rom.paths)
+            target = convert.get(rom.reference.format, rom.reference.format)
+            files = (_converted_file(selected.name.rpartition('/')[2], rom, selected.files, target, padded.part),)
+            return self.__binder.bind(replace(selected, files=files), ((None, rom),))
+
+        selected = _convert_game(self.__game(game, GameKind.IMAGE, files, (*rom.paths, *rom.reference.patches)), rom, convert)
         return self.__binder.bind(selected, ((None, rom),))
 
     def __game(self: Self, game: AssembledGame, kind: GameKind, files: tuple[SelectedFile, ...], paths: tuple[Path, ...]) -> SelectedGame:
@@ -1811,21 +1894,34 @@ class _Selector:
     def __item(
         self: Self, item: EntryItem, records: Iterable[MatchRecord], member: Path | None = None, *, preferred: FoundROM | None = None,
     ) -> _Chosen:
-        '''Choose the source of a file listed by a DAT. The files of the ROM `preferred` come first, if it is given.'''
+        '''Choose the source of a file listed by a DAT. The files of the ROM `preferred` come first, if it is given.
+
+           If trimmed ROMs are kept, only the sources with as much data as the
+           chosen one are listed, as others hold more or less of the padding.'''
+        def describe(record: MatchRecord) -> tuple[SourceRef, int, MatchRecord]:
+            if _is_padded(record) and not self.__untrim:
+                stored = _stored_file(self.__rom(record.source))
+                return stored.sources[0], stored.size, record
+
+            return _record_source(self.__rom(record.source), record), record.size, record
+
         found = sorted(
-            ((_record_source(self.__rom(record.source), record), record) for record in records),
-            key=lambda x: (preferred is not None and x[1].source != preferred.source, *_preference(x[0], member)),
+            map(describe, records),
+            key=lambda x: (preferred is not None and x[2].source != preferred.source, *_preference(x[0], member)),
         )
-        source, record = found[0]
+        source, size, record = found[0]
         rom = self.__rom(record.source)
+        trim_result = None if not _is_padded(record) else TrimResult.UNTRIMMED if self.__untrim else TrimResult.KEPT
+        known = not record.disk and trim_result is not TrimResult.KEPT
         return _Chosen(rom=rom, paths=(*_record_paths(rom, record), *source.patches), file=SelectedFile(
             name=item.name,
-            size=record.size,
-            sources=tuple(dict.fromkeys(source for source, _ in found)),
+            size=size,
+            sources=tuple(dict.fromkeys(other for other, count, _ in found if count == size)),
             matched=record.matched,
-            digests=frozendict() if record.disk else frozendict((name, item.hashes[name]) for name in sorted(record.matched)),
+            digests=frozendict((name, item.hashes[name]) for name in sorted(record.matched)) if known else frozendict(),
             disk=item.kind is ItemKind.DISK,
             header_only=record.disk,
+            trim_result=trim_result,
         ))
 
 
@@ -1875,6 +1971,7 @@ def select_with_dats(
     tokens: Collection[PathToken] = (),
     dat_file_names: Sequence[str | None] = (),
     aux_filter: AuxiliaryFilter = AuxiliaryFilter(),
+    untrim: bool = True,
 ) -> SelectionResult:
     '''Select the entries of DATs that the ROMs found under `options.root` complete, in the order of the DATs and their entries.
 
@@ -1908,6 +2005,11 @@ def select_with_dats(
        apply to files that match an entry of a DAT themselves, even if it is
        not selected.
 
+       A trimmed ROM can supply a file by its full dump. If `untrim` is
+       True, the file is then that dump, and ROMs that are not trimmed are
+       preferred. Otherwise, it is the trimmed ROM as it is, and trimmed
+       ones are preferred. This takes precedence over all other preferences.
+
        `archive_finder` is called once after the scan with each form that
        the games can have, with all sources of their files. It returns a
        function that is then called with these forms, and that returns the
@@ -1933,13 +2035,14 @@ def select_with_dats(
     reasons = {item.path: item.reason for item in report.items if isinstance(item, _SkippedFile)}
     regular = {path for rom in roms.values() if rom.records or rom.filtered for path in rom.paths}
     binder = _AuxiliaryBinder(options.root, regular, (*reasons, *(path for rom in roms.values() for path in rom.paths)))
-    selector = _Selector(collection, dat_folders, roms, options.root, convert, tokens, dat_file_names, binder)
+    selector = _Selector(collection, dat_folders, roms, options.root, convert, tokens, dat_file_names, binder, untrim)
 
     try:
         complete = {(game.database, game.entry): game for game in assembler.games()}
-        forms = tuple(map(selector.forms, complete.values()))
+        preferred = tuple(_preferred_copies(game, untrim) for game in complete.values())
+        forms = tuple(map(selector.forms, preferred))
         find_archive = None if archive_finder is None else archive_finder(tuple(form for found in forms for form in found))
-        games = tuple(selector.select(game, found, find_archive) for game, found in zip(complete.values(), forms, strict=True))
+        games = tuple(selector.select(game, found, find_archive) for game, found in zip(preferred, forms, strict=True))
         incomplete = tuple(
             UnselectedGame(group=collection[game.database].name, name=entry.name, missing=tuple(entry.items[item].name for item in game.missing))
             for game in assembler.incomplete() for entry in (collection[game.database][game.entry],)
@@ -1979,6 +2082,7 @@ __all__: Final = (
     'SelectionResult',
     'SkipReason',
     'SourceRef',
+    'TrimResult',
     'UnselectedGame',
     'check_dats',
     'collect_records',

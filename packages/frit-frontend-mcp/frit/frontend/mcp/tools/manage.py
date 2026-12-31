@@ -96,7 +96,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         dir_game_subdir: Literal['never', 'multiple', 'multi-aux', 'always'] = 'multiple', container: str | None = None,
         container_flags: dict[str, str | int | bool] | None = None, copy_containers: Literal['none', 'always', 'valid'] | None = None,
         container_exclude: list[str] | None = None, container_exclude_regex: list[str] | None = None,
-        convert: dict[str, str] | None = None, auxiliary_files: list[str] | None = None,
+        convert: dict[str, str] | None = None, untrim: bool = True, auxiliary_files: list[str] | None = None,
         portable_names: bool = False, reflink: Literal['auto', 'always', 'never'] = 'auto', space_check: bool = True,
         autopatch: bool = True, raw_fallback: bool | None = None,
         filters: DatFilters | None = None, exclude_rom_formats: list[str] | None = None,
@@ -156,6 +156,11 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         the summary. The result has the preferred extension of the new format, and is named after the game if the game has
         no other files. It usually does not match the DAT any more.
 
+        A trimmed ROM, which lacks the padding at the end of the dump, is recognized if a DAT lists its full dump. It is
+        written as this dump, and ROMs that are not trimmed are preferred. If untrim is false, it is kept trimmed, and
+        trimmed ROMs are preferred, which do not match the DAT in other tools. files_untrimmed and files_kept_trimmed in
+        the summary count these files.
+
         auxiliary_files selects the auxiliary files to copy beside the ROM they belong to, such as the DOSC overlay of a
         DOSBox Pure package. They are renamed with the ROM if they have its name. The default is all that are not patches.
         A list replaces it: only none, all, patch for all patches, autopatch for those that can be applied automatically,
@@ -208,6 +213,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
                 container_exclude=tuple(container_exclude or ()),
                 container_exclude_regex=tuple(container_exclude_regex or ()),
                 convert=convert or {},
+                untrim=untrim,
                 auxiliary_files=None if auxiliary_files is None else tuple(auxiliary_files),
                 raw_fallback=raw_fallback,
                 autopatch=autopatch,

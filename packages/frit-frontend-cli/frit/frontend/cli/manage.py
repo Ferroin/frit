@@ -247,6 +247,11 @@ class _Frontend(ManageFrontend):
          'files usually do not match the DAT any more. Run `frit rom format info TO` to list the formats that can be converted.',
 )
 @click.option(
+    '--untrim/--no-untrim', 'untrim', default=True, show_default=True,
+    help='Write trimmed ROMs that match a DAT by their full dump as this dump, and prefer ROMs that are not trimmed. `--no-untrim` '
+         'keeps them trimmed instead, and prefers trimmed ROMs. Such files do not match the DAT in other tools.',
+)
+@click.option(
     '--auxiliary-files', default=None, metavar='[+|-]EXT|GROUP[,...]', callback=_auxiliary_files,
     help='Comma-separated list of the auxiliary files to copy with their ROM, by extension or group: `none`, `all`, `patch` for all '
          'patches, or `autopatch` for those that can be applied automatically, including numbered ones. Defaults to all that are not '
@@ -300,6 +305,7 @@ def manage(
     container_exclude: tuple[str, ...],
     container_exclude_regex: tuple[str, ...],
     convert: Mapping[str, str],
+    untrim: bool,
     auxiliary_files: tuple[str, ...] | None,
     portable_names: bool,
     reflink: str,
@@ -363,6 +369,12 @@ def manage(
        is named after the game if the game has no other files, and
        otherwise after the file in the DAT.
 
+       A trimmed ROM, which lacks the padding at the end of the dump, is
+       recognized if a DAT lists its full dump. The padding is restored
+       unless `--no-untrim` is given, and the summary counts the files for
+       both cases. To convert or compress a full dump, it is first written
+       to a temporary file in TARGET.
+
        Auxiliary files, such as the DOSC overlay of a DOSBox Pure package,
        are copied beside the ROM that they belong to, and renamed with it if
        they have its name. This does not apply to files that match a DAT or,
@@ -417,6 +429,7 @@ def manage(
         container_exclude=container_exclude,
         container_exclude_regex=container_exclude_regex,
         convert=convert,
+        untrim=untrim,
         auxiliary_files=auxiliary_files,
         raw_fallback=raw_fallback,
         autopatch=autopatch,

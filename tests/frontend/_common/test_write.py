@@ -40,11 +40,13 @@ lazy from frit.frontend._common.plan import Plan, PlannedArchive, PlannedConvers
 lazy from frit.frontend._common.selection import SelectedAuxiliary, SkipReason, SourceRef
 lazy from frit.frontend._common.write import BuiltOutput, ManageSummary, StopReason, WriteOptions, run_plan
 lazy from tests.disc_descriptors import write_companion_cue
-lazy from tests.frontend.rom_library import Library
+lazy from tests.frontend.rom_library import Library, small_3ds_cartridges
 lazy from tests.helpers import (
     require_named_pipes,
     require_reflinks,
     require_symlinks,
+    synthetic_cci,
+    synthetic_gba_rom,
     synthetic_n64_rom,
     wait_for_new_timestamp,
     write_dreamcast_sheet,
@@ -86,9 +88,10 @@ class Target:
     '''The library of a test with a target directory, `target`, that games are written to.
 
        They are written as loose files unless `archive` is set, and `copy` then selects the archives to copy.
-       `convert` has the formats to convert, and `template` is the template for the folders. The data is always copied
+       `convert` has the formats to convert, `untrim` selects whether trimmed ROMs are written as full dumps, and
+       `template` is the template for the folders. The data is always copied
        unless `reflink` is changed, so that the tests do not depend on the filesystem.'''
-    __slots__ = ('archive', 'convert', 'copy', 'library', 'observer', 'reflink', 'target', 'template')
+    __slots__ = ('archive', 'convert', 'copy', 'library', 'observer', 'reflink', 'target', 'template', 'untrim')
 
     def __init__(self: Self, directory: Path) -> None:
         self.library = Library(directory)
@@ -99,6 +102,7 @@ class Target:
         self.copy = CopyContainers.VALID
         self.reflink = Reflink.NEVER
         self.template: str | None = None
+        self.untrim = True
 
     def options(self: Self, overwrite: Overwrite = Overwrite.NEVER, *, space_check: bool = True) -> WriteOptions:
         return WriteOptions(
@@ -120,7 +124,7 @@ class Target:
         if selection is None:
             selection = self.library.select(
                 find_archive=None if packer is None else find_archive, convert=self.convert,
-                tokens=() if template is None else template.tokens,
+                tokens=() if template is None else template.tokens, untrim=self.untrim,
             )
 
         return make_plan(
@@ -942,9 +946,11 @@ def _count_conversions(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     converted: list[str] = []
     real = write._convert
 
-    def convert(output: PlannedConversion, directory: Path, options: WriteOptions, /) -> tuple[str, ...]:
+    def convert(
+        output: PlannedConversion, directory: Path, options: WriteOptions, /, cancelled: Callable[[], bool] | None = None,
+    ) -> tuple[str, ...]:
         converted.append(output.path.parent.as_posix())
-        return real(output, directory, options)
+        return real(output, directory, options, cancelled)
 
     monkeypatch.setattr(write, '_convert', convert)
     return converted
@@ -1293,6 +1299,7 @@ def test_data(target: Target) -> None:
 
     assert target.run().data == {
         'games_written': 0, 'files_written': 0, 'files_replaced': 0, 'files_present': 0, 'files_not_attempted': 0,
+        'files_untrimmed': 0, 'files_kept_trimmed': 0,
         'auxiliary_written': 0, 'auxiliary_replaced': 0, 'auxiliary_present': 0, 'auxiliary_not_attempted': 0, 'auxiliary_skipped': 0,
         'auxiliary_warnings': [],
         'skipped': {'incomplete': 1, 'unmatched': 2}, 'incomplete': [{'group': 'dat', 'name': 'Partial', 'missing': ['gone']}],
@@ -2478,3 +2485,178 @@ def test_shared_auxiliary(target: Target) -> None:
 
     assert _auxiliary_counts(target.run(plan=plan)) == (1, 0, 0, 0, 0)
     assert target.observer.advanced == 4
+
+
+CCI = 'nintendo-3ds-cci'
+ZCCI = 'nintendo-3ds-zcci'
+CCI_SIZE = 0x80000
+GBA_SIZE = 0x20000
+
+
+def _gba(untrim: bool) -> bytes:
+    '''Return the full dump of a GBA ROM, or the same ROM without its padding.'''
+    return (synthetic_gba_rom(0x4000) + b'\x5a' * 0x4000).ljust(GBA_SIZE if untrim else 0, b'\xff')
+
+
+@pytest.fixture
+def trimmed(target: Target) -> Target:
+    '''A target for a game with a trimmed GBA ROM.'''
+    target.library.write('rom.gba', _gba(untrim=False))
+    target.library.dat('dat', {'Game': {'game.gba': _gba(untrim=True)}})
+    return target
+
+
+def _z3ds(directory: Path, data: bytes) -> bytes:
+    '''Return a CCI as a ZCCI.'''
+    source, path = directory / 'source.cci', directory / 'packed.zcci'
+    source.write_bytes(data)
+    path.unlink(missing_ok=True)
+    cast('type[ROM]', FORMAT_REGISTRY[ZCCI]).convert(cast('Callable[[Path], ROM]', FORMAT_REGISTRY[CCI])(source), path)
+    return path.read_bytes()
+
+
+@pytest.fixture
+def image(target: Target, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Target:
+    '''A target for a game with a trimmed ZCCI.'''
+    small_3ds_cartridges(monkeypatch, CCI_SIZE)
+    data = synthetic_cci(CCI_SIZE)
+    target.library.write('rom.zcci', _z3ds(tmp_path, data))
+    target.library.dat('dat', {'Game': {'item.cci': data.ljust(CCI_SIZE, b'\xff')}})
+    return target
+
+
+def _trim_counts(summary: ManageSummary) -> tuple[int, int]:
+    return summary.files_untrimmed, summary.files_kept_trimmed
+
+
+@pytest.mark.parametrize('untrim', (True, False))
+@pytest.mark.parametrize('archive', (False, True))
+def test_trimmed(archive: bool, untrim: bool, trimmed: Target) -> None:
+    '''A trimmed ROM MUST be written as selected, and a second run MUST find it, for every value of the option to overwrite files.'''
+    trimmed.untrim = untrim
+    trimmed.archive = archive_format('zip', {}) if archive else None
+    data = _gba(untrim)
+
+    def written() -> object:
+        return _archives(trimmed) if archive else trimmed.files()
+
+    expected = {'Game.zip': {'game.gba': data}} if archive else {'game.gba': data}
+    summary = trimmed.run()
+    assert (_counts(summary), _trim_counts(summary)) == ((1, 1, 0, 0, 0), (int(untrim), int(not untrim)))
+    assert written() == expected
+
+    for overwrite in (Overwrite.NEVER, Overwrite.MISMATCH, Overwrite.INVALID):
+        summary = trimmed.run(overwrite)
+        assert (_counts(summary), _trim_counts(summary)) == ((0, 0, 0, 1, 0), (int(untrim), int(not untrim)))
+
+    assert _counts(trimmed.run(Overwrite.ALWAYS)) == (1, 0, 1, 0, 0)
+    assert written() == expected
+
+
+@pytest.mark.parametrize('untrim', (True, False))
+@pytest.mark.parametrize('overwrite', Overwrite)
+def test_trimmed_option_changed(overwrite: Overwrite, untrim: bool, trimmed: Target) -> None:
+    '''A file written with the other value of the option MUST only be replaced if files that differ are.'''
+    old, new = _gba(not untrim), _gba(untrim)
+    trimmed.untrim = untrim
+    trimmed.existing({'game.gba': old})
+    kept = overwrite is Overwrite.NEVER
+
+    assert _counts(trimmed.run(overwrite)) == ((0, 0, 0, 1, 0) if kept else (1, 0, 1, 0, 0))
+    assert trimmed.files() == {'game.gba': old if kept else new}
+
+
+@pytest.mark.parametrize('untrim', (True, False))
+@pytest.mark.parametrize('change', (0, -1))
+def test_trimmed_same_size(change: int, untrim: bool, trimmed: Target) -> None:
+    '''An existing file with the right size but other data MUST be replaced, wherever it differs.'''
+    data = _gba(untrim)
+    damaged = bytearray(data)
+    damaged[change] ^= 1
+    trimmed.untrim = untrim
+    trimmed.existing({'game.gba': bytes(damaged)})
+
+    assert _counts(trimmed.run(Overwrite.MISMATCH)) == (1, 0, 1, 0, 0)
+    assert trimmed.files() == {'game.gba': data}
+
+
+@pytest.mark.parametrize('archive', (False, True))
+@pytest.mark.parametrize(('convert', 'untrim'), ((False, True), (False, False), (True, True), (True, False)))
+def test_trimmed_image(convert: bool, untrim: bool, archive: bool, image: Target, tmp_path: Path) -> None:
+    '''A trimmed ZCCI MUST be written as a valid ZCCI, or as a CCI if it is converted, with the data that the option selects.'''
+    data = synthetic_cci(CCI_SIZE)
+    data = data.ljust(CCI_SIZE, b'\xff') if untrim else data
+    image.untrim = untrim
+    image.convert = {ZCCI: CCI} if convert else {}
+    image.archive = archive_format('zip', {}) if archive else None
+    name = 'Game.cci' if convert else 'Game.zcci'
+    expected = {name: data if convert else _z3ds(tmp_path, data)}
+    summary = image.run()
+
+    assert (_counts(summary), _trim_counts(summary)) == ((1, 1, 0, 0, 0), (int(untrim), int(not untrim)))
+    assert (_archives(image) if archive else image.files()) == ({'Game.zip': expected} if archive else expected)
+    assert _counts(image.run()) == (0, 0, 0, 1, 0)
+
+
+@pytest.mark.parametrize('untrim', (True, False))
+def test_trimmed_to_compressed(untrim: bool, image: Target, tmp_path: Path) -> None:
+    '''A trimmed CCI that is converted MUST be compressed with or without its padding.'''
+    data = synthetic_cci(CCI_SIZE)
+    (image.library.roms / 'rom.zcci').unlink()
+    image.library.write('rom.cci', data)
+    image.untrim = untrim
+    image.convert = {CCI: ZCCI}
+
+    assert _trim_counts(image.run()) == (int(untrim), int(not untrim))
+    assert image.files() == {'Game.zcci': _z3ds(tmp_path, data.ljust(CCI_SIZE, b'\xff') if untrim else data)}
+
+
+@pytest.mark.parametrize('archive', (False, True))
+@pytest.mark.parametrize(('stage', 'error', 'stopped'), (
+    ('copy', OSError(errno.ENOSPC, 'Disk full'), 'disk-full'),
+    ('copy', OSError(errno.EIO, 'Damaged'), None),
+    ('convert', OSError(errno.ENOSPC, 'Disk full'), 'disk-full'),
+    ('convert', ValueError('Damaged'), None),
+))
+def test_untrim_errors(
+    stage: str, error: Exception, stopped: str | None, archive: bool, image: Target, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''If the full dump cannot be written or converted, there MUST be an error, and no file may be left.'''
+    def fail(*_: object, **__: object) -> None:
+        raise error
+
+    if stage == 'copy':
+        monkeypatch.setattr(write, 'copy_file_data', fail)
+    else:
+        monkeypatch.setattr(FORMAT_REGISTRY[ZCCI], 'convert', fail)
+
+    image.archive = archive_format('zip', {}) if archive else None
+    summary = image.run()
+    assert (_counts(summary)[:4], summary.stopped, len(summary.errors)) == ((0, 0, 0, 0), stopped, 1)
+    assert _trim_counts(summary) == (0, 0)
+    assert image.files() == {}
+    assert not list(image.target.iterdir())
+
+
+@pytest.mark.parametrize('archive', (False, True))
+def test_untrim_wrong_size(archive: bool, image: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A full dump with the wrong size MUST NOT be converted.'''
+    image.archive = archive_format('zip', {}) if archive else None
+    monkeypatch.setattr(write, 'copy_file_data', lambda _, target, **__: target.write(b'short'))
+    monkeypatch.setattr(FORMAT_REGISTRY[ZCCI], 'convert', lambda *_: pytest.fail('Converted'))
+
+    summary = image.run()
+    assert 'The full dump of the trimmed ROM has the wrong size: 5 bytes' in summary.errors[0].error
+    assert not list(image.target.iterdir())
+
+
+@pytest.mark.parametrize('archive', (False, True))
+def test_cancel_untrim(archive: bool, image: Target, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Writing the full dump for a conversion MUST stop if the run is cancelled, without an error or leaving any files.'''
+    monkeypatch.setattr(write, '_BLOCK_SIZE', 0x10000)
+    monkeypatch.setattr(FORMAT_REGISTRY[ZCCI], 'convert', lambda *_: pytest.fail('Converted'))
+    image.archive = archive_format('zip', {}) if archive else None
+
+    summary = image.run(cancelled=_CancelAfter(3))
+    assert (_counts(summary), summary.stopped, summary.errors) == ((0, 0, 0, 0, 1), StopReason.CANCELLED, ())
+    assert not list(image.target.iterdir())
