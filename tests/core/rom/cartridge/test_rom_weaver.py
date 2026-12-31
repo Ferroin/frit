@@ -20,9 +20,11 @@ from frit.core.rom.cartridge.rom_weaver import (
     full_part,
     read_footer,
     trimmed_format,
+    trimmed_with_footer,
     untrimmed_format,
 )
 from frit.core.rom.trim import Padding
+from frit.core.types.format import InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -124,3 +126,28 @@ def test_format_ids() -> None:
     assert trimmed_format('nintendo-gameboy') is None
     assert untrimmed_format('nintendo-gameboy-advance-rom-weaver-trimmed') == 'nintendo-gameboy-advance'
     assert untrimmed_format('nintendo-gameboy') == 'nintendo-gameboy'
+
+
+@pytest.mark.parametrize('byte', (0x00, 0xff, 0x41))
+@pytest.mark.parametrize('removed', (1, 0x10_0000 + 5))
+def test_trimmed_with_footer(removed: int, byte: int) -> None:
+    '''The result MUST be the used data with a footer that restores the full dump, whose position MUST NOT change.'''
+    full = ROMFile(file=BytesIO(DATA + bytes((byte,)) * removed), name='rom')
+    full.seek(3)
+    part = trimmed_with_footer(full, len(DATA))
+
+    assert (full.tell(), part.name, part.size) == (3, 'rom', len(DATA) + FOOTER_SIZE)
+    assert part.read() == DATA + footer(byte, removed)
+
+
+@pytest.mark.parametrize(('data', 'cut', 'message'), (
+    (DATA, len(DATA), 'no padding'),
+    (DATA, len(DATA) + 1, 'is not possible'),
+    (DATA, 0, 'is not possible'),
+    (DATA + b'\xff' * 5 + b'\x00', len(DATA), f'is at {len(DATA) + 5:#x}'),
+    (DATA + b'\xff' * 0x10_0003 + b'\x00\xff', len(DATA), f'is at {len(DATA) + 0x10_0003:#x}'),
+))
+def test_untrimmable(data: bytes, cut: int, message: str) -> None:
+    '''Data that a footer could not restore MUST be rejected, with the position of the first byte that differs.'''
+    with pytest.raises(InvalidFormat, match=message):
+        trimmed_with_footer(ROMFile(file=BytesIO(data), name='rom'), cut)

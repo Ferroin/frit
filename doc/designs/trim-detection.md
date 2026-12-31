@@ -1185,9 +1185,9 @@ the commit that changes the behavior they cover. These short names are used in p
   - `_conversions()` accepts Rom Weaver formats as targets without a change, as they now have converters. A pair for an
     untrimmed format also applies to its Rom Weaver format. If that is the target itself, the file is copied.
   - For such a target, a source that needs padding is converted from its named part, whatever `untrim` is.
-  - While a ROM without a footer is scanned, `FoundROM` gets the reason for which it cannot be trimmed, if there is one.
-    This uses the checks of the converters. It is only done if a pair with such a target applies to the ROM, as it reads
-    the end of the file. Selection then leaves out the conversion.
+  - While a ROM without a footer is scanned, `FoundROM` gets the names of its parts with a full dump that cannot be
+    trimmed, and the reasons are logged. This uses the checks of the converters. It is only done if a pair with such a
+    target applies to the ROM, as it reads the end of the file. Selection then leaves out the conversion.
   - The help texts say that these targets trim ROMs, and that the output does not match DATs in
     tools that do not detect trimmed ROMs.
 - **Why:** the footer survives a conversion, and users can trim a collection in one step.

@@ -1803,3 +1803,82 @@ def test_auxiliary_files_of_trimmed_image(
 
     assert _auxiliary_names(game) == (['rom.aux'] if bound else [])
     assert game.auxiliary_skipped_paths == (() if bound else (path,))
+
+
+GBA = 'nintendo-gameboy-advance'
+GBA_RWT = f'{GBA}-rom-weaver-trimmed'
+GBA_PADDED = f'untrimmed-{GBA_SIZE}-ff'
+GBA_FULL = _gba(GBA_SIZE)
+
+
+@pytest.mark.parametrize('untrim', (True, False))
+@pytest.mark.parametrize(('data', 'expected'), (
+    (GBA_FULL, (GBA_RWT, None, False, False)),
+    (_gba(), (GBA_RWT, GBA_PADDED, True, False)),
+    (_with_footer(_gba(), GBA_SIZE), (None, None, True, False)),
+    (GBA_FULL[:-1] + b'\x01', (None, None, False, True)),
+), ids=('full', 'trimmed', 'footer', 'unpadded'))
+def test_trimming(
+    data: bytes, expected: tuple[str | None, str | None, bool, bool], untrim: bool, library: Library,
+) -> None:
+    '''A format of Rom Weaver that is given as the target MUST be used whatever the option is, except for ROMs that cannot be trimmed.'''
+    library.dat('dat', {'Game': {'game.gba': data if data[-1] == 1 else GBA_FULL}})
+    path = library.write('rom.gba', data)
+    game, = library.select(untrim=untrim, convert={GBA: GBA_RWT}).games
+    file, = game.files
+    convert, part, kept, not_converted = expected
+
+    assert (file.convert, file.sources[0].path, file.sources[0].part, file.trim_result) == (
+        convert, path, part, TrimResult.KEPT if kept else None,
+    )
+    assert game.not_converted == ((path,) if not_converted else ())
+    if convert is None:
+        assert (file.size, _read(file.sources[0])) == (len(data), data)
+
+
+@pytest.mark.parametrize('untrim', (True, False))
+@pytest.mark.parametrize(('data', 'converted', 'not_converted'), (
+    (GBA_FULL, True, False),
+    (_gba(), False, True),
+    (_with_footer(_gba(), GBA_SIZE), False, False),
+), ids=('full', 'trimmed', 'footer'))
+def test_trimming_without_dats(data: bytes, converted: bool, not_converted: bool, untrim: bool, library: Library) -> None:
+    '''Without a DAT, a trimmed ROM without a footer MUST be treated like one that has no padding.'''
+    path = library.write('rom.gba', data)
+    game, = library.detect(untrim=untrim, convert={GBA: GBA_RWT}).games
+    file, = game.files
+
+    assert (file.convert, file.sources[0].part) == (GBA_RWT if converted else None, None)
+    assert game.not_converted == ((path,) if not_converted else ())
+    if not converted:
+        assert (file.size, _read(file.sources[0])) == (len(data), data)
+
+
+@pytest.mark.parametrize('untrim', (True, False))
+def test_untrimmable_full_dump(untrim: bool, library: Library, cci: bytes) -> None:
+    '''A trimmed ZCCI whose full dump cannot be trimmed MUST be written as without the conversion.'''
+    data = cci + b'\x00' * 0x10
+    library.dat('padded', {'Game': {'item.cci': data.ljust(CCI_SIZE, b'\xff')}})
+    path = _zcci(library, 'rom.zcci', data)
+    game = next(game for game in library.select(untrim=untrim, convert={ZCCI: ZCCI_RWT}).games if game.group == 'padded')
+    file, = game.files
+
+    assert (file.convert, file.sources[0].part) == ((ZCCI, PADDED) if untrim else (None, None))
+    assert game.not_converted == (path,)
+    assert file.trim_result is (TrimResult.UNTRIMMED if untrim else TrimResult.KEPT)
+
+
+@pytest.mark.parametrize('with_dat', (True, False))
+@pytest.mark.parametrize('untrim', (True, False))
+@pytest.mark.parametrize(('stored', 'target'), ((CCI_RWT, ZCCI_RWT), (ZCCI_RWT, CCI_RWT)))
+def test_converted_with_footer(stored: str, target: str, untrim: bool, with_dat: bool, library: Library, cci: bytes) -> None:
+    '''A conversion between the formats of Rom Weaver MUST keep the footer.'''
+    data = _with_footer(cci, CCI_SIZE)
+    if stored == CCI_RWT:
+        library.write('rom.cci', data)
+    else:
+        _zcci(library, 'rom.zcci', data)
+
+    select = library.select if with_dat else library.detect
+    file, = select(untrim=untrim, convert={stored: target}).games[0].files
+    assert (file.convert, file.sources[0].part, file.trim_result) == (target, None, TrimResult.KEPT)

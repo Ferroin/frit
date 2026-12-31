@@ -277,7 +277,8 @@ and byte. Its browser version always does, and the command line version with `--
 have formats of their own, whose IDs end with `-rom-weaver-trimmed`, or `-rwt` for short, such as `gba-rwt`. For them,
 
 - `rom info` shows the footer as `full_size`, `padding_byte`, `bytes_removed`, and `footer_size`, without a DAT;
-- `rom convert` restores the full dump, by converting to the format without a footer;
+- `rom convert` restores the full dump, by converting to the format without a footer, and trims a full dump, by
+  converting to the format with one. It fails if there is no padding to remove, or if this is not a single repeated byte;
 - only the size and byte in the footer are tried when the ROM is compared with a DAT.
 
 The footer shows that Rom Weaver trimmed the file, but not that the ROM is a good dump, or that all removed bytes were

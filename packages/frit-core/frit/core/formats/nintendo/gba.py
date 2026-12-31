@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
-from ...rom.cartridge.rom_weaver import OLD_FOOTER_SIZE, RomWeaverFlatROM, read_footer
+from ...rom.cartridge.rom_weaver import OLD_FOOTER_SIZE, RomWeaverFlatROM, convert_trim, read_footer
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -20,10 +20,12 @@ from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, va
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.helpers.sound import PSFHeader, SoundRip
 from ...rom.trim import TrimRules
+lazy from ...util import preserve_stream_position, stream_lock
 
 if TYPE_CHECKING:
     from typing import Final, Self
 
+    from ...rom.base import ROM, ROMPart
     from ...rom.cartridge.rom_weaver import Footer
     from ...types.file import ROBinary
 
@@ -338,7 +340,11 @@ _GBA_EXTENSIONS: Final = frozenset({
     '.agb',
 })
 
+_GBA_MIN_SIZE: Final = 1024
 _GBA_MAX_SIZE: Final = 64 * 1024 * 1024
+
+# The size of the blocks that the end of a ROM is searched for padding in.
+_BLOCK_SIZE: Final = 1024 * 1024
 
 # The header does not state the size of the cartridge. Full dumps have 64 KiB to 64 MiB, always a power of two.
 _GBA_SIZES: Final = tuple(1 << shift for shift in range(16, 27))
@@ -347,6 +353,30 @@ _GBA_SIZES: Final = tuple(1 << shift for shift in range(16, 27))
 def _read_gba_footer(file: ROBinary) -> Footer | None:
     '''Return the footer that Rom Weaver added to a ROM, or None if it has no valid one.'''
     return read_footer(file, _GBA_MAX_SIZE)
+
+
+def _padding_start(data: ROMPart) -> int:
+    '''Return the position where the last run of 0x00 or 0xFF bytes starts, but not less than the smallest size of a ROM.
+
+       This is the size of the data if it does not end with such a byte.'''
+    with stream_lock(data), preserve_stream_position(data):
+        end = data.size
+        data.seek(end - 1)
+        padding = data.read(1)
+
+        if padding not in (b'\x00', b'\xff'):
+            return end
+
+        while end > _GBA_MIN_SIZE:
+            start = max(_GBA_MIN_SIZE, end - _BLOCK_SIZE)
+            data.seek(start)
+
+            if used := len(data.read(end - start).rstrip(padding)):
+                return start + used
+
+            end = start
+
+    return _GBA_MIN_SIZE
 
 
 class GameBoyAdvance(
@@ -362,7 +392,7 @@ class GameBoyAdvance(
         GBAHeader,
     ),
     file_size=FileSizeConstraint(
-        minimum=1024,
+        minimum=_GBA_MIN_SIZE,
         maximum=_GBA_MAX_SIZE,
     ),
     ra_hash=RAFullMD5,
@@ -403,12 +433,13 @@ class GameBoyAdvanceRomWeaver(
         GBAHeader,
     ),
     file_size=FileSizeConstraint(
-        minimum=1024,
+        minimum=_GBA_MIN_SIZE,
         maximum=_GBA_MAX_SIZE + OLD_FOOTER_SIZE,
     ),
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
     trimming=TrimRules(sizes=_GBA_SIZES, part='trimmed', part_format=_GBA_ID),
+    converter=ROMConverter({_GBA_ID: convert_trim(_GBA_TRIMMED_ID)}),
 ):
     '''Class for GameBoy Advance ROMs that Rom Weaver trimmed, and that end with its footer.
 
@@ -418,6 +449,10 @@ class GameBoyAdvanceRomWeaver(
     @classmethod
     def _read_footer(cls: type[Self], file: ROBinary) -> Footer | None:
         return _read_gba_footer(file)
+
+    @classmethod
+    def _cut(cls: type[Self], rom: ROM, data: ROMPart) -> int:
+        return _padding_start(data)
 
 
 class GSFHeader(PSFHeader, name='GSF header', version=0x22):

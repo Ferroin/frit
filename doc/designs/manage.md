@@ -546,7 +546,7 @@ like any other file, because some DATs list playlists.
 
 If a file has sources that are trimmed ROMs and others that are not, `--untrim`, the default, first leaves out the
 trimmed ones, and `--no-untrim` the others. [trim-detection.md](trim-detection.md) describes this, and what is written
-for a trimmed ROM.
+for a trimmed ROM, or if `--convert` names one of the formats that ROMs are trimmed to.
 
 When several sources hold the same data, these rules choose one. Each rule is used only if those before it do not
 decide:

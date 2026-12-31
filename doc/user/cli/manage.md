@@ -296,7 +296,7 @@ frit manage --dat ~/dats --no-untrim ~/unsorted ~/roms
 | ZCCI | a ZCCI of the full dump | the file in SOURCE |
 | CCI, with `--convert` to ZCCI | a ZCCI of the full dump | a ZCCI of the trimmed image |
 | ZCCI, with `--convert` to CCI | a CCI of the full dump | a CCI of the trimmed image |
-| CCI or ZCCI with a footer, with `--convert` from `nintendo-3ds-cci` or `nintendo-3ds-zcci` | the full dump in the new format | the file in SOURCE, counted as `not_converted` |
+| CCI or ZCCI with a footer, with `--convert` from `nintendo-3ds-cci` or `nintendo-3ds-zcci` | the full dump in the new format | the trimmed image and its footer in the new format |
 
 - Without a DAT, a ROM with the footer of Rom Weaver is also written as the full dump. The summary then counts it under
   `files_unverified` as well, as nothing confirms that the dump is good. With one, a file that the DAT lists with its
@@ -306,11 +306,23 @@ frit manage --dat ~/dats --no-untrim ~/unsorted ~/roms
 - If SOURCE has both a trimmed and a full copy of a file, `--untrim` uses the full one, and `--no-untrim` the trimmed
   one. This comes before all other preferences, so an archive that could have been [copied](#copying-archives) may be
   created again. The other copy is counted as `duplicate`.
-- `--no-untrim` never trims a full dump.
+- `--no-untrim` never trims a full dump. To do so, [convert](#converting-roms) it to a format with a footer, whose ID
+  ends with `-rwt`, as shown below.
 - To compress or convert a full dump, it is first written to a temporary file in TARGET. This needs as much additional
   space as the dump, which is up to 4 GiB for most 3DS games, for one ROM at a time.
 - To change the option for a collection that already exists, add `--overwrite mismatch`. By default, existing files are
   kept, whether they are trimmed or not, and `invalid` does not replace a ZCCI or a converted ROM that can be read.
+
+A whole collection can be trimmed, with a footer that lets FRIT and Rom Weaver restore the full dumps:
+
+```sh
+frit manage --dat ~/dats --convert gba=gba-rwt --convert nds=nds-rwt ~/unsorted ~/roms
+```
+
+- This works the same with `--untrim` and `--no-untrim`. A trimmed ROM without a footer that matches a DAT gets one, and
+  a file that already has one is copied as it is.
+- A ROM that has no padding, or whose padding is not a single repeated byte, is written in its own format and counted as
+  `not_converted`. The log gives the reason with `INFO` as the level.
 - The summary counts the files under `files_untrimmed` and `files_kept_trimmed`.
 
 ## Auxiliary files
@@ -535,7 +547,7 @@ The command prints a summary in the selected [output format](README.md#output-an
 | `incomplete` | games with missing files, with the names of the missing ones |
 | `clashes` | the paths that several games needed, with the games; one for each copy that was skipped |
 | `header_only_disks` | MAME disks that matched only by the SHA-1 in their header |
-| `not_converted` | ROMs that `--convert` applies to, but that were copied, as a game needs only some of their files |
+| `not_converted` | ROMs that `--convert` applies to, but that were copied, as a game needs only some of their files, or as they cannot be [trimmed](#trimmed-roms) |
 | `errors` | the files that could not be read or written |
 | `stopped` | why the run ended early: `disk-full`, or `worker-lost` if a worker process stopped unexpectedly; otherwise null |
 

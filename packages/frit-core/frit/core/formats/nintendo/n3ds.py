@@ -5,6 +5,7 @@
 
 import io
 
+from operator import itemgetter
 from struct import Struct
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 lazy import tarfile
@@ -16,7 +17,7 @@ lazy from pathlib import Path
 
 from ..platform import Platform
 from ...rom.base import ROM, CanonicalData, CanonicalFile, ROMFile, ROMMedia, ROMView, ROMViewRole, ViewDerivation
-from ...rom.cartridge.rom_weaver import RomWeaverROM, TrimmedPart, full_part, read_footer
+from ...rom.cartridge.rom_weaver import RomWeaverROM, TrimmedPart, convert_trim, full_part, read_footer
 from ...rom.convert import ROMConverter
 from ...rom.hash import DeferredHash, RANotSupported
 from ...rom.trim import TrimRules
@@ -338,9 +339,10 @@ class _Z3DSStream:
 _ZCCIStream: Final = _Z3DSStream
 
 
-def _to_z3ds(image_type: bytes) -> Callable[[ROM, Path], None]:
+def _to_z3ds(image_type: bytes, get_data: Callable[[ROM], ROMPart] = itemgetter('data')) -> Callable[[ROM, Path], None]:
+    '''Return a converter function that compresses the data that `get_data` returns for a ROM.'''
     def _convert(source: ROM, target: Path) -> None:
-        data = source['data']
+        data = get_data(source)
         with new_output(target) as output:
             output.write(bytes(_Z3DS_HEADER.size))
             table = bytearray()
@@ -366,9 +368,10 @@ def _to_z3ds(image_type: bytes) -> Callable[[ROM, Path], None]:
     return _convert
 
 
-def _from_z3ds(label: str) -> Callable[[ROM, Path], None]:
+def _from_z3ds(label: str, part: str = 'data') -> Callable[[ROM, Path], None]:
+    '''Return a converter function that copies a part of a ROM, which `label` describes in errors.'''
     def _convert(source: ROM, target: Path) -> None:
-        data = source['data']
+        data = source[part]
         try:
             with new_output(target) as output, stream_lock(data):
                 previous = data.tell()
@@ -746,6 +749,13 @@ class _RomWeaverCartridge(RomWeaverROM, _Cartridge, base=True):
         _validate_ncsd(data)
         return _validate_ncsd(cls._split(data))
 
+    @classmethod
+    def _cut(cls: type[_RomWeaverCartridge], rom: ROM, data: ROMPart) -> int:
+        try:
+            return max(start + length for start, length in _validate_ncsd(data) if length)
+        except ValueError as exc:
+            raise InvalidFormat(f'Cannot trim {rom.path}: {exc}') from exc
+
     def _uncompressed_part(self: Self, data: ROBinary) -> ROMPart:
         return self._parts['raw']
 
@@ -818,6 +828,11 @@ class Nintendo3DSCCIRomWeaver(
     lr_crc=LibRetro3DSID,
     supports_softpatching=False,
     trimming=TrimRules(sizes=_CARTRIDGE_SIZES, part='trimmed', part_format=_CCI_ID),
+    converter=ROMConverter({
+        _CCI_ID: convert_trim(_CCI_TRIMMED_ID),
+        _ZCCI_ID: convert_trim(_CCI_TRIMMED_ID),
+        _ZCCI_TRIMMED_ID: _from_z3ds('ZCCI', 'uncompressed'),
+    }),
 ):
     '''An uncompressed NCSD cartridge image that Rom Weaver trimmed, and that ends with its footer.'''
 
@@ -870,6 +885,11 @@ class Nintendo3DSZCCI(
         return _Z3DSStream(file, b'NCSD')
 
 
+def _trimmed_cartridge(rom: ROM) -> ROMPart:
+    '''Return the data of a cartridge image without its padding, but with the footer of Rom Weaver.'''
+    return Nintendo3DSZCCIRomWeaver.trim(rom)
+
+
 class Nintendo3DSZCCIRomWeaver(
     _RomWeaverCartridge,
     name='Nintendo 3DS Cartridge Dump (ZCCI) (Trimmed by Rom Weaver)',
@@ -888,6 +908,11 @@ class Nintendo3DSZCCIRomWeaver(
         part_format=_CCI_ID,
         derivations=frozenset({ViewDerivation.DECOMPRESSED}),
     ),
+    converter=ROMConverter({
+        _CCI_ID: _to_z3ds(b'NCSD', _trimmed_cartridge),
+        _CCI_TRIMMED_ID: _to_z3ds(b'NCSD', itemgetter('uncompressed')),
+        _ZCCI_ID: _to_z3ds(b'NCSD', _trimmed_cartridge),
+    }),
 ):
     '''An NCSD cartridge image that Rom Weaver trimmed, stored in an Azahar Z3DS wrapper. The footer is part of the compressed data.'''
 
