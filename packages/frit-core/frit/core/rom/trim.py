@@ -37,6 +37,10 @@ if TYPE_CHECKING:
 _PART_REGEX: Final = re.compile(r'untrimmed-([1-9][0-9]{0,17})-([0-9a-f]{2})', re.ASCII)
 
 
+# On Windows, crc32_combine() only accepts lengths that fit into 32 bits with a sign.
+_MAX_RUN: Final = 1 << 30
+
+
 @dataclass(kw_only=True, frozen=True, slots=True)
 class Padding:
     '''The padding that turns the data of a trimmed ROM into that of a full dump.
@@ -261,11 +265,15 @@ def padded_crc32(crc: int, size: int, padding: Padding) -> int:
     run = crc32(bytes((padding.byte,)))
     length = 1
 
-    while count:
+    while count and length < _MAX_RUN:
         if count & 1:
             crc = crc32_combine(crc, run, length)
         if count := count >> 1:
             run = crc32_combine(run, run, length)
             length *= 2
+
+    # What is left is the number of runs of the largest length, of which even the largest dumps only have a few.
+    for _ in range(count):
+        crc = crc32_combine(crc, run, length)
 
     return crc
