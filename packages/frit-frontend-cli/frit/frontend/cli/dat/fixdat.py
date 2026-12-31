@@ -130,8 +130,10 @@ def fixdat(
        DAT and not the fixdat to put the files in place.
 
        A file is present if any file in SOURCE holds its data, wherever it
-       is: in an archive or a disc image, with an added header, or before or
-       after a patch is applied. This is more than `frit manage` can use. The
+       is: in an archive or a disc image, with an added header, without the
+       padding at its end that was trimmed, or before or after a patch is
+       applied. The summary field `files_trimmed` counts the files that are
+       present only in trimmed ROMs. This is more than `frit manage` can use. The
        sheet of a disc, such as a `.cue` file, is not listed if a disc image
        such as a CHD holds all tracks. Files that cannot be read are listed
        as missing. Files for which a DAT has none of the selected hashes

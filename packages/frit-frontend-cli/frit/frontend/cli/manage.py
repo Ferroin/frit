@@ -245,7 +245,8 @@ class _Frontend(ManageFrontend):
     '--convert', type=_ConversionType(), multiple=True, metavar='FROM=TO', callback=_conversions,
     help='Convert ROMs in the format FROM to the format TO, both given by ID. May be given once for each format to convert. Converted '
          'files usually do not match the DAT any more. Run `frit rom format info TO` to list the formats that can be converted. Formats '
-         'whose ID ends with `-rwt`, such as `gba-rwt`, trim ROMs, whose files then only match the DAT in tools that detect this.',
+         'whose ID ends with `-rom-weaver-trimmed`, or `-rwt` for short, such as `gba-rwt`, trim ROMs, whose files then only match '
+         'the DAT in tools that detect this.',
 )
 @click.option(
     '--untrim/--no-untrim', 'untrim', default=True, show_default=True,
@@ -377,9 +378,10 @@ def manage(
        both cases. A ROM that Rom Weaver trimmed and added its footer to is
        also restored without a DAT, and counted as `files_unverified`. To
        convert or compress a full dump, it is first written to a temporary
-       file in TARGET. Converting to a format whose ID ends with `-rwt`
-       trims ROMs and adds the footer, whatever `--untrim` is. A ROM that
-       cannot be trimmed is copied, and counted as not converted.
+       file in TARGET. Converting to a format whose ID ends with
+       `-rom-weaver-trimmed`, or `-rwt` for short, trims ROMs and adds the
+       footer, whatever `--untrim` is. A ROM that cannot be trimmed is
+       copied, and counted as not converted.
 
        Auxiliary files, such as the DOSC overlay of a DOSBox Pure package,
        are copied beside the ROM that they belong to, and renamed with it if

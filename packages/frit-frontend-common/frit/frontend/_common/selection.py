@@ -1118,8 +1118,9 @@ class _AuxiliaryBinder:
                 elif (path := self.__scanned(missing)) not in self.__regular:
                     skipped[path] = reason
 
-            # A trimmed ROM that is only compressed again keeps its format, so the files still fit.
-            converted = game.files[index or 0].convert not in {None, rom.reference.format}
+            # A trimmed ROM that is only compressed again, with or without its footer, keeps its format, so the files still fit.
+            format_id = rom.reference.format
+            converted = game.files[index or 0].convert not in {None, format_id, untrimmed_format(format_id)}
 
             for found in rom.auxiliaries:
                 path = self.__scanned(found.path)
@@ -1663,7 +1664,8 @@ def _match(
                 for group in (matches.matches, matches.filtered)
             )
             whole = any(record.image or record.sheet is not None or _is_padded(record) for record in records)
-            yield _describe(found, whole=whole, records=records, filtered=filtered, convert=convert)
+            # A ROM that nothing matched is not used, so it does not matter whether it can be trimmed.
+            yield _describe(found, whole=whole, records=records, filtered=filtered, convert=convert if records else frozendict())
         except Exception as exc:
             yield exc
 
