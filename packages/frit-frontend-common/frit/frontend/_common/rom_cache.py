@@ -560,12 +560,11 @@ class CachedROMs:
     def look_up(self: Self, settings: Sequence[LoadSettings], /) -> tuple[CachedROM, ...]:
         '''Return what the cache knows about several ROMs, in the same order. They MUST be loaded with CachedROM.load().'''
         cache = self.__cache
-        variants = tuple(item.variant if self.__readonly else None for item in settings)
-        requests = (_lookup_request(item, variant) for item, variant in zip(settings, variants, strict=True))
+        requests = map(_lookup_request, settings)
         results = (None,) * len(settings) if cache is None else cache.lookup_many(requests, readonly=self.__readonly)
         roms = tuple(
-            CachedROM(cache, item, self.__stack, result=result, variant=variant, readonly=self.__readonly)
-            for item, result, variant in zip(settings, results, variants, strict=True)
+            CachedROM(cache, item, self.__stack, result=result, readonly=self.__readonly)
+            for item, result in zip(settings, results, strict=True)
         )
         self.__roms.extend(roms)
         return roms
