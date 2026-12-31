@@ -16,14 +16,16 @@ lazy from compression.zstd import CompressionParameter, ZstdDecompressor, ZstdEr
 lazy from pathlib import Path
 
 from ..platform import Platform
-from ...rom.base import ROM, CanonicalData, CanonicalFile, ROMFile, ROMMedia, ROMView, ROMViewRole, ViewDerivation
-from ...rom.cartridge.rom_weaver import RomWeaverROM, TrimmedPart, convert_trim, full_part, read_footer
+from ...rom.base import ROM, CanonicalData, CanonicalFile, ROMFile, ROMMedia, ViewDerivation
+from ...rom.cartridge.rom_weaver import RomWeaverROM, convert_trim
 from ...rom.convert import ROMConverter
 from ...rom.hash import DeferredHash, RANotSupported
 from ...rom.trim import TrimRules
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ...file import open_file
 lazy from ...file.expansion import check_expanded_size
+lazy from ...rom.base import ROMView, ROMViewRole
+lazy from ...rom.cartridge.rom_weaver import TrimmedPart, full_part, read_footer
 lazy from ...rom.fs.ctr import CTRRomFSImage, ExeFSImage
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -715,6 +717,11 @@ def _read_cartridge_footer(file: ROBinary) -> Footer | None:
     return read_footer(file, _MAX_CARTRIDGE_SIZE)
 
 
+def _without_footer(file: ROBinary, footer: Footer) -> TrimmedPart:
+    '''Return the data of an uncompressed cartridge image before its footer.'''
+    return TrimmedPart(ROMFile(file=file, name='ROM data'), footer)
+
+
 class _UntrimmedCartridge(_Cartridge, base=True):
     '''Common handling for cartridge images that do not end with the footer of Rom Weaver.'''
 
@@ -723,8 +730,16 @@ class _UntrimmedCartridge(_Cartridge, base=True):
     @classmethod
     def _validate(cls: type[_UntrimmedCartridge], data: ROBinary) -> tuple[tuple[int, int], ...]:
         partitions = super()._validate(data)
-        if _read_cartridge_footer(data) is not None:
+
+        if (footer := _read_cartridge_footer(data)) is not None:
+            try:
+                _validate_ncsd(_without_footer(data, footer))
+            except ValueError:
+                # What looks like a footer is part of the last partition.
+                return partitions
+
             raise ValueError('The image was trimmed by Rom Weaver')
+
         return partitions
 
 
@@ -741,7 +756,7 @@ class _RomWeaverCartridge(RomWeaverROM, _Cartridge, base=True):
         footer = _read_cartridge_footer(data)
         if footer is None:
             raise ValueError('The image does not end with a valid footer of Rom Weaver')
-        return TrimmedPart(ROMFile(file=data, name='ROM data'), footer)
+        return _without_footer(data, footer)
 
     @classmethod
     def _validate(cls: type[_RomWeaverCartridge], data: ROBinary) -> tuple[tuple[int, int], ...]:

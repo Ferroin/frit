@@ -14,13 +14,14 @@ import pytest
 lazy from frit.core.file.expansion import get_max_expanded_size, set_max_expanded_size
 lazy from frit.core.formats.nintendo import ds, gba, n3ds
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.base import ViewDerivation
+lazy from frit.core.rom.base import ROMFSFile, ViewDerivation
 lazy from frit.core.rom.cartridge.rom_weaver import Footer, RomWeaverROM
+lazy from frit.core.rom.flat import FlatROM
 lazy from frit.core.rom.trim import Padding
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.formats.nintendo.test_ds import _expected_ra_hash
 lazy from tests.frontend.rom_library import write_zcci
-lazy from tests.helpers import gbatek_crc16
+lazy from tests.helpers import gbatek_crc16, synthetic_cci, synthetic_nds_rom
 lazy from tests.trim_roms import TRIM_ROMS
 
 if TYPE_CHECKING:
@@ -44,8 +45,8 @@ FILES: Final = (
     ('3ds.cci', '3ds.cci', 'nintendo-3ds-cci'),
     ('3ds.zcci', '3ds.cci', 'nintendo-3ds-zcci'),
 )
-each_file = pytest.mark.parametrize(('name', 'original', 'untrimmed'), FILES)
-each_flat_file = pytest.mark.parametrize(('name', 'original', 'untrimmed'), FILES[:4])
+EACH_FILE: Final = pytest.mark.parametrize(('name', 'original', 'untrimmed'), FILES)
+EACH_FLAT_FILE: Final = pytest.mark.parametrize(('name', 'original', 'untrimmed'), FILES[:4])
 
 
 def _format(format_id: str) -> type[ROM]:
@@ -66,7 +67,7 @@ def _detected(path: Path) -> list[str]:
     return [fmt.META.id for fmt, _ in FORMAT_REGISTRY.detect_format(path)]
 
 
-@each_file
+@EACH_FILE
 def test_detection(name: str, original: str, untrimmed: str, get_test_data: Callable[[str], Path]) -> None:
     '''A file with a footer MUST only have the format for it, whose untrimmed counterpart MUST reject it.'''
     path = get_test_data(f'trim/rom-weaver-footer-{name}')
@@ -82,7 +83,7 @@ def test_detection(name: str, original: str, untrimmed: str, get_test_data: Call
             _open(untrimmed + SUFFIX, without)
 
 
-@each_file
+@EACH_FILE
 def test_parts(name: str, original: str, untrimmed: str, get_test_data: Callable[[str], Path]) -> None:
     '''The parts, hashes and other information MUST be those of the stored file, with the full dump as the `data` part.'''
     path = get_test_data(f'trim/rom-weaver-footer-{name}')
@@ -112,7 +113,7 @@ def test_parts(name: str, original: str, untrimmed: str, get_test_data: Callable
     assert canonical is None or [file.view.data.size for file in canonical.files] == [len(data)]
 
 
-@each_flat_file
+@EACH_FLAT_FILE
 def test_identifiers(name: str, original: str, untrimmed: str, get_test_data: Callable[[str], Path]) -> None:
     '''Identifiers MUST be those that rcheevos and RetroArch calculate, which know nothing of the footer and hash the stored file.'''
     path = get_test_data(f'trim/rom-weaver-footer-{name}')
@@ -123,20 +124,33 @@ def test_identifiers(name: str, original: str, untrimmed: str, get_test_data: Ca
     assert hashes['libretro_crc'] == f'{zlib.crc32(data):08X}|crc'
 
 
-@pytest.mark.parametrize('name', ('3ds.cci', '3ds.zcci'))
-def test_3ds_identifiers(name: str, get_test_data: Callable[[str], Path]) -> None:
-    '''The libretro identifier of a cartridge image MUST be found in the same way with and without a footer.'''
-    untrimmed = f'nintendo-3ds-{name[4:]}'
-    path = get_test_data(f'trim/rom-weaver-footer-{name}')
-    found = _open(untrimmed + SUFFIX, path).hashes['libretro_crc']
-    without = _open(untrimmed, get_test_data(f'trim/rom-weaver-{name}'))
-    if str(without.hashes['libretro_crc']).endswith('|crc'):
-        assert found == f'{zlib.crc32(path.read_bytes()):08X}|crc'
+@pytest.mark.parametrize('footer', (False, True))
+@pytest.mark.parametrize(('name', 'code', 'expected'), (
+    ('game.cci', b'CTR-P-FRIT', 'CTR-P-FRIT|serial'),
+    ('game.3ds', b'CTR-P-FRIT', 'CTR-P-FRIT|serial'),
+    ('game.cci', b'', None),
+    ('game.zcci', b'CTR-P-FRIT', None),
+))
+def test_3ds_identifiers(name: str, code: bytes, expected: str | None, footer: bool, tmp_path: Path) -> None:
+    '''The libretro identifier of a cartridge image MUST be the one that RetroArch finds, with and without a footer.
+
+       RetroArch's detect_3ds_game() reads the product code at 0x150 of the NCCH header that the first partition of `.3ds` and
+       `.cci` files starts with, here at 0x4000. If there is none, and for other extensions, the CRC32 of the whole file is used.'''
+    data = bytearray(synthetic_cci(0x800_0000))
+    data[0x4150:0x4150 + len(code)] = code
+    if footer:
+        data += Footer(padding_byte=0xff, removed=0x800_0000 - len(data)).to_bytes()
+    path = tmp_path / name
+    if name.endswith('.zcci'):
+        write_zcci(path, bytes(data))
     else:
-        assert found == without.hashes['libretro_crc']
+        path.write_bytes(data)
+
+    format_id = ('nintendo-3ds-zcci' if name.endswith('.zcci') else CCI) + (SUFFIX if footer else '')
+    assert _open(format_id, path).hashes['libretro_crc'] == (expected or f'{zlib.crc32(path.read_bytes()):08X}|crc')
 
 
-@each_file
+@EACH_FILE
 def test_conversion(name: str, original: str, untrimmed: str, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     '''Conversion to an untrimmed format MUST give the original ROM, also if the target is compressed.'''
     rom = _open(untrimmed + SUFFIX, get_test_data(f'trim/rom-weaver-footer-{name}'))
@@ -207,7 +221,7 @@ def test_patched(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize('autopatch', (False, True))
-@each_flat_file
+@EACH_FLAT_FILE
 def test_candidates_without_patches(
     name: str, original: str, untrimmed: str, autopatch: bool, get_test_data: Callable[[str], Path],
 ) -> None:
@@ -228,7 +242,7 @@ def test_metadata(untrimmed: str) -> None:
     assert (trimmed.trimming.sizes, trimmed.trimming.part) == (plain.trimming.sizes, 'trimmed')
 
 
-@each_file
+@EACH_FILE
 def test_trimming(name: str, original: str, untrimmed: str, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     '''Conversion of a full dump MUST give the same ROM as Rom Weaver, which converts back to the full dump.'''
     full = TRIM_ROMS[original].full()
@@ -293,6 +307,9 @@ def _with_used_size(data: bytes, offset: int, size: int) -> bytes:
     ('ds.nds', DS, lambda data: _with_used_size(data, 0x80, 0), 'is not possible'),
     ('ds.nds', DS, lambda data: _with_used_size(data, 0x80, len(data) + 1), 'is not possible'),
     ('ds-enhanced.nds', DS, lambda data: _with_used_size(data, 0x210, 0), 'is not possible'),
+    # This is enough for the header of a DS ROM, but would cut into that of a DSi ROM.
+    ('ds-enhanced.nds', DS, lambda data: _with_used_size(data, 0x210, 0xfff), 'is not possible'),
+    ('dsi.dsi', DSI, lambda data: _with_used_size(data, 0x210, 0xfff), 'is not possible'),
     ('dsi.dsi', DSI, lambda data: data[:-1] + b'\0', 'first that differs is at 0x1ffffff'),
     ('3ds.cci', CCI, lambda data: data.rstrip(b'\xff'), 'no padding'),
     ('3ds.cci', CCI, lambda data: data[:-1] + b'\0', 'first that differs is at 0x7ffffff'),
@@ -326,3 +343,62 @@ def test_ds_used_size(name: str, tmp_path: Path) -> None:
     trimmed = tmp_path / 'trimmed.nds'
     _format(DS + SUFFIX).convert(_open(DS, path), trimmed)
     assert trimmed.read_bytes()[:-12] == TRIM_ROMS[name].build()
+
+
+@pytest.mark.parametrize('size', (0xff4, 0x1000))
+def test_header_cut_by_footer(size: int, tmp_path: Path) -> None:
+    '''An optional header that is only complete with the bytes of the footer MUST be left out, and MUST NOT prevent detection.'''
+    data = synthetic_nds_rom(0x02, b'VTEE', 0)[:size]
+    path = tmp_path / 'game.nds'
+    path.write_bytes(data + Footer(padding_byte=0xff, removed=0x2_0000 - size).to_bytes())
+
+    assert _detected(path) == [DS + SUFFIX]
+    rom = _open(DS + SUFFIX, path)
+    assert isinstance(rom, FlatROM)
+    assert len(rom.headers) == (1 if size < 0x1000 else 2)
+    assert _read(rom, 'trimmed') == data
+
+
+@pytest.mark.parametrize('compressed', (False, True))
+@pytest.mark.parametrize('magic', (b'RW\xff', b'RWT\x01\xff'))
+def test_footer_in_partition(magic: bytes, compressed: bool, tmp_path: Path) -> None:
+    '''An image whose last partition ends like a footer MUST have the format without one, as the partition is only complete with it.'''
+    end = magic + (0x1000).to_bytes(5, 'little')
+    end += zlib.crc32(end).to_bytes(4, 'little')
+    data = synthetic_cci(0x800_0000)
+    data = data[:-len(end)] + end
+    path = tmp_path / ('game.zcci' if compressed else 'game.cci')
+    if compressed:
+        write_zcci(path, data)
+    else:
+        path.write_bytes(data)
+
+    format_id = 'nintendo-3ds-zcci' if compressed else CCI
+    assert _detected(path) == [format_id]
+    assert _read(_open(format_id, path), 'data') == data
+
+
+@pytest.mark.parametrize(('format_id', 'unit_code'), ((DS, 0x00), (DS, 0x02), (DSI, 0x03)))
+def test_filesystem(format_id: str, unit_code: int, tmp_path: Path) -> None:
+    '''The files in a DS or DSi ROM MUST be readable from the full dump that the footer describes.
+
+       The tables follow GBATEK, DS Cartridge NitroROM and NitroARC File Systems.'''
+    names = (8).to_bytes(4, 'little') + (0).to_bytes(2, 'little') + (1).to_bytes(2, 'little') + b'\x08file.txt\x00'
+    addresses = (0x1_0000).to_bytes(4, 'little') + (0x1_0005).to_bytes(4, 'little')
+    data = bytearray(synthetic_nds_rom(unit_code, b'ATEE', 0 if unit_code else None))
+    data[0x1_0000:0x1_0005] = b'hello'
+    for pointer, position, table in ((0x40, 0x1_1000, names), (0x48, 0x1_2000, addresses)):
+        data[pointer:pointer + 8] = position.to_bytes(4, 'little') + len(table).to_bytes(4, 'little')
+        data[position:position + len(table)] = table
+    data[0x15e:0x160] = gbatek_crc16(bytes(data[:0x15e])).to_bytes(2, 'little')
+
+    path = tmp_path / ('game.dsi' if format_id == DSI else 'game.nds')
+    path.write_bytes(data + Footer(padding_byte=0xff, removed=0x10_0000).to_bytes())
+    rom = _open(format_id + SUFFIX, path)
+    assert isinstance(rom, (ds.NintendoDSRomWeaver, ds.NintendoDSiRomWeaver))
+    assert rom.filesystem is not None
+    assert rom['fs0'] is rom['data'] is rom.filesystem
+    file = rom.filesystem.children['file.txt']
+    assert isinstance(file, ROMFSFile)
+    assert file.read() == b'hello'
+    assert _read(rom, 'data') == bytes(data).ljust(len(data) + 0x10_0000, b'\xff')

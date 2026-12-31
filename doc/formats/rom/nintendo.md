@@ -660,7 +660,7 @@ A trimmed image in the wrapper matches in the same way as a trimmed CCI file.
 A file that ends with a [footer of Rom Weaver](../../user/cli/README.md#trimmed-roms) and otherwise meets the requirements
 of the [Nintendo 3DS cartridge dump in ZCCI format](#nintendo-3ds-cartridge-dump-in-zcci-format).
 The footer is not part of the ROM: the `trimmed` part holds the data before it, and the `data` part the full dump.
-The footer is at the end of the compressed data, and the `uncompressed` part holds all of this data.
+The footer is at the end of the uncompressed data, and the `uncompressed` part holds all of this data, including the footer.
 
 ### Nintendo 3DS executable content in CXI format
 

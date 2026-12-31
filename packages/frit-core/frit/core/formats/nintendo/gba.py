@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
-from ...rom.cartridge.rom_weaver import OLD_FOOTER_SIZE, RomWeaverFlatROM, convert_trim, read_footer
+from ...rom.cartridge.rom_weaver import OLD_FOOTER_SIZE, RomWeaverFlatROM, convert_trim
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -20,6 +20,7 @@ from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, va
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.helpers.sound import PSFHeader, SoundRip
 from ...rom.trim import TrimRules
+lazy from ...rom.cartridge.rom_weaver import read_footer
 lazy from ...util import preserve_stream_position, stream_lock
 
 if TYPE_CHECKING:
@@ -361,6 +362,10 @@ def _padding_start(data: ROMPart) -> int:
        This is the size of the data if it does not end with such a byte.'''
     with stream_lock(data), preserve_stream_position(data):
         end = data.size
+
+        if end <= _GBA_MIN_SIZE:
+            return end
+
         data.seek(end - 1)
         padding = data.read(1)
 

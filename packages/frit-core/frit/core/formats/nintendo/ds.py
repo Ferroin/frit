@@ -42,7 +42,7 @@ lazy import hashlib
 from .wad import _TMD
 from ..platform import Platform
 from ...rom.base import ROM, FileSizeConstraint, ROMConverter, ROMMedia
-from ...rom.cartridge.rom_weaver import OLD_FOOTER_SIZE, RomWeaverFlatROM, RomWeaverROM, convert_trim, read_footer
+from ...rom.cartridge.rom_weaver import OLD_FOOTER_SIZE, RomWeaverFlatROM, convert_trim
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
@@ -52,6 +52,7 @@ from ...rom.trim import TrimRules
 from ...types.format import PRIORITY_DIRECTORY, FormatMatch
 lazy from .wad import _aes_cbc_decrypt, _align, _ContentFS, _is_dsi_title, _Layout, _parse_contents, _read
 lazy from .._plugin.ds import dsi_common_key
+lazy from ...rom.cartridge.rom_weaver import RomWeaverROM, read_footer
 lazy from ...rom.fs.nitro import NitroROMImage
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...types.format import InvalidFormat
@@ -1176,6 +1177,7 @@ def _used_data_end(rom: ROM, data: ROMPart) -> int:
        data. The DSi data of a ROM is only counted by its DSi header.'''
     assert isinstance(rom, FlatROM)
     header: FixedHeader | VariableHeader = rom.headers[NDSHeader.META.name]
+    minimum = NDS_FILE_SIZE.minimum
 
     if _unit_code(rom.headers) != NDSUnitCode.NDS:
         dsi_header = next((h for h in rom.headers.values() if isinstance(h, DSiHeader)), None)
@@ -1183,12 +1185,14 @@ def _used_data_end(rom: ROM, data: ROMPart) -> int:
         if dsi_header is None:
             raise InvalidFormat(f'Cannot trim {rom.path}: it has DSi data, but no valid DSi header')
 
+        # The DSi header is larger than the other one, and has to stay complete.
         header = dsi_header
+        minimum = DSI_FILE_SIZE.minimum
 
     end = header['Total Used ROM Size'].value
     assert isinstance(end, int)
 
-    if not NDS_FILE_SIZE.minimum <= end <= data.size:
+    if not minimum <= end <= data.size:
         raise InvalidFormat(f'Cannot trim {rom.path}: the used size that its header states ({end}) is not possible')
 
     with stream_lock(data), preserve_stream_position(data):

@@ -35,7 +35,7 @@ lazy from ..types.format import FormatMatch
 lazy from ..util import copy_file_data, new_output, preserve_stream_position
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping, Sequence
+    from collections.abc import Collection, Iterable, Mapping, Sequence
     from typing import Any, ClassVar, Never, Self
 
     from .hash import DeferredHash, FullHash
@@ -470,6 +470,25 @@ class FlatROM(
         return file
 
     @classmethod
+    def __parse_headers(
+        cls: type[FlatROM], types: Iterable[type[FixedHeader | VariableHeader]], file: ROBinary, /,
+    ) -> dict[str, FixedHeader | VariableHeader] | None:
+        '''Read headers from a file, leaving out optional ones that are not valid, or return None if a required one is not valid.'''
+        headers = {}
+
+        for hdr in types:
+            try:
+                header = hdr(file)
+            except BadHeader:
+                if hdr.META.required:
+                    return None
+                continue
+
+            headers[header.META.name] = header
+
+        return headers
+
+    @classmethod
     def _match_headerless(cls: type[FlatROM], file: ROBinary, size: int, extension: FormatMatch) -> FormatMatch:
         '''Combine a headerless format's extension match with content checks.'''
         return FormatMatch.HEURISTIC_MATCH if cls._heuristic_match(file, size) else extension
@@ -510,7 +529,6 @@ class FlatROM(
         optional_headers = tuple(filter(lambda x: (not x.META.required), cls.META.headers))
         required_headers = tuple(filter(lambda x: (x.META.required), cls.META.headers))
         has_headers = True
-        headers = dict()
 
         if isinstance(file, Path):
             file = open_file(
@@ -540,25 +558,15 @@ class FlatROM(
                     return FormatMatch.NO_MATCH
                 file.file.seek(0)
 
-            for hdr in cls.META.headers:
-                try:
-                    header = hdr(file.file)
-                except BadHeader:
-                    if hdr.META.required:
-                        return FormatMatch.BAD_STRUCTURE
-                    else:
-                        continue
-
-                headers[header.META.name] = header
+            if (headers := cls.__parse_headers(cls.META.headers, file.file)) is None:
+                return FormatMatch.BAD_STRUCTURE
 
             if (data := cls._match_data(file.file)) is None:
                 return FormatMatch.BAD_STRUCTURE
 
             if data is not file.file:
                 # The headers are read again, as the size of the ROM is part of what they check.
-                try:
-                    headers = {hdr.META.name: hdr(data) for hdr in cls.META.headers if hdr.META.name in headers}
-                except BadHeader:
+                if (headers := cls.__parse_headers((hdr for hdr in cls.META.headers if hdr.META.name in headers), data)) is None:
                     return FormatMatch.BAD_STRUCTURE
 
             if optional_headers and not required_headers and len(headers) < len(optional_headers):

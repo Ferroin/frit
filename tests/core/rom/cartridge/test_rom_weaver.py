@@ -3,18 +3,16 @@
 
 '''Tests for frit.core.rom.cartridge.rom_weaver'''
 
-from io import BytesIO
-from typing import TYPE_CHECKING, Final
-from zlib import crc32
+from typing import TYPE_CHECKING, Final, Self, override
+lazy from io import BytesIO
+lazy from zlib import crc32
 
 import pytest
 
-from frit.core.file.expansion import get_max_expanded_size, set_max_expanded_size
-from frit.core.rom.base import ROMFile
-from frit.core.rom.cartridge.rom_weaver import (
-    FOOTER_SIZE,
-    MAX_REMOVED,
-    OLD_FOOTER_SIZE,
+from frit.core.rom.cartridge.rom_weaver import FOOTER_SIZE, MAX_REMOVED, OLD_FOOTER_SIZE
+lazy from frit.core.file.expansion import get_max_expanded_size, set_max_expanded_size
+lazy from frit.core.rom.base import ROMFile
+lazy from frit.core.rom.cartridge.rom_weaver import (
     Footer,
     TrimmedPart,
     full_part,
@@ -23,8 +21,8 @@ from frit.core.rom.cartridge.rom_weaver import (
     trimmed_with_footer,
     untrimmed_format,
 )
-from frit.core.rom.trim import Padding
-from frit.core.types.format import InvalidFormat
+lazy from frit.core.rom.trim import Padding
+lazy from frit.core.types.format import InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -151,3 +149,41 @@ def test_untrimmable(data: bytes, cut: int, message: str) -> None:
     '''Data that a footer could not restore MUST be rejected, with the position of the first byte that differs.'''
     with pytest.raises(InvalidFormat, match=message):
         trimmed_with_footer(ROMFile(file=BytesIO(data), name='rom'), cut)
+
+
+@pytest.mark.parametrize('old', (False, True))
+@pytest.mark.parametrize(('data', 'removed', 'valid'), ((b'', 0, False), (b'', 1, True), (b'x', 0, True)))
+def test_empty_dump(data: bytes, removed: int, valid: bool, old: bool) -> None:
+    '''A footer that describes an empty dump MUST NOT be valid.'''
+    assert (read_footer(BytesIO(data + footer(0xff, removed, old=old)), 1024) is not None) is valid
+
+
+@pytest.mark.parametrize('size', range(OLD_FOOTER_SIZE + 1))
+@pytest.mark.parametrize('footer_size', (FOOTER_SIZE, OLD_FOOTER_SIZE))
+def test_part_smaller_than_footer(footer_size: int, size: int) -> None:
+    '''A ROM that is smaller than the footer MUST be rejected, instead of using all of its data.'''
+    data = ROMFile(file=BytesIO(bytes(size)), name='rom', allow_empty=True)
+    found = Footer(padding_byte=0, removed=1, footer_size=footer_size)
+
+    if size < footer_size:
+        with pytest.raises(ValueError, match='smaller than its footer'):
+            TrimmedPart(data, found)
+    else:
+        assert TrimmedPart(data, found).size == size - footer_size
+
+
+@pytest.mark.parametrize('present', (0, 1, 5))
+def test_truncated_padding(present: int) -> None:
+    '''Data that ends early MUST be rejected, as a footer would state bytes that were not checked.'''
+    class Short(ROMFile):
+        '''A part that has fewer bytes than its size.'''
+        __slots__ = ()
+
+        @property
+        @override
+        def size(self: Self) -> int:
+            return len(DATA) + 10
+
+    part = Short(file=BytesIO(DATA + b'\xff' * present), name='short')
+    with pytest.raises(ValueError, match='Truncated'):
+        trimmed_with_footer(part, len(DATA))

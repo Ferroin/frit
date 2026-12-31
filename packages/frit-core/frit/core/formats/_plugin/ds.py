@@ -8,8 +8,9 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from .cache import crossed_release
-from ...plugin import FormatPlugin, FormatPluginConfig, PluginKind, ROMInfoCacheAction, active_plugin_config
+from ...plugin import FormatPlugin, FormatPluginConfig, PluginKind, active_plugin_config
+lazy from .cache import crossed_release
+lazy from ...plugin import ROMInfoCacheAction
 lazy from ...registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
