@@ -1121,7 +1121,7 @@ def test_hash_data_without_algorithms() -> None:
     assert hash_data(Unreadable(b'data'), ()) == {}
 
 
-def _rows(hashes: Hashes) -> dict[tuple[str, str], tuple[str | None, int, bool | None]]:
+def _rows(hashes: Hashes) -> dict[tuple[str, str], tuple[str | None, int | None, bool | None]]:
     '''Return what Hashes.known() returns by view and algorithm.'''
     known = hashes.known()
     rows = {(value.view, value.algorithm): (value.value, value.size, value.valid) for value in known}

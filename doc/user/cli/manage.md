@@ -535,6 +535,7 @@ The command prints a summary in the selected [output format](README.md#output-an
 | Field | Meaning |
 | --- | --- |
 | `games_written` | games of which at least one file was written or replaced, and all files of every copy that was not skipped are finished |
+| `cache_preloaded`, `cache_reused` | ROMs saved to the cache after writing, and the subset that reused known results |
 | `files_written`, `files_replaced`, `files_present` | files that were new, replaced an existing one, or were kept; an archive or a converted ROM counts as one file |
 | `files_not_attempted` | files left out after an error in the same copy of the game, or because the run stopped |
 | `files_untrimmed`, `files_kept_trimmed` | files for [trimmed ROMs](#trimmed-roms) that are to be full dumps, or to stay trimmed; those written, replaced, and already present count, and so does each file in an archive |
@@ -579,3 +580,11 @@ Patches found beside a ROM are applied before it is compared and copied. Use `--
 | 2 | any other option or argument that is not valid by itself, such as a path that does not exist or an unknown flag of `--container` |
 | 12 | a DAT could not be loaded, changed during the scan, or was not found |
 | 15 | some files could not be read or written, or the run ended early |
+
+## ROM cache pre-loading
+
+Use `--cache-preload none` to skip pre-loading, `reuse` to transfer known results, or `full` to scan new
+outputs that need more results. The option overrides `cache.rom.preload`, which defaults to `reuse`.
+
+Reuse skips busy cache writes quietly. Full mode warns if it cannot save a batch. Size `cache.rom.max-size`
+to hold the working set if you want to keep its records for a subsequent scan.

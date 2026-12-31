@@ -243,6 +243,8 @@ subdirectory instead, which [`frit cache prune`](cli/README.md#dat-cache) delete
 
 `cache.rom` configures the [ROM cache](#rom-cache):
 
+- `cache.rom.preload` controls how `manage` warms the cache for new outputs. Use `none` to skip pre-loading,
+  `reuse` (the default) to transfer known results, or `full` to scan outputs that need more results.
 - `cache.rom.max-size`: the size at which FRIT starts to remove old entries, given like the sizes under
   [`limits`](#limits). `0` turns the cache off. By default, or with `-1` or `null`, it is 1% of the size of the
   filesystem holding the cache, but at least 256 MiB and at most 1 GiB.

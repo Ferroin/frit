@@ -222,6 +222,8 @@ class ManageSummary:
     files_untrimmed: int = 0
     files_kept_trimmed: int = 0
     files_unverified: int = 0
+    cache_preloaded: int = 0
+    cache_reused: int = 0
 
     @classmethod
     def unwritten(cls: type[Self], stopped: StopReason, errors: tuple[ScanFailure, ...] = ()) -> Self:
@@ -240,6 +242,8 @@ class ManageSummary:
 
         return {
             'games_written': self.games_written,
+            'cache_preloaded': self.cache_preloaded,
+            'cache_reused': self.cache_reused,
             'files_written': self.files_written,
             'files_replaced': self.files_replaced,
             'files_present': self.files_present,
@@ -992,7 +996,6 @@ class _Writer:
         '__counted',
         '__counted_auxiliaries',
         '__executor',
-        '__needed',
         '__observer',
         '__options',
         '__plan',
@@ -1016,8 +1019,6 @@ class _Writer:
         self.__observer = observer
         self.__cancelled = cancelled
         self.__executor = executor
-        #: The positions of the outputs that later copies of the same game can be made from.
-        self.__needed = {position for earlier in plan.copies.values() for position in earlier}
         #: The positions of the outputs that the observer was told about.
         self.__counted: set[int] = set()
         self.__counted_auxiliaries: set[int] = set()
@@ -1031,13 +1032,44 @@ class _Writer:
         self.__reflink_failed: set[tuple[int, int]] = set()
         #: The same for reflinks between two files in the target.
         self.__copy_failed: set[tuple[int, int]] = set()
-        #: The files of the outputs written in this run, with their states, by position, for those that other copies of the game need.
+        #: The files of the outputs written in this run, with their states, by position.
         self.__written: dict[int, tuple[PathDependency, ...]] = {}
         self.errors: list[ScanFailure] = []
         self.states = [_State.PENDING] * len(plan.outputs)
         self.aux_states = [_State.PENDING] * len(plan.auxiliary_outputs)
         self.auxiliary_warnings: list[str] = []
         self.stopped: StopReason | None = None
+
+    def written_outputs(self: Self) -> tuple[WrittenOutput, ...]:
+        '''Collect final output groups after rollbacks and auxiliary writes.'''
+        written = []
+        loose: dict[tuple[Path | None, PurePosixPath], list[tuple[int, PlannedOutput]]] = {}
+        for index, (output, state) in enumerate(zip(self.__plan.outputs, self.states, strict=True)):
+            if state not in (_State.WRITTEN, _State.REPLACED):
+                continue
+            if isinstance(output, PlannedOutput):
+                source = output.source
+                root = output.path.parent
+                if source.rom_path is not None and source.path != source.rom_path:
+                    try:
+                        relative = source.path.relative_to(source.rom_path.parent)
+                    except ValueError:
+                        pass
+                    else:
+                        if tuple(output.path.parts[-len(relative.parts):]) == relative.parts:
+                            root = output.path.parents[len(relative.parts) - 1]
+                loose.setdefault((source.rom_path or source.path, root), []).append((index, output))
+            else:
+                paths = self.__converted.get(index, (output.path,))
+                written.append(WrittenOutput((index,), tuple(self.__options.target / path for path in paths), output, self.__written.get(index, ())))
+        for group in loose.values():
+            group.sort(key=lambda item: item[1].source.path != item[1].source.rom_path)
+            indices, outputs = zip(*group, strict=True)
+            written.append(WrittenOutput(
+                indices, tuple(self.__options.target / output.path for output in outputs), outputs,
+                tuple(state for index in indices for state in self.__written.get(index, ())),
+            ))
+        return tuple(written)
 
     def __error(self: Self, path: Path, error: str) -> None:
         self.errors.append(ScanFailure(path=path, error=error))
@@ -1100,12 +1132,9 @@ class _Writer:
 
     def __record_written(self: Self, position: int, paths: Iterable[Path]) -> None:
         '''Record the state of the files that were just written for an output, so that later copies can be made from them.'''
-        if self.__options.reflink is not Reflink.NEVER and position in self.__needed:
-            files = tuple((path, path_fingerprint(path)) for path in paths)
-
-            # The state is that of a folder if a file is already gone.
-            if all(state is not None and state[0] == path for path, state in files):
-                self.__written[position] = files
+        files = tuple((path, path_fingerprint(path)) for path in paths)
+        if all(state is not None and state[0] == path for path, state in files):
+            self.__written[position] = files
 
     def __reflink_first(self: Self, position: int, output: PlannedFile | PlannedArchive) -> BuiltOutput | None:
         '''Create an output from the same one of the first copy of the game that was written in this run and is unchanged.
@@ -1463,6 +1492,15 @@ def _write_auxiliaries(plan: Plan, writer: _Writer, finished: frozenset[int]) ->
         writer.advance_auxiliaries(*(position for position in game.auxiliary_outputs if last[position] == index))
 
 
+@dataclass(frozen=True, slots=True)
+class WrittenOutput:
+    '''Files published for one ROM or archive.'''
+    output_indices: tuple[int, ...]
+    paths: tuple[Path, ...]
+    output: tuple[PlannedOutput, ...] | PlannedArchive | PlannedConversion
+    fingerprints: tuple[PathDependency, ...] = ()
+
+
 def run_plan(
     plan: Plan,
     options: WriteOptions,
@@ -1519,6 +1557,16 @@ def run_plan(
        its tasks, still one at a time. `cancelled` MUST then be picklable
        if it is a process pool, and the executor MAY cancel its tasks once
        it returns True. The run also stops if the executor breaks.'''
+    return _run_plan(plan, options, observer, cancelled, executor)[0]
+
+
+def _run_plan(
+    plan: Plan,
+    options: WriteOptions,
+    observer: WriteObserver | None = None,
+    cancelled: Callable[[], bool] | None = None,
+    executor: Executor | None = None,
+) -> tuple[ManageSummary, tuple[WrittenOutput, ...]]:
     if observer is None:
         observer = WriteObserver()
 
@@ -1557,7 +1605,7 @@ def run_plan(
     for game in plan.games:
         outputs.setdefault(game.source, set()).update(game.outputs)
 
-    return ManageSummary(
+    summary = ManageSummary(
         games_written=sum(
             all(states[position] in finished for position in positions) and any(states[position] in new for position in positions)
             for positions in outputs.values()
@@ -1587,6 +1635,8 @@ def run_plan(
         files_unverified=trim_results.count(TrimResult.UNVERIFIED),
     )
 
+    return summary, writer.written_outputs()
+
 
 __all__: Final = (
     'BuiltOutput',
@@ -1598,6 +1648,7 @@ __all__: Final = (
     'WriteError',
     'WriteObserver',
     'WriteOptions',
+    'WrittenOutput',
     'build_output',
     'cached_source',
     'check_directories',

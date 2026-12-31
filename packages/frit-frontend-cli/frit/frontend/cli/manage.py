@@ -23,6 +23,7 @@ lazy from frit.core.file.node import WritableArchive
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.frontend._common.archive_output import archive_class
 lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, run_manage
+lazy from frit.frontend._common.manage_cache import CachePreload
 lazy from frit.frontend._common.rom_cache import close_rom_caches
 
 from .container.util import EXCLUDE_CONTAINER_FORMATS
@@ -164,10 +165,26 @@ class _Frontend(ManageFrontend):
             display.refresh()
             yield _WriteDisplay(lambda: display.update(task, advance=1, refresh=True))
 
+    @contextmanager
+    def preloading(self: Self, total: int, /) -> Iterator[Callable[[], None] | None]:
+        stderr = sys.stderr
+        if not show_progress(stderr):
+            with processing_status('Pre-loading ROM cache'):
+                yield None
+            return
+
+        with make_progress(stderr, MofNCompleteColumn()) as display:
+            task = display.add_task('Pre-loading ROM cache', total=total)
+            display.refresh()
+            yield lambda: display.update(task, advance=1, refresh=True)
 
 
 @click.command()
 @progress_option()
+@click.option(
+    '--cache-preload', type=click.Choice(('none', 'reuse', 'full'), case_sensitive=False),
+    help='Skip ROM cache pre-loading, reuse known results, or scan new outputs in full. Defaults to cache.rom.preload.',
+)
 @click.option(
     '--dat', 'dats', multiple=True, default=(), type=DatPathType(allow_none=True), metavar='PATH|default|db:ID|db:all|none',
     help='DAT file or directory of DAT files to identify ROMs with, `default` for the configured `dats` path, `db:ID` for a database '
@@ -315,6 +332,7 @@ def manage(
     space_check: bool,
     autopatch: bool,
     raw_fallback: bool | None,
+    cache_preload: str | None,
     exclude_rom_formats: tuple[str, ...],
     exclude_patch_formats: tuple[str, ...],
     exclude_container_formats: tuple[str, ...],
@@ -440,6 +458,7 @@ def manage(
         untrim=untrim,
         auxiliary_files=auxiliary_files,
         raw_fallback=raw_fallback,
+        cache_preload=None if cache_preload is None else CachePreload(cache_preload.lower()),
         autopatch=autopatch,
         portable_names=portable_names,
         reflink=Reflink(reflink.lower()),

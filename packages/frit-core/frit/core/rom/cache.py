@@ -196,8 +196,8 @@ class HashValue:
     algorithm: str
     value: str | None
     '''The value, or None if the hash does not apply to the view.'''
-    size: int
-    '''The number of bytes that were hashed, which decides whether the hash is stored. It is 0 for a value from the cache.'''
+    size: int | None = None
+    '''The number of bytes hashed, or None for a value already accepted by the cache.'''
     valid: bool | None = None
     '''Whether the checksum of a container is right, or None if this is not known.'''
 
@@ -691,7 +691,7 @@ def _decode_hash(row: Sequence[object]) -> HashValue:
         value = value.hex()
     elif value is not None and not isinstance(value, str):
         raise ValueError('Invalid hash value in the ROM cache')
-    return HashValue(view=view, algorithm=algorithm, value=value, size=0, valid=None if valid is None else bool(valid))
+    return HashValue(view=view, algorithm=algorithm, value=value, valid=None if valid is None else bool(valid))
 
 
 def _read_content(db: sqlite3.Connection, row: Sequence[object]) -> tuple[_Record, tuple[HashValue, ...]]:
@@ -1324,15 +1324,17 @@ class ROMDiskCache:
                 finally:
                     self.__leave()
 
-    def __initialize_for_reading(self: Self) -> bool:
+    def __initialize_for_reading(self: Self, *, readonly: bool = False) -> bool:
         '''Prepare the database for use by this process, or return False if there is none.'''
         with self.__state:
             if self.__ready:
                 return True
         if not self.__path.is_file():
             return False
-        if self.__attach():
+        if self.__attach(any_mode=readonly):
             return True
+        if readonly:
+            return False
         try:
             with self.__write_lock():
                 self.__initialize()
@@ -1489,11 +1491,11 @@ class ROMDiskCache:
 
     # Reading
 
-    def lookup(self: Self, request: LookupRequest, /) -> LookupResult:
+    def lookup(self: Self, request: LookupRequest, /, *, readonly: bool = False) -> LookupResult:
         '''Look up the records of a ROM. Results that were stored but not written yet are not found.'''
-        return self.lookup_many((request,))[0]
+        return self.lookup_many((request,), readonly=readonly)[0]
 
-    def lookup_many(self: Self, requests: Iterable[LookupRequest], /) -> tuple[LookupResult, ...]:
+    def lookup_many(self: Self, requests: Iterable[LookupRequest], /, *, readonly: bool = False) -> tuple[LookupResult, ...]:
         '''Look up the records of several ROMs, and return the results in the same order.
 
            Each file is only checked for changes once. The records of a ROM
@@ -1504,19 +1506,22 @@ class ROMDiskCache:
         results: list[LookupResult] = []
         known: _States = {}
         for batch in batched(requests, _BATCH):
-            read = self.__read(batch)
+            read = self.__read(batch, readonly=readonly)
             if read is None:
                 results.extend(LookupResult() for _ in batch)
             else:
                 found, generation = read
-                results.extend(self.__evaluate(request, records, generation, known) for request, records in zip(batch, found, strict=True))
+                results.extend(
+                    self.__evaluate(request, records, generation, known, readonly=readonly)
+                    for request, records in zip(batch, found, strict=True)
+                )
         with self.__state:
             due = self.__new_marks >= _BATCH
-        if due:
+        if due and not readonly:
             self.__save(_BATCH)
         return tuple(results)
 
-    def __read(self: Self, requests: Sequence[LookupRequest]) -> tuple[list[_Found], int] | None:
+    def __read(self: Self, requests: Sequence[LookupRequest], *, readonly: bool) -> tuple[list[_Found], int] | None:
         '''Read the records for requests in one transaction, or return None if this is not possible.
 
            The second value is the generation of the database that the records are from.'''
@@ -1526,7 +1531,7 @@ class ROMDiskCache:
             generation = self.__generation
         damaged: list[_RowID] = []
         try:
-            if not self.__initialize_for_reading():
+            if not self.__initialize_for_reading(readonly=readonly):
                 return None
             with self.__connection() as db:
                 db.execute('BEGIN').close()
@@ -1534,10 +1539,10 @@ class ROMDiskCache:
         except (OSError, sqlite3.Error, _Busy, _Damaged) as error:
             if _is_busy(error):
                 _LOGGER.debug(f'{self.__path}: The ROM cache is busy')
-            else:
+            elif not readonly:
                 self.__handle(error, generation)
             return None
-        if damaged:
+        if damaged and not readonly:
             with self.__state:
                 if generation == self.__generation:
                     self.__damaged.update(dict.fromkeys(damaged))
@@ -1586,7 +1591,7 @@ class ROMDiskCache:
     def __log_damaged(self: Self, request: LookupRequest, kind: RecordKind, error: BaseException) -> None:
         _LOGGER.debug(f'{self.__path}: Ignoring a damaged {kind} entry for {request.path}: {error}')
 
-    def __evaluate(self: Self, request: LookupRequest, found: _Found, generation: int, known: _States) -> LookupResult:
+    def __evaluate(self: Self, request: LookupRequest, found: _Found, generation: int, known: _States, *, readonly: bool) -> LookupResult:
         '''Leave out the records that are out of date, and mark the others as used.'''
         path = _encode_text(str(request.path.absolute()))
         used: list[_RowID] = []
@@ -1616,7 +1621,7 @@ class ROMDiskCache:
                     report = metadata.report
                     if metadata.mark != 2:
                         used.append(('metadata', metadata.id))
-        if used:
+        if used and not readonly:
             with self.__state:
                 # The ids belong to other records if the database was replaced since they were read.
                 if not self.__off and generation == self.__generation:
@@ -1674,7 +1679,7 @@ class ROMDiskCache:
         hashes = []
         playlist = None
         for value in result.hashes:
-            if value.size < self.__min_hash_size and not _is_container_view(value.view):
+            if value.size is not None and value.size < self.__min_hash_size and not _is_container_view(value.view):
                 if value.algorithm not in IDENTIFIER_HASHES:
                     continue
                 if playlist is None:
@@ -1713,10 +1718,40 @@ class ROMDiskCache:
             hashes=tuple(hashes), metadata=metadata,
         )
 
+    def commit(self: Self, results: Iterable[ROMResult], /, *, warn: bool = True) -> tuple[int, bool]:
+        '''Commit accepted results immediately without adding them to the pending queue.'''
+        if not self.__is_storing():
+            return 0, False
+        prepared = [item for result in results if (item := self.__prepare(result)) is not None]
+        committed = 0
+        for offset in range(0, len(prepared), _BATCH):
+            batch = _Batch(generation=self.__generation, results=prepared[offset:offset + _BATCH])
+            while self.__is_storing():
+                try:
+                    with self.__transaction() as transaction:
+                        cleaning = self.__write(transaction, batch)
+                    if not cleaning:
+                        committed += len(batch.results)
+                        break
+                    if not self.__clean(_LOCK_TIMEOUT, Counter()):
+                        self.__stop_storing()
+                except (OSError, sqlite3.Error, _Busy, _Damaged) as error:
+                    if _is_busy(error):
+                        if warn:
+                            self.__warn_busy()
+                    else:
+                        self.__handle(error, batch.generation)
+                    return committed, False
+            else:
+                return committed, False
+        return committed, self.__is_storing()
+
     def flush(self: Self) -> None:
         '''Write everything that is kept in memory. If the database is busy, it is kept, and this is logged as a warning once.'''
-        if self.__save(1):
-            return
+        if not self.__save(1):
+            self.__warn_busy()
+
+    def __warn_busy(self: Self) -> None:
         with self.__state:
             if self.__warned:
                 return

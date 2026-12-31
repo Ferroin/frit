@@ -258,8 +258,16 @@ class FlatROM(
                 'original_rom_size': self._parts['raw'].size,
             }
 
+        patches = []
+        for patch in self.patches:
+            path = self._info_path(patch.path)
+            info = patch.info | {'path': path}
+            if str(patch.name) == str(patch.path):
+                info['name'] = path
+            patches.append(info)
+
         ret |= {
-            'patches': tuple(patch.info | {'path': self._info_path(patch.path)} for patch in self.patches),
+            'patches': tuple(patches),
             'headers': {k: v.info for k, v in self.headers.items()},
         }
 

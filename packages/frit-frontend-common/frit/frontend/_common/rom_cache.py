@@ -301,13 +301,24 @@ def prune_rom_cache(config: CacheConfig, /, *, check: bool = False) -> dict[str,
 # Loading ROMs
 
 
+def selection_allowed(settings: LoadSettings, fmt: type[ROM], /) -> bool:
+    '''Whether the detection of this format may be recorded.'''
+    return settings.format is not None or FORMAT_REGISTRY.priority(fmt) != PRIORITY_LAST_RESORT
+
+
+def selection_patch_names(settings: LoadSettings, path: Path, /) -> frozenset[Path]:
+    '''Paths that may affect automatic patch selection for a ROM.'''
+    return autopatch_names(path, skip_container_formats=settings.skip_container_formats)
+
+
 class CachedROM:
     '''What is known about a ROM, which is loaded when it is needed. Instances are created by cached_rom() and CachedROMs.
 
        Instances are not safe for concurrent use.'''
     __slots__ = (
         '__cache', '__content_key', '__definite', '__dependencies', '__errors', '__extra', '__found', '__hashes', '__load',
-        '__load_dependencies', '__load_failed', '__new_report', '__report', '__rom', '__settings', '__stack', '__variant', 'match_level',
+        '__readonly', '__load_dependencies', '__load_failed', '__new_report', '__report', '__rom', '__settings', '__stack',
+        '__variant', 'match_level',
     )
 
     match_level: int | None
@@ -316,10 +327,12 @@ class CachedROM:
     def __init__(
         self: Self, cache: ROMDiskCache | None, settings: LoadSettings, stack: ExitStack[bool | None], *,
         load: Callable[[str | None], AbstractContextManager[ROM]] | None = None, variant: bytes | None = None,
-        result: LookupResult | None = None, dependencies: set[PathDependency] | None = None, errors: ReadErrors | None = None,
+        result: LookupResult | None = None, readonly: bool = False,
+        dependencies: set[PathDependency] | None = None, errors: ReadErrors | None = None,
     ) -> None:
         self.__cache = cache
         self.__settings = settings
+        self.__readonly = readonly
         self.__load = load
         self.__stack = stack
         # What was recorded and noted in the track() blocks, or in all of the block of cached_rom() if it passes them.
@@ -432,7 +445,7 @@ class CachedROM:
             self.__content_key = content_key
             result = self.__cache.lookup(LookupRequest(
                 path=settings.source, selection_key=None, content_key=content_key, variant=self.__variant,
-            ))
+            ), readonly=self.__readonly)
             self.__hashes = result.hashes
             self.__report = result.report
         if self.__hashes:
@@ -462,7 +475,7 @@ class CachedROM:
         definite = (
             self.__definite and not self.__load_failed
             and (self.__found is None or (self.match_level != self.__found.match_level and not used_failed))
-            and (settings.format is not None or FORMAT_REGISTRY.priority(type(rom)) != PRIORITY_LAST_RESORT)
+            and selection_allowed(settings, type(rom))
         )
         dependencies = frozenset(self.__dependencies)
         hashes: tuple[HashValue, ...] = ()
@@ -488,7 +501,7 @@ class CachedROM:
     ) -> tuple[PathDependency, ...]:
         '''Leave out files that were only looked at to find patches, as their paths are part of the key if they are applied.'''
         try:
-            names = autopatch_names(rom.path, skip_container_formats=self.__settings.skip_container_formats)
+            names = selection_patch_names(self.__settings, rom.path)
         except (FRITException, OSError):
             return tuple(dependencies)
         used = {rom.primary_path, *rom.secondary_paths, *(path for path, _ in selection.patches)}
@@ -536,18 +549,24 @@ def _lookup_request(settings: LoadSettings, variant: bytes | None = None) -> Loo
 
 class CachedROMs:
     '''What is known about ROMs that are used together. Instances are created by cached_roms().'''
-    __slots__ = ('__cache', '__roms', '__stack')
+    __slots__ = ('__cache', '__readonly', '__roms', '__stack')
 
-    def __init__(self: Self, cache: ROMDiskCache | None, stack: ExitStack[bool | None]) -> None:
+    def __init__(self: Self, cache: ROMDiskCache | None, stack: ExitStack[bool | None], *, readonly: bool = False) -> None:
         self.__cache = cache
+        self.__readonly = readonly
         self.__stack = stack
         self.__roms: list[CachedROM] = []
 
     def look_up(self: Self, settings: Sequence[LoadSettings], /) -> tuple[CachedROM, ...]:
         '''Return what the cache knows about several ROMs, in the same order. They MUST be loaded with CachedROM.load().'''
         cache = self.__cache
-        results = (None,) * len(settings) if cache is None else cache.lookup_many(map(_lookup_request, settings))
-        roms = tuple(CachedROM(cache, item, self.__stack, result=result) for item, result in zip(settings, results, strict=True))
+        variants = tuple(item.variant if self.__readonly else None for item in settings)
+        requests = (_lookup_request(item, variant) for item, variant in zip(settings, variants, strict=True))
+        results = (None,) * len(settings) if cache is None else cache.lookup_many(requests, readonly=self.__readonly)
+        roms = tuple(
+            CachedROM(cache, item, self.__stack, result=result, variant=variant, readonly=self.__readonly)
+            for item, result, variant in zip(settings, results, variants, strict=True)
+        )
         self.__roms.extend(roms)
         return roms
 
@@ -555,14 +574,18 @@ class CachedROMs:
         '''Return a ROM whose format was chosen by the caller, so that its selection is neither looked up nor stored.
 
            Its hashes are looked up once it is loaded.'''
-        cached = CachedROM(self.__cache, settings, self.__stack)
+        cached = CachedROM(self.__cache, settings, self.__stack, readonly=self.__readonly)
         cached.indefinite()
         self.__roms.append(cached)
         return cached
 
+    def results(self: Self) -> tuple[ROMResult, ...]:
+        '''Collect new records while the loaded ROMs are still open.'''
+        return tuple(result for cached in self.__roms if (result := cached._result()) is not None)
+
     def _store(self: Self) -> None:
         if self.__cache is not None:
-            self.__cache.store([result for cached in self.__roms if (result := cached._result()) is not None])
+            self.__cache.store(self.results())
 
 
 @contextmanager

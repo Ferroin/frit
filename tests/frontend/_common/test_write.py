@@ -1298,6 +1298,7 @@ def test_data(target: Target) -> None:
     (target.target / 'a').mkdir(parents=True)
 
     assert target.run().data == {
+        'cache_preloaded': 0, 'cache_reused': 0,
         'games_written': 0, 'files_written': 0, 'files_replaced': 0, 'files_present': 0, 'files_not_attempted': 0,
         'files_untrimmed': 0, 'files_kept_trimmed': 0, 'files_unverified': 0,
         'auxiliary_written': 0, 'auxiliary_replaced': 0, 'auxiliary_present': 0, 'auxiliary_not_attempted': 0, 'auxiliary_skipped': 0,

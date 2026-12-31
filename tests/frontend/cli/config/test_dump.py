@@ -59,7 +59,7 @@ def _default_cache() -> dict[str, object]:
     '''Return the dump of the default cache configuration.'''
     return {
         'path': str(Config(version=1).cache.path), 'dat': {'disk-entries': 1000, 'mem-entries': 16},
-        'rom': {'min-hash-size': 65536, 'compression': 'auto'}, 'rom-info': {}, 'file-check-interval': 10.0,
+        'rom': {'preload': 'reuse', 'min-hash-size': 65536, 'compression': 'auto'}, 'rom-info': {}, 'file-check-interval': 10.0,
     }
 
 

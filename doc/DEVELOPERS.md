@@ -116,7 +116,9 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
   - `frit.core.rom.convert`: `ROMConverter` and conversion helpers.
   - `frit.core.rom.cache`: `ROMDiskCache`, a disk cache of the formats, hashes, and metadata of ROMs that threads and
     processes can share. `lookup()` and `lookup_many()` return a `LookupResult` for each `LookupRequest`, and `store()`
-    takes `ROMResult` objects, which `flush()` writes. The caller builds the keys, and decides with an
+    takes `ROMResult` objects, which `flush()` writes. `commit()` writes synchronously and reports how many results
+    were committed. A cached `HashValue` has a size of `None`, while a newly computed hash records the actual byte count.
+    The caller builds the keys, and decides with an
     `EnvironmentCheck` whether an entry made in another `RecordEnvironment` can still be used. If the cache grows to 105%
     of its limit, it is cleaned up before anything else is stored, which the `on_cleanup` callback is told about.
     `stat()` returns a `ROMCacheStats` with the number of entries and the size. `prune()` removes entries of files that
@@ -422,3 +424,6 @@ others, and the errors.
   configuration files, or user data, such as damaged ROMs, are logged with the `logging` module instead. The frontends
   log Python warnings as well, as messages of the `py.warnings` logger, including those of their worker processes, with
   the traceback of the `__cause__` of a warning if it has one.
+
+`ROM.info` now reports an absolute, normalized primary path. Secondary paths, auxiliary paths, and applied patch
+paths are relative to the primary file or its archive where possible.

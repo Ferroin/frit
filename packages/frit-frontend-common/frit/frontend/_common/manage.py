@@ -13,7 +13,7 @@ import logging
 
 from concurrent.futures import BrokenExecutor, CancelledError
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, cast
 lazy from functools import partial
 lazy from pathlib import Path
@@ -35,13 +35,14 @@ lazy from .archive_output import CopyContainers, Packer, archive_format, glob_pa
 lazy from .auxiliary import parse_auxiliary_files
 lazy from .dat_load import DatLoadError, database_collection, load_dats
 lazy from .dat_source import DatSelection, resolve_dat_sources
+lazy from .manage_cache import CachePreload, preload_written_roms
 lazy from .match_hashes import match_hash_warnings
 lazy from .output_path import PathLayout, UnsafePath, member_paths, name_characters, portable_rules, probe_target
 lazy from .path_template import DAT_TOKENS, PathTemplate, PathToken
 lazy from .plan import make_plan
 lazy from .scan import RunCancelled, ScanOptions, describe_error, scan_root
 lazy from .selection import DatChanged, select_by_detection, select_with_dats
-lazy from .write import ManageSummary, StopReason, WriteError, WriteOptions, check_directories, hash_source, run_plan
+lazy from .write import ManageSummary, StopReason, WriteError, WriteOptions, _run_plan, check_directories, hash_source
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
@@ -143,6 +144,7 @@ class ManageOptions:
     untrim: bool = True
     auxiliary_files: tuple[str, ...] | None = None
     raw_fallback: bool | None = None
+    cache_preload: CachePreload | None = None
     autopatch: bool = True
     portable_names: bool = False
     reflink: Reflink = Reflink.AUTO
@@ -306,6 +308,10 @@ class ManageFrontend:
         '''Return a context manager for writing up to `total` files, including auxiliary files, yielding the observer.
 
            Warnings are also given to warn(), so the observer does not have to show them.'''
+        return nullcontext()
+
+    def preloading(self: Self, total: int, /) -> AbstractContextManager[Callable[[], None] | None]:
+        '''Return the progress callback for scanning written outputs.'''
         return nullcontext()
 
     def warn(self: Self, message: str, /) -> None:
@@ -542,7 +548,20 @@ def _run(
             _LOGGER.info(f'Skipped {path}: {reason.value}')
 
     with frontend.writing(len(plan.outputs) + len(plan.auxiliary_outputs)) as observer:
-        return run_plan(plan, write_options, _Observer(frontend, observer), cancelled, writers)
+        summary, written = _run_plan(plan, write_options, _Observer(frontend, observer), cancelled, writers)
+
+    last_resort = bool(options.raw_fallback) if dats is None or options.raw_fallback is not None else config.raw_fallback
+    preload = preload_written_roms(
+        options.cache_preload or CachePreload(config.cache.rom.preload), written, plan.copies,
+        ScanOptions(
+            root=scan_root(options.target), autopatch=options.autopatch, skip_formats=options.exclude_rom_formats,
+            skip_patch_formats=options.exclude_patch_formats, skip_container_formats=options.exclude_container_formats,
+            patch_limits=write_options.patch_limits, last_resort=last_resort, cache=config.cache,
+        ),
+        config.hashes, options.match_hashes, summary.stopped, frontend, executor,
+        max(1, (1 if shared else 4) * config.concurrency.worker_processes), cancelled,
+    )
+    return replace(summary, cache_preloaded=preload.preloaded, cache_reused=preload.reused, stopped=summary.stopped or preload.stopped)
 
 
 def run_manage(

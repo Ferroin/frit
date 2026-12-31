@@ -75,6 +75,15 @@ def server(tmp_path: Path) -> Iterator[Server]:
     server.close()
 
 
+def test_job_cache_phase(server: Server) -> None:
+    '''A full pre-load reaches the cache phase after the outputs are written.'''
+    status = server.manage(cache_preload='full')
+    assert status['state'] == 'done'
+    assert status['phase'] == 'cache'
+    assert status['summary']['files_written'] == 3
+    assert status['summary']['cache_reused'] <= status['summary']['cache_preloaded']
+
+
 def test_job(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
     '''A job MUST be followed by its ID while other tools can be used, and its result kept until another is started.'''
     gate = CopyGate(monkeypatch)
