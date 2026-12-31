@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 # Revision 5 finds archive members with names that start with a slash, have `..` components, or on Windows look like they
 # start with a drive letter, and confines the references of files in archives to the archive.
 # Revision 6 adds the derived libretro identifier.
-_REPORT_COMPATIBILITY: Final = 6
+_REPORT_COMPATIBILITY: Final = 7
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)

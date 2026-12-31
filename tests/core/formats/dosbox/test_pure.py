@@ -5,8 +5,8 @@
 
 import zipfile
 
-from typing import TYPE_CHECKING
 lazy from io import BytesIO
+lazy from pathlib import Path
 
 import pytest
 
@@ -17,9 +17,6 @@ from frit.core.rom.base import AuxiliaryFile, AuxiliaryRole, ROMFSDir, ROMFSFile
 from frit.core.types.format import FormatMatch
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from tests.upstream_ids import check_ids
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def test_dosz_detection_and_members(tmp_path: Path) -> None:
@@ -102,7 +99,7 @@ def test_dosc_stored_files_and_dosz_companion(tmp_path: Path) -> None:
     assert list(fs.children) == ['GAME.CFG', '[Setup]']
     dosz = DOSZ(package)
     assert dosz.auxiliary_paths == (overlay,)
-    assert dosz.info['paths'] == {'primary_path': package, 'secondary_paths': (), 'auxiliary_paths': (overlay,)}
+    assert dosz.info['paths'] == {'primary_path': package, 'secondary_paths': (), 'auxiliary_paths': (Path(overlay.name),)}
     base_fs, overlay_fs = dosz['fs0'], dosz['fs1']
     assert isinstance(base_fs, ROMFSImage)
     assert isinstance(overlay_fs, ROMFSImage)

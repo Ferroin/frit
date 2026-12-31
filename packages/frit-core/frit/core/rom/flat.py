@@ -259,7 +259,7 @@ class FlatROM(
             }
 
         ret |= {
-            'patches': tuple(map(lambda x: x.info, self.patches)),
+            'patches': tuple(patch.info | {'path': self._info_path(patch.path)} for patch in self.patches),
             'headers': {k: v.info for k, v in self.headers.items()},
         }
 

@@ -1217,6 +1217,21 @@ class ROM(
            described for frit.core.file.node.get_node().'''
         return self.__skip_container_formats
 
+    def _info_path(self: Self, path: Path, /) -> Path:
+        '''Format a report path relative to the primary file or enclosing archive.'''
+        primary = Path(os.path.abspath(self.primary_path))
+        absolute = Path(os.path.abspath(path))
+        if absolute == primary:
+            return primary
+        base = primary.parent
+        archive = next((parent for parent in primary.parents if parent.is_file()), None)
+        if archive is not None and not absolute.is_relative_to(archive):
+            base = archive.parent
+        try:
+            return Path(os.path.relpath(absolute, base))
+        except ValueError:
+            return absolute
+
     @property
     def info(self: Self) -> InfoDict:
         '''User-facing ROM information.
@@ -1226,11 +1241,11 @@ class ROM(
            by NameInfoRegistry.parse_names(), which is empty if it matches
            none of them.'''
         return {
-            'path': self.path,
+            'path': self._info_path(self.path),
             'paths': {
-                'primary_path': self.primary_path,
-                'secondary_paths': self.secondary_paths,
-                'auxiliary_paths': self.auxiliary_paths,
+                'primary_path': Path(os.path.abspath(self.primary_path)),
+                'secondary_paths': tuple(map(self._info_path, self.secondary_paths)),
+                'auxiliary_paths': tuple(map(self._info_path, self.auxiliary_paths)),
             },
             'filename': tuple(x.info for x in NAME_REGISTRY.parse_names(self.path.stem)),
             'format': self.META.name,

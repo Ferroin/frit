@@ -142,11 +142,12 @@ class LoadSettings:
     def variant(self: Self) -> bytes:
         '''Identifies what changes the metadata but not the data.
 
-           Reports show the paths as typed and the patches that were found,
+           Reports show normalized paths and the patches that were found,
            and list the results of filename parsers in the order of their
            priorities.'''
         return _digest(
-            'variant', str(self.path), [str(path) for path in self.patches], self.autopatch, sorted(self.skip_patch_formats),
+            'variant', os.path.abspath(self.path), [os.path.abspath(path) for path in self.patches],
+            self.autopatch, sorted(self.skip_patch_formats),
             asdict(self.patch_limits), current_environment().name_parsers,
         )
 

@@ -928,7 +928,7 @@ def test_auxiliary_paths_and_info_paths(get_test_data: Callable[[str], Path], tm
     assert rom_auto.info['paths'] == {
         'primary_path': rom_path,
         'secondary_paths': (),
-        'auxiliary_paths': (auto_patch,),
+        'auxiliary_paths': (Path(auto_patch.name),),
     }
 
     # With autopatch=False: sidecar autopatches are still discovered lazily.
@@ -938,7 +938,7 @@ def test_auxiliary_paths_and_info_paths(get_test_data: Callable[[str], Path], tm
     assert rom_no_auto.info['paths'] == {
         'primary_path': rom_path,
         'secondary_paths': (),
-        'auxiliary_paths': (auto_patch,),
+        'auxiliary_paths': (Path(auto_patch.name),),
     }
 
     # With skip_patch_formats excluding ips: autopatch is skipped.
