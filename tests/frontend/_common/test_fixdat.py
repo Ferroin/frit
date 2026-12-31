@@ -41,7 +41,7 @@ lazy from frit.frontend._common.manage import ManageFrontend, ManageOptions, run
 lazy from frit.frontend._common.rom_cache import close_rom_caches
 lazy from tests.disc_descriptors import write_companion_cue
 lazy from tests.frontend.rom_library import Library, never_choose
-lazy from tests.helpers import require_permissions, require_symlinks, synthetic_gb_rom, wait_for_new_timestamp
+lazy from tests.helpers import require_permissions, require_symlinks, synthetic_gb_rom, synthetic_gba_rom, wait_for_new_timestamp
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
@@ -947,6 +947,18 @@ def test_default_frontend(run: Run, caplog: pytest.LogCaptureFixture, monkeypatc
     assert 'test database is used: old' in caplog.text and '3 files of the test database' in caplog.text
 
 
+def test_trimmed(run: Run) -> None:
+    '''A file that only a trimmed ROM supplies MUST NOT be missing, and MUST be counted.'''
+    first, second = synthetic_gba_rom(1024), synthetic_gba_rom(2048)
+    full = {name: data.ljust(0x20000, b'\xff') for name, data in (('first', first), ('second', second))}
+    run.library.write('first.gba', first)
+    run.library.write('second.gba', second)
+    run.library.write('full.gba', full['second'])
+    run.library.dat('dat', {'Game': {f'{name}.gba': data for name, data in full.items()}})
+    dat, = run().dats
+    assert (dat.status, dat.files_missing, dat.files_trimmed) == (DatStatus.COMPLETE, 0, 1)
+
+
 def test_start_time() -> None:
     '''The time MUST be the local time.'''
     before = datetime.now()
@@ -960,6 +972,6 @@ def test_data(run: Run) -> None:
     assert list(data) == ['errors', 'dats', 'matched', 'warnings', 'settings', 'stopped']
     assert list(data['dats'][0]) == [
         'name', 'version', 'status', 'reason', 'path', 'absent', 'games_missing', 'files_missing', 'files_uncheckable', 'games_uncheckable',
-        'filtered', 'unrecordable', 'losses',
+        'files_trimmed', 'filtered', 'unrecordable', 'losses',
     ]
     assert data['dats'][0]['path'] == str(run.files()[0])

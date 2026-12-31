@@ -398,6 +398,7 @@ has no place for the numbers that No-Intro gives its entries, so that it would a
 | `absent` | Whether no file matched any selected entry | No |
 | `games_missing`, `files_missing` | Number of games that lack files, and of missing files | No |
 | `files_uncheckable`, `games_uncheckable` | Number of items that are not checkable, and the names of their games | No |
+| `files_trimmed` | Number of files that only trimmed ROMs supply, which are present (see [trim-detection.md](trim-detection.md)) | No |
 | `filtered` | Number of entries that the filters left out | No |
 | `unrecordable` | Missing files, by game, that the format could not hold in a way that can be verified | Yes |
 | `losses` | Number of other values that the format could not hold, by field | No |

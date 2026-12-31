@@ -7,7 +7,7 @@ import contextlib
 import logging
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from threading import Lock
 from typing import TYPE_CHECKING, cast, overload
 lazy import json
@@ -405,7 +405,15 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
            looked for if others are not found, as given by
            MatchSubject.identifier_order(). If any database has the first
            identifier, the others are not computed, even if the filter
-           rejects the entry it is recorded for.'''
+           rejects the entry it is recorded for.
+
+           If no file of a database matches the data of the ROM, and the
+           format of the ROM has `trimming` rules, the database is also
+           searched for the data that the ROM would have with its padding
+           restored, as described in frit.core.rom.trim. This is decided for
+           each database on its own, whatever the filter does. Such a match
+           needs a recorded size and a hash that is not one of the
+           WEAK_HASHES, and is at most DERIVED.'''
         return self.__match((subject,), minimum)[0]
 
     def match_subjects_filtered(
@@ -415,7 +423,11 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         return self.__match(subjects, minimum)
 
     def __match(self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, /) -> tuple[FilteredMatches, ...]:
-        '''Match a batch in up to two steps, so that an identifier is only computed if no database has the one to look for before it.'''
+        '''Match a batch in up to three steps.
+
+           An identifier is only computed if no database has the one to look
+           for before it, and the padding of trimmed ROMs is only restored
+           for databases that do not match the data they have.'''
         orders = [[subject.identifier_order(name, minimum) for name in DIRECT_IDENTIFIERS] for subject in subjects]
         first = [
             subject.without_fallback() if any(len(order) > 1 for order in names) else subject
@@ -442,7 +454,26 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
                     if fallback is not None:
                         found[i][position] = fallback
 
+        if minimum <= MatchKind.DERIVED:
+            self.__match_untrimmed(subjects, minimum, found)
+
         return tuple(self.__split([match for _, result in sorted(matches.items()) for match in result]) for matches in found)
+
+    def __match_untrimmed(
+        self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, found: list[dict[int, tuple[DatabaseMatch, ...]]], /,
+    ) -> None:
+        '''Add the matches of trimmed ROMs by their restored data to `found`, which holds those of each subject by database.'''
+        trimmed = [i for i, subject in enumerate(subjects) if subject.candidates]
+
+        for position, database in enumerate(self.__databases):
+            pending = [i for i in trimmed if all(match.kind < MatchKind.PARTIAL for match in found[i].get(position, ()))]
+
+            if not pending:
+                continue
+
+            for i, result in zip(pending, database._match_untrimmed([subjects[i] for i in pending]), strict=True):
+                if matches := tuple(match for match in result if match.kind >= minimum):
+                    found[i][position] = _merge(found[i].get(position, ()), matches)
 
     def __split(self: Self, matches: list[DatabaseMatch], /) -> FilteredMatches:
         '''Sort matches strongest first, keeping the order of equally strong ones, and split them by the filter.'''
@@ -479,6 +510,20 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
             'databases': tuple(database.name for database in self.__databases),
             'errors': tuple(error.info for error in self.__errors),
         }
+
+
+def _merge(earlier: tuple[DatabaseMatch, ...], matches: tuple[DatabaseMatch, ...], /) -> tuple[DatabaseMatch, ...]:
+    '''Add matches by data to weaker ones from the same database, combining those of the same entry.'''
+    weaker = {match.index: match for match in earlier}
+    ret = []
+
+    for match in matches:
+        if (other := weaker.pop(match.index, None)) is not None:
+            match = replace(match, items=match.items + other.items, identifiers=match.identifiers | other.identifiers)
+
+        ret.append(match)
+
+    return (*ret, *weaker.values())
 
 
 def _detect(file: Path, skip_container_formats: Collection[str], detect: Mapping[str, Any]) -> tuple[tuple[str, type[FileDatabase]], ...]:

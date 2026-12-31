@@ -3,6 +3,8 @@
 
 '''Types for matching ROMs against ROM databases.'''
 
+import logging
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import IntEnum, auto, unique
@@ -12,9 +14,10 @@ lazy from pathlib import PurePath
 lazy from threading import Lock
 
 from frit.core.types.info import ObjectInfo
-lazy from frit.core.rom.base import ROMViewRole
+lazy from frit.core.rom.base import ROMView, ROMViewRole
 lazy from frit.core.rom.hash import hash_data, normalize_hash_names
 lazy from frit.core.rom.optical.chd.file import read_header_sha1
+lazy from frit.core.rom.trim import PaddedPart, padded_crc32
 
 from .types import FILE_HASHES, LIBRETRO_SERIAL, MATCH_HASHES, DumpStatus, ItemKind, SupportStatus, info_mapping
 
@@ -23,12 +26,15 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final, Literal, Self
 
-    from frit.core.rom.base import ROM, ROMView, ViewDerivation
+    from frit.core.rom.base import ROM, ViewDerivation
     from frit.core.rom.hash import Hashes
+    from frit.core.rom.trim import Padding
     from frit.core.types.info import InfoDict, InfoProp
 
     from .base import ROMDatabase
     from .types import DatabaseEntry, EntryItem
+
+_LOGGER: Final = logging.getLogger(__name__)
 
 DIRECT_IDENTIFIERS: Final = ('retroachievements_hash', 'libretro_crc')
 '''Names of the identifiers that other software uses for a ROM in the format it is in, as named by frit.core.rom.hash.Hashes.'''
@@ -74,8 +80,9 @@ class MatchKind(IntEnum):
        `PARTIAL` means the data of some, but not all, of the files of the
        entry matched. `DERIVED` means the data of all of the files of the
        entry matched, but at least one only through data derived from the
-       stored files, such as patched or header-stripped data, or files
-       extracted from a disc image, or through a CHD header SHA-1. It is
+       stored files, such as patched or header-stripped data, files
+       extracted from a disc image, or data whose trimmed padding was
+       restored, or through a CHD header SHA-1. It is
        also used if all files matched except those that cannot be checked,
        as described for unmatched_items(). `EXACT` means the data of all of
        the files of the entry matched the files of the ROM as they are
@@ -149,6 +156,18 @@ class SubjectView(ObjectInfo):
         return self.__view.data.size
 
     @property
+    def stored_size(self: Self) -> int:
+        '''The size of the data without the padding that was restored to get it.'''
+        data = self.__view.data
+        return data.stored_size if isinstance(data, PaddedPart) else data.size
+
+    @property
+    def padding(self: Self) -> Padding | None:
+        '''The padding that was restored to get the data, or None if the data does not include any that is not in the ROM.'''
+        data = self.__view.data
+        return data.padding if isinstance(data, PaddedPart) else None
+
+    @property
     def disk_sha1(self: Self) -> str | None:
         '''The overall SHA-1 recorded in a stored CHD view's header, if present.'''
         if self.role is not ROMViewRole.STORED:
@@ -188,13 +207,100 @@ class SubjectView(ObjectInfo):
 
     @property
     def info(self: Self) -> InfoDict:
-        return {
+        ret: InfoDict = {
             'name': self.name,
             'role': self.role,
             'derivations': tuple(sorted(self.derivations)),
             'part': self.__view.part,
             'size': self.size,
         }
+
+        if (padding := self.padding) is not None:
+            ret |= {'stored_size': self.stored_size, 'full_size': padding.size, 'padding_byte': padding.byte}
+
+        return ret
+
+
+class _Candidates:
+    '''What is known about the candidates for the full data of a trimmed ROM, shared by every MatchSubject for the ROM.
+
+       If the ROM cannot be read, the error is logged, and the ROM has no
+       candidates from then on. Errors are not raised, as the ROM may have
+       been matched already in other ways.'''
+    __slots__ = ('__crc32', '__hash_names', '__lock', '__paddings', '__rom', '__views')
+
+    def __init__(self: Self, rom: ROM, hash_names: tuple[str, ...], /, *, paddings: tuple[Padding, ...] | None = None) -> None:
+        self.__rom = rom
+        self.__hash_names = hash_names
+        self.__paddings = paddings
+        self.__crc32: tuple[int, int] | None = None
+        self.__views: dict[Padding, SubjectView] = {}
+        self.__lock = Lock()
+
+    def __fail(self: Self, error: Exception, /) -> None:
+        '''Handle an error from reading the ROM. The lock MUST be held.'''
+        _LOGGER.warning(f'Could not check whether {self.__rom.path} is trimmed: {error}')
+        self.__paddings = ()
+
+    def __get_paddings(self: Self) -> tuple[Padding, ...]:
+        '''Return the candidates. The lock MUST be held.'''
+        if self.__paddings is None:
+            try:
+                self.__paddings = self.__rom.padding_candidates()
+            except Exception as error:
+                # The libraries that read archives and compressed files raise many kinds of errors for damaged data.
+                self.__fail(error)
+
+        return self.__paddings or ()
+
+    @property
+    def paddings(self: Self) -> tuple[Padding, ...]:
+        with self.__lock:
+            return self.__get_paddings()
+
+    def crc32(self: Self, padding: Padding, /) -> str | None:
+        '''Return the CRC32 of the full data for a candidate, or None if the ROM cannot be read.'''
+        with self.__lock:
+            if padding not in self.__get_paddings():
+                return None
+
+            if self.__crc32 is None:
+                rom = self.__rom
+                rules = rom.META.trimming
+                assert rules is not None  # nosec B101 # Otherwise, there are no candidates.
+
+                try:
+                    data = rom[rules.part]
+                    view = ROMView(name=data.name, role=ROMViewRole.DERIVED, data=data, part=rules.part, derivations=rules.derivations)
+                    self.__crc32 = int(rom.hashes.match_digests(view, ('crc32',))['crc32'], 16), data.size
+                except Exception as error:
+                    self.__fail(error)
+                    return None
+
+            return f'{padded_crc32(*self.__crc32, padding):08x}'
+
+    def views(self: Self, paddings: Iterable[Padding], /) -> tuple[SubjectView, ...]:
+        '''Return views of the full data for some of the candidates, whose hashes are known, or none if the ROM cannot be read.'''
+        views = []
+
+        with self.__lock:
+            for padding in paddings:
+                if padding not in self.__get_paddings():
+                    return ()
+
+                if (view := self.__views.get(padding)) is None:
+                    try:
+                        view = SubjectView(self.__rom.untrimmed_view(padding), self.__hash_names, rom_hashes=self.__rom.hashes)
+                        view.hashes  # noqa: B018
+                    except Exception as error:
+                        self.__fail(error)
+                        return ()
+
+                    self.__views[padding] = view
+
+                views.append(view)
+
+        return tuple(views)
 
 
 class MatchSubject:
@@ -212,6 +318,7 @@ class MatchSubject:
        Raises ValueError if `hashes` holds a name that is not one of the
        MATCH_HASHES, or one whose optional dependency is not installed.'''
     __slots__ = (
+        '__candidates',
         '__fallback',
         '__hashes',
         '__identified',
@@ -226,6 +333,7 @@ class MatchSubject:
         self.__hashes = tuple(name for name in MATCH_HASHES if name in selected)
         self.__rom = rom
         self.__views = tuple(SubjectView(view, self.__hashes, rom_hashes=rom.hashes) for view in rom.match_views)
+        self.__candidates = _Candidates(rom, self.__hashes)
         self.__fallback = True
         self.__identified = True
         self.__identifiers: dict[str, str | None] = {}
@@ -239,7 +347,8 @@ class MatchSubject:
            computed, except for those that are already known, and are kept in
            the views, which both subjects share. As the identifiers and the
            serial number may need the data that cannot be read, the new
-           subject has none.'''
+           subject has none. It has no `candidates` either if the data that
+           lacks the padding is in one of the views that cannot be read.'''
         views = []
         errors = []
 
@@ -255,6 +364,12 @@ class MatchSubject:
         ret = MatchSubject(self.__rom, self.__hashes)
         ret.__views = tuple(views)
         ret.__identified = False
+        ret.__candidates = self.__candidates
+        rules = self.__rom.META.trimming
+
+        if rules is not None and any(view.view.part == rules.part for view, _ in errors):
+            ret.__candidates = _Candidates(self.__rom, self.__hashes, paddings=())
+
         return ret, tuple(errors)
 
     @property
@@ -325,6 +440,33 @@ class MatchSubject:
                     order.insert(0 if self.prefer_derived_identifier(derived) else len(order), derived)
 
         return tuple(order if self.__fallback else order[:1])
+
+    @property
+    def candidates(self: Self) -> tuple[Padding, ...]:
+        '''Each padding that could turn the data of the ROM into that of a full dump, as described for ROM.padding_candidates().
+
+           There are none if the ROM cannot be read, which is logged once.'''
+        return self.__candidates.paddings
+
+    def candidate_crc32(self: Self, padding: Padding, /) -> str | None:
+        '''Return the CRC32 of the full data for one of the candidates, or None if the ROM cannot be read.
+
+           The ROM is only read for the first candidate, and the full data is
+           never built. CRC32 need not be one of the selected hashes. The
+           result is only meant for ruling out candidates, and databases MUST
+           NOT treat it as a match.'''
+        return self.__candidates.crc32(padding)
+
+    def with_candidates(self: Self, paddings: Iterable[Padding], /) -> MatchSubject:
+        '''Return a subject for the same ROM that only has views of the full data for the given candidates, and no identifiers.
+
+           The selected hashes of these views are computed right away, and
+           are shared by all subjects for the ROM. The new subject has no
+           views if the ROM cannot be read.'''
+        ret = copy(self)
+        ret.__views = self.__candidates.views(paddings)
+        ret.__identified = False
+        return ret
 
     def without_fallback(self: Self) -> MatchSubject:
         '''Return a subject for the same ROM that is only matched by the first of each identifier_order().
@@ -421,7 +563,10 @@ def item_matches_view(item: EntryItem, view: SubjectView) -> frozenset[str] | No
        `hash_names` of the view, that matched, or None if the file does not
        match. A file matches if its size, when known, is the size of the
        view, every one of the selected hashes recorded for it matches, and
-       at least one of them is recorded. Disk items compare only their
+       at least one of them is recorded. If the view includes restored
+       padding, the size has to be recorded, and one of the hashes that
+       matched has to be other than the WEAK_HASHES, as many possible sizes
+       are tried. Disk items compare only their
        SHA-1 to the overall SHA-1 in a stored CHD header, and only match if
        SHA-1 is selected.'''
     if item.kind is ItemKind.DISK:
@@ -431,12 +576,14 @@ def item_matches_view(item: EntryItem, view: SubjectView) -> frozenset[str] | No
         sha1 = item.hashes.get('sha1')
         return frozenset({'sha1'}) if sha1 is not None and sha1 == view.disk_sha1 else None
 
-    if item.size is not None and item.size != view.size:
+    if item.size != view.size and (item.size is not None or view.padding is not None):
         return None
 
     names = [name for name in view.hash_names if name in item.hashes]
 
     if not names or any(item.hashes[name] != view.hashes[name] for name in names):
+        return None
+    if view.padding is not None and WEAK_HASHES.issuperset(names):
         return None
 
     return frozenset(names)

@@ -924,8 +924,8 @@ the commit that changes the behavior they cover. These short names are used in p
   - `sizes_without_crc32` queries the `hashes` table for files with one of the `MATCH_HASHES` and no CRC32, and reads
     the entries found to get their sizes and leave out disks. The result is kept with the database object. It is only
     used for a candidate whose CRC32 is not recorded.
-  - `_match_untrimmed()` is overridden to open the index once for a batch, and to look up the sizes and CRC32s of all
-    candidates together.
+  - `_match_untrimmed()` is overridden to open the index once for a batch, and to look up the sizes of all candidates
+    together. The CRC32s are looked up for each ROM, as one is only calculated if a candidate has a recorded size.
   - The format of the cache does not change.
 - **Why:** the inherited method would build an index in memory from every entry of the DAT.
 

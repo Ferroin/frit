@@ -15,7 +15,7 @@ lazy from frit.core.formats.nintendo import gba
 lazy from frit.core.formats.nintendo.gba import GameBoyAdvance
 lazy from frit.core.rom.trim import Padding
 lazy from frit.core.types.format import FormatMatch
-lazy from tests.helpers import NINTENDO_LOGO
+lazy from tests.helpers import synthetic_gba_rom
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -95,16 +95,6 @@ def test_checksum_validation(valid: bool, header_factory: HeaderFactory) -> None
     assert bool(message) is not valid
 
 
-def _rom(size: int) -> bytes:
-    '''Build a ROM of a given size that only has a valid header, as described in GBATEK, GBA Cartridge Header.'''
-    data = bytearray(size)
-    data[0x04:0xa0] = NINTENDO_LOGO
-    data[0xa0:0xb2] = b'FRIT TEST\0\0\0ATEE00'
-    data[0xb2] = 0x96
-    data[0xbd] = -(sum(data[0xa0:0xbd]) + 0x19) & 0xff
-    return bytes(data)
-
-
 @pytest.mark.parametrize('size, smallest', (
     (1024, 64 * 1024),
     (64 * 1024 - 1, 64 * 1024),
@@ -114,20 +104,20 @@ def _rom(size: int) -> bytes:
 def test_padding_candidates(size: int, smallest: int, tmp_path: Path) -> None:
     '''Every cartridge size from 64 KiB to 64 MiB that is larger than the file MUST be tried with both padding bytes.'''
     path = tmp_path / 'game.gba'
-    path.write_bytes(_rom(size))
+    path.write_bytes(synthetic_gba_rom(size))
     rom = GameBoyAdvance(path)
 
     sizes = [smallest]
     while sizes[-1] < 64 * 1024 * 1024:
         sizes.append(sizes[-1] * 2)
     assert rom.padding_candidates() == tuple(Padding(size=full, byte=byte) for full in sizes for byte in (0x00, 0xff))
-    assert rom[f'untrimmed-{smallest}-ff'].read() == _rom(size).ljust(smallest, b'\xff')
+    assert rom[f'untrimmed-{smallest}-ff'].read() == synthetic_gba_rom(size).ljust(smallest, b'\xff')
 
 
 def test_largest_size_has_no_candidates(tmp_path: Path) -> None:
     '''A dump of the largest cartridge MUST NOT have candidates.'''
     path = tmp_path / 'game.gba'
     with path.open('wb') as file:
-        file.write(_rom(1024))
+        file.write(synthetic_gba_rom(1024))
         file.truncate(64 * 1024 * 1024)
     assert GameBoyAdvance(path).padding_candidates() == ()

@@ -147,7 +147,8 @@ class DatResult:
        `games_missing` and `files_missing` are the numbers of games that lack
        files and of missing files. `files_uncheckable` is the number of files
        that cannot be checked, and `games_uncheckable` holds the names of
-       their games. `filtered` is the number of entries that the filter left
+       their games. `files_trimmed` is the number of files that only trimmed
+       ROMs supply, which are not missing. `filtered` is the number of entries that the filter left
        out. `unrecordable` holds the missing files, by game, that the format
        could not hold in a way that can be checked. `losses` holds the number
        of other values that it could not hold, by field.'''
@@ -161,6 +162,7 @@ class DatResult:
     files_missing: int = 0
     files_uncheckable: int = 0
     games_uncheckable: tuple[str, ...] = ()
+    files_trimmed: int = 0
     filtered: int = 0
     unrecordable: frozendict[str, tuple[str, ...]] = frozendict()
     losses: frozendict[str, int] = frozendict()
@@ -179,6 +181,7 @@ class DatResult:
             'files_missing': self.files_missing,
             'files_uncheckable': self.files_uncheckable,
             'games_uncheckable': list(self.games_uncheckable),
+            'files_trimmed': self.files_trimmed,
             'filtered': self.filtered,
             'unrecordable': {game: list(files) for game, files in self.unrecordable.items()},
             'losses': dict(self.losses),
@@ -419,6 +422,7 @@ class _Findings:
     recordable: bool = False
     files_uncheckable: int = 0
     games_uncheckable: list[str] = field(default_factory=list)
+    files_trimmed: int = 0
     checked: int = 0
     absent: bool = True
 
@@ -426,6 +430,7 @@ class _Findings:
         '''Add what is missing from an entry, where `recorded` are the selected hashes that a fixdat can hold.'''
         self.checked += 1
         self.absent = self.absent and not found.matched
+        self.files_trimmed += len(found.trimmed_only)
 
         if found.missing:
             self.missing[found.entry] = found.missing
@@ -449,6 +454,7 @@ class _Findings:
             files_missing=sum(map(len, self.missing.values())),
             files_uncheckable=self.files_uncheckable,
             games_uncheckable=tuple(self.games_uncheckable),
+            files_trimmed=self.files_trimmed,
             filtered=len(database) - self.checked,
             unrecordable=frozendict(
                 (game, tuple(files)) for game, files in self.unrecordable.items()

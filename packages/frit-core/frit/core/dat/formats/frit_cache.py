@@ -34,7 +34,7 @@
 import re
 
 from contextlib import closing, contextmanager
-from threading import RLock
+from threading import Lock, RLock
 from typing import TYPE_CHECKING, cast, overload
 lazy import json
 lazy import os
@@ -48,7 +48,7 @@ lazy from itertools import batched
 from frit.core.dat.base import FileDatabase, _DatabaseIndex, _MatchIndex
 from frit.core.dat.lru import LRUCache
 from frit.core.dat.match import DEFAULT_MIN_MATCH, DIRECT_IDENTIFIERS, RECORDED_IDENTIFIER_NAMES, MatchKind
-lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus, info_mapping
+lazy from frit.core.dat.types import MATCH_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus, info_mapping
 lazy from frit.core.sqlite import connect
 lazy from frit.core.types.format import InvalidFormat
 
@@ -438,12 +438,9 @@ class _SQLiteIndex(_MatchIndex):
            The identifiers that are only looked for if others are not found
            are looked up last, and only for the ROMs that need them.'''
         if not self.unsized:
-            sizes = {view.size for subject in subjects for view in subject.views}
-            for size_group in batched(sizes, _LOOKUP_BATCH_SIZE):
-                found = set(_column(self.__select('SELECT size FROM sizes WHERE size IN ({})', size_group)))
-                self.__sizes.update((size, size in found) for size in size_group)
+            self.prefetch_sizes({view.size for subject in subjects for view in subject.views})
 
-        self.__prefetch_locations(key for subject in subjects for key in self.hash_keys(subject, minimum))
+        self.prefetch_locations(key for subject in subjects for key in self.hash_keys(subject, minimum))
         self.prefetch_fallback(subjects, minimum)
 
         serials = {serial.casefold() for subject in subjects if (serial := subject.serial) is not None}
@@ -457,16 +454,23 @@ class _SQLiteIndex(_MatchIndex):
                 names, self.__names, 'SELECT name, entry FROM names WHERE name IN ({}) ORDER BY name, entry',
             )
 
+    def prefetch_sizes(self: Self, sizes: Iterable[int], /) -> None:
+        '''Populate the cache of has_size() for a batch, including misses.'''
+        for group in batched({size for size in sizes if size not in self.__sizes}, _LOOKUP_BATCH_SIZE):
+            found = set(_column(self.__select('SELECT size FROM sizes WHERE size IN ({})', group)))
+            self.__sizes.update((size, size in found) for size in group)
+
     def prefetch_fallback(self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, /) -> None:
         '''Populate the caches for only the fallback_keys() of a batch, including misses.'''
         first = (
             key for subject in subjects for name in DIRECT_IDENTIFIERS
             if len(order := subject.identifier_order(name, minimum)) > 1 for key in self.identifier_keys(subject, order[0])
         )
-        self.__prefetch_locations(first)
-        self.__prefetch_locations(key for subject in subjects for key in self.fallback_keys(subject, minimum))
+        self.prefetch_locations(first)
+        self.prefetch_locations(key for subject in subjects for key in self.fallback_keys(subject, minimum))
 
-    def __prefetch_locations(self: Self, keys: Iterable[tuple[str, str]], /) -> None:
+    def prefetch_locations(self: Self, keys: Iterable[tuple[str, str]], /) -> None:
+        '''Populate the cache of locations() for a batch of names in `hash_names` with values, including misses.'''
         for group in batched(dict.fromkeys(key for key in keys if key not in self.__locations), _LOOKUP_BATCH_SIZE):
             # The request ordinals map rows back to their original Python keys,
             # which may encode as SQLite TEXT or BLOB values.
@@ -504,6 +508,17 @@ class _SQLiteIndex(_MatchIndex):
     @property
     def unsized(self: Self) -> bool:
         return self.__unsized
+
+    def without_crc32(self: Self) -> tuple[tuple[int, int], ...]:
+        '''Return the indexes of the entries and files recorded with one of the MATCH_HASHES, but without a CRC32.'''
+        names = tuple(self.__hash_ids[name] for name in MATCH_HASHES if name in self.__hash_ids and name != 'crc32')
+
+        # SQLite IDs start at 0 here, so -1 stands for a CRC32 that no file has.
+        return tuple(self.__db.execute(
+            f'SELECT entry, item FROM hashes WHERE name IN ({",".join("?" for _ in names)}) '  # noqa: S608 # nosec B608
+            'EXCEPT SELECT entry, item FROM hashes WHERE name = ?',
+            (*names, self.__hash_ids.get('crc32', -1)),
+        ))
 
     def has_size(self: Self, size: int, /) -> bool:
         if size not in self.__sizes:
@@ -662,6 +677,8 @@ class DATCache(
         '__index_token',
         '__match_summary',
         '__fallback',
+        '__sizes_lock',
+        '__sizes_without_crc32',
         '__source',
         '__weakref__',
     )
@@ -671,6 +688,8 @@ class DATCache(
     def __init__(self: Self, path: Path, /, *, mem_entries: int | None = DEFAULT_MEM_ENTRIES, **kwargs: Any) -> None:
         self.__chunks: LRUCache[int, tuple[DatabaseEntry, ...]] = LRUCache(mem_entries)
         self.__index_token: object | None = None
+        self.__sizes_lock = Lock()
+        self.__sizes_without_crc32: frozenset[int] | None = None
         super().__init__(path, **kwargs)
 
     @classmethod
@@ -920,6 +939,77 @@ class DATCache(
         for i, result in zip(positions, results, strict=True):
             matches[i] = result
         return tuple(matches)
+
+    def _match_untrimmed(self: Self, subjects: Sequence[MatchSubject], /) -> tuple[tuple[DatabaseMatch, ...], ...]:
+        '''Match ROMs as described for frit.core.dat.base.ROMDatabase._match_untrimmed(), sharing index queries across the batch.'''
+        matches: list[tuple[DatabaseMatch, ...]] = [()] * len(subjects)
+        summary = self.__match_summary
+        # As for match_subject(), the summary is only used for caches held immutable by a reader lock.
+        sizes = None if self.__index_token is None or summary is None else summary[0]
+        positions = [
+            i for i, subject in enumerate(subjects)
+            if any(sizes is None or padding.size in sizes for padding in subject.candidates)
+        ]
+
+        if not positions:
+            return tuple(matches)
+
+        with self._open_index() as index:
+            if not self._can_prove_padding(subjects, index.hash_names):
+                return tuple(matches)
+
+            index.prefetch_sizes(padding.size for i in positions for padding in subjects[i].candidates)
+            positions = [i for i in positions if any(index.has_size(padding.size) for padding in subjects[i].candidates)]
+            keys = {i: tuple(key for view in subjects[i].views for key in index.view_hash_keys(view)) for i in positions}
+            index.prefetch_locations(key for group in keys.values() for key in group)
+            stored = self.__candidate_entries(
+                frozenset(e for group in keys.values() for key in group for e, _ in index.locations(*key)), index, batch=True,
+            )
+            restored = {}
+
+            for i in positions:
+                paddings = self._possible_paddings(
+                    subjects[i], index, stored.__getitem__, lambda: self.__get_sizes_without_crc32(index),
+                )
+
+                if paddings:
+                    restored[i] = subjects[i].with_candidates(paddings)
+
+            if restored:
+                for i, result in zip(restored, self.__match_batch(tuple(restored.values()), MatchKind.PARTIAL, index), strict=True):
+                    matches[i] = result
+
+        return tuple(matches)
+
+    def __get_sizes_without_crc32(self: Self, index: _SQLiteIndex, /) -> frozenset[int]:
+        '''Return the `sizes_without_crc32` described for frit.core.dat.base._DatabaseIndex, which are found out once.
+
+           The entries read for this are not kept in memory.'''
+        with self.__sizes_lock:
+            if self.__sizes_without_crc32 is None:
+                by_chunk: dict[int, list[tuple[int, int]]] = {}
+
+                for entry, item in index.without_crc32():
+                    number, position = divmod(entry, self.chunk_size)
+                    by_chunk.setdefault(number, []).append((position, item))
+
+                sizes = set()
+
+                for number in sorted(by_chunk):
+                    chunk = self.__chunks.peek(number)
+
+                    if chunk is None:
+                        chunk = self.__load_chunk(number, index)
+
+                    for position, i in by_chunk[number]:
+                        found = chunk[position].items[i]
+
+                        if found.kind is not ItemKind.DISK and found.size is not None:
+                            sizes.add(found.size)
+
+                self.__sizes_without_crc32 = frozenset(sizes)
+
+            return self.__sizes_without_crc32
 
     def __candidate_entries(
         self: Self, candidates: frozenset[int], index: _SQLiteIndex, /, *, batch: bool = False,

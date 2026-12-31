@@ -45,6 +45,7 @@ A file is present if any file in SOURCE holds its data, wherever it is and whate
 
 - in a folder, an archive or a compressed file,
 - with a copier or emulator header that the DAT leaves out,
+- [trimmed](README.md#trimmed-roms), if FRIT can restore the full dump that the DAT lists,
 - as a ROM with patches beside it. Both the ROM as it is and the patched data count, unless you use `--no-autopatch`,
   and
 - as a track in a disc image such as a CHD, even if the image lacks other tracks of the disc.
@@ -153,6 +154,7 @@ The command prints a summary. `dats` has one object for each DAT, with one of th
 - `games_missing` and `files_missing` count what is missing.
 - `files_uncheckable` and `games_uncheckable` are about files that [cannot be
   checked](#what-can-be-missing-without-being-listed).
+- `files_trimmed` is the number of files that are present, but only in [trimmed ROMs](README.md#trimmed-roms).
 - `filtered` is the number of games that the filters left out.
 - `losses` counts other values that the format cannot hold. The files can still be matched.
 

@@ -58,6 +58,7 @@ if TYPE_CHECKING:
     from frit.core.dat.base import FileDatabase
     from frit.core.dat.collection import FilteredMatches
     from frit.core.dat.filter import EntryFilter
+    from frit.core.dat.match import DatabaseMatch
     from frit.core.dat.types import DatabaseEntry
     from frit.core.rom.base import ROM
     from frit.frontend._common.dat_source import DatSource
@@ -68,7 +69,7 @@ if TYPE_CHECKING:
 _LOGGER: Final = logging.getLogger(__name__)
 
 #: Names of the columns of a CSV report, and of the keys of the ROM objects of YAML and JSON reports, in order.
-COLUMNS: Final = ('dat', 'game', 'status', 'path', *(flag.value for flag in EntryFlag))
+COLUMNS: Final = ('dat', 'game', 'status', 'path', *(flag.value for flag in EntryFlag), 'stored_size', 'full_size', 'padding_byte')
 
 #: Name of the report, without its extension, when no path is given for it.
 DEFAULT_REPORT_NAME: Final = 'frit-dat-report'
@@ -82,10 +83,17 @@ _MATCH_LEVEL_TYPE: Final = click.Choice((MISSING, *(m.name for m in MatchKind)),
 type _Found = tuple[tuple[int, int], Row]
 
 
-def _row(dat: str, entry: DatabaseEntry, status: str, path: str) -> Row:
-    '''Return the row of the report for an entry of a DAT with the given status and path.'''
+def _row(dat: str, entry: DatabaseEntry, status: str, path: str, match: DatabaseMatch | None = None) -> Row:
+    '''Return the row of the report for an entry of a DAT with the given status and path, and the match of the ROM at the path.'''
     flags = entry_flags(entry)
-    return (dat, entry.name, status, path, *(flag in flags for flag in EntryFlag))
+    trimmed: Row = (None, None, None)
+
+    for view in () if match is None else (found.view for found in match.items):
+        if view is not None and view.padding is not None:
+            trimmed = (view.stored_size, view.padding.size, view.padding.byte)
+            break
+
+    return (dat, entry.name, status, path, *(flag in flags for flag in EntryFlag), *trimmed)
 
 
 def _scan_batch(
@@ -152,7 +160,7 @@ def _scan_batch(
             try:
                 relative = str(path.relative_to(options.root))
                 items = tuple(
-                    ((positions[id(m.database)], m.index), _row(m.database.name, m.entry, m.kind.name, relative))
+                    ((positions[id(m.database)], m.index), _row(m.database.name, m.entry, m.kind.name, relative, m))
                     for m in found if m.kind == found[0].kind
                 )
             except (FRITException, OSError, ValueError) as exc:
@@ -294,6 +302,12 @@ def report(
        ROMs are counted as files that could not be processed. Formats
        that tie at NO_MATCH or worse are resolved by using the format
        with the lexically first ID.
+
+       A trimmed ROM of a format with known cartridge sizes matches as
+       DERIVED if the DAT has a strong hash, such as SHA-1, of the full
+       dump. Its size, the size of the full dump, and the value of the
+       byte that pads it are in the columns `stored_size`, `full_size`,
+       and `padding_byte`, which are empty for other ROMs.
 
        A ROM listed as DERIVED may have a sheet, such as a CUE sheet, that
        could not be checked. `frit dat match` names these files.

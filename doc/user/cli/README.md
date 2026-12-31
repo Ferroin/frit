@@ -239,6 +239,7 @@ listed entry and ROM. Rows are sorted by DAT name, entry name, and path:
 | `status` | Strength of the match, such as `EXACT`, or `MISSING`. |
 | `path` | Path of the ROM relative to `DIRECTORY` (`.` if `DIRECTORY` is itself a ROM), or empty for missing entries. |
 | `bios`, `retail`, `unlicensed`, `debug`, `demo`, `beta`, `sample`, `prototype`, `program`, `aftermarket`, `homebrew`, `bad` | Whether the entry is of that kind of release, determined as igir does for the same columns of its reports. |
+| `stored_size`, `full_size`, `padding_byte` | For a [trimmed ROM](#trimmed-roms), its size, the size of the full dump, and the value of the byte that pads it. Empty for others. |
 
 The kinds of release are determined from the naming conventions of No-Intro, Redump, and the GoodTools, the `isbios`
 attribute, and the categories and manufacturer recorded for the entry. A retail release is one that is none of the kinds
@@ -258,6 +259,25 @@ and the files under `DIRECTORY` are processed in parallel by
 parses them itself when [`cache.dat.disk-entries`](../CONFIG.md#cache) is `0`. The command accepts
 `--autopatch/--no-autopatch`, the ROM, patch, container, and DAT format exclusion options, and `--dat-format` as
 `dat match` does.
+
+### Trimmed ROMs
+
+A ROM can have been *trimmed*, which removes the padding at the end of the dump. If a DAT does not have the data of a
+Game Boy Advance, Nintendo DS, DSi, or 3DS (CCI or ZCCI) cartridge dump, FRIT adds the padding back in memory and looks the
+result up. It tries the bytes `00` and `FF`, and the cartridge size given by the header, or each known cartridge size for
+the Game Boy Advance, whose header gives none. Such a match is `DERIVED`. `dat match`
+gives the size of the data that is present as `stored_size`, that of the full dump as `full_size`, and the value of the
+byte that pads it as `padding_byte`. `dat report` has columns with these names.
+A trimmed ROM can only be found if the DAT records the size and a selected hash other than `crc32`, `xxh3_64`, and
+`xxh3_128` for the full dump. Without a DAT, FRIT cannot tell that a ROM was trimmed. Patched ROMs are not checked for
+this.
+
+These trimmed ROMs do not match, as more than one repeated byte was removed, or the file is no longer a valid image:
+
+- DSi games, and DS games with DSi features, that were trimmed with the original `ndstrim`. It cuts off the DSi data.
+  `ndstrim-rs` does not.
+- Some dumps trimmed with RetroMultiTools: those that ended in both `00` and `FF` bytes, and 3DS images whose data itself
+  ends in such bytes.
 
 ### Match strengths
 

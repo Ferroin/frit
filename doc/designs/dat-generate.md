@@ -419,7 +419,9 @@ Each entry is also matched before it is accepted. The task builds the entry with
 can store, and matches the ROM against it with the matching code of `dat match`. This uses hashes that are already in
 memory, so it reads no more data. An entry that is not at least `DERIVED` is left out and reported. The check mainly
 finds errors of the generator. It matters most with `--archives files`, where ROMs are detected again with other
-settings. It cannot find wrong hashes that come from a wrong view, and it shares any bug of the matching code.
+settings. It cannot find wrong hashes that come from a wrong view, and it shares any bug of the matching code. The
+database of the one entry has the data of the ROM itself, so the search for the full dump of a trimmed ROM (see
+[trim-detection.md](trim-detection.md#the-padding-search)) never runs for it.
 
 **Hash selection.** `--hashes` has the syntax of `--match-hashes` and the same default. Logiqx and ClrMamePro can only
 store CRC32, MD5, SHA-1 and SHA-256. A selection of which the format can store nothing is a usage error. If only a part

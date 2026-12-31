@@ -31,6 +31,9 @@ between 512 bytes and 512 MiB in size, and are expected to fit in the device cap
 smaller than the used ROM size given by the header. Filename structure, most header fields (including those of the DSi
 extended header if present), and the NitroROM and embedded NitroARC filesystems are parsed.
 
+A [trimmed ROM](../../user/cli/README.md#trimmed-roms) matches a DAT that lists its full dump, if that has the
+size given by the device capacity in the header.
+
 ### Nintendo DS decrypted cartridge dump in NDS format with SuperCard header
 
 - **Detect Support**: Yes
@@ -69,6 +72,9 @@ be 0x03 (DSi exclusive), and the DSi extended header must be present, with a tit
 cartridge. ROMs must be between 4 kiB and 512 MiB in size, and are expected to fit in the device capacity given by the
 header and to be no smaller than the used ROM sizes given by the header. Filename structure, most header fields, and the
 NitroROM and embedded NitroARC filesystems are parsed.
+
+A [trimmed ROM](../../user/cli/README.md#trimmed-roms) matches a DAT that lists its full dump, if that has the
+size given by the device capacity in the header.
 
 ### Nintendo DSi decrypted cartridge dump in NDS format with SuperCard header
 
@@ -495,6 +501,9 @@ Internal ROM header parsing requires the embedded Nintendo logo and the header c
 requiring that byte 0xb2 within the header has the exact value 0x96 (this is required by the platform’s boot ROM). ROMs
 must be between 1 kiB and 64 MiB in size. Filename structure and all internal header fields are parsed.
 
+A [trimmed ROM](../../user/cli/README.md#trimmed-roms) matches a DAT that lists its full dump, whose size
+can be any power of two from 64 kiB to 64 MiB.
+
 ### Nintendo Game Boy Advance sound rip in GSF format
 
 - **Detect Support**: Yes
@@ -534,6 +543,9 @@ The [NCSD cartridge header](https://www.3dbrew.org/wiki/NCSD) identifies the ima
 partition extents. The image can be trimmed or padded and contain encrypted or decrypted NCCH partitions. The
 `data` part contains the complete cartridge image as stored.
 
+A [trimmed ROM](../../user/cli/README.md#trimmed-roms) matches a DAT that lists its full dump, if that has the
+size given by the NCSD header.
+
 ### Nintendo 3DS cartridge dump in ZCCI format
 
 - **Detect Support**: Yes
@@ -552,6 +564,8 @@ partition extents. The image can be trimmed or padded and contain encrypted or d
 [Azahar's Z3DS wrapper](https://github.com/azahar-emu/azahar/pull/1208) contains a seekable Zstandard stream. The
 `data` part exposes the complete decoded cartridge image. Optional wrapper metadata and seek-table checksums are
 skipped. Zstandard validates checksums embedded in compressed frames.
+
+A trimmed image in the wrapper matches in the same way as a trimmed CCI file.
 
 ### Nintendo 3DS executable content in CXI format
 

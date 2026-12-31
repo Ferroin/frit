@@ -162,6 +162,11 @@ class PaddedPart(ROMPart):
         '''The padding that follows the data.'''
         return self.__padding
 
+    @property
+    def stored_size(self: Self) -> int:
+        '''The size in bytes of the data without the padding.'''
+        return self.__data_size
+
 
 @dataclass(kw_only=True, frozen=True, slots=True)
 class TrimRules:

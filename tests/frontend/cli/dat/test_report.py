@@ -32,6 +32,7 @@ lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
 lazy from tests.frontend.cli.helpers import log_messages
 lazy from tests.frontend.report_library import make_report_library
+lazy from tests.helpers import synthetic_gba_rom
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -43,6 +44,8 @@ if TYPE_CHECKING:
 FLAGS: Final = ('bios', 'retail', 'unlicensed', 'debug', 'demo', 'beta', 'sample', 'prototype', 'program', 'aftermarket', 'homebrew', 'bad')
 NO_FLAGS: Final = dict.fromkeys(FLAGS, 'False')
 RETAIL: Final = NO_FLAGS | {'retail': 'True'}
+TRIM_COLUMNS: Final = ('stored_size', 'full_size', 'padding_byte')
+NOT_TRIMMED: Final = dict.fromkeys(TRIM_COLUMNS, '')
 
 
 @pytest.fixture
@@ -90,7 +93,7 @@ def _summary(result: Any) -> tuple[int, int, int, int]:
 
 def _read_csv(path: Path) -> list[dict[str, str]]:
     '''Read a CSV report, checking that it uses the Excel dialect and has the expected header.'''
-    assert path.read_bytes().startswith(f'dat,game,status,path,{",".join(FLAGS)}\r\n'.encode())
+    assert path.read_bytes().startswith(f'dat,game,status,path,{",".join(FLAGS + TRIM_COLUMNS)}\r\n'.encode())
 
     with open(path, encoding='utf-8', newline='') as file:
         return list(csv.DictReader(file, dialect='excel'))
@@ -131,10 +134,10 @@ def test_csv_report(workers: int, library: tuple[Path, Path], tmp_path: Path, mo
 
     copy = os.path.join('sub', 'copy.nes')
     assert _read_csv(cwd / 'frit-dat-report.csv') == [
-        {'dat': 'Homebrew', 'game': 'Test Game (World)', 'status': 'EXACT', 'path': 'game.nes'} | RETAIL,
-        {'dat': 'Homebrew', 'game': 'Test Game (World)', 'status': 'EXACT', 'path': copy} | RETAIL,
-        {'dat': 'Other', 'game': 'Test Game (World) [BIOS]', 'status': 'EXACT', 'path': 'game.nes'} | RETAIL | {'bios': 'True'},
-        {'dat': 'Other', 'game': 'Test Game (World) [BIOS]', 'status': 'EXACT', 'path': copy} | RETAIL | {'bios': 'True'},
+        {'dat': 'Homebrew', 'game': 'Test Game (World)', 'status': 'EXACT', 'path': 'game.nes'} | RETAIL | NOT_TRIMMED,
+        {'dat': 'Homebrew', 'game': 'Test Game (World)', 'status': 'EXACT', 'path': copy} | RETAIL | NOT_TRIMMED,
+        {'dat': 'Other', 'game': 'Test Game (World) [BIOS]', 'status': 'EXACT', 'path': 'game.nes'} | RETAIL | NOT_TRIMMED | {'bios': 'True'},
+        {'dat': 'Other', 'game': 'Test Game (World) [BIOS]', 'status': 'EXACT', 'path': copy} | RETAIL | NOT_TRIMMED | {'bios': 'True'},
     ]
 
 
@@ -150,7 +153,8 @@ def test_structured_report(report_format: str, workers: int, library: tuple[Path
     text = (tmp_path / f'frit-dat-report.{report_format.lower()}').read_text(encoding='utf-8')
     data = json.loads(text) if report_format.lower() == 'json' else yaml.safe_load(text)
     assert data == [
-        {'dat': 'Homebrew', 'game': 'Test Game (World)', 'status': 'EXACT', 'path': 'game.nes'} | {k: v == 'True' for k, v in RETAIL.items()},
+        {'dat': 'Homebrew', 'game': 'Test Game (World)', 'status': 'EXACT', 'path': 'game.nes'}
+        | {k: v == 'True' for k, v in RETAIL.items()} | dict.fromkeys(TRIM_COLUMNS),
     ]
     assert tuple(data[0]) == report_module.COLUMNS
 
@@ -514,6 +518,21 @@ def test_recorded_output(workers: int, tmp_path: Path) -> None:
         'rows': json.loads(output.read_text(encoding='utf-8')),
         'summary': json.loads(result.stdout),
     }, concurrent=workers > 0)
+
+
+def test_trimmed(workers: int, tmp_path: Path) -> None:
+    '''A trimmed ROM MUST be listed with its size, that of the full dump, and the padding byte.'''
+    data = synthetic_gba_rom(1024)
+    roms, output = tmp_path / 'roms', tmp_path / 'report.csv'
+    roms.mkdir()
+    (roms / 'game.gba').write_bytes(data)
+    dat = _write_dat(tmp_path / 'test.dat', 'Test', (('Full', _rom_xml('game.gba', data.ljust(0x20000, b'\xff'))),))
+
+    assert _summary(_invoke(str(dat), str(roms), str(output))) == (1, 0, 0, 0)
+    assert _read_csv(output) == [
+        {'dat': 'Test', 'game': 'Full', 'status': 'DERIVED', 'path': 'game.gba'} | RETAIL
+        | {'stored_size': '1024', 'full_size': str(0x20000), 'padding_byte': '255'},
+    ]
 
 
 @pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)), indirect=True)

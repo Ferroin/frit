@@ -572,6 +572,10 @@ way is reported as `DERIVED`. FRIT reads only the header for this match, so a da
 Use `frit rom verify` to check the data of a CHD FRIT can decode. Disk items cannot match if `match_hashes` leaves out
 `sha1`.
 
+Both tools and `lr_lookup` also find [trimmed ROMs](../cli/README.md#trimmed-roms) of some formats by the full dump that a
+DAT lists, as `DERIVED` matches. The view of such a match gives the size of the data that is present as `stored_size`, that
+of the full dump as `full_size`, and the value of the byte that pads it as `padding_byte`.
+
 `dat_report`, `lr_report`, and `ra_report` also accept [`filters`](#filtering-database-entries).
 
 The result holds the number of `reported` rows, the number of `ignored` ROMs, the `errors` for files that could not be

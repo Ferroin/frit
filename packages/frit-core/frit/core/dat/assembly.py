@@ -132,7 +132,9 @@ class EntryCoverage:
        those of the required files that cannot be checked, both in order.
        `checkable` is the number of the required files that can be checked.
        `matched` is whether any record belongs to the entry. `data` is the
-       entry itself, which may have to be read again if it is not kept.'''
+       entry itself, which may have to be read again if it is not kept.
+       `trimmed_only` holds the positions of the files that are only in
+       trimmed ROMs, whose data has the derivation `PADDING_RESTORED`.'''
     database: int
     entry: int
     missing: tuple[int, ...]
@@ -140,6 +142,7 @@ class EntryCoverage:
     checkable: int
     matched: bool
     data: DatabaseEntry = field(compare=False, repr=False)
+    trimmed_only: tuple[int, ...] = ()
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -155,8 +158,10 @@ def match_records(
     '''Return a record for each file listed by the databases of `collection` that the data of a ROM matched.
 
        `matches` are the matches of `subject` against `collection`. Files
-       that matched only an identifier of the ROM are left out. `source` is
-       stored in each record as it is.'''
+       that matched only an identifier of the ROM are left out. The record
+       of a file that a trimmed ROM matched by its full dump has the
+       derivation `PADDING_RESTORED`. `source` is stored in each record as
+       it is.'''
     positions = {id(database): position for position, database in enumerate(collection)}
     unreproducible = subject.unreproducible
     own = own_sheet(subject)
@@ -373,6 +378,7 @@ class GameAssembler:
             suffixes = {position: PurePath(entry.items[position].name).suffix.lower() for position in checkable}
             records: Collection[MatchRecord] = self.__records.get((database, index), ())
             present = {record.item for record in records}
+            untrimmed = {record.item for record in records if ViewDerivation.PADDING_RESTORED not in record.derivations}
             tracks = frozenset(position for position, suffix in suffixes.items() if suffix not in _COMPANION_EXTENSIONS)
             replaced = _COMPANION_EXTENSIONS & self.__replaced_extensions(tracks, records)
             yield EntryCoverage(
@@ -383,6 +389,7 @@ class GameAssembler:
                 checkable=len(checkable),
                 matched=bool(records),
                 data=entry,
+                trimmed_only=tuple(sorted(present - untrimmed)),
             )
 
     def unused(self: Self) -> frozendict[Hashable, UnusedSource]:
