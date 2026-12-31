@@ -249,7 +249,7 @@ class _Frontend(ManageFrontend):
 @click.option(
     '--untrim/--no-untrim', 'untrim', default=True, show_default=True,
     help='Write trimmed ROMs that match a DAT by their full dump as this dump, and prefer ROMs that are not trimmed. `--no-untrim` '
-         'keeps them trimmed instead, and prefers trimmed ROMs. Such files do not match the DAT in other tools.',
+         'keeps them trimmed instead, and prefers trimmed ROMs. Such files only match the DAT in tools that detect trimmed ROMs.',
 )
 @click.option(
     '--auxiliary-files', default=None, metavar='[+|-]EXT|GROUP[,...]', callback=_auxiliary_files,
