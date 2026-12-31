@@ -34,18 +34,20 @@ lazy from frit.core.dat.match import MatchKind
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom import hash as hash_module
+lazy from frit.core.rom.cartridge.rom_weaver import Footer
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common import dat_load, manage, write as write_module
 lazy from frit.frontend._common.dat_filter import build_filter
-lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, check_options, run_manage
+lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, _conversions, check_options, run_manage
 lazy from frit.frontend._common.output_path import TargetRules
 lazy from frit.frontend._common.rom_cache import close_rom_caches
 lazy from frit.frontend._common.selection import DatChanged, SkipReason
 lazy from frit.frontend._common.write import Overwrite, Reflink, StopReason, WriteObserver
-lazy from tests.frontend.rom_library import Library
+lazy from tests.frontend.rom_library import Library, small_3ds_cartridges, write_zcci
 lazy from tests.helpers import (
     require_file_name,
     require_symlinks,
+    synthetic_cci,
     synthetic_gb_rom,
     synthetic_gba_rom,
     synthetic_n64_rom,
@@ -61,6 +63,8 @@ if TYPE_CHECKING:
     from frit.frontend._common.dat_source import DatSource
     from frit.frontend._common.plan import Plan
     from frit.frontend._common.write import ManageSummary
+
+CCI_RWT = 'nintendo-3ds-cci-rom-weaver-trimmed'
 
 
 class Frontend(ManageFrontend):
@@ -1130,6 +1134,56 @@ def test_untrim(shared: bool, untrim: bool, cached_run: Run, monkeypatch: pytest
         ManageOptions(source=run.target, target=run.target.parent / 'again', dats=(run.library.dats,)), config=run.config,
     )
     assert again.files_written == int(untrim)
+
+
+@pytest.mark.parametrize('compressed', (False, True))
+@pytest.mark.parametrize('untrim', (True, False))
+def test_footer_without_dats(untrim: bool, compressed: bool, run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The full dump of a file with the footer of Rom Weaver MUST be written without a DAT, and reported as not verified.'''
+    small_3ds_cartridges(monkeypatch, 0x80000)
+    used = synthetic_cci(0x80000)
+    full = used.ljust(0x80000, b'\xff')
+    stored = used + Footer(padding_byte=0xff, removed=len(full) - len(used)).to_bytes()
+    (run.library.roms / 'source.gb').unlink()
+    path = run.library.write('rom.cci', stored)
+    if compressed:
+        path.unlink()
+        path = write_zcci(path.with_suffix('.zcci'), stored)
+
+    for present in (0, 1):
+        summary = run(DatSelection.NONE, untrim=untrim, overwrite=Overwrite.MISMATCH)
+        assert (summary.files_written, summary.files_present, summary.errors) == (1 - present, present, ())
+        assert (summary.files_untrimmed, summary.files_unverified, summary.files_kept_trimmed) == (int(untrim), int(untrim), int(not untrim))
+
+    name, = run.files()
+    written = run.target / name
+    assert written.suffix == path.suffix
+    if untrim:
+        cls = cast('type[Any]', FORMAT_REGISTRY['nintendo-3ds-zcci' if compressed else 'nintendo-3ds-cci'])
+        assert [fmt for fmt, _ in FORMAT_REGISTRY.detect_format(written)] == [cls]
+        assert cls(written)['data'].read() == full
+    else:
+        assert written.read_bytes() == path.read_bytes()
+
+
+@pytest.mark.parametrize(('convert', 'untrim', 'expected'), (
+    ({'gba': 'gba-rwt'}, True, None),
+    ({'nintendo-3ds-cci': 'nintendo-3ds-zcci'}, True, {'nintendo-3ds-cci': 'nintendo-3ds-zcci', CCI_RWT: 'nintendo-3ds-zcci'}),
+    ({'nintendo-3ds-cci': 'nintendo-3ds-zcci'}, False, {'nintendo-3ds-cci': 'nintendo-3ds-zcci'}),
+    ({'nintendo-3ds-cci-rwt': 'nintendo-3ds-cci'}, False, {CCI_RWT: 'nintendo-3ds-cci'}),
+    (
+        {'nintendo-3ds-cci': 'nintendo-3ds-zcci', 'nintendo-3ds-cci-rwt': 'nintendo-3ds-cci'}, True,
+        {'nintendo-3ds-cci': 'nintendo-3ds-zcci', CCI_RWT: 'nintendo-3ds-cci'},
+    ),
+))
+def test_footer_conversions(convert: dict[str, str], untrim: bool, expected: dict[str, str] | None, tmp_path: Path) -> None:
+    '''A conversion MUST also apply to files with the footer of Rom Weaver, unless they have one of their own or would lose the footer.'''
+    options = ManageOptions(source=tmp_path, target=tmp_path / 'target', convert=convert, untrim=untrim)
+    if expected is None:
+        with pytest.raises(ManageUsageError, match='is not supported'):
+            _conversions(options)
+    else:
+        assert _conversions(options) == expected
 
 
 def test_untrim_without_dats(run: Run) -> None:

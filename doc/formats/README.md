@@ -141,13 +141,17 @@ verification status.
 | [NEC SuperGrafx raw card dump](./rom/nec.md#nec-supergrafx-raw-card-dump) | ✅ | ✅ | ✅ | — | ✅ |
 | [Nichibutsu My Vision cartridge dump](./UNSUPPORTED.md#nichibutsu-my-vision-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo 3DS cartridge dump in CCI format](./rom/nintendo.md#nintendo-3ds-cartridge-dump-in-cci-format) | ✅ | ⚠️ | ✅ | ⚠️ | ✅ |
+| [Nintendo 3DS cartridge dump in CCI format trimmed by Rom Weaver](./rom/nintendo.md#nintendo-3ds-cartridge-dump-in-cci-format-trimmed-by-rom-weaver) | ✅ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Nintendo 3DS cartridge dump in ZCCI format](./rom/nintendo.md#nintendo-3ds-cartridge-dump-in-zcci-format) | ✅ | ⚠️ | ✅ | ⚠️ | ✅ |
+| [Nintendo 3DS cartridge dump in ZCCI format trimmed by Rom Weaver](./rom/nintendo.md#nintendo-3ds-cartridge-dump-in-zcci-format-trimmed-by-rom-weaver) | ✅ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Nintendo 64 cartridge dump in Big Endian format](./rom/nintendo.md#nintendo-64-cartridge-dump-in-big-endian-format) | ✅ | ✅ | ✅ | — | ✅ |
 | [Nintendo 64 cartridge dump in Byte Swapped format](./rom/nintendo.md#nintendo-64-cartridge-dump-in-byte-swapped-format) | ✅ | ✅ | ✅ | — | ❌ |
 | [Nintendo 64 cartridge dump in Little Endian format](./rom/nintendo.md#nintendo-64-cartridge-dump-in-little-endian-format) | ✅ | ✅ | ✅ | — | ❌ |
 | [Nintendo DS decrypted cartridge dump in NDS format](./rom/nintendo.md#nintendo-ds-decrypted-cartridge-dump-in-nds-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Nintendo DS decrypted cartridge dump in NDS format trimmed by Rom Weaver](./rom/nintendo.md#nintendo-ds-decrypted-cartridge-dump-in-nds-format-trimmed-by-rom-weaver) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Nintendo DS decrypted cartridge dump in NDS format with SuperCard header](./rom/nintendo.md#nintendo-ds-decrypted-cartridge-dump-in-nds-format-with-supercard-header) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Nintendo DSi decrypted cartridge dump in NDS format](./rom/nintendo.md#nintendo-dsi-decrypted-cartridge-dump-in-nds-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Nintendo DSi decrypted cartridge dump in NDS format trimmed by Rom Weaver](./rom/nintendo.md#nintendo-dsi-decrypted-cartridge-dump-in-nds-format-trimmed-by-rom-weaver) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Nintendo DSi decrypted cartridge dump in NDS format with SuperCard header](./rom/nintendo.md#nintendo-dsi-decrypted-cartridge-dump-in-nds-format-with-supercard-header) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Nintendo Entertainment System / Family Computer cartridge dump in TNES format](./rom/nintendo.md#nintendo-entertainment-system--family-computer-cartridge-dump-in-tnes-format) | ✅ | ✅ | ✅ | — | ❌ |
 | [Nintendo Entertainment System / Family Computer cartridge dump in UNIF format](./rom/nintendo.md#nintendo-entertainment-system--family-computer-cartridge-dump-in-unif-format) | ✅ | ✅ | ❌ | — | ❌ |
@@ -155,7 +159,8 @@ verification status.
 | [Nintendo Entertainment System / Family Computer raw cartridge dump with iNES emulator header](./rom/nintendo.md#nintendo-entertainment-system--family-computer-raw-cartridge-dump-with-ines-emulator-header) | ✅ | ✅ | ✅ | — | ✅ |
 | [Nintendo Entertainment System / Family Computer raw cartridge dump with NES 2.0 emulator header](./rom/nintendo.md#nintendo-entertainment-system--family-computer-raw-cartridge-dump-with-nes-20-emulator-header) | ✅ | ✅ | ✅ | — | ✅ |
 | [Nintendo Game Boy / Color cartridge dump in GBX format](./rom/nintendo.md#nintendo-game-boy--color-cartridge-dump-in-gbx-format) | ✅ | ✅ | ❌ | — | ❌ |
-| [Nintendo GameBoy Advance cartridge dump](./rom/nintendo.md#nintendo-gameboy-advance-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
+| [Nintendo GameBoy Advance cartridge dump](./rom/nintendo.md#nintendo-gameboy-advance-cartridge-dump) | ✅ | ✅ | ✅ | — | ✅ |
+| [Nintendo GameBoy Advance cartridge dump trimmed by Rom Weaver](./rom/nintendo.md#nintendo-gameboy-advance-cartridge-dump-trimmed-by-rom-weaver) | ✅ | ✅ | ❌ | — | ❌ |
 | [Nintendo GameBoy cartridge dump (CGB supported)](./rom/nintendo.md#nintendo-gameboy-cartridge-dump-cgb-supported) | ✅ | ✅ | ✅ | — | ✅ |
 | [Nintendo GameBoy cartridge dump (CGB unsupported)](./rom/nintendo.md#nintendo-gameboy-cartridge-dump-cgb-unsupported) | ✅ | ✅ | ✅ | — | ✅ |
 | [Nintendo GameBoy Color cartridge dump](./rom/nintendo.md#nintendo-gameboy-color-cartridge-dump) | ✅ | ✅ | ✅ | — | ✅ |

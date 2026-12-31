@@ -11,7 +11,9 @@ from typing import TYPE_CHECKING
 
 from ..platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
-from ...rom.flat import FlatROM
+from ...rom.cartridge.rom_weaver import OLD_FOOTER_SIZE, RomWeaverFlatROM, read_footer
+from ...rom.convert import ROMConverter
+from ...rom.flat import FlatROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
@@ -20,8 +22,9 @@ from ...rom.helpers.sound import PSFHeader, SoundRip
 from ...rom.trim import TrimRules
 
 if TYPE_CHECKING:
-    from typing import Final
+    from typing import Final, Self
 
+    from ...rom.cartridge.rom_weaver import Footer
     from ...types.file import ROBinary
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -321,19 +324,38 @@ class GBAHeader(
     __slots__ = ()
 
 
+_GBA_ID: Final = 'nintendo-gameboy-advance'
+_GBA_TRIMMED_ID: Final = f'{_GBA_ID}-rom-weaver-trimmed'
+
+_GBA_ALIASES: Final = frozenset({
+    'agb',
+    'gameboy-advance',
+    'gba',
+})
+
+_GBA_EXTENSIONS: Final = frozenset({
+    '.gba',
+    '.agb',
+})
+
+_GBA_MAX_SIZE: Final = 64 * 1024 * 1024
+
+# The header does not state the size of the cartridge. Full dumps have 64 KiB to 64 MiB, always a power of two.
+_GBA_SIZES: Final = tuple(1 << shift for shift in range(16, 27))
+
+
+def _read_gba_footer(file: ROBinary) -> Footer | None:
+    '''Return the footer that Rom Weaver added to a ROM, or None if it has no valid one.'''
+    return read_footer(file, _GBA_MAX_SIZE)
+
+
 class GameBoyAdvance(
     FlatROM,
     name='Nintendo Game Boy Advance Cartridge Dump',
-    id='nintendo-gameboy-advance',
-    aliases=frozenset({
-        'agb',
-        'gameboy-advance',
-        'gba',
-    }),
-    file_extensions=frozenset({
-        '.gba',
-        '.agb',
-    }),
+    id=_GBA_ID,
+    aliases=_GBA_ALIASES,
+    file_extensions=_GBA_EXTENSIONS,
+    preferred_extension='.gba',
     platform=Platform.NINTENDO_GAME_BOY_ADVANCE,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(
@@ -341,12 +363,12 @@ class GameBoyAdvance(
     ),
     file_size=FileSizeConstraint(
         minimum=1024,
-        maximum=64 * 1024 * 1024,
+        maximum=_GBA_MAX_SIZE,
     ),
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
-    # The header does not state the size of the cartridge. Full dumps have 64 KiB to 64 MiB, always a power of two.
-    trimming=TrimRules(sizes=tuple(1 << shift for shift in range(16, 27))),
+    trimming=TrimRules(sizes=_GBA_SIZES),
+    converter=ROMConverter({_GBA_TRIMMED_ID: convert_strip_header}),
 ):
     '''Class for GameBoy Advance format ROMs.
 
@@ -357,8 +379,45 @@ class GameBoyAdvance(
        in theory it’s possible for a valid ROM image to be much
        smaller. The class limits things to at least 1 KiB, but it’s
        technically possible to have an even smaller ROM file (though
-       you couldn’t do much with it).'''
+       you couldn’t do much with it).
+
+       Files that end with the footer of Rom Weaver have the format
+       GameBoyAdvanceRomWeaver instead.'''
     __slots__ = ()
+
+    @classmethod
+    def _match_data(cls: type[FlatROM], file: ROBinary) -> ROBinary | None:
+        return file if _read_gba_footer(file) is None else None
+
+
+class GameBoyAdvanceRomWeaver(
+    RomWeaverFlatROM,
+    name='Nintendo Game Boy Advance Cartridge Dump (Trimmed by Rom Weaver)',
+    id=_GBA_TRIMMED_ID,
+    aliases=frozenset(f'{x}-rwt' for x in (_GBA_ID, *_GBA_ALIASES)),
+    file_extensions=_GBA_EXTENSIONS,
+    preferred_extension='.gba',
+    platform=Platform.NINTENDO_GAME_BOY_ADVANCE,
+    media_types=(ROMMedia.CARTRIDGE,),
+    headers=(
+        GBAHeader,
+    ),
+    file_size=FileSizeConstraint(
+        minimum=1024,
+        maximum=_GBA_MAX_SIZE + OLD_FOOTER_SIZE,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    trimming=TrimRules(sizes=_GBA_SIZES, part='trimmed', part_format=_GBA_ID),
+):
+    '''Class for GameBoy Advance ROMs that Rom Weaver trimmed, and that end with its footer.
+
+       Apart from the removed padding and the footer, these are identical to GameBoyAdvance.'''
+    __slots__ = ()
+
+    @classmethod
+    def _read_footer(cls: type[Self], file: ROBinary) -> Footer | None:
+        return _read_gba_footer(file)
 
 
 class GSFHeader(PSFHeader, name='GSF header', version=0x22):
@@ -382,5 +441,6 @@ class GameBoyAdvanceGSF(
 #: The formats provided by this module.
 FORMATS: Final = (
     GameBoyAdvance,
+    GameBoyAdvanceRomWeaver,
     GameBoyAdvanceGSF,
 )

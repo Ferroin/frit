@@ -269,8 +269,19 @@ the Game Boy Advance, whose header gives none. Such a match is `DERIVED`. `dat m
 gives the size of the data that is present as `stored_size`, that of the full dump as `full_size`, and the value of the
 byte that pads it as `padding_byte`. `dat report` has columns with these names.
 A trimmed ROM can only be found if the DAT records the size and a selected hash other than `crc32`, `xxh3_64`, and
-`xxh3_128` for the full dump. Without a DAT, FRIT cannot tell that a ROM was trimmed. Patched ROMs are not checked for
-this.
+`xxh3_128` for the full dump. Without a DAT, FRIT cannot tell that a ROM was trimmed, unless it has a footer. Patched
+ROMs are not checked for this.
+
+[Rom Weaver](https://github.com/rom-weaver/rom-weaver) can add a footer to the ROMs it trims, which states the removed size
+and byte. Its browser version always does, and the command line version with `--revert-marker`. Files with this footer
+have formats of their own, whose IDs end with `-rom-weaver-trimmed`, or `-rwt` for short, such as `gba-rwt`. For them,
+
+- `rom info` shows the footer as `full_size`, `padding_byte`, `bytes_removed`, and `footer_size`, without a DAT;
+- `rom convert` restores the full dump, by converting to the format without a footer;
+- only the size and byte in the footer are tried when the ROM is compared with a DAT.
+
+The footer shows that Rom Weaver trimmed the file, but not that the ROM is a good dump, or that all removed bytes were
+the same. Only a match with a DAT does.
 
 These trimmed ROMs do not match, as more than one repeated byte was removed, or the file is no longer a valid image:
 

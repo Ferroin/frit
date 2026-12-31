@@ -175,10 +175,11 @@ class FlatROM(
         self._parts['data'] = ROMFile(file=self.__foi.file, name='ROM data', allow_empty=allow_empty)
 
         headers = []
+        header_part = self._header_part()
 
         for hdr in self.META.headers:
             try:
-                header = hdr(self._parts['patched'])
+                header = hdr(header_part)
             except BadHeader:
                 if hdr.META.required:
                     raise
@@ -226,6 +227,14 @@ class FlatROM(
             headers=headers,
             **kwargs,
         )
+
+    def _header_part(self: Self) -> ROMPart:
+        '''Hook that returns the part that the headers are read from and checked against.
+
+           It is called once, when the parts of the FlatROM class exist, and
+           may change them or add others. The default implementation returns
+           the `patched` part.'''
+        return self._parts['patched']
 
     @property
     def _hash_data(self: Self) -> ROMPart:
@@ -450,6 +459,17 @@ class FlatROM(
         return False
 
     @classmethod
+    def _match_data(cls: type[FlatROM], file: ROBinary) -> ROBinary | None:
+        '''Hook that returns the data that the headers have to be valid for, or None if the file is not of this format.
+
+           This is called only if the file has all the required headers, so
+           implementations can read any part of it. The default
+           implementation returns the file. If it is overridden to leave out
+           something that follows the ROM, _header_part() MUST return the
+           same data.'''
+        return file
+
+    @classmethod
     def _match_headerless(cls: type[FlatROM], file: ROBinary, size: int, extension: FormatMatch) -> FormatMatch:
         '''Combine a headerless format's extension match with content checks.'''
         return FormatMatch.HEURISTIC_MATCH if cls._heuristic_match(file, size) else extension
@@ -531,6 +551,16 @@ class FlatROM(
 
                 headers[header.META.name] = header
 
+            if (data := cls._match_data(file.file)) is None:
+                return FormatMatch.BAD_STRUCTURE
+
+            if data is not file.file:
+                # The headers are read again, as the size of the ROM is part of what they check.
+                try:
+                    headers = {hdr.META.name: hdr(data) for hdr in cls.META.headers if hdr.META.name in headers}
+                except BadHeader:
+                    return FormatMatch.BAD_STRUCTURE
+
             if optional_headers and not required_headers and len(headers) < len(optional_headers):
                 has_headers = False
 
@@ -538,7 +568,7 @@ class FlatROM(
             size_mismatch = False
 
             for h in headers.values():
-                v = cls._header_valid(h, file.file)
+                v = cls._header_valid(h, data)
 
                 # Failures of only ROM size checks are less severe than other validation failures.
                 if v is False and cls._header_size_mismatch_only(h):
@@ -738,7 +768,10 @@ class HeaderROM(
 
 
 def convert_strip_header(rom: ROM, target: Path) -> None:
-    '''Converter function to strip copier/emulator headers from HeaderROM instances.'''
+    '''Converter function that writes the `data` part of a ROM.
+
+       It strips copier/emulator headers from HeaderROM instances, and
+       restores the full dump of ROMs that Rom Weaver trimmed.'''
     data = rom['data']
     with new_output(target) as t, preserve_stream_position(data):
         data.seek(0, os.SEEK_SET)

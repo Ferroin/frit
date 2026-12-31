@@ -41,6 +41,17 @@ class _Fixture(TypedDict):
 
 _FIXTURES: Final[tuple[_Fixture, ...]] = tuple(json.loads((TESTDATA / 'trim' / 'manifest.json').read_text(encoding='utf8')))
 
+_FORMATS: Final = frozendict({
+    '.gba': 'nintendo-gameboy-advance',
+    '.nds': 'nintendo-ds-decrypted',
+    '.dsi': 'nintendo-dsi-decrypted',
+    '.cci': 'nintendo-3ds-cci',
+    '.zcci': 'nintendo-3ds-zcci',
+})
+
+# The last partition of this image is incomplete, so it does not have a valid structure.
+_UNRECOGNIZED: Final = frozenset({'retromultitools-3ds-tail.cci'})
+
 each_fixture = pytest.mark.parametrize('fixture', _FIXTURES, ids=lambda fixture: fixture['path'])
 
 
@@ -57,11 +68,9 @@ def full_dumps() -> DatabaseCollection:
     return DatabaseCollection((MemoryDatabase(tuple(entries)),))
 
 
-def _open(path: Path) -> ROM | None:
-    '''Load a file as the only format that is detected, or return None if there is none.'''
-    if not (found := FORMAT_REGISTRY.detect_format(path)):
-        return None
-    (cls, _), = found
+def _open(path: Path) -> ROM:
+    '''Load a file as the only format that is detected.'''
+    (cls, _), = FORMAT_REGISTRY.detect_format(path)
     return cast('Callable[[Path], ROM]', cls)(path)
 
 
@@ -74,13 +83,22 @@ def test_fixture(fixture: _Fixture, get_test_data: Callable[[str], Path]) -> Non
 
 @each_fixture
 def test_trimmed_by_tool(fixture: _Fixture, get_test_data: Callable[[str], Path], full_dumps: DatabaseCollection) -> None:
-    '''A trimmed ROM MUST match its own full dump and no other, unless the tool removed data or cut into a partition.
+    '''A trimmed ROM MUST match its own full dump and no other, unless the tool removed data or cut into a partition.'''
+    path = get_test_data(f'trim/{fixture["path"]}')
 
-       Files with the footer of Rom Weaver do not match, as the footer is not recognized yet.'''
-    rom = _open(get_test_data(f'trim/{fixture["path"]}'))
-    matches = () if rom is None else full_dumps.match_subject(MatchSubject(rom))
+    if path.name in _UNRECOGNIZED:
+        assert FORMAT_REGISTRY.detect_format(path) == []
+        return
 
-    if fixture['footer'] or not fixture['matches']:
+    rom = _open(path)
+    assert rom.META.id == _FORMATS[path.suffix] + ('-rom-weaver-trimmed' if fixture['footer'] else '')
+    padding = Padding(size=fixture['full_size'], byte=TRIM_ROMS[fixture['rom']].byte)
+    if fixture['footer']:
+        assert rom.padding_candidates() == (padding,)
+    matches = full_dumps.match_subject(MatchSubject(rom))
+
+    if not fixture['matches']:
+        assert rom.padding_candidates()
         assert matches == ()
         return
 
@@ -88,5 +106,5 @@ def test_trimmed_by_tool(fixture: _Fixture, get_test_data: Callable[[str], Path]
     item, = match.items
     assert (match.entry.name, match.kind) == (fixture['rom'], MatchKind.DERIVED)
     assert item.view is not None
-    assert item.view.padding == Padding(size=fixture['full_size'], byte=TRIM_ROMS[fixture['rom']].byte)
+    assert item.view.padding == padding
     assert ViewDerivation.PADDING_RESTORED in item.view.derivations

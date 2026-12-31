@@ -357,7 +357,7 @@ def test_summary_formats(output_format: str, library: Library, target: Path) -> 
     summary = yaml.safe_load(text) if output_format == 'yaml' else json.loads(text)
     assert summary == {
         'games_written': 1, 'files_written': 1, 'files_replaced': 0, 'files_present': 0, 'files_not_attempted': 0,
-        'files_untrimmed': 0, 'files_kept_trimmed': 0,
+        'files_untrimmed': 0, 'files_kept_trimmed': 0, 'files_unverified': 0,
         'auxiliary_written': 0, 'auxiliary_replaced': 0, 'auxiliary_present': 0, 'auxiliary_not_attempted': 0, 'auxiliary_skipped': 0,
         'auxiliary_warnings': [],
         'skipped': {'clash': 1, 'incomplete': 1}, 'incomplete': [{'group': 'DAT', 'name': 'C', 'missing': ['gone']}],

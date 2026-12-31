@@ -21,7 +21,7 @@ Filesystem file metadata includes FDS header fields and Nitro extent offsets whe
 - **Detection**: Internal ROM header
 - **File Extensions**: `.nds`, `.srl`
 - **Format ID**: `nintendo-ds-decrypted`
-- **Converts From**: `nintendo-ds-decrypted-supercard`
+- **Converts From**: `nintendo-ds-decrypted-rom-weaver-trimmed`, `nintendo-ds-decrypted-supercard`
 
 Internal ROM header parsing requires the unit code to be 0x00 (NDS) or 0x02 (DSi-enhanced NDS), the encryption seed
 select to be between 0x00 and 0x07, the reserved bytes at offset 0x15 to be zero, the Nintendo logo checksum to be
@@ -33,6 +33,24 @@ extended header if present), and the NitroROM and embedded NitroARC filesystems 
 
 A [trimmed ROM](../../user/cli/README.md#trimmed-roms) matches a DAT that lists its full dump, if that has the
 size given by the device capacity in the header.
+
+### Nintendo DS decrypted cartridge dump in NDS format trimmed by Rom Weaver
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [Nintendo DS NitroARC (NARC)](../filesystem.md#nintendo-ds-nitroarc-narc),
+  [Nintendo DS NitroROM](../filesystem.md#nintendo-ds-nitrorom)
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal ROM header, and the footer of Rom Weaver
+- **File Extensions**: `.nds`, `.srl`
+- **Format ID**: `nintendo-ds-decrypted-rom-weaver-trimmed`
+- **Converts From**: None
+
+A file that ends with a [footer of Rom Weaver](../../user/cli/README.md#trimmed-roms) and otherwise meets the requirements
+of the [Nintendo DS decrypted cartridge dump in NDS format](#nintendo-ds-decrypted-cartridge-dump-in-nds-format).
+The footer is not part of the ROM: the `trimmed` part holds the data before it, and the `data` part the full dump.
 
 ### Nintendo DS decrypted cartridge dump in NDS format with SuperCard header
 
@@ -65,7 +83,7 @@ size requirements increased by 512 bytes.
 - **Detection**: Internal ROM header
 - **File Extensions**: `.nds`, `.srl`, `.ndsi`, `.dsi`
 - **Format ID**: `nintendo-dsi-decrypted`
-- **Converts From**: `nintendo-dsi-decrypted-supercard`
+- **Converts From**: `nintendo-dsi-decrypted-rom-weaver-trimmed`, `nintendo-dsi-decrypted-supercard`
 
 Internal ROM header parsing has the same requirements as for Nintendo DS cartridge dumps, except that the unit code must
 be 0x03 (DSi exclusive), and the DSi extended header must be present, with a title ID that marks the ROM as a DSi
@@ -75,6 +93,24 @@ NitroROM and embedded NitroARC filesystems are parsed.
 
 A [trimmed ROM](../../user/cli/README.md#trimmed-roms) matches a DAT that lists its full dump, if that has the
 size given by the device capacity in the header.
+
+### Nintendo DSi decrypted cartridge dump in NDS format trimmed by Rom Weaver
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [Nintendo DS NitroARC (NARC)](../filesystem.md#nintendo-ds-nitroarc-narc),
+  [Nintendo DS NitroROM](../filesystem.md#nintendo-ds-nitrorom)
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal ROM header, and the footer of Rom Weaver
+- **File Extensions**: `.nds`, `.srl`, `.ndsi`, `.dsi`
+- **Format ID**: `nintendo-dsi-decrypted-rom-weaver-trimmed`
+- **Converts From**: None
+
+A file that ends with a [footer of Rom Weaver](../../user/cli/README.md#trimmed-roms) and otherwise meets the requirements
+of the [Nintendo DSi decrypted cartridge dump in NDS format](#nintendo-dsi-decrypted-cartridge-dump-in-nds-format).
+The footer is not part of the ROM: the `trimmed` part holds the data before it, and the `data` part the full dump.
 
 ### Nintendo DSi decrypted cartridge dump in NDS format with SuperCard header
 
@@ -489,13 +525,13 @@ Parses the 256-byte DOL header, reporting the entry point, BSS address and size,
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.gba`, `.agb`
 - **Format ID**: `nintendo-gameboy-advance`
-- **Converts From**: None
+- **Converts From**: `nintendo-gameboy-advance-rom-weaver-trimmed`
 
 Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct, as well as
 requiring that byte 0xb2 within the header has the exact value 0x96 (this is required by the platform’s boot ROM). ROMs
@@ -503,6 +539,22 @@ must be between 1 kiB and 64 MiB in size. Filename structure and all internal he
 
 A [trimmed ROM](../../user/cli/README.md#trimmed-roms) matches a DAT that lists its full dump, whose size
 can be any power of two from 64 kiB to 64 MiB.
+
+### Nintendo GameBoy Advance cartridge dump trimmed by Rom Weaver
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Internal ROM header, and the footer of Rom Weaver
+- **File Extensions**: `.gba`, `.agb`
+- **Format ID**: `nintendo-gameboy-advance-rom-weaver-trimmed`
+- **Converts From**: None
+
+A file that ends with a [footer of Rom Weaver](../../user/cli/README.md#trimmed-roms) and otherwise meets the requirements
+of the [Nintendo GameBoy Advance cartridge dump](#nintendo-gameboy-advance-cartridge-dump).
+The footer is not part of the ROM: the `trimmed` part holds the data before it, and the `data` part the full dump.
 
 ### Nintendo Game Boy Advance sound rip in GSF format
 
@@ -537,7 +589,8 @@ before RomFS within each partition. ExeFS files are read as stored. FRIT does no
 - **Detection**: NCSD and executable NCCH headers
 - **File Extensions**: `.cci`, `.3ds`
 - **Format ID**: `nintendo-3ds-cci`
-- **Converts From**: `nintendo-3ds-zcci`
+- **Converts From**: `nintendo-3ds-cci-rom-weaver-trimmed`, `nintendo-3ds-zcci`,
+  `nintendo-3ds-zcci-rom-weaver-trimmed`
 
 The [NCSD cartridge header](https://www.3dbrew.org/wiki/NCSD) identifies the image and gives the media unit size and
 partition extents. The image can be trimmed or padded and contain encrypted or decrypted NCCH partitions. The
@@ -545,6 +598,25 @@ partition extents. The image can be trimmed or padded and contain encrypted or d
 
 A [trimmed ROM](../../user/cli/README.md#trimmed-roms) matches a DAT that lists its full dump, if that has the
 size given by the NCSD header.
+
+### Nintendo 3DS cartridge dump in CCI format trimmed by Rom Weaver
+
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Decryption of encrypted NCCH partitions is not supported and is planned for a future version;
+  unencrypted sections are read directly, and filesystem access requires an unencrypted NCCH partition.
+- **Supported Filesystems**: [Nintendo 3DS ExeFS](../filesystem.md#nintendo-3ds-exefs), [Nintendo 3DS RomFS](../filesystem.md#nintendo-3ds-romfs)
+- **Verified Against Real Dumps**: No
+- **Detection**: NCSD and executable NCCH headers, and the footer of Rom Weaver
+- **File Extensions**: `.cci`, `.3ds`
+- **Format ID**: `nintendo-3ds-cci-rom-weaver-trimmed`
+- **Converts From**: None
+
+A file that ends with a [footer of Rom Weaver](../../user/cli/README.md#trimmed-roms) and otherwise meets the requirements
+of the [Nintendo 3DS cartridge dump in CCI format](#nintendo-3ds-cartridge-dump-in-cci-format).
+The footer is not part of the ROM: the `trimmed` part holds the data before it, and the `data` part the full dump.
 
 ### Nintendo 3DS cartridge dump in ZCCI format
 
@@ -559,13 +631,34 @@ size given by the NCSD header.
 - **Detection**: Z3DS version 1 header declaring NCSD, seek table, and decoded cartridge headers
 - **File Extensions**: `.zcci`, `.z3ds`
 - **Format ID**: `nintendo-3ds-zcci`
-- **Converts From**: `nintendo-3ds-cci`
+- **Converts From**: `nintendo-3ds-cci`, `nintendo-3ds-cci-rom-weaver-trimmed`,
+  `nintendo-3ds-zcci-rom-weaver-trimmed`
 
 [Azahar's Z3DS wrapper](https://github.com/azahar-emu/azahar/pull/1208) contains a seekable Zstandard stream. The
 `data` part exposes the complete decoded cartridge image. Optional wrapper metadata and seek-table checksums are
 skipped. Zstandard validates checksums embedded in compressed frames.
 
 A trimmed image in the wrapper matches in the same way as a trimmed CCI file.
+
+### Nintendo 3DS cartridge dump in ZCCI format trimmed by Rom Weaver
+
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Decryption of encrypted NCCH partitions is not supported and is planned for a future version;
+  unencrypted sections are read directly, and filesystem access requires an unencrypted NCCH partition.
+- **Supported Filesystems**: [Nintendo 3DS ExeFS](../filesystem.md#nintendo-3ds-exefs), [Nintendo 3DS RomFS](../filesystem.md#nintendo-3ds-romfs)
+- **Verified Against Real Dumps**: No
+- **Detection**: Z3DS version 1 header declaring NCSD, seek table, and decoded cartridge headers, and the footer of Rom Weaver
+- **File Extensions**: `.zcci`, `.z3ds`
+- **Format ID**: `nintendo-3ds-zcci-rom-weaver-trimmed`
+- **Converts From**: None
+
+A file that ends with a [footer of Rom Weaver](../../user/cli/README.md#trimmed-roms) and otherwise meets the requirements
+of the [Nintendo 3DS cartridge dump in ZCCI format](#nintendo-3ds-cartridge-dump-in-zcci-format).
+The footer is not part of the ROM: the `trimmed` part holds the data before it, and the `data` part the full dump.
+The footer is at the end of the compressed data, and the `uncompressed` part holds all of this data.
 
 ### Nintendo 3DS executable content in CXI format
 

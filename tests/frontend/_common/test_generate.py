@@ -232,6 +232,14 @@ def test_round_trip(name: str, dat_format: str, run: Run, get_test_data: Callabl
     assert run.copied() == {name: data}
 
 
+def test_rom_weaver_footer(run: Run, get_test_data: Callable[[str], Path]) -> None:
+    '''A ROM with the footer of Rom Weaver MUST be listed as it is stored, with its footer.'''
+    data = get_test_data('trim/rom-weaver-footer-gba-ff.gba').read_bytes()
+    run.library.write('game.gba', data)
+    run()
+    assert run.games() == {'game': {'game.gba': _md5(data)}}
+
+
 def test_disc(run: Run) -> None:
     '''All files of a disc MUST be listed under their names, and the copy that `manage` makes MUST be complete.'''
     write_companion_cue(run.library.roms)

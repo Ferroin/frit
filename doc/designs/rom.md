@@ -432,6 +432,8 @@ to files under `doc/` are covered by `REUSE.toml` (`CC-BY-SA-4.0`, `Copyright (c
   `CompoundROMFormat`.
 - **`packages/frit-core/frit/core/rom/flat.py`**: Implements `FlatROM`, `HeaderROM`, and `convert_strip_header()`.
 - **`packages/frit-core/frit/core/rom/trim.py`**: Implements `TrimRules`, `Padding`, `PaddedPart`, and `padded_crc32()`.
+- **`packages/frit-core/frit/core/rom/cartridge/`**: Implements `Footer`, `read_footer()`, `RomWeaverROM`, and
+  `RomWeaverFlatROM` for ROMs that Rom Weaver trimmed.
 - **`packages/frit-core/frit/core/rom/header/`**: Implements declarative `BaseHeader`, `FixedHeader`,
   `VariableHeader`, typed fields (`fields.py`, `data.py`), and `HeaderValidationError`.
 - **`packages/frit-core/frit/core/rom/optical/` and `magnetic/`**: Implement `OpticalROM`, `OpticalMedia`, optical disc

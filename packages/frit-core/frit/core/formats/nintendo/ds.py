@@ -42,6 +42,7 @@ lazy import hashlib
 from .wad import _TMD
 from ..platform import Platform
 from ...rom.base import ROM, FileSizeConstraint, ROMConverter, ROMMedia
+from ...rom.cartridge.rom_weaver import OLD_FOOTER_SIZE, RomWeaverFlatROM, RomWeaverROM, read_footer
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
@@ -61,6 +62,7 @@ if TYPE_CHECKING:
     from typing import Any, Final, Self
 
     from ...file import FileObjectInfo
+    from ...rom.cartridge.rom_weaver import Footer
     from ...types.file import ROBinary
 
 # Title metadata and encrypted content for Nintendo DSi installable archives.
@@ -1027,7 +1029,9 @@ class RANDSHash(
     '''Deferred hash implementing the RetroAchievements hash for DS and DSi ROMs.
 
        This hashes the `data` part of the ROM, which excludes any SuperCard
-       header. See ra_nds_hash() for details.'''
+       header, or the `patched` part if the ROM ends with the footer of Rom
+       Weaver, as rcheevos does not restore the padding. See ra_nds_hash()
+       for details.'''
     __slots__ = (
         '__value',
     )
@@ -1036,7 +1040,7 @@ class RANDSHash(
         self.__value = ''
 
     def update(self: Self, rom: ROM) -> None:
-        self.__value = ra_nds_hash(rom['data'])
+        self.__value = ra_nds_hash(rom['patched' if isinstance(rom, RomWeaverROM) else 'data'])
 
     @property
     def value(self: Self) -> str:
@@ -1094,6 +1098,11 @@ def _dsi_digital_match_checks(headers: Mapping[str, FixedHeader | VariableHeader
     return result
 
 
+_DS_ID: Final = 'nintendo-ds-decrypted'
+_DS_TRIMMED_ID: Final = f'{_DS_ID}-rom-weaver-trimmed'
+_DSI_ID: Final = 'nintendo-dsi-decrypted'
+_DSI_TRIMMED_ID: Final = f'{_DSI_ID}-rom-weaver-trimmed'
+
 _DS_ALIASES: Final = frozenset({
     'nds',
     'nds-decrypted',
@@ -1146,6 +1155,13 @@ _NDS_TRIMMING: Final = TrimRules(sizes=tuple(1 << shift for shift in range(20, 3
 _DSI_TRIMMING: Final = TrimRules(sizes=tuple(1 << shift for shift in range(25, 30)), declared_size=_declared_size)
 
 
+def _read_ds_footer(file: ROBinary) -> Footer | None:
+    '''Return the footer that Rom Weaver added to a DS or DSi ROM, or None if it has no valid one.'''
+    maximum = NDS_FILE_SIZE.maximum
+    assert maximum is not None  # nosec B101 # The largest size is the same for DS and DSi ROMs.
+    return read_footer(file, maximum)
+
+
 class _NitroROMMixin(ROM, base=True):
     '''Mixin exposing a NitroROMImage as the `data` part and `filesystem` property when present.'''
     __slots__ = ()
@@ -1169,7 +1185,7 @@ class NintendoDS(
     _NitroROMMixin,
     FlatROM,
     name='Nintendo DS Decrypted Cartridge Dump',
-    id='nintendo-ds-decrypted',
+    id=_DS_ID,
     aliases=_DS_ALIASES,
     file_extensions=_DS_EXTENSIONS,
     preferred_extension='.nds',
@@ -1185,6 +1201,7 @@ class NintendoDS(
     lr_crc=LibRetroCRC,
     converter=ROMConverter({
         'nintendo-ds-decrypted-supercard': convert_strip_header,
+        _DS_TRIMMED_ID: convert_strip_header,
     }),
 ):
     '''Class for decrypted Nintendo DS cartridge dumps.
@@ -1194,6 +1211,50 @@ class NintendoDS(
        excluded based on the file type in the DSi extended header, which
        NDS-only cartridges lack.'''
     __slots__ = ()
+
+    @classmethod
+    def _match_data(cls: type[FlatROM], file: ROBinary) -> ROBinary | None:
+        return file if _read_ds_footer(file) is None else None
+
+    @classmethod
+    def _extra_match_checks(
+        cls: type[FlatROM],
+        headers: Mapping[str, FixedHeader | VariableHeader],
+        file: FileObjectInfo,
+        result: FormatMatch
+    ) -> FormatMatch:
+        return _ds_match_checks(headers, result)
+
+class NintendoDSRomWeaver(
+    _NitroROMMixin,
+    RomWeaverFlatROM,
+    name='Nintendo DS Decrypted Cartridge Dump (Trimmed by Rom Weaver)',
+    id=_DS_TRIMMED_ID,
+    aliases=frozenset(f'{x}-rwt' for x in (_DS_ID, *_DS_ALIASES)),
+    file_extensions=_DS_EXTENSIONS,
+    preferred_extension='.nds',
+    platform=Platform.NINTENDO_DS,
+    media_types=(ROMMedia.CARTRIDGE,),
+    headers=(
+        NDSHeader,
+        DSiEnhancedHeader,
+    ),
+    file_size=FileSizeConstraint(
+        minimum=NDS_FILE_SIZE.minimum,
+        maximum=NDS_FILE_SIZE.maximum + OLD_FOOTER_SIZE,
+    ),
+    trimming=TrimRules(sizes=_NDS_TRIMMING.sizes, part='trimmed', part_format=_DS_ID),
+    ra_hash=RANDSHash,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for ROMs that Rom Weaver trimmed, and that end with its footer.
+
+       Apart from the removed padding and the footer, these are identical to NintendoDS.'''
+    __slots__ = ()
+
+    @classmethod
+    def _read_footer(cls: type[Self], file: ROBinary) -> Footer | None:
+        return _read_ds_footer(file)
 
     @classmethod
     def _extra_match_checks(
@@ -1209,7 +1270,7 @@ class NintendoDSi(
     _NitroROMMixin,
     FlatROM,
     name='Nintendo DSi Decrypted Cartridge Dump',
-    id='nintendo-dsi-decrypted',
+    id=_DSI_ID,
     aliases=_DSI_ALIASES,
     file_extensions=_DSI_EXTENSIONS,
     preferred_extension='.dsi',
@@ -1225,6 +1286,7 @@ class NintendoDSi(
     lr_crc=LibRetroCRC,
     converter=ROMConverter({
         'nintendo-dsi-decrypted-supercard': convert_strip_header,
+        _DSI_TRIMMED_ID: convert_strip_header,
     }),
 ):
     '''Class for decrypted Nintendo DSi-exclusive cartridge dumps.
@@ -1232,6 +1294,50 @@ class NintendoDSi(
        These have a unit code of 0x03 and a title ID file type of 0x00
        (cartridge).'''
     __slots__ = ()
+
+    @classmethod
+    def _match_data(cls: type[FlatROM], file: ROBinary) -> ROBinary | None:
+        return file if _read_ds_footer(file) is None else None
+
+    @classmethod
+    def _extra_match_checks(
+        cls: type[FlatROM],
+        headers: Mapping[str, FixedHeader | VariableHeader],
+        file: FileObjectInfo,
+        result: FormatMatch
+    ) -> FormatMatch:
+        return _dsi_match_checks(headers, result)
+
+class NintendoDSiRomWeaver(
+    _NitroROMMixin,
+    RomWeaverFlatROM,
+    name='Nintendo DSi Decrypted Cartridge Dump (Trimmed by Rom Weaver)',
+    id=_DSI_TRIMMED_ID,
+    aliases=frozenset(f'{x}-rwt' for x in (_DSI_ID, *_DSI_ALIASES)),
+    file_extensions=_DSI_EXTENSIONS,
+    preferred_extension='.dsi',
+    platform=Platform.NINTENDO_DSI,
+    media_types=(ROMMedia.CARTRIDGE,),
+    headers=(
+        NDSHeader,
+        DSiHeader,
+    ),
+    file_size=FileSizeConstraint(
+        minimum=DSI_FILE_SIZE.minimum,
+        maximum=DSI_FILE_SIZE.maximum + OLD_FOOTER_SIZE,
+    ),
+    trimming=TrimRules(sizes=_DSI_TRIMMING.sizes, part='trimmed', part_format=_DSI_ID),
+    ra_hash=RANDSHash,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for ROMs that Rom Weaver trimmed, and that end with its footer.
+
+       Apart from the removed padding and the footer, these are identical to NintendoDSi.'''
+    __slots__ = ()
+
+    @classmethod
+    def _read_footer(cls: type[Self], file: ROBinary) -> Footer | None:
+        return _read_ds_footer(file)
 
     @classmethod
     def _extra_match_checks(
@@ -1404,8 +1510,10 @@ class NintendoDSiTAD(
 #: The formats provided by this module.
 FORMATS: Final = (
     NintendoDS,
+    NintendoDSRomWeaver,
     NintendoDSSuperCard,
     NintendoDSi,
+    NintendoDSiRomWeaver,
     NintendoDSiSuperCard,
     NintendoDSiDigital,
     NintendoDSiDigitalSuperCard,

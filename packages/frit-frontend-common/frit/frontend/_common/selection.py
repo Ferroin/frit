@@ -50,6 +50,7 @@ lazy from frit.core.file.node import (
 lazy from frit.core.file.patch import autopatch_candidates
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY
 lazy from frit.core.rom.base import AuxiliaryRole, ROMViewRole
+lazy from frit.core.rom.cartridge.rom_weaver import RomWeaverROM, untrimmed_format
 lazy from frit.core.rom.hash import verify_recorded_hashes
 lazy from frit.core.rom.helpers.playlist import PlaylistROM
 lazy from frit.core.types.format import FormatMatch
@@ -130,8 +131,12 @@ class SkipReason(StrEnum):
 
 @unique
 class TrimResult(StrEnum):
-    '''What is done with a trimmed ROM: it is written as a full dump, or kept as it is.'''
+    '''What is done with a trimmed ROM: it is written as a full dump, or kept as it is.
+
+       The full dump is `UNVERIFIED` if it was made from the footer of the
+       ROM, and no DAT confirmed it.'''
     UNTRIMMED = 'untrimmed'
+    UNVERIFIED = 'unverified'
     KEPT = 'kept'
 
 
@@ -205,11 +210,13 @@ class SelectedFile:
        False, as a converted disk is handled like any other file.
 
        `trim_result` is only set if the file comes from a trimmed ROM. If it
-       is `UNTRIMMED`, the part of the source holds the full dump, also for a
-       ROM that is converted, whose format in `convert` is then its own if it
-       only has to be compressed again. If it is `KEPT`, `size` is that of
-       the trimmed ROM, and `digests` is empty, as the hashes that matched
-       are those of the full dump.'''
+       is `UNTRIMMED` or `UNVERIFIED`, the part of the source holds the full
+       dump, also for a ROM that is converted, whose format in `convert` is
+       then its own if it only has to be compressed again. The source of a
+       conversion has no part if the converter takes the full dump from the
+       ROM by itself. If it is `KEPT`, `size` is that of the trimmed ROM,
+       and `digests` is empty, as the hashes that matched are those of the
+       full dump.'''
     name: str
     size: int
     sources: tuple[SourceRef, ...]
@@ -408,10 +415,13 @@ class FoundROM:
        files of the ROM, or None if there is no such file, and `volumes`
        lists the other files of a split archive. `container_formats` holds
        the IDs of all container formats that accept any of the files on disk
-       that the ROM was loaded from.
+       that the ROM was loaded from. `full_size` is the size of the full dump
+       of a ROM that ends with the footer of Rom Weaver, which is its `data`
+       part, and None for any other ROM.
 
        The fields from `file_name` on are only set by detect_roms() with
-       `tie_key`, and those about containers only with `containers`.'''
+       `tie_key`, and those about containers only with `containers`, except
+       for `full_size`, which is always set.'''
     path: Path
     source: Path
     location: Path
@@ -435,6 +445,7 @@ class FoundROM:
     container: Path | None = None
     volumes: tuple[Path, ...] = ()
     container_formats: frozenset[str] = frozenset()
+    full_size: int | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -766,8 +777,21 @@ def _converted_file(name: str, rom: FoundROM, originals: tuple[SelectedFile, ...
     '''Return the file that stands for a ROM that is converted to the format `target`, given its name without the extension.
 
        `part` is the part with the full dump if this is converted instead of
-       the trimmed ROM itself.'''
-    ending = FORMAT_REGISTRY.output_extension(cast('type[ROM]', FORMAT_REGISTRY[target]))
+       the trimmed ROM itself. It is not used if the converter takes the full
+       dump from a ROM with the footer of Rom Weaver by itself.'''
+    fmt = cast('type[ROM]', FORMAT_REGISTRY[target])
+    ending = FORMAT_REGISTRY.output_extension(fmt)
+    trim_result = next((file.trim_result for file in originals if file.trim_result is not None), None)
+
+    if rom.full_size is not None:
+        if issubclass(fmt, RomWeaverROM):
+            trim_result = TrimResult.KEPT
+        else:
+            trim_result = TrimResult.UNVERIFIED if trim_result in (None, TrimResult.UNVERIFIED) else TrimResult.UNTRIMMED
+
+        converter = fmt.META.converter
+        part = None if converter is not None and rom.reference.format in converter.formats else part or 'data'
+
     return SelectedFile(
         name=f'{name}{ending}',
         size=0,
@@ -777,8 +801,37 @@ def _converted_file(name: str, rom: FoundROM, originals: tuple[SelectedFile, ...
         header_only=any(file.header_only for file in originals),
         convert=target,
         originals=originals,
-        trim_result=next((file.trim_result for file in originals if file.trim_result is not None), None),
+        trim_result=trim_result,
     )
+
+
+def _is_kept_format(format_id: str, convert: Mapping[str, str]) -> bool:
+    '''Whether ROMs of a format are to be converted without their footer, but keep it and thus their format.'''
+    return format_id not in convert and convert.get(untrimmed_format(format_id), format_id) != format_id
+
+
+def _with_full_dump(game: SelectedGame, rom: FoundROM, convert: Mapping[str, str], untrim: bool) -> SelectedGame:
+    '''Return a game that consists of a ROM selected without a DAT, with its full dump instead if it has the footer of Rom Weaver.'''
+    format_id = rom.reference.format
+
+    if rom.full_size is None or format_id in convert:
+        return _convert_game(game, rom, convert)
+
+    if not untrim:
+        not_converted = (rom.source,) if _is_kept_format(format_id, convert) else ()
+        return replace(game, files=tuple(replace(file, trim_result=TrimResult.KEPT) for file in game.files), not_converted=not_converted)
+
+    target = untrimmed_format(format_id)
+    rules = cast('type[ROM]', FORMAT_REGISTRY[format_id]).META.trimming
+
+    if rules is None or rules.part_format != target:
+        # The full dump has to be compressed again.
+        return _convert_game(game, rom, {format_id: target})
+
+    source = replace(rom.reference, part='data')
+    return replace(game, files=tuple(
+        replace(file, size=rom.full_size, sources=(source,), trim_result=TrimResult.UNVERIFIED) for file in game.files
+    ))
 
 
 def _convert_game(game: SelectedGame, rom: FoundROM, convert: Mapping[str, str]) -> SelectedGame:
@@ -944,6 +997,7 @@ def _describe(
         views=describe_views(rom, parts) if views else (),
         canonical=describe_canonical_data(rom) if views else None,
         raw_sectors=views and _has_raw_sectors(rom),
+        full_size=rom['data'].size if isinstance(rom, RomWeaverROM) else None,
     )
 
 
@@ -1169,6 +1223,7 @@ def select_by_detection(
     convert: Mapping[str, str] = frozendict(),
     tokens: Collection[PathToken] = (),
     aux_filter: AuxiliaryFilter = AuxiliaryFilter(),
+    untrim: bool = True,
 ) -> SelectionResult:
     '''Select every ROM found under `options.root` that FRIT recognizes, ordered by the paths of their primary files.
 
@@ -1191,6 +1246,10 @@ def select_by_detection(
        The auxiliary files of a ROM that `aux_filter` selects are copied
        with it, except for those that a format other than `unknown-raw`
        recognizes, as they are ROMs of their own.
+
+       If `untrim` is True, the full dump of a ROM that ends with the footer
+       of Rom Weaver is written instead of the ROM. No other trimmed ROMs are
+       recognized without a DAT.
 
        The other arguments are those of run_scan().'''
     detected = detect_roms(
@@ -1216,7 +1275,7 @@ def select_by_detection(
                 group=rom.group, name=rom.name, kind=rom.kind, files=files, paths=paths, source_folder=folder(rom.location),
                 token_values=_token_values(tokens, entry),
             )
-            games.append(binder.bind(_convert_game(game, rom, convert), ((None, rom),)))
+            games.append(binder.bind(_with_full_dump(game, rom, convert, untrim), ((None, rom),)))
             used.update(paths)
         else:
             reasons.update(dict.fromkeys(rom.paths, SkipReason.FILTERED))
@@ -1845,7 +1904,8 @@ class _Selector:
             self.__game(game, GameKind.ITEMS, files, tuple(dict.fromkeys(path for each in chosen for path in each.paths))),
             kind=GameKind.IMAGE if alone else GameKind.ITEMS,
             not_converted=tuple(dict.fromkeys(
-                each.rom.source for each in chosen if each.file.convert is None and each.rom.reference.format in self.__convert
+                each.rom.source for each in chosen if each.file.convert is None
+                and (each.rom.reference.format in self.__convert or _is_kept_format(each.rom.reference.format, self.__convert))
             )),
         )
         # Only the ROMs that the data is taken from count, each with the first file it supplies.
@@ -1874,11 +1934,15 @@ class _Selector:
                 digests=frozendict((name, hashes[name]) for name in sorted(padded.matched)), trim_result=TrimResult.UNTRIMMED,
             )
             selected = self.__game(game, GameKind.IMAGE, (full,), rom.paths)
-            target = convert.get(rom.reference.format, rom.reference.format)
+            target = convert.get(rom.reference.format, untrimmed_format(rom.reference.format))
             files = (_converted_file(selected.name.rpartition('/')[2], rom, selected.files, target, padded.part),)
             return self.__binder.bind(replace(selected, files=files), ((None, rom),))
 
         selected = _convert_game(self.__game(game, GameKind.IMAGE, files, (*rom.paths, *rom.reference.patches)), rom, convert)
+
+        if _is_kept_format(rom.reference.format, convert):
+            selected = replace(selected, not_converted=(rom.source,))
+
         return self.__binder.bind(selected, ((None, rom),))
 
     def __game(self: Self, game: AssembledGame, kind: GameKind, files: tuple[SelectedFile, ...], paths: tuple[Path, ...]) -> SelectedGame:

@@ -1299,7 +1299,7 @@ def test_data(target: Target) -> None:
 
     assert target.run().data == {
         'games_written': 0, 'files_written': 0, 'files_replaced': 0, 'files_present': 0, 'files_not_attempted': 0,
-        'files_untrimmed': 0, 'files_kept_trimmed': 0,
+        'files_untrimmed': 0, 'files_kept_trimmed': 0, 'files_unverified': 0,
         'auxiliary_written': 0, 'auxiliary_replaced': 0, 'auxiliary_present': 0, 'auxiliary_not_attempted': 0, 'auxiliary_skipped': 0,
         'auxiliary_warnings': [],
         'skipped': {'incomplete': 1, 'unmatched': 2}, 'incomplete': [{'group': 'dat', 'name': 'Partial', 'missing': ['gone']}],

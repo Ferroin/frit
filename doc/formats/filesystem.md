@@ -226,8 +226,9 @@ custom loader blocks, appear individually as BLOCK~N entries.
 - **Read Support**: Yes
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: Yes
-- **ROM Format IDs**: `nintendo-3ds-bcci`, `nintendo-3ds-bcxi`, `nintendo-3ds-cci`, `nintendo-3ds-cia`, `nintendo-3ds-cxi`,
-  `nintendo-3ds-zcci`, `nintendo-3ds-zcia`, `nintendo-3ds-zcxi`
+- **ROM Format IDs**: `nintendo-3ds-bcci`, `nintendo-3ds-bcxi`, `nintendo-3ds-cci`,
+  `nintendo-3ds-cci-rom-weaver-trimmed`, `nintendo-3ds-cia`, `nintendo-3ds-cxi`, `nintendo-3ds-zcci`,
+  `nintendo-3ds-zcci-rom-weaver-trimmed`, `nintendo-3ds-zcia`, `nintendo-3ds-zcxi`
 
 Uses the ExeFS file table in an unencrypted Nintendo 3DS NCCH partition. Files are returned as stored, including
 compressed executable content.
@@ -238,8 +239,9 @@ compressed executable content.
 - **Read Support**: Conditional
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: Yes
-- **ROM Format IDs**: `nintendo-3ds-3dsx`, `nintendo-3ds-bcci`, `nintendo-3ds-bcxi`, `nintendo-3ds-cci`, `nintendo-3ds-cia`,
-  `nintendo-3ds-cxi`, `nintendo-3ds-z3dsx`, `nintendo-3ds-zcci`, `nintendo-3ds-zcia`, `nintendo-3ds-zcxi`
+- **ROM Format IDs**: `nintendo-3ds-3dsx`, `nintendo-3ds-bcci`, `nintendo-3ds-bcxi`, `nintendo-3ds-cci`,
+  `nintendo-3ds-cci-rom-weaver-trimmed`, `nintendo-3ds-cia`, `nintendo-3ds-cxi`, `nintendo-3ds-z3dsx`, `nintendo-3ds-zcci`,
+  `nintendo-3ds-zcci-rom-weaver-trimmed`, `nintendo-3ds-zcia`, `nintendo-3ds-zcxi`
 - **Conditions**: Supports IVFC RomFS in unencrypted Nintendo 3DS NCCH partitions. The NCCH header must advertise a RomFS section and
   the IVFC and level-3 headers must be readable. Other RomFS layouts are unsupported.
 
@@ -249,8 +251,9 @@ compressed executable content.
 - **Read Support**: Yes
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: Yes
-- **ROM Format IDs**: `nintendo-ds-decrypted`, `nintendo-ds-decrypted-supercard`, `nintendo-dsi-decrypted`,
-  `nintendo-dsi-decrypted-supercard`, `nintendo-dsi-digital-decrypted`, `nintendo-dsi-digital-decrypted-supercard`
+- **ROM Format IDs**: `nintendo-ds-decrypted`, `nintendo-ds-decrypted-rom-weaver-trimmed`, `nintendo-ds-decrypted-supercard`,
+  `nintendo-dsi-decrypted`, `nintendo-dsi-decrypted-rom-weaver-trimmed`, `nintendo-dsi-decrypted-supercard`,
+  `nintendo-dsi-digital-decrypted`, `nintendo-dsi-digital-decrypted-supercard`
 
 Detects NARC archives inside NitroROM or another NitroARC by reading their BTAF, BTNF, and GMIF chunks. An archive
 remains readable as a file and can also be traversed as a directory. Nested archives receive no separate ROM parts.
@@ -261,8 +264,9 @@ remains readable as a file and can also be traversed as a directory. Nested arch
 - **Read Support**: Yes
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: Yes
-- **ROM Format IDs**: `nintendo-ds-decrypted`, `nintendo-ds-decrypted-supercard`, `nintendo-dsi-decrypted`,
-  `nintendo-dsi-decrypted-supercard`, `nintendo-dsi-digital-decrypted`, `nintendo-dsi-digital-decrypted-supercard`
+- **ROM Format IDs**: `nintendo-ds-decrypted`, `nintendo-ds-decrypted-rom-weaver-trimmed`, `nintendo-ds-decrypted-supercard`,
+  `nintendo-dsi-decrypted`, `nintendo-dsi-decrypted-rom-weaver-trimmed`, `nintendo-dsi-decrypted-supercard`,
+  `nintendo-dsi-digital-decrypted`, `nintendo-dsi-digital-decrypted-supercard`
 
 Uses the ROM header’s filename, allocation, and overlay tables. Overlay files and unreferenced allocations appear
 in synthetic directories. Embedded NARC files can be traversed as NitroARC filesystems.

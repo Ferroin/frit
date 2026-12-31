@@ -783,7 +783,7 @@ conversion and reflinks.
 The command prints a summary, in the output format the user selected:
 
 - games written, and files written, replaced and already present;
-- files written as the full dump of a trimmed ROM, and files kept trimmed;
+- files written as the full dump of a trimmed ROM, how many of these no DAT confirmed, and files kept trimmed;
 - skipped files by reason;
 - incomplete games;
 - disks that matched by the SHA-1 in their header only;

@@ -160,6 +160,13 @@ component/rom/helpers:
               - packages/frit-core/frit/core/rom/helpers/**
               - tests/core/rom/helpers/**
 
+component/rom/cartridge:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/rom/cartridge/**
+              - tests/core/rom/cartridge/**
+
 component/rom/fs:
   - any:
       - changed-files:

@@ -249,7 +249,8 @@ class _Frontend(ManageFrontend):
 @click.option(
     '--untrim/--no-untrim', 'untrim', default=True, show_default=True,
     help='Write trimmed ROMs that match a DAT by their full dump as this dump, and prefer ROMs that are not trimmed. `--no-untrim` '
-         'keeps them trimmed instead, and prefers trimmed ROMs. Such files only match the DAT in tools that detect trimmed ROMs.',
+         'keeps them trimmed instead, and prefers trimmed ROMs. Such files only match the DAT in tools that detect trimmed ROMs. Also '
+         'applies to ROMs with the footer of Rom Weaver, for which no DAT is needed.',
 )
 @click.option(
     '--auxiliary-files', default=None, metavar='[+|-]EXT|GROUP[,...]', callback=_auxiliary_files,
@@ -372,7 +373,8 @@ def manage(
        A trimmed ROM, which lacks the padding at the end of the dump, is
        recognized if a DAT lists its full dump. The padding is restored
        unless `--no-untrim` is given, and the summary counts the files for
-       both cases. To convert or compress a full dump, it is first written
+       both cases. A ROM that Rom Weaver trimmed and added its footer to is
+       also restored without a DAT, and counted as `files_unverified`. To convert or compress a full dump, it is first written
        to a temporary file in TARGET.
 
        Auxiliary files, such as the DOSC overlay of a DOSBox Pure package,

@@ -1086,6 +1086,7 @@ the commit that changes the behavior they cover. These short names are used in p
     DSi, the largest file size is that of the untrimmed format plus 14 bytes. The 3DS formats have none, as today.
   - Each module has one function that reads a footer with the limit for its format. The five untrimmed formats report
     `BAD_STRUCTURE` for a file in which it finds one, and the new formats for a file in which it does not.
+  - GBA gets the preferred extension `.gba`, as FRIT can now write it.
   - The parts, views and trimming rules are those of the table in "The Rom Weaver formats". The 3DS formats override
     `_hash_data` and `_whole_hash_data` to return `uncompressed`. Checks of the ROM against the size of the chip use the
     `trimmed` part.
@@ -1124,9 +1125,8 @@ the commit that changes the behavior they cover. These short names are used in p
 
 - `tests/core/rom/cartridge/test_rom_weaver.py` (Create): both layouts, wrong checksums, short files, a padding byte
   other than `00` and `FF`, and 0 and the maximum for `removed`.
-- `tests/core/dat/test_trim.py` (Modify): files with a footer now match, by the candidate of the footer only. A patched
-  one does not.
-- `tests/core/formats/nintendo/test_gba.py`, `test_ds.py`, `test_n3ds.py` (Modify):
+- `tests/core/dat/test_trim_tools.py` (Modify): files with a footer now match, by the candidate of the footer only.
+- `tests/core/formats/nintendo/test_rom_weaver.py` (Create), for all five formats:
   - Files from Rom Weaver in `tests/data/trim/`: exactly one format is detected, and each part and hash is as in the
     table.
   - Conversion back to the original ROM. The result of a conversion to ZCCI is detected as a ZCCI.

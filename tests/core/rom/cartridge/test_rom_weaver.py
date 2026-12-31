@@ -1,0 +1,126 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.core.rom.cartridge.rom_weaver'''
+
+from io import BytesIO
+from typing import TYPE_CHECKING, Final
+from zlib import crc32
+
+import pytest
+
+from frit.core.file.expansion import get_max_expanded_size, set_max_expanded_size
+from frit.core.rom.base import ROMFile
+from frit.core.rom.cartridge.rom_weaver import (
+    FOOTER_SIZE,
+    MAX_REMOVED,
+    OLD_FOOTER_SIZE,
+    Footer,
+    TrimmedPart,
+    full_part,
+    read_footer,
+    trimmed_format,
+    untrimmed_format,
+)
+from frit.core.rom.trim import Padding
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+DATA: Final = b'The used data of a cartridge'
+
+
+def footer(byte: int, removed: int, *, old: bool = False) -> bytes:
+    '''Return a footer as described by the documentation of Rom Weaver.'''
+    data = (b'RWT\x01' if old else b'RW') + bytes((byte,)) + removed.to_bytes(5, 'little')
+    return data + crc32(data).to_bytes(4, 'little')
+
+
+@pytest.fixture(autouse=True)
+def expansion_limit() -> Iterator[None]:
+    '''Restore the limit for expanded data, which is that of the whole process.'''
+    limit = get_max_expanded_size()
+    yield
+    set_max_expanded_size(limit)
+
+
+@pytest.mark.parametrize('byte', (0x00, 0x5a, 0xff))
+@pytest.mark.parametrize('removed', (0, 1, 0x1234, MAX_REMOVED))
+@pytest.mark.parametrize('old', (False, True))
+def test_read_footer(old: bool, removed: int, byte: int) -> None:
+    '''Both layouts MUST be read with any padding byte and size, without moving the position in the file.'''
+    set_max_expanded_size(None)
+    file = BytesIO(DATA + footer(byte, removed, old=old))
+    file.seek(3)
+    assert read_footer(file, 1 << 41) == Footer(padding_byte=byte, removed=removed, footer_size=OLD_FOOTER_SIZE if old else FOOTER_SIZE)
+    assert file.tell() == 3
+
+
+def test_to_bytes() -> None:
+    '''Footers MUST be written in the current layout, whichever one they were read from.'''
+    for size in (FOOTER_SIZE, OLD_FOOTER_SIZE):
+        assert Footer(padding_byte=0xff, removed=0x1234, footer_size=size).to_bytes() == footer(0xff, 0x1234)
+
+
+@pytest.mark.parametrize('old', (False, True))
+def test_damaged_footer(old: bool) -> None:
+    '''A footer with any bit changed, cut off, or followed by other data MUST NOT be accepted.'''
+    valid = footer(0xff, 100, old=old)
+    for bit in range(len(valid) * 8):
+        damaged = (int.from_bytes(valid) ^ 1 << bit).to_bytes(len(valid))
+        assert read_footer(BytesIO(DATA + damaged), 1024) is None, bit
+    assert read_footer(BytesIO(DATA + valid[:-1]), 1024) is None
+    assert read_footer(BytesIO(DATA + valid + b'\0'), 1024) is None
+
+
+def test_short_files() -> None:
+    '''Files shorter than a footer MUST NOT have one, and a file that consists of nothing else MUST have one.'''
+    valid = footer(0xff, 100)
+    assert [read_footer(BytesIO(valid[start:]), 1024) is not None for start in range(FOOTER_SIZE + 1)] == [True] + [False] * FOOTER_SIZE
+
+
+@pytest.mark.parametrize('old', (False, True))
+def test_largest_size(old: bool) -> None:
+    '''The full size, which does not include the footer, MUST NOT exceed the limit of the format or the one for expanded data.'''
+    file = BytesIO(DATA + footer(0xff, 100, old=old))
+    size = len(DATA) + 100
+    assert read_footer(file, size) is not None
+    assert read_footer(file, size - 1) is None
+
+    set_max_expanded_size(size)
+    assert read_footer(file, 1024) is not None
+    set_max_expanded_size(size - 1)
+    assert read_footer(file, 1024) is None
+    set_max_expanded_size(None)
+    assert read_footer(file, size) is not None
+    assert read_footer(file, size - 1) is None
+
+
+@pytest.mark.parametrize(('byte', 'removed', 'size'), ((-1, 0, 12), (256, 0, 12), (0, -1, 12), (0, MAX_REMOVED + 1, 12), (0, 0, 13)))
+def test_invalid_values(byte: int, removed: int, size: int) -> None:
+    '''Values that no footer can state MUST be rejected.'''
+    with pytest.raises(ValueError):
+        Footer(padding_byte=byte, removed=removed, footer_size=size)
+
+
+@pytest.mark.parametrize('removed', (0, 100))
+def test_parts(removed: int) -> None:
+    '''The trimmed part MUST leave out the footer, and the full one MUST have the padding instead.'''
+    file = BytesIO(DATA + footer(0x5a, removed))
+    found = read_footer(file, 1024)
+    assert found is not None
+    trimmed = TrimmedPart(ROMFile(file=file, name='game.bin'), found)
+
+    assert (trimmed.name, trimmed.size, trimmed.read()) == ('game.bin', len(DATA), DATA)
+    assert trimmed.footer == found
+    assert trimmed.padding == Padding(size=len(DATA) + removed, byte=0x5a)
+    assert full_part(trimmed).read() == DATA + b'\x5a' * removed
+
+
+def test_format_ids() -> None:
+    '''The IDs of the formats of trimmed and untrimmed ROMs MUST follow from each other.'''
+    assert trimmed_format('nintendo-gameboy-advance') == 'nintendo-gameboy-advance-rom-weaver-trimmed'
+    assert trimmed_format('nintendo-gameboy-advance-rom-weaver-trimmed') is None
+    assert trimmed_format('nintendo-gameboy') is None
+    assert untrimmed_format('nintendo-gameboy-advance-rom-weaver-trimmed') == 'nintendo-gameboy-advance'
+    assert untrimmed_format('nintendo-gameboy') == 'nintendo-gameboy'

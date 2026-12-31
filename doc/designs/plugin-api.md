@@ -101,7 +101,7 @@ import-time globals creates five concrete problems:
 - **Versioned plugin API contract:** enforce inclusive `(major, minor)` API version bounds before invoking module
   factories, allowing backwards-compatible minor additions while rejecting incompatible majors. The additions so far are
   cache actions (`1.1`), output extensions (`1.2`), roles of auxiliary files (`1.3`), canonical data (`1.4`), the derived
-  libretro ID (`1.5`), and trimming rules (`1.6`).
+  libretro ID (`1.5`), and trimming rules with the hooks of `FlatROM` for data that follows a ROM (`1.6`).
 - **Manager-isolated inspection and validation:** let frontends (`frit plugins`, `frit config check`, `frit config setup`,
   and MCP config tools) inspect available plugins, validate configuration options, and report missing `config_requirements`
   without instantiating or loading plugins into `PLUGIN_MANAGER`.

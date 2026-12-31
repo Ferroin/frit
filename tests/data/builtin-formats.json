@@ -468,6 +468,10 @@
         "nintendo-gameboy-advance"
       ],
       [
+        "agb-rwt",
+        "nintendo-gameboy-advance-rom-weaver-trimmed"
+      ],
+      [
         "amiga-hunk",
         "commodore-amiga-hunk"
       ],
@@ -828,6 +832,10 @@
         "nintendo-gameboy-advance"
       ],
       [
+        "gameboy-advance-rwt",
+        "nintendo-gameboy-advance-rom-weaver-trimmed"
+      ],
+      [
         "gameboy-cgb-supported",
         "nintendo-gameboy-cgb-supported"
       ],
@@ -898,6 +906,10 @@
       [
         "gba",
         "nintendo-gameboy-advance"
+      ],
+      [
+        "gba-rwt",
+        "nintendo-gameboy-advance-rom-weaver-trimmed"
       ],
       [
         "gbc",
@@ -1216,8 +1228,16 @@
         "nintendo-ds-decrypted"
       ],
       [
+        "nds-decrypted-rwt",
+        "nintendo-ds-decrypted-rom-weaver-trimmed"
+      ],
+      [
         "nds-decrypted-supercard",
         "nintendo-ds-decrypted-supercard"
+      ],
+      [
+        "nds-rwt",
+        "nintendo-ds-decrypted-rom-weaver-trimmed"
       ],
       [
         "nds-supercard",
@@ -1232,8 +1252,16 @@
         "nintendo-dsi-decrypted"
       ],
       [
+        "ndsi-decrypted-rwt",
+        "nintendo-dsi-decrypted-rom-weaver-trimmed"
+      ],
+      [
         "ndsi-decrypted-supercard",
         "nintendo-dsi-decrypted-supercard"
+      ],
+      [
+        "ndsi-rwt",
+        "nintendo-dsi-decrypted-rom-weaver-trimmed"
       ],
       [
         "ndsi-supercard",
@@ -1392,8 +1420,24 @@
         "snk-neo-geo-pocket-color"
       ],
       [
+        "nintendo-3ds-cci-rwt",
+        "nintendo-3ds-cci-rom-weaver-trimmed"
+      ],
+      [
+        "nintendo-3ds-zcci-rwt",
+        "nintendo-3ds-zcci-rom-weaver-trimmed"
+      ],
+      [
         "nintendo-ds",
         "nintendo-ds-decrypted"
+      ],
+      [
+        "nintendo-ds-decrypted-rwt",
+        "nintendo-ds-decrypted-rom-weaver-trimmed"
+      ],
+      [
+        "nintendo-ds-rwt",
+        "nintendo-ds-decrypted-rom-weaver-trimmed"
       ],
       [
         "nintendo-ds-supercard",
@@ -1404,12 +1448,20 @@
         "nintendo-dsi-decrypted"
       ],
       [
+        "nintendo-dsi-decrypted-rwt",
+        "nintendo-dsi-decrypted-rom-weaver-trimmed"
+      ],
+      [
         "nintendo-dsi-digital",
         "nintendo-dsi-digital-decrypted"
       ],
       [
         "nintendo-dsi-digital-supercard",
         "nintendo-dsi-digital-decrypted-supercard"
+      ],
+      [
+        "nintendo-dsi-rwt",
+        "nintendo-dsi-decrypted-rom-weaver-trimmed"
       ],
       [
         "nintendo-dsi-supercard",
@@ -1454,6 +1506,10 @@
       [
         "nintendo-family-computer-unif",
         "nintendo-entertainment-system-unif"
+      ],
+      [
+        "nintendo-gameboy-advance-rwt",
+        "nintendo-gameboy-advance-rom-weaver-trimmed"
       ],
       [
         "nrg",
@@ -3211,7 +3267,8 @@
         "microsoft-windows-le"
       ],
       ".3ds": [
-        "nintendo-3ds-cci"
+        "nintendo-3ds-cci",
+        "nintendo-3ds-cci-rom-weaver-trimmed"
       ],
       ".3dsx": [
         "nintendo-3ds-3dsx"
@@ -3258,7 +3315,8 @@
         "atari-st-hdd"
       ],
       ".agb": [
-        "nintendo-gameboy-advance"
+        "nintendo-gameboy-advance",
+        "nintendo-gameboy-advance-rom-weaver-trimmed"
       ],
       ".ahd": [
         "atari-st-hdd"
@@ -3387,7 +3445,8 @@
       ],
       ".cci": [
         "microsoft-xbox-cci",
-        "nintendo-3ds-cci"
+        "nintendo-3ds-cci",
+        "nintendo-3ds-cci-rom-weaver-trimmed"
       ],
       ".cd": [
         "vmlabs-nuon-romdisk"
@@ -3624,6 +3683,7 @@
       ],
       ".dsi": [
         "nintendo-dsi-decrypted",
+        "nintendo-dsi-decrypted-rom-weaver-trimmed",
         "nintendo-dsi-decrypted-supercard",
         "nintendo-dsi-digital-decrypted",
         "nintendo-dsi-digital-decrypted-supercard"
@@ -3709,7 +3769,8 @@
         "nintendo-gameboy-gbx"
       ],
       ".gba": [
-        "nintendo-gameboy-advance"
+        "nintendo-gameboy-advance",
+        "nintendo-gameboy-advance-rom-weaver-trimmed"
       ],
       ".gbc": [
         "nintendo-gameboy-cgb-supported",
@@ -4055,14 +4116,17 @@
       ],
       ".nds": [
         "nintendo-ds-decrypted",
+        "nintendo-ds-decrypted-rom-weaver-trimmed",
         "nintendo-ds-decrypted-supercard",
         "nintendo-dsi-decrypted",
+        "nintendo-dsi-decrypted-rom-weaver-trimmed",
         "nintendo-dsi-decrypted-supercard",
         "nintendo-dsi-digital-decrypted",
         "nintendo-dsi-digital-decrypted-supercard"
       ],
       ".ndsi": [
         "nintendo-dsi-decrypted",
+        "nintendo-dsi-decrypted-rom-weaver-trimmed",
         "nintendo-dsi-decrypted-supercard"
       ],
       ".neo": [
@@ -4389,8 +4453,10 @@
       ],
       ".srl": [
         "nintendo-ds-decrypted",
+        "nintendo-ds-decrypted-rom-weaver-trimmed",
         "nintendo-ds-decrypted-supercard",
         "nintendo-dsi-decrypted",
+        "nintendo-dsi-decrypted-rom-weaver-trimmed",
         "nintendo-dsi-decrypted-supercard",
         "nintendo-dsi-digital-decrypted",
         "nintendo-dsi-digital-decrypted-supercard"
@@ -4638,7 +4704,8 @@
         "microsoft-msx-xsa"
       ],
       ".z3ds": [
-        "nintendo-3ds-zcci"
+        "nintendo-3ds-zcci",
+        "nintendo-3ds-zcci-rom-weaver-trimmed"
       ],
       ".z3dsx": [
         "nintendo-3ds-z3dsx"
@@ -4651,7 +4718,8 @@
         "sinclair-zx-spectrum-z80"
       ],
       ".zcci": [
-        "nintendo-3ds-zcci"
+        "nintendo-3ds-zcci",
+        "nintendo-3ds-zcci-rom-weaver-trimmed"
       ],
       ".zcia": [
         "nintendo-3ds-zcia"
@@ -4953,10 +5021,12 @@
       "nintendo-3ds-bcci",
       "nintendo-3ds-bcxi",
       "nintendo-3ds-cci",
+      "nintendo-3ds-cci-rom-weaver-trimmed",
       "nintendo-3ds-cia",
       "nintendo-3ds-cxi",
       "nintendo-3ds-z3dsx",
       "nintendo-3ds-zcci",
+      "nintendo-3ds-zcci-rom-weaver-trimmed",
       "nintendo-3ds-zcia",
       "nintendo-3ds-zcxi",
       "nintendo-64-64dd",
@@ -4964,8 +5034,10 @@
       "nintendo-64-little-endian",
       "nintendo-64-native",
       "nintendo-ds-decrypted",
+      "nintendo-ds-decrypted-rom-weaver-trimmed",
       "nintendo-ds-decrypted-supercard",
       "nintendo-dsi-decrypted",
+      "nintendo-dsi-decrypted-rom-weaver-trimmed",
       "nintendo-dsi-decrypted-supercard",
       "nintendo-dsi-digital-decrypted",
       "nintendo-dsi-digital-decrypted-supercard",
@@ -4983,6 +5055,7 @@
       "nintendo-fds-qd-tnes",
       "nintendo-gameboy-advance",
       "nintendo-gameboy-advance-gsf",
+      "nintendo-gameboy-advance-rom-weaver-trimmed",
       "nintendo-gameboy-cgb-supported",
       "nintendo-gameboy-cgb-unsupported",
       "nintendo-gameboy-color",

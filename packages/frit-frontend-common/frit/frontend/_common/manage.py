@@ -14,7 +14,7 @@ import logging
 from concurrent.futures import BrokenExecutor, CancelledError
 from contextlib import nullcontext
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 lazy from functools import partial
 lazy from pathlib import Path
 
@@ -26,6 +26,7 @@ lazy from frit.core.dat.filter import parse_regex
 lazy from frit.core.dat.plugin import database_plugin
 lazy from frit.core.file.node import join_archive_member
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.cartridge.rom_weaver import trimmed_format
 lazy from frit.core.types.format import CompoundFormat
 
 from .output_path import GameSubdir
@@ -51,6 +52,7 @@ if TYPE_CHECKING:
     from frit.config import Config
     from frit.core.dat.filter import EntryFilter
     from frit.core.file.node import CreateFlagValue
+    from frit.core.rom.base import ROM
 
     from .auxiliary import AuxiliaryFilter
     from .dat_load import LoadedDats
@@ -106,7 +108,9 @@ class ManageOptions:
 
        `untrim` selects whether trimmed ROMs that match a DAT are written as
        full dumps, or copied as they are, as described for
-       select_with_dats().
+       select_with_dats(). It also applies to ROMs that end with the footer
+       of Rom Weaver, whether they match a DAT or not, as described for
+       select_by_detection().
 
        `auxiliary_files` selects the auxiliary files to copy with the ROMs,
        as described for parse_auxiliary_files(). It is None if it was not
@@ -206,7 +210,11 @@ def _packer(options: ManageOptions, /, cancelled: Callable[[], bool] | None = No
 
 
 def _conversions(options: ManageOptions, /) -> frozendict[str, str]:
-    '''Return the formats to convert ROMs to by the formats to convert, all by ID. Raises ManageUsageError for those FRIT cannot convert.'''
+    '''Return the formats to convert ROMs to by the formats to convert, all by ID. Raises ManageUsageError for those FRIT cannot convert.
+
+       A conversion also applies to the ROMs of the same format that Rom
+       Weaver trimmed, unless another is given for them. If trimmed ROMs are
+       kept, these are only converted if they can keep their footer.'''
     known = {name.lower(): name for name in (*FORMAT_REGISTRY, *FORMAT_REGISTRY.aliases)}
     conversions: dict[str, str] = {}
 
@@ -222,6 +230,17 @@ def _conversions(options: ManageOptions, /) -> frozendict[str, str]:
             raise ManageUsageError(f'Conversion from {source} to {target} is not supported')
         if conversions.setdefault(source, target) != target:
             raise ManageUsageError(f'ROMs in the format {source} can only be converted to one format')
+
+    for source, target in tuple(conversions.items()):
+        if (trimmed := trimmed_format(source)) is None or trimmed == target:
+            continue
+        if options.untrim:
+            conversions.setdefault(trimmed, target)
+        elif (kept := trimmed_format(target)) is not None:
+            converter = cast('type[ROM]', FORMAT_REGISTRY[kept]).META.converter
+
+            if converter is not None and trimmed in converter.formats:
+                conversions.setdefault(trimmed, kept)
 
     return frozendict(conversions)
 
@@ -368,6 +387,7 @@ def _select(
             return select_by_detection(
                 options=scan_options, choose_format=choose_format, entry_filter=options.entry_filter, executor=executor, observer=observer,
                 max_pending=max_pending, cancelled=cancelled, convert=convert, tokens=tokens, aux_filter=aux_filter,
+                untrim=options.untrim,
             )
 
         try:

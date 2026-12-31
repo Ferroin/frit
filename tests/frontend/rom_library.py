@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, cast
 lazy import hashlib
 
 lazy from dataclasses import replace
+lazy from io import BytesIO
 lazy from xml.sax.saxutils import quoteattr
 lazy from zipfile import ZipFile
 
@@ -15,6 +16,7 @@ import pytest
 from frit.frontend._common.auxiliary import AuxiliaryFilter
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.file.patch import DEFAULT_LIMITS
+lazy from frit.core.formats.nintendo.n3ds import _to_z3ds
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.frontend._common import selection
 lazy from frit.frontend._common.dat_load import DatSources
@@ -53,6 +55,12 @@ def small_3ds_cartridges(monkeypatch: pytest.MonkeyPatch, size: int) -> None:
         meta = cast('type[ROM]', FORMAT_REGISTRY[format_id]).META
         assert meta.trimming is not None
         monkeypatch.setattr(cast('type[ROM]', FORMAT_REGISTRY[format_id]), 'META', replace(meta, trimming=replace(meta.trimming, sizes=(size,))))
+
+
+def write_zcci(path: Path, data: bytes) -> Path:
+    '''Compress a cartridge image to a new ZCCI, whatever follows the image, such as the footer of Rom Weaver.'''
+    _to_z3ds(b'NCSD')(cast('ROM', {'data': BytesIO(data)}), path)
+    return path
 
 
 class Library:
@@ -124,11 +132,12 @@ class Library:
     def detect(
         self: Self, *, last_resort: bool = False, choose_format: ChooseFormat = never_choose, entry_filter: EntryFilter | None = None,
         executor: Executor | None = None, convert: Mapping[str, str] = frozendict(), tokens: Collection[PathToken] = (),
+        untrim: bool = True,
     ) -> SelectionResult:
         '''Select games without DATs.'''
         return selection.select_by_detection(
             options=self.options(last_resort=last_resort), choose_format=choose_format, entry_filter=entry_filter,
-            executor=executor, convert=convert, tokens=tokens,
+            executor=executor, convert=convert, tokens=tokens, untrim=untrim,
         )
 
     def skipped(self: Self, result: SelectionResult) -> dict[str, list[str]]:
