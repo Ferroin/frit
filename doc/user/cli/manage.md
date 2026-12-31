@@ -297,8 +297,8 @@ frit manage --dat ~/dats --no-untrim ~/unsorted ~/roms
 | CCI, with `--convert` to ZCCI | a ZCCI of the full dump | a ZCCI of the trimmed image |
 | ZCCI, with `--convert` to CCI | a CCI of the full dump | a CCI of the trimmed image |
 
-- **Files that are kept trimmed do not match the DAT in other tools**, which compare the size and hashes of the full
-  dump. FRIT still recognizes them.
+- **Files that are kept trimmed only match the DAT in tools that detect trimmed ROMs**, such as FRIT, and igir for files
+  outside of archives. Others compare the size and hashes of the full dump.
 - If SOURCE has both a trimmed and a full copy of a file, `--untrim` uses the full one, and `--no-untrim` the trimmed
   one. This comes before all other preferences, so an archive that could have been [copied](#copying-archives) may be
   created again. The other copy is counted as `duplicate`.

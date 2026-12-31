@@ -684,7 +684,7 @@ evidence, or because of how the existing code works.
 #### Keep files trimmed by default
 
 - **Pros**: Files are copied unchanged, and the output is smaller.
-- **Cons**: The output does not match the DATs in other tools.
+- **Cons**: The output does not match the DATs in tools that do not detect trimmed ROMs.
 - **Reason for Rejection**: Rejected by author: the output has to match the DATs by default.
 
 #### Always prefer the untrimmed copy
@@ -738,7 +738,7 @@ evidence, or because of how the existing code works.
 | A real tool trims in another way than its source code suggests | Tests with files that the tools made, in stage 1, before `manage` uses the matches |
 | Wrong padding is written for a ROM matched by a DAT | The match needs a strong hash. Named parts state the size and byte, and the written size is checked |
 | Wrong data is restored from a footer without a DAT. Its checksum does not cover the ROM, and Rom Weaver does not check the bytes it removes for DS | The result is reported as not verified, the source file does not change, and `--no-untrim` keeps it |
-| `manage --no-untrim` picks a trimmed copy over a full dump, which other tools then reject | This is what the option asks for. The help text says so |
+| `manage --no-untrim` picks a trimmed copy over a full dump, which tools that do not detect trimmed ROMs then reject | This is what the option asks for. The help text says so |
 | The target has no room for the temporary full dump | The write fails with the existing error for a full disk, and the temporary file is deleted. The user documentation states the space needed |
 | DATs without CRC32s are matched slowly | Only candidates of a size that such a file has are hashed, and the ROM cache keeps the hashes |
 | Looking for footers slows down runs on compressed archives | Measured in stage 3. Files of a known size can be left out |
@@ -1040,7 +1040,7 @@ the commit that changes the behavior they cover. These short names are used in p
 - **Type / Scope:** option and tool argument.
 - **Proposed Changes:** `ManageOptions.untrim`, `--untrim/--no-untrim` and `untrim: bool = True`, and the new counts in
   the summary. The help text says that `--no-untrim` prefers trimmed copies, and that files kept trimmed do not match
-  DATs in other tools. There is no configuration key.
+  DATs in tools that do not detect trimmed ROMs. There is no configuration key.
 - **Why:** both frontends offer the same choice.
 
 #### 4. Documentation (Modify)
@@ -1186,7 +1186,8 @@ the commit that changes the behavior they cover. These short names are used in p
   - While a ROM without a footer is scanned, `FoundROM` gets the reason for which it cannot be trimmed, if there is one.
     This uses the checks of the converters. It is only done if a pair with such a target applies to the ROM, as it reads
     the end of the file. Selection then leaves out the conversion.
-  - The help texts say that these targets trim ROMs, and that the output does not match DATs in other tools.
+  - The help texts say that these targets trim ROMs, and that the output does not match DATs in
+    tools that do not detect trimmed ROMs.
 - **Why:** the footer survives a conversion, and users can trim a collection in one step.
 
 #### 3. Tests and documentation (Modify)
@@ -1219,7 +1220,8 @@ the commit that changes the behavior they cover. These short names are used in p
   - Trim a copy of at least one dump of each system with each tool that supports it, outside the repository and without
     a footer. Each has to match its full dump, except for the cases in "Known limits".
 - **By hand, before PR 3 is merged:** run `manage` with both options on a folder with trimmed and full dumps of each
-  platform. Load the output of `--untrim` in igir or RomVault, two other ROM managers, which must accept all of it.
+  platform. Load the output of `--untrim` in igir with `--trim-scan-files never`, or in
+  RomVault, two other ROM managers, which must accept all of it.
 - **By hand, before PR 4 is merged:**
   - Restore files from the browser version of Rom Weaver, including one in a ZCCI, and compare them with the originals.
   - Compare the time of `manage --dat none` with `main` for a folder of ROMs in ZIP files. If it takes more than twice
