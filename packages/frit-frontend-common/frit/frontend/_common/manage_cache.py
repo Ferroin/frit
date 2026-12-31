@@ -153,6 +153,7 @@ def _scan_output(
         scan_cache = ScanCache(options, roms)
         pending = [path]
         claimed: set[Path] = set()
+        loaded = []
         while pending:
             current = pending.pop(0)
             if current in claimed:
@@ -172,9 +173,14 @@ def _scan_output(
             result = scan_path(current, options, FormatMatch.POSSIBLE_MATCH, describe, cached=cached)
             if result.tied:
                 result = scan_path(current, options, FormatMatch.POSSIBLE_MATCH, describe, chosen=min(result.tied), cached=cached)
+            if result.items:
+                loaded.append((current, cached))
             claimed.update(result.claims)
             pending.extend(result.children)
-        return roms.results()
+        return tuple(
+            record for current, cached in loaded
+            if current not in claimed and (record := cached._result()) is not None
+        )
 
 
 def _copy_records(
