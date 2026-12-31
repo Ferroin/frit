@@ -389,6 +389,29 @@ def test_progress(library: Library, target: Path, monkeypatch: pytest.MonkeyPatc
     assert json.loads(result.stdout)['files_written'] == 2
 
 
+@pytest.mark.parametrize('show_progress', (True, False))
+def test_cache_preload_progress(library: Library, target: Path, monkeypatch: pytest.MonkeyPatch, show_progress: bool) -> None:
+    '''Full preloading reports its own phase for terminals and plain status displays.'''
+    from contextlib import nullcontext
+
+    library.write('game.gb', synthetic_gb_rom(0))
+    statuses: list[str] = []
+
+    def status(message: str) -> nullcontext[None]:
+        statuses.append(message)
+        return nullcontext()
+
+    monkeypatch.setattr(manage_module, 'show_progress', lambda _stream: show_progress)
+    monkeypatch.setattr(manage_module, 'processing_status', status)
+    result = _invoke(library, target, '--dat', 'none', '--cache-preload', 'full')
+    if show_progress:
+        assert 'Pre-loading ROM cache' in result.stderr
+        assert '1/1' in result.stderr
+    else:
+        assert statuses[-1] == 'Pre-loading ROM cache'
+    assert json.loads(result.stdout)['cache_preloaded'] == 1
+
+
 def test_managed_database(library: Library, target: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''The databases that FRIT manages MUST be loaded by their IDs.'''
     library.dat('DAT', {'A': {'a': b'a'}})

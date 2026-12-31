@@ -906,7 +906,9 @@ def test_size_of_loaded_rom(get_test_data: Callable[[str], Path]) -> None:
     assert rom.size == path.stat().st_size
 
 
-def test_auxiliary_paths_and_info_paths(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+def test_auxiliary_paths_and_info_paths(
+    get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     '''ROM.auxiliary_paths MUST track autopatches (even when autopatch=False) and exclude explicit patches, and ROM.info MUST expose paths.'''
     data = get_test_data('240pee.nes').read_bytes()
     patched_data = data[:-1] + bytes([data[-1] ^ 0xFF])
@@ -925,6 +927,19 @@ def test_auxiliary_paths_and_info_paths(get_test_data: Callable[[str], Path], tm
     rom_auto = cast('flat.FlatROM', ines(rom_path, autopatch=True, patches=(explicit_patch,)))
     assert rom_auto.auxiliary_paths == (auto_patch,)
     assert len(rom_auto.patches) == 2
+    patches = rom_auto.info['patches']
+    assert isinstance(patches, tuple)
+    assert len(patches) == 2
+    for patch, name in zip(patches, ('game.ips', 'explicit.ips'), strict=True):
+        assert isinstance(patch, dict)
+        assert patch['path'] == Path(name)
+    monkeypatch.setattr(rom_auto.patches[-1], '_name', 'Supplied patch label')
+    patches = rom_auto.info['patches']
+    assert isinstance(patches, tuple)
+    labeled = patches[-1]
+    assert isinstance(labeled, dict)
+    assert labeled['name'] == 'Supplied patch label'
+    assert labeled['path'] == Path('explicit.ips')
     assert rom_auto.info['paths'] == {
         'primary_path': rom_path,
         'secondary_paths': (),
@@ -949,6 +964,26 @@ def test_auxiliary_paths_and_info_paths(get_test_data: Callable[[str], Path], tm
     auto_patch.unlink()
     rom_explicit_only = ines(rom_path, autopatch=False, patches=(explicit_patch,))
     assert rom_explicit_only.auxiliary_paths == ()
+
+
+def test_report_paths_for_archive_members(
+    get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Report member paths from the internal directory and disk paths from the archive's directory."""
+    archive = tmp_path / 'roms.zip'
+    with ZipFile(archive, 'w') as output:
+        output.write(get_test_data('240pee.nes'), 'nested/game.nes')
+    rom = FORMAT_REGISTRY['nintendo-entertainment-system-ines'](archive / 'nested' / 'game.nes')
+    outside = tmp_path / 'patches' / 'game.ips'
+    assert rom._info_path(archive / 'other.nes') == Path('../other.nes')
+    assert rom._info_path(outside) == Path('patches/game.ips')
+
+    def different_drive(*_args: object) -> str:
+        raise ValueError('path and start are on different drives')
+
+    with monkeypatch.context() as patch:
+        patch.setattr('frit.core.rom.base.os.path.relpath', different_drive)
+        assert rom._info_path(outside) == outside
 
 
 @pytest.mark.usefixtures('no_registration')

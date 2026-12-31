@@ -101,6 +101,19 @@ def test_progress(jobs: JobManager) -> None:
     assert (job.status.data['phase'], job.status.overall) == ('hash', (4, 8))
 
 
+def test_cache_progress_message(jobs: JobManager) -> None:
+    '''Cache preloading has a distinct progress message.'''
+    from frit.frontend.mcp.tools._job import _progress_message
+
+    work = Work()
+    job = jobs.start(work)
+    job.begin(JobPhase.CACHE, 3)
+    job.advance()
+    assert _progress_message(job.status) == 'Pre-loading ROM cache: 1 of 3 done'
+    work.release.set()
+    assert job.wait(TIMEOUT).ended
+
+
 def test_one_job(jobs: JobManager) -> None:
     '''Only one job MUST run at a time, and the last one MUST be kept until another is started.'''
     work = Work()

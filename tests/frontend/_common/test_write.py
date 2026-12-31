@@ -1290,6 +1290,26 @@ def test_worker_data(target: Target) -> None:
     assert target.files() == {'a': b'1a'}
 
 
+def test_written_output_with_secondary_from_another_directory(target: Target) -> None:
+    '''Files from different source directories can form one group in the published directory.'''
+    target.games({'Game': {'disc.cue': b'sheet', 'track.bin': b'track'}})
+    plan = target.plan()
+    primary, secondary = plan.outputs
+    assert not isinstance(primary, (PlannedConversion, PlannedArchive))
+    assert not isinstance(secondary, (PlannedConversion, PlannedArchive))
+    # The secondary path is outside the source primary's directory.
+    alternate = target.library.write('elsewhere/track.bin', b'track')
+    sheet = target.library.write('primary/disc.cue', b'sheet')
+    primary = replace(primary, source=SourceRef(path=sheet, format=primary.source.format, rom_path=sheet))
+    secondary = replace(secondary, source=SourceRef(path=alternate, format=secondary.source.format, rom_path=primary.source.path))
+    summary, groups = write._run_plan(replace(plan, outputs=(primary, secondary)), target.options())
+
+    assert summary.files_written == 2
+    group, = groups
+    assert group.output_indices == (0, 1)
+    assert group.paths == (target.target / 'Game' / 'disc.cue', target.target / 'Game' / 'track.bin')
+
+
 def test_data(target: Target) -> None:
     '''The summary MUST be convertible to plain data with the documented fields.'''
     target.library.dat('dat', {'Game': {'a': b'a'}, 'Partial': {'b': b'b', 'gone': b'gone'}})
