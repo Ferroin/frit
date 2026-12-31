@@ -306,15 +306,16 @@
                     "patches": [
                         {
                             "format": "IPS Patch",
-                            "name": "<library>/roms/patched.ips",
+                            "name": "patched.ips",
                             "patched_file_size": null,
+                            "path": "patched.ips",
                             "records": 1
                         }
                     ],
                     "path": "<library>/roms/patched.sms",
                     "paths": {
                         "auxiliary_paths": [
-                            "<library>/roms/patched.ips"
+                            "patched.ips"
                         ],
                         "primary_path": "<library>/roms/patched.sms",
                         "secondary_paths": []
@@ -392,7 +393,7 @@
                         "auxiliary_paths": [],
                         "primary_path": "<library>/roms/disc/game.cue",
                         "secondary_paths": [
-                            "<library>/roms/disc/game.bin"
+                            "game.bin"
                         ]
                     },
                     "platform": "Unknown",

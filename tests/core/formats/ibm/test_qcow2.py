@@ -7,9 +7,9 @@ import struct
 import zlib
 
 from compression.zstd import compress as zstd_compress
-from typing import TYPE_CHECKING
 lazy from gzip import compress as gzip_compress
 lazy from io import BytesIO
+lazy from pathlib import Path
 lazy from unittest.mock import Mock
 lazy from zipfile import ZipFile
 
@@ -20,9 +20,6 @@ from frit.core.formats.ibm.pc import QCOW2, RawHardDisk
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
 lazy from tests.upstream_ids import check_ids
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def _qcow2(
@@ -214,7 +211,7 @@ def test_qcow2_backing_chain_and_cycle(tmp_path: Path) -> None:
     assert rom['disk'].read(512) == payload
     assert rom.secondary_paths == (parent, grandparent)
     assert rom.info['paths'] == {
-        'primary_path': path, 'secondary_paths': (parent, grandparent), 'auxiliary_paths': (),
+        'primary_path': path, 'secondary_paths': (Path(parent.name), Path(grandparent.name)), 'auxiliary_paths': (),
     }
 
     for name, backing in (('first.qcow2', b'second.qcow2'), ('second.qcow2', b'first.qcow2')):

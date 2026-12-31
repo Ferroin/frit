@@ -211,10 +211,14 @@ def test_variant(game: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(game.parent)
     base = LoadSettings(path=game)
     changes: tuple[dict[str, Any], ...] = (
-        {'path': Path(game.name)}, {'patches': (Path('a'),)}, {'patches': (Path('a').absolute(),)}, {'autopatch': True},
+        {'patches': (Path('a'),)}, {'autopatch': True},
         {'skip_patch_formats': frozenset({'a'})}, {'patch_limits': PatchLimits(max_records=1)},
     )
     assert len({replace(base, **change).variant for change in changes} | {base.variant}) == len(changes) + 1
+
+    for path in (Path(game.name), Path('sub') / '..' / game.name):
+        assert replace(base, path=path).variant == base.variant
+    assert replace(base, patches=(Path('a'),)).variant == replace(base, patches=(Path('a').absolute(),)).variant
 
     before = base.variant
     environment = rom_environment.current_environment()
@@ -240,14 +244,14 @@ def test_archive_paths_share_hashes(loader: Loader, tmp_path: Path) -> None:
 
 
 def test_relative_path_shares_hashes(loader: Loader, game: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''A relative path and the absolute path MUST share the selection, but not the metadata.'''
+    '''A relative path and the absolute path MUST share selection and metadata.'''
     monkeypatch.chdir(game.parent)
     with loader.open(LoadSettings(path=game), report=True) as cached:
         cached.rom()
         cached.report = {'path': str(game)}
     with loader.open(LoadSettings(path=Path(game.name)), report=True) as cached:
         assert cached.selection is not None
-        assert cached.report is None
+        assert cached.report == {'path': str(game)}
 
 
 def test_link_does_not_share(loader: Loader, game: Path, tmp_path: Path) -> None:
