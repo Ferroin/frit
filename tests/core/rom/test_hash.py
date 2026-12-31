@@ -57,10 +57,11 @@ from frit.core.rom.hash import (
     update_hashes,
     verify_recorded_hashes,
 )
-from frit.core.rom.trim import PaddedPart, Padding, TrimRules
+from frit.core.rom.trim import TrimRules
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
 lazy from frit.core.rom.cache import HashValue
+lazy from frit.core.rom.trim import PaddedPart, Padding
 lazy from frit.core.threads import reserve_threads, set_max_threads
 
 if TYPE_CHECKING:

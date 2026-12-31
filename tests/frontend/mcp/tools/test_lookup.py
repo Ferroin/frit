@@ -3,16 +3,15 @@
 
 '''Tests for the output of the MCP lookup tools for trimmed ROMs.'''
 
-import hashlib
-
 from typing import TYPE_CHECKING
+lazy import hashlib
 
-from frit.config import Config
-from frit.core.dat.base import MemoryDatabase
-from frit.core.dat.collection import DatabaseCollection
-from frit.core.dat.types import DatabaseEntry, EntryItem
-from frit.frontend.mcp.tools import create_tools, lookup
-from tests.helpers import synthetic_gba_rom
+lazy from frit.config import Config
+lazy from frit.core.dat.base import MemoryDatabase
+lazy from frit.core.dat.collection import DatabaseCollection
+lazy from frit.core.dat.types import DatabaseEntry, EntryItem
+lazy from frit.frontend.mcp.tools import create_tools, lookup
+lazy from tests.helpers import synthetic_gba_rom
 
 if TYPE_CHECKING:
     from pathlib import Path

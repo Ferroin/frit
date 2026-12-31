@@ -3,23 +3,24 @@
 
 '''Tests for matching ROMs that were trimmed by the tools listed in `tests/data/trim.md`.'''
 
-import hashlib
 import json
 
 from typing import TYPE_CHECKING, Final, TypedDict, cast
-from zlib import crc32
+lazy import hashlib
+
+lazy from zlib import crc32
 
 import pytest
 
-from frit.core.dat.base import MemoryDatabase
-from frit.core.dat.collection import DatabaseCollection
-from frit.core.dat.match import MatchKind, MatchSubject
-from frit.core.dat.types import DatabaseEntry, EntryItem
-from frit.core.registry import FORMAT_REGISTRY
-from frit.core.rom.base import ViewDerivation
-from frit.core.rom.trim import Padding
 from tests.conftest import TESTDATA
-from tests.trim_roms import TRIM_ROMS
+lazy from frit.core.dat.base import MemoryDatabase
+lazy from frit.core.dat.collection import DatabaseCollection
+lazy from frit.core.dat.match import MatchKind, MatchSubject
+lazy from frit.core.dat.types import DatabaseEntry, EntryItem
+lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ViewDerivation
+lazy from frit.core.rom.trim import Padding
+lazy from tests.trim_roms import TRIM_ROMS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -52,7 +53,7 @@ _FORMATS: Final = frozendict({
 # The last partition of this image is incomplete, so it does not have a valid structure.
 _UNRECOGNIZED: Final = frozenset({'retromultitools-3ds-tail.cci'})
 
-each_fixture = pytest.mark.parametrize('fixture', _FIXTURES, ids=lambda fixture: fixture['path'])
+EACH_FIXTURE: Final = pytest.mark.parametrize('fixture', _FIXTURES, ids=lambda fixture: fixture['path'])
 
 
 @pytest.fixture(scope='module')
@@ -74,14 +75,14 @@ def _open(path: Path) -> ROM:
     return cast('Callable[[Path], ROM]', cls)(path)
 
 
-@each_fixture
+@EACH_FIXTURE
 def test_fixture(fixture: _Fixture, get_test_data: Callable[[str], Path]) -> None:
     '''Each file MUST be as listed in the manifest, so that the results of the other tests are about the listed tools.'''
     data = get_test_data(f'trim/{fixture["path"]}').read_bytes()
     assert (len(data), hashlib.sha256(data).hexdigest()) == (fixture['size'], fixture['sha256'])
 
 
-@each_fixture
+@EACH_FIXTURE
 def test_trimmed_by_tool(fixture: _Fixture, get_test_data: Callable[[str], Path], full_dumps: DatabaseCollection) -> None:
     '''A trimmed ROM MUST match its own full dump and no other, unless the tool removed data or cut into a partition.'''
     path = get_test_data(f'trim/{fixture["path"]}')

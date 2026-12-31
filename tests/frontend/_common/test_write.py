@@ -9,7 +9,7 @@ import sys
 
 from concurrent.futures import BrokenExecutor, Future, ThreadPoolExecutor
 from dataclasses import replace
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Final, cast
 lazy import gzip
 lazy import pickle
 lazy import shutil
@@ -2487,10 +2487,10 @@ def test_shared_auxiliary(target: Target) -> None:
     assert target.observer.advanced == 4
 
 
-CCI = 'nintendo-3ds-cci'
-ZCCI = 'nintendo-3ds-zcci'
-CCI_SIZE = 0x80000
-GBA_SIZE = 0x20000
+CCI: Final = 'nintendo-3ds-cci'
+ZCCI: Final = 'nintendo-3ds-zcci'
+CCI_SIZE: Final = 0x80000
+GBA_SIZE: Final = 0x20000
 
 
 def _gba(untrim: bool) -> bytes:
