@@ -47,6 +47,7 @@ from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMap, HeaderFieldMeta, HeaderFields
+from ...rom.trim import TrimRules
 from ...types.format import PRIORITY_DIRECTORY, FormatMatch
 lazy from .wad import _aes_cbc_decrypt, _align, _ContentFS, _is_dsi_title, _Layout, _parse_contents, _read
 lazy from .._plugin.ds import dsi_common_key
@@ -1134,6 +1135,17 @@ _DSI_DIGITAL_EXTENSIONS: Final = frozenset({
 })
 
 
+def _declared_size(rom: ROM) -> int:
+    '''Return the size of the cartridge that the header of a Nintendo DS or DSi ROM states.'''
+    assert isinstance(rom, FlatROM)
+    return _parse_device_capacity(rom.headers[NDSHeader.META.name])
+
+
+# Full dumps of DS cartridges have 1 MiB to 512 MiB, and those of DSi cartridges 32 MiB to 512 MiB, always a power of two.
+_NDS_TRIMMING: Final = TrimRules(sizes=tuple(1 << shift for shift in range(20, 30)), declared_size=_declared_size)
+_DSI_TRIMMING: Final = TrimRules(sizes=tuple(1 << shift for shift in range(25, 30)), declared_size=_declared_size)
+
+
 class _NitroROMMixin(ROM, base=True):
     '''Mixin exposing a NitroROMImage as the `data` part and `filesystem` property when present.'''
     __slots__ = ()
@@ -1168,6 +1180,7 @@ class NintendoDS(
         DSiEnhancedHeader,
     ),
     file_size=NDS_FILE_SIZE,
+    trimming=_NDS_TRIMMING,
     ra_hash=RANDSHash,
     lr_crc=LibRetroCRC,
     converter=ROMConverter({
@@ -1207,6 +1220,7 @@ class NintendoDSi(
         DSiHeader,
     ),
     file_size=DSI_FILE_SIZE,
+    trimming=_DSI_TRIMMING,
     ra_hash=RANDSHash,
     lr_crc=LibRetroCRC,
     converter=ROMConverter({

@@ -40,6 +40,7 @@ if TYPE_CHECKING:
 
     from .hash import DeferredHash, FullHash
     from .header.core import FixedHeader, VariableHeader
+    from .trim import Padding
     from ..file.patch import Patch, PatchLimits
     from ..types.file import ROBinary
     from ..types.info import InfoDict
@@ -277,6 +278,13 @@ class FlatROM(
         if self.patches:
             derivations |= {ViewDerivation.PATCHED}
         return ROMView(name=data.name, role=ROMViewRole.DERIVED, data=data, part='data', derivations=derivations)
+
+    def padding_candidates(self: Self) -> tuple[Padding, ...]:
+        '''Return each padding that could turn the data of this ROM into that of a full dump, as described for ROM.
+
+           Sizes above the maximum of the `file_size` of the format are left out.'''
+        rules = self.META.trimming
+        return () if rules is None or self.patches else rules.candidates(self, max_size=self.META.file_size.maximum)
 
     @property
     def patches(self: Self) -> Sequence[Patch]:

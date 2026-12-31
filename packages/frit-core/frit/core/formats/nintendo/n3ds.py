@@ -18,6 +18,7 @@ from ..platform import Platform
 from ...rom.base import ROM, CanonicalData, CanonicalFile, ROMFile, ROMMedia, ViewDerivation
 from ...rom.convert import ROMConverter
 from ...rom.hash import DeferredHash, RANotSupported
+from ...rom.trim import TrimRules
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ...file import open_file
 lazy from ...file.expansion import check_expanded_size
@@ -88,6 +89,11 @@ def _align64(value: int) -> int:
     return (value + 0x3f) & ~0x3f
 
 
+def _ncsd_media_size(header: bytes) -> int:
+    '''Return the size of the cartridge that an NCSD header states.'''
+    return int.from_bytes(header[0x104:0x108], 'little') << (9 + header[0x18e])
+
+
 def _validate_ncsd(file: ROBinary) -> tuple[tuple[int, int], ...]:
     header = _read_at(file, 0, _NCSD_HEADER_SIZE)
     if header[0x100:0x104] != b'NCSD':
@@ -98,7 +104,7 @@ def _validate_ncsd(file: ROBinary) -> tuple[tuple[int, int], ...]:
         raise ValueError('Invalid NCSD media unit size')
 
     size = _size(file)
-    media_size = int.from_bytes(header[0x104:0x108], 'little') << (9 + unit_shift)
+    media_size = _ncsd_media_size(header)
     partitions = tuple(
         (start << (9 + unit_shift), length << (9 + unit_shift))
         for start, length in _MEDIA_EXTENT.iter_unpack(header[0x120:0x160])
@@ -693,6 +699,15 @@ class LibRetro3DSID(
         return self.__value
 
 
+def _declared_size(rom: ROM) -> int:
+    '''Return the size of the cartridge that the header of a cartridge image states.'''
+    return _ncsd_media_size(_read_at(rom['data'], 0, _NCSD_HEADER_SIZE))
+
+
+# Full dumps of 3DS cartridges have 128 MiB to 4 GiB, always a power of two.
+_CARTRIDGE_SIZES: Final = tuple(1 << shift for shift in range(27, 33))
+
+
 class Nintendo3DSCCI(
     _Cartridge,
     name='Nintendo 3DS Cartridge Dump (CCI)',
@@ -705,6 +720,7 @@ class Nintendo3DSCCI(
     lr_crc=LibRetro3DSID,
     supports_softpatching=False,
     converter=ROMConverter({_ZCCI_ID: _from_z3ds('ZCCI')}),
+    trimming=TrimRules(sizes=_CARTRIDGE_SIZES, declared_size=_declared_size),
 ):
     '''An uncompressed NCSD cartridge image.'''
 
@@ -729,6 +745,13 @@ class Nintendo3DSZCCI(
     lr_crc=LibRetro3DSID,
     supports_softpatching=False,
     converter=ROMConverter({_CCI_ID: _to_z3ds(b'NCSD')}),
+    trimming=TrimRules(
+        sizes=_CARTRIDGE_SIZES,
+        declared_size=_declared_size,
+        part='data',
+        part_format=_CCI_ID,
+        derivations=frozenset({ViewDerivation.DECOMPRESSED}),
+    ),
 ):
     '''An NCSD cartridge image stored in an Azahar Z3DS wrapper.'''
 

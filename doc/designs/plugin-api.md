@@ -13,7 +13,7 @@ parses ROM filenames, and matches collections against DAT (ROM catalog and check
 databases. Almost all format support and managed database support in FRIT—including the built-in implementations—is
 delivered through its plugin system.
 
-This document is a baseline design document for the plugin APIs at version `1.2`. It records the problem the plugin
+This document is a baseline design document for the plugin APIs, updated to version `1.6`. It records the problem the plugin
 system solves, its invariants, its architecture across three layers, the trade-offs behind the current design, and the
 code inventory that implements it:
 
@@ -99,8 +99,9 @@ import-time globals creates five concrete problems:
   `PluginManager` instances for plugin lifecycle and configuration via `ContextVar` activation (note that default format
   registries remain process-global unless isolated registries are wired explicitly; see Risks & Mitigations).
 - **Versioned plugin API contract:** enforce inclusive `(major, minor)` API version bounds before invoking module
-  factories, allowing backwards-compatible minor additions (such as `1.1` cache actions and `1.2` output extensions) while
-  rejecting incompatible majors.
+  factories, allowing backwards-compatible minor additions while rejecting incompatible majors. The additions so far are
+  cache actions (`1.1`), output extensions (`1.2`), roles of auxiliary files (`1.3`), canonical data (`1.4`), the derived
+  libretro ID (`1.5`), and trimming rules (`1.6`).
 - **Manager-isolated inspection and validation:** let frontends (`frit plugins`, `frit config check`, `frit config setup`,
   and MCP config tools) inspect available plugins, validate configuration options, and report missing `config_requirements`
   without instantiating or loading plugins into `PLUGIN_MANAGER`.
@@ -118,7 +119,7 @@ import-time globals creates five concrete problems:
   points and loads configured module names, but does not install or manage Python packages.
 - **User-facing CLI or MCP command plugins:** the plugin API covers the six `PluginKind` capabilities (`ROM`, `PATCH`,
   `CONTAINER`, `DAT`, `NAMING`, `DATABASE`). Adding new CLI subcommands or MCP tools is out of scope.
-- **Proposing breaking changes to plugin API `1.2`:** this document captures the current as-implemented design as a
+- **Proposing breaking changes to plugin API `1.6`:** this document captures the current as-implemented design as a
   baseline for future reviews and changes.
 
 ## Open Questions
@@ -728,6 +729,11 @@ of delegating version transitions to `rom_info_cache_action()`.
 
 ## Future Improvements
 
+- **Loading a ROM with its padding (planned for version `2.0`):** Formats state how to restore trimmed ROMs with
+  `trimming` rules, and FRIT exposes the full data as a named part of the ROM, such as `untrimmed-8388608-ff`. Version `2.0`
+  is planned to replace these parts with an argument for loading a ROM with its padding, as patches are applied today, so
+  that the whole ROM behaves as the full dump and converters need no temporary file. This needs a major version, as every
+  ROM format has to support the argument. See [doc/designs/trim-detection.md](trim-detection.md).
 - **Manager-scoped or context-aware registries:** Bind format and naming registries to each `PluginManager` (or route
   top-level registry lookups through `active_plugin_manager()`) so `PluginManager.activate()` isolates format
   registrations, priorities, and preferred extensions alongside plugin lifecycle and configuration.
@@ -763,7 +769,7 @@ of delegating version transitions to `rom_info_cache_action()`.
 
 ## Detailed Implementation Plan
 
-Because this document baselines the plugin APIs at version `1.2`, no production code changes are proposed; the change
+Because this document describes the existing plugin APIs, no production code changes are proposed; the change
 boundary for this document is `doc/designs/plugin-api.md` alone (`REUSE.toml` already covers `doc/**.md`, so no
 licensing manifest update is needed). The inventory below maps the files that implement, integrate, test, and document
 the current design.

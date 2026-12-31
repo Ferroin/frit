@@ -84,6 +84,9 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
     `frit.core.rom.helpers.riff`: base classes and readers for cartridge/flat images, optical disc images (including
     CHD, RVZ, WIA, ISO, BIN/CUE, GDI, CDI, MDS/MDF, NRG, TOC, CloneCD, and ECM), magnetic disk images, executables, and
     RIFF containers.
+  - `frit.core.rom.trim`: `TrimRules`, with which a format says how to restore the padding that was trimmed from its ROMs,
+    `Padding`, `PaddedPart`, and `padded_crc32()`. `ROM.padding_candidates()` returns what the padding of a ROM could be, and
+    `ROM.untrimmed_view()` the full data for one of these candidates.
   - `frit.core.rom.optical.sheet`: `referenced_names()`, which returns the names of the files that a CUE, GDI, TOC, CCD, or
     MDS file refers to without opening them.
   - `frit.core.rom.optical.block`, `frit.core.rom.optical.isz`, `frit.core.rom.optical.bootable_cd`, and
@@ -104,9 +107,10 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
     `verify_recorded_hashes()` verifies the checksums recorded by archives for one block of code, and
     `set_verify_recorded_hashes()` for the whole process.
     `Hashes.known()` returns the hashes computed so far as `HashValue` objects, and `Hashes.preload()` uses such values
-    for the same data instead of computing them again. `Hashes.match_digests()` returns the digests of one of
-    `ROM.match_views` and keeps them with the others. `Hashes.compute_within()` runs all computations in a given context
-    manager while it is active, for example to record the files that they read.
+    for the same data instead of computing them again.
+    `Hashes.match_digests()` returns the digests of one of `ROM.match_views`, or of a view from
+    `ROM.untrimmed_view()`, and keeps them with the others. `Hashes.compute_within()` runs all computations in a given
+    context manager while it is active, for example to record the files that they read.
   - `frit.core.rom.convert`: `ROMConverter` and conversion helpers.
   - `frit.core.rom.cache`: `ROMDiskCache`, a disk cache of the formats, hashes, and metadata of ROMs that threads and
     processes can share. `lookup()` and `lookup_many()` return a `LookupResult` for each `LookupRequest`, and `store()`
