@@ -23,8 +23,7 @@ import re
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, Self
-from zlib import crc32
-lazy from zlib import crc32_combine
+lazy from zlib import crc32, crc32_combine
 
 from .base import ROMPart
 lazy from ..util import stream_lock
@@ -249,8 +248,11 @@ def padded_crc32(crc: int, size: int, padding: Padding) -> int:
     '''Return the CRC32 of data followed by its padding, without reading or building either.
 
        `crc` and `size` are the CRC32 and the size in bytes of the data
-       without the padding. Raises ValueError if the data is larger than the
-       full dump.'''
+       without the padding. Raises ValueError if this size is negative, or
+       larger than that of the full dump.'''
+    if size < 0:
+        raise ValueError(f'The size of the data must not be negative: {size}')
+
     count = padding.size - size
     if count < 0:
         raise ValueError(f'The data ({size} bytes) is larger than the full dump ({padding.size} bytes)')

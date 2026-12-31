@@ -6,33 +6,41 @@
    Each rule is tested with databases held in memory and with cached ones, which use separate code to look up candidates.'''
 
 import hashlib
-import logging
-import re
 
 from typing import TYPE_CHECKING, Final, Self
 from zlib import crc32
+lazy import logging
+lazy import re
+
+lazy from concurrent.futures import ThreadPoolExecutor
+lazy from dataclasses import replace
+lazy from threading import Barrier
 
 import pytest
 
-from frit.core.dat.base import MemoryDatabase, ROMDatabase
-from frit.core.dat.collection import DatabaseCollection
-from frit.core.dat.filter import EntryFilter
-from frit.core.dat.formats import frit_cache
-from frit.core.dat.formats.frit_cache import DATCache, write_cache
-from frit.core.dat.match import MatchKind, MatchSubject
-from frit.core.dat.types import FILE_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind
-from frit.core.rom.base import FileSizeConstraint, ROMMedia, ROMViewRole, ViewDerivation
+from frit.core.dat.match import MatchKind
+from frit.core.dat.types import FILE_HASHES, EntryItem, ItemKind
+from frit.core.rom.base import FileSizeConstraint, ROMMedia
 from frit.core.rom.flat import FlatROM
 from frit.core.rom.hash import LibRetroCRC, RAFullMD5
-from frit.core.rom.trim import PaddedPart, Padding, TrimRules
+from frit.core.rom.trim import TrimRules
 lazy from frit.core.dat.assembly import GameAssembler, match_records
+lazy from frit.core.dat.base import MemoryDatabase, ROMDatabase
+lazy from frit.core.dat.collection import DatabaseCollection
+lazy from frit.core.dat.filter import EntryFilter
+lazy from frit.core.dat.formats import frit_cache
+lazy from frit.core.dat.formats.frit_cache import DATCache, write_cache
+lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.dat.retroachievements.api import Console
 lazy from frit.core.dat.retroachievements.cache import RetroAchievementsCache
 lazy from frit.core.dat.retroachievements.database import RetroAchievementsCached
+lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, SupportStatus
+lazy from frit.core.rom.base import ROMView, ROMViewRole, ViewDerivation
+lazy from frit.core.rom.trim import PaddedPart, Padding
 lazy from tests.core.dat.retroachievements.helpers import seed_cache
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
     from pathlib import Path
 
     from frit.core.dat.match import DatabaseMatch
@@ -204,6 +212,32 @@ def test_combined_with_identifier(make: MakeDatabase, rom: _Trimmed) -> None:
     assert [(i.matched, i.view is None) for i in found.items] == [({'crc32', 'sha1'}, False), ({'retroachievements_hash'}, True)]
 
 
+@pytest.mark.parametrize(('own', 'expected'), ((None, 'unsupported'), ('supported', 'supported')))
+def test_combined_with_other_file(own: str | None, expected: str, make: MakeDatabase, rom: _Trimmed) -> None:
+    '''The status of a file that matched by an identifier MUST be kept if another file of the entry matches by its data.'''
+    identifier = {'retroachievements_hash': hashlib.md5(STORED, usedforsecurity=False).hexdigest()}
+    other = replace(item(b'other', name='other.bin', other=identifier), dump_status=DumpStatus.BAD, support=SupportStatus.UNSUPPORTED)
+    database = make(entry('Game', replace(item(full()), support=None if own is None else SupportStatus(own)), other))
+    found, = match(rom, database)
+    assert (found.kind, found.identifiers, found.missing) == (MatchKind.PARTIAL, {'retroachievements_hash'}, ('other.bin',))
+    assert (found.bad_dump, found.support) == (True, expected)
+
+
+def test_combined_details(rom: _Trimmed, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The details that a database gives for the weaker match MUST be kept, unless it gives others for the match by data.'''
+    original = MemoryDatabase.match_subject
+
+    def match_subject(self: MemoryDatabase, subject: MatchSubject, /, *, minimum: MatchKind) -> tuple[DatabaseMatch, ...]:
+        return tuple(
+            replace(found, details=frozendict({found.kind.name: 1, 'kind': found.kind.name}))
+            for found in original(self, subject, minimum=minimum)
+        )
+
+    monkeypatch.setattr(MemoryDatabase, 'match_subject', match_subject)
+    found, = match(rom, MemoryDatabase((entry('game', item(full())),)), minimum=MatchKind.NAME)
+    assert found.details == {'NAME': 1, 'DERIVED': 1, 'kind': 'DERIVED'}
+
+
 def test_minimum(make: MakeDatabase, rom: _Trimmed) -> None:
     '''Matches weaker than asked for MUST be left out, and an exact match MUST NOT start the search.'''
     database = make(entry('Set', item(full()), item(b'other')), entry('Game', item(full())))
@@ -262,9 +296,9 @@ class _Reads:
         from frit.core.rom.hash import Hashes
         original = Hashes.match_digests
 
-        def match_digests(hashes: Hashes, view: object, names: tuple[str, ...], /) -> object:
-            self.parts.append(getattr(view, 'part'))
-            return original(hashes, view, names)  # type: ignore[arg-type]
+        def match_digests(hashes: Hashes, view: ROMView, names: Iterable[str], /) -> frozendict[str, str]:
+            self.parts.append(view.part)
+            return original(hashes, view, names)
 
         monkeypatch.setattr(Hashes, 'match_digests', match_digests)
 
@@ -282,6 +316,32 @@ def test_work(items: tuple[EntryItem, ...], parts: list[str], make: MakeDatabase
     reads = _Reads(monkeypatch)
     DatabaseCollection((make(entry('Game', *items)), make(entry('Game', *items)))).match_subject(MatchSubject(rom))
     assert reads.parts == parts
+
+
+def test_work_of_batch(make: MakeDatabase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The full data of a ROM MUST NOT be hashed because of the hashes that are selected for another ROM of the batch.'''
+    reads = _Reads(monkeypatch)
+    subjects = [MatchSubject(load(tmp_path, name=f'{name}.bin'), (name,)) for name in ('md5', 'sha1')]
+    found = DatabaseCollection((make(entry('Game', item(full(), 'sha1'))),)).match_subjects(subjects)
+    assert [[match.kind for match in matches] for matches in found] == [[], [MatchKind.DERIVED]]
+    assert reads.parts == ['untrimmed-64-00', 'untrimmed-64-ff']
+
+
+def test_weak_hashes_alone(make: MakeDatabase, rom: _Trimmed, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The candidates of a ROM MUST NOT be determined if no hash is selected that can prove a match.'''
+    calls: list[object] = []
+    original = _Trimmed.padding_candidates
+
+    def padding_candidates(self: _Trimmed) -> tuple[Padding, ...]:
+        calls.append(self)
+        return original(self)
+
+    monkeypatch.setattr(_Trimmed, 'padding_candidates', padding_candidates)
+    database = make(entry('Game', item(full())))
+    assert match(rom, database, hashes=('crc32',)) == ()
+    assert calls == []
+    assert len(match(rom, database, hashes=('crc32', 'sha1'))) == 1
+    assert calls
 
 
 def test_patched(make: MakeDatabase, tmp_path: Path) -> None:
@@ -325,6 +385,54 @@ def test_unreadable_crc32(rom: _Trimmed, monkeypatch: pytest.MonkeyPatch, caplog
     monkeypatch.setattr(type(rom.hashes), 'match_digests', fail)
     assert subject.candidate_crc32(subject.candidates[0]) is None
     assert (subject.candidates, len(caplog.records)) == ((), 1)
+
+
+def test_unreadable_without_crc32s(
+    tmp_path: Path, rom: _Trimmed, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''The files without a CRC32 MUST NOT be looked for in a cached database if the ROM cannot be read.'''
+    def fail(*args: object) -> None:
+        raise ValueError('broken')
+
+    read: list[int] = []
+    original = getattr(DATCache, '_DATCache__load_chunk')
+
+    def load_chunk(self: DATCache, number: int, *args: object) -> object:
+        read.append(number)
+        return original(self, number, *args)
+
+    entries = (entry('No CRC32', item(full(), 'sha1')), entry('CRC32', item(b'x' * 64)))
+    cache = DATCache(write_cache(MemoryDatabase(entries), tmp_path / 'cache'))
+    monkeypatch.setattr(DATCache, '_DATCache__load_chunk', load_chunk)
+    # No file has the size of the ROM, so it is only read for the search.
+    monkeypatch.setattr(type(rom.hashes), 'match_digests', fail)
+    assert DatabaseCollection((cache,)).match_subject(MatchSubject(rom)) == ()
+    assert [record.getMessage() for record in caplog.records] == [f'Could not check whether {rom.path} is trimmed: broken']
+    assert read == []
+
+
+def test_threads(make: MakeDatabase, tmp_path: Path) -> None:
+    '''ROMs and databases that several threads share MUST give the same matches as with one thread.'''
+    used = [STORED + bytes((i + 1,)) for i in range(4)]
+    subjects = [MatchSubject(load(tmp_path, data, f'{i}.bin')) for i, data in enumerate(used)]
+    databases = [
+        make(*(entry(f'Game {i}', item(full(size, data=data), *names)) for i, data in enumerate(used)))
+        for size in (64, 128) for names in (('sha1',), ('crc32', 'sha1'))
+    ]
+    # The file with a CRC32 makes the search look for the sizes of those that have none.
+    databases.append(make(entry('Other', item(b'x' * 64)), *(entry(f'Game {i}', item(full(data=data), 'sha1')) for i, data in enumerate(used))))
+    collection = DatabaseCollection(databases)
+    count = 8
+    start = Barrier(count)
+
+    def run(number: int) -> list[list[str]]:
+        start.wait()
+        order = [(i + number) % len(subjects) for i in range(len(subjects))]
+        found = dict(zip(order, collection.match_subjects([subjects[i] for i in order]), strict=True))
+        return [[match.entry.name for match in found[i]] for i in range(len(subjects))]
+
+    with ThreadPoolExecutor(count) as pool:
+        assert list(pool.map(run, range(count))) == [[[f'Game {i}'] * 5 for i in range(4)]] * count
 
 
 def test_readable(rom: _Trimmed, monkeypatch: pytest.MonkeyPatch) -> None:

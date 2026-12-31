@@ -466,35 +466,29 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
            Only the matches by restored data are returned. There are none
            for a ROM that a file in the database matches by the data that it
            has, or if the database has no strong hash that is selected.'''
-        if not self._can_prove_padding(subjects, self.recorded_hashes):
-            return ((),) * len(subjects)
-
-        index = self._index
-        ret = []
+        ret: list[tuple[DatabaseMatch, ...]] = []
 
         for subject in subjects:
-            paddings = self._possible_paddings(subject, index, self._entry, lambda: index.sizes_without_crc32)
+            if not self._can_prove_padding(subject, self.recorded_hashes):
+                ret.append(())
+                continue
+
+            index = self._index
+            paddings = self._possible_paddings(
+                subject, self._unmatched_paddings(subject, index, self._entry), index, lambda: index.sizes_without_crc32,
+            )
             ret.append(self.match_subject(subject.with_candidates(paddings), minimum=MatchKind.PARTIAL) if paddings else ())
 
         return tuple(ret)
 
     @staticmethod
-    def _can_prove_padding(subjects: Sequence[MatchSubject], recorded: Collection[str], /) -> bool:
-        '''Return whether any of the `recorded` hashes is selected, and can prove that restored data is right.'''
-        return any(name in recorded and name not in WEAK_HASHES for subject in subjects for name in subject.hashes)
+    def _can_prove_padding(subject: MatchSubject, recorded: Collection[str], /) -> bool:
+        '''Return whether any of the `recorded` hashes is selected for a ROM, and can prove that restored data is right.'''
+        return any(name in recorded and name not in WEAK_HASHES for name in subject.hashes)
 
     @staticmethod
-    def _possible_paddings(
-        subject: MatchSubject,
-        index: _MatchIndex,
-        entry_at: Callable[[int], DatabaseEntry],
-        sizes_without_crc32: Callable[[], Collection[int]],
-        /,
-    ) -> tuple[Padding, ...]:
-        '''Return the candidates of a ROM that its data has to be hashed for, or none if a file matches the data that it has.
-
-           `sizes_without_crc32` returns the sizes described for
-           _DatabaseIndex, and is only called if the CRC32 of a candidate is not recorded.'''
+    def _unmatched_paddings(subject: MatchSubject, index: _MatchIndex, entry_at: Callable[[int], DatabaseEntry], /) -> tuple[Padding, ...]:
+        '''Return the candidates of a ROM whose size is recorded, or none if a file matches the data that it has.'''
         paddings = tuple(padding for padding in subject.candidates if index.has_size(padding.size))
 
         if not paddings or any(
@@ -503,12 +497,28 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
         ):
             return ()
 
+        return paddings
+
+    @staticmethod
+    def _possible_paddings(
+        subject: MatchSubject, paddings: Iterable[Padding], index: _MatchIndex, sizes_without_crc32: Callable[[], Collection[int]], /,
+    ) -> tuple[Padding, ...]:
+        '''Return those of the given candidates of a ROM that its data has to be hashed for, or none if the ROM cannot be read.
+
+           `sizes_without_crc32` returns the sizes described for
+           _DatabaseIndex, and is only called if the CRC32 of a candidate is not recorded.'''
         ret = []
 
         for padding in paddings:
-            crc32 = subject.candidate_crc32(padding) if 'crc32' in index.hash_names else None
+            if 'crc32' in index.hash_names:
+                if (crc32 := subject.candidate_crc32(padding)) is None:
+                    return ()
 
-            if (crc32 is not None and index.locations('crc32', crc32)) or padding.size in sizes_without_crc32():
+                if index.locations('crc32', crc32):
+                    ret.append(padding)
+                    continue
+
+            if padding.size in sizes_without_crc32():
                 ret.append(padding)
 
         return tuple(ret)
