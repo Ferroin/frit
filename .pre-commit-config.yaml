@@ -50,7 +50,7 @@ repos:
               (if type == "array" then map(.path) else .vectors | map(.name) end) |
               if all(.[]; type == "string") and . == sort then true
               else error("\($file): records must be sorted by path or name") end)
-        files: '^tests/(data/roms|core/file/patch/(bsdiff|rup)_vectors)\.json$'
+        files: '^tests/(data/(roms|trim/manifest)|core/file/patch/(bsdiff|rup)_vectors)\.json$'
       - id: format-doc-booleans
         name: Format documentation uses Yes and No
         language: system
