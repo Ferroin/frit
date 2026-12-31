@@ -6,7 +6,7 @@
 import os
 
 from dataclasses import replace
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Final, cast
 lazy import errno
 lazy import gzip
 lazy import hashlib
@@ -64,8 +64,8 @@ if TYPE_CHECKING:
     from frit.frontend._common.plan import Plan
     from frit.frontend._common.write import ManageSummary
 
-CCI_RWT = 'nintendo-3ds-cci-rom-weaver-trimmed'
-ZCCI_RWT = 'nintendo-3ds-zcci-rom-weaver-trimmed'
+CCI_RWT: Final = 'nintendo-3ds-cci-rom-weaver-trimmed'
+ZCCI_RWT: Final = 'nintendo-3ds-zcci-rom-weaver-trimmed'
 
 
 class Frontend(ManageFrontend):
