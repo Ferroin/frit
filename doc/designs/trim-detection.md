@@ -1225,7 +1225,8 @@ the commit that changes the behavior they cover. These short names are used in p
   platform. Load the output of `--untrim` in igir with `--trim-scan-files never`, or in
   RomVault, two other ROM managers, which must accept all of it.
 - **By hand, before PR 4 is merged:**
-  - Restore files from the browser version of Rom Weaver, including one in a ZCCI, and compare them with the originals.
+  - Restore files that Rom Weaver trimmed, including one in a ZCCI, and compare them with the originals. This was only
+    done with its command line version. Files from its browser version are untested, by decision of the author.
   - Compare the time of `manage --dat none` with `main` for a folder of ROMs in ZIP files. If it takes more than twice
     as long, files of a known size are not checked for a footer.
 - **By hand, before PR 5 is merged:** let Rom Weaver restore files that FRIT trimmed.
