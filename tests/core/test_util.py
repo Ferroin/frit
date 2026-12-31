@@ -17,6 +17,7 @@ lazy import weakref
 lazy from annotationlib import Format
 lazy from collections.abc import Mapping
 lazy from zipfile import ZipFile
+lazy from zlib import crc32, crc32_combine
 
 import pytest
 
@@ -27,6 +28,7 @@ lazy from frit.core.util import (
     CORE_PREFIX,
     ReflinkUnsupported,
     bytes_to_iec,
+    combine_crc32,
     copy_file_data,
     file_size,
     get_sig,
@@ -2087,3 +2089,27 @@ def test_warn_with_cause_location() -> None:
     assert caught[0].filename == __file__
     assert isinstance(caught[0].message, PluginWarning)
     assert caught[0].message.__cause__ is cause
+
+
+@pytest.mark.parametrize('length', (0, 1, 2 ** 30 - 1, 2 ** 30, 2 ** 30 + 1, 2 ** 31 - 1, 2 ** 31, 2 ** 31 + 1))
+def test_combine_crc32(length: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The CRC32 of combined data MUST be right for any length, with only lengths that zlib accepts on every platform.'''
+    lengths = []
+
+    def combine(first: int, second: int, length: int) -> int:
+        lengths.append(length)
+        return crc32_combine(first, second, length)
+
+    monkeypatch.setattr(export_module, 'crc32_combine', combine)
+    block = bytes(range(256)) * 65536
+    second, expected = 0, crc32(b'first')
+    for size in (len(block),) * (length // len(block)) + (length % len(block),):
+        second, expected = crc32(block[:size], second), crc32(block[:size], expected)
+    assert combine_crc32(crc32(b'first'), second, length) == expected
+    assert max(lengths) < 2 ** 31
+
+
+def test_combine_crc32_of_negative_length() -> None:
+    '''A negative length MUST be rejected.'''
+    with pytest.raises(ValueError, match='must not be negative'):
+        combine_crc32(0, 0, -1)

@@ -6,7 +6,6 @@
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Final, Protocol, Self, cast
 lazy from contextlib import ExitStack
-lazy from zlib import crc32_combine
 
 from ..node import Archive
 lazy from ..exceptions import ContainerError
@@ -14,7 +13,7 @@ lazy from ..expansion import LimitedExpansionWriter, check_expanded_size
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...rom.hash import ContainerHash, RecordedDigest
 lazy from ...types.format import FormatMatch
-lazy from ...util import open_shared
+lazy from ...util import combine_crc32, open_shared
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
@@ -188,7 +187,7 @@ class NativeArchive(Archive, base=True):
         for _, _, entry in parts[1:]:
             if entry.crc32 is None:
                 return None
-            checksum = crc32_combine(checksum, entry.crc32, entry.size)
+            checksum = combine_crc32(checksum, entry.crc32, entry.size)
         return checksum
 
     def member_digests(self: Self, member: str) -> Mapping[str, RecordedDigest]:
