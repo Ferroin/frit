@@ -200,6 +200,17 @@ def test_patched(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
             _open(f'nintendo-gameboy-advance{SUFFIX}', path, autopatch=True)
 
 
+@pytest.mark.parametrize('autopatch', (False, True))
+@each_flat_file
+def test_candidates_without_patches(
+    name: str, original: str, untrimmed: str, autopatch: bool, get_test_data: Callable[[str], Path],
+) -> None:
+    '''The full dump MUST be compared with DATs if patches are looked for, but there are none.'''
+    rom = _open(untrimmed + SUFFIX, get_test_data(f'trim/rom-weaver-footer-{name}'), autopatch=autopatch)
+    candidate, = rom.padding_candidates()
+    assert candidate == Padding(size=TRIM_ROMS[original].size, byte=TRIM_ROMS[original].byte)
+
+
 @pytest.mark.parametrize('untrimmed', sorted({entry[2] for entry in FILES}))
 def test_metadata(untrimmed: str) -> None:
     '''The formats MUST only differ from their untrimmed counterparts where the footer requires it.'''

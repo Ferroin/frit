@@ -1738,6 +1738,17 @@ def test_footer(
     assert library.skipped(result) == {}
 
 
+@pytest.mark.parametrize('untrim', (True, False))
+def test_footer_of_cartridge(untrim: bool, library: Library) -> None:
+    '''The full dump of a ROM that can be patched MUST match a DAT as well.'''
+    data = _with_footer(_gba(), GBA_SIZE)
+    library.dat('dat', {'Game': {'game.gba': _gba(GBA_SIZE)}})
+    library.write('rom.gba', data)
+    file, = library.select(untrim=untrim).games[0].files
+    assert file.trim_result is (TrimResult.UNTRIMMED if untrim else TrimResult.KEPT)
+    assert _read(file.sources[0]) == (_gba(GBA_SIZE) if untrim else data)
+
+
 def test_footer_with_unknown_converter(library: Library, cci: bytes, monkeypatch: pytest.MonkeyPatch) -> None:
     '''The full dump MUST be converted if the target format does not support files with a footer.'''
     library.write('rom.cci', _with_footer(cci, CCI_SIZE))
