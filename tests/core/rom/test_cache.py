@@ -309,6 +309,32 @@ def test_commit_cleanup(caches: Caches, can_clean: bool, monkeypatch: pytest.Mon
         assert cache.commit((caches.result('later', CRC32),)) == (0, False)
 
 
+def test_commit_refreshes_generation_after_cleanup(caches: Caches, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''If cleanup replaces the database, failure handling uses the generation of the retry.'''
+    caches.fill([f'game{index}' for index in range(100)])
+    cache = caches.open(max_size=caches.used_size() // 2)
+    original_generation = getattr(cache, '_ROMDiskCache__generation')
+    seen: list[int] = []
+
+    def replace_database(self: ROMDiskCache, *_args: object) -> bool:
+        getattr(self, '_ROMDiskCache__replace')(original_generation)
+        return True
+
+    def fail(_transaction: object, _result: object) -> None:
+        raise PermissionError('test: retry failed after replacing database')
+
+    def handle(_self: ROMDiskCache, _error: Exception, generation: int) -> None:
+        seen.append(generation)
+
+    monkeypatch.setattr(cache_module, '_check_database', lambda _path: True)
+    monkeypatch.setattr(ROMDiskCache, '_ROMDiskCache__clean', replace_database)
+    monkeypatch.setattr(cache_module._Transaction, 'store', fail)
+    monkeypatch.setattr(ROMDiskCache, '_ROMDiskCache__handle', handle)
+
+    assert cache.commit((caches.result('new', CRC32),)) == (0, False)
+    assert seen == [original_generation + 1]
+
+
 def test_commit_write_failure(caches: Caches, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     '''A non-busy failure disables future writes and does not report a successful commit.'''
     def deny(_transaction: object, _result: object) -> None:

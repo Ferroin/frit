@@ -14,7 +14,7 @@ lazy from frit.core.file.patch import get_autopatches
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.cache import HashValue, LookupRequest, ROMResult, Selection
 lazy from frit.core.rom.cartridge.rom_weaver import untrimmed_format
-lazy from frit.core.rom.hash import HASH_SELECTORS
+lazy from frit.core.rom.hash import HASH_SELECTORS, select_hashes
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.types.format import FormatMatch
 lazy from frit.core.util import path_dependencies_unchanged, path_fingerprint
@@ -22,7 +22,6 @@ lazy from frit.core.util import path_dependencies_unchanged, path_fingerprint
 lazy from .plan import PlannedArchive, PlannedConversion, PlannedOutput
 lazy from .rom_cache import CachedROMs, LoadSettings, _split_member, open_rom_cache, selection_allowed, selection_patch_names
 lazy from .rom_environment import current_environment, record_environment
-lazy from .rom_info import _split_report
 lazy from .scan import RunCancelled, ScanCache, ScanOptions, load_rom, scan_path, scan_root
 lazy from .selection import TrimResult
 lazy from .write import StopReason
@@ -31,6 +30,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
     from concurrent.futures import Executor
     from pathlib import Path
+    from typing import Final
 
     from frit.core.rom.base import ROM
 
@@ -45,7 +45,7 @@ class CachePreload(StrEnum):
     FULL = 'full'
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class PreloadResult:
     '''Committed ROM counts and any interruption during preloading.'''
     preloaded: int = 0
@@ -129,7 +129,7 @@ def _transfer(
             if (copied_archive or 'container/' not in value.view)
             and (path.name == source.path.name or not value.view.startswith('match/'))
         )
-    if len(paths) == 1:
+    if len(paths) == 1 and len(source.rom_paths) <= 1:
         existing = {(value.view, value.algorithm) for value in hashes}
         hashes += tuple(
             HashValue(view='rom', algorithm=name, value=value, size=output.size)
@@ -154,7 +154,7 @@ def _transfer(
 
 def _scan_output(
     path: Path, options: ScanOptions, hashes: tuple[str, ...], match_hashes: tuple[str, ...],
-) -> tuple[ROMResult, ...]:
+) -> tuple[tuple[Path, ROMResult], ...]:
     cache = open_rom_cache(options.cache) if options.cache is not None else None
     with ExitStack() as stack:
         roms = CachedROMs(cache, stack, readonly=True)
@@ -168,32 +168,30 @@ def _scan_output(
                 continue
             cached, = scan_cache.look_up(((current, None),))
 
-            def describe(path: Path, _level: FormatMatch, formats: tuple[type[ROM], ...], /, *, chosen: str | None) -> tuple[ROM, ...]:
+            def describe(path: Path, _level: FormatMatch, formats: tuple[type[ROM], ...], /, *, chosen: str | None) -> tuple[Path, ...]:
                 rom = load_rom(path, formats, options, chosen=chosen)
                 with cached.track():
-                    report = rom.serializable_info_with_hashes(hashes)
-                    values: list[HashValue] = []
-                    cached.report = _split_report(report, values)
-                    cached.add_hashes(values)
+                    with select_hashes(hashes):
+                        _ = rom.hashes.info
                     MatchSubject(rom, match_hashes).readable()
-                return (rom,)
+                return (rom.primary_path,)
 
             result = scan_path(current, options, FormatMatch.POSSIBLE_MATCH, describe, cached=cached)
             if result.tied:
                 result = scan_path(current, options, FormatMatch.POSSIBLE_MATCH, describe, chosen=min(result.tied), cached=cached)
             if result.items:
-                loaded.append((current, cached))
+                loaded.append((current, result.items[0], cached))
             claimed.update(result.claims)
             pending.extend(result.children)
         return tuple(
-            record for current, cached in loaded
+            (primary, record) for current, primary, cached in loaded
             if current not in claimed and (record := cached._result()) is not None
         )
 
 
 def _copy_records(
     records: tuple[ROMResult, ...], unit: WrittenOutput, options: ScanOptions,
-) -> tuple[ROMResult, ...]:
+) -> tuple[tuple[Path, ROMResult], ...]:
     '''Reuse the cache results of an earlier published copy of the same output.'''
     if not records or len(unit.fingerprints) != len(unit.paths) or not path_dependencies_unchanged(unit.fingerprints):
         return ()
@@ -221,13 +219,13 @@ def _copy_records(
             return ()
         if any(state is None or state[0] != file for file, state in files):
             return ()
-        copied.append(replace(
+        copied.append((path, replace(
             record, path=settings.source, content_key=settings.content_key(selection),
             selection_key=settings.selection_key, dependencies=files,
             hashes=tuple(value for value in record.hashes if not value.view.startswith('match/') or primary.name == record.path.name),
             selection_dependencies=(*files, *((name, path_fingerprint(name)) for name in names)),
             variant=None, report=None, report_dependencies=(),
-        ))
+        )))
     return tuple(copied)
 
 
@@ -244,9 +242,9 @@ def preload_written_roms(
     if cache is None:
         return PreloadResult()
 
-    reused: set[bytes] = set()
+    reused: set[Path] = set()
     complete: set[Path] = set()
-    required = {HASH_SELECTORS[name] for name in (*hashes, *match_hashes)}
+    required = {HASH_SELECTORS[name] for name in hashes}
     for unit in written:
         if len(unit.fingerprints) != len(unit.paths) or not path_dependencies_unchanged(unit.fingerprints):
             continue
@@ -260,8 +258,8 @@ def preload_written_roms(
                 continue
             count, ok = cache.commit((result,), warn=False)
             if count:
-                reused.add(result.content_key)
-            if ok and count and result.selection and not isinstance(unit.output, PlannedArchive):
+                reused.add(path)
+            if ok and count and result.selection and not match_hashes and not isinstance(unit.output, PlannedArchive):
                 accepted = cache.lookup(LookupRequest(
                     path=result.path, selection_key=result.selection_key, content_key=result.content_key,
                 ), readonly=True)
@@ -269,11 +267,11 @@ def preload_written_roms(
                     complete.add(unit.paths[0])
     saved = set(reused)
     if mode is CachePreload.REUSE or stopped is not None:
-        return PreloadResult(len(saved), len(reused))
+        return PreloadResult(preloaded=len(saved), reused=len(reused))
 
     pending = tuple(unit for unit in written if unit.paths[0] not in complete)
     if not pending:
-        return PreloadResult(len(saved), len(reused))
+        return PreloadResult(preloaded=len(saved), reused=len(reused))
     by_index = {unit.output_indices[0]: unit for unit in pending}
     parents = {
         index: next((earlier for earlier in copies.get(index, ()) if earlier in by_index), None)
@@ -286,7 +284,7 @@ def preload_written_roms(
     def primary(unit: WrittenOutput) -> Path:
         return unit.paths[-1] if isinstance(unit.output, PlannedConversion) else unit.paths[0]
 
-    def scan_batch(indices: tuple[int, ...]) -> tuple[tuple[ROMResult, ...], ...]:
+    def scan_batch(indices: tuple[int, ...]) -> tuple[tuple[tuple[Path, ROMResult], ...], ...]:
         paths = tuple(primary(by_index[index]) for index in indices)
         if executor is None:
             return tuple(_scan_output(path, options, hashes, match_hashes) for path in paths)
@@ -299,16 +297,18 @@ def preload_written_roms(
 
     try:
         with frontend.preloading(len(pending)) as advance:
-            def publish(index: int, records: tuple[ROMResult, ...], /, *, transferred: bool = False) -> bool:
+            def publish(index: int, records: tuple[tuple[Path, ROMResult], ...], /, *, transferred: bool = False) -> bool:
                 accepted = []
                 failed = False
-                for record in records:
+                for path, record in records:
                     count, ok = cache.commit((record,), warn=False)
                     if count:
                         accepted.append(record)
-                        saved.add(record.content_key)
+                        unit = by_index[index]
+                        identity = path if isinstance(unit.output, PlannedArchive) else primary(unit)
+                        saved.add(identity)
                         if transferred:
-                            reused.add(record.content_key)
+                            reused.add(identity)
                     failed |= not ok
                 committed[index] = tuple(accepted)
                 if advance is not None:
@@ -320,7 +320,7 @@ def preload_written_roms(
                     if cancelled is not None and cancelled():
                         raise RunCancelled()
                     batch = wave[start:start + max_pending]
-                    transfers: dict[int, tuple[ROMResult, ...]] = {}
+                    transfers: dict[int, tuple[tuple[Path, ROMResult], ...]] = {}
                     for index in batch:
                         parent = parents[index]
                         if parent is None:
@@ -333,10 +333,10 @@ def preload_written_roms(
                     if cancelled is not None and cancelled():
                         raise RunCancelled()
                     failed = False
-                    for index, records in zip(to_scan, scanned, strict=True):
-                        failed |= publish(index, records)
-                    for index, records in transfers.items():
-                        failed |= publish(index, records, transferred=True)
+                    for index, scanned_records in zip(to_scan, scanned, strict=True):
+                        failed |= publish(index, scanned_records)
+                    for index, copied_records in transfers.items():
+                        failed |= publish(index, copied_records, transferred=True)
                     if failed:
                         frontend.warn('Some results could not be saved while pre-loading the ROM cache')
     except (CancelledError, RunCancelled):
@@ -344,7 +344,7 @@ def preload_written_roms(
     except BrokenExecutor:
         stopped = StopReason.WORKER_LOST
         frontend.warn('A worker was lost while pre-loading the ROM cache')
-    return PreloadResult(len(saved), len(reused), stopped)
+    return PreloadResult(preloaded=len(saved), reused=len(reused), stopped=stopped)
 
 
-__all__ = ('CachePreload', 'PreloadResult', 'preload_written_roms')
+__all__: Final = ('CachePreload', 'PreloadResult', 'preload_written_roms')

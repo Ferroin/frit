@@ -1725,8 +1725,12 @@ class ROMDiskCache:
         prepared = [item for result in results if (item := self.__prepare(result)) is not None]
         committed = 0
         for offset in range(0, len(prepared), _BATCH):
-            batch = _Batch(generation=self.__generation, results=prepared[offset:offset + _BATCH])
-            while self.__is_storing():
+            items = prepared[offset:offset + _BATCH]
+            while True:
+                with self.__state:
+                    if self.__off or self.__full:
+                        return committed, False
+                    batch = _Batch(generation=self.__generation, results=items)
                 try:
                     with self.__transaction() as transaction:
                         cleaning = self.__write(transaction, batch)
@@ -1742,8 +1746,6 @@ class ROMDiskCache:
                     else:
                         self.__handle(error, batch.generation)
                     return committed, False
-            else:
-                return committed, False
         return committed, self.__is_storing()
 
     def flush(self: Self) -> None:

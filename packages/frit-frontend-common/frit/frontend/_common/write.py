@@ -1044,8 +1044,10 @@ class _Writer:
         '''Collect final output groups after rollbacks and auxiliary writes.'''
         written = []
         loose: dict[tuple[Path | None, PurePosixPath], list[tuple[int, PlannedOutput]]] = {}
+        changed = (_State.WRITTEN, _State.REPLACED)
         for index, (output, state) in enumerate(zip(self.__plan.outputs, self.states, strict=True)):
-            if state not in (_State.WRITTEN, _State.REPLACED):
+            # A kept primary still identifies a ROM whose secondary files were replaced.
+            if state not in (*changed, _State.PRESENT):
                 continue
             if isinstance(output, PlannedOutput):
                 source = output.source
@@ -1059,15 +1061,20 @@ class _Writer:
                         if tuple(output.path.parts[-len(relative.parts):]) == relative.parts:
                             root = output.path.parents[len(relative.parts) - 1]
                 loose.setdefault((source.rom_path or source.path, root), []).append((index, output))
-            else:
+            elif state in changed:
                 paths = self.__converted.get(index, (output.path,))
-                written.append(WrittenOutput((index,), tuple(self.__options.target / path for path in paths), output, self.__written.get(index, ())))
+                written.append(WrittenOutput(
+                    output_indices=(index,), paths=tuple(self.__options.target / path for path in paths), output=output,
+                    fingerprints=self.__written.get(index, ()),
+                ))
         for group in loose.values():
             group.sort(key=lambda item: item[1].source.path != item[1].source.rom_path)
             indices, outputs = zip(*group, strict=True)
+            if not any(self.states[index] in changed for index in indices):
+                continue
             written.append(WrittenOutput(
-                indices, tuple(self.__options.target / output.path for output in outputs), outputs,
-                tuple(state for index in indices for state in self.__written.get(index, ())),
+                output_indices=indices, paths=tuple(self.__options.target / output.path for output in outputs), output=outputs,
+                fingerprints=tuple(state for index in indices for state in self.__written.get(index, ())),
             ))
         return tuple(written)
 
@@ -1495,7 +1502,7 @@ def _write_auxiliaries(plan: Plan, writer: _Writer, finished: frozenset[int]) ->
         writer.advance_auxiliaries(*(position for position in game.auxiliary_outputs if last[position] == index))
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class WrittenOutput:
     '''Files published for one ROM or archive.'''
     output_indices: tuple[int, ...]

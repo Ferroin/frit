@@ -976,6 +976,96 @@ def test_full_preload_scans_packed_members(cached_run: Run, monkeypatch: pytest.
     assert hashed == []
 
 
+def test_full_preload_warms_renamed_ines_match_views(
+    cached_run: Run, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Renaming a headered ROM warms its filename-dependent DAT views as well as its whole hash.'''
+    (cached_run.library.roms / 'source.gb').unlink()
+    data = get_test_data('240pee.nes').read_bytes()
+    cached_run.library.write('source.nes', data)
+    cached_run.configure(hashes=('sha1',))
+    warm = cached_run.target.parent / 'warm'
+    settings: dict[str, Any] = {'cache_preload': CachePreload.FULL, 'match_hashes': ('sha1',)}
+    assert cached_run(DatSelection.NONE, target=warm, **settings).cache_preloaded == 1
+
+    named = cached_run.library.dat('rename', {'Renamed': {'named.nes': data}})
+    first = cached_run(named, source=warm, **settings)
+    path, = cached_run.files()
+    assert path.endswith('/named.nes')
+    assert (first.files_written, first.cache_preloaded, first.cache_reused) == (1, 1, 1)
+    assert (cached_run.target / path).read_bytes() == data
+
+    from frit.core.rom.cache import LookupRequest
+    from frit.frontend._common.rom_cache import LoadSettings, open_rom_cache
+
+    written = cached_run.target / path
+    settings_for_rom = LoadSettings(path=written, scanned=True, autopatch=True, raw_fallback=cached_run.config.raw_fallback)
+    cache = open_rom_cache(cached_run.config.cache)
+    assert cache is not None
+    saved = cache.lookup(LookupRequest(
+        path=written, selection_key=settings_for_rom.selection_key, content_key=settings_for_rom.content_key,
+    ))
+    assert saved.selection is not None
+    rom = FORMAT_REGISTRY[saved.selection.format_id](written)
+    view, = (view for view in rom.match_views if view.part == 'data')
+    digest = hashlib.sha1(view.data.read(), usedforsecurity=False).hexdigest()
+    assert any(value.view.startswith('match/data/') and value.algorithm == 'sha1' and value.value == digest for value in saved.hashes)
+
+    hashed = _hashed(monkeypatch)
+    second = cached_run(named, source=cached_run.target, target=cached_run.target.parent / 'repeat', **settings)
+    assert second.files_written == 1
+    assert hashed == []
+
+
+def test_full_preload_reuses_match_views_for_archived_multifile_rom(
+    cached_run: Run, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''An archived disc can be matched and repacked without hashing its track again.'''
+    (cached_run.library.roms / 'source.gb').unlink()
+    sheet = b'FILE "track.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+    track = b'?' * 2352
+    cached_run.library.write('disc.cue', sheet)
+    cached_run.library.write('track.bin', track)
+    dat = cached_run.library.dat('disc', {'Disc': {'disc.cue': sheet, 'track.bin': track}})
+    settings: dict[str, Any] = {'cache_preload': CachePreload.FULL, 'container': 'zip', 'container_flags': {'type': 'zip'}}
+    first = cached_run(dat, **settings)
+    archive, = cached_run.files()
+    with ZipFile(cached_run.target / archive) as packed:
+        assert set(packed.namelist()) == {'disc.cue', 'track.bin'}
+    assert (first.files_written, first.cache_preloaded) == (1, 1)
+
+    hashed = _hashed(monkeypatch)
+    second = cached_run(dat, source=cached_run.target, target=cached_run.target.parent / 'repeat', **settings)
+    assert second.files_written == 1
+    assert hashed == []
+
+
+def test_full_preload_scans_kept_primary_after_replacing_track(
+    cached_run: Run, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Replacing a track must preload the ROM at its existing sheet.'''
+    from frit.frontend._common import manage_cache
+
+    (cached_run.library.roms / 'source.gb').unlink()
+    cached_run.library.write('disc.cue', b'FILE "track.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n')
+    cached_run.library.write('track.bin', b'?' * 2352)
+    assert cached_run(DatSelection.NONE).files_written == 2
+    sheet = next(cached_run.target.rglob('*.cue'))
+    track = next(cached_run.target.rglob('*.bin'))
+    track.write_bytes(b'!' * 4704)
+    scanned: list[Path] = []
+    original = manage_cache._scan_output
+
+    def scan(path: Path, *args: Any) -> tuple[Any, ...]:
+        scanned.append(path)
+        return original(path, *args)
+
+    monkeypatch.setattr(manage_cache, '_scan_output', scan)
+    second = cached_run(DatSelection.NONE, overwrite=Overwrite.MISMATCH, cache_preload=CachePreload.FULL)
+    assert (second.files_replaced, second.files_present, second.cache_preloaded, second.cache_reused) == (1, 1, 1, 0)
+    assert scanned == [sheet]
+
+
 def test_cancel_full_preload_keeps_writes(cached_run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Cancellation after publishing a file preserves its write summary.'''
     cancelling = False

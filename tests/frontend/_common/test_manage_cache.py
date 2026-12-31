@@ -60,7 +60,7 @@ def unit(tmp_path: Path) -> WrittenOutput:
         fingerprints=((path, path_fingerprint(path)),),
     )
     output = PlannedOutput(path=PurePosixPath(path.name), size=32768, source=source)
-    return WrittenOutput((0,), (path,), (output,), source.fingerprints)
+    return WrittenOutput(output_indices=(0,), paths=(path,), output=(output,), fingerprints=source.fingerprints)
 
 
 def destination(unit: WrittenOutput, path: Path, index: int = 1) -> WrittenOutput:
@@ -111,7 +111,7 @@ def test_full_reuses_first_conversion(unit: WrittenOutput, options: ScanOptions)
             CachePreload.FULL, (first, second), {1: (0,)}, options, ('crc32',), (), None, frontend, executor, 1, None,
         )
 
-    assert result == PreloadResult(2, 1)
+    assert result == PreloadResult(preloaded=2, reused=1)
     assert (frontend.total, frontend.progress, frontend.warnings) == (2, 2, [])
     assert options.cache is not None
     cache = open_rom_cache(options.cache)
@@ -121,6 +121,7 @@ def test_full_reuses_first_conversion(unit: WrittenOutput, options: ScanOptions)
         for path in (first.paths[0], second.paths[0]) for settings in (module._settings(path, options),)
     )
     assert first_record.hashes and second_record.hashes == first_record.hashes
+    assert cache.stat().metadata == 0
 
 
 def test_full_skips_complete_transfer(unit: WrittenOutput, options: ScanOptions, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -132,7 +133,8 @@ def test_full_skips_complete_transfer(unit: WrittenOutput, options: ScanOptions,
     target = destination(unit, options.root / 'copy' / 'game.gb')
     frontend = Frontend()
     monkeypatch.setattr(module, '_scan_output', lambda *_args: pytest.fail('complete record was rescanned'))
-    assert preload_written_roms(CachePreload.FULL, (target,), {}, options, ('crc32',), (), None, frontend, None, 1, None) == PreloadResult(1, 1)
+    result = preload_written_roms(CachePreload.FULL, (target,), {}, options, ('crc32',), (), None, frontend, None, 1, None)
+    assert result == PreloadResult(preloaded=1, reused=1)
     assert frontend.total == 0
 
 
@@ -235,10 +237,11 @@ def test_copy_archive_member(unit: WrittenOutput, options: ScanOptions) -> None:
     record = module._transfer(packed / 'game.gb', (packed,), output, True, (ROM_HASH, MATCH_HASH), options)
     assert record is not None and record.selection is not None
     archive_output = PlannedArchive(path=PurePosixPath(packed.name), members=(output,), copy=output)
-    first = WrittenOutput((0,), (packed,), archive_output, ((packed, path_fingerprint(packed)),))
+    first = WrittenOutput(output_indices=(0,), paths=(packed,), output=archive_output, fingerprints=((packed, path_fingerprint(packed)),))
     second = destination(first, options.root / 'copy.zip')
     assert tuple(module._candidates(first)) == ((packed / 'game.gb', (packed,), output, True),)
-    copied, = module._copy_records((record,), second, replace(options, autopatch=True))
+    (member, copied), = module._copy_records((record,), second, replace(options, autopatch=True))
+    assert member == second.paths[0] / 'game.gb'
     assert copied.selection == record.selection
     assert copied.path == second.paths[0]
     assert copied.hashes == (ROM_HASH,)
@@ -255,14 +258,14 @@ def test_scan_resolves_ties_and_skips_claimed_paths(
     claimed = options.root / 'track.bin'
     recorded: list[tuple[Path, str | None]] = []
 
-    def scan(path: Path, *_args: object, chosen: str | None = None, **_kwargs: object) -> ScanResult[object]:
+    def scan(path: Path, *_args: object, chosen: str | None = None, **_kwargs: object) -> ScanResult[Path]:
         recorded.append((path, chosen))
         if path == parent:
             return ScanResult(children=(primary, claimed))
         assert path == primary
         if chosen is None:
             return ScanResult(tied=('second', 'first'))
-        return ScanResult(items=(object(),), claims=(claimed,))
+        return ScanResult(items=(primary,), claims=(claimed,))
 
     monkeypatch.setattr(module, 'scan_path', scan)
     assert module._scan_output(parent, replace(options, cache=None), (), ()) == ()
@@ -278,10 +281,10 @@ def test_worker_failure_preserves_preloaded_records(
     other = destination(unit, options.root / 'copy' / 'game.gb')
     record = transfer(unit, options)
 
-    def scan(path: Path, *_args: object) -> tuple[module.ROMResult, ...]:
+    def scan(path: Path, *_args: object) -> tuple[tuple[Path, module.ROMResult], ...]:
         if path == other.paths[0]:
             raise failure()
-        return (record,)
+        return ((path, record),)
 
     monkeypatch.setattr(module, '_scan_output', scan)
     with ThreadPoolExecutor(1) as executor:
@@ -289,7 +292,7 @@ def test_worker_failure_preserves_preloaded_records(
             CachePreload.FULL, (replace(unit, fingerprints=()), replace(other, fingerprints=())), {},
             options, ('sha1',), (), None, frontend, executor, 1, None,
         )
-    assert result == PreloadResult(1, 0, StopReason.CANCELLED if failure is CancelledError else StopReason.WORKER_LOST)
+    assert result == PreloadResult(preloaded=1, stopped=StopReason.CANCELLED if failure is CancelledError else StopReason.WORKER_LOST)
     assert frontend.progress == 1
     assert len(frontend.warnings) == (failure is BrokenExecutor)
 
@@ -299,7 +302,7 @@ def test_failed_cache_write_warns_for_batch(
 ) -> None:
     '''A failed cache write contributes no records to the counters and emits one warning.'''
     record = transfer(unit, options)
-    monkeypatch.setattr(module, '_scan_output', lambda *_args: (record, record))
+    monkeypatch.setattr(module, '_scan_output', lambda path, *_args: ((path, record), (path, record)))
     monkeypatch.setattr(ROMDiskCache, 'commit', lambda *_args, **_kwargs: (0, False))
     frontend = Frontend()
     result = preload_written_roms(CachePreload.FULL, (unit,), {}, options, (), (), None, frontend, None, 1, None)
@@ -313,10 +316,10 @@ def test_cancel_before_committing_scan(unit: WrittenOutput, options: ScanOptions
     record = transfer(unit, options)
     cancelled = False
 
-    def scan(*_args: object) -> tuple[module.ROMResult, ...]:
+    def scan(path: Path, *_args: object) -> tuple[tuple[Path, module.ROMResult], ...]:
         nonlocal cancelled
         cancelled = True
-        return (record,)
+        return ((path, record),)
 
     monkeypatch.setattr(module, '_scan_output', scan)
     incomplete = replace(unit, fingerprints=())
@@ -343,7 +346,7 @@ def test_preload_restrictions(reason: str, unit: WrittenOutput, options: ScanOpt
     frontend = Frontend()
     mode = CachePreload.REUSE if reason == 'changed' else CachePreload.FULL
     result = preload_written_roms(mode, (unit,), {}, options, (), (), stopped, frontend, None, 1, None)
-    assert result == (PreloadResult(1, 1) if reason == 'stopped' else PreloadResult())
+    assert result == (PreloadResult(preloaded=1, reused=1) if reason == 'stopped' else PreloadResult())
     assert frontend.total == 0
 
 
@@ -375,11 +378,45 @@ def test_full_rescans_copy_if_first_scan_cannot_be_transferred(
     record = transfer(second, options)
     scanned = []
 
-    def scan(path: Path, *_args: object) -> tuple[module.ROMResult, ...]:
+    def scan(path: Path, *_args: object) -> tuple[tuple[Path, module.ROMResult], ...]:
         scanned.append(path)
-        return (record,) if path == second.paths[0] else ()
+        return ((path, record),) if path == second.paths[0] else ()
 
     monkeypatch.setattr(module, '_scan_output', scan)
     result = preload_written_roms(CachePreload.FULL, (first, second), {1: (0,)}, options, ('sha1',), (), None, Frontend(), None, 1, None)
-    assert result == PreloadResult(1, 1)
+    assert result == PreloadResult(preloaded=1, reused=1)
     assert scanned == [first.paths[0], second.paths[0]]
+
+
+
+def test_multifile_archive_transfer_ignores_primary_file_digests(unit: WrittenOutput, options: ScanOptions) -> None:
+    '''A digest of one member of a multi-file ROM is not a whole-ROM digest.'''
+    assert isinstance(unit.output, tuple)
+    output = unit.output[0]
+    packed = options.root / 'packed.zip'
+    with ZipFile(packed, 'w') as archive:
+        archive.write(unit.paths[0], 'game.gb')
+        archive.writestr('track.bin', b'track')
+    source = replace(output.source, rom_paths=(output.source.path, output.source.path.with_suffix('.bin')))
+    output = replace(output, source=source, digests=frozendict({'sha1': '9' * 40}))
+
+    result = module._transfer(packed / 'game.gb', (packed,), output, False, (ROM_HASH,), options)
+
+    assert result is not None
+    assert result.hashes == (ROM_HASH,)
+
+
+def test_full_counts_a_rom_once_when_detection_changes(
+    unit: WrittenOutput, options: ScanOptions, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Reuse and full scanning can commit different cache keys for the same published ROM.'''
+    assert isinstance(unit.output, tuple)
+    output = replace(unit.output[0], digests=frozendict({'crc32': '01234567'}))
+    target = replace(destination(unit, options.root / 'copy' / 'game.bin'), output=(output,))
+    record = transfer(unit, options)
+    replacement = replace(record, path=target.paths[0], content_key=b'different format', format_id='different-format')
+    monkeypatch.setattr(module, '_scan_output', lambda path, *_args: ((path.with_suffix('.gb'), replacement),))
+
+    result = preload_written_roms(CachePreload.FULL, (target,), {}, options, (), (), None, Frontend(), None, 1, None)
+
+    assert result == PreloadResult(preloaded=1, reused=1)
