@@ -24,6 +24,7 @@ lazy import weakref
 
 lazy from importlib import import_module
 lazy from uuid import uuid4
+lazy from zlib import crc32_combine
 
 from .types.exceptions import FRITException
 lazy from .types.warnings import APIWarning
@@ -104,6 +105,26 @@ def bytes_to_iec(b: int) -> str:
         factor = f
 
     return f'{b / factor:.3f} {factors[factor]}'
+
+
+# On Windows, zlib.crc32_combine() only accepts lengths that fit into 32 bits with a sign.
+_MAX_CRC32_LENGTH: Final = 2 ** 30
+
+
+def combine_crc32(first: int, second: int, length: int) -> int:
+    '''Return the CRC32 of two pieces of data in a row, from the CRC32 of each and the `length` in bytes of the second.
+
+       Unlike `zlib.crc32_combine()`, this supports any length on every
+       platform. Raises ValueError if the length is negative.'''
+    if length < 0:
+        raise ValueError(f'The length must not be negative: {length}')
+
+    # Combining with a CRC32 of 0 only moves the first one ahead, so the second one is added with the last step.
+    while length > _MAX_CRC32_LENGTH:
+        first = crc32_combine(first, 0, _MAX_CRC32_LENGTH)
+        length -= _MAX_CRC32_LENGTH
+
+    return crc32_combine(first, second, length)
 
 
 # The largest soft limit on open files that macOS accepts, which is lower than its unlimited hard limit.
@@ -1347,6 +1368,7 @@ def path_dependencies_unchanged(dependencies: Iterable[PathDependency]) -> bool:
 
 __all__: Final = (
     'bytes_to_iec',
+    'combine_crc32',
     'copy_file_data',
     'file_size',
     'get_sig',

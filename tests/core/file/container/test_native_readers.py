@@ -14,6 +14,7 @@ lazy import zlib
 
 lazy from concurrent.futures import ThreadPoolExecutor
 lazy from io import BytesIO
+lazy from types import SimpleNamespace
 lazy from unittest.mock import Mock
 
 import pytest
@@ -259,6 +260,26 @@ def test_split_arj(tmp_path: Path, extensions: tuple[str, str, str]) -> None:
     assert not type(archive).check_structure(first)
     with pytest.raises(FileNotFoundError):
         type(archive)(first)
+
+
+@requires_native('seven_zip')
+def test_arj_large_volume_digest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The CRC32 of a member MUST be available if a part of it after the first has 2 GiB or more.'''
+    size = 2 ** 31
+    block = bytes(2 ** 24)
+    second, expected = 0, zlib.crc32(_FIRST)
+    for _ in range(size // len(block)):
+        second, expected = zlib.crc32(block, second), zlib.crc32(block, expected)
+    path = tmp_path / 'archive.arj'
+    path.write_bytes(_arj())
+    archive_type = CONTAINER_REGISTRY['arj']
+    parts = tuple(
+        (path, 0, SimpleNamespace(crc32=checksum, size=length)) for checksum, length in ((zlib.crc32(_FIRST), len(_FIRST)), (second, size))
+    )
+    monkeypatch.setattr(archive_type, '_catalog', lambda self, path, password: {'split.bin': parts})
+    archive = archive_type(path)
+    assert isinstance(archive, Archive)
+    assert archive.member_digests('split.bin') == {'crc32': RecordedDigest(type='crc32', value=f'{expected:08x}')}
 
 
 def _cab_volume(index: int, compressed: bytes, unpacked_size: int, link: bytes) -> bytes:
