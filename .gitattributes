@@ -14,6 +14,7 @@
 *.zst binary
 *.lzma binary
 *.chd binary
+*.zcci binary
 /tests/data/mctemplate.p binary
 
 # JAD descriptors are hashed byte for byte.

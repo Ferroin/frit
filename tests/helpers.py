@@ -580,12 +580,12 @@ def synthetic_gba_rom(size: int) -> bytes:
 def synthetic_cci(media_size: int) -> bytes:
     '''Build the used data of a Nintendo 3DS cartridge image, whose header states the given size in bytes for the full dump.
 
-       The layout follows 3DBrew, NCSD. The image has one partition, which only has a magic number and data that does not repeat a byte.'''
+       The layout follows 3DBrew, NCSD. The image has one partition, which only has a magic number, its size, and varied data.'''
     data = bytearray(0x40200)
     data[0x100:0x108] = b'NCSD' + (media_size // 0x200).to_bytes(4, 'little')
-    data[0x120:0x128] = (0x20).to_bytes(4, 'little') + (0x100).to_bytes(4, 'little')
+    data[0x120:0x128] = (0x20).to_bytes(4, 'little') + (0x1e1).to_bytes(4, 'little')
     data[0x18d] = 1
-    data[0x4100:0x4104] = b'NCCH'
+    data[0x4100:0x4108] = b'NCCH' + (0x1e1).to_bytes(4, 'little')
     data[0x3ff00:0x40100] = bytes(range(256)) * 2
     return bytes(data)
 
