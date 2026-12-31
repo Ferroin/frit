@@ -15,6 +15,7 @@ from frit.frontend.cli.util import ExitStatus
 lazy import frit.frontend.cli.rom.convert as convert_module
 
 lazy from tests.helpers import synthetic_n64_rom
+lazy from tests.trim_roms import TRIM_ROMS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -31,6 +32,15 @@ def test_convert(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     result = CliRunner().invoke(convert_module.convert, ('--input-format', INES, '--no-autopatch', str(source), RAW, str(output)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert output.read_bytes() == source.read_bytes()[0x10:]
+
+
+def test_convert_rom_weaver(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''The full dump of a ROM with the footer of Rom Weaver MUST be written without naming its format.'''
+    source = get_test_data('trim/rom-weaver-footer-gba-ff.gba')
+    output = tmp_path / 'full.gba'
+    result = CliRunner().invoke(convert_module.convert, ('--no-autopatch', str(source), 'gba', str(output)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert output.read_bytes() == TRIM_ROMS['gba-ff.gba'].full()
 
 
 @pytest.mark.parametrize('extension', ('.z64', '.n64'))

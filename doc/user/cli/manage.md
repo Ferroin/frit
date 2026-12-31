@@ -279,7 +279,7 @@ against DATs later.
 ## Trimmed ROMs
 
 A trimmed ROM lacks the padding at the end of the full dump. [Trimmed ROMs](README.md#trimmed-roms) describes which ones
-FRIT recognizes, for which it needs a DAT that lists the full dump. `--untrim` and `--no-untrim` select what is written
+FRIT recognizes, for which it needs a DAT that lists the full dump, or the footer of Rom Weaver. `--untrim` and `--no-untrim` select what is written
 for them, with the name in the DAT in both cases:
 
 ```sh
@@ -296,7 +296,11 @@ frit manage --dat ~/dats --no-untrim ~/unsorted ~/roms
 | ZCCI | a ZCCI of the full dump | the file in SOURCE |
 | CCI, with `--convert` to ZCCI | a ZCCI of the full dump | a ZCCI of the trimmed image |
 | ZCCI, with `--convert` to CCI | a CCI of the full dump | a CCI of the trimmed image |
+| CCI or ZCCI with a footer, with `--convert` from `nintendo-3ds-cci` or `nintendo-3ds-zcci` | the full dump in the new format | the file in SOURCE, counted as `not_converted` |
 
+- Without a DAT, a ROM with the footer of Rom Weaver is also written as the full dump. The summary then counts it under
+  `files_unverified` as well, as nothing confirms that the dump is good. With one, a file that the DAT lists with its
+  footer is copied as it is, unless it is converted. To restore only some of these files with `--no-untrim`, convert them, such as with `--convert gba-rwt=gba`.
 - **Files that are kept trimmed only match the DAT in tools that detect trimmed ROMs**, such as FRIT, and igir for files
   outside of archives. Others compare the size and hashes of the full dump.
 - If SOURCE has both a trimmed and a full copy of a file, `--untrim` uses the full one, and `--no-untrim` the trimmed
@@ -522,6 +526,7 @@ The command prints a summary in the selected [output format](README.md#output-an
 | `files_written`, `files_replaced`, `files_present` | files that were new, replaced an existing one, or were kept; an archive or a converted ROM counts as one file |
 | `files_not_attempted` | files left out after an error in the same copy of the game, or because the run stopped |
 | `files_untrimmed`, `files_kept_trimmed` | files for [trimmed ROMs](#trimmed-roms) that are to be full dumps, or to stay trimmed; those written, replaced, and already present count, and so does each file in an archive |
+| `files_unverified` | files in `files_untrimmed` that were restored from the footer of Rom Weaver, without a DAT that lists the full dump |
 | `auxiliary_written`, `auxiliary_replaced`, `auxiliary_present` | the same as for `files_written` and so on, for [auxiliary files](#auxiliary-files), which no other field but `errors` includes |
 | `auxiliary_not_attempted` | auxiliary files left out because their game was not finished or the run stopped |
 | `auxiliary_skipped` | auxiliary files of the games to write that were left out for another reason |

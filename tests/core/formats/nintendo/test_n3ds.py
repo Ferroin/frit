@@ -19,10 +19,12 @@ lazy from frit.core.formats.nintendo.n3ds import (
     Nintendo3DSBCCI,
     Nintendo3DSBCXI,
     Nintendo3DSCCI,
+    Nintendo3DSCCIRomWeaver,
     Nintendo3DSCIA,
     Nintendo3DSCXI,
     Nintendo3DSZ3DSX,
     Nintendo3DSZCCI,
+    Nintendo3DSZCCIRomWeaver,
     Nintendo3DSZCIA,
     Nintendo3DSZCXI,
     _libretro_product_code,
@@ -784,9 +786,12 @@ def test_padding_candidates_of_full_dump(tmp_path: Path) -> None:
 
 
 def test_trimming_rules() -> None:
-    '''Only cartridge images MUST have trimming rules, and an untrimmed ZCCI holds the data of a CCI.'''
+    '''Only cartridge images MUST have trimming rules, and the full dump of a ZCCI is a CCI.'''
     module = FORMAT_REGISTRY['nintendo-3ds-cci'].__module__
     rules = {fmt: fmt.META.trimming for fmt in FORMAT_REGISTRY.formats.values() if fmt.__module__ == module}
-    assert {fmt for fmt, rule in rules.items() if rule is not None} == {Nintendo3DSCCI, Nintendo3DSZCCI}
-    assert Nintendo3DSZCCI.META.trimming is not None
-    assert Nintendo3DSZCCI.META.trimming.part_format == Nintendo3DSCCI.META.id
+    assert {fmt for fmt, rule in rules.items() if rule is not None} == {
+        Nintendo3DSCCI, Nintendo3DSCCIRomWeaver, Nintendo3DSZCCI, Nintendo3DSZCCIRomWeaver,
+    }
+    for fmt in (Nintendo3DSCCIRomWeaver, Nintendo3DSZCCI, Nintendo3DSZCCIRomWeaver):
+        assert fmt.META.trimming is not None
+        assert fmt.META.trimming.part_format == Nintendo3DSCCI.META.id

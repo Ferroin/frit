@@ -83,6 +83,20 @@ def test_info(get_test_data: Callable[[str], Path]) -> None:
     assert yaml.safe_load(result.output) == iNES(path, autopatch=False).serializable_info
 
 
+@pytest.mark.parametrize('name', ('gba-ff.gba', '3ds.zcci'))
+def test_info_rom_weaver(name: str, get_test_data: Callable[[str], Path]) -> None:
+    '''The info command MUST show what the footer of Rom Weaver states.'''
+    path = get_test_data(f'trim/rom-weaver-footer-{name}')
+    result = CliRunner().invoke(CLI, (
+        '--units', 'bytes', '--output-format', 'yaml', 'rom', 'info', '--no-autopatch', '--skip-hashes', str(path),
+    ))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    info = yaml.safe_load(result.output)
+    size = 0x4_0000 if name.endswith('.gba') else 0x800_0000
+    assert (info['full_size'], info['padding_byte'], info['footer_size']) == (size, 0xff, 12)
+    assert 0 < info['bytes_removed'] < size
+
+
 def test_info_skip_hashes(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
     '''The skip flag MUST keep the ROM metadata while bypassing hash computation.'''
     path = get_test_data('240pee.nes')

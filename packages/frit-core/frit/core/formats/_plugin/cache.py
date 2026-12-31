@@ -45,15 +45,15 @@ class PlatformDetectionPlugin(FormatPlugin):
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
-def libretro_id_plugin(
+def changed_formats_plugin(
     plugin_id: str, *, module: str, name: str, target_module: str, changed_formats: Collection[str],
 ) -> type[FormatPlugin]:
-    '''Build a FormatPlugin subclass for the formats of `target_module` that refreshes reports with outdated libretro IDs.
+    '''Build a FormatPlugin subclass for the formats of `target_module` that refreshes outdated reports.
 
-       `changed_formats` holds the IDs of the formats with a libretro ID that changed after 0.3.0. The other arguments
-       are as described for frit.core.plugin.format_plugin().'''
+       `changed_formats` holds the IDs of the formats whose detection or libretro ID changed after 0.3.0. The other
+       arguments are as described for frit.core.plugin.format_plugin().'''
 
-    class _LibRetroIDPlugin(
+    class _ChangedFormatsPlugin(
         FormatPlugin,
         name=name,
         kind=PluginKind.ROM,
@@ -69,7 +69,7 @@ def libretro_id_plugin(
                 return ROMInfoCacheAction.REFRESH_ALL
             return super().rom_info_cache_action(format_id, previous_version, current_version)
 
-    _LibRetroIDPlugin.__module__ = module
-    _LibRetroIDPlugin.__name__ = f'{plugin_id}_plugin'
-    _LibRetroIDPlugin.__qualname__ = f'{plugin_id}_plugin'
-    return _LibRetroIDPlugin
+    _ChangedFormatsPlugin.__module__ = module
+    _ChangedFormatsPlugin.__name__ = f'{plugin_id}_plugin'
+    _ChangedFormatsPlugin.__qualname__ = f'{plugin_id}_plugin'
+    return _ChangedFormatsPlugin

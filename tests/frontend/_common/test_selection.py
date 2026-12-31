@@ -11,6 +11,7 @@ lazy import pickle
 lazy import shutil
 
 lazy from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+lazy from dataclasses import replace
 lazy from io import BytesIO
 lazy from pathlib import Path, PurePosixPath
 lazy from zipfile import ZipFile
@@ -21,6 +22,8 @@ lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, AuxiliaryFile, AuxiliaryRole
+lazy from frit.core.rom.cartridge.rom_weaver import Footer
+lazy from frit.core.rom.convert import ROMConverter
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_dependencies_unchanged
 lazy from frit.frontend._common import selection
@@ -32,7 +35,7 @@ lazy from frit.frontend._common.path_template import PathToken
 lazy from frit.frontend._common.selection import GameKind, SkipReason, TrimResult
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_companion_cue
 lazy from tests.dolphin_images import build_gamecube_image
-lazy from tests.frontend.rom_library import Library, never_choose, small_3ds_cartridges
+lazy from tests.frontend.rom_library import Library, never_choose, small_3ds_cartridges, write_zcci
 lazy from tests.helpers import (
     require_named_pipes,
     require_permissions,
@@ -1573,11 +1576,7 @@ def cci(library: Library, monkeypatch: pytest.MonkeyPatch) -> bytes:
 
 def _zcci(library: Library, name: str, data: bytes) -> Path:
     '''Write a CCI to `roms` as a ZCCI.'''
-    source = library.roms.parent / 'source.cci'
-    source.write_bytes(data)
-    path = library.roms / name
-    cast('type[ROM]', FORMAT_REGISTRY[ZCCI]).convert(cast('Callable[[Path], ROM]', FORMAT_REGISTRY[CCI])(source), path)
-    return path
+    return write_zcci(library.roms / name, data)
 
 
 @pytest.mark.parametrize('untrim', (True, False))
@@ -1687,6 +1686,76 @@ def test_trimmed_conversion(
     assert file.trim_result is (TrimResult.UNTRIMMED if untrim else TrimResult.KEPT)
     assert file.sources[0].path == library.roms / f'rom.{"cci" if stored == CCI else "zcci"}'
     assert library.skipped(result) == {}
+
+
+def _with_footer(data: bytes, size: int) -> bytes:
+    '''Return a trimmed ROM with the footer that Rom Weaver adds to it, given the size of the full dump, which ends in 0xFF.'''
+    return data + Footer(padding_byte=0xff, removed=size - len(data)).to_bytes()
+
+
+CCI_RWT = f'{CCI}-rom-weaver-trimmed'
+ZCCI_RWT = f'{ZCCI}-rom-weaver-trimmed'
+#: How a file with a footer is written, by its format, the conversions as given by run_manage(), and the option:
+#: its extension, the format it is converted to, whether its part is that of the full dump, and whether it counts as not converted.
+FOOTER_CASES: Final[tuple[tuple[str, dict[str, str], bool, tuple[str, str | None, bool, bool]], ...]] = (
+    (CCI_RWT, {}, True, ('.cci', None, True, False)),
+    (CCI_RWT, {}, False, ('.cci', None, False, False)),
+    (ZCCI_RWT, {}, True, ('.zcci', ZCCI, False, False)),
+    (ZCCI_RWT, {}, False, ('.zcci', None, False, False)),
+    (CCI_RWT, {CCI: ZCCI, CCI_RWT: ZCCI}, True, ('.zcci', ZCCI, False, False)),
+    (CCI_RWT, {CCI: ZCCI}, False, ('.cci', None, False, True)),
+    (ZCCI_RWT, {ZCCI: CCI, ZCCI_RWT: CCI}, True, ('.cci', CCI, False, False)),
+    (ZCCI_RWT, {ZCCI: CCI}, False, ('.zcci', None, False, True)),
+    (CCI_RWT, {CCI_RWT: CCI}, False, ('.cci', CCI, False, False)),
+    (ZCCI_RWT, {ZCCI_RWT: ZCCI}, False, ('.zcci', ZCCI, False, False)),
+)
+
+
+@pytest.mark.parametrize('with_dat', (True, False))
+@pytest.mark.parametrize(('stored', 'convert', 'untrim', 'expected'), FOOTER_CASES)
+def test_footer(
+    stored: str, convert: dict[str, str], untrim: bool, expected: tuple[str, str | None, bool, bool], with_dat: bool,
+    library: Library, cci: bytes,
+) -> None:
+    '''What is written for a file with the footer of Rom Weaver MUST NOT depend on a DAT, except for whether it is verified.'''
+    data = _with_footer(cci, CCI_SIZE)
+    path = library.write('rom.cci', data) if stored == CCI_RWT else _zcci(library, 'rom.zcci', data)
+    result = library.select(untrim=untrim, convert=convert) if with_dat else library.detect(untrim=untrim, convert=convert)
+    game, = result.games
+    file, = game.files
+    source = file.sources[0]
+    extension, target, full, not_converted = expected
+
+    assert (PurePosixPath(file.name).suffix, file.convert, source.path) == (extension, target, path)
+    assert source.part == ((PADDED if with_dat else 'data') if full else None)
+    assert game.not_converted == ((path,) if not_converted else ())
+    if full:
+        assert (file.size, _read(source)) == (CCI_SIZE, cci.ljust(CCI_SIZE, b'\xff'))
+    if full or target is not None:
+        assert file.trim_result is (TrimResult.UNTRIMMED if with_dat else TrimResult.UNVERIFIED)
+    else:
+        assert (file.trim_result, file.size) == (TrimResult.KEPT, path.stat().st_size)
+    assert library.skipped(result) == {}
+
+
+def test_footer_with_unknown_converter(library: Library, cci: bytes, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The full dump MUST be converted if the target format does not support files with a footer.'''
+    library.write('rom.cci', _with_footer(cci, CCI_SIZE))
+    meta = cast('type[ROM]', FORMAT_REGISTRY[ZCCI]).META
+    monkeypatch.setattr(FORMAT_REGISTRY[ZCCI], 'META', replace(meta, converter=ROMConverter({CCI: lambda *_: None})))
+    convert = {CCI: ZCCI, CCI_RWT: ZCCI}
+
+    assert library.select(convert=convert).games[0].files[0].sources[0].part == PADDED
+    assert library.detect(convert=convert).games[0].files[0].sources[0].part == 'data'
+
+
+def test_listed_with_footer(library: Library, cci: bytes) -> None:
+    '''A file with a footer that a DAT lists as it is MUST be copied unchanged.'''
+    data = _with_footer(cci, CCI_SIZE)
+    library.dat('dat', {'Game': {'item.cci': data}})
+    library.write('rom.cci', data)
+    file, = library.select().games[0].files
+    assert (file.sources[0].part, file.convert, file.trim_result, file.size) == (None, None, None, len(data))
 
 
 def test_trimmed_image_preference(library: Library, cci: bytes) -> None:

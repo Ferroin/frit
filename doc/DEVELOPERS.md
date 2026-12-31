@@ -87,6 +87,8 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
   - `frit.core.rom.trim`: `TrimRules`, with which a format says how to restore the padding that was trimmed from its ROMs,
     `Padding`, `PaddedPart`, and `padded_crc32()`. `ROM.padding_candidates()` returns what the padding of a ROM could be, and
     `ROM.untrimmed_view()` the full data for one of these candidates.
+  - `frit.core.rom.cartridge.rom_weaver`: `read_footer()` and `Footer` for the footer that Rom Weaver adds to the ROMs it
+    trims, and `RomWeaverFlatROM`, the base class for the formats of such files.
   - `frit.core.rom.optical.sheet`: `referenced_names()`, which returns the names of the files that a CUE, GDI, TOC, CCD, or
     MDS file refers to without opening them.
   - `frit.core.rom.optical.block`, `frit.core.rom.optical.isz`, `frit.core.rom.optical.bootable_cd`, and

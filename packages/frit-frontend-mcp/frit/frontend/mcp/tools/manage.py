@@ -159,7 +159,8 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         A trimmed ROM, which lacks the padding at the end of the dump, is recognized if a DAT lists its full dump. It is
         written as this dump, and ROMs that are not trimmed are preferred. If untrim is false, it is kept trimmed, and
         trimmed ROMs are preferred. Such files only match the DAT in tools that detect trimmed ROMs. files_untrimmed and
-        files_kept_trimmed in the summary count these files.
+        files_kept_trimmed in the summary count these files. A ROM with the footer of Rom Weaver, whose format ID ends with
+        -rom-weaver-trimmed, is also restored without a DAT. files_unverified counts the files that no DAT confirms.
 
         auxiliary_files selects the auxiliary files to copy beside the ROM they belong to, such as the DOSC overlay of a
         DOSBox Pure package. They are renamed with the ROM if they have its name. The default is all that are not patches.

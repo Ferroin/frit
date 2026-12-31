@@ -15,7 +15,7 @@
 
 from typing import TYPE_CHECKING
 
-from ._plugin.cache import PlatformDetectionPlugin, crossed_release, libretro_id_plugin
+from ._plugin.cache import PlatformDetectionPlugin, changed_formats_plugin, crossed_release
 from ._plugin.chd import CHDCDPluginConfig, chd_plugin
 from ._plugin.ds import DSPlugin
 from ._plugin.neosd import NeoSDPlugin
@@ -320,8 +320,8 @@ _CHD_CHANGES: Final[Mapping[tuple[str, str], Mapping[str, tuple[int, int, int] |
         '3do-3do-isz': (0, 3, 0),
     }),
 })
-# Formats with a libretro ID that changed after 0.3.0, for modules with plugins that need nothing else.
-_LIBRETRO_ID_CHANGES: Final = frozendict({
+# Formats whose reports changed after 0.3.0, for modules with plugins that need nothing else.
+_REPORT_CHANGES: Final = frozendict({
     # These had no libretro ID.
     ('apple', 'macos'): frozenset({'apple-macos-pef'}),
     ('commodore', 'amiga'): frozenset({'commodore-amiga-hunk'}),
@@ -336,8 +336,10 @@ _LIBRETRO_ID_CHANGES: Final = frozendict({
     ('fallback', 'tzx'): frozenset({'unknown-tzx'}),
     ('fallback', 'voc'): frozenset({'unknown-voc'}),
     ('fallback', 'wav'): frozenset({'unknown-wav'}),
-    # The product code is used for CXI files.
-    ('nintendo', 'n3ds'): frozenset({'nintendo-3ds-cxi'}),
+    # ROMs with the footer of Rom Weaver have a format of their own.
+    ('nintendo', 'gba'): frozenset({'nintendo-gameboy-advance'}),
+    # The same applies to cartridge images, and the product code is used as the libretro ID of CXI files.
+    ('nintendo', 'n3ds'): frozenset({'nintendo-3ds-cci', 'nintendo-3ds-cxi', 'nintendo-3ds-zcci'}),
 })
 
 
@@ -877,14 +879,14 @@ _CONFIGURED_PLUGINS: Final = frozendict({
         for key, (cd, dvd) in _CHD_PLUGINS.items()
     },
     **{
-        key: libretro_id_plugin(
+        key: changed_formats_plugin(
             f'{key[0]}_{key[1]}',
             module=__name__,
             name=f'Built-in {key[0]} {key[1]} ROM formats',
             target_module=f'{__name__}.{key[0]}.{key[1]}',
             changed_formats=changed,
         )
-        for key, changed in _LIBRETRO_ID_CHANGES.items()
+        for key, changed in _REPORT_CHANGES.items()
     },
 })
 FRIT_PLUGINS: Final = frozendict({

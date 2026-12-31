@@ -8,7 +8,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ...plugin import FormatPlugin, FormatPluginConfig, PluginKind, active_plugin_config
+from .cache import crossed_release
+from ...plugin import FormatPlugin, FormatPluginConfig, PluginKind, ROMInfoCacheAction, active_plugin_config
 lazy from ...registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -56,6 +57,15 @@ class DSPlugin(
     '''Provide the DS and DSi formats.'''
 
     __slots__ = ()
+
+    def rom_info_cache_action(self: Self, format_id: str, previous_version: str, current_version: str) -> ROMInfoCacheAction:
+        # ROMs with the footer of Rom Weaver had the format of ROMs without it.
+        if (
+            format_id in ('nintendo-ds-decrypted', 'nintendo-dsi-decrypted')
+            and crossed_release(previous_version, current_version, (0, 3, 0))
+        ):
+            return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
 def dsi_common_key() -> bytes | None:

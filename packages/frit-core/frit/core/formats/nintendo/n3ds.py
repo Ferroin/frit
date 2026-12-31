@@ -15,7 +15,8 @@ lazy from compression.zstd import CompressionParameter, ZstdDecompressor, ZstdEr
 lazy from pathlib import Path
 
 from ..platform import Platform
-from ...rom.base import ROM, CanonicalData, CanonicalFile, ROMFile, ROMMedia, ViewDerivation
+from ...rom.base import ROM, CanonicalData, CanonicalFile, ROMFile, ROMMedia, ROMView, ROMViewRole, ViewDerivation
+from ...rom.cartridge.rom_weaver import RomWeaverROM, TrimmedPart, full_part, read_footer
 from ...rom.convert import ROMConverter
 from ...rom.hash import DeferredHash, RANotSupported
 from ...rom.trim import TrimRules
@@ -33,10 +34,13 @@ if TYPE_CHECKING:
 
     from ...file import FileObjectInfo
     from ...rom.base import ROMFSImage, ROMPart
+    from ...rom.cartridge.rom_weaver import Footer
     from ...types.file import ROBinary
 
 _CCI_ID: Final = 'nintendo-3ds-cci'
+_CCI_TRIMMED_ID: Final = f'{_CCI_ID}-rom-weaver-trimmed'
 _ZCCI_ID: Final = 'nintendo-3ds-zcci'
+_ZCCI_TRIMMED_ID: Final = f'{_ZCCI_ID}-rom-weaver-trimmed'
 _CXI_ID: Final = 'nintendo-3ds-cxi'
 _ZCXI_ID: Final = 'nintendo-3ds-zcxi'
 _3DSX_ID: Final = 'nintendo-3ds-3dsx'
@@ -699,6 +703,76 @@ class LibRetro3DSID(
         return self.__value
 
 
+# The largest full size of a cartridge image that a footer of Rom Weaver may state.
+_MAX_CARTRIDGE_SIZE: Final = 8 * 1024 * 1024 * 1024
+
+
+def _read_cartridge_footer(file: ROBinary) -> Footer | None:
+    '''Return the footer that Rom Weaver added to an uncompressed cartridge image, or None if it has no valid one.'''
+    return read_footer(file, _MAX_CARTRIDGE_SIZE)
+
+
+class _UntrimmedCartridge(_Cartridge, base=True):
+    '''Common handling for cartridge images that do not end with the footer of Rom Weaver.'''
+
+    __slots__ = ()
+
+    @classmethod
+    def _validate(cls: type[_UntrimmedCartridge], data: ROBinary) -> tuple[tuple[int, int], ...]:
+        partitions = super()._validate(data)
+        if _read_cartridge_footer(data) is not None:
+            raise ValueError('The image was trimmed by Rom Weaver')
+        return partitions
+
+
+class _RomWeaverCartridge(RomWeaverROM, _Cartridge, base=True):
+    '''Common handling for cartridge images that Rom Weaver trimmed, and that end with its footer.
+
+       The `uncompressed` part is the image with the footer, the `trimmed`
+       part the image without it, and the `data` part the full dump.'''
+
+    __slots__ = ()
+
+    @classmethod
+    def _split(cls: type[_RomWeaverCartridge], data: ROBinary) -> TrimmedPart:
+        footer = _read_cartridge_footer(data)
+        if footer is None:
+            raise ValueError('The image does not end with a valid footer of Rom Weaver')
+        return TrimmedPart(ROMFile(file=data, name='ROM data'), footer)
+
+    @classmethod
+    def _validate(cls: type[_RomWeaverCartridge], data: ROBinary) -> tuple[tuple[int, int], ...]:
+        # The header is checked first, as reading the end of a compressed file can take long.
+        _validate_ncsd(data)
+        return _validate_ncsd(cls._split(data))
+
+    def _uncompressed_part(self: Self, data: ROBinary) -> ROMPart:
+        return self._parts['raw']
+
+    def _populate_parts(self: Self, data: ROBinary) -> None:
+        trimmed = self._split(data)
+        partitions = _validate_ncsd(trimmed)
+        self._parts['uncompressed'] = self._uncompressed_part(data)
+        self._parts['trimmed'] = trimmed
+        self._parts['data'] = full_part(trimmed)
+        for index, filesystem in enumerate(_cartridge_filesystems(trimmed, partitions)):
+            self._parts[f'fs{index}'] = filesystem
+
+    @property
+    def _hash_data(self: Self) -> ROMPart:
+        return self._parts['uncompressed']
+
+    @property
+    def _whole_hash_data(self: Self) -> ROMPart:
+        return self._parts['uncompressed']
+
+    @property
+    def match_views(self: Self) -> tuple[ROMView, ...]:
+        '''The stored file, as described for ROM. The full dump is not a view, as it is only a candidate for matching.'''
+        raw = self._parts['raw']
+        return (ROMView(name=raw.name, role=ROMViewRole.STORED, data=raw, part='raw', path=self._stored_path(raw)),)
+
+
 def _declared_size(rom: ROM) -> int:
     '''Return the size of the cartridge that the header of a cartridge image states.'''
     return _ncsd_media_size(_read_at(rom['data'], 0, _NCSD_HEADER_SIZE))
@@ -709,7 +783,7 @@ _CARTRIDGE_SIZES: Final = tuple(1 << shift for shift in range(27, 33))
 
 
 class Nintendo3DSCCI(
-    _Cartridge,
+    _UntrimmedCartridge,
     name='Nintendo 3DS Cartridge Dump (CCI)',
     id=_CCI_ID,
     file_extensions=frozenset({'.cci', '.3ds'}),
@@ -719,7 +793,11 @@ class Nintendo3DSCCI(
     ra_hash=RANotSupported,
     lr_crc=LibRetro3DSID,
     supports_softpatching=False,
-    converter=ROMConverter({_ZCCI_ID: _from_z3ds('ZCCI')}),
+    converter=ROMConverter({
+        _CCI_TRIMMED_ID: _from_z3ds('CCI'),
+        _ZCCI_ID: _from_z3ds('ZCCI'),
+        _ZCCI_TRIMMED_ID: _from_z3ds('ZCCI'),
+    }),
     trimming=TrimRules(sizes=_CARTRIDGE_SIZES, declared_size=_declared_size),
 ):
     '''An uncompressed NCSD cartridge image.'''
@@ -727,14 +805,33 @@ class Nintendo3DSCCI(
     __slots__ = ()
 
 
-def _uncompressed(rom: ROM, ending: str, /) -> CanonicalData:
+class Nintendo3DSCCIRomWeaver(
+    _RomWeaverCartridge,
+    name='Nintendo 3DS Cartridge Dump (CCI) (Trimmed by Rom Weaver)',
+    id=_CCI_TRIMMED_ID,
+    aliases=frozenset({f'{_CCI_ID}-rwt'}),
+    file_extensions=frozenset({'.cci', '.3ds'}),
+    preferred_extension='.cci',
+    platform=Platform.NINTENDO_3DS,
+    media_types=(ROMMedia.CARTRIDGE,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetro3DSID,
+    supports_softpatching=False,
+    trimming=TrimRules(sizes=_CARTRIDGE_SIZES, part='trimmed', part_format=_CCI_ID),
+):
+    '''An uncompressed NCSD cartridge image that Rom Weaver trimmed, and that ends with its footer.'''
+
+    __slots__ = ()
+
+
+def _uncompressed(rom: ROM, ending: str, part: str = 'data', /) -> CanonicalData:
     '''Return the canonical data of a ROM in a Z3DS wrapper, whose reader checks the size of the uncompressed file.'''
-    view = next(view for view in rom.match_views if view.part == 'data')
+    view = next(view for view in rom.match_views if view.part == part)
     return CanonicalData(files=(CanonicalFile(view=view, ending=ending),))
 
 
 class Nintendo3DSZCCI(
-    _Cartridge,
+    _UntrimmedCartridge,
     name='Nintendo 3DS Cartridge Dump (ZCCI)',
     id=_ZCCI_ID,
     file_extensions=frozenset({'.zcci', '.z3ds'}),
@@ -744,7 +841,11 @@ class Nintendo3DSZCCI(
     ra_hash=RANotSupported,
     lr_crc=LibRetro3DSID,
     supports_softpatching=False,
-    converter=ROMConverter({_CCI_ID: _to_z3ds(b'NCSD')}),
+    converter=ROMConverter({
+        _CCI_ID: _to_z3ds(b'NCSD'),
+        _CCI_TRIMMED_ID: _to_z3ds(b'NCSD'),
+        _ZCCI_TRIMMED_ID: _to_z3ds(b'NCSD'),
+    }),
     trimming=TrimRules(
         sizes=_CARTRIDGE_SIZES,
         declared_size=_declared_size,
@@ -767,6 +868,52 @@ class Nintendo3DSZCCI(
     @classmethod
     def _load(cls: type[Nintendo3DSZCCI], file: ROBinary) -> ROBinary:
         return _Z3DSStream(file, b'NCSD')
+
+
+class Nintendo3DSZCCIRomWeaver(
+    _RomWeaverCartridge,
+    name='Nintendo 3DS Cartridge Dump (ZCCI) (Trimmed by Rom Weaver)',
+    id=_ZCCI_TRIMMED_ID,
+    aliases=frozenset({f'{_ZCCI_ID}-rwt'}),
+    file_extensions=frozenset({'.zcci', '.z3ds'}),
+    preferred_extension='.zcci',
+    platform=Platform.NINTENDO_3DS,
+    media_types=(ROMMedia.CARTRIDGE,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetro3DSID,
+    supports_softpatching=False,
+    trimming=TrimRules(
+        sizes=_CARTRIDGE_SIZES,
+        part='trimmed',
+        part_format=_CCI_ID,
+        derivations=frozenset({ViewDerivation.DECOMPRESSED}),
+    ),
+):
+    '''An NCSD cartridge image that Rom Weaver trimmed, stored in an Azahar Z3DS wrapper. The footer is part of the compressed data.'''
+
+    __slots__ = ()
+
+    @property
+    def match_views(self: Self) -> tuple[ROMView, ...]:
+        '''The stored file and the uncompressed image with the footer, as described for ROM.'''
+        data = self._parts['uncompressed']
+        derivations = frozenset({ViewDerivation.DECOMPRESSED})
+        return (
+            *super().match_views,
+            ROMView(name=data.name, role=ROMViewRole.DERIVED, data=data, part='uncompressed', derivations=derivations),
+        )
+
+    @property
+    def canonical_data(self: Self) -> CanonicalData | None:
+        '''The uncompressed file with the footer, as described for ROM.'''
+        return _uncompressed(self, '.cci', 'uncompressed')
+
+    @classmethod
+    def _load(cls: type[Nintendo3DSZCCIRomWeaver], file: ROBinary) -> ROBinary:
+        return _Z3DSStream(file, b'NCSD')
+
+    def _uncompressed_part(self: Self, data: ROBinary) -> ROMPart:
+        return ROMFile(file=data, name='ROM data')
 
 
 class Nintendo3DSCXI(
@@ -951,7 +1098,9 @@ class Nintendo3DSBCXI(
 
 FORMATS: Final = (
     Nintendo3DSCCI,
+    Nintendo3DSCCIRomWeaver,
     Nintendo3DSZCCI,
+    Nintendo3DSZCCIRomWeaver,
     Nintendo3DSCXI,
     Nintendo3DSZCXI,
     Nintendo3DS3DSX,

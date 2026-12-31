@@ -192,8 +192,10 @@ class ManageSummary:
 
        `files_untrimmed` counts the files written or already present that
        are the full dumps of trimmed ROMs, and `files_kept_trimmed` those
-       that are trimmed ROMs copied or converted as they are. Unlike for the
-       other numbers, each member of an archive counts.
+       that are trimmed ROMs copied or converted as they are.
+       `files_unverified` counts the files in `files_untrimmed` that were
+       only restored from the footer of the ROM, without a DAT that confirms
+       them. Unlike for the other numbers, each member of an archive counts.
 
        Auxiliary files are only counted by the fields whose names start with
        `auxiliary`, which have the same meaning as those for other files.
@@ -219,6 +221,7 @@ class ManageSummary:
     auxiliary_warnings: tuple[str, ...] = ()
     files_untrimmed: int = 0
     files_kept_trimmed: int = 0
+    files_unverified: int = 0
 
     @classmethod
     def unwritten(cls: type[Self], stopped: StopReason, errors: tuple[ScanFailure, ...] = ()) -> Self:
@@ -243,6 +246,7 @@ class ManageSummary:
             'files_not_attempted': self.files_not_attempted,
             'files_untrimmed': self.files_untrimmed,
             'files_kept_trimmed': self.files_kept_trimmed,
+            'files_unverified': self.files_unverified,
             'auxiliary_written': self.auxiliary_written,
             'auxiliary_replaced': self.auxiliary_replaced,
             'auxiliary_present': self.auxiliary_present,
@@ -520,9 +524,10 @@ def _copy_part(source: SourceRef, path: Path, options: WriteOptions, cancelled: 
         else:
             copy_file_data(data, target, buffer_size=_BLOCK_SIZE, transform=partial(_pass_block, cancelled))
 
+        expected = file_size(data) if padding is None else padding.size
         size = target.seek(0, os.SEEK_END)
 
-    if padding is None or size != padding.size:
+    if size != expected:
         raise WriteError(f'The full dump of the trimmed ROM has the wrong size: {size} bytes')
 
 
@@ -1577,8 +1582,9 @@ def run_plan(
         auxiliary_not_attempted=aux_states.count(_State.PENDING),
         auxiliary_skipped=plan.auxiliary_skipped + aux_states.count(_State.SKIPPED),
         auxiliary_warnings=(*plan.auxiliary_warnings, *writer.auxiliary_warnings),
-        files_untrimmed=trim_results.count(TrimResult.UNTRIMMED),
+        files_untrimmed=trim_results.count(TrimResult.UNTRIMMED) + trim_results.count(TrimResult.UNVERIFIED),
         files_kept_trimmed=trim_results.count(TrimResult.KEPT),
+        files_unverified=trim_results.count(TrimResult.UNVERIFIED),
     )
 
 

@@ -56,6 +56,25 @@ def test_missing_libretro_id_cache_action(plugin_id: str, format_ids: tuple[str,
     assert plugin.rom_info_cache_action(other, '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
 
 
+@pytest.mark.parametrize(('plugin_id', 'format_ids', 'other'), (
+    ('nintendo_gba', ('nintendo-gameboy-advance',), 'nintendo-gameboy-advance-rom-weaver-trimmed'),
+    ('nintendo_ds', ('nintendo-ds-decrypted', 'nintendo-dsi-decrypted'), 'nintendo-ds-decrypted-supercard'),
+    ('nintendo_n3ds', ('nintendo-3ds-cci', 'nintendo-3ds-zcci', 'nintendo-3ds-cxi'), 'nintendo-3ds-cia'),
+))
+def test_rom_weaver_cache_action(plugin_id: str, format_ids: tuple[str, ...], other: str) -> None:
+    '''ROMs MUST be read again for the release that gives those with the footer of Rom Weaver a format of their own.'''
+    plugin_type = export_module.FRIT_PLUGINS[plugin_id]
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    plugin = plugin_type(None)
+    for format_id in format_ids:
+        assert format_id in export_module.REGISTRY.formats
+        for previous, current in (('0.2.0', '0.4.0'), ('0.3.0', '0.3.1'), ('0.4.0', '0.3.0')):
+            assert plugin.rom_info_cache_action(format_id, previous, current) is ROMInfoCacheAction.REFRESH_ALL
+        assert plugin.rom_info_cache_action(format_id, '0.4.0', '0.5.0') is ROMInfoCacheAction.KEEP
+    assert other in export_module.REGISTRY.formats
+    assert plugin.rom_info_cache_action(other, '0.3.0', '0.4.0') is ROMInfoCacheAction.KEEP
+
+
 def test_fallback_chd_cache_action() -> None:
     '''Generic CHD images MUST be hashed again for each release that changed them, whichever of them an upgrade crosses.'''
     plugin_type = export_module.FRIT_PLUGINS['fallback_disc']

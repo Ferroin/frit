@@ -46,6 +46,7 @@ def _nds(unit_code: int, game_code: bytes, capacity: int, *, dsi: bool = False) 
     '''Build a Nintendo DS ROM with a signature for download play, followed by DSi data if asked for.'''
     used = SYNTHETIC_NDS_ICON + 0xa00
     data = bytearray(synthetic_nds_rom(unit_code, game_code, 0 if dsi else None)[:used])
+    data[:0x00c] = b'FRITTRIMTEST'  # A shorter title can make the file look like a Palm OS database.
     data[0x14] = capacity
     data[SYNTHETIC_NDS_ICON:SYNTHETIC_NDS_ICON + 2] = b'\x01\x00'  # The version of the icon and title data.
     if dsi:
