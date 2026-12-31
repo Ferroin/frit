@@ -29,15 +29,17 @@ lazy from frit.frontend._common.auxiliary import AuxiliaryFilter, parse_auxiliar
 lazy from frit.frontend._common.dat_filter import build_filter
 lazy from frit.frontend._common.dat_load import DatSources
 lazy from frit.frontend._common.path_template import PathToken
-lazy from frit.frontend._common.selection import GameKind, SkipReason
+lazy from frit.frontend._common.selection import GameKind, SkipReason, TrimResult
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_companion_cue
 lazy from tests.dolphin_images import build_gamecube_image
-lazy from tests.frontend.rom_library import Library, never_choose
+lazy from tests.frontend.rom_library import Library, never_choose, small_3ds_cartridges
 lazy from tests.helpers import (
     require_named_pipes,
     require_permissions,
     require_symlinks,
+    synthetic_cci,
     synthetic_gb_rom,
+    synthetic_gba_rom,
     synthetic_n64_rom,
     wait_for_new_timestamp,
     write_dreamcast_sheet,
@@ -1546,3 +1548,178 @@ def test_tied_auxiliary_files(library: Library, monkeypatch: pytest.MonkeyPatch)
     for index, expected in enumerate(([], ['notes.txt'])):
         game, = library.select(choose_format=lambda path, tied, index=index: tied[index]).games
         assert _auxiliary_names(game) == expected
+
+
+CCI = 'nintendo-3ds-cci'
+ZCCI = 'nintendo-3ds-zcci'
+GBA_USED: Final = 0x8000
+GBA_SIZE: Final = 0x20000
+CCI_SIZE: Final = 0x80000
+
+
+def _gba(size: int = GBA_USED) -> bytes:
+    '''Return a GBA ROM that is padded with 0xFF up to the given size.'''
+    return (synthetic_gba_rom(0x4000) + b'\x5a' * (GBA_USED - 0x4000)).ljust(size, b'\xff')
+
+
+@pytest.fixture
+def cci(library: Library, monkeypatch: pytest.MonkeyPatch) -> bytes:
+    '''Return a trimmed CCI, whose full dump is listed by the DAT `dat` as `Game.cci`.'''
+    small_3ds_cartridges(monkeypatch, CCI_SIZE)
+    data = synthetic_cci(CCI_SIZE)
+    library.dat('dat', {'Game': {'item.cci': data.ljust(CCI_SIZE, b'\xff')}})
+    return data
+
+
+def _zcci(library: Library, name: str, data: bytes) -> Path:
+    '''Write a CCI to `roms` as a ZCCI.'''
+    source = library.roms.parent / 'source.cci'
+    source.write_bytes(data)
+    path = library.roms / name
+    cast('type[ROM]', FORMAT_REGISTRY[ZCCI]).convert(cast('Callable[[Path], ROM]', FORMAT_REGISTRY[CCI])(source), path)
+    return path
+
+
+@pytest.mark.parametrize('untrim', (True, False))
+@pytest.mark.parametrize('archived', (False, True))
+def test_trimmed(archived: bool, untrim: bool, library: Library) -> None:
+    '''A trimmed ROM MUST supply its full dump, or the whole file as it is, with its own size and no hashes to compare it with.'''
+    library.dat('dat', {'Game': {'game.gba': _gba(GBA_SIZE)}})
+    if archived:
+        library.zip('rom.zip', {'rom.gba': _gba()})
+    else:
+        library.write('rom.gba', _gba())
+    result = library.select(untrim=untrim)
+    game, = result.games
+    file, = game.files
+
+    assert (game.kind, file.name, file.convert, file.matched) == (GameKind.ITEMS, 'game.gba', None, {'sha1'})
+    assert _read(file.sources[0]) == _gba(GBA_SIZE if untrim else GBA_USED)
+    if untrim:
+        assert (file.size, set(file.digests), file.trim_result) == (GBA_SIZE, {'sha1'}, TrimResult.UNTRIMMED)
+        assert file.sources[0].part == f'untrimmed-{GBA_SIZE}-ff'
+    else:
+        assert (file.size, file.digests, file.trim_result) == (GBA_USED, {}, TrimResult.KEPT)
+        assert file.sources[0].part is None
+    assert library.skipped(result) == {}
+
+
+@pytest.mark.parametrize('trimmed_archived', (False, True))
+@pytest.mark.parametrize('archive_copies', (False, True))
+def test_trimmed_preference(archive_copies: bool, trimmed_archived: bool, library: Library) -> None:
+    '''The option MUST decide between a trimmed and a full copy, even if the other one is loose or in an archive that can be copied.'''
+    library.dat('dat', {'Game': {'game.gba': _gba(GBA_SIZE)}})
+    names = {}
+    for kind, data in (('trimmed', _gba()), ('full', _gba(GBA_SIZE))):
+        if (kind == 'trimmed') is trimmed_archived:
+            library.zip(f'{kind}.zip', {'game.gba': data})
+            names[kind] = f'{kind}.zip/game.gba'
+        else:
+            library.write(f'{kind}.gba', data)
+            names[kind] = f'{kind}.gba'
+
+    packer = Packer(archive_format('zip', {}), copy=CopyContainers.ALWAYS)
+
+    def find(game: selection.SelectedGame) -> tuple[Path, ...] | None:
+        source = packer.find_copy(game.files, (PurePosixPath('game.gba'),))
+        return None if source is None else (source.path / 'game.gba',)
+
+    for untrim, used, other in ((True, 'full', 'trimmed'), (False, 'trimmed', 'full')):
+        result = library.select(untrim=untrim, find_archive=find if archive_copies else None)
+        file, = result.games[0].files
+        assert library.files(result.games[0]) == {'game.gba': names[used]}
+        assert (file.size, file.trim_result) == ((GBA_SIZE, None) if untrim else (GBA_USED, TrimResult.KEPT))
+        assert library.skipped(result) == {'duplicate': [names[other]]}
+
+
+@pytest.mark.parametrize('untrim', (True, False))
+def test_differently_trimmed_copies(untrim: bool, library: Library) -> None:
+    '''Sources of a kept file MUST all have its size, while the full dump can come from any of them.'''
+    library.dat('dat', {'Game': {'game.gba': _gba(GBA_SIZE)}})
+    library.write('a.gba', _gba())
+    library.write('b.gba', _gba(GBA_USED + 0x100))
+    library.write('c.gba', _gba())
+    file, = library.select(untrim=untrim).games[0].files
+
+    assert [source.path.name for source in file.sources] == (['a.gba', 'b.gba', 'c.gba'] if untrim else ['a.gba', 'c.gba'])
+    assert {len(_read(source)) for source in file.sources} == {file.size}
+
+
+@pytest.mark.parametrize('untrim', (True, False))
+def test_partly_trimmed_game(untrim: bool, library: Library) -> None:
+    '''The option MUST apply to each file of a game on its own.'''
+    other = synthetic_gb_rom(0)
+    library.dat('dat', {'Game': {'a.gba': _gba(GBA_SIZE), 'b.gb': other}})
+    library.write('rom.gba', _gba())
+    library.write('rom.gb', other)
+    files = library.select(untrim=untrim).games[0].files
+
+    assert [file.name for file in files] == ['a.gba', 'b.gb']
+    assert [file.trim_result for file in files] == [TrimResult.UNTRIMMED if untrim else TrimResult.KEPT, None]
+    assert [len(_read(file.sources[0])) for file in files] == [GBA_SIZE if untrim else GBA_USED, len(other)]
+
+
+PADDED = f'untrimmed-{CCI_SIZE}-ff'
+
+
+@pytest.mark.parametrize(('stored', 'convert', 'untrim', 'expected'), (
+    (CCI, None, True, ('item.cci', None, PADDED)),
+    (CCI, None, False, ('item.cci', None, None)),
+    (CCI, ZCCI, True, ('item.zcci', ZCCI, PADDED)),
+    (CCI, ZCCI, False, ('item.zcci', ZCCI, None)),
+    (ZCCI, None, True, ('Game.zcci', ZCCI, PADDED)),
+    (ZCCI, None, False, ('rom.zcci', None, None)),
+    (ZCCI, CCI, True, ('Game.cci', CCI, PADDED)),
+    (ZCCI, CCI, False, ('Game.cci', CCI, None)),
+))
+def test_trimmed_conversion(
+    stored: str, convert: str | None, untrim: bool, expected: tuple[str, str | None, str | None], library: Library, cci: bytes,
+) -> None:
+    '''What is written for a trimmed cartridge image MUST follow from its format, the conversion, and the option.'''
+    if stored == CCI:
+        library.write('rom.cci', cci)
+    else:
+        _zcci(library, 'rom.zcci', cci)
+
+    result = library.select(untrim=untrim, convert={} if convert is None else {stored: convert})
+    file, = result.games[0].files
+    assert (file.name, file.convert, file.sources[0].part) == expected
+    assert file.trim_result is (TrimResult.UNTRIMMED if untrim else TrimResult.KEPT)
+    assert file.sources[0].path == library.roms / f'rom.{"cci" if stored == CCI else "zcci"}'
+    assert library.skipped(result) == {}
+
+
+def test_trimmed_image_preference(library: Library, cci: bytes) -> None:
+    '''A trimmed ZCCI and a full CCI MUST be chosen between by the option, also if the other one could be converted.'''
+    _zcci(library, 'trimmed.zcci', cci)
+    library.write('full.cci', cci.ljust(CCI_SIZE, b'\xff'))
+
+    for convert in ({}, {ZCCI: CCI}, {CCI: ZCCI}):
+        sources = {untrim: library.select(untrim=untrim, convert=convert).games[0].files[0].sources[0] for untrim in (True, False)}
+        assert {untrim: source.path.name for untrim, source in sources.items()} == {True: 'full.cci', False: 'trimmed.zcci'}
+        assert {source.part for source in sources.values()} == {None}
+
+
+def test_full_image_preference(library: Library, cci: bytes) -> None:
+    '''A full ZCCI MUST be preferred to a trimmed CCI by default, although files are otherwise preferred to images.'''
+    _zcci(library, 'full.zcci', cci.ljust(CCI_SIZE, b'\xff'))
+    library.write('trimmed.cci', cci)
+
+    assert library.files(library.select().games[0]) == {'full.zcci': 'full.zcci'}
+    assert library.files(library.select(untrim=False).games[0]) == {'item.cci': 'trimmed.cci'}
+
+
+@pytest.mark.parametrize(('convert', 'bound'), (({}, True), ({ZCCI: CCI}, False)))
+def test_auxiliary_files_of_trimmed_image(
+    convert: dict[str, str], bound: bool, library: Library, cci: bytes, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''The auxiliary files of a trimmed ROM MUST be kept if it is only compressed again, but not if its format changes.'''
+    _zcci(library, 'rom.zcci', cci)
+    path = library.write('rom.aux', b'aux')
+    monkeypatch.setattr(
+        FORMAT_REGISTRY[ZCCI], '_auxiliary_files', lambda _: (AuxiliaryFile(path=path, role=AuxiliaryRole.OTHER),), raising=False,
+    )
+    game, = library.select(convert=convert).games
+
+    assert _auxiliary_names(game) == (['rom.aux'] if bound else [])
+    assert game.auxiliary_skipped_paths == (() if bound else (path,))

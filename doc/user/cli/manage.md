@@ -276,6 +276,39 @@ against DATs later.
   archive.
 - If several formats match a file equally well, and one of them is given as FROM, `manage` asks which one to use.
 
+## Trimmed ROMs
+
+A trimmed ROM lacks the padding at the end of the full dump. [Trimmed ROMs](README.md#trimmed-roms) describes which ones
+FRIT recognizes, for which it needs a DAT that lists the full dump. `--untrim` and `--no-untrim` select what is written
+for them, with the name in the DAT in both cases:
+
+```sh
+# Restore the padding of trimmed ROMs, which is the default.
+frit manage --dat ~/dats ~/unsorted ~/roms
+
+# Keep trimmed ROMs as they are, to save space.
+frit manage --dat ~/dats --no-untrim ~/unsorted ~/roms
+```
+
+| Trimmed ROM | `--untrim` (default) | `--no-untrim` |
+| --- | --- | --- |
+| GBA, DS, DSi, or CCI | the full dump | the file in SOURCE |
+| ZCCI | a ZCCI of the full dump | the file in SOURCE |
+| CCI, with `--convert` to ZCCI | a ZCCI of the full dump | a ZCCI of the trimmed image |
+| ZCCI, with `--convert` to CCI | a CCI of the full dump | a CCI of the trimmed image |
+
+- **Files that are kept trimmed do not match the DAT in other tools**, which compare the size and hashes of the full
+  dump. FRIT still recognizes them.
+- If SOURCE has both a trimmed and a full copy of a file, `--untrim` uses the full one, and `--no-untrim` the trimmed
+  one. This comes before all other preferences, so an archive that could have been [copied](#copying-archives) may be
+  created again. The other copy is counted as `duplicate`.
+- `--no-untrim` never trims a full dump.
+- To compress or convert a full dump, it is first written to a temporary file in TARGET. This needs as much additional
+  space as the dump, which is up to 4 GiB for most 3DS games, for one ROM at a time.
+- To change the option for a collection that already exists, add `--overwrite mismatch`. By default, existing files are
+  kept, whether they are trimmed or not, and `invalid` does not replace a ZCCI or a converted ROM that can be read.
+- The summary counts the files under `files_untrimmed` and `files_kept_trimmed`.
+
 ## Auxiliary files
 
 Some ROMs have files that belong to them, but are not part of their data, such as the DOSC overlay of a DOSBox Pure
@@ -470,7 +503,7 @@ A run that is killed can leave temporary files in TARGET. `manage` never removes
 | Name | Contents |
 | --- | --- |
 | `.frit-<32 digits>` | an incomplete new file; it can be deleted |
-| `.frit-<8 characters>` | a directory used to test names, to create an archive, or to convert a ROM; it can be deleted |
+| `.frit-<8 characters>` | a directory used to test names, to create an archive, or to convert or untrim a ROM; it can be deleted |
 | `.frit-backup-<32 digits>-<name>` | the old file `<name>`, which was about to be replaced |
 | `.frit-backup-<32 digits>` | the same, if the longer name was too long for the filesystem |
 
@@ -488,6 +521,7 @@ The command prints a summary in the selected [output format](README.md#output-an
 | `games_written` | games of which at least one file was written or replaced, and all files of every copy that was not skipped are finished |
 | `files_written`, `files_replaced`, `files_present` | files that were new, replaced an existing one, or were kept; an archive or a converted ROM counts as one file |
 | `files_not_attempted` | files left out after an error in the same copy of the game, or because the run stopped |
+| `files_untrimmed`, `files_kept_trimmed` | files for [trimmed ROMs](#trimmed-roms) that are to be full dumps, or to stay trimmed; those written, replaced, and already present count, and so does each file in an archive |
 | `auxiliary_written`, `auxiliary_replaced`, `auxiliary_present` | the same as for `files_written` and so on, for [auxiliary files](#auxiliary-files), which no other field but `errors` includes |
 | `auxiliary_not_attempted` | auxiliary files left out because their game was not finished or the run stopped |
 | `auxiliary_skipped` | auxiliary files of the games to write that were left out for another reason |

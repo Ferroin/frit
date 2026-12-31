@@ -1021,8 +1021,8 @@ the commit that changes the behavior they cover. These short names are used in p
 
 - **Type / Scope:** planning and writing.
 - **Proposed Changes:**
-  - `PlannedOutput` and `PlannedConversion` carry `trim_result`. `PlannedConversion` also carries the size of the full
-    dump, to check it.
+  - `PlannedOutput` and `PlannedConversion` carry `trim_result`. The size of the full
+    dump of a `PlannedConversion` is part of the name of its part, and is checked when it is written.
   - `_convert()` handles a source with a named part, for single files and members of archives alike. If the target
     format is the part format, the part is copied directly. Otherwise:
     1. Write the part to a file in a new temporary folder beside the one for the output, so that `staged_outputs()` does

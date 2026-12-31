@@ -21,7 +21,7 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import ReflinkUnsupported
 lazy from frit.frontend._common import write
 lazy from tests.frontend.mcp.helpers import TIMEOUT, CopyGate, call, finished, gate_workers
-lazy from tests.helpers import synthetic_gb_rom, synthetic_n64_rom
+lazy from tests.helpers import synthetic_gb_rom, synthetic_gba_rom, synthetic_n64_rom
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -450,6 +450,19 @@ def test_convert(server: Server) -> None:
     assert (server.target / 'n64' / 'Zelda.z64').read_bytes() == synthetic_n64_rom()
     assert 'is not supported' in server.error(convert={'nintendo-64-native': 'sega-dreamcast-cue'})
     assert 'Unknown ROM format' in server.error(convert={'nintendo-64-native': 'no-such'})
+
+
+@pytest.mark.parametrize(('arguments', 'untrimmed'), (({}, True), ({'untrim': True}, True), ({'untrim': False}, False)))
+def test_untrim(arguments: dict[str, bool], untrimmed: bool, server: Server) -> None:
+    '''A trimmed ROM MUST be written as its full dump unless this is turned off, and the summary MUST count it.'''
+    used = synthetic_gba_rom(0x4000) + b'\x5a' * 0x4000
+    full = used.ljust(0x20000, b'\xff')
+    server.library.write('trimmed.gba', used)
+    server.library.dat('gba', {'Game': {'game.gba': full}})
+    summary = server.manage(**arguments)['summary']
+
+    assert (summary['files_untrimmed'], summary['files_kept_trimmed']) == (int(untrimmed), int(not untrimmed))
+    assert (server.target / 'gba' / 'game.gba').read_bytes() == (full if untrimmed else used)
 
 
 def test_reflink(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:

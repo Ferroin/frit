@@ -47,6 +47,7 @@ lazy from tests.helpers import (
     require_file_name,
     require_symlinks,
     synthetic_gb_rom,
+    synthetic_gba_rom,
     synthetic_n64_rom,
     wait_for_new_timestamp,
     write_dreamcast_sheet,
@@ -1082,3 +1083,60 @@ def test_auxiliary_usage_errors(tokens: tuple[str, ...], run: Run) -> None:
     with pytest.raises(ManageUsageError):
         run(auxiliary_files=tokens)
     assert not run.target.exists()
+
+
+def test_hashes_of_full_dump_use_cache(cached_run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The hashes of the full dump of a trimmed ROM MUST be taken from the cache, if they are needed to compare it.'''
+    used = synthetic_gba_rom(0x4000) + b'\x5a' * 0x4000
+    full = used.ljust(0x20000, b'\xff')
+    cached_run.library.write('trimmed.gba', used)
+    cached_run.library.dat('dat', {'Advance': {'advance.gba': full}})
+    source = cached_run.library.select().games[0].files[0].sources[0]
+    assert source.part is not None
+    options = write_module.WriteOptions(
+        source=cached_run.library.roms, target=cached_run.target, overwrite=Overwrite.NEVER, reflink=Reflink.NEVER, space_check=True,
+        skip_patch_formats=(), skip_container_formats=(), patch_limits=cached_run.config.limits.patch.to_patch_limits(),
+        cache=cached_run.config.cache,
+    )
+    hashed = _hashed(monkeypatch)
+
+    assert write_module.hash_source(source, options) == {'sha256': hashlib.sha256(full).hexdigest()}
+    assert hashed
+    hashed.clear()
+    assert write_module.hash_source(source, options) == {'sha256': hashlib.sha256(full).hexdigest()}
+    assert hashed == []
+
+
+@pytest.mark.parametrize('untrim', (True, False))
+@pytest.mark.parametrize('shared', (False, True))
+def test_untrim(shared: bool, untrim: bool, cached_run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Trimmed ROMs MUST be written as selected, also with a cache, and a second run MUST find them. Only full dumps match the DAT.'''
+    run = cached_run
+    used = synthetic_gba_rom(0x4000) + b'\x5a' * 0x4000
+    full = used.ljust(0x20000, b'\xff')
+    run.library.write('trimmed.gba', used)
+    run.library.dat('dat', {'Advance': {'advance.gba': full}})
+
+    with ThreadPoolExecutor(1) as executor:
+        for present in (0, 1):
+            summary = run(run.library.dats, untrim=untrim, overwrite=Overwrite.MISMATCH, executor=executor, shared=shared)
+            assert (summary.files_written, summary.files_present, summary.errors) == (1 - present, present, ())
+            assert (summary.files_untrimmed, summary.files_kept_trimmed) == (int(untrim), int(not untrim))
+    assert {name: (run.target / name).read_bytes() for name in run.files()} == {'dat/advance.gba': full if untrim else used}
+
+    # Without the padding search, as in other tools, only the full dump is recognized.
+    monkeypatch.setattr(cast('Any', FORMAT_REGISTRY['nintendo-gameboy-advance']), 'padding_candidates', lambda _: ())
+    again = run_manage(
+        ManageOptions(source=run.target, target=run.target.parent / 'again', dats=(run.library.dats,)), config=run.config,
+    )
+    assert again.files_written == int(untrim)
+
+
+def test_untrim_without_dats(run: Run) -> None:
+    '''Without a DAT, nothing shows that a ROM is trimmed, so it MUST be copied as it is.'''
+    data = synthetic_gba_rom(0x4000)
+    run.library.write('trimmed.gba', data)
+    summary = run(DatSelection.NONE)
+
+    assert (summary.files_untrimmed, summary.files_kept_trimmed) == (0, 0)
+    assert data in {(run.target / name).read_bytes() for name in run.files()}

@@ -33,6 +33,7 @@ from frit.core.types.exceptions import FRITException
 lazy from frit.core.file.node import FileBase, get_node, join_archive_member
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.hash import hash_data
+lazy from frit.core.rom.trim import Padding
 lazy from frit.core.util import (
     ReflinkUnsupported,
     bytes_to_iec,
@@ -54,6 +55,7 @@ lazy from .output_path import TEMPORARY_ARCHIVE, TEMPORARY_PREFIX, path_key
 lazy from .plan import PlannedArchive, PlannedConversion, PlannedOutput
 lazy from .rom_cache import LoadSettings, cached_roms, open_rom_cache
 lazy from .scan import ScanFailure, directory_contains
+lazy from .selection import SourceRef, TrimResult
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
@@ -71,7 +73,7 @@ if TYPE_CHECKING:
 
     from .archive_output import ArchiveFormat
     from .plan import Clash, GameName, Plan, PlannedFile, PlannedGame
-    from .selection import SkipReason, SourceRef, UnselectedGame
+    from .selection import SkipReason, UnselectedGame
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -188,6 +190,11 @@ class ManageSummary:
        converted ROM, however many files it has. The other fields are those
        of the Plan, with the errors from writing added.
 
+       `files_untrimmed` counts the files written or already present that
+       are the full dumps of trimmed ROMs, and `files_kept_trimmed` those
+       that are trimmed ROMs copied or converted as they are. Unlike for the
+       other numbers, each member of an archive counts.
+
        Auxiliary files are only counted by the fields whose names start with
        `auxiliary`, which have the same meaning as those for other files.
        `auxiliary_skipped` counts those that belong to a game that was
@@ -210,6 +217,8 @@ class ManageSummary:
     auxiliary_not_attempted: int = 0
     auxiliary_skipped: int = 0
     auxiliary_warnings: tuple[str, ...] = ()
+    files_untrimmed: int = 0
+    files_kept_trimmed: int = 0
 
     @classmethod
     def unwritten(cls: type[Self], stopped: StopReason, errors: tuple[ScanFailure, ...] = ()) -> Self:
@@ -232,6 +241,8 @@ class ManageSummary:
             'files_replaced': self.files_replaced,
             'files_present': self.files_present,
             'files_not_attempted': self.files_not_attempted,
+            'files_untrimmed': self.files_untrimmed,
+            'files_kept_trimmed': self.files_kept_trimmed,
             'auxiliary_written': self.auxiliary_written,
             'auxiliary_replaced': self.auxiliary_replaced,
             'auxiliary_present': self.auxiliary_present,
@@ -391,6 +402,10 @@ def _cached_hashes(source: SourceRef, options: WriteOptions, algorithms: tuple[s
                 view for view in rom.match_views
                 if (view.path == source.path if source.part is None else view.part == source.part)
             ), None)
+
+            if view is None and source.part is not None and (padding := Padding.from_part(source.part)) is not None:
+                view = rom.untrimmed_view(padding)
+
             digests = None if view is None else rom.hashes.match_digests(view, algorithms)
     except (FRITException, OSError, ValueError) as error:
         _LOGGER.debug(f'Hashing {source.path} without its ROM: {error}')
@@ -494,11 +509,65 @@ def _open_member(member: PlannedOutput, options: WriteOptions) -> Iterator[ROBin
         raise
 
 
-def _convert(output: PlannedConversion, directory: Path, options: WriteOptions, /) -> tuple[str, ...]:
-    '''Convert a ROM, writing its files to an empty directory, and return their names, with that of the primary file last.'''
+def _copy_part(source: SourceRef, path: Path, options: WriteOptions, cancelled: Callable[[], bool] | None, /) -> None:
+    '''Write the full dump of a trimmed ROM, which is the part named by its source, to a new file.'''
+    assert source.part is not None
+    padding = Padding.from_part(source.part)
+
+    with _open_source(source, options) as data, open(path, 'xb') as target:
+        if cancelled is None:
+            copy_file_data(data, target)
+        else:
+            copy_file_data(data, target, buffer_size=_BLOCK_SIZE, transform=partial(_pass_block, cancelled))
+
+        size = target.seek(0, os.SEEK_END)
+
+    if padding is None or size != padding.size:
+        raise WriteError(f'The full dump of the trimmed ROM has the wrong size: {size} bytes')
+
+
+def _convert_untrimmed(
+    output: PlannedConversion, path: Path, options: WriteOptions, cancelled: Callable[[], bool] | None, /,
+) -> object:
+    '''Convert the full dump of a trimmed ROM to a file, returning the result of the converter.
+
+       Converters only read files, so the dump is first written to a
+       temporary file beside the directory of the output, where it is not
+       taken for a converted file. This is not needed if the output has the
+       format of the dump.'''
+    fmt = cast('type[ROM]', FORMAT_REGISTRY[output.source.format])
+    rules = fmt.META.trimming
+    part_format = fmt.META.id if rules is None or rules.part_format is None else rules.part_format
+
+    if part_format == output.format:
+        _copy_part(output.source, path, options, cancelled)
+        return None
+
+    extension = FORMAT_REGISTRY.output_extension(cast('type[ROM]', FORMAT_REGISTRY[part_format]))
+
+    with TemporaryDirectory(dir=path.parent.parent, prefix=TEMPORARY_PREFIX) as folder:
+        # The name given by the temporary directory may be relative to it.
+        full = path.parent.parent / folder / f'full{extension}'
+        _copy_part(output.source, full, options, cancelled)
+        source = SourceRef(path=full, format=part_format)
+        return cast('type[ROM]', FORMAT_REGISTRY[output.format]).convert(_load(source, options), path)
+
+
+def _convert(
+    output: PlannedConversion, directory: Path, options: WriteOptions, /, cancelled: Callable[[], bool] | None = None,
+) -> tuple[str, ...]:
+    '''Convert a ROM, writing its files to an empty directory, and return their names, with that of the primary file last.
+
+       `cancelled` only stops writing the full dump of a trimmed ROM, and
+       not the conversion itself.'''
     check_unchanged(output.source)
     name = output.path.name
-    result = cast('type[ROM]', FORMAT_REGISTRY[output.format]).convert(_load(output.source, options), directory / name)
+    result: object
+
+    if output.source.part is None:
+        result = cast('type[ROM]', FORMAT_REGISTRY[output.format]).convert(_load(output.source, options), directory / name)
+    else:
+        result = _convert_untrimmed(output, directory / name, options, cancelled)
 
     if result is NotImplemented or not (directory / name).is_file():
         raise WriteError(f'The ROM could not be converted to {output.format}')
@@ -513,7 +582,7 @@ def _paths_and_folders(paths: Iterable[PurePosixPath], /) -> set[str]:
 
 
 def _convert_members(
-    output: PlannedArchive, directory: Path, options: WriteOptions, /,
+    output: PlannedArchive, directory: Path, options: WriteOptions, cancelled: Callable[[], bool] | None, /,
 ) -> Iterator[tuple[str, Callable[[], AbstractContextManager[ROBinary]]]]:
     '''Return the names and data of the files to add to an archive, converting the ROMs in new folders in `directory`.'''
     taken = _paths_and_folders(member.path for member in output.members)
@@ -527,7 +596,7 @@ def _convert_members(
         folder.mkdir()
 
         try:
-            names = _convert(member, folder, options)
+            names = _convert(member, folder, options, cancelled)
 
             for name in names[:-1]:
                 if (key := path_key(member.path.with_name(name))) in taken:
@@ -542,7 +611,7 @@ def _convert_members(
             yield str(member.path.with_name(name)), partial(open_shared, folder / name)
 
 
-def _create_archive(output: PlannedArchive, folder: Path, options: WriteOptions, /) -> Path:
+def _create_archive(output: PlannedArchive, folder: Path, options: WriteOptions, cancelled: Callable[[], bool] | None, /) -> Path:
     '''Create an archive, and return the path of the finished temporary file in `folder`.'''
     cls = _archive_class(options)
     archive_format = cast('ArchiveFormat', options.archive_format)
@@ -551,7 +620,7 @@ def _create_archive(output: PlannedArchive, folder: Path, options: WriteOptions,
     try:
         with TemporaryDirectory(dir=folder, prefix=TEMPORARY_PREFIX) as directory:
             path = folder / directory / f'{TEMPORARY_ARCHIVE}{archive_format.extension}'
-            cls.create_from_members(_convert_members(output, folder / directory, options), path, archive_format.flags)
+            cls.create_from_members(_convert_members(output, folder / directory, options, cancelled), path, archive_format.flags)
             rename_path(path, temporary)
     except BaseException:
         temporary.unlink(missing_ok=True)
@@ -681,7 +750,8 @@ def build_output(
        temporary file. `cancelled` is called between the blocks of the
        data, and the temporary file is deleted if it returns True, except
        that an archive that has to be created and a conversion are always
-       finished. This can run in a worker process.'''
+       finished, unless the full dump of a trimmed ROM is being written for
+       them. This can run in a worker process.'''
     path = options.target / output.path
     temporary: Path | None = None
 
@@ -691,12 +761,12 @@ def build_output(
 
         if isinstance(output, PlannedConversion):
             temporary = folder / mkdtemp(dir=folder, prefix=TEMPORARY_PREFIX)
-            return BuiltOutput(path=path, temporary=temporary, names=_convert(output, temporary, options))
+            return BuiltOutput(path=path, temporary=temporary, names=_convert(output, temporary, options, cancelled))
 
         single = _single_output(output)
 
         if single is None:
-            return BuiltOutput(path=path, temporary=_create_archive(cast('PlannedArchive', output), folder, options))
+            return BuiltOutput(path=path, temporary=_create_archive(cast('PlannedArchive', output), folder, options, cancelled))
 
         candidate = folder / f'{TEMPORARY_PREFIX}{uuid4().hex}'
 
@@ -1139,8 +1209,10 @@ class _Writer:
                         self.__record_converted(position, files)
                         return _State.PRESENT, None, False
 
-            built = self.__reflink_first(position, output) or self.__run(build_output, output, self.__options)
+            built = self.__reflink_first(position, output) or self.__run(build_output, output, self.__options, self.__cancelled)
 
+            if built.cancelled:
+                raise CancelledError
             if built.error is not None:
                 return _State.FAILED, built.error, built.full
 
@@ -1470,6 +1542,10 @@ def run_plan(
         ))
 
     aux_states = writer.aux_states
+    trim_results = [
+        member.trim_result for output, state in zip(plan.outputs, states, strict=True) if state in finished
+        for member in (output.members if isinstance(output, PlannedArchive) else (output,))
+    ]
     # The outputs of all copies of each game.
     outputs: dict[int, set[int]] = {}
 
@@ -1501,6 +1577,8 @@ def run_plan(
         auxiliary_not_attempted=aux_states.count(_State.PENDING),
         auxiliary_skipped=plan.auxiliary_skipped + aux_states.count(_State.SKIPPED),
         auxiliary_warnings=(*plan.auxiliary_warnings, *writer.auxiliary_warnings),
+        files_untrimmed=trim_results.count(TrimResult.UNTRIMMED),
+        files_kept_trimmed=trim_results.count(TrimResult.KEPT),
     )
 
 

@@ -32,7 +32,7 @@ lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
 lazy from tests.frontend.cli.helpers import log_messages
 lazy from tests.frontend.rom_library import Library
-lazy from tests.helpers import synthetic_gb_rom, write_dreamcast_sheet
+lazy from tests.helpers import synthetic_gb_rom, synthetic_gba_rom, write_dreamcast_sheet
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -357,6 +357,7 @@ def test_summary_formats(output_format: str, library: Library, target: Path) -> 
     summary = yaml.safe_load(text) if output_format == 'yaml' else json.loads(text)
     assert summary == {
         'games_written': 1, 'files_written': 1, 'files_replaced': 0, 'files_present': 0, 'files_not_attempted': 0,
+        'files_untrimmed': 0, 'files_kept_trimmed': 0,
         'auxiliary_written': 0, 'auxiliary_replaced': 0, 'auxiliary_present': 0, 'auxiliary_not_attempted': 0, 'auxiliary_skipped': 0,
         'auxiliary_warnings': [],
         'skipped': {'clash': 1, 'incomplete': 1}, 'incomplete': [{'group': 'DAT', 'name': 'C', 'missing': ['gone']}],
@@ -635,3 +636,17 @@ def test_split_rar(library: Library, target: Path) -> None:
     first.unlink()
     result = _manage(library, target, '--dat', 'none', status=ExitStatus.PARTIAL_FAILURE)
     assert [error['path'] for error in result['errors']] == [str(path) for path in others]
+
+
+@pytest.mark.parametrize(('args', 'untrimmed'), (((), True), (('--untrim',), True), (('--no-untrim',), False)))
+def test_untrim(args: tuple[str, ...], untrimmed: bool, library: Library, target: Path) -> None:
+    '''A trimmed ROM MUST be written as its full dump unless this is turned off, and the summary MUST count it.'''
+    used = synthetic_gba_rom(0x4000) + b'\x5a' * 0x4000
+    full = used.ljust(0x20000, b'\xff')
+    library.dat('DAT', {'Game': {'game.gba': full}})
+    library.write('trimmed.gba', used)
+    counted = 'files_untrimmed' if untrimmed else 'files_kept_trimmed'
+
+    assert _manage(library, target, *args) == {'games_written': 1, 'files_written': 1, counted: 1}
+    assert _files(target) == {'DAT/game.gba': full if untrimmed else used}
+    assert _manage(library, target, *args) == {'files_present': 1, counted: 1}

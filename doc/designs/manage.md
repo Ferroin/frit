@@ -149,7 +149,6 @@ Building the command on the current code is not enough, because it has these gap
 - Writing merged or split MAME sets. The first version always writes non-merged sets.
 - Copying files that are not part of a game, such as patch files.
 - Copying patched ROMs whose patched data is not in the DAT.
-- Detecting trimmed ROMs.
 - Names of files built from templates or tokens. Those of folders can be (E1).
 - Sorting for particular frontends, FPGA systems or flashcarts.
 - Generating a DAT from a directory, which [dat-generate.md](dat-generate.md) covers, or a DAT of missing files,
@@ -302,8 +301,9 @@ The help of `dat match` already describes this. Serial numbers and other identif
 `ROMView` gets two new fields:
 
 - `derivations`: a set of `ViewDerivation` values that say how the data differs from the stored file: `PATCHED`,
-  `HEADER_REMOVED` (without a header or other added structure), `EXTRACTED` (from a disc image or bundle) or
-  `DECOMPRESSED` (from a compressed file that is not a disc image). One view can have several, such as patched data
+  `HEADER_REMOVED` (without a header or other added structure), `EXTRACTED` (from a disc image or bundle),
+  `DECOMPRESSED` (from a compressed file that is not a disc image) or `PADDING_RESTORED` (a trimmed ROM with its padding
+  restored). One view can have several, such as patched data
   without its header.
 - `path`: the path of the file the view presents unchanged, or `None`.
 
@@ -317,6 +317,7 @@ view from a third-party format that gives no derivation is counted as `unsupport
 | data without its header or other added structure, patched or not | `DERIVED` | no, counted as `header` |
 | a track or image inside a disc image | `DERIVED` | yes, if the image supplies the whole game (B3) |
 | the data of another compressed ROM file, such as ZCCI | `DERIVED` | yes, under the same rule as disc images |
+| the full dump of a trimmed ROM ([trim-detection.md](trim-detection.md)) | `DERIVED` | yes |
 | the SHA-1 in a CHD header, for a `disk` item | none | yes |
 | a derived view with no stated derivation | `DERIVED` | no, counted as `unsupported` |
 
@@ -542,6 +543,10 @@ by itself, and otherwise they are not copied. Without a DAT, the playlist itself
 like any other file, because some DATs list playlists.
 
 #### C3. Choosing a source
+
+If a file has sources that are trimmed ROMs and others that are not, `--untrim`, the default, first leaves out the
+trimmed ones, and `--no-untrim` the others. [trim-detection.md](trim-detection.md) describes this, and what is written
+for a trimmed ROM.
 
 When several sources hold the same data, these rules choose one. Each rule is used only if those before it do not
 decide:
@@ -778,6 +783,7 @@ conversion and reflinks.
 The command prints a summary, in the output format the user selected:
 
 - games written, and files written, replaced and already present;
+- files written as the full dump of a trimmed ROM, and files kept trimmed;
 - skipped files by reason;
 - incomplete games;
 - disks that matched by the SHA-1 in their header only;

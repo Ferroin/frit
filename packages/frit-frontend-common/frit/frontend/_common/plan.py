@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
     from .archive_output import Packer
     from .output_path import TargetRules
-    from .selection import SelectedFile, SelectedGame, SelectionResult, SourceRef, UnselectedGame
+    from .selection import SelectedFile, SelectedGame, SelectionResult, SourceRef, TrimResult, UnselectedGame
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -50,28 +50,33 @@ class PlannedOutput:
 
        `digests` maps the names of the hashes that are known for the data
        to their values. `header_only` is True for a MAME disk of which only
-       the SHA-1 in its header matched.'''
+       the SHA-1 in its header matched. `trim_result` is as for
+       SelectedFile.'''
     path: PurePosixPath
     size: int
     source: SourceRef
     digests: frozendict[str, str] = frozendict()
     header_only: bool = False
+    trim_result: TrimResult | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PlannedConversion:
     '''A ROM to convert to the format with the ID `format`, and to write to `path`, relative to the target.
 
-       `source` refers to the file that the ROM is loaded from. The
+       `source` refers to the file that the ROM is loaded from. If it has a
+       part, this holds the full dump of a trimmed ROM, which is converted
+       instead of the ROM itself. The
        conversion may give more files, which are written beside `path`, and
        whose names are only known then. `originals` describes the files that
        would be written if the ROM was copied, with their original names.
-       `header_only` is as for PlannedOutput.'''
+       `header_only` and `trim_result` are as for PlannedOutput.'''
     path: PurePosixPath
     source: SourceRef
     format: str
     originals: tuple[PlannedOutput, ...]
     header_only: bool = False
+    trim_result: TrimResult | None = None
 
 
 type PlannedFile = PlannedOutput | PlannedConversion
@@ -322,7 +327,9 @@ class _Planner:
 
 
 def _copied_output(path: PurePosixPath, file: SelectedFile) -> PlannedOutput:
-    return PlannedOutput(path=path, size=file.size, source=file.sources[0], digests=file.digests, header_only=file.header_only)
+    return PlannedOutput(
+        path=path, size=file.size, source=file.sources[0], digests=file.digests, header_only=file.header_only, trim_result=file.trim_result,
+    )
 
 
 def _output(path: PurePosixPath, file: SelectedFile) -> PlannedFile:
@@ -330,7 +337,7 @@ def _output(path: PurePosixPath, file: SelectedFile) -> PlannedFile:
         return _copied_output(path, file)
 
     return PlannedConversion(
-        path=path, source=file.sources[0], format=file.convert, header_only=file.header_only,
+        path=path, source=file.sources[0], format=file.convert, header_only=file.header_only, trim_result=file.trim_result,
         originals=tuple(_copied_output(PurePosixPath(original.name), original) for original in file.originals),
     )
 
