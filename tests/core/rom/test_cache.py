@@ -295,6 +295,76 @@ def test_commit_busy_is_quiet(caches: Caches, caplog: pytest.LogCaptureFixture, 
     assert len(messages(caplog)) == 1
 
 
+@pytest.mark.parametrize('can_clean', (True, False))
+def test_commit_cleanup(caches: Caches, can_clean: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A synchronous commit retries after cleanup, or declines writes if cleanup cannot free space.'''
+    caches.fill([f'game{index}' for index in range(100)])
+    cache = caches.open(max_size=caches.used_size() // 2)
+    if not can_clean:
+        monkeypatch.setattr(ROMDiskCache, '_ROMDiskCache__clean', lambda *_args: False)
+
+    assert cache.commit((caches.result('new', CRC32),)) == ((1, True) if can_clean else (0, False))
+    assert bool(cache.lookup(caches.request('new')).hashes) is can_clean
+    if not can_clean:
+        assert cache.commit((caches.result('later', CRC32),)) == (0, False)
+
+
+def test_commit_write_failure(caches: Caches, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''A non-busy failure disables future writes and does not report a successful commit.'''
+    def deny(_transaction: object, _result: object) -> None:
+        raise PermissionError('test: cache writes denied')
+
+    cache = caches.open()
+    monkeypatch.setattr(cache_module._Transaction, 'store', deny)
+    result = caches.result('game', CRC32)
+    assert cache.commit((result,)) == (0, False)
+    assert cache.commit((result,)) == (0, False)
+    assert any('cache writes denied' in message for message in messages(caplog))
+
+
+def test_readonly_lookup_does_not_repair_a_database(
+    caches: Caches, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''A readonly lookup leaves a cache that needs preparation untouched.'''
+    cache = caches.open()
+    assert cache.commit((caches.result('game', CRC32),)) == (1, True)
+    reader = caches.open()
+    monkeypatch.setattr(ROMDiskCache, '_ROMDiskCache__attach', lambda *_args, **_kwargs: False)
+    assert reader.lookup(caches.request('game'), readonly=True) == LookupResult()
+    assert messages(caplog) == []
+    assert cache.lookup(caches.request('game')).hashes
+
+
+def test_readonly_lookup_does_not_disable_cache_on_read_error(caches: Caches, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A readonly I/O failure leaves the reader available for subsequent lookups.'''
+    cache = caches.open()
+    assert cache.commit((caches.result('game', CRC32),)) == (1, True)
+    request = caches.request('game')
+
+    def denied(*_args: object) -> None:
+        raise PermissionError('test: read denied')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ROMDiskCache, '_ROMDiskCache__fetch', denied)
+        assert cache.lookup(request, readonly=True) == LookupResult()
+
+    assert cache.lookup(request, readonly=True).hashes == (replace(CRC32, size=None),)
+
+
+def test_readonly_lookup_leaves_damaged_records_in_place(caches: Caches) -> None:
+    '''A readonly scan ignores damage without scheduling a write to remove it.'''
+    caches.fill(['game'])
+    caches.sql('UPDATE record SET dependencies = 1 WHERE kind = 1')
+    cache = caches.open()
+    request = caches.direct('game')
+    assert cache.lookup(request, readonly=True) == LookupResult()
+    cache.flush()
+    assert caches.names(1) == {'game'}
+    assert cache.lookup(request) == LookupResult()
+    cache.flush()
+    assert caches.names(1) == set()
+
+
 def test_metadata_variants(caches: Caches) -> None:
     '''The metadata of each variant MUST be kept apart, and a report without a variant MUST NOT be stored.'''
     cache = caches.open()
