@@ -26,7 +26,8 @@ lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.dat.match import match
 lazy from frit.frontend.cli.util import ExitStatus
-lazy from tests.helpers import write_dreamcast_sheet
+lazy from tests.frontend.rom_library import Library
+lazy from tests.helpers import synthetic_gba_rom, write_dreamcast_sheet
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -42,6 +43,20 @@ def test_match_file(dat_file: Path, sample_rom: Path) -> None:
     assert data['matches'][0]['entry'] == 'Sample Game'
     assert data['matches'][0]['kind'] == 'EXACT'
     assert data['errors'] == []
+
+
+def test_match_trimmed(tmp_path: Path) -> None:
+    '''A trimmed ROM MUST match its full dump, with the sizes and the byte that pads it.'''
+    library = Library(tmp_path)
+    data = synthetic_gba_rom(1024)
+    path = library.write('game.gba', data)
+    dat = library.dat('dat', {'Game': {'full.gba': data.ljust(0x2_0000, b'\xff')}})
+    result = CliRunner().invoke(CLI, ('--output-format', 'json', 'dat', 'match', str(dat), str(path)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    found, = json.loads(result.stdout)['matches']
+    assert (found['entry'], found['kind']) == ('Game', 'DERIVED')
+    view = found['items'][0]['view']
+    assert (view['stored_size'], view['full_size'], view['padding_byte']) == (1024, 0x2_0000, 0xff)
 
 
 @pytest.mark.parametrize(('output_format', 'load'), (('yaml', yaml.safe_load), ('json', json.loads), ('json-terse', json.loads)))

@@ -34,7 +34,7 @@
 import re
 
 from contextlib import closing, contextmanager
-from threading import Lock, RLock
+from threading import RLock
 from typing import TYPE_CHECKING, cast, overload
 lazy import json
 lazy import os
@@ -44,6 +44,7 @@ lazy import weakref
 lazy from base64 import b64decode, b64encode
 lazy from compression import zstd
 lazy from itertools import batched
+lazy from threading import Lock
 
 from frit.core.dat.base import FileDatabase, _DatabaseIndex, _MatchIndex
 from frit.core.dat.lru import LRUCache
@@ -955,24 +956,30 @@ class DATCache(
             return tuple(matches)
 
         with self._open_index() as index:
-            if not self._can_prove_padding(subjects, index.hash_names):
-                return tuple(matches)
-
+            positions = [i for i in positions if self._can_prove_padding(subjects[i], index.hash_names)]
             index.prefetch_sizes(padding.size for i in positions for padding in subjects[i].candidates)
             positions = [i for i in positions if any(index.has_size(padding.size) for padding in subjects[i].candidates)]
+
+            if not index.unsized:
+                index.prefetch_sizes(view.size for i in positions for view in subjects[i].views)
+
             keys = {i: tuple(key for view in subjects[i].views for key in index.view_hash_keys(view)) for i in positions}
             index.prefetch_locations(key for group in keys.values() for key in group)
             stored = self.__candidate_entries(
                 frozenset(e for group in keys.values() for key in group for e, _ in index.locations(*key)), index, batch=True,
             )
-            restored = {}
+            unmatched = {i: self._unmatched_paddings(subjects[i], index, stored.__getitem__) for i in positions}
 
-            for i in positions:
-                paddings = self._possible_paddings(
-                    subjects[i], index, stored.__getitem__, lambda: self.__get_sizes_without_crc32(index),
+            if 'crc32' in index.hash_names:
+                index.prefetch_locations(
+                    ('crc32', crc32) for i, paddings in unmatched.items() for padding in paddings
+                    if (crc32 := subjects[i].candidate_crc32(padding)) is not None
                 )
 
-                if paddings:
+            restored = {}
+
+            for i, paddings in unmatched.items():
+                if paddings := self._possible_paddings(subjects[i], paddings, index, lambda: self.__get_sizes_without_crc32(index)):
                     restored[i] = subjects[i].with_candidates(paddings)
 
             if restored:
@@ -985,6 +992,9 @@ class DATCache(
         '''Return the `sizes_without_crc32` described for frit.core.dat.base._DatabaseIndex, which are found out once.
 
            The entries read for this are not kept in memory.'''
+        if (known := self.__sizes_without_crc32) is not None:
+            return known
+
         with self.__sizes_lock:
             if self.__sizes_without_crc32 is None:
                 by_chunk: dict[int, list[tuple[int, int]]] = {}

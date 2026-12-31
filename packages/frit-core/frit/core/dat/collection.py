@@ -7,7 +7,7 @@ import contextlib
 import logging
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from threading import Lock
 from typing import TYPE_CHECKING, cast, overload
 lazy import json
@@ -15,6 +15,7 @@ lazy import os
 lazy import sys
 
 lazy from concurrent.futures import as_completed
+lazy from dataclasses import replace
 lazy from hashlib import sha256
 lazy from itertools import batched
 lazy from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -30,6 +31,7 @@ from .match import DEFAULT_MIN_MATCH, DIRECT_IDENTIFIERS, RECORDED_IDENTIFIER_NA
 lazy from .diskcache import DiskCache, source_file
 lazy from .formats.frit_cache import DATCache
 lazy from .lru import LRUCache
+lazy from .match import WEAK_HASHES
 lazy from .registry import DATABASE_REGISTRY
 
 if TYPE_CHECKING:
@@ -463,7 +465,8 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, found: list[dict[int, tuple[DatabaseMatch, ...]]], /,
     ) -> None:
         '''Add the matches of trimmed ROMs by their restored data to `found`, which holds those of each subject by database.'''
-        trimmed = [i for i, subject in enumerate(subjects) if subject.candidates]
+        # Finding the candidates may need data of the ROM, which is only read if a hash is selected that can prove a match.
+        trimmed = [i for i, subject in enumerate(subjects) if not WEAK_HASHES.issuperset(subject.hashes) and subject.candidates]
 
         for position, database in enumerate(self.__databases):
             pending = [i for i in trimmed if all(match.kind < MatchKind.PARTIAL for match in found[i].get(position, ()))]
@@ -519,7 +522,17 @@ def _merge(earlier: tuple[DatabaseMatch, ...], matches: tuple[DatabaseMatch, ...
 
     for match in matches:
         if (other := weaker.pop(match.index, None)) is not None:
-            match = replace(match, items=match.items + other.items, identifiers=match.identifiers | other.identifiers)
+            # As without padding, the first file with a support status of its own decides, and any bad dump counts.
+            supported = any(item.item.support is not None for item in match.items)
+            other_supported = any(item.item.support is not None for item in other.items)
+            match = replace(
+                match,
+                items=match.items + other.items,
+                identifiers=match.identifiers | other.identifiers,
+                support=other.support if other_supported and not supported else match.support,
+                bad_dump=match.bad_dump or other.bad_dump,
+                details=other.details | match.details,
+            )
 
         ret.append(match)
 

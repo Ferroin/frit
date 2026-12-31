@@ -3,19 +3,21 @@
 
 '''Tests for frit.core.rom.trim, and for the parts and views of ROMs that hold the full data.'''
 
-from concurrent.futures import ThreadPoolExecutor
-from io import BytesIO
-from random import Random
-from typing import TYPE_CHECKING, Self, override
-from zlib import crc32
+from typing import TYPE_CHECKING, Self, cast, override
+lazy from concurrent.futures import ThreadPoolExecutor
+lazy from io import BytesIO
+lazy from random import Random
+lazy from zlib import crc32
 
 import pytest
 
-from frit.core.rom.base import FileSizeConstraint, ROMFile, ROMMedia, ROMViewRole, ViewDerivation
+from frit.core.rom.base import FileSizeConstraint, ROMMedia, ViewDerivation
 from frit.core.rom.flat import FlatROM
 from frit.core.rom.hash import LibRetroCRC, RAFullMD5
-from frit.core.rom.trim import PaddedPart, Padding, TrimRules, padded_crc32
+from frit.core.rom.trim import TrimRules
 lazy from frit.core.file.patch.ips import IPSPatch
+lazy from frit.core.rom.base import ROMFile, ROMViewRole
+lazy from frit.core.rom.trim import PaddedPart, Padding, padded_crc32
 lazy from frit.core.util import stream_lock
 
 if TYPE_CHECKING:
@@ -140,7 +142,7 @@ def test_known_sizes(present: int, max_size: int | None, sizes: tuple[int, ...])
     '''Every known size that is larger than the data MUST be tried with each padding byte, from the smallest size to the largest.'''
     rules = TrimRules(sizes=[64, 16, 32, 16], padding_bytes=b'\xff\x00\xff')
     expected = tuple(Padding(size=size, byte=byte) for size in sizes for byte in (0xff, 0x00))
-    assert rules.candidates({'raw': _part(bytes(present))}, max_size=max_size) == expected  # type: ignore[arg-type]
+    assert rules.candidates(cast('ROM', {'raw': _part(bytes(present))}), max_size=max_size) == expected
 
 
 @pytest.mark.parametrize('declared, max_size, accepted', (
@@ -158,7 +160,7 @@ def test_known_sizes(present: int, max_size: int | None, sizes: tuple[int, ...])
 def test_declared_size(declared: int | None, max_size: int | None, accepted: bool) -> None:
     '''Exactly the size that the ROM declares MUST be tried, unless it is outside the limits.'''
     rules = TrimRules(sizes=(16, 32, 64), declared_size=lambda _rom: declared, part='data')
-    candidates = rules.candidates({'data': _part(bytes(8))}, max_size=max_size)  # type: ignore[arg-type]
+    candidates = rules.candidates(cast('ROM', {'data': _part(bytes(8))}), max_size=max_size)
     assert candidates == tuple(Padding(size=declared or 0, byte=byte) for byte in (0x00, 0xff) if accepted)
 
 
@@ -166,7 +168,7 @@ def test_declared_size_of_full_dump() -> None:
     '''A ROM that has the size it declares MUST NOT have candidates.'''
     rules = TrimRules(sizes=(16, 32, 64), declared_size=lambda _rom: 32)
     for size in (32, 33):
-        assert rules.candidates({'raw': _part(bytes(size))}) == ()  # type: ignore[arg-type]
+        assert rules.candidates(cast('ROM', {'raw': _part(bytes(size))})) == ()
 
 
 def test_padded_part_reads() -> None:
@@ -238,6 +240,21 @@ def test_padded_crc32(size: int, byte: int) -> None:
     '''The calculated CRC32 MUST be that of the data with its padding.'''
     data = Random(size).randbytes(size)
     assert padded_crc32(crc32(data), size, Padding(size=4096, byte=byte)) == crc32(data.ljust(4096, bytes((byte,))))
+
+
+def test_large_padded_crc32() -> None:
+    '''The calculated CRC32 MUST also be right for more than 4 GiB of padding.'''
+    block = b'\xff' * 0x100_0000
+    expected = crc32(b'data')
+    for _ in range(257):
+        expected = crc32(block, expected)
+    assert padded_crc32(crc32(b'data'), 4, Padding(size=4 + 257 * len(block), byte=0xff)) == expected
+
+
+def test_padded_crc32_of_negative_size() -> None:
+    '''A negative size of the data MUST be rejected.'''
+    with pytest.raises(ValueError, match='must not be negative'):
+        padded_crc32(0, -1, Padding(size=16, byte=0))
 
 
 def test_padded_crc32_of_larger_data() -> None:
