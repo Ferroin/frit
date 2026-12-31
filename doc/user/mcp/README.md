@@ -420,6 +420,12 @@ others need `container`:
 | `container_exclude` | none | globs for the names of files whose games are written as loose files |
 | `container_exclude_regex` | none | the same with regular expressions |
 
+### ROM cache pre-loading
+
+The `manage` tool accepts `cache_preload` with `none`, `reuse`, or `full` to override `cache.rom.preload`.
+During the `cache` job phase, `job_status` reports progress scanning newly written outputs in full mode.
+The summary reports `cache_preloaded` and `cache_reused` as counts of ROMs cached and ROMs that reused known results.
+
 ### Stopping a job
 
 `job_cancel` returns before the job has stopped. DATs that are being loaded and files that are being scanned are finished

@@ -96,8 +96,17 @@ def test_without_dats(library: Library, target: Path) -> None:
     library.write('sub/My ROM.gb', data)
     library.write('notes', b'?')
 
-    assert _manage(library, target, '--dat', 'none') == {'games_written': 1, 'files_written': 1, 'skipped': {'unrecognized': 1}}
+    assert _manage(library, target, '--dat', 'none') == {
+        'games_written': 1, 'files_written': 1, 'cache_preloaded': 1, 'cache_reused': 1, 'skipped': {'unrecognized': 1},
+    }
     assert _files(target) == {'Nintendo Game Boy/My ROM.gb': data}
+
+
+def test_cache_preload_override(library: Library, target: Path) -> None:
+    '''The CLI override accepts case-insensitive mode names.'''
+    library.write('game.gb', synthetic_gb_rom(0))
+    summary = _manage(library, target, '--dat', 'none', '--cache-preload', 'NONE')
+    assert summary == {'games_written': 1, 'files_written': 1}
 
 
 def test_several_sources(library: Library, target: Path, get_test_data: Callable[[str], Path]) -> None:
@@ -113,7 +122,7 @@ def test_several_sources(library: Library, target: Path, get_test_data: Callable
     disk = library.roms / 'chds' / 'x.chd'
     disk.parent.mkdir()
     shutil.copyfile(get_test_data('chd-raw.chd'), disk)
-    assert _manage(library, target) == {'games_written': 1, 'files_written': 3, 'header_only_disks': 1}
+    assert _manage(library, target) == {'games_written': 1, 'files_written': 3, 'header_only_disks': 1, 'cache_preloaded': 1, 'cache_reused': 1}
     assert _files(target) == {'MAME/game/rom.1': b'1', 'MAME/game/rom.2': b'2', 'MAME/game/disk.chd': disk.read_bytes()}
 
 
@@ -125,7 +134,7 @@ def test_disc_image(library: Library, target: Path, get_test_data: Callable[[str
     tracks = {f'Game (Track {index}).bin': view.data.read() for index, view in enumerate(views, 1)}
     library.dat('Redump', {'Game': {**tracks, 'Game.cue': b'sheet'}})
 
-    assert _manage(library, target) == {'games_written': 1, 'files_written': 1}
+    assert _manage(library, target) == {'games_written': 1, 'files_written': 1, 'cache_preloaded': 1, 'cache_reused': 1}
     assert _files(target) == {'Redump/Game.chd': chd.read_bytes()}
 
 
@@ -356,6 +365,7 @@ def test_summary_formats(output_format: str, library: Library, target: Path) -> 
 
     summary = yaml.safe_load(text) if output_format == 'yaml' else json.loads(text)
     assert summary == {
+        'cache_preloaded': 0, 'cache_reused': 0,
         'games_written': 1, 'files_written': 1, 'files_replaced': 0, 'files_present': 0, 'files_not_attempted': 0,
         'files_untrimmed': 0, 'files_kept_trimmed': 0, 'files_unverified': 0,
         'auxiliary_written': 0, 'auxiliary_replaced': 0, 'auxiliary_present': 0, 'auxiliary_not_attempted': 0, 'auxiliary_skipped': 0,
@@ -647,6 +657,6 @@ def test_untrim(args: tuple[str, ...], untrimmed: bool, library: Library, target
     library.write('trimmed.gba', used)
     counted = 'files_untrimmed' if untrimmed else 'files_kept_trimmed'
 
-    assert _manage(library, target, *args) == {'games_written': 1, 'files_written': 1, counted: 1}
+    assert _manage(library, target, *args) == {'games_written': 1, 'files_written': 1, counted: 1, 'cache_preloaded': 1, 'cache_reused': 1}
     assert _files(target) == {'DAT/game.gba': full if untrimmed else used}
     assert _manage(library, target, *args) == {'files_present': 1, counted: 1}

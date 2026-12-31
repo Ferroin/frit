@@ -236,7 +236,7 @@ def test_round_trip(caches: Caches) -> None:
         found = current.lookup(caches.request('game', report=True))
         assert found.selection == selection
         assert found.report == report
-        assert set(found.hashes) == {replace(value, size=0) for value in hashes}
+        assert set(found.hashes) == {replace(value, size=None) for value in hashes}
         assert current.lookup(caches.request('game')).report is None
     caches.check_counters()
 
@@ -246,7 +246,7 @@ def test_direct_content_key(caches: Caches) -> None:
     caches.fill(['game'])
     cache = caches.open()
     request = caches.direct('game')
-    assert cache.lookup(request) == LookupResult(hashes=(replace(CRC32, size=0),))
+    assert cache.lookup(request) == LookupResult(hashes=(replace(CRC32, size=None),))
     assert cache.lookup(caches.direct('other')) == LookupResult()
     # The record of another path is never used, even if the keys are the same.
     assert cache.lookup(replace(request, path=caches.directory / 'other')) == LookupResult()
@@ -269,6 +269,30 @@ def test_selection_only(caches: Caches) -> None:
     assert cache.lookup(caches.request('small', report=True)).report == {'name': 'Small'}
     assert caches.names(0) == {'small'}
     assert caches.names(1) == {'small', 'indefinite'}
+
+
+def test_commit_reuses_accepted_hashes(caches: Caches) -> None:
+    '''Carry over cache hashes while filtering hashes of empty input.'''
+    cache = caches.open()
+    assert cache.commit((caches.result('source', CRC32),), warn=False) == (1, True)
+    source = cache.lookup(caches.request('source'))
+    assert cache.commit((caches.result('target', *source.hashes, replace(SHA1, size=0)),)) == (1, True)
+    assert cache.lookup(caches.request('target')).hashes == source.hashes
+
+
+def test_commit_busy_is_quiet(caches: Caches, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A quiet batch that could not be committed does not reach the pending queue.'''
+    monkeypatch.setattr(cache_module, '_LOCK_TIMEOUT', 0)
+    cache = caches.open()
+    assert cache.commit((caches.result('seed', CRC32),)) == (1, True)
+    with FileLock(caches.database.with_suffix('.lock')):
+        assert cache.commit((caches.result('quiet', CRC32),), warn=False) == (0, False)
+        assert messages(caplog) == []
+        assert cache.commit((caches.result('warn', CRC32),)) == (0, False)
+    cache.flush()
+    assert cache.lookup(caches.request('quiet')) == LookupResult()
+    assert cache.lookup(caches.request('warn')) == LookupResult()
+    assert len(messages(caplog)) == 1
 
 
 def test_metadata_variants(caches: Caches) -> None:
@@ -561,10 +585,10 @@ def test_container_checksums(caches: Caches) -> None:
     )
     cache = caches.open()
     caches.store(cache, caches.result('game.chd', *checksums, replace(small, view='rom/components/container/a')))
-    assert set(cache.lookup(caches.request('game.chd')).hashes) == set(checksums)
+    assert set(cache.lookup(caches.request('game.chd')).hashes) == {replace(value, size=None) for value in checksums}
     # An existing value is kept.
     caches.store(cache, caches.result('game.chd', replace(checksums[0], valid=None)))
-    assert set(cache.lookup(caches.request('game.chd')).hashes) == set(checksums)
+    assert set(cache.lookup(caches.request('game.chd')).hashes) == {replace(value, size=None) for value in checksums}
     assert not cache_module._is_container_view('')
 
 
@@ -2118,7 +2142,7 @@ def test_threads(caches: Caches) -> None:
         cache.store(replace(caches.result(name), hashes=(digest,)) for name in names)
         cache.flush()
         found = cache.lookup_many(map(caches.request, names))
-        missing.extend((thread, name) for name, result in zip(names, found, strict=True) if replace(digest, size=0) not in result.hashes)
+        missing.extend((thread, name) for name, result in zip(names, found, strict=True) if replace(digest, size=None) not in result.hashes)
 
     threads = [Thread(target=work, args=(index,)) for index in range(8)]
     for thread in threads:

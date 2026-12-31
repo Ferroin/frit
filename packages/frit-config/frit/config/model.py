@@ -474,10 +474,16 @@ class DatCacheConfig(_Model):
 type ROMCompression = Literal['auto', 'always', 'never']
 
 
+type ROMCachePreload = Literal['none', 'reuse', 'full']
+
+
 class ROMCacheConfig(_Model):
     '''Configuration of the disk cache for the formats, hashes, and metadata of ROMs.'''
 
     # `None` selects the default, which is written as `-1` or `null` in configuration files.
+    preload: ROMCachePreload = Field(
+        default='reuse', description='How manage warms the ROM cache for its outputs: none, reuse existing data, or scan in full.',
+    )
     max_size: int | None = Field(default=None, alias='max-size', description=(
         f'Size at which old entries are removed from the cache. {_SIZE_DESCRIPTION}, `0` to turn the cache off, or `-1` or '
         '`null` for 1% of the size of the filesystem holding the cache, but at least 256MiB and at most 1GiB.'

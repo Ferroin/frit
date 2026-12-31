@@ -76,6 +76,8 @@ def _progress_message(status: JobStatus, /) -> str:
             return f'Scanning the source: {status.completed} paths checked'
         case JobPhase.HASH:
             return f'Hashing ROMs: {status.completed} of {status.total} done'
+        case JobPhase.CACHE:
+            return f'Pre-loading ROM cache: {status.completed} of {status.total} done'
         case JobPhase.WRITE:
             return f'Writing files: {status.completed} of {status.total} done'
 
@@ -174,14 +176,17 @@ def control_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[
         state is running, cancelling, cancelled, failed, or done. done means that the job ended by itself, also if some
         files could not be read or written, so check errors and stopped in summary. reason says why the job was cancelled
         or failed: job-cancel, reload when the server reloaded its configuration, shutdown, or an error message. phase is
-        scan, hash (only for dat_generate), or write, and completed and total count files, ROMs, or DATs in it. total is
+        scan, hash (only for dat_generate), write, or cache (for full pre-loading in manage). completed and total count
+        files, ROMs, or DATs in the current phase. total is
         null during the scan. To complete a job that did not finish, call its tool again with the same arguments.
 
         stopped in summary is cancelled, worker-lost, or for manage also disk-full if the job ended early. The
         descriptions of dat_generate and dat_fixdat explain the rest of their summaries. In that of manage, skipped
         counts the files of source that were not used by reason, incomplete lists the games with missing files, and
-        clashes lists the paths that several games needed for different data. Auxiliary files are only counted by
-        auxiliary_written, auxiliary_replaced, auxiliary_present, auxiliary_not_attempted, and auxiliary_skipped, and
+        clashes lists the paths that several games needed for different data.
+        cache_preloaded counts ROMs added to the cache and cache_reused counts those that reused results.
+        Auxiliary file counts include auxiliary_written, auxiliary_replaced, auxiliary_present, auxiliary_not_attempted,
+        and auxiliary_skipped.
         auxiliary_warnings says why those in the last one were left out. Only the last job is kept, and jobs are lost
         when the server stops.
         '''
@@ -195,7 +200,8 @@ def control_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[
         The writing of DATs by dat_generate and dat_fixdat cannot be stopped any more, and a ROM that is being hashed
         is finished first. For manage, the files that are finished are kept, the file being written is deleted, and
         the old files of a game that was being replaced are put back. An archive that is being created or a ROM that
-        is being converted is finished first. Call job_status to see when the job has stopped, and for the summary. A
+        is being converted is finished first. Stopping in the cache phase keeps the completed writes. Call job_status
+        to see when the job has stopped and to get the summary. A
         job that has ended is not changed.
         '''
         check_local_files(state, 'job_cancel')

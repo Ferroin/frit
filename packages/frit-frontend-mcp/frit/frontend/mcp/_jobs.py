@@ -42,6 +42,7 @@ class JobPhase(StrEnum):
     SCAN = 'scan'
     HASH = 'hash'
     WRITE = 'write'
+    CACHE = 'cache'
 
 
 class JobSummary(Protocol):

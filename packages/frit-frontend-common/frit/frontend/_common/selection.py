@@ -177,6 +177,8 @@ class SourceRef:
     contained: bool = False
     fingerprints: tuple[PathDependency, ...] = ()
     rom_path: Path | None = field(default=None, compare=False)
+    match_level: int | None = field(default=None, compare=False)
+    patch_formats: tuple[str, ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -358,6 +360,7 @@ class _LoadedROM:
     rom: ROM
     paths: tuple[Path, ...]
     fingerprints: tuple[PathDependency, ...]
+    match_level: int | None = None
     auxiliaries: tuple[_FoundAuxiliary, ...] = ()
     auxiliary_skips: tuple[_AuxiliarySkip, ...] = ()
 
@@ -693,7 +696,7 @@ def _set_files(rom: ROM, reference: SourceRef, archived: bool) -> tuple[Selected
         SelectedFile(name=view.name.removeprefix(prefix), size=view.data.size, fixed=True, sources=(SourceRef(
             path=rom.path if view.path is None else view.path, part=view.part if view.path is None else None,
             format=reference.format, contained=reference.contained if view.path is None else archived, fingerprints=reference.fingerprints,
-            rom_path=rom.path,
+            rom_path=rom.path, match_level=reference.match_level,
         ),))
         for _, view in _set_members(rom)
     )
@@ -733,6 +736,7 @@ def _rom_files(rom: ROM, paths: tuple[Path, ...], reference: SourceRef, archived
         source = SourceRef(
             path=path, part=part, format=reference.format, patches=() if part is None else reference.patches,
             contained=archived if part is None else reference.contained, fingerprints=reference.fingerprints, rom_path=rom.path,
+            match_level=reference.match_level, patch_formats=() if part is None else reference.patch_formats,
         )
         files.append(SelectedFile(
             name=name if path in unmovable else '/'.join((*parent.relative_to(root).parts, name)),
@@ -1002,6 +1006,8 @@ def _describe(
         contained=archived or isinstance(node, CompressedFile),
         fingerprints=loaded.fingerprints,
         rom_path=rom.path,
+        match_level=loaded.match_level,
+        patch_formats=tuple(patch.META.id for patch in getattr(rom, 'patches', ())),
     )
     parts = {}
 
@@ -1150,8 +1156,8 @@ def _scan(
     path: Path, options: ScanOptions, chosen: str | None, cached: CachedROM, aux_filter: AuxiliaryFilter,
 ) -> ScanResult[_LoadedROM]:
     '''Scan a path, loading the ROM at it if there is one.'''
-    def describe(path: Path, _level: FormatMatch, formats: tuple[type[ROM], ...], /, *, chosen: str | None) -> tuple[_LoadedROM, ...]:
-        return (_load(path, formats, options, chosen, aux_filter),)
+    def describe(path: Path, level: FormatMatch, formats: tuple[type[ROM], ...], /, *, chosen: str | None) -> tuple[_LoadedROM, ...]:
+        return (replace(_load(path, formats, options, chosen, aux_filter), match_level=int(level)),)
 
     return scan_path(path, options, FormatMatch.POSSIBLE_MATCH, describe, chosen=chosen, cached=cached)
 
@@ -1780,12 +1786,14 @@ def _record_source(rom: FoundROM, record: MatchRecord) -> SourceRef:
     if record.path is not None:
         return SourceRef(
             path=record.path, format=reference.format, contained=rom.archived, fingerprints=reference.fingerprints, rom_path=rom.path,
+            match_level=reference.match_level,
         )
 
     return SourceRef(
         path=reference.path, format=reference.format, patches=reference.patches, part=record.part,
         # Stored data only lacks a path if it is in a compressed file, such as a track of an image that is not compressed itself.
         contained=reference.contained or record.role is ROMViewRole.STORED, fingerprints=reference.fingerprints, rom_path=rom.path,
+        match_level=reference.match_level, patch_formats=reference.patch_formats,
     )
 
 

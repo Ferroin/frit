@@ -14,6 +14,7 @@ lazy import logging
 lazy import re
 
 lazy from concurrent.futures import BrokenExecutor, Future, ThreadPoolExecutor
+lazy from contextlib import nullcontext
 lazy from io import BytesIO
 lazy from pathlib import Path
 lazy from shutil import copyfile
@@ -39,6 +40,7 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common import dat_load, manage, write as write_module
 lazy from frit.frontend._common.dat_filter import build_filter
 lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, _conversions, check_options, run_manage
+lazy from frit.frontend._common.manage_cache import CachePreload
 lazy from frit.frontend._common.output_path import TargetRules
 lazy from frit.frontend._common.rom_cache import close_rom_caches
 lazy from frit.frontend._common.selection import DatChanged, SkipReason
@@ -58,11 +60,12 @@ lazy from tests.helpers import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from concurrent.futures import Executor
+    from contextlib import AbstractContextManager
     from typing import Any, Self
 
     from frit.frontend._common.dat_source import DatSource
     from frit.frontend._common.plan import Plan
-    from frit.frontend._common.write import ManageSummary
+    from frit.frontend._common.write import ManageSummary, WrittenOutput
 
 CCI_RWT: Final = 'nintendo-3ds-cci-rom-weaver-trimmed'
 ZCCI_RWT: Final = 'nintendo-3ds-zcci-rom-weaver-trimmed'
@@ -428,13 +431,13 @@ def test_match_hash_warning(run: Run) -> None:
 def test_same_plan(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Two runs MUST make the same plan, and the second MUST write nothing.'''
     plans: list[Plan] = []
-    run_plan = manage.run_plan
+    run_plan = manage._run_plan
 
-    def record(plan: Plan, *args: Any) -> ManageSummary:
+    def record(plan: Plan, *args: Any) -> tuple[ManageSummary, tuple[WrittenOutput, ...]]:
         plans.append(plan)
         return run_plan(plan, *args)
 
-    monkeypatch.setattr(manage, 'run_plan', record)
+    monkeypatch.setattr(manage, '_run_plan', record)
     data = (run.library.roms / 'source.gb').read_bytes()
     run.library.write('copy.gb', data)
     run.library.dat('other', {'B': {'b': data}, 'A': {'a': data, 'sub/a': data}})
@@ -922,6 +925,56 @@ def cached_run(run: Run, tmp_path: Path) -> Iterator[Run]:
     run.configure(cache=CacheConfig.model_validate({'path': tmp_path / 'cache', 'rom': {'min-hash-size': 0}}))
     yield run
     close_rom_caches()
+
+
+@pytest.mark.parametrize(('mode', 'expected'), (('none', 0), ('reuse', 1), ('full', 1)))
+def test_preloads_written_roms(mode: str, expected: int, cached_run: Run) -> None:
+    '''Only modes that preload write cache records for the new ROM.'''
+    cached_run.configure(cache=cached_run.config.cache.model_validate({
+        'path': cached_run.config.cache.path, 'rom': {'min-hash-size': 0, 'preload': mode},
+    }))
+    summary = cached_run(DatSelection.NONE)
+    assert summary.files_written == 1
+    assert summary.cache_preloaded == expected
+    assert summary.cache_reused <= expected
+
+
+def test_full_preload_warms_target_scan(cached_run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Full preloading warms DAT matching for the new output tree.'''
+    first = cached_run(cached_run.library.dats, cache_preload=CachePreload.FULL)
+    assert first.files_written == first.cache_preloaded == 1
+    hashed = _hashed(monkeypatch)
+    second = cached_run(cached_run.library.dats, source=cached_run.target, target=cached_run.target.parent / 'second')
+    assert second.files_written == 1
+    assert hashed == []
+
+
+def test_full_preload_scans_packed_members(cached_run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A new archive warms its member records for the next DAT scan.'''
+    summary = cached_run(
+        cached_run.library.dats, container='zip', container_flags={'type': 'zip'}, cache_preload=CachePreload.FULL,
+    )
+    assert summary.files_written == summary.cache_preloaded == 1
+    hashed = _hashed(monkeypatch)
+    second = cached_run(cached_run.library.dats, source=cached_run.target, target=cached_run.target.parent / 'second')
+    assert second.files_written == 1
+    assert hashed == []
+
+
+def test_cancel_full_preload_keeps_writes(cached_run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Cancellation after publishing a file preserves its write summary.'''
+    cancelling = False
+
+    def cancel_on_preload(_frontend: ManageFrontend, _total: int) -> AbstractContextManager[None]:
+        nonlocal cancelling
+        cancelling = True
+        return nullcontext()
+
+    monkeypatch.setattr(Frontend, 'preloading', cancel_on_preload)
+    summary = cached_run(DatSelection.NONE, cache_preload=CachePreload.FULL, cancelled=lambda: cancelling)
+    assert summary.stopped is StopReason.CANCELLED
+    assert summary.files_written == 1
+    assert len(cached_run.files()) == 1
 
 
 def test_repeated_run_uses_cache(cached_run: Run, monkeypatch: pytest.MonkeyPatch) -> None:

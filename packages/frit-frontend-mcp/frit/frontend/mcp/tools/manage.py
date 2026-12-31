@@ -14,6 +14,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.frontend._common.archive_output import CopyContainers
 lazy from frit.frontend._common.dat_filter import dat_only_filters
 lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, check_options, first_format, run_manage
+lazy from frit.frontend._common.manage_cache import CachePreload
 lazy from frit.frontend._common.match_hashes import select_match_hashes
 lazy from frit.frontend._common.output_path import GameSubdir
 lazy from frit.frontend._common.write import Overwrite, Reflink
@@ -62,6 +63,10 @@ class _Frontend(ManageFrontend):
     def scanning(self: Self) -> AbstractContextManager[tuple[ChooseFormat, ScanObserver | None]]:
         return nullcontext((first_format, ScanProgress(self.__job)))
 
+    def preloading(self: Self, total: int, /) -> AbstractContextManager[Callable[[], None] | None]:
+        self.__job.begin(JobPhase.CACHE, total)
+        return nullcontext(self.__job.advance)
+
     def writing(self: Self, total: int, /) -> AbstractContextManager[WriteObserver | None]:
         self.__job.begin(JobPhase.WRITE, total)
         return nullcontext(_WriteProgress(self.__job, 'write'))
@@ -99,6 +104,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         convert: dict[str, str] | None = None, untrim: bool = True, auxiliary_files: list[str] | None = None,
         portable_names: bool = False, reflink: Literal['auto', 'always', 'never'] = 'auto', space_check: bool = True,
         autopatch: bool = True, raw_fallback: bool | None = None,
+        cache_preload: Literal['none', 'reuse', 'full'] | None = None,
         filters: DatFilters | None = None, exclude_rom_formats: list[str] | None = None,
         exclude_patch_formats: list[str] | None = None, exclude_container_formats: list[str] | None = None,
         exclude_dat_formats: list[str] | None = None,
@@ -177,6 +183,9 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         never always copies the data. Unless it is never, further copies of a game for dir_template share their storage
         with the first one where possible, even if its files are extracted, packed, or converted.
 
+        cache_preload controls whether to skip, reuse, or fully scan written ROMs for the cache.
+        When omitted it uses cache.rom.preload.
+
         Patches found beside a ROM are applied to it, unless autopatch is false. raw_fallback also copies unrecognized
         files. If omitted, the raw-fallback configuration key is used with DATs, and it is off without DATs. If several
         formats match a file equally well and the choice matters, the format ID that sorts first is used.
@@ -219,6 +228,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
                 untrim=untrim,
                 auxiliary_files=None if auxiliary_files is None else tuple(auxiliary_files),
                 raw_fallback=raw_fallback,
+                cache_preload=None if cache_preload is None else CachePreload(cache_preload),
                 autopatch=autopatch,
                 portable_names=portable_names,
                 reflink=Reflink(reflink),

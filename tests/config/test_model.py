@@ -682,6 +682,16 @@ def test_old_rom_cache_settings(cache: dict[str, object], max_size: int, compres
     assert settings.ignored == tuple(f'cache.rom-info.{name}' for name in ignored)
 
 
+def test_rom_cache_preload() -> None:
+    '''The configuration key defaults to reuse and accepts only lowercase mode names.'''
+    assert CacheConfig().rom.preload == 'reuse'
+    for mode in ('none', 'reuse', 'full'):
+        assert CacheConfig.model_validate({'rom': {'preload': mode}}).rom.preload == mode
+    for mode in ('FULL', 'unknown'):
+        with pytest.raises(ValidationError):
+            CacheConfig.model_validate({'rom': {'preload': mode}})
+
+
 def test_rom_cache_min_hash_size() -> None:
     '''`cache.rom.min-hash-size` MUST accept sizes, including 0.'''
     for value, expected in ((0, 0), ('1MiB', 1 << 20)):
