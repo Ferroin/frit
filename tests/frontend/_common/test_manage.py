@@ -939,6 +939,21 @@ def test_preloads_written_roms(mode: str, expected: int, cached_run: Run) -> Non
     assert summary.cache_reused <= expected
 
 
+def test_preload_skips_source_hashes_when_a_secondary_file_is_kept(cached_run: Run) -> None:
+    '''A kept track can differ from the track whose hashes the source scan cached.'''
+    (cached_run.library.roms / 'source.gb').unlink()
+    cached_run.library.write('disc.cue', b'FILE "track.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n')
+    cached_run.library.write('track.bin', b'?' * 2352)
+    first = cached_run(DatSelection.NONE)
+    assert first.files_written == 2
+    sheet = next(cached_run.target.rglob('*.cue'))
+    track = next(cached_run.target.rglob('*.bin'))
+    sheet.unlink()
+    track.write_bytes(b'!' * 4704)
+    second = cached_run(DatSelection.NONE, overwrite=Overwrite.NEVER)
+    assert (second.files_written, second.files_present, second.cache_preloaded) == (1, 1, 0)
+
+
 def test_full_preload_warms_target_scan(cached_run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Full preloading warms DAT matching for the new output tree.'''
     first = cached_run(cached_run.library.dats, cache_preload=CachePreload.FULL)
