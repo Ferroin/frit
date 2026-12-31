@@ -186,6 +186,11 @@ class RomWeaverFlatROM(RomWeaverROM, FlatROM, base=True):
        overriding FlatROM._match_data().'''
     __slots__ = ()
 
+    def padding_candidates(self: Self) -> tuple[Padding, ...]:
+        '''Return the padding that the footer states, or nothing if patches are applied.'''
+        # The data also counts as distinct if patches were looked for, but not found.
+        return () if self.patches else (self._trimmed.padding,)
+
     @classmethod
     @abstractmethod
     def _read_footer(cls: type[Self], file: ROBinary) -> Footer | None:
