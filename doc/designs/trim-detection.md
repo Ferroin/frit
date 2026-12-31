@@ -966,11 +966,13 @@ the commit that changes the behavior they cover. These short names are used in p
   - RetroMultiTools: GBA and DS. ndstrim-rs: DS and DSi.
   - The cases in "Known limits": a DSi-enhanced ROM trimmed by ndstrim, and a GBA and a 3DS ROM trimmed by
     RetroMultiTools.
-  - GodMode9 (GBA, DS, DSi and 3DS) and GodMode9i (DS and DSi). Before this PR is started, it is decided whether they
-    can be run. If not, files are cut as in their source code, and marked as such in the manifest.
-- `tests/core/dat/test_trim.py` (Create): each file without a footer against a DAT of the full ROMs, both padding bytes,
-  a GBA ROM whose full dump has the third known size that fits, and a file cut inside a run of padding. The files for
-  "Known limits" do not match. Files with a footer do not match yet, which the test states as the behavior until PR 4.
+  - GodMode9 (GBA, DS, DSi and 3DS) and GodMode9i (DS and DSi). They only run on consoles, so the functions that
+    decide where to cut are compiled for a PC, which the manifest states.
+- `tests/trim_roms.py` (Create): builds the synthetic ROMs, so that the tests do not have to trust recorded hashes.
+- `tests/core/dat/test_trim_tools.py` (Create): each of these files against a DAT of the full ROMs, including a GBA ROM
+  whose full dump has the third known size that fits. The files for "Known limits" do not match. Files with a footer do
+  not match yet, which the test states as the behavior until PR 4.
+- `tests/core/dat/test_trim.py` (Create): both padding bytes, and a file cut inside a run of padding.
 - `tests/core/dat/test_match.py`, `test_base.py`, `test_collection.py`, `formats/test_frit_cache.py`, `test_assembly.py`
   (Modify): each rule of "The padding search", with the same results from cached and uncached DATs.
   - No search after a match by data, also if the filter rejects it, or if it is weaker than `minimum`.

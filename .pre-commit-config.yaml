@@ -204,6 +204,7 @@ repos:
           (?x)^(?:tests/(?:
             core/file/patch/(?:bsdiff|rup|vcdiff|vcdiff_secondary|xdelta1)_vectors\.json
             | data/1m-case(?:1\.(?:bps|ips|ups)|2\.(?:bps|ips))
+            | data/trim/manifest\.json
           )|tools/fdat-corpus\.json)$
       - <<: *required
         id: yamllint

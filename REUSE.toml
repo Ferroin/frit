@@ -92,6 +92,13 @@ path = ["tests/data/fdat/**", "tools/fdat-corpus.json"]
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "CC0-1.0"
 
+# Synthetic ROMs that were trimmed with third-party tools. No code or data of the tools is part of them.
+
+[[annotations]]
+path = "tests/data/trim/**"
+SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
+SPDX-License-Identifier = "CC0-1.0"
+
 [[annotations]]
 path = "tests/data/builtin-formats.json"
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
