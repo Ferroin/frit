@@ -43,6 +43,25 @@ def test_convert_rom_weaver(get_test_data: Callable[[str], Path], tmp_path: Path
     assert output.read_bytes() == TRIM_ROMS['gba-ff.gba'].full()
 
 
+def test_convert_to_rom_weaver(get_test_data: Callable[[str], Path], tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''A full dump MUST be trimmed, while a ROM that has no padding MUST be reported as an error.'''
+    expected = get_test_data('trim/rom-weaver-footer-gba-ff.gba').read_bytes()
+    source = tmp_path / 'full.gba'
+    output = tmp_path / 'trimmed.gba'
+
+    source.write_bytes(TRIM_ROMS['gba-ff.gba'].full())
+    result = CliRunner().invoke(convert_module.convert, ('--no-autopatch', str(source), 'gba-rwt', str(output)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert output.read_bytes() == expected
+
+    unpadded = tmp_path / 'unpadded.gba'
+    unpadded.write_bytes(expected[:-12])
+    result = CliRunner().invoke(convert_module.convert, ('--no-autopatch', str(unpadded), 'gba-rwt', str(tmp_path / 'other.gba')))
+    assert result.exit_code == ExitStatus.BAD_ROM, result.output
+    assert 'has no padding' in caplog.text
+    assert not (tmp_path / 'other.gba').exists()
+
+
 @pytest.mark.parametrize('extension', ('.z64', '.n64'))
 def test_convert_to_directory(extension: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''The result MUST be named after the input with the extension in use for the format, and MUST NOT replace a file.'''

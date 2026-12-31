@@ -65,6 +65,7 @@ if TYPE_CHECKING:
     from frit.frontend._common.write import ManageSummary
 
 CCI_RWT = 'nintendo-3ds-cci-rom-weaver-trimmed'
+ZCCI_RWT = 'nintendo-3ds-zcci-rom-weaver-trimmed'
 
 
 class Frontend(ManageFrontend):
@@ -1167,9 +1168,12 @@ def test_footer_without_dats(untrim: bool, compressed: bool, run: Run, monkeypat
 
 
 @pytest.mark.parametrize(('convert', 'untrim', 'expected'), (
-    ({'gba': 'gba-rwt'}, True, None),
+    ({'gba': 'gba-rwt'}, True, {'nintendo-gameboy-advance': 'nintendo-gameboy-advance-rom-weaver-trimmed'}),
+    ({'gba-rwt': 'nds'}, True, None),
+    ({'nintendo-3ds-cci': 'nintendo-3ds-zcci-rwt'}, True, {'nintendo-3ds-cci': ZCCI_RWT, CCI_RWT: ZCCI_RWT}),
+    ({'nintendo-3ds-cci': 'nintendo-3ds-zcci-rwt'}, False, {'nintendo-3ds-cci': ZCCI_RWT, CCI_RWT: ZCCI_RWT}),
     ({'nintendo-3ds-cci': 'nintendo-3ds-zcci'}, True, {'nintendo-3ds-cci': 'nintendo-3ds-zcci', CCI_RWT: 'nintendo-3ds-zcci'}),
-    ({'nintendo-3ds-cci': 'nintendo-3ds-zcci'}, False, {'nintendo-3ds-cci': 'nintendo-3ds-zcci'}),
+    ({'nintendo-3ds-cci': 'nintendo-3ds-zcci'}, False, {'nintendo-3ds-cci': 'nintendo-3ds-zcci', CCI_RWT: ZCCI_RWT}),
     ({'nintendo-3ds-cci-rwt': 'nintendo-3ds-cci'}, False, {CCI_RWT: 'nintendo-3ds-cci'}),
     (
         {'nintendo-3ds-cci': 'nintendo-3ds-zcci', 'nintendo-3ds-cci-rwt': 'nintendo-3ds-cci'}, True,
@@ -1194,3 +1198,44 @@ def test_untrim_without_dats(run: Run) -> None:
 
     assert (summary.files_untrimmed, summary.files_kept_trimmed) == (0, 0)
     assert data in {(run.target / name).read_bytes() for name in run.files()}
+
+
+@pytest.mark.parametrize('stored', ('full', 'trimmed', 'footer', 'unpadded'))
+@pytest.mark.parametrize('untrim', (True, False))
+def test_trimming(untrim: bool, stored: str, run: Run) -> None:
+    '''Converting to a format of Rom Weaver MUST trim each ROM that can be, and a second run MUST find every file in place.'''
+    used = synthetic_gba_rom(0x4000)
+    full = used.ljust(0x10000, b'\xff')
+    trimmed = used + Footer(padding_byte=0xff, removed=len(full) - len(used)).to_bytes()
+    unpadded = full[:-1] + b'\x01'
+    data = {'full': full, 'trimmed': used, 'footer': trimmed, 'unpadded': unpadded}[stored]
+    (run.library.roms / 'source.gb').unlink()
+    run.library.write('rom.gba', data)
+    run.library.dat('dat', {'Game': {'advance.gba': unpadded if stored == 'unpadded' else full}})
+
+    for present in (0, 1):
+        summary = run(run.library.dats, untrim=untrim, convert={'gba': 'gba-rwt'})
+        assert (summary.files_written, summary.files_present, summary.errors) == (1 - present, present, ())
+        assert summary.files_untrimmed == 0
+        assert summary.files_kept_trimmed == int(stored in {'trimmed', 'footer'})
+
+    name, = run.files()
+    assert (run.target / name).read_bytes() == (unpadded if stored == 'unpadded' else trimmed)
+
+
+@pytest.mark.parametrize('stored', ('full', 'trimmed', 'footer'))
+def test_trimming_compressed(stored: str, run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A ZCCI MUST be trimmed inside of its compression, using the full dump if it has no footer.'''
+    small_3ds_cartridges(monkeypatch, 0x80000)
+    used = synthetic_cci(0x80000)
+    full = used.ljust(0x80000, b'\xff')
+    trimmed = used + Footer(padding_byte=0xff, removed=len(full) - len(used)).to_bytes()
+    (run.library.roms / 'source.gb').unlink()
+    write_zcci(run.library.roms / 'rom.zcci', {'full': full, 'trimmed': used, 'footer': trimmed}[stored])
+    run.library.dat('dat', {'Game': {'game.cci': full}})
+
+    summary = run(run.library.dats, convert={'nintendo-3ds-zcci': 'nintendo-3ds-zcci-rwt'})
+    assert (summary.files_written, summary.errors) == (1, ())
+    name, = run.files()
+    rom = cast('type[Any]', FORMAT_REGISTRY[ZCCI_RWT])(run.target / name)
+    assert rom['uncompressed'].read() == trimmed

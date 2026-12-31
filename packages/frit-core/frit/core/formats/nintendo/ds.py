@@ -42,7 +42,7 @@ lazy import hashlib
 from .wad import _TMD
 from ..platform import Platform
 from ...rom.base import ROM, FileSizeConstraint, ROMConverter, ROMMedia
-from ...rom.cartridge.rom_weaver import OLD_FOOTER_SIZE, RomWeaverFlatROM, RomWeaverROM, read_footer
+from ...rom.cartridge.rom_weaver import OLD_FOOTER_SIZE, RomWeaverFlatROM, RomWeaverROM, convert_trim, read_footer
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
@@ -54,7 +54,8 @@ lazy from .wad import _aes_cbc_decrypt, _align, _ContentFS, _is_dsi_title, _Layo
 lazy from .._plugin.ds import dsi_common_key
 lazy from ...rom.fs.nitro import NitroROMImage
 lazy from ...rom.header.exceptions import BadHeader
-lazy from ...util import file_size, stream_lock
+lazy from ...types.format import InvalidFormat
+lazy from ...util import file_size, preserve_stream_position, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -62,6 +63,7 @@ if TYPE_CHECKING:
     from typing import Any, Final, Self
 
     from ...file import FileObjectInfo
+    from ...rom.base import ROMPart
     from ...rom.cartridge.rom_weaver import Footer
     from ...types.file import ROBinary
 
@@ -1155,11 +1157,43 @@ _NDS_TRIMMING: Final = TrimRules(sizes=tuple(1 << shift for shift in range(20, 3
 _DSI_TRIMMING: Final = TrimRules(sizes=tuple(1 << shift for shift in range(25, 30)), declared_size=_declared_size)
 
 
+# The signature for Download Play that can follow the used data, which its size does not include.
+_SIGNATURE_MAGIC: Final = b'ac'
+_SIGNATURE_SIZE: Final = 0x88
+
+
 def _read_ds_footer(file: ROBinary) -> Footer | None:
     '''Return the footer that Rom Weaver added to a DS or DSi ROM, or None if it has no valid one.'''
     maximum = NDS_FILE_SIZE.maximum
     assert maximum is not None  # nosec B101 # The largest size is the same for DS and DSi ROMs.
     return read_footer(file, maximum)
+
+
+def _used_data_end(rom: ROM, data: ROMPart) -> int:
+    '''Return the position where the used data of a DS or DSi ROM ends, according to its headers.
+
+       This includes the signature for Download Play that can follow the
+       data. The DSi data of a ROM is only counted by its DSi header.'''
+    assert isinstance(rom, FlatROM)
+    header: FixedHeader | VariableHeader = rom.headers[NDSHeader.META.name]
+
+    if _unit_code(rom.headers) != NDSUnitCode.NDS:
+        dsi_header = next((h for h in rom.headers.values() if isinstance(h, DSiHeader)), None)
+
+        if dsi_header is None:
+            raise InvalidFormat(f'Cannot trim {rom.path}: it has DSi data, but no valid DSi header')
+
+        header = dsi_header
+
+    end = header['Total Used ROM Size'].value
+    assert isinstance(end, int)
+
+    if not NDS_FILE_SIZE.minimum <= end <= data.size:
+        raise InvalidFormat(f'Cannot trim {rom.path}: the used size that its header states ({end}) is not possible')
+
+    with stream_lock(data), preserve_stream_position(data):
+        data.seek(end)
+        return end + _SIGNATURE_SIZE if data.read(len(_SIGNATURE_MAGIC)) == _SIGNATURE_MAGIC else end
 
 
 class _NitroROMMixin(ROM, base=True):
@@ -1244,6 +1278,7 @@ class NintendoDSRomWeaver(
         maximum=NDS_FILE_SIZE.maximum + OLD_FOOTER_SIZE,
     ),
     trimming=TrimRules(sizes=_NDS_TRIMMING.sizes, part='trimmed', part_format=_DS_ID),
+    converter=ROMConverter({_DS_ID: convert_trim(_DS_TRIMMED_ID)}),
     ra_hash=RANDSHash,
     lr_crc=LibRetroCRC,
 ):
@@ -1255,6 +1290,10 @@ class NintendoDSRomWeaver(
     @classmethod
     def _read_footer(cls: type[Self], file: ROBinary) -> Footer | None:
         return _read_ds_footer(file)
+
+    @classmethod
+    def _cut(cls: type[Self], rom: ROM, data: ROMPart) -> int:
+        return _used_data_end(rom, data)
 
     @classmethod
     def _extra_match_checks(
@@ -1327,6 +1366,7 @@ class NintendoDSiRomWeaver(
         maximum=DSI_FILE_SIZE.maximum + OLD_FOOTER_SIZE,
     ),
     trimming=TrimRules(sizes=_DSI_TRIMMING.sizes, part='trimmed', part_format=_DSI_ID),
+    converter=ROMConverter({_DSI_ID: convert_trim(_DSI_TRIMMED_ID)}),
     ra_hash=RANDSHash,
     lr_crc=LibRetroCRC,
 ):
@@ -1338,6 +1378,10 @@ class NintendoDSiRomWeaver(
     @classmethod
     def _read_footer(cls: type[Self], file: ROBinary) -> Footer | None:
         return _read_ds_footer(file)
+
+    @classmethod
+    def _cut(cls: type[Self], rom: ROM, data: ROMPart) -> int:
+        return _used_data_end(rom, data)
 
     @classmethod
     def _extra_match_checks(

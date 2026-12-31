@@ -53,7 +53,7 @@ lazy from frit.core.rom.base import AuxiliaryRole, ROMViewRole
 lazy from frit.core.rom.cartridge.rom_weaver import RomWeaverROM, untrimmed_format
 lazy from frit.core.rom.hash import verify_recorded_hashes
 lazy from frit.core.rom.helpers.playlist import PlaylistROM
-lazy from frit.core.types.format import FormatMatch
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from frit.core.util import file_size, path_fingerprint, record_path_dependency, track_path_dependencies
 
 from .auxiliary import AuxiliaryFilter
@@ -417,11 +417,13 @@ class FoundROM:
        the IDs of all container formats that accept any of the files on disk
        that the ROM was loaded from. `full_size` is the size of the full dump
        of a ROM that ends with the footer of Rom Weaver, which is its `data`
-       part, and None for any other ROM.
+       part, and None for any other ROM. `untrimmable` holds the names of the
+       parts with a full dump that cannot be trimmed, which is only checked
+       for ROMs that are to be converted to a format of Rom Weaver.
 
        The fields from `file_name` on are only set by detect_roms() with
        `tie_key`, and those about containers only with `containers`, except
-       for `full_size`, which is always set.'''
+       for `full_size` and `untrimmable`, which are always set.'''
     path: Path
     source: Path
     location: Path
@@ -446,6 +448,7 @@ class FoundROM:
     volumes: tuple[Path, ...] = ()
     container_formats: frozenset[str] = frozenset()
     full_size: int | None = None
+    untrimmable: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -791,6 +794,9 @@ def _converted_file(name: str, rom: FoundROM, originals: tuple[SelectedFile, ...
 
         converter = fmt.META.converter
         part = None if converter is not None and rom.reference.format in converter.formats else part or 'data'
+    elif trim_result is not None and issubclass(fmt, RomWeaverROM):
+        # The full dump is only made to trim it again, with a footer.
+        trim_result = TrimResult.KEPT
 
     return SelectedFile(
         name=f'{name}{ending}',
@@ -805,19 +811,36 @@ def _converted_file(name: str, rom: FoundROM, originals: tuple[SelectedFile, ...
     )
 
 
+def _trimming_format(format_id: str | None) -> type[RomWeaverROM] | None:
+    '''Return the format with an ID if it is one of those that Rom Weaver trims ROMs to, or None.'''
+    fmt = None if format_id is None else FORMAT_REGISTRY[format_id]
+    return fmt if isinstance(fmt, type) and issubclass(fmt, RomWeaverROM) else None
+
+
 def _is_kept_format(format_id: str, convert: Mapping[str, str]) -> bool:
     '''Whether ROMs of a format are to be converted without their footer, but keep it and thus their format.'''
     return format_id not in convert and convert.get(untrimmed_format(format_id), format_id) != format_id
+
+
+def _is_untrimmed(format_id: str, convert: Mapping[str, str], untrim: bool) -> bool:
+    '''Whether the full dumps of trimmed ROMs of a format are written, given the value of the option.
+
+       They are not if the ROMs already have the format that those without a
+       footer are to be converted to.'''
+    return untrim and (format_id == untrimmed_format(format_id) or convert.get(untrimmed_format(format_id)) != format_id)
 
 
 def _with_full_dump(game: SelectedGame, rom: FoundROM, convert: Mapping[str, str], untrim: bool) -> SelectedGame:
     '''Return a game that consists of a ROM selected without a DAT, with its full dump instead if it has the footer of Rom Weaver.'''
     format_id = rom.reference.format
 
+    if rom.untrimmable:
+        return replace(game, not_converted=(rom.source,))
+
     if rom.full_size is None or format_id in convert:
         return _convert_game(game, rom, convert)
 
-    if not untrim:
+    if not _is_untrimmed(format_id, convert, untrim):
         not_converted = (rom.source,) if _is_kept_format(format_id, convert) else ()
         return replace(game, files=tuple(replace(file, trim_result=TrimResult.KEPT) for file in game.files), not_converted=not_converted)
 
@@ -939,10 +962,36 @@ def _with_containers(found: FoundROM, skip_container_formats: Collection[str], /
     return replace(found, container=container, volumes=volumes, container_formats=formats)
 
 
+def _untrimmable_parts(rom: ROM, records: Iterable[MatchRecord], convert: Mapping[str, str]) -> frozenset[str]:
+    '''Return the names of the parts of a ROM that `convert` would trim, but that cannot be trimmed, and log the reasons.
+
+       These are the parts with the full dumps that `records` matched, and
+       the `data` part if anything else, or nothing, was matched.'''
+    fmt = _trimming_format(convert.get(rom.META.id))
+
+    if fmt is None or isinstance(rom, RomWeaverROM):
+        return frozenset()
+
+    parts = set(map(_full_dump_part, records)) or {'data'}
+    failed = set()
+
+    for part in sorted(parts):
+        try:
+            fmt.trim(rom, part)
+        except InvalidFormat as exc:
+            _LOGGER.info(f'Not trimming {rom.path}: {exc}')
+            failed.add(part)
+
+    return frozenset(failed)
+
+
 def _describe(
     loaded: _LoadedROM, *, whole: bool, records: tuple[MatchRecord, ...] = (), filtered: tuple[MatchRecord, ...] = (), views: bool = False,
+    convert: Mapping[str, str] = frozendict(),
 ) -> FoundROM:
-    '''Describe a loaded ROM without keeping it open, including its files if it may be copied `whole`, and its `views` if asked for.'''
+    '''Describe a loaded ROM without keeping it open, including its files if it may be copied `whole`, and its `views` if asked for.
+
+       `convert` holds the formats that ROMs are to be converted to.'''
     rom = loaded.rom
     node = get_node(rom.path, skip_container_formats=rom.skip_container_formats)
     archived = isinstance(node, (Archive, ArchiveMemberBase))
@@ -998,6 +1047,7 @@ def _describe(
         canonical=describe_canonical_data(rom) if views else None,
         raw_sectors=views and _has_raw_sectors(rom),
         full_size=rom['data'].size if isinstance(rom, RomWeaverROM) else None,
+        untrimmable=_untrimmable_parts(rom, records, convert),
     )
 
 
@@ -1137,12 +1187,12 @@ def _unique_roms(items: Iterable[_Item]) -> tuple[FoundROM, ...]:
 
 def _detect_batch(
     requests: tuple[ScanRequest, ...], /, *, options: ScanOptions, aux_filter: AuxiliaryFilter, tie_key: Callable[[FoundROM], object] | None,
-    containers: bool,
+    containers: bool, convert: Mapping[str, str],
 ) -> tuple[ScanResult[_Item], ...]:
     '''Scan paths for detect_roms().'''
     with cached_scan(options) as cache:
         def detect(path: Path, chosen: str | None, cached: CachedROM) -> ScanResult[_Item]:
-            result = _detect_path(path, options, chosen, cached, aux_filter, views=tie_key is not None, containers=containers)
+            result = _detect_path(path, options, chosen, cached, aux_filter, views=tie_key is not None, containers=containers, convert=convert)
 
             if tie_key is None or not result.tied:
                 return result
@@ -1155,6 +1205,7 @@ def _detect_batch(
 
 def _detect_path(
     path: Path, options: ScanOptions, chosen: str | None, cached: CachedROM, aux_filter: AuxiliaryFilter, *, views: bool, containers: bool,
+    convert: Mapping[str, str],
 ) -> ScanResult[_Item]:
     '''Scan a path for detect_roms().'''
     result = _scan(path, options, chosen, cached, aux_filter)
@@ -1168,7 +1219,7 @@ def _detect_path(
         return _convert(path, result, (_SkippedFile(path=loaded.rom.path, reason=SkipReason.PLAYLIST),))
 
     try:
-        found = _describe(loaded, whole=True, views=views)
+        found = _describe(loaded, whole=True, views=views, convert=convert)
         return _convert(path, result, (_with_containers(found, options.skip_container_formats) if containers else found,))
     except Exception as exc:
         # As for scan_path(), the data may be damaged.
@@ -1186,8 +1237,13 @@ def detect_roms(
     aux_filter: AuxiliaryFilter = AuxiliaryFilter(),
     tie_key: Callable[[FoundROM], object] | None = None,
     containers: bool = False,
+    convert: Mapping[str, str] = frozendict(),
 ) -> DetectedROMs:
     '''Find every ROM under `options.root` that FRIT recognizes, without hashing any data.
+
+       `convert` maps the IDs of the formats whose ROMs are to be converted
+       to those of the formats to convert them to, and is only used for
+       FoundROM.untrimmable.
 
        If `tie_key` is given, a path that several formats match equally well
        is loaded in each of them, and `choose_format` is only called if the
@@ -1201,7 +1257,9 @@ def detect_roms(
        run_scan().'''
     report = run_scan(
         options.root, None, executor, choose_format=choose_format, observer=observer, max_pending=max_pending, cancelled=cancelled,
-        scan_batch=partial(_detect_batch, options=options, aux_filter=aux_filter, tie_key=tie_key, containers=containers),
+        scan_batch=partial(
+            _detect_batch, options=options, aux_filter=aux_filter, tie_key=tie_key, containers=containers, convert=frozendict(convert),
+        ),
         batch_size=SCAN_BATCH_SIZE,
     )
     return DetectedROMs(
@@ -1254,7 +1312,7 @@ def select_by_detection(
        The other arguments are those of run_scan().'''
     detected = detect_roms(
         options=options, choose_format=choose_format, executor=executor, observer=observer, max_pending=max_pending, cancelled=cancelled,
-        aux_filter=aux_filter,
+        aux_filter=aux_filter, convert=convert,
     )
     reasons = dict(detected.skipped)
     folder = disk_folders(options.root)
@@ -1574,12 +1632,19 @@ def _is_padded(record: MatchRecord) -> bool:
     return ViewDerivation.PADDING_RESTORED in record.derivations
 
 
+def _full_dump_part(record: MatchRecord) -> str:
+    '''Return the name of the part with the full dump that a record is about, which is `data` if the ROM is not trimmed.'''
+    return record.part if _is_padded(record) and record.part is not None else 'data'
+
+
 def _is_usable(record: MatchRecord) -> bool:
     '''Whether the data of a record can be read again, by its path, as a part of its ROM, or by copying its ROM whole.'''
     return record.path is not None or record.part is not None or record.image
 
 
-def _match(loaded: tuple[_LoadedROM, ...], hashes: tuple[str, ...], collection: DatabaseCollection) -> Iterator[FoundROM | Exception]:
+def _match(
+    loaded: tuple[_LoadedROM, ...], hashes: tuple[str, ...], collection: DatabaseCollection, convert: Mapping[str, str],
+) -> Iterator[FoundROM | Exception]:
     '''Match ROMs together, or one by one if that fails, so that one bad ROM does not affect the others.'''
     subjects = tuple(MatchSubject(found.rom, hashes) for found in loaded)
     together: tuple[FilteredMatches, ...] | None
@@ -1598,7 +1663,7 @@ def _match(loaded: tuple[_LoadedROM, ...], hashes: tuple[str, ...], collection: 
                 for group in (matches.matches, matches.filtered)
             )
             whole = any(record.image or record.sheet is not None or _is_padded(record) for record in records)
-            yield _describe(found, whole=whole, records=records, filtered=filtered)
+            yield _describe(found, whole=whole, records=records, filtered=filtered, convert=convert)
         except Exception as exc:
             yield exc
 
@@ -1650,7 +1715,7 @@ def _match_batch(
     dats: tuple[PathDependency, ...],
     hashes: tuple[str, ...],
     collection: DatabaseCollection | None,
-    convert: frozenset[str],
+    convert: Mapping[str, str],
     aux_filter: AuxiliaryFilter,
 ) -> tuple[ScanResult[_Item], ...]:
     '''Scan paths for select_with_dats(), matching the ROMs at them together. Paths with tied formats are loaded in all of them.'''
@@ -1676,7 +1741,7 @@ def _match_batch(
             except (FRITException, OSError, ValueError) as exc:
                 found = (exc,) * len(loaded)
             else:
-                found = tuple(_match(loaded, hashes, databases))
+                found = tuple(_match(loaded, hashes, databases, convert))
 
             check_dats(dats)
 
@@ -1693,7 +1758,7 @@ def _match_batch(
 
     for (path, _), group in zip(requests, scanned, strict=True):
         finished = tuple((fmt, finish(path, result)) for fmt, result in group)
-        results.append(finished[0][1] if len(finished) == 1 else _resolve_tie(finished, _equivalence, convert))
+        results.append(finished[0][1] if len(finished) == 1 else _resolve_tie(finished, _equivalence, frozenset(convert)))
 
     return tuple(results)
 
@@ -1800,6 +1865,17 @@ class _Selector:
     def __rom(self: Self, source: object) -> FoundROM:
         return self.__roms[cast('Path', source)]
 
+    def __is_untrimmed(self: Self, rom: FoundROM) -> bool:
+        return _is_untrimmed(rom.reference.format, self.__convert, self.__untrim)
+
+    def __is_converted(self: Self, rom: FoundROM, record: MatchRecord) -> bool:
+        '''Whether a ROM is to be converted for a match, which it is not if it cannot be trimmed.'''
+        return rom.reference.format in self.__convert and _full_dump_part(record) not in rom.untrimmable
+
+    def __uses_full_dump(self: Self, rom: FoundROM) -> bool:
+        '''Whether a trimmed ROM that is converted is converted from its full dump, as opposed to the data it holds.'''
+        return self.__untrim or (rom.full_size is None and _trimming_format(self.__convert.get(rom.reference.format)) is not None)
+
     def forms(self: Self, game: AssembledGame) -> tuple[SelectedGame, ...]:
         '''Return each form that a game can have, by preference.
 
@@ -1835,7 +1911,7 @@ class _Selector:
             for record in records:
                 rom = self.__rom(record.source)
 
-                if rom.reference.format in self.__convert:
+                if self.__is_converted(rom, record):
                     supplied[rom.source][position].update(_record_paths(rom, record))
 
         conversions: dict[int, tuple[FoundROM, tuple[int, ...]]] = {}
@@ -1871,7 +1947,7 @@ class _Selector:
         originals = tuple(self.__item(items[position], game.items[position], preferred=rom).file for position in positions)
         part = None
 
-        if self.__untrim:
+        if self.__uses_full_dump(rom):
             records = (record for position in positions for record in game.items[position] if record.source == rom.source)
             part = next((record.part for record in records if _is_padded(record)), None)
 
@@ -1925,9 +2001,17 @@ class _Selector:
         padded = next(filter(_is_padded, game.images[rom.source]), None)
         kept = None if padded is None else TrimResult.KEPT
         files = tuple(replace(file, matched=matched, trim_result=kept) for file in rom.files)
+        converted = self.__is_converted(rom, padded or next(iter(game.images[rom.source])))
         convert = self.__convert
+        not_converted: tuple[Path, ...] = ()
 
-        if padded is not None and self.__untrim:
+        if not converted and rom.reference.format in convert:
+            not_converted = (rom.source,)
+            convert = frozendict((source, target) for source, target in convert.items() if source != rom.reference.format)
+        elif _is_kept_format(rom.reference.format, convert) and not self.__is_untrimmed(rom):
+            not_converted = (rom.source,)
+
+        if padded is not None and (self.__uses_full_dump(rom) if converted else self.__is_untrimmed(rom)):
             hashes = self.__collection[game.database][game.entry].items[padded.item].hashes
             full = replace(
                 _stored_file(rom), size=padded.size, sources=(_record_source(rom, padded),), matched=padded.matched,
@@ -1936,14 +2020,10 @@ class _Selector:
             selected = self.__game(game, GameKind.IMAGE, (full,), rom.paths)
             target = convert.get(rom.reference.format, untrimmed_format(rom.reference.format))
             files = (_converted_file(selected.name.rpartition('/')[2], rom, selected.files, target, padded.part),)
-            return self.__binder.bind(replace(selected, files=files), ((None, rom),))
+            return self.__binder.bind(replace(selected, files=files, not_converted=not_converted), ((None, rom),))
 
         selected = _convert_game(self.__game(game, GameKind.IMAGE, files, (*rom.paths, *rom.reference.patches)), rom, convert)
-
-        if _is_kept_format(rom.reference.format, convert):
-            selected = replace(selected, not_converted=(rom.source,))
-
-        return self.__binder.bind(selected, ((None, rom),))
+        return self.__binder.bind(replace(selected, not_converted=not_converted), ((None, rom),))
 
     def __game(self: Self, game: AssembledGame, kind: GameKind, files: tuple[SelectedFile, ...], paths: tuple[Path, ...]) -> SelectedGame:
         database = self.__collection[game.database]
@@ -1963,11 +2043,13 @@ class _Selector:
            If trimmed ROMs are kept, only the sources with as much data as the
            chosen one are listed, as others hold more or less of the padding.'''
         def describe(record: MatchRecord) -> tuple[SourceRef, int, MatchRecord]:
-            if _is_padded(record) and not self.__untrim:
-                stored = _stored_file(self.__rom(record.source))
+            rom = self.__rom(record.source)
+
+            if _is_padded(record) and not self.__is_untrimmed(rom):
+                stored = _stored_file(rom)
                 return stored.sources[0], stored.size, record
 
-            return _record_source(self.__rom(record.source), record), record.size, record
+            return _record_source(rom, record), record.size, record
 
         found = sorted(
             map(describe, records),
@@ -1975,7 +2057,7 @@ class _Selector:
         )
         source, size, record = found[0]
         rom = self.__rom(record.source)
-        trim_result = None if not _is_padded(record) else TrimResult.UNTRIMMED if self.__untrim else TrimResult.KEPT
+        trim_result = None if not _is_padded(record) else TrimResult.UNTRIMMED if self.__is_untrimmed(rom) else TrimResult.KEPT
         known = not record.disk and trim_result is not TrimResult.KEPT
         return _Chosen(rom=rom, paths=(*_record_paths(rom, record), *source.patches), file=SelectedFile(
             name=item.name,
@@ -2087,7 +2169,7 @@ def select_with_dats(
     report, dats = _scan_with_dats(
         collection, partial(
             _match_batch, options=options, sources=sources, hashes=tuple(hashes), collection=None if executor is not None else collection,
-            convert=frozenset(convert), aux_filter=aux_filter,
+            convert=frozendict(convert), aux_filter=aux_filter,
         ), root=options.root, choose_format=choose_format, executor=executor, observer=observer, max_pending=max_pending, cancelled=cancelled,
     )
     roms = {rom.source: rom for rom in _unique_roms(report.items)}

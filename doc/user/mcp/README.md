@@ -373,7 +373,8 @@ job until another one is started, and loses it when it stops. `manage` accepts t
   `{"sega-dreamcast-cue": "sega-dreamcast-chd"}`, as the [CLI option](../cli/manage.md#converting-roms) `--convert`
   does. `rom_format_info` lists the supported conversions. Converted files usually do not match the DAT any more.
 - `untrim` (default `true`) writes [trimmed ROMs](../cli/manage.md#trimmed-roms) that match a DAT as their full dump, and
-  prefers ROMs that are not trimmed. With `false`, they are kept trimmed, and trimmed ROMs are preferred.
+  prefers ROMs that are not trimmed. With `false`, they are kept trimmed, and trimmed ROMs are preferred. To trim full
+  dumps, use `convert` with a format whose ID ends with `-rwt`, such as `{"gba": "gba-rwt"}`.
 - `auxiliary_files` lists the [auxiliary files](../cli/manage.md#auxiliary-files) to copy with their ROMs, with the same
   items as the CLI option, such as `["+autopatch"]` or `["none"]`. If omitted, all that are not patches are copied. The
   summary counts them in fields of their own, and `auxiliary_warnings` in it says why any were left out.

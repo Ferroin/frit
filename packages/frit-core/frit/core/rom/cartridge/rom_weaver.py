@@ -12,23 +12,28 @@
    The layout is described at
    https://github.com/rom-weaver/rom-weaver/blob/main/docs/development/trim-revert-footer.md'''
 
+import io
 import os
 
 from abc import abstractmethod
 from dataclasses import dataclass
 from struct import Struct
-from typing import TYPE_CHECKING, Final, Self
+from typing import TYPE_CHECKING, Final, Self, cast
 from zlib import crc32
 
 from ..base import ROM, ROMFile
 from ..flat import FlatROM
 from ..trim import PaddedPart, Padding
+lazy from ..optical.base import ConcatenatedROMPart
 lazy from ...file.expansion import get_max_expanded_size
 lazy from ...registry import FORMAT_REGISTRY
 lazy from ...types.format import InvalidFormat
-lazy from ...util import preserve_stream_position, stream_lock
+lazy from ...util import copy_file_data, new_output, preserve_stream_position, stream_lock
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
     from ..base import ROMPart
     from ...types.file import ROBinary
     from ...types.info import InfoDict
@@ -48,6 +53,8 @@ MAX_REMOVED: Final = (1 << 40) - 1
 # The magic number of each layout, which is followed by the padding byte, the number of removed bytes, and the CRC32 of all of them.
 _LAYOUTS: Final = ((OLD_FOOTER_SIZE, b'RWT\x01'), (FOOTER_SIZE, b'RW'))
 _CRC32: Final = Struct('<I')
+
+_BLOCK_SIZE: Final = 1024 * 1024
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -140,13 +147,73 @@ def untrimmed_format(format_id: str, /) -> str:
     return format_id.removesuffix(FORMAT_SUFFIX)
 
 
+def trimmed_with_footer(data: ROMPart, cut: int) -> ROMPart:
+    '''Return the data of a full dump up to the position `cut`, followed by the footer that states what was removed.
+
+       Raises InvalidFormat if the full dump cannot be restored from this, as
+       the removed bytes are not all the same, if there are none, or if `cut`
+       is not in the data. The position in the data is preserved.'''
+    size = data.size
+
+    if not 0 < cut <= size:
+        raise InvalidFormat(f'Cannot trim the ROM: the end of its used data ({cut}) is not possible for {size} bytes of data')
+    if cut == size:
+        raise InvalidFormat('Cannot trim the ROM: it has no padding to remove')
+
+    with stream_lock(data), preserve_stream_position(data):
+        data.seek(cut)
+        position = cut
+        padding = data.read(1)
+        data.seek(cut)
+
+        while chunk := data.read(_BLOCK_SIZE):
+            if chunk.count(padding) != len(chunk):
+                position += len(chunk) - len(chunk.lstrip(padding))
+                raise InvalidFormat(f'Cannot trim the ROM: the bytes to remove are not all the same, the first that differs is at {position:#x}')
+            position += len(chunk)
+
+    footer = Footer(padding_byte=padding[0], removed=size - cut)
+    return ConcatenatedROMPart((ROMFile(file=data, name=data.name, size=cut), io.BytesIO(footer.to_bytes())), name=data.name)
+
+
+def convert_trim(format_id: str, /) -> Callable[[ROM, Path], None]:
+    '''Factory function for converter functions that trim ROMs, given the ID of the format with the footer that they convert to.'''
+    def f(source: ROM, target: Path) -> None:
+        data = cast('type[RomWeaverROM]', FORMAT_REGISTRY[format_id]).trim(source)
+
+        with new_output(target) as output, stream_lock(data):
+            copy_file_data(data, output)
+
+    return f
+
+
 class RomWeaverROM(ROM, base=True):
     '''Mixin for formats whose files end with the footer.
 
        Formats MUST add a TrimmedPart as the `trimmed` part, which is the
        part that their `trimming` rules name, and use full_part() for the
-       `data` part.'''
+       `data` part. They MUST implement _cut() if ROMs without a footer can
+       be converted to them.'''
     __slots__ = ()
+
+    @classmethod
+    def _cut(cls: type[Self], rom: ROM, data: ROMPart) -> int:
+        '''Hook that returns the size of the used data of a ROM without a footer, given the full dump of it.
+
+           The default implementation raises InvalidFormat. So SHOULD
+           others if the size cannot be determined.'''
+        raise InvalidFormat(f'ROMs cannot be converted to {cls.META.id}')
+
+    @classmethod
+    def trim(cls: type[Self], rom: ROM, part: str = 'data') -> ROMPart:
+        '''Return the data that a ROM without a footer has in this format once its padding is removed.
+
+           `part` is the name of the part of the ROM that holds the full
+           dump. This reads the padding, but writes nothing. Raises
+           InvalidFormat if the ROM cannot be trimmed, as described for
+           trimmed_with_footer().'''
+        data = rom[part]
+        return trimmed_with_footer(data, cls._cut(rom, data))
 
     @property
     def _trimmed(self: Self) -> TrimmedPart:

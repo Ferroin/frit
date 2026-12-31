@@ -26,7 +26,7 @@ lazy from frit.core.dat.filter import parse_regex
 lazy from frit.core.dat.plugin import database_plugin
 lazy from frit.core.file.node import join_archive_member
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.cartridge.rom_weaver import trimmed_format
+lazy from frit.core.rom.cartridge.rom_weaver import trimmed_format, untrimmed_format
 lazy from frit.core.types.format import CompoundFormat
 
 from .output_path import GameSubdir
@@ -213,7 +213,8 @@ def _conversions(options: ManageOptions, /) -> frozendict[str, str]:
     '''Return the formats to convert ROMs to by the formats to convert, all by ID. Raises ManageUsageError for those FRIT cannot convert.
 
        A conversion also applies to the ROMs of the same format that Rom
-       Weaver trimmed, unless another is given for them. If trimmed ROMs are
+       Weaver trimmed, unless another is given for them or they already have
+       the target format. If trimmed ROMs are
        kept, these are only converted if they can keep their footer.'''
     known = {name.lower(): name for name in (*FORMAT_REGISTRY, *FORMAT_REGISTRY.aliases)}
     conversions: dict[str, str] = {}
@@ -236,7 +237,7 @@ def _conversions(options: ManageOptions, /) -> frozendict[str, str]:
             continue
         if options.untrim:
             conversions.setdefault(trimmed, target)
-        elif (kept := trimmed_format(target)) is not None:
+        elif (kept := target if untrimmed_format(target) != target else trimmed_format(target)) is not None:
             converter = cast('type[ROM]', FORMAT_REGISTRY[kept]).META.converter
 
             if converter is not None and trimmed in converter.formats:

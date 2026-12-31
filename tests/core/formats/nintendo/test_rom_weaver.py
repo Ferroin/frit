@@ -19,6 +19,8 @@ lazy from frit.core.rom.cartridge.rom_weaver import Footer, RomWeaverROM
 lazy from frit.core.rom.trim import Padding
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.formats.nintendo.test_ds import _expected_ra_hash
+lazy from tests.frontend.rom_library import write_zcci
+lazy from tests.helpers import gbatek_crc16
 lazy from tests.trim_roms import TRIM_ROMS
 
 if TYPE_CHECKING:
@@ -28,6 +30,10 @@ if TYPE_CHECKING:
     from frit.core.rom.base import ROM
 
 SUFFIX: Final = '-rom-weaver-trimmed'
+GBA: Final = 'nintendo-gameboy-advance'
+DS: Final = 'nintendo-ds-decrypted'
+DSI: Final = 'nintendo-dsi-decrypted'
+CCI: Final = 'nintendo-3ds-cci'
 
 #: The files of Rom Weaver, with the ROMs they were made of, and the formats of these.
 FILES: Final = (
@@ -220,3 +226,103 @@ def test_metadata(untrimmed: str) -> None:
     assert trimmed.aliases == {f'{name}-rwt' for name in (untrimmed, *plain.aliases)}
     assert plain.trimming is not None and trimmed.trimming is not None
     assert (trimmed.trimming.sizes, trimmed.trimming.part) == (plain.trimming.sizes, 'trimmed')
+
+
+@each_file
+def test_trimming(name: str, original: str, untrimmed: str, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Conversion of a full dump MUST give the same ROM as Rom Weaver, which converts back to the full dump.'''
+    full = TRIM_ROMS[original].full()
+    path = tmp_path / name
+    if name.endswith('.zcci'):
+        write_zcci(path, full)
+    else:
+        path.write_bytes(full)
+
+    trimmed = tmp_path / f'trimmed-{name}'
+    _format(untrimmed + SUFFIX).convert(_open(untrimmed, path), trimmed)
+    assert _detected(trimmed) == [untrimmed + SUFFIX]
+    rom = _open(untrimmed + SUFFIX, trimmed)
+    part = 'uncompressed' if 'uncompressed' in rom else 'raw'
+    assert _read(rom, part) == _read(_open(untrimmed + SUFFIX, get_test_data(f'trim/rom-weaver-footer-{name}')), part)
+    assert _read(rom, 'data') == full
+
+
+@pytest.mark.parametrize('source', ('cci', 'zcci'))
+@pytest.mark.parametrize('footer', (True, False))
+def test_3ds_trimming(footer: bool, source: str, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''The 3DS formats MUST convert into each other, keeping the trimmed data and the footer.'''
+    target = 'cci' if source == 'zcci' else 'zcci'
+    expected = _read(_open(f'nintendo-3ds-cci{SUFFIX}', get_test_data('trim/rom-weaver-footer-3ds.cci')), 'raw')
+
+    if footer:
+        path = get_test_data(f'trim/rom-weaver-footer-3ds.{source}')
+    elif source == 'zcci':
+        path = write_zcci(tmp_path / 'full.zcci', TRIM_ROMS['3ds.cci'].full())
+    else:
+        path = tmp_path / 'full.cci'
+        path.write_bytes(TRIM_ROMS['3ds.cci'].full())
+
+    written = tmp_path / f'trimmed.{target}'
+    _format(f'nintendo-3ds-{target}{SUFFIX}').convert(_open(f'nintendo-3ds-{source}{SUFFIX if footer else ""}', path), written)
+    assert _detected(written) == [f'nintendo-3ds-{target}{SUFFIX}']
+    assert _read(_open(f'nintendo-3ds-{target}{SUFFIX}', written), 'uncompressed') == expected
+
+
+def test_gba_without_used_data(tmp_path: Path) -> None:
+    '''The smallest size of a ROM MUST be kept if there is only padding after the header.'''
+    path = tmp_path / 'game.gba'
+    path.write_bytes(TRIM_ROMS['gba-ff.gba'].full()[:0xc0].ljust(0x20_0400, b'\xff'))
+    trimmed = tmp_path / 'trimmed.gba'
+    _format(GBA + SUFFIX).convert(_open(GBA, path), trimmed)
+    assert trimmed.stat().st_size == 1024 + 12
+    assert _read(_open(GBA + SUFFIX, trimmed), 'data') == path.read_bytes()
+
+
+def _with_used_size(data: bytes, offset: int, size: int) -> bytes:
+    changed = bytearray(data)
+    changed[offset:offset + 4] = size.to_bytes(4, 'little')
+    changed[0x15e:0x160] = gbatek_crc16(bytes(changed[:0x15e])).to_bytes(2, 'little')
+    return bytes(changed)
+
+
+@pytest.mark.parametrize('compressed', (False, True))
+@pytest.mark.parametrize(('name', 'format_id', 'change', 'message'), (
+    ('gba-ff.gba', GBA, lambda data: data.rstrip(b'\xff'), 'no padding'),
+    ('ds.nds', DS, lambda data: data.rstrip(b'\xff'), 'no padding'),
+    ('ds.nds', DS, lambda data: data[:-1] + b'\0', 'first that differs is at 0xfffff'),
+    ('ds.nds', DS, lambda data: _with_used_size(data, 0x80, 0), 'is not possible'),
+    ('ds.nds', DS, lambda data: _with_used_size(data, 0x80, len(data) + 1), 'is not possible'),
+    ('ds-enhanced.nds', DS, lambda data: _with_used_size(data, 0x210, 0), 'is not possible'),
+    ('dsi.dsi', DSI, lambda data: data[:-1] + b'\0', 'first that differs is at 0x1ffffff'),
+    ('3ds.cci', CCI, lambda data: data.rstrip(b'\xff'), 'no padding'),
+    ('3ds.cci', CCI, lambda data: data[:-1] + b'\0', 'first that differs is at 0x7ffffff'),
+))
+def test_untrimmable(
+    name: str, format_id: str, change: Callable[[bytes], bytes], message: str, compressed: bool, tmp_path: Path,
+) -> None:
+    '''A ROM whose trim could not be reversed MUST be rejected without writing anything.'''
+    data = change(TRIM_ROMS[name].full())
+    path = tmp_path / name
+
+    if compressed:
+        if format_id != CCI:
+            pytest.skip('Only 3DS images have a compressed format')
+        format_id = 'nintendo-3ds-zcci'
+        path = write_zcci(tmp_path / 'game.zcci', data)
+    else:
+        path.write_bytes(data)
+
+    rom = _open(format_id, path)
+    with pytest.raises(InvalidFormat, match=message):
+        _format(format_id + SUFFIX).convert(rom, tmp_path / 'trimmed')
+    assert [entry.name for entry in tmp_path.iterdir()] == [path.name]
+
+
+@pytest.mark.parametrize('name', ('ds.nds', 'ds-enhanced.nds'))
+def test_ds_used_size(name: str, tmp_path: Path) -> None:
+    '''The signature MUST be kept, and so MUST the DSi data of a ROM that has any.'''
+    path = tmp_path / name
+    path.write_bytes(TRIM_ROMS[name].full())
+    trimmed = tmp_path / 'trimmed.nds'
+    _format(DS + SUFFIX).convert(_open(DS, path), trimmed)
+    assert trimmed.read_bytes()[:-12] == TRIM_ROMS[name].build()
