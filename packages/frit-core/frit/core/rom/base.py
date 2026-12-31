@@ -36,6 +36,7 @@ if TYPE_CHECKING:
 
     from .hash import ContainerHash, RecordedDigest
     from .optical.chd.file import CHDTuning
+    from .trim import Padding, TrimRules
     from ..file.patch import Patch
     from ..types.file import ROBinary
 
@@ -108,6 +109,7 @@ class _ROMMeta(_FormatMeta):
     multi_image: bool = False
     tuning: ROMTuning = ROMTuning()
     libretro_derived_id: type[DeferredHash | FullHash] | None = None
+    trimming: TrimRules | None = None
 
     @property
     def info(self: Self) -> InfoDict:
@@ -447,13 +449,15 @@ class ViewDerivation(StrEnum):
 
        `PATCHED` data has patches applied. `HEADER_REMOVED` data leaves out
        a header or other structure added to the ROM data, such as a copier
-       header or footer. `EXTRACTED` data comes from inside a disc image or
-       bundle. `DECOMPRESSED` data comes from a compressed file that is not
-       a disc image.'''
+       header. `EXTRACTED` data comes from inside a disc image or bundle.
+       `DECOMPRESSED` data comes from a compressed file that is not a disc
+       image. `PADDING_RESTORED` data ends with padding that was trimmed from
+       the ROM, as described in frit.core.rom.trim.'''
     PATCHED = 'patched'
     HEADER_REMOVED = 'header_removed'
     EXTRACTED = 'extracted'
     DECOMPRESSED = 'decompressed'
+    PADDING_RESTORED = 'padding_restored'
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -610,6 +614,11 @@ class ROM(
        - `tuning` is an optional ROMTuning instance with performance
        settings for the format, such as those for CHD-backed formats.
 
+       - `trimming` is an optional TrimRules instance describing how to restore
+       the padding that was trimmed from a ROM in this format. Without it,
+       ROMs in the format are never treated as trimmed. Like the other
+       parameters, it is not inherited by subclasses.
+
        - `priority` and `fallback` are passed on to FormatBase, as
        described there.
 
@@ -629,6 +638,8 @@ class ROM(
         '__hashes',
         '__hashes_lock',
         '__skip_container_formats',
+        '__untrimmed',
+        '__untrimmed_lock',
     )
 
     META: ClassVar[_ROMMeta]
@@ -652,6 +663,8 @@ class ROM(
         self.__hashes: Hashes | None = None
         self.__hashes_lock = Lock()
         self.__skip_container_formats = frozenset(skip_container_formats)
+        self.__untrimmed: dict[str, ROMPart] = {}
+        self.__untrimmed_lock = Lock()
 
     @classmethod
     def __init_subclass__(
@@ -673,6 +686,7 @@ class ROM(
         multi_image: bool = False,
         tuning: ROMTuning = ROMTuning(),
         libretro_derived_id: type[DeferredHash | FullHash] | None = None,
+        trimming: TrimRules | None = None,
         **kwargs: Any,
     ) -> None:
         if not base:
@@ -700,6 +714,7 @@ class ROM(
             multi_image=multi_image,
             tuning=tuning,
             libretro_derived_id=libretro_derived_id,
+            trimming=trimming,
             **kwargs,
         )
 
@@ -713,7 +728,61 @@ class ROM(
         return iter(self._parts)
 
     def __getitem__(self: Self, key: str) -> ROMPart:
-        return self._parts[key]
+        '''Return the part of the ROM with the given name.
+
+           This includes the parts that hold the full data for the candidates
+           that padding_candidates() returns, which are built when they are
+           first asked for. They are not included when iterating over the
+           names of the parts, or when checking for a name.
+
+           Raises KeyError if there is no such part.'''
+        if (part := self._parts.get(key)) is not None:
+            return part
+
+        with self.__untrimmed_lock:
+            part = self.__untrimmed.get(key)
+
+        if part is None:
+            # The lock is not held here, as finding the candidates reads the ROM.
+            rules = self.META.trimming
+            if rules is None or (part := rules.padded_part(self, key)) is None:
+                raise KeyError(key)
+
+            with self.__untrimmed_lock:
+                part = self.__untrimmed.setdefault(key, part)
+
+        return part
+
+    def padding_candidates(self: Self) -> tuple[Padding, ...]:
+        '''Return each padding that could turn the data of this ROM into that of a full dump.
+
+           The ROM need not be trimmed, so candidates have to be confirmed,
+           such as with the hashes in a DAT. There are none if the format has
+           no `trimming` rules, or if patches are applied.
+
+           The default implementation returns those of the rules. Formats
+           whose files record the padding can override it, but MUST also have
+           rules, which give the part of the ROM that lacks the padding.'''
+        rules = self.META.trimming
+        return () if rules is None or self._has_distinct_patch() else rules.candidates(self)
+
+    def untrimmed_view(self: Self, padding: Padding) -> ROMView:
+        '''Return a view of the full data for one of the candidates that padding_candidates() returns.
+
+           It is not one of match_views, as it is not known to be right.
+           Raises ValueError if the padding is not one of the candidates.'''
+        rules = self.META.trimming
+        if rules is None or padding not in self.padding_candidates():
+            raise ValueError(f'Not a possible padding for {self.path}: {padding}')
+
+        part = self[padding.part]
+        return ROMView(
+            name=part.name,
+            role=ROMViewRole.DERIVED,
+            data=part,
+            part=padding.part,
+            derivations=rules.derivations | {ViewDerivation.PADDING_RESTORED},
+        )
 
     @property
     @abstractmethod

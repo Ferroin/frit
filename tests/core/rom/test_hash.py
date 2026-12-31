@@ -12,6 +12,7 @@ import zlib
 
 from contextlib import contextmanager
 from io import BytesIO
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, ClassVar, Self, cast
 lazy import hashlib
 
@@ -56,6 +57,7 @@ from frit.core.rom.hash import (
     update_hashes,
     verify_recorded_hashes,
 )
+from frit.core.rom.trim import PaddedPart, Padding, TrimRules
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
 lazy from frit.core.rom.cache import HashValue
@@ -1245,6 +1247,7 @@ class _ViewROM:
     _hash_components: ClassVar[frozendict[str, BytesIO]] = frozendict()
     _hash_container: ClassVar[frozendict[str, ContainerHash]] = frozendict()
     _component_storage_digests: ClassVar[frozendict[str, frozendict[str, RecordedDigest]]] = frozendict()
+    META: ClassVar[SimpleNamespace] = SimpleNamespace(trimming=None)
 
     def __init__(self: Self, *views: tuple[str, bytes], recorded: str | None = None) -> None:
         self._hash_data = self._whole_hash_data = ROMFile(file=BytesIO(b'whole'), name='game.bin')
@@ -1354,6 +1357,54 @@ def test_preload_match_digests(hashlib_names: list[str]) -> None:
     assert set(rom.hashes.known()) == set(source.hashes.known())
     with pytest.raises(RuntimeError, match='before any'):
         rom.hashes.preload(())
+
+
+class _TrimmedViewROM(_ViewROM):
+    '''A ROM whose format has trimming rules, with views of the full data for two candidates of the same size.'''
+    __slots__ = ('untrimmed',)
+
+    META: ClassVar[SimpleNamespace] = SimpleNamespace(trimming=TrimRules(sizes=(8,), part='trimmed'))
+
+    def __init__(self: Self, *views: tuple[str, bytes]) -> None:
+        super().__init__(*views)
+        self.untrimmed = tuple(
+            ROMView(name='game.bin', role=ROMViewRole.DERIVED, data=PaddedPart(self._whole_hash_data, padding), part=padding.part)
+            for padding in (Padding(size=8, byte=0x00), Padding(size=8, byte=0xff))
+        )
+
+
+def test_match_digests_of_candidates(hashlib_names: list[str]) -> None:
+    '''The digests of the full data for each candidate MUST be kept separately, even if only the padding byte differs.'''
+    source = _TrimmedViewROM()
+    expected = tuple(_digests(data, ('sha1',)) for data in (b'whole\0\0\0', b'whole\xff\xff\xff'))
+    assert tuple(source.hashes.match_digests(view, ('sha1',)) for view in source.untrimmed) == expected
+    assert set(_rows(source.hashes)) == {
+        ('match/untrimmed-8-00/derived/8/game.bin', 'sha1'),
+        ('match/untrimmed-8-ff/derived/8/game.bin', 'sha1'),
+    }
+
+    rom = _TrimmedViewROM()
+    rom.hashes.preload(source.hashes.known())
+    hashlib_names.clear()
+    assert tuple(rom.hashes.match_digests(view, ('sha1',)) for view in rom.untrimmed) == expected
+    assert hashlib_names == []
+
+
+def test_match_digests_of_trimmed_part() -> None:
+    '''The digests of the part without its padding MUST be kept, even if it is not a view for matching and others cannot be read.'''
+    class Unreadable(ROMFile):
+        __slots__ = ()
+
+        @property
+        def size(self: Self) -> int:
+            raise OSError('unreadable')
+
+    rom = _TrimmedViewROM()
+    rom.match_views = (*rom.match_views, ROMView(name='b', role=ROMViewRole.DERIVED, data=Unreadable(file=BytesIO(b'b'), name='b')))
+    trimmed = ROMView(name='game.bin', role=ROMViewRole.DERIVED, data=ROMFile(file=BytesIO(b'who'), name='game.bin'), part='trimmed')
+    assert rom.hashes.match_digests(trimmed, ('crc32',)) == _digests(b'who', ('crc32',))
+    assert rom.hashes.match_digests(rom.untrimmed[0], ('crc32',)) == _digests(b'whole\0\0\0', ('crc32',))
+    assert {key[0] for key in _rows(rom.hashes)} == {'match/trimmed/derived/3/game.bin', 'match/untrimmed-8-00/derived/8/game.bin'}
 
 
 @contextmanager

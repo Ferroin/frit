@@ -17,6 +17,7 @@ from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.helpers.sound import PSFHeader, SoundRip
+from ...rom.trim import TrimRules
 
 if TYPE_CHECKING:
     from typing import Final
@@ -344,6 +345,8 @@ class GameBoyAdvance(
     ),
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
+    # The header does not state the size of the cartridge. Full dumps have 64 KiB to 64 MiB, always a power of two.
+    trimming=TrimRules(sizes=tuple(1 << shift for shift in range(16, 27))),
 ):
     '''Class for GameBoy Advance format ROMs.
 

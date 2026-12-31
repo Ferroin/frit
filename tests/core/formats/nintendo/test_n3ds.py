@@ -31,6 +31,7 @@ lazy from frit.core.formats.nintendo.n3ds import (
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage, ROMViewRole, ViewDerivation
 lazy from frit.core.rom.fs.access import resolve_path
+lazy from frit.core.rom.trim import Padding
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.helpers import canonical_files
 
@@ -737,3 +738,55 @@ def test_invalid_bundles(tmp_path: Path) -> None:
     sym_bundle = tmp_path / 'sym.bcci'
     sym_bundle.write_bytes(_tar_bundle((('a.cci', _cci()),), add_symlink=True))
     assert Nintendo3DSBCCI.file_match(sym_bundle) is FormatMatch.BAD_STRUCTURE
+
+
+@pytest.mark.parametrize('wrapped', (False, True))
+@pytest.mark.parametrize('size, accepted', (
+    (64 * 1024 * 1024, False),
+    (128 * 1024 * 1024 - 0x200, False),
+    (128 * 1024 * 1024, True),
+    (192 * 1024 * 1024, True),
+    (8 * 1024 * 1024 * 1024, True),
+    (8 * 1024 * 1024 * 1024 + 0x200, False),
+    (0xffff_ffff * 0x200, False),
+))
+def test_padding_candidates(size: int, accepted: bool, wrapped: bool, tmp_path: Path) -> None:
+    '''Only the media size MUST be tried, even if no cartridge has it, unless it is outside the limits.'''
+    data = bytearray(_cci())
+    struct.pack_into('<I', data, 0x104, size // 0x200)
+    path = tmp_path / ('game.zcci' if wrapped else 'game.cci')
+    path.write_bytes(_zcci(bytes(data)) if wrapped else data)
+
+    rom = (Nintendo3DSZCCI if wrapped else Nintendo3DSCCI)(path)
+    assert rom.padding_candidates() == tuple(Padding(size=size, byte=byte) for byte in (0x00, 0xff) if accepted)
+    if accepted:
+        view = rom.untrimmed_view(Padding(size=size, byte=0xff))
+        decompressed = frozenset({ViewDerivation.DECOMPRESSED}) if wrapped else frozenset()
+        assert view.derivations == decompressed | {ViewDerivation.PADDING_RESTORED}
+        assert view.data.size == size
+        # The padding directly follows the data that is present, and reaches up to the end.
+        view.data.seek(len(data) - 2)
+        assert view.data.read(4) == data[-2:] + b'\xff\xff'
+        view.data.seek(-2, 2)
+        assert view.data.read() == b'\xff\xff'
+
+
+def test_padding_candidates_of_full_dump(tmp_path: Path) -> None:
+    '''An image with the size that its header states MUST NOT have candidates.'''
+    data = bytearray(_cci())
+    size = 128 * 1024 * 1024
+    struct.pack_into('<I', data, 0x104, size // 0x200)
+    path = tmp_path / 'game.cci'
+    with path.open('wb') as file:
+        file.write(data)
+        file.truncate(size)
+    assert Nintendo3DSCCI(path).padding_candidates() == ()
+
+
+def test_trimming_rules() -> None:
+    '''Only cartridge images MUST have trimming rules, and an untrimmed ZCCI holds the data of a CCI.'''
+    module = FORMAT_REGISTRY['nintendo-3ds-cci'].__module__
+    rules = {fmt: fmt.META.trimming for fmt in FORMAT_REGISTRY.formats.values() if fmt.__module__ == module}
+    assert {fmt for fmt, rule in rules.items() if rule is not None} == {Nintendo3DSCCI, Nintendo3DSZCCI}
+    assert Nintendo3DSZCCI.META.trimming is not None
+    assert Nintendo3DSZCCI.META.trimming.part_format == Nintendo3DSCCI.META.id

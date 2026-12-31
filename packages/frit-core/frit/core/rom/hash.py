@@ -26,6 +26,7 @@ lazy import xxhash
 from ..types.info import InfoDict, ObjectInfo
 lazy from .cache import HashValue
 lazy from .optical.base import OpticalROM, _DiscHashPart
+lazy from .trim import Padding
 lazy from ..threads import get_max_threads, reserve_threads
 lazy from ..util import _read_ahead, file_size, stream_lock
 
@@ -1081,7 +1082,11 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
         return contextlib.nullcontext() if entry is None else entry.context()
 
     def match_digests(self: Self, view: ROMView, names: Iterable[str], /) -> frozendict[str, str]:
-        '''Return standard digests of a view of the ROM, which MUST be one of ROM.match_views, by name.
+        '''Return standard digests of a view of the ROM, by name.
+
+           The view MUST be one of ROM.match_views, one that
+           ROM.untrimmed_view() returned, or one of the part that the
+           `trimming` rules of the format name.
 
            `names` are names returned by available_file_hashes(). Those that
            are not known yet are computed in a single pass, and kept like
@@ -1097,13 +1102,14 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
                 return self.__whole_digests(view.data, names)
 
             view_id = _match_view_id(view)
-            if self.__shared_match_views is None:
+            unique = self.__is_trim_view(view)
+            if not unique and self.__shared_match_views is None:
                 # If the data of another view cannot be read, its size may not be known either, for which the libraries that read
                 # archives raise many kinds of errors. This does not affect the data of this view.
                 with contextlib.suppress(Exception):
                     counts = Counter(map(_match_view_id, self.__rom.match_views))
                     self.__shared_match_views = frozenset(other for other, count in counts.items() if count > 1)
-            if self.__shared_match_views is None or view_id in self.__shared_match_views:
+            if not unique and (self.__shared_match_views is None or view_id in self.__shared_match_views):
                 # It is not known which of the views a digest belongs to.
                 with self.__computing():
                     return hash_data(view.data, names)
@@ -1115,6 +1121,11 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
                     known = known | hash_data(view.data, missing)
                 self.__match_values[view_id] = known
             return frozendict({name: known[name] for name in names})
+
+    def __is_trim_view(self: Self, view: ROMView) -> bool:
+        '''Return whether a view presents a part used to restore padding, whose name is enough to identify its data.'''
+        rules = self.__rom.META.trimming
+        return rules is not None and view.part is not None and (view.part == rules.part or Padding.from_part(view.part) is not None)
 
     def __whole_digests(self: Self, whole: ROMPart, names: tuple[str, ...]) -> frozendict[str, str]:
         '''Return digests of the whole byte stream, computing only those that are missing.'''

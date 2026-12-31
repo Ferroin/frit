@@ -31,6 +31,7 @@ lazy from frit.core.formats.nintendo import ds
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFile, ROMFSFile, ROMFSImage
 lazy from frit.core.rom.fs.nitro import NitroARCFile, NitroROMImage
+lazy from frit.core.rom.trim import Padding
 lazy from frit.core.types.format import FormatMatch
 lazy from tests.helpers import (
     NINTENDO_LOGO,
@@ -523,3 +524,42 @@ def test_nitrorom_filesystem(tmp_path: Path) -> None:
     sc_narc = sc_rom.filesystem.children['data.narc']
     assert isinstance(sc_narc, ROMFSFile)
     assert sc_narc.read() == narc_data
+
+
+@pytest.mark.parametrize('cls, capacity, size', (
+    (NintendoDS, 2, None),
+    (NintendoDS, 3, 1024 * 1024),
+    (NintendoDS, 9, 64 * 1024 * 1024),
+    (NintendoDS, 12, 512 * 1024 * 1024),
+    (NintendoDS, 13, None),
+    (NintendoDS, 255, None),
+    (NintendoDSi, 7, None),
+    (NintendoDSi, 8, 32 * 1024 * 1024),
+    (NintendoDSi, 12, 512 * 1024 * 1024),
+    (NintendoDSi, 13, None),
+))
+def test_padding_candidates(cls: type[FlatROM], capacity: int, size: int | None, tmp_path: Path) -> None:
+    '''Only the device capacity MUST be tried, if it is that of a cartridge, and files of that size are accepted.'''
+    dsi = cls is NintendoDSi
+    data = bytearray(synthetic_nds_rom(0x03 if dsi else 0x00, b'DTEE' if dsi else b'ATEE', 0x00 if dsi else None))
+    data[0x14] = capacity
+    rom = cls(_write(tmp_path, _rehash(data)))
+    assert rom.padding_candidates() == (() if size is None else tuple(Padding(size=size, byte=byte) for byte in (0x00, 0xff)))
+
+
+def test_padding_candidates_of_full_dump(tmp_path: Path) -> None:
+    '''A dump with the size of the device capacity MUST NOT have candidates, and one byte less MUST have them.'''
+    data = bytearray(synthetic_nds_rom(0x00, b'ATEE'))
+    data[0x14] = 3
+    full = bytes(_rehash(data)).ljust(1024 * 1024, b'\xff')
+    assert NintendoDS(_write(tmp_path, full, 'full.nds')).padding_candidates() == ()
+
+    rom = NintendoDS(_write(tmp_path, full[:-1], 'trimmed.nds'))
+    assert len(rom.padding_candidates()) == 2
+    assert rom['untrimmed-1048576-ff'].read() == full
+
+
+@pytest.mark.parametrize('cls', (NintendoDSiDigital, NintendoDSSuperCard, NintendoDSiSuperCard, NintendoDSiDigitalSuperCard))
+def test_no_trimming_rules(cls: type[FlatROM]) -> None:
+    '''Digital titles, and ROMs with a SuperCard header, MUST NOT be treated as trimmed.'''
+    assert cls.META.trimming is None

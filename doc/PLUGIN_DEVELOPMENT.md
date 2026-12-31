@@ -168,7 +168,8 @@ that say where the data of each view comes from:
 
 - `derivations` holds the `ViewDerivation` values that say how the data differs from the stored files: `PATCHED`,
   `HEADER_REMOVED`, `EXTRACTED`, or `DECOMPRESSED`. A `DERIVED` view should always state at least one, and states several
-  if several apply, such as for patched data without its header. Leave it empty for `STORED` views.
+  if several apply, such as for patched data without its header. Leave it empty for `STORED` views. FRIT adds
+  `PADDING_RESTORED` itself, as described in [Trimmed ROMs](#trimmed-roms).
 - `path` is the path of the file whose whole contents the view presents unchanged. Leave it as `None` for `DERIVED`
   views, and for data that FRIT decompresses from a file, such as a gzip file.
 
@@ -191,6 +192,39 @@ from the stored files in another way.
 An optical format that loads its image as a `frit.core.rom.optical.base.DiscSource` gets its views from it. Name
 separate files whose data is decoded rather than presented as stored in `decoded_files`, and companion files such as
 subchannel data in `auxiliary_files`.
+
+## Trimmed ROMs
+
+Dumps of cartridges often end with a run of one repeated byte, which many tools remove to save space. If full dumps of a
+platform have known sizes, a format can say how to restore such a file with the `trimming` class parameter, which takes a
+`frit.core.rom.trim.TrimRules` object:
+
+```python
+class ExampleCartridge(
+    FlatROM,
+    ...,
+    trimming=TrimRules(sizes=(1024 * 1024, 2 * 1024 * 1024, 4 * 1024 * 1024)),
+):
+```
+
+- `sizes` holds the sizes in bytes that a full dump can have.
+- `padding_bytes` holds the values that the removed bytes can have. The default is `b'\x00\xff'`.
+- `declared_size` is a function that takes the ROM, and returns the size of the full dump that its header states, or `None`.
+  FRIT then tries only this size, even if it is not in `sizes`, as long as it is not smaller than the smallest of them
+  or larger than twice the largest. Use it if the platform has such a header field, as fewer sizes are faster to check.
+
+`ROM.padding_candidates()` returns every combination of a size and a padding byte that is possible for a ROM, and
+`ROM.untrimmed_view()` returns the full data for one of them. A candidate does not mean that the ROM was trimmed. Only the
+hashes of a known full dump can show that. ROMs with patches applied have no candidates.
+
+The rules only cover bytes that were removed from the end of a ROM and that all had the same value. Leave `trimming` out
+if the tools for a platform remove anything else. Like the other class parameters, it is not inherited by subclasses.
+
+The other parameters of `TrimRules`, and the names of the ROM parts that hold the full data, are provisional. Version 2 of
+the plugin API is planned to replace those parts with an argument for loading a ROM with its padding.
+
+Earlier versions refuse the class parameter, so a plugin module with such a format must set
+`FRIT_PLUGIN_API_MIN_VERSION = (1, 6)`.
 
 ## Files that can be renamed together
 

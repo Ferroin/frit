@@ -43,7 +43,7 @@ and [doc/designs/config.md](config.md). Container codecs and container verificat
   `patched`, `data`, `track01`, or a `ROMFSImage`).
 - **ROM View (`ROMView`):** A normalized data slice of a `ROM` pointing to a `ROMPart` and classified by `ROMViewRole`
   as `STORED` (exact on-disk bytes) or `DERIVED` (with `ViewDerivation` flags: `PATCHED`, `HEADER_REMOVED`,
-  `EXTRACTED`, `DECOMPRESSED`), used by DAT matching and hash caching.
+  `EXTRACTED`, `DECOMPRESSED`, `PADDING_RESTORED`), used by DAT matching and hash caching.
 - **Verification (`Verification`):** A structured report (`format`, `passed`, `checks`) of container integrity, ROM
   structure, file-size constraints, and header/format-specific checks where each check's `passed` flag is true, false,
   or indeterminate (`None` in Python / `null` in JSON).
@@ -189,6 +189,10 @@ report/scan/cache orchestration in `frit-frontend-common`, and parallel CLI/MCP 
     `ROMPart` streams. `ROM.views` wraps the matchable parts as `ROMView` records tagged by `ROMViewRole` (`STORED` vs.
     `DERIVED` with `ViewDerivation` flags). `ROM.hashes` (`Hashes`) computes and memoizes digests per view/component
     and exposes enclosing container checksums (`ContainerHash`) alongside ROM digests.
+  - **Restoring trimmed data:** A format with `trimming` rules (`TrimRules` in `frit.core.rom.trim`) states the sizes and
+    padding bytes of full dumps. `ROM.padding_candidates()` lists what the padding of a ROM could be, and
+    `ROM.untrimmed_view()` gives the full data for a candidate, held by a part such as `untrimmed-8388608-ff` that is only
+    built when it is asked for. See [doc/designs/trim-detection.md](trim-detection.md).
   - **Media enumerations:** `ROMMedia` (cartridge, digital file/dir/archive, firmware, unknown), `OpticalMedia`, and
     `MagneticMedia`.
 - **Format base classes and reusable parsers:**
@@ -427,6 +431,7 @@ to files under `doc/` are covered by `REUSE.toml` (`CC-BY-SA-4.0`, `Copyright (c
   `ROMFSImage`, `ROMView`, `ROMViewRole`, `ViewDerivation`, `ROMMedia`, `ROMTuning`, `FileSizeConstraint`, and
   `CompoundROMFormat`.
 - **`packages/frit-core/frit/core/rom/flat.py`**: Implements `FlatROM`, `HeaderROM`, and `convert_strip_header()`.
+- **`packages/frit-core/frit/core/rom/trim.py`**: Implements `TrimRules`, `Padding`, `PaddedPart`, and `padded_crc32()`.
 - **`packages/frit-core/frit/core/rom/header/`**: Implements declarative `BaseHeader`, `FixedHeader`,
   `VariableHeader`, typed fields (`fields.py`, `data.py`), and `HeaderValidationError`.
 - **`packages/frit-core/frit/core/rom/optical/` and `magnetic/`**: Implement `OpticalROM`, `OpticalMedia`, optical disc
