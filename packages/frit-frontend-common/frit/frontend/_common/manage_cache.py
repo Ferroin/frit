@@ -65,12 +65,20 @@ def _settings(path: Path, options: ScanOptions) -> LoadSettings:
 def _candidates(unit: WrittenOutput) -> Iterator[tuple[Path, tuple[Path, ...], PlannedOutput, bool]]:
     output = unit.output
     if isinstance(output, PlannedArchive):
-        for member in output.members:
-            if isinstance(member, PlannedOutput) and member.source.path == member.source.rom_path:
+        members = tuple(member for member in output.members if isinstance(member, PlannedOutput))
+        sources = {member.source.path for member in members if member.source.part is None}
+        for member in members:
+            source = member.source
+            if source.path == source.rom_path and (
+                output.copy is not None or set(source.rom_paths).difference(sources) <= {source.path}
+            ):
                 yield unit.paths[0] / member.path, unit.paths, member, output.copy is not None
     elif isinstance(output, tuple):
-        if output[0].source.path == output[0].source.rom_path:
-            yield unit.paths[0], unit.paths, output[0], False
+        primary = output[0]
+        source = primary.source
+        sources = {item.source.path for item in output if item.source.part is None}
+        if source.path == source.rom_path and set(source.rom_paths).difference(sources) <= {source.path}:
+            yield unit.paths[0], unit.paths, primary, False
 
 
 def _source_request(output: PlannedOutput, options: ScanOptions) -> LookupRequest:
@@ -189,6 +197,8 @@ def _copy_records(
     '''Reuse the cache results of an earlier published copy of the same output.'''
     if not records or len(unit.fingerprints) != len(unit.paths) or not path_dependencies_unchanged(unit.fingerprints):
         return ()
+    if isinstance(unit.output, tuple) and not any(_candidates(unit)):
+        return ()
     primary = unit.paths[-1] if isinstance(unit.output, PlannedConversion) else unit.paths[0]
     copied = []
     for record in records:
@@ -241,7 +251,7 @@ def preload_written_roms(
         if len(unit.fingerprints) != len(unit.paths) or not path_dependencies_unchanged(unit.fingerprints):
             continue
         candidates = tuple(_candidates(unit))
-        found = cache.lookup_many(_source_request(output, options) for _, _, output, _ in candidates)
+        found = cache.lookup_many((_source_request(output, options) for _, _, output, _ in candidates), readonly=True)
         for (path, paths, output, copied_archive), lookup in zip(candidates, found, strict=True):
             if not path_dependencies_unchanged(output.source.fingerprints):
                 continue
