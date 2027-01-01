@@ -104,11 +104,12 @@ def _scan_batch(
     sources: DatSources,
     minimum: MatchKind,
     match_hashes: Sequence[str],
+    match_headered: bool = True,
     collection: DatabaseCollection | None,
 ) -> tuple[ScanResult[_Found], ...]:
     '''Load ROMs and match them together in this process, preserving per-path scan errors.'''
     def prepare(path: Path, level: FormatMatch, formats: tuple[type[ROM], ...], /, *, chosen: str | None) -> tuple[MatchSubject, ...]:
-        return (MatchSubject(load_rom(path, formats, options, chosen=chosen), match_hashes),)
+        return (MatchSubject(load_rom(path, formats, options, chosen=chosen), match_hashes, match_headered=match_headered),)
 
     positions: dict[int, int] = {}
 
@@ -228,6 +229,10 @@ def _paths(ctx: click.Context, args: tuple[str, ...], databases: bool) -> tuple[
     help='Minimum match strength for a ROM to be listed in the report. IDENTIFIER leaves out ROMs that libretro databases only have '
          f'in another format. {MISSING} also lists the DAT entries that no ROM matched.',
 )
+@click.option(
+    '--match-headered/--no-match-headered', default=True, show_default=True,
+    help='Try matching header-stripped data when no database matches the intact data.',
+)
 @match_hashes_option()
 @autopatch_option()
 @raw_fallback_option()
@@ -250,6 +255,7 @@ def report(
     report_format: str = 'csv',
     min_match: str = DEFAULT_MIN_MATCH.name,
     match_hashes: Sequence[str] = FILE_HASHES,
+    match_headered: bool = True,
     autopatch: bool = True,
     raw_fallback: bool = True,
     exclude_rom_formats: Sequence[str] = (),
@@ -396,7 +402,7 @@ def report(
     min_match = min_match.upper()
     minimum = MatchKind.NAME if min_match == MISSING else MatchKind[min_match]
     scan = functools.partial(
-        _scan_batch, options=options, sources=sources, minimum=minimum, match_hashes=match_hashes,
+        _scan_batch, options=options, sources=sources, minimum=minimum, match_hashes=match_hashes, match_headered=match_headered,
         collection=None if executor is not None else collection,
     )
     result = run_scan(

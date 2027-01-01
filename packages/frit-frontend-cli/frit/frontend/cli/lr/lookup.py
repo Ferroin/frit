@@ -56,6 +56,10 @@ _LOGGER: Final = logging.getLogger(__name__)
     type=PATCH_ID_TYPE, metavar='PATCH_FORMAT',
     help='Assume that any patches are in the specified format instead of attempting to auto-detect.',
 )
+@click.option(
+    '--match-headered/--no-match-headered', default=True, show_default=True,
+    help='Try matching header-stripped data when no database matches the intact data.',
+)
 @autopatch_option()
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
@@ -77,6 +81,7 @@ def lookup(
     fmt: str | None = None,
     pfmt: str | None = None,
     autopatch: bool = True,
+    match_headered: bool = True,
     exclude_rom_formats: Sequence[str] = (),
     exclude_patch_formats: Sequence[str] = (),
     exclude_container_formats: Sequence[str] = (),
@@ -99,7 +104,7 @@ def lookup(
         try:
             collection = database_collection(get_database('libretro'), label='Parsing libretro database').with_filter(entry_filter)
             with processing_status('Querying libretro database'):
-                result = collection.match_subject_filtered(MatchSubject(rom))
+                result = collection.match_subject_filtered(MatchSubject(rom, match_headered=match_headered))
         except (FRITException, OSError, ValueError) as exc:
             _LOGGER.error(f'Libretro lookup failed: {exc}')
             ctx.exit(ExitStatus.BAD_DAT)

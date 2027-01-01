@@ -434,6 +434,10 @@ def test_coverage(items: tuple[EntryItem, ...], records: tuple[MatchRecord, ...]
     expected = EntryCoverage(
         database=0, entry=0, missing=missing, uncheckable=uncheckable, checkable=required - len(uncheckable), matched=bool(records),
         data=DatabaseEntry(name='Not compared'),
+        headered_only=tuple(sorted(
+            {record.item for record in records}
+            - {record.item for record in records if ViewDerivation.HEADER_REMOVED not in record.derivations}
+        )),
     )
 
     for ordered in permutations(records):

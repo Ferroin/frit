@@ -30,7 +30,7 @@ lazy from stat import S_ISREG
 from frit.core.dat.types import FILE_HASHES
 from frit.core.rom.base import ViewDerivation
 from frit.core.types.exceptions import FRITException, InvalidPath
-lazy from frit.core.dat.assembly import SHEET_EXTENSIONS, GameAssembler, UnusedReason, match_records, record_refusal
+lazy from frit.core.dat.assembly import SHEET_EXTENSIONS, GameAssembler, match_records, record_refusal
 lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.filter import FieldPattern
 lazy from frit.core.dat.flags import entry_type
@@ -83,6 +83,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 ACCEPTED_DERIVATIONS: Final = frozenset({
     ViewDerivation.PATCHED, ViewDerivation.EXTRACTED, ViewDerivation.DECOMPRESSED, ViewDerivation.PADDING_RESTORED,
+    ViewDerivation.HEADER_REMOVED,
 })
 '''The ways in which data may differ from the stored files and still supply a file of a DAT, as described for GameAssembler.'''
 
@@ -121,12 +122,26 @@ class SkipReason(StrEnum):
     DUPLICATE = 'duplicate'
     FILTERED = 'filtered'
     INCOMPLETE = 'incomplete'
-    HEADER = 'header'
     UNSUPPORTED = 'unsupported'
     PATCHED = 'patched'
     UNMATCHED = 'unmatched'
     PLAYLIST = 'playlist'
     UNRECOGNIZED = 'unrecognized'
+
+
+@unique
+class HeaderStripMode(StrEnum):
+    '''When to strip a header from a source matched by its headerless data.'''
+    ALWAYS = 'always'
+    NEVER = 'never'
+    SAFE = 'safe'
+
+
+@unique
+class HeaderResult(StrEnum):
+    '''How a source matched by its headerless data was written.'''
+    STRIPPED = 'stripped'
+    KEPT = 'kept'
 
 
 @unique
@@ -233,6 +248,7 @@ class SelectedFile:
     convert: str | None = None
     originals: tuple[SelectedFile, ...] = ()
     trim_result: TrimResult | None = None
+    header_result: HeaderResult | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -790,6 +806,10 @@ def _converted_file(name: str, rom: FoundROM, originals: tuple[SelectedFile, ...
        dump from a ROM with the footer of Rom Weaver by itself.'''
     fmt = cast('type[ROM]', FORMAT_REGISTRY[target])
     ending = FORMAT_REGISTRY.output_extension(fmt)
+    header = next((file for file in originals if file.header_result is not None), None)
+    header_result = None if header is None else header.header_result
+    if header is not None and header_result is HeaderResult.STRIPPED:
+        part = header.sources[0].part
     trim_result = next((file.trim_result for file in originals if file.trim_result is not None), None)
 
     if rom.full_size is not None:
@@ -814,6 +834,7 @@ def _converted_file(name: str, rom: FoundROM, originals: tuple[SelectedFile, ...
         convert=target,
         originals=originals,
         trim_result=trim_result,
+        header_result=header_result,
     )
 
 
@@ -1461,6 +1482,7 @@ class _Form:
 
 def _scan_forms(
     paths: tuple[Path, ...], options: ScanOptions, hashes: tuple[str, ...], load_collection: Callable[[], DatabaseCollection],
+    match_headered: bool,
 ) -> tuple[tuple[_Form, ...], ...]:
     '''Scan paths in one pass, matching the ROMs at them together. Paths with tied formats have a form for each of these.'''
     scanned: list[tuple[ScanResult[_LoadedROM], ...]] = []
@@ -1474,7 +1496,7 @@ def _scan_forms(
 
         if loaded := tuple(result.items[0] for group in scanned for result in group if result.items):
             collection = load_collection()
-            subjects = tuple(MatchSubject(item.rom, hashes) for item in loaded)
+            subjects = tuple(MatchSubject(item.rom, hashes, match_headered=match_headered) for item in loaded)
             together: tuple[FilteredMatches | None, ...]
 
             try:
@@ -1553,6 +1575,7 @@ def _collect_batch(
     sources: DatSources,
     dats: tuple[PathDependency, ...],
     hashes: tuple[str, ...],
+    match_headered: bool,
     collection: DatabaseCollection | None,
 ) -> tuple[ScanResult[_PathRecords], ...]:
     '''Scan paths for collect_records(), once as `options` say, and those that patches may belong to again without them.'''
@@ -1569,10 +1592,10 @@ def _collect_batch(
 
     # The cache is looked up with this setting, so it has to enclose everything.
     with verify_recorded_hashes():
-        forms = dict(zip(paths, _scan_forms(paths, options, hashes, load_collection), strict=True))
+        forms = dict(zip(paths, _scan_forms(paths, options, hashes, load_collection, match_headered), strict=True))
 
         if options.autopatch and (patched := tuple(path for path in paths if _has_patches(path, forms[path], options))):
-            unpatched = _scan_forms(patched, replace(options, autopatch=False), hashes, load_collection)
+            unpatched = _scan_forms(patched, replace(options, autopatch=False), hashes, load_collection, match_headered)
 
             for path, others in zip(patched, unpatched, strict=True):
                 # The errors without patches come first, as they say what is wrong with the file itself.
@@ -1589,6 +1612,7 @@ def collect_records(
     options: ScanOptions,
     sources: DatSources,
     hashes: Iterable[str] = FILE_HASHES,
+    match_headered: bool = True,
     executor: Executor | None = None,
     observer: ScanObserver | None = None,
     max_pending: int = 16,
@@ -1616,7 +1640,10 @@ def collect_records(
 
     report, states = _scan_with_dats(
         collection,
-        partial(_collect_batch, options=options, sources=sources, hashes=tuple(hashes), collection=None if executor is not None else collection),
+        partial(
+            _collect_batch, options=options, sources=sources, hashes=tuple(hashes), match_headered=match_headered,
+            collection=None if executor is not None else collection,
+        ),
         root=options.root, choose_format=choose_format, executor=executor, observer=observer, max_pending=max_pending, cancelled=cancelled,
     )
     items = report.items
@@ -1654,9 +1681,10 @@ def _is_usable(record: MatchRecord) -> bool:
 
 def _match(
     loaded: tuple[_LoadedROM, ...], hashes: tuple[str, ...], collection: DatabaseCollection, convert: Mapping[str, str],
+    match_headered: bool,
 ) -> Iterator[FoundROM | Exception]:
     '''Match ROMs together, or one by one if that fails, so that one bad ROM does not affect the others.'''
-    subjects = tuple(MatchSubject(found.rom, hashes) for found in loaded)
+    subjects = tuple(MatchSubject(found.rom, hashes, match_headered=match_headered) for found in loaded)
     together: tuple[FilteredMatches, ...] | None
 
     try:
@@ -1672,7 +1700,10 @@ def _match(
                 tuple(filter(_is_usable, match_records(subject, group, collection, found.rom.primary_path)))
                 for group in (matches.matches, matches.filtered)
             )
-            whole = any(record.image or record.sheet is not None or _is_padded(record) for record in records)
+            whole = any(
+                record.image or record.sheet is not None or _is_padded(record) or ViewDerivation.HEADER_REMOVED in record.derivations
+                for record in records
+            )
             # A ROM that nothing matched is not used, so it does not matter whether it can be trimmed.
             yield _describe(found, whole=whole, records=records, filtered=filtered, convert=convert if records else frozendict())
         except Exception as exc:
@@ -1725,6 +1756,7 @@ def _match_batch(
     sources: DatSources,
     dats: tuple[PathDependency, ...],
     hashes: tuple[str, ...],
+    match_headered: bool,
     collection: DatabaseCollection | None,
     convert: Mapping[str, str],
     aux_filter: AuxiliaryFilter,
@@ -1752,7 +1784,7 @@ def _match_batch(
             except (FRITException, OSError, ValueError) as exc:
                 found = (exc,) * len(loaded)
             else:
-                found = tuple(_match(loaded, hashes, databases, convert))
+                found = tuple(_match(loaded, hashes, databases, convert, match_headered))
 
             check_dats(dats)
 
@@ -1810,7 +1842,7 @@ def _record_paths(rom: FoundROM, record: MatchRecord) -> tuple[Path, ...]:
 
 
 def _stored_file(rom: FoundROM) -> SelectedFile:
-    '''Return the description of the file that a trimmed ROM was loaded from.'''
+    '''Return the description of the primary stored or patched file of the ROM.'''
     return next(file for file in rom.files if file.sources[0].path == rom.path)
 
 
@@ -1822,6 +1854,12 @@ def _preferred_copies(game: AssembledGame, untrim: bool) -> AssembledGame:
        there is a preferred one. Ways to put the game together that still
        need any of the others, from separate files or as a whole ROM, are
        then left out if there is one that does not.'''
+    # Drop header-derived alternatives before archive and conversion preferences apply.
+    items = frozendict(
+        (position, frozenset(record for record in records if ViewDerivation.HEADER_REMOVED not in record.derivations) or records)
+        for position, records in game.items.items()
+    )
+    game = replace(game, items=items)
     if not any(_is_padded(record) for records in (*game.items.values(), *game.images.values()) for record in records):
         return game
 
@@ -1858,12 +1896,13 @@ class _Selector:
         '__roms',
         '__tokens',
         '__untrim',
+        '__strip_headers',
     )
 
     def __init__(
         self: Self, collection: DatabaseCollection, dat_folders: Sequence[str], roms: Mapping[Path, FoundROM], root: Path,
         convert: Mapping[str, str], tokens: Collection[PathToken], dat_file_names: Sequence[str | None], binder: _AuxiliaryBinder,
-        untrim: bool,
+        untrim: bool, strip_headers: HeaderStripMode,
     ) -> None:
         self.__binder = binder
         self.__collection = collection
@@ -1874,6 +1913,7 @@ class _Selector:
         self.__roms = roms
         self.__tokens = tokens
         self.__untrim = untrim
+        self.__strip_headers = strip_headers
 
     def __rom(self: Self, source: object) -> FoundROM:
         return self.__roms[cast('Path', source)]
@@ -2055,32 +2095,40 @@ class _Selector:
 
            If trimmed ROMs are kept, only the sources with as much data as the
            chosen one are listed, as others hold more or less of the padding.'''
-        def describe(record: MatchRecord) -> tuple[SourceRef, int, MatchRecord]:
+        def describe(record: MatchRecord) -> tuple[SourceRef, int, MatchRecord, HeaderResult | None]:
             rom = self.__rom(record.source)
 
+            if ViewDerivation.HEADER_REMOVED in record.derivations:
+                if self.__strip_headers == HeaderStripMode.ALWAYS or (
+                    self.__strip_headers == HeaderStripMode.SAFE and not record.header_required
+                ):
+                    return _record_source(rom, record), record.size, record, HeaderResult.STRIPPED
+                stored = _stored_file(rom)
+                return stored.sources[0], stored.size, record, HeaderResult.KEPT
             if _is_padded(record) and not self.__is_untrimmed(rom):
                 stored = _stored_file(rom)
-                return stored.sources[0], stored.size, record
+                return stored.sources[0], stored.size, record, None
 
-            return _record_source(rom, record), record.size, record
+            return _record_source(rom, record), record.size, record, None
 
         found = sorted(
             map(describe, records),
             key=lambda x: (preferred is not None and x[2].source != preferred.source, *_preference(x[0], member)),
         )
-        source, size, record = found[0]
+        source, size, record, header_result = found[0]
         rom = self.__rom(record.source)
         trim_result = None if not _is_padded(record) else TrimResult.UNTRIMMED if self.__is_untrimmed(rom) else TrimResult.KEPT
-        known = not record.disk and trim_result is not TrimResult.KEPT
+        known = not record.disk and trim_result is not TrimResult.KEPT and header_result is not HeaderResult.KEPT
         return _Chosen(rom=rom, paths=(*_record_paths(rom, record), *source.patches), file=SelectedFile(
             name=item.name,
             size=size,
-            sources=tuple(dict.fromkeys(other for other, count, _ in found if count == size)),
+            sources=tuple(dict.fromkeys(other for other, count, _, header in found if count == size and header is header_result)),
             matched=record.matched,
             digests=frozendict((name, item.hashes[name]) for name in sorted(record.matched)) if known else frozendict(),
             disk=item.kind is ItemKind.DISK,
             header_only=record.disk,
             trim_result=trim_result,
+            header_result=header_result,
         ))
 
 
@@ -2094,7 +2142,7 @@ def _skip_reasons(rom: FoundROM, games: Mapping[tuple[int, int], AssembledGame])
         game = games.get((record.database, record.entry)) if passed else None
 
         if refusal is not None:
-            reason = SkipReason.HEADER if refusal is UnusedReason.HEADER else SkipReason.UNSUPPORTED
+            reason = SkipReason.UNSUPPORTED
         elif not passed:
             reason = SkipReason.FILTERED
         elif game is not None and rom.source in game.images:
@@ -2121,6 +2169,7 @@ def select_with_dats(
     choose_format: ChooseFormat,
     dat_folders: Sequence[str] = (),
     hashes: Iterable[str] = FILE_HASHES,
+    match_headered: bool = True,
     executor: Executor | None = None,
     observer: ScanObserver | None = None,
     max_pending: int = 16,
@@ -2131,6 +2180,7 @@ def select_with_dats(
     dat_file_names: Sequence[str | None] = (),
     aux_filter: AuxiliaryFilter = AuxiliaryFilter(),
     untrim: bool = True,
+    strip_headers: HeaderStripMode = HeaderStripMode.SAFE,
 ) -> SelectionResult:
     '''Select the entries of DATs that the ROMs found under `options.root` complete, in the order of the DATs and their entries.
 
@@ -2181,7 +2231,8 @@ def select_with_dats(
        the games are selected.'''
     report, dats = _scan_with_dats(
         collection, partial(
-            _match_batch, options=options, sources=sources, hashes=tuple(hashes), collection=None if executor is not None else collection,
+            _match_batch, options=options, sources=sources, hashes=tuple(hashes), match_headered=match_headered,
+            collection=None if executor is not None else collection,
             convert=frozendict(convert), aux_filter=aux_filter,
         ), root=options.root, choose_format=choose_format, executor=executor, observer=observer, max_pending=max_pending, cancelled=cancelled,
     )
@@ -2194,7 +2245,7 @@ def select_with_dats(
     reasons = {item.path: item.reason for item in report.items if isinstance(item, _SkippedFile)}
     regular = {path for rom in roms.values() if rom.records or rom.filtered for path in rom.paths}
     binder = _AuxiliaryBinder(options.root, regular, (*reasons, *(path for rom in roms.values() for path in rom.paths)))
-    selector = _Selector(collection, dat_folders, roms, options.root, convert, tokens, dat_file_names, binder, untrim)
+    selector = _Selector(collection, dat_folders, roms, options.root, convert, tokens, dat_file_names, binder, untrim, strip_headers)
 
     try:
         complete = {(game.database, game.entry): game for game in assembler.games()}
@@ -2242,6 +2293,8 @@ __all__: Final = (
     'SkipReason',
     'SourceRef',
     'TrimResult',
+    'HeaderResult',
+    'HeaderStripMode',
     'UnselectedGame',
     'check_dats',
     'collect_records',

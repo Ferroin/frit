@@ -277,7 +277,7 @@ def test_priorities_only_affect_the_selection(monkeypatch: pytest.MonkeyPatch) -
 @pytest.mark.usefixtures('isolated')
 def test_revision_affects_both_signatures(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Entries of the ROM disk cache from before the derived libretro ID was added MUST NOT be used.'''
-    assert module._REPORT_COMPATIBILITY == 7
+    assert module._REPORT_COMPATIBILITY == 8
     current = current_environment()
     module._clear()
     monkeypatch.setattr(module, '_REPORT_COMPATIBILITY', 6)

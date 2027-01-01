@@ -44,7 +44,7 @@ everything in it is current.
 A file is present if any file in SOURCE holds its data, wherever it is and whatever it is called:
 
 - in a folder, an archive or a compressed file,
-- with a copier or emulator header that the DAT leaves out,
+- with a copier or emulator header that the DAT leaves out, when the [header fallback](README.md#headered-roms) applies,
 - [trimmed](README.md#trimmed-roms), if FRIT can restore the full dump that the DAT lists,
 - as a ROM with patches beside it. Both the ROM as it is and the patched data count, unless you use `--no-autopatch`,
   and
@@ -154,6 +154,7 @@ The command prints a summary. `dats` has one object for each DAT, with one of th
 - `games_missing` and `files_missing` count what is missing.
 - `files_uncheckable` and `games_uncheckable` are about files that [cannot be
   checked](#what-can-be-missing-without-being-listed).
+- `files_headered` counts files supplied only by ROMs matched after header stripping. Set `--no-match-headered` to disable that fallback.
 - `files_trimmed` is the number of files that are present, but only in [trimmed ROMs](README.md#trimmed-roms).
 - `filtered` is the number of games that the filters left out.
 - `losses` counts other values that the format cannot hold. The files can still be matched.

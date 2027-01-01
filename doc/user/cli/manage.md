@@ -276,6 +276,24 @@ against DATs later.
   archive.
 - If several formats match a file equally well, and one of them is given as FROM, `manage` asks which one to use.
 
+## Headered ROMs
+
+When a ROM only matches with its header removed, `--strip-headers` decides which bytes to write:
+
+| Mode | Bytes written |
+| --- | --- |
+| `safe` (default) | Strip redundant headers such as SNES copier headers. Keep required headers such as iNES. |
+| `always` | Strip every header that was removed to match the DAT. |
+| `never` | Keep the header. |
+
+An exact headerless copy takes precedence in every mode, including when a headered copy is in an archive. Stripping
+requires reading the headerless data and packing that data into a new archive. Conversion uses the selected bytes, with
+any patches applied. A kept header can make the file differ from the DAT's size and hashes. The name and extension
+still come from the DAT, so a kept Lynx header might be written to a `.lyx` file, which some emulators may interpret
+as headerless.
+
+Use `--no-match-headered` to disable [matching by headerless data](README.md#headered-roms).
+
 ## Trimmed ROMs
 
 A trimmed ROM lacks the padding at the end of the full dump. [Trimmed ROMs](README.md#trimmed-roms) describes which ones
@@ -538,6 +556,7 @@ The command prints a summary in the selected [output format](README.md#output-an
 | `cache_preloaded`, `cache_reused` | ROMs saved to the cache after writing, and the subset that reused known results |
 | `files_written`, `files_replaced`, `files_present` | files that were new, replaced an existing one, or were kept; an archive or a converted ROM counts as one file |
 | `files_not_attempted` | files left out after an error in the same copy of the game, or because the run stopped |
+| `files_header_stripped`, `files_header_kept` | files matched by their headerless data, counted by the selected write mode |
 | `files_untrimmed`, `files_kept_trimmed` | files for [trimmed ROMs](#trimmed-roms) that are to be full dumps, or to stay trimmed; those written, replaced, and already present count, and so does each file in an archive |
 | `files_unverified` | files in `files_untrimmed` that were restored from the footer of Rom Weaver, without a DAT that lists the full dump |
 | `auxiliary_written`, `auxiliary_replaced`, `auxiliary_present` | the same as for `files_written` and so on, for [auxiliary files](#auxiliary-files), which no other field but `errors` includes |

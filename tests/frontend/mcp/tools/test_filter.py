@@ -128,7 +128,8 @@ def test_dat_match_db_ids(tools: Tools, monkeypatch: pytest.MonkeyPatch) -> None
 
     calls: list[object] = []
 
-    def database_match(*args: object, raw_fallback: bool, cache: object) -> dict[str, Any]:
+    def database_match(*args: object, raw_fallback: bool, cache: object, match_headered: bool) -> dict[str, Any]:
+        assert not match_headered
         assert raw_fallback
         assert cache is None
         calls.append(args[-1])
@@ -136,7 +137,10 @@ def test_dat_match_db_ids(tools: Tools, monkeypatch: pytest.MonkeyPatch) -> None
 
     monkeypatch.setattr(dat_module, '_database_collections', lambda db_ids: ((),))
     monkeypatch.setattr(worker_module, 'database_match', database_match)
-    tools['dat_match'](data=base64.b64encode(NES).decode('ascii'), filename='test.nes', db_ids=['redump'], filters={'no_bad': True})
+    tools['dat_match'](
+        data=base64.b64encode(NES).decode('ascii'), filename='test.nes', db_ids=['redump'], filters={'no_bad': True},
+        match_headered=False,
+    )
     assert len(calls) == 1
     assert calls[0] is not None
 
@@ -249,3 +253,15 @@ def test_dat_convert(tools: Tools, tmp_path: Path) -> None:
 
     with pytest.raises(ToolError, match='Invalid filters'):
         tools['dat_convert']('logiqx-xml', dat, 't.dat', filters={'filter_region': ['nowhere']})
+
+
+@pytest.mark.parametrize('match_headered', (True, False))
+def test_dat_match_headered(tools: Tools, match_headered: bool) -> None:
+    '''The MCP DAT matcher MUST honor the header fallback setting for uploaded files.'''
+    bare = NES[16:]
+    item = f'<rom name="bare.bin" size="{len(bare)}" crc="{zlib.crc32(bare):08x}"/>'
+    result = tools['dat_match'](
+        data=base64.b64encode(NES).decode('ascii'), filename='test.nes',
+        dat_data=_dat(('Game', item)), dat_filename='headerless.dat', match_headered=match_headered,
+    )['result']
+    assert [match['kind'] for match in result['matches']] == (['DERIVED'] if match_headered else [])

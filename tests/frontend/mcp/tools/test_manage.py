@@ -24,7 +24,7 @@ lazy from tests.frontend.mcp.helpers import TIMEOUT, CopyGate, call, finished, g
 lazy from tests.helpers import synthetic_gb_rom, synthetic_gba_rom, synthetic_n64_rom
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
     from pathlib import Path
     from typing import Self
 
@@ -520,3 +520,20 @@ def test_bad_auxiliary_files(value: list[str], server: Server) -> None:
     '''A list of auxiliary files that is not valid MUST be an error of the call.'''
     assert 'auxiliary_files: ' in server.error(auxiliary_files=value)
     assert not server.target.exists()
+
+
+@pytest.mark.parametrize(('settings', 'result'), (
+    ({}, 'kept'), ({'strip_headers': 'always'}, 'stripped'), ({'match_headered': False}, None),
+))
+def test_header_options(settings: dict[str, Any], result: str | None, server: Server, get_test_data: Callable[[str], Path]) -> None:
+    '''The MCP manage tool MUST pass both header settings and report what it writes.'''
+    stored = get_test_data('240pee.nes').read_bytes()
+    server.library.write('source.nes', stored)
+    server.library.dat('headerless', {'Game': {'bare.nes': stored[16:]}})
+    summary = server.manage(**settings)['summary']
+    target = server.target / 'headerless' / 'bare.nes'
+    assert (summary['files_header_kept'], summary['files_header_stripped']) == (int(result == 'kept'), int(result == 'stripped'))
+    if result is None:
+        assert not target.exists()
+    else:
+        assert target.read_bytes() == (stored if result == 'kept' else stored[16:])

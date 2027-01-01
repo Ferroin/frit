@@ -290,7 +290,8 @@ def test_header(name: str, run: Run, get_test_data: Callable[[str], Path]) -> No
     run.library.dat('dat', {'Forms': forms, 'Gone': {'gone': b'gone'}})
 
     assert len(set(forms.values())) > 1 and data in forms.values()
-    assert run.missing() == {'Gone': ['gone']}
+    headerless = [key for key, contents in forms.items() if contents != data]
+    assert run.missing() == {'Forms': headerless, 'Gone': ['gone']}
 
 
 @pytest.mark.parametrize('cached', (False, True))
@@ -972,6 +973,16 @@ def test_data(run: Run) -> None:
     assert list(data) == ['errors', 'dats', 'matched', 'warnings', 'settings', 'stopped']
     assert list(data['dats'][0]) == [
         'name', 'version', 'status', 'reason', 'path', 'absent', 'games_missing', 'files_missing', 'files_uncheckable', 'games_uncheckable',
-        'files_trimmed', 'filtered', 'unrecordable', 'losses',
+        'files_trimmed', 'files_headered', 'filtered', 'unrecordable', 'losses',
     ]
     assert data['dats'][0]['path'] == str(run.files()[0])
+
+
+@pytest.mark.parametrize('match_headered', (True, False))
+def test_headered_count(match_headered: bool, run: Run, get_test_data: Callable[[str], Path]) -> None:
+    '''A file that is present only through header stripping MUST be counted when that fallback is enabled.'''
+    stored = get_test_data('240pee.nes').read_bytes()
+    run.library.write('source.nes', stored)
+    dat = run.library.dat('headerless', {'Game': {'bare.bin': stored[16:]}})
+    result, = run(dat, match_headered=match_headered).dats
+    assert (result.files_missing, result.files_headered) == (int(not match_headered), int(match_headered))

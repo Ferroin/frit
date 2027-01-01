@@ -131,6 +131,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         dat_path: str | None = None,
         filters: DatFilters | None = None,
         match_hashes: list[str] | None = None,
+        match_headered: bool = True,
         raw_fallback: bool | None = None,
     ) -> dict[str, Any]:
         '''Match a ROM from submitted file data against a submitted DAT file, managed databases, or the configured dats path.
@@ -148,6 +149,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         When several DAT entries match the ROM, the order of the entries in matches is not guaranteed.
         For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
         its Base64 data instead of data, with filename naming the primary file.
+        Set match_headered to false to skip matching header-stripped data.
         match_hashes selects the hashes that files are matched by, from the hashes that FDAT records: crc32, md5, sha1,
         sha256, sha512, sha3_224, sha3_256, sha3_384, sha3_512, blake2b, blake2b_256, blake2s, blake3, xxh3_64, and
         xxh3_128. Its items are applied as for hashes in rom_info, starting from sha256, sha1, md5, and crc32, which are
@@ -196,7 +198,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             with submitted_source(data, filename, file_path, files) as (path, name):
                 return _worker.database_match(
                     state.roms, path, name, db_options, collection, 'managed databases', normalized_min, selected, hashes,
-                    raw_fallback=use_raw, cache=snap.config.cache if file_path is not None else None,
+                    match_headered=match_headered, raw_fallback=use_raw, cache=snap.config.cache if file_path is not None else None,
                 )
 
         cfg = snap.config
@@ -234,7 +236,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             path, name = stack.enter_context(submitted_source(data, filename, file_path, files))
             return _worker.dat_match(
                 state.roms, path, name, options, dat_file, dat_label, dat_filename, scan, disk_cache, normalized_min, hashes,
-                hide_root=dat_filename is None and not snap.local_files, entry_filter=selected, raw_fallback=use_raw,
+                match_headered=match_headered, hide_root=dat_filename is None and not snap.local_files, entry_filter=selected, raw_fallback=use_raw,
                 rom_cache=cfg.cache if file_path is not None else None,
             )
 

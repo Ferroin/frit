@@ -30,6 +30,7 @@ lazy from frit.core.rom.cartridge.rom_weaver import trimmed_format, untrimmed_fo
 lazy from frit.core.types.format import CompoundFormat
 
 from .output_path import GameSubdir
+from .selection import HeaderStripMode
 from .write import Overwrite, Reflink, WriteObserver
 lazy from .archive_output import CopyContainers, Packer, archive_format, glob_pattern
 lazy from .auxiliary import parse_auxiliary_files
@@ -142,6 +143,8 @@ class ManageOptions:
     container_exclude_regex: tuple[str, ...] = ()
     convert: Mapping[str, str] = frozendict()
     untrim: bool = True
+    match_headered: bool = True
+    strip_headers: HeaderStripMode = HeaderStripMode.SAFE
     auxiliary_files: tuple[str, ...] | None = None
     raw_fallback: bool | None = None
     cache_preload: CachePreload | None = None
@@ -402,7 +405,7 @@ def _select(
                 dats.collection, options=scan_options, sources=dats.sources, choose_format=choose_format, dat_folders=dats.folders,
                 hashes=options.match_hashes, executor=executor, observer=observer, max_pending=max_pending, cancelled=cancelled,
                 archive_finder=archive_finder, convert=convert, tokens=tokens, dat_file_names=dats.file_names,
-                aux_filter=aux_filter, untrim=options.untrim,
+                aux_filter=aux_filter, untrim=options.untrim, match_headered=options.match_headered, strip_headers=options.strip_headers,
             )
         except (DatChanged, SourceChanged) as error:
             raise ManageDatError(str(error)) from error

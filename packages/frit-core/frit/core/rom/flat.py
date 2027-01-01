@@ -294,7 +294,10 @@ class FlatROM(
         derivations = frozenset({ViewDerivation.HEADER_REMOVED})
         if self.patches:
             derivations |= {ViewDerivation.PATCHED}
-        return ROMView(name=data.name, role=ROMViewRole.DERIVED, data=data, part='data', derivations=derivations)
+        return ROMView(
+            name=data.name, role=ROMViewRole.DERIVED, data=data, part='data', derivations=derivations,
+            header_required=self.META.header_required,
+        )
 
     def padding_candidates(self: Self) -> tuple[Padding, ...]:
         '''Return each padding that could turn the data of this ROM into that of a full dump, as described for ROM.

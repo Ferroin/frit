@@ -617,6 +617,7 @@ class GameBoyGBX(
     platform=Platform.NINTENDO_GAME_BOY,
     media_types=(ROMMedia.CARTRIDGE,),
     headers=(GBXFooter,),
+    header_required=False,
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
     file_size=FileSizeConstraint(minimum=_GBX_FOOTER_SIZE + 1, maximum=_GBX_FOOTER_SIZE + 0xFFFF_FFFF),

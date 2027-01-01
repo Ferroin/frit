@@ -310,6 +310,7 @@ class PCEngineHeadered(
     file_size=_HEADERED_SIZE,
     ra_hash=HuCardRAHash,
     lr_crc=LibRetroCRC,
+    header_required=False,
 ):
     '''Class for PC Engine and TurboGrafx-16 ROMs with copier headers.
 
@@ -409,6 +410,7 @@ class SuperGrafxHeadered(
     file_size=_HEADERED_SIZE,
     ra_hash=HuCardRAHash,
     lr_crc=LibRetroCRC,
+    header_required=False,
 ):
     '''Class for SuperGrafx ROMs with copier headers.
 

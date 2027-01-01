@@ -413,6 +413,7 @@ def database_match(
     min_match: str = 'DERIVED_IDENTIFIER',
     entry_filter: EntryFilter | None = None,
     match_hashes: Sequence[str] | None = None,
+    match_headered: bool = True,
     *,
     raw_fallback: bool | None = None,
     cache: CacheConfig | None = None,
@@ -431,7 +432,7 @@ def database_match(
 
     with _local_rom(roms, path, filename, options, cache, raw_fallback=raw_fallback) as rom:
         try:
-            subject = MatchSubject(rom, FILE_HASHES if match_hashes is None else match_hashes)
+            subject = MatchSubject(rom, FILE_HASHES if match_hashes is None else match_hashes, match_headered=match_headered)
             result = collection.with_filter(entry_filter).match_subject_filtered(subject, minimum=MatchKind[min_match])
         except (FRITException, OSError, ValueError) as error:
             raise ToolError(f'Matching against the {label} failed: {error}') from error
@@ -756,6 +757,7 @@ def dat_match(
     min_match: str,
     match_hashes: Sequence[str],
     *,
+    match_headered: bool = True,
     raw_fallback: bool,
     hide_root: bool = False,
     entry_filter: EntryFilter | None = None,
@@ -784,7 +786,7 @@ def dat_match(
 
     # Concurrent calls in one process share the threads they may use through frit.core.threads.reserve_threads().
     with _local_rom(roms, path, filename, options, rom_cache, raw_fallback=raw_fallback) as rom:
-        result = collection.match_subject_filtered(MatchSubject(rom, match_hashes), minimum=MatchKind[min_match])
+        result = collection.match_subject_filtered(MatchSubject(rom, match_hashes, match_headered=match_headered), minimum=MatchKind[min_match])
 
     output: dict[str, Any] = {
         'matched': bool(result.matches),

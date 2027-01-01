@@ -399,9 +399,9 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
     def match_subject_filtered(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = DEFAULT_MIN_MATCH) -> FilteredMatches:
         '''Match a prepared ROM against every database in the collection, splitting the matches by the filter.
 
-           Since every match at least as strong as `minimum` is found, the
-           matches of the entries that pass the filter are the same as if
-           the other entries were not in the databases at all.
+           Header-stripped views are only tried if no database matches the
+           subject at PARTIAL or higher, including entries rejected by the
+           filter. The subject can disable this fallback.
 
            The databases are treated as one for the identifiers that are only
            looked for if others are not found, as given by
@@ -425,7 +425,7 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         return self.__match(subjects, minimum)
 
     def __match(self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, /) -> tuple[FilteredMatches, ...]:
-        '''Match a batch in up to three steps.
+        '''Match a batch in up to four steps.
 
            An identifier is only computed if no database has the one to look
            for before it, and the padding of trimmed ROMs is only restored
@@ -438,8 +438,12 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         # The matches of each subject by the positions of the databases they are from.
         found: list[dict[int, tuple[DatabaseMatch, ...]]] = [{} for _ in subjects]
 
+        # A primary partial match blocks header fallback even when the caller only wants stronger results.
+        primary_minimum = (
+            MatchKind.PARTIAL if minimum == MatchKind.DERIVED and any(subject.headerless_views for subject in subjects) else minimum
+        )
         for position, database in enumerate(self.__databases):
-            for matches, result in zip(found, database.match_subjects(first, minimum=minimum), strict=True):
+            for matches, result in zip(found, database.match_subjects(first, minimum=primary_minimum), strict=True):
                 if result:
                     matches[position] = result
 
@@ -457,9 +461,29 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
                         found[i][position] = fallback
 
         if minimum <= MatchKind.DERIVED:
+            self.__match_headerless(subjects, minimum, found)
+            if primary_minimum < minimum:
+                for matches in found:
+                    for position, result in matches.items():
+                        matches[position] = tuple(match for match in result if match.kind >= minimum)
             self.__match_untrimmed(subjects, minimum, found)
 
         return tuple(self.__split([match for _, result in sorted(matches.items()) for match in result]) for matches in found)
+
+    def __match_headerless(
+        self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, found: list[dict[int, tuple[DatabaseMatch, ...]]], /,
+    ) -> None:
+        pending = [
+            i for i, subject in enumerate(subjects)
+            if subject.hashes and subject.headerless_views
+            and all(match.kind < MatchKind.PARTIAL for result in found[i].values() for match in result)
+        ]
+        if pending:
+            remaining = [subjects[i] for i in pending]
+            for position, database in enumerate(self.__databases):
+                for i, result in zip(pending, database._match_headerless(remaining, max(minimum, MatchKind.PARTIAL)), strict=True):
+                    if result:
+                        found[i][position] = _merge(found[i].get(position, ()), result)
 
     def __match_untrimmed(
         self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, found: list[dict[int, tuple[DatabaseMatch, ...]]], /,

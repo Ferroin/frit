@@ -110,6 +110,7 @@ class _ROMMeta(_FormatMeta):
     tuning: ROMTuning = ROMTuning()
     libretro_derived_id: type[DeferredHash | FullHash] | None = None
     trimming: TrimRules | None = None
+    header_required: bool = True
 
     @property
     def info(self: Self) -> InfoDict:
@@ -478,13 +479,17 @@ class ROMView:
        `path` is the path of the file, which may be a member of an archive,
        whose whole contents the view presents unchanged. It is None if
        there is no such file or it is not known, as for DERIVED views and
-       for the data of a file in a compressed format such as gzip.'''
+       for the data of a file in a compressed format such as gzip.
+
+       For HEADER_REMOVED views, header_required defaults to True so a
+       writer only strips headers known to be redundant in safe mode.'''
     name: str
     role: ROMViewRole
     data: ROMPart
     part: str | None = None
     derivations: frozenset[ViewDerivation] = frozenset()
     path: Path | None = None
+    header_required: bool = True
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -687,6 +692,7 @@ class ROM(
         tuning: ROMTuning = ROMTuning(),
         libretro_derived_id: type[DeferredHash | FullHash] | None = None,
         trimming: TrimRules | None = None,
+        header_required: bool = True,
         **kwargs: Any,
     ) -> None:
         if not base:
@@ -715,6 +721,7 @@ class ROM(
             tuning=tuning,
             libretro_derived_id=libretro_derived_id,
             trimming=trimming,
+            header_required=header_required,
             **kwargs,
         )
 

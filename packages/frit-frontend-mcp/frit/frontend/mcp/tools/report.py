@@ -165,6 +165,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         dat_formats: list[str] | None = None, exclude_dat_formats: list[str] | None = None,
         recursive: bool = True, strict: bool = False, filters: DatFilters | None = None, autopatch: bool = True,
         match_hashes: list[str] | None = None,
+        match_headered: bool = True,
         raw_fallback: bool | None = None,
     ) -> dict[str, Any]:
         '''Scan a local directory for ROMs and match them against DATs or managed databases.
@@ -178,6 +179,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         min_match accepts NAME, DERIVED_IDENTIFIER (the libretro ID that the data of the ROM would have in a format that
         RetroArch recognizes), IDENTIFIER, PARTIAL, DERIVED, EXACT, or MISSING (include unmatched DAT entries).
         Return report text as JSON, YAML, or CSV, or write it to a new local output_path.
+        Set match_headered to false to skip matching header-stripped data.
         match_hashes selects the hashes that files are matched by, from the hashes that FDAT records: crc32, md5, sha1,
         sha256, sha512, sha3_224, sha3_256, sha3_384, sha3_512, blake2b, blake2b_256, blake2s, blake3, xxh3_64, and
         xxh3_128. Its items are applied as for hashes in rom_info, starting from sha256, sha1, md5, and crc32, which are
@@ -214,7 +216,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         minimum = MatchKind.NAME if include_missing or kind is None else kind
 
         def describe(rom: ROM) -> _Described:
-            result = collection.match_subject_filtered(MatchSubject(rom, hashes), minimum=minimum)
+            result = collection.match_subject_filtered(MatchSubject(rom, hashes, match_headered=match_headered), minimum=minimum)
             matches = result.matches
             if not matches:
                 return _Described(row=None, filtered=bool(result.filtered))
@@ -278,6 +280,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         directory: str, min_match: str = 'POSSIBLE_MATCH', report_format: Literal['json', 'yaml', 'csv'] = 'json',
         output_path: str | None = None, database_path: str | None = None, *, filters: LibretroFilters | None = None,
         autopatch: bool = True,
+        match_headered: bool = True,
     ) -> dict[str, Any]:
         '''Scan a local directory and report libretro database matches as JSON, YAML, or CSV.
 
@@ -286,6 +289,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
         JSON and YAML reports hold the rows under rows. ROMs without matches get a row with no matches.
 
+        Set match_headered to false to skip matching header-stripped data.
         Patches found beside a ROM are applied to it, unless autopatch is false.
 
         Optionally use a local database_path of RDB files in place of the managed libretro database.
@@ -310,7 +314,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         collection = collection.with_filter(selected)
 
         def describe(rom: ROM) -> _Described:
-            subject = MatchSubject(rom)
+            subject = MatchSubject(rom, match_headered=match_headered)
             result = collection.match_subject_filtered(subject)
             return _Described(
                 row={

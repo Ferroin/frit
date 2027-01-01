@@ -86,6 +86,10 @@ class _Frontend(FixdatFrontend):
     '--skip-absent-dats', is_flag=True, default=False,
     help='Write nothing for a DAT if no file in SOURCE matched it, such as for platforms that are not collected.',
 )
+@click.option(
+    '--match-headered/--no-match-headered', default=True, show_default=True,
+    help='Try matching header-stripped data when no database matches the intact data.',
+)
 @match_hashes_option()
 @WRITE_FLAGS_OPTION
 @autopatch_option()
@@ -107,6 +111,7 @@ def fixdat(
     dat_format: str,
     skip_absent_dats: bool,
     match_hashes: tuple[str, ...],
+    match_headered: bool,
     flags: tuple[str, ...],
     autopatch: bool,
     raw_fallback: bool | None,
@@ -153,6 +158,7 @@ def fixdat(
         dat_format=dat_format,
         flags=write_options(dat_format, flags, param_hint='--dat-format')[1],
         match_hashes=match_hashes,
+        match_headered=match_headered,
         skip_absent_dats=skip_absent_dats,
         entry_filter=entry_filter,
         autopatch=autopatch,

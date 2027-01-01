@@ -414,8 +414,8 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
            MatchSubject.identifier_order(). If the first one is found, the
            other one is not computed.
 
-           Trimmed ROMs are only matched by the data that they have. The
-           search for their full data is part of matching against a
+           Header-stripped and padding-restored data are only searched
+           when matching against a
            frit.core.dat.collection.DatabaseCollection.
 
            Matches are returned strongest first, and in the order of the
@@ -458,6 +458,17 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
             for other in subject.identifier_order(name, minimum)[1:] for recorded in RECORDED_IDENTIFIERS[other]
         }
         return bool(names) and not self.recorded_hashes.isdisjoint(names)
+
+    def _match_headerless(
+        self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, /,
+    ) -> tuple[tuple[DatabaseMatch, ...], ...]:
+        '''Match header-stripped views whose sizes can occur in this database.'''
+        index = self._index
+        return tuple(
+            self.match_subject(subject.with_headerless(), minimum=minimum)
+            if index.unsized or any(index.has_size(view.size) for view in subject.headerless_views) else ()
+            for subject in subjects
+        )
 
     def _match_untrimmed(self: Self, subjects: Sequence[MatchSubject], /) -> tuple[tuple[DatabaseMatch, ...], ...]:
         '''Match ROMs that may be trimmed by the data they would have with their padding restored, returning one result per subject.
