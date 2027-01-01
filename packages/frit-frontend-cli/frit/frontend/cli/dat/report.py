@@ -104,7 +104,7 @@ def _scan_batch(
     sources: DatSources,
     minimum: MatchKind,
     match_hashes: Sequence[str],
-    match_headered: bool = True,
+    match_headered: bool,
     collection: DatabaseCollection | None,
 ) -> tuple[ScanResult[_Found], ...]:
     '''Load ROMs and match them together in this process, preserving per-path scan errors.'''
