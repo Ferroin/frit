@@ -463,9 +463,13 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         if minimum <= MatchKind.DERIVED:
             self.__match_headerless(subjects, minimum, found)
             if primary_minimum < minimum:
-                for matches in found:
-                    for position, result in matches.items():
-                        matches[position] = tuple(match for match in result if match.kind >= minimum)
+                found = [
+                    {
+                        position: kept for position, result in matches.items()
+                        if (kept := tuple(match for match in result if match.kind >= minimum))
+                    }
+                    for matches in found
+                ]
             self.__match_untrimmed(subjects, minimum, found)
 
         return tuple(self.__split([match for _, result in sorted(matches.items()) for match in result]) for matches in found)
