@@ -313,6 +313,13 @@ compressed disc images that RetroArch does not know, such as ISZ and GCZ, and fo
 CRC32 that is hardly ever listed. If a DAT lists both IDs of such an image, use `--min-match IDENTIFIER` to find the
 entry with its CRC32.
 
+### Headered ROMs
+
+`dat match`, `dat report`, `dat fixdat`, `manage`, `lr lookup`, and `lr report` accept
+`--match-headered/--no-match-headered`. By default, FRIT tries the headerless data only if the ROM has no data match of
+`PARTIAL` or stronger across the databases being searched. An intact match still suppresses this fallback if a filter
+excludes its entry. Use `--no-match-headered` to turn off the header fallback. Trim detection and patching still apply.
+
 ## Filter DAT entries
 
 `dat match`, `dat report`, `dat convert`, `dat fixdat`, `lr lookup`, and `lr report` accept the

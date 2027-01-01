@@ -305,9 +305,9 @@ def test_skip_reasons(library: Library, get_test_data: Callable[[str], Path]) ->
     library.write('header-out.nes', patched)
     result = library.select(entry_filter=build_filter(filter_regex_exclude=['Out']))
 
-    assert [game.name for game in result.games] == ['Full']
+    assert [game.name for game in result.games] == ['Full', 'Headerless']
     assert library.skipped(result) == {
-        'duplicate': ['duplicate/2'], 'filtered': ['both', 'filtered'], 'incomplete': ['incomplete'], 'header': ['header-out.nes', 'header.nes'],
+        'duplicate': ['duplicate/2'], 'filtered': ['both', 'filtered', 'header-out.nes'], 'incomplete': ['incomplete'],
         'patched': ['patched.sfc'], 'unmatched': ['patched.ips', 'unmatched'],
     }
     assert list(result.skipped) == sorted(result.skipped, key=list(SkipReason).index)
@@ -956,8 +956,8 @@ def test_workers(library: Library, get_test_data: Callable[[str], Path]) -> None
 
     alone, detected = library.select(), library.detect(choose_format=choose)
     assert [game.kind for game in alone.games][-1] is GameKind.IMAGE
-    assert len(alone.games) == 9
-    assert set(alone.skipped) == {SkipReason.DUPLICATE, SkipReason.HEADER}
+    assert len(alone.games) == 10
+    assert set(alone.skipped) == {SkipReason.DUPLICATE}
 
     with ProcessPoolExecutor(2) as executor:
         assert library.select(executor=executor) == alone

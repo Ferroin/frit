@@ -1010,6 +1010,7 @@ class SNESHeadered(
     canonical_extension='.sfc',
     ra_hash=SNESRAHash,
     lr_crc=LibRetroCRC,
+    header_required=False,
 ):
     '''Format class for SNES ROMs with SWC copier headers.'''
     __slots__ = ()
@@ -1111,6 +1112,7 @@ class SNESGameDoctor(
     copier_header=GameDoctorHeader,
     ra_hash=SNESRAHash,
     lr_crc=LibRetroCRC,
+    header_required=False,
 ):
     '''Single-file Game Doctor SF cartridge dump with a normalized data view.'''
     __slots__ = ('__cartridge',)

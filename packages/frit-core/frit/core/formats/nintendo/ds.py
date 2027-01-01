@@ -1453,6 +1453,7 @@ class NintendoDSSuperCard(
     file_size=NDS_SUPERCARD_FILE_SIZE,
     ra_hash=RANDSHash,
     lr_crc=LibRetroCRC,
+    header_required=False,
 ):
     '''Class for decrypted Nintendo DS cartridge dumps with a SuperCard header.
 
@@ -1487,6 +1488,7 @@ class NintendoDSiSuperCard(
     file_size=DSI_SUPERCARD_FILE_SIZE,
     ra_hash=RANDSHash,
     lr_crc=LibRetroCRC,
+    header_required=False,
 ):
     '''Class for decrypted Nintendo DSi-exclusive cartridge dumps with a SuperCard header.
 
@@ -1521,6 +1523,7 @@ class NintendoDSiDigitalSuperCard(
     file_size=DSI_SUPERCARD_FILE_SIZE,
     ra_hash=RANDSHash,
     lr_crc=LibRetroCRC,
+    header_required=False,
 ):
     '''Class for decrypted Nintendo DSi digital titles with a SuperCard header.
 

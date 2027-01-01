@@ -99,6 +99,10 @@ _MATCH_KIND_TYPE: Final = click.Choice(tuple(m.name for m in MatchKind), case_se
     type=_MATCH_KIND_TYPE,
     help='Minimum match strength to report. IDENTIFIER leaves out ROMs that libretro databases only have in another format.',
 )
+@click.option(
+    '--match-headered/--no-match-headered', default=True, show_default=True,
+    help='Try matching header-stripped data when no database matches the intact data.',
+)
 @match_hashes_option()
 @click.option(
     '--recursive/--no-recursive',
@@ -132,6 +136,7 @@ def match(
     exclude_dat_formats: Sequence[str] = (),
     min_match: str = DEFAULT_MIN_MATCH.name,
     match_hashes: Sequence[str] = FILE_HASHES,
+    match_headered: bool = True,
     recursive: bool = True,
     strict: bool = False,
     quiet: bool = False,
@@ -244,7 +249,8 @@ def match(
         warn_match_hashes(collection, match_hashes)
 
         with processing_status('Hashing ROM', quiet=quiet):
-            result = collection.match_subject_filtered(MatchSubject(rom, match_hashes), minimum=MatchKind[min_match.upper()])
+            subject = MatchSubject(rom, match_hashes, match_headered=match_headered)
+            result = collection.match_subject_filtered(subject, minimum=MatchKind[min_match.upper()])
 
     if quiet:
         ctx.exit(ExitStatus.SUCCESS if result.matches else ExitStatus.NO_MATCH)

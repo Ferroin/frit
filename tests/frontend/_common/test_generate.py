@@ -1088,7 +1088,7 @@ def _canonical(run: Run, **options: Any) -> GenerateSummary:
 
 @pytest.mark.parametrize('kind', ('plain', 'zip', 'gzip'))
 def test_canonical_header(kind: str, run: Run) -> None:
-    '''CUJ 3: a ROM with a header MUST be listed without it, which MUST match, but MUST NOT be organized by `manage`.'''
+    '''CUJ 3: a ROM with a header MUST be listed without it, which MUST match and be kept headered by default in `manage`.'''
     data = _nes(NES_BODY)
     match kind:
         case 'plain':
@@ -1106,7 +1106,7 @@ def test_canonical_header(kind: str, run: Run) -> None:
     (fmt, _), *_ = FORMAT_REGISTRY.detect_format(path)
     matches = DatabaseCollection((run.load(),)).match(fmt(path), minimum=MatchKind.DERIVED)
     assert [match.kind for match in matches] == [MatchKind.DERIVED]
-    assert run.manage().games_written == 0
+    assert run.manage().files_header_kept == 1
 
 
 def test_canonical_form_with_same_file_name(run: Run) -> None:

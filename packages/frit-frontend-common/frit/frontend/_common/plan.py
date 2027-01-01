@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
     from .archive_output import Packer
     from .output_path import TargetRules
-    from .selection import SelectedFile, SelectedGame, SelectionResult, SourceRef, TrimResult, UnselectedGame
+    from .selection import HeaderResult, SelectedFile, SelectedGame, SelectionResult, SourceRef, TrimResult, UnselectedGame
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -58,6 +58,7 @@ class PlannedOutput:
     digests: frozendict[str, str] = frozendict()
     header_only: bool = False
     trim_result: TrimResult | None = None
+    header_result: HeaderResult | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -77,6 +78,7 @@ class PlannedConversion:
     originals: tuple[PlannedOutput, ...]
     header_only: bool = False
     trim_result: TrimResult | None = None
+    header_result: HeaderResult | None = None
 
 
 type PlannedFile = PlannedOutput | PlannedConversion
@@ -329,6 +331,7 @@ class _Planner:
 def _copied_output(path: PurePosixPath, file: SelectedFile) -> PlannedOutput:
     return PlannedOutput(
         path=path, size=file.size, source=file.sources[0], digests=file.digests, header_only=file.header_only, trim_result=file.trim_result,
+        header_result=file.header_result,
     )
 
 
@@ -338,6 +341,7 @@ def _output(path: PurePosixPath, file: SelectedFile) -> PlannedFile:
 
     return PlannedConversion(
         path=path, source=file.sources[0], format=file.convert, header_only=file.header_only, trim_result=file.trim_result,
+        header_result=file.header_result,
         originals=tuple(_copied_output(PurePosixPath(original.name), original) for original in file.originals),
     )
 

@@ -102,7 +102,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
     async def dat_fixdat(
         ctx: Context[Any, Any], source: str, output_path: str, dats: list[str] | None = None, db_ids: list[str] | None = None, *,
         wait: bool = False, dat_format: str = 'fdat', flags: dict[str, str | int | bool] | None = None, skip_absent_dats: bool = False,
-        match_hashes: list[str] | None = None, autopatch: bool = True, raw_fallback: bool | None = None,
+        match_headered: bool = True, match_hashes: list[str] | None = None, autopatch: bool = True, raw_fallback: bool | None = None,
         filters: DatFilters | None = None, exclude_rom_formats: list[str] | None = None,
         exclude_patch_formats: list[str] | None = None, exclude_container_formats: list[str] | None = None,
         exclude_dat_formats: list[str] | None = None,
@@ -121,8 +121,8 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
 
         dats lists paths of DAT files or directories of them, default for the configured DATs, db:ID for a managed
         database, or db:all for all that are available. db_ids lists IDs of managed databases instead. If both are omitted,
-        the configured DATs are used. match_hashes works as in dat_report. With skip_absent_dats, nothing is written for a
-        DAT if no file in source matched it, such as for a platform that is not collected.
+        the configured DATs are used. match_hashes and match_headered work as in dat_report. With skip_absent_dats,
+        nothing is written for a DAT if no file in source matched it, such as for a platform that is not collected.
 
         output_path is a directory, which is created if it does not exist. It may be inside source, but must not be source or
         contain it, and must not be inside a directory of source DATs. Fixdats are named after their DAT and the time the job
@@ -130,8 +130,8 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         clrmamepro-txt. flags sets its write flags, as listed by dat_format_info.
 
         A file is present if any file in source holds its data, wherever it is: in an archive or a disc image, with an added
-        header, trimmed, or before or after a patch beside it is applied. autopatch turns the latter off. manage cannot use all of
-        these. Files that cannot be read count as missing. The CUE or GDI sheet of a disc is not listed if disc images such
+        header, trimmed, or before or after a patch beside it is applied. autopatch turns the latter off.
+        Files that cannot be read count as missing. The CUE or GDI sheet of a disc is not listed if disc images such
         as CHD files hold all of its tracks. raw_fallback also compares files that no format recognizes. If omitted, the
         raw-fallback configuration key is used. Without it, files of incomplete discs may be listed needlessly.
 
@@ -142,7 +142,8 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         complete if none is; unchecked if none of its files can be checked, with the reason; skipped because of
         skip_absent_dats; or unwritable if the format can hold no hashes of the missing files. games_missing and
         files_missing count what is missing, which only the fixdat lists. files_uncheckable counts files that are never
-        listed, because the DAT has none of the selected hashes for them, and games_uncheckable their games. files_trimmed
+        listed, because the DAT has none of the selected hashes for them, and games_uncheckable their games.
+        files_headered counts files supplied only by header-stripped matches. files_trimmed
         counts files that are present only in trimmed ROMs. unrecordable
         names missing files that the format could not hold. errors lists the paths that could not be read, whose files are
         listed as missing. matched is the number of files that matched any DAT; if it is 0, source may be wrong.
@@ -156,6 +157,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
                 dat_format=dat_format,
                 flags=flags or {},
                 match_hashes=select_match_hashes(match_hashes),
+                match_headered=match_headered,
                 skip_absent_dats=skip_absent_dats,
                 entry_filter=entry_filter(filters),
                 autopatch=autopatch,

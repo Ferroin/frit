@@ -367,7 +367,7 @@ def test_summary_formats(output_format: str, library: Library, target: Path) -> 
     assert summary == {
         'cache_preloaded': 0, 'cache_reused': 0,
         'games_written': 1, 'files_written': 1, 'files_replaced': 0, 'files_present': 0, 'files_not_attempted': 0,
-        'files_untrimmed': 0, 'files_kept_trimmed': 0, 'files_unverified': 0,
+        'files_untrimmed': 0, 'files_kept_trimmed': 0, 'files_header_stripped': 0, 'files_header_kept': 0, 'files_unverified': 0,
         'auxiliary_written': 0, 'auxiliary_replaced': 0, 'auxiliary_present': 0, 'auxiliary_not_attempted': 0, 'auxiliary_skipped': 0,
         'auxiliary_warnings': [],
         'skipped': {'clash': 1, 'incomplete': 1}, 'incomplete': [{'group': 'DAT', 'name': 'C', 'missing': ['gone']}],
@@ -683,3 +683,32 @@ def test_untrim(args: tuple[str, ...], untrimmed: bool, library: Library, target
     assert _manage(library, target, *args) == {'games_written': 1, 'files_written': 1, counted: 1, 'cache_preloaded': 1, 'cache_reused': 1}
     assert _files(target) == {'DAT/game.gba': full if untrimmed else used}
     assert _manage(library, target, *args) == {'files_present': 1, counted: 1}
+
+
+@pytest.mark.parametrize(('args', 'result'), (
+    ((), 'kept'), (('--strip-headers', 'always'), 'stripped'), (('--no-match-headered',), None),
+))
+def test_header_options(
+    args: tuple[str, ...], result: str | None, library: Library, target: Path, get_test_data: Callable[[str], Path],
+) -> None:
+    '''The CLI MUST pass both header options to manage and report the chosen output.'''
+    stored = get_test_data('240pee.nes').read_bytes()
+    library.write('source.nes', stored)
+    library.dat('headerless', {'Game': {'game.nes': stored[16:]}})
+    summary = _manage(library, target, *args)
+    if result is None:
+        assert not _files(target)
+        assert 'files_header_kept' not in summary
+    else:
+        assert summary[f'files_header_{result}'] == 1
+        assert _files(target) == {'headerless/game.nes': stored if result == 'kept' else stored[16:]}
+
+
+@pytest.mark.parametrize('command', (
+    ('dat', 'match'), ('dat', 'report'), ('dat', 'fixdat'), ('manage',), ('lr', 'lookup'), ('lr', 'report'),
+))
+def test_match_headered_help(command: tuple[str, ...]) -> None:
+    '''Every DAT matching command MUST expose the header matching opt-out.'''
+    result = CliRunner().invoke(CLI, (*command, '--help'))
+    assert result.exit_code == 0
+    assert '--no-match-headered' in result.output

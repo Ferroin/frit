@@ -126,6 +126,7 @@ class SufamiTurboHeadered(
     ),
     ra_hash=SNESRAHash,
     lr_crc=LibRetroCRC,
+    header_required=False,
 ):
     '''Mini-cartridge dump preceded by a 512-byte copier header.'''
     __slots__ = ()

@@ -127,6 +127,7 @@ class FixdatOptions:
     dat_format: str = 'fdat'
     flags: Mapping[str, CreateFlagValue] = frozendict()
     match_hashes: tuple[str, ...] = FILE_HASHES
+    match_headered: bool = True
     skip_absent_dats: bool = False
     entry_filter: EntryFilter | None = None
     autopatch: bool = True
@@ -163,6 +164,7 @@ class DatResult:
     files_uncheckable: int = 0
     games_uncheckable: tuple[str, ...] = ()
     files_trimmed: int = 0
+    files_headered: int = 0
     filtered: int = 0
     unrecordable: frozendict[str, tuple[str, ...]] = frozendict()
     losses: frozendict[str, int] = frozendict()
@@ -182,6 +184,7 @@ class DatResult:
             'files_uncheckable': self.files_uncheckable,
             'games_uncheckable': list(self.games_uncheckable),
             'files_trimmed': self.files_trimmed,
+            'files_headered': self.files_headered,
             'filtered': self.filtered,
             'unrecordable': {game: list(files) for game, files in self.unrecordable.items()},
             'losses': dict(self.losses),
@@ -423,6 +426,7 @@ class _Findings:
     files_uncheckable: int = 0
     games_uncheckable: list[str] = field(default_factory=list)
     files_trimmed: int = 0
+    files_headered: int = 0
     checked: int = 0
     absent: bool = True
 
@@ -431,6 +435,7 @@ class _Findings:
         self.checked += 1
         self.absent = self.absent and not found.matched
         self.files_trimmed += len(found.trimmed_only)
+        self.files_headered += len(found.headered_only)
 
         if found.missing:
             self.missing[found.entry] = found.missing
@@ -455,6 +460,7 @@ class _Findings:
             files_uncheckable=self.files_uncheckable,
             games_uncheckable=tuple(self.games_uncheckable),
             files_trimmed=self.files_trimmed,
+            files_headered=self.files_headered,
             filtered=len(database) - self.checked,
             unrecordable=frozendict(
                 (game, tuple(files)) for game, files in self.unrecordable.items()
@@ -620,7 +626,8 @@ class _Runner:
 
         with self.__frontend.scanning() as (_, observer):
             found = collect_records(
-                dats.collection, options=scan_options, sources=dats.sources, hashes=options.match_hashes, executor=self.__executor,
+                dats.collection, options=scan_options, sources=dats.sources, hashes=options.match_hashes,
+                match_headered=options.match_headered, executor=self.__executor,
                 observer=observer, max_pending=self.__max_pending, cancelled=self.__cancelled,
             )
 

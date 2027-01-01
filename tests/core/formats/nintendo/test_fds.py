@@ -20,6 +20,7 @@ import pytest
 
 from frit.core.formats.nintendo.fds import FDS, FDSFWNES, FDSQD, FDSQDTNES
 lazy from frit.core.dat.base import MemoryDatabase
+lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.match import MatchKind, MatchSubject
 lazy from frit.core.dat.types import DatabaseEntry, EntryItem
 lazy from frit.core.formats import REGISTRY
@@ -204,9 +205,10 @@ def test_tnes_qd(tmp_path: Path) -> None:
     assert rom.info['bad_block_crcs'] == 0
     cartridge = _write(tmp_path, 'cart.qd', b'TNES\x01' + bytes(11) + bytes(0x2000) + qd_side(side_blocks(())))
     assert FDSQDTNES.file_match(cartridge) == FormatMatch.BAD_STRUCTURE
-    # The data also leaves out a modified BIOS, so it is only offered for matching.
+    # The TNES wrapper contains a modified BIOS and must be kept in safe mode.
     assert canonical_files(rom) is None
     sides = next(view for view in rom.match_views if ViewDerivation.HEADER_REMOVED in view.derivations)
+    assert sides.header_required
     assert sides.data.read() == qd_side(side_blocks(((b'MAIN', b'abc'),)))
 
 
@@ -218,13 +220,16 @@ def test_fwnes_matches_dat_without_header(tmp_path: Path) -> None:
     def match(rom: FDSFWNES, data: bytes) -> list[MatchKind]:
         item = EntryItem(name='game.fds', size=len(data), hashes=frozendict(md5=md5(data).hexdigest()))
         database = MemoryDatabase((DatabaseEntry(name='game', items=(item,)),))
-        return [match.kind for match in database.match_subject(MatchSubject(rom), minimum=MatchKind.DERIVED)]
+        return [match.kind for match in DatabaseCollection((database,)).match_subject(MatchSubject(rom), minimum=MatchKind.DERIVED)]
 
     assert match(FDSFWNES(path), side) == [MatchKind.DERIVED]
     patch = _write(tmp_path, 'fix.ips', b'PATCH' + (len(side) + 15).to_bytes(3, 'big') + b'\0\1x' + b'EOF')
     patched = FDSFWNES(path, patches=(patch,))
     assert match(patched, side[:-1] + b'x') == [MatchKind.DERIVED]
-    assert patched.match_views[-1].derivations == {ViewDerivation.HEADER_REMOVED, ViewDerivation.PATCHED}
+    view = patched.match_views[-1]
+    assert view.derivations == {ViewDerivation.HEADER_REMOVED, ViewDerivation.PATCHED}
+    assert view.data is patched['disk_sides']
+    assert not view.header_required
 
 
 @pytest.mark.parametrize('source_cls,target_cls', (

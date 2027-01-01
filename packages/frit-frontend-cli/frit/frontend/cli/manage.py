@@ -17,6 +17,7 @@ lazy from rich.progress import MofNCompleteColumn
 from frit.frontend._common.archive_output import CopyContainers, archive_aliases
 from frit.frontend._common.manage import MAX_LETTER_COUNT, ManageFrontend
 from frit.frontend._common.output_path import GameSubdir
+from frit.frontend._common.selection import HeaderStripMode
 from frit.frontend._common.write import Overwrite, Reflink, WriteObserver
 lazy from frit.core.file.container import REGISTRY
 lazy from frit.core.file.node import WritableArchive
@@ -192,6 +193,10 @@ class _Frontend(ManageFrontend):
          'than once, in order of precedence. Defaults to `default` if a `dats` path is configured, and to `none` otherwise.',
 )
 @DATABASE_OPTION
+@click.option(
+    '--match-headered/--no-match-headered', default=True, show_default=True,
+    help='Try matching header-stripped data when no database matches the intact data.',
+)
 @match_hashes_option()
 @click.option(
     '--overwrite', type=click.Choice(tuple(mode.value for mode in Overwrite), case_sensitive=False), default=Overwrite.NEVER.value,
@@ -266,6 +271,11 @@ class _Frontend(ManageFrontend):
          'the DAT in tools that detect this.',
 )
 @click.option(
+    '--strip-headers', type=click.Choice(tuple(mode.value for mode in HeaderStripMode)),
+    default=HeaderStripMode.SAFE.value, show_default=True,
+    help='Strip headers of ROMs matched by headerless data. Safe strips only formats with redundant headers.',
+)
+@click.option(
     '--untrim/--no-untrim', 'untrim', default=True, show_default=True,
     help='Write trimmed ROMs that match a DAT by their full dump as this dump, and prefer ROMs that are not trimmed. `--no-untrim` '
          'keeps them trimmed instead, and prefers trimmed ROMs. Such files only match the DAT in tools that detect trimmed ROMs. Also '
@@ -326,6 +336,8 @@ def manage(
     container_exclude_regex: tuple[str, ...],
     convert: Mapping[str, str],
     untrim: bool,
+    match_headered: bool,
+    strip_headers: str,
     auxiliary_files: tuple[str, ...] | None,
     portable_names: bool,
     reflink: str,
@@ -456,6 +468,8 @@ def manage(
         container_exclude_regex=container_exclude_regex,
         convert=convert,
         untrim=untrim,
+        match_headered=match_headered,
+        strip_headers=HeaderStripMode(strip_headers),
         auxiliary_files=auxiliary_files,
         raw_fallback=raw_fallback,
         cache_preload=None if cache_preload is None else CachePreload(cache_preload.lower()),

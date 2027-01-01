@@ -374,11 +374,13 @@ class _FDSDisk(
             self._filesystem = FDSImage(self._parts['patched'], start=self._START, side_size=self._SIDE, crc=self._CRC)
         except ValueError:
             pass
+        patched = self._parts['patched']
+        self._sides = ROMFile(file=patched, name='Disk sides', start=self._START, size=patched.size - self._START) if self._START else None
         if self._filesystem is not None:
             self._parts['data'] = self._filesystem
             self._parts['fs0'] = self._filesystem
-        patched = self._parts['patched']
-        self._sides = ROMFile(file=patched, name='Disk sides', start=self._START, size=patched.size - self._START) if self._START else None
+        if self._sides is not None:
+            self._parts['disk_sides'] = self._sides
 
     @property
     def filesystem(self: Self) -> FDSImage | None:
@@ -398,7 +400,10 @@ class _FDSDisk(
         if self._sides is None:
             return None
         derivations = {ViewDerivation.HEADER_REMOVED, *((ViewDerivation.PATCHED,) if self.patches else ())}
-        return ROMView(name=self._sides.name, role=ROMViewRole.DERIVED, data=self._sides, derivations=frozenset(derivations))
+        return ROMView(
+            name=self._sides.name, role=ROMViewRole.DERIVED, data=self._sides, part='disk_sides', derivations=frozenset(derivations),
+            header_required=self.META.header_required,
+        )
 
     @property
     def info(self: Self) -> InfoDict:
@@ -507,6 +512,7 @@ class FDSFWNES(
     meta=_MagneticROMMeta,
     name='Nintendo Famicom Disk System Disk Image (fwNES)',
     id='nintendo-fds-fwnes',
+    header_required=False,
     aliases=frozenset({'fds-fwnes'}),
     file_extensions=frozenset({'.fds'}),
     platform=PLATFORM,

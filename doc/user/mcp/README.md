@@ -360,7 +360,7 @@ job until another one is started, and loses it when it stops. `manage` accepts t
 - `dats` lists DAT files or directories, `db:ID` for a [managed database](#databases), `db:all` for all of them,
   `default` for the configured DATs, or only `none` to use no DATs. `db_ids` lists IDs of managed databases instead. If
   both are omitted, the configured DATs are used if there are any, and otherwise none.
-- `match_hashes`, `filters`, and `autopatch` work as for [`dat_report`](#reports).
+- `match_hashes`, `match_headered`, `filters`, and `autopatch` work as for [`dat_report`](#reports).
 - `overwrite` is `never` (the default), `always`, `mismatch`, or `invalid`, as for the
   [CLI option](../cli/manage.md#existing-files).
 - `reflink` is `auto` (the default), `always`, or `never`, as for the [CLI option](../cli/manage.md#reflinks). It selects
@@ -372,6 +372,11 @@ job until another one is started, and loses it when it stops. `manage` accepts t
 - `convert` maps IDs of ROM formats to those of the formats that ROMs in them are converted to, such as
   `{"sega-dreamcast-cue": "sega-dreamcast-chd"}`, as the [CLI option](../cli/manage.md#converting-roms) `--convert`
   does. `rom_format_info` lists the supported conversions. Converted files usually do not match the DAT any more.
+- `strip_headers` controls writes for ROMs matched by headerless data. `safe` (default) strips redundant headers and
+  keeps required headers, `always` strips all matched headers, and `never` keeps all headers. An exact headerless
+  source takes precedence in every mode. Conversion uses the selected bytes. A kept header uses the DAT extension
+  (for example, `.lyx` for a headered Lynx file), which can affect emulator detection. The summary counts
+  `files_header_stripped` and `files_header_kept`.
 - `untrim` (default `true`) writes [trimmed ROMs](../cli/manage.md#trimmed-roms) that match a DAT as their full dump, and
   prefers ROMs that are not trimmed. With `false`, they are kept trimmed, and trimmed ROMs are preferred. To trim full
   dumps, use `convert` with a format whose ID ends with `-rwt`, such as `{"gba": "gba-rwt"}`.
@@ -510,7 +515,7 @@ These arguments are accepted:
 - `dat_format` is `fdat` (the default), `logiqx-xml`, or `clrmamepro-txt`. `flags` works as for
   [`dat_convert`](#dat-conversion).
 - `skip_absent_dats` (default `false`) writes nothing for a DAT if no file in `source` matched it.
-- `match_hashes`, `filters`, and `autopatch` work as for [`dat_report`](#reports).
+- `match_hashes`, `match_headered`, `filters`, and `autopatch` work as for [`dat_report`](#reports).
 - `raw_fallback` defaults to the [`raw-fallback`](../CONFIG.md#raw-fallback) configuration key.
 - `exclude_rom_formats`, `exclude_patch_formats`, `exclude_container_formats`, and `exclude_dat_formats` work as for
   other tools.
@@ -580,6 +585,11 @@ A DAT `disk` item matches the overall SHA-1 recorded in the header of a stored C
 way is reported as `DERIVED`. FRIT reads only the header for this match, so a damaged CHD can still match.
 Use `frit rom verify` to check the data of a CHD FRIT can decode. Disk items cannot match if `match_hashes` leaves out
 `sha1`.
+
+`dat_match`, `dat_report`, `dat_fixdat`, `manage`, `lr_lookup`, and `lr_report` accept `match_headered`
+(default `true`). With it enabled, FRIT tries header-stripped data when no database finds a match of `PARTIAL` or
+stronger. Set it to `false` to disable that fallback. The `dat_fixdat` summary counts files only supplied by
+header-stripped matches as `files_headered`.
 
 Both tools and `lr_lookup` also find [trimmed ROMs](../cli/README.md#trimmed-roms) of some formats by the full dump that a
 DAT lists, as `DERIVED` matches. The view of such a match gives the size of the data that is present as `stored_size`, that

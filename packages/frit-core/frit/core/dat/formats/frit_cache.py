@@ -941,6 +941,27 @@ class DATCache(
             matches[i] = result
         return tuple(matches)
 
+    def _match_headerless(
+        self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, /,
+    ) -> tuple[tuple[DatabaseMatch, ...], ...]:
+        matches: list[tuple[DatabaseMatch, ...]] = [()] * len(subjects)
+        summary = self.__match_summary
+        sizes = None if self.__index_token is None or summary is None else summary[0]
+        positions = [
+            i for i, subject in enumerate(subjects)
+            if any(sizes is None or view.size in sizes for view in subject.headerless_views)
+        ]
+        if positions:
+            with self._open_index() as index:
+                if not index.unsized:
+                    index.prefetch_sizes(view.size for i in positions for view in subjects[i].headerless_views)
+                    positions = [i for i in positions if any(index.has_size(view.size) for view in subjects[i].headerless_views)]
+                if positions:
+                    results = self.__match_batch(tuple(subjects[i].with_headerless() for i in positions), minimum, index)
+                    for i, result in zip(positions, results, strict=True):
+                        matches[i] = result
+        return tuple(matches)
+
     def _match_untrimmed(self: Self, subjects: Sequence[MatchSubject], /) -> tuple[tuple[DatabaseMatch, ...], ...]:
         '''Match ROMs as described for frit.core.dat.base.ROMDatabase._match_untrimmed(), sharing index queries across the batch.'''
         matches: list[tuple[DatabaseMatch, ...]] = [()] * len(subjects)

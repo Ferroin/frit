@@ -31,6 +31,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         file_path: str | None = None,
         files: dict[str, str] | None = None,
         filters: LibretroFilters | None = None,
+        match_headered: bool = True,
     ) -> dict[str, Any]:
         '''Look up submitted ROM bytes in the libretro database.
 
@@ -39,6 +40,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         parsed first if needed. Automatic patch discovery is disabled, as for rom_info.
         For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
         its Base64 data instead of data, with filename naming the primary file.
+        Set match_headered to false to skip matching header-stripped data.
         A trimmed ROM of a format with known cartridge sizes also matches by its full dump. The view of such a match gives
         stored_size, full_size, and padding_byte.
         filters selects the database records to look the ROM up in, with the ROM filtering options of igir
@@ -53,7 +55,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         with submitted_source(data, filename, file_path, files) as (path, name):
             return _worker.database_match(
                 state.roms, path, name, options, collection, 'libretro database', entry_filter=selected,
-                cache=state.snapshot.config.cache if file_path is not None else None,
+                match_headered=match_headered, cache=state.snapshot.config.cache if file_path is not None else None,
             )
 
     def ra_lookup(

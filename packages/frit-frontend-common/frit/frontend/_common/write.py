@@ -55,7 +55,7 @@ lazy from .output_path import TEMPORARY_ARCHIVE, TEMPORARY_PREFIX, path_key
 lazy from .plan import PlannedArchive, PlannedConversion, PlannedOutput
 lazy from .rom_cache import LoadSettings, cached_roms, open_rom_cache
 lazy from .scan import ScanFailure, directory_contains
-lazy from .selection import SourceRef, TrimResult
+lazy from .selection import HeaderResult, SourceRef, TrimResult
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
@@ -221,6 +221,8 @@ class ManageSummary:
     auxiliary_warnings: tuple[str, ...] = ()
     files_untrimmed: int = 0
     files_kept_trimmed: int = 0
+    files_header_stripped: int = 0
+    files_header_kept: int = 0
     files_unverified: int = 0
     cache_preloaded: int = 0
     cache_reused: int = 0
@@ -250,6 +252,8 @@ class ManageSummary:
             'files_not_attempted': self.files_not_attempted,
             'files_untrimmed': self.files_untrimmed,
             'files_kept_trimmed': self.files_kept_trimmed,
+            'files_header_stripped': self.files_header_stripped,
+            'files_header_kept': self.files_header_kept,
             'files_unverified': self.files_unverified,
             'auxiliary_written': self.auxiliary_written,
             'auxiliary_replaced': self.auxiliary_replaced,
@@ -562,6 +566,26 @@ def _convert_untrimmed(
         return cast('type[ROM]', FORMAT_REGISTRY[output.format]).convert(_load(source, options), path)
 
 
+def _convert_headerless(
+    output: PlannedConversion, path: Path, options: WriteOptions, cancelled: Callable[[], bool] | None, /,
+) -> object:
+    '''Detect the format of the stripped bytes among the formats the target can consume.'''
+    target = cast('type[ROM]', FORMAT_REGISTRY[output.format])
+    converter = target.META.converter
+    formats = (output.format, *sorted(converter.formats)) if converter is not None else (output.format,)
+    with TemporaryDirectory(dir=path.parent.parent, prefix=TEMPORARY_PREFIX) as folder:
+        stripped = Path(folder) / path.name
+        _copy_part(output.source, stripped, options, cancelled)
+        matches = FORMAT_REGISTRY.detect_format(stripped, formats=formats, ignore_extensions=True)
+        if not matches:
+            return NotImplemented
+        source_format = matches[0][0].META.id
+        if source_format == output.format:
+            stripped.replace(path)
+            return None
+        return target.convert(_load(SourceRef(path=stripped, format=source_format), options), path)
+
+
 def _convert(
     output: PlannedConversion, directory: Path, options: WriteOptions, /, cancelled: Callable[[], bool] | None = None,
 ) -> tuple[str, ...]:
@@ -575,6 +599,8 @@ def _convert(
 
     if output.source.part is None:
         result = cast('type[ROM]', FORMAT_REGISTRY[output.format]).convert(_load(output.source, options), directory / name)
+    elif output.header_result is HeaderResult.STRIPPED:
+        result = _convert_headerless(output, directory / name, options, cancelled)
     else:
         result = _convert_untrimmed(output, directory / name, options, cancelled)
 
@@ -1622,10 +1648,12 @@ def _run_plan(
         ))
 
     aux_states = writer.aux_states
-    trim_results = [
-        member.trim_result for output, state in zip(plan.outputs, states, strict=True) if state in finished
+    finished_members = [
+        member for output, state in zip(plan.outputs, states, strict=True) if state in finished
         for member in (output.members if isinstance(output, PlannedArchive) else (output,))
     ]
+    trim_results = [member.trim_result for member in finished_members]
+    header_results = [member.header_result for member in finished_members]
     # The outputs of all copies of each game.
     outputs: dict[int, set[int]] = {}
 
@@ -1659,6 +1687,8 @@ def _run_plan(
         auxiliary_warnings=(*plan.auxiliary_warnings, *writer.auxiliary_warnings),
         files_untrimmed=trim_results.count(TrimResult.UNTRIMMED) + trim_results.count(TrimResult.UNVERIFIED),
         files_kept_trimmed=trim_results.count(TrimResult.KEPT),
+        files_header_stripped=header_results.count(HeaderResult.STRIPPED),
+        files_header_kept=header_results.count(HeaderResult.KEPT),
         files_unverified=trim_results.count(TrimResult.UNVERIFIED),
     )
 

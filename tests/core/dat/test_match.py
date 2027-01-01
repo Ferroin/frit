@@ -643,3 +643,53 @@ def test_views_use_hashes_of_rom() -> None:
     for _ in range(2):
         assert subject.views[0].hashes == {'md5': 'known', 'sha1': 'known'}
     assert [(seen, set(names)) for seen, names in calls] == [(stored, {'md5', 'sha1'})]
+
+
+@pytest.mark.parametrize('cached', (False, True))
+@pytest.mark.parametrize('case', (
+    'fallback', 'opt-out', 'intact', 'partial', 'unreported-partial', 'wrong-size', 'sizeless', 'exact-only',
+))
+def test_headerless_fallback(cached: bool, case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Only an eligible database can hash headerless data, and intact matches take precedence across the collection.'''
+    from dataclasses import replace
+
+    from frit.core.dat.base import MemoryDatabase
+    from frit.core.dat.collection import DatabaseCollection
+    from frit.core.dat.formats.frit_cache import DATCache, write_cache
+
+    stored = b'header' + DATA
+    headerless = replace(view().view, role=ROMViewRole.DERIVED, part='data', derivations=frozenset({ViewDerivation.HEADER_REMOVED}))
+    rom = cast('ROM', FakeROM(views=(view(stored).view, headerless)))
+    subject = MatchSubject(rom, ('sha1',), match_headered=case != 'opt-out')
+    assert len(subject.views) == 1
+    assert len(subject.headerless_views) == int(case != 'opt-out')
+    assert headerless.header_required
+
+    def item(content: bytes, name: str, size: int | None) -> EntryItem:
+        return EntryItem(name=name, size=size, hashes=frozendict(sha1=hashlib.sha1(content, usedforsecurity=False).hexdigest()))
+
+    size = None if case == 'sizeless' else len(DATA) + int(case == 'wrong-size')
+    bare = MemoryDatabase((DatabaseEntry(name='Bare', items=(item(DATA, 'bare.bin', size),)),))
+    database = DATCache(write_cache(bare, tmp_path / 'cache')) if cached else bare
+    databases = [database]
+    if case in {'intact', 'partial', 'unreported-partial'}:
+        items: tuple[EntryItem, ...] = (item(stored, 'stored.bin', len(stored)),)
+        if case != 'intact':
+            items += (item(b'missing', 'missing.bin', 7),)
+        databases.append(MemoryDatabase((DatabaseEntry(name='Intact', items=items),)))
+
+    expected = {
+        'fallback': MatchKind.DERIVED, 'sizeless': MatchKind.DERIVED, 'intact': MatchKind.EXACT, 'partial': MatchKind.PARTIAL,
+    }.get(case)
+    if case not in {'fallback', 'sizeless'}:
+        original = ViewHashes.match_digests
+
+        def guard(self: ViewHashes, source: ROMView, names: tuple[str, ...]) -> frozendict[str, str]:
+            assert source is not headerless
+            return original(self, source, names)
+
+        monkeypatch.setattr(ViewHashes, 'match_digests', guard)
+
+    minimum = {'exact-only': MatchKind.EXACT, 'unreported-partial': MatchKind.DERIVED}.get(case, MatchKind.PARTIAL)
+    matches = DatabaseCollection(databases).match_subject(subject, minimum=minimum)
+    assert tuple(match.kind for match in matches) == (() if expected is None else (expected,))

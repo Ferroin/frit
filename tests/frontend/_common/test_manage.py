@@ -28,6 +28,7 @@ from frit.frontend._common.archive_output import CopyContainers, Packer
 from frit.frontend._common.dat_source import DatabaseID, DatSelection
 from frit.frontend._common.manage import ManageFrontend
 from frit.frontend._common.output_path import GameSubdir
+from frit.frontend._common.selection import HeaderStripMode
 lazy from frit.config.model import CONFIG_VERSION, CacheConfig, Config
 lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.collection import DatabaseCollection, ScanError
@@ -1526,3 +1527,114 @@ def test_trimming_compressed(stored: str, run: Run, monkeypatch: pytest.MonkeyPa
     name, = run.files()
     rom = cast('type[Any]', FORMAT_REGISTRY[ZCCI_RWT])(run.target / name)
     assert rom['uncompressed'].read() == trimmed
+
+
+@pytest.mark.parametrize(('name', 'required'), (('240pee.nes', True), ('synthetic-ds-supercard.nds', False)))
+@pytest.mark.parametrize('mode', tuple(HeaderStripMode))
+@pytest.mark.parametrize('archived', (False, True))
+def test_header_policy(
+    name: str, required: bool, mode: HeaderStripMode, archived: bool, tmp_path: Path, get_test_data: Callable[[str], Path],
+) -> None:
+    '''Headers MUST be written according to the mode, including when a whole source archive could be reused.'''
+    run = Run(tmp_path)
+    stored = get_test_data(name).read_bytes()
+    path = run.library.write(name, stored)
+    (fmt, _), *_ = FORMAT_REGISTRY.detect_format(path)
+    rom = fmt(path)
+    bare = rom['data'].read()
+    assert bare != stored
+    assert fmt.META.header_required is required
+    del rom
+    dat = run.library.dat('headerless', {'Game': {name: bare}})
+    archive = None
+    options: dict[str, Any] = {'strip_headers': mode, 'overwrite': Overwrite.MISMATCH}
+    if archived:
+        path.unlink()
+        archive = run.library.zip('Game.zip', {name: stored})
+        options.update(container='zip', container_flags={'type': 'zip'}, copy_containers=CopyContainers.ALWAYS)
+    stripped = mode is HeaderStripMode.ALWAYS or (mode is HeaderStripMode.SAFE and not required)
+    summary = run(dat, **options)
+    assert (summary.files_header_stripped, summary.files_header_kept) == (int(stripped), int(not stripped))
+    target = run.target / 'headerless' / ('Game.zip' if archived else name)
+    if archive is None:
+        assert target.read_bytes() == (bare if stripped else stored)
+    else:
+        with ZipFile(target) as output:
+            assert output.read(name) == (bare if stripped else stored)
+        assert (target.read_bytes() != archive.read_bytes()) is stripped
+    again = run(dat, **options)
+    assert (again.files_present, again.files_written) == (1, 0)
+
+
+def test_header_source_preference(tmp_path: Path, get_test_data: Callable[[str], Path]) -> None:
+    '''An exact copy MUST beat an archive copy that only matches after stripping, even in never mode.'''
+    run = Run(tmp_path)
+    name = 'game.nes'
+    stored = get_test_data('240pee.nes').read_bytes()
+    bare = stored[16:]
+    run.library.zip('Game.zip', {name: stored})
+    run.library.write('standalone.bin', bare)
+    dat = run.library.dat('headerless', {'Game': {name: bare}})
+    summary = run(dat, strip_headers=HeaderStripMode.NEVER, container='zip', copy_containers=CopyContainers.ALWAYS)
+    assert (summary.files_header_stripped, summary.files_header_kept) == (0, 0)
+    with ZipFile(run.target / 'headerless' / 'Game.zip') as output:
+        assert output.read(name) == bare
+
+
+@pytest.mark.parametrize('mode', (HeaderStripMode.ALWAYS, HeaderStripMode.NEVER))
+def test_patched_header(mode: HeaderStripMode, tmp_path: Path, get_test_data: Callable[[str], Path]) -> None:
+    '''A header-derived source MUST keep the patch for both stripped and kept output.'''
+    run = Run(tmp_path)
+    stored = get_test_data('240pee.nes').read_bytes()
+    patched = stored[:-1] + bytes([stored[-1] ^ 1])
+    run.library.write('source.nes', stored)
+    run.library.write('source.ips', IPSPatch.generate(BytesIO(stored), BytesIO(patched)))
+    dat = run.library.dat('headerless', {'Game': {'game.nes': patched[16:]}})
+    summary = run(dat, strip_headers=mode)
+    assert not summary.errors
+    assert (run.target / 'headerless' / 'game.nes').read_bytes() == (patched[16:] if mode is HeaderStripMode.ALWAYS else patched)
+
+
+def test_headerless_conversion(tmp_path: Path, get_test_data: Callable[[str], Path]) -> None:
+    '''Converting a SuperCard ROM to its headerless format MUST consume the stripped bytes.'''
+    run = Run(tmp_path)
+    source = run.library.write('source.nds', get_test_data('synthetic-ds-supercard.nds').read_bytes())
+    (fmt, _), *_ = FORMAT_REGISTRY.detect_format(source)
+    bare = fmt(source)['data'].read()
+    dat = run.library.dat('headerless', {'Game': {'game.nds': bare}})
+    summary = run(dat, convert={'nintendo-ds-decrypted-supercard': 'nintendo-ds-decrypted'})
+    assert not summary.errors
+    assert summary.files_header_stripped == 1
+    file, = run.files()
+    assert (run.target / file).read_bytes() == bare
+
+
+def test_kept_header_reflink_and_preload(
+    cached_run: Run, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''A kept header MUST be eligible for a reflink and preload the digest of the stored bytes.'''
+    from frit.core.rom.cache import LookupRequest
+    from frit.frontend._common.rom_cache import LoadSettings, open_rom_cache
+
+    stored = get_test_data('240pee.nes').read_bytes()
+    source = cached_run.library.write('source.nes', stored)
+    dat = cached_run.library.dat('headerless', {'Game': {'game.nes': stored[16:]}})
+    reflinked: list[Path] = []
+
+    def clone(original: Path, target: Path, /) -> None:
+        reflinked.append(original)
+        copyfile(original, target)
+
+    monkeypatch.setattr(write_module, 'reflink_file', clone)
+    summary = cached_run(dat, reflink=Reflink.ALWAYS, cache_preload=CachePreload.FULL)
+    assert (summary.files_header_kept, summary.cache_preloaded) == (1, 1)
+    assert reflinked == [source]
+
+    target = cached_run.target / 'headerless' / 'game.nes'
+    cache = open_rom_cache(cached_run.config.cache)
+    assert cache is not None
+    settings = LoadSettings(path=target, scanned=True, autopatch=True, raw_fallback=cached_run.config.raw_fallback)
+    found = cache.lookup(LookupRequest(path=target, selection_key=settings.selection_key, content_key=settings.content_key))
+    assert {value.value for value in found.hashes if value.view == 'rom' and value.algorithm == 'sha1'} == {
+        hashlib.sha1(stored, usedforsecurity=False).hexdigest(),
+    }

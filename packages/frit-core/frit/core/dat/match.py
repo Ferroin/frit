@@ -14,7 +14,7 @@ lazy from pathlib import PurePath
 lazy from threading import Lock
 
 from frit.core.types.info import ObjectInfo
-lazy from frit.core.rom.base import ROMView, ROMViewRole
+lazy from frit.core.rom.base import ROMView, ROMViewRole, ViewDerivation
 lazy from frit.core.rom.hash import hash_data, normalize_hash_names
 lazy from frit.core.rom.optical.chd.file import read_header_sha1
 lazy from frit.core.rom.trim import PaddedPart, padded_crc32
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final, Literal, Self
 
-    from frit.core.rom.base import ROM, ViewDerivation
+    from frit.core.rom.base import ROM
     from frit.core.rom.hash import Hashes
     from frit.core.rom.trim import Padding
     from frit.core.types.info import InfoDict, InfoProp
@@ -315,12 +315,15 @@ class MatchSubject:
        hashes. If it is empty, no file matches by its data. The
        identifiers of the ROM are not affected by it.
 
+       `match_headered` enables header-stripped views for collection fallback.
+
        Raises ValueError if `hashes` holds a name that is not one of the
        MATCH_HASHES, or one whose optional dependency is not installed.'''
     __slots__ = (
         '__candidates',
         '__fallback',
         '__hashes',
+        '__headerless_views',
         '__identified',
         '__identifiers',
         '__lock',
@@ -328,11 +331,19 @@ class MatchSubject:
         '__views',
     )
 
-    def __init__(self: Self, rom: ROM, /, hashes: Iterable[str] = FILE_HASHES) -> None:
+    def __init__(self: Self, rom: ROM, /, hashes: Iterable[str] = FILE_HASHES, *, match_headered: bool = True) -> None:
         selected = normalize_hash_names(hashes, allowed=MATCH_HASHES)
         self.__hashes = tuple(name for name in MATCH_HASHES if name in selected)
         self.__rom = rom
-        self.__views = tuple(SubjectView(view, self.__hashes, rom_hashes=rom.hashes) for view in rom.match_views)
+        primary = []
+        headerless = []
+        for view in rom.match_views:
+            if ViewDerivation.HEADER_REMOVED not in view.derivations:
+                primary.append(SubjectView(view, self.__hashes, rom_hashes=rom.hashes))
+            elif match_headered:
+                headerless.append(SubjectView(view, self.__hashes, rom_hashes=rom.hashes))
+        self.__views = tuple(primary)
+        self.__headerless_views = tuple(headerless)
         self.__candidates = _Candidates(rom, self.__hashes)
         self.__fallback = True
         self.__identified = True
@@ -352,7 +363,7 @@ class MatchSubject:
         views = []
         errors = []
 
-        for view in self.__views:
+        for view in (*self.__views, *self.__headerless_views):
             try:
                 view.hashes, view.disk_sha1  # noqa: B018
             except Exception as error:
@@ -361,8 +372,9 @@ class MatchSubject:
             else:
                 views.append(view)
 
-        ret = MatchSubject(self.__rom, self.__hashes)
-        ret.__views = tuple(views)
+        ret = copy(self)
+        ret.__views = tuple(view for view in views if view in self.__views)
+        ret.__headerless_views = tuple(view for view in views if view in self.__headerless_views)
         ret.__identified = False
         ret.__candidates = self.__candidates
         rules = self.__rom.META.trimming
@@ -384,6 +396,18 @@ class MatchSubject:
     @property
     def views(self: Self) -> tuple[SubjectView, ...]:
         return self.__views
+
+    @property
+    def headerless_views(self: Self) -> tuple[SubjectView, ...]:
+        return self.__headerless_views
+
+    def with_headerless(self: Self) -> MatchSubject:
+        '''Use only header-stripped data, sharing the original lazy views and their locks.'''
+        ret = copy(self)
+        ret.__views = self.__headerless_views
+        ret.__headerless_views = ()
+        ret.__identified = False
+        return ret
 
     @property
     def unreproducible(self: Self) -> frozenset[str]:

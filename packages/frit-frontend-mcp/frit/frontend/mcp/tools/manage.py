@@ -17,6 +17,7 @@ lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, che
 lazy from frit.frontend._common.manage_cache import CachePreload
 lazy from frit.frontend._common.match_hashes import select_match_hashes
 lazy from frit.frontend._common.output_path import GameSubdir
+lazy from frit.frontend._common.selection import HeaderStripMode
 lazy from frit.frontend._common.write import Overwrite, Reflink
 lazy from mcp.server.mcpserver import Context
 lazy from mcp.server.mcpserver.exceptions import ToolError
@@ -101,6 +102,7 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         dir_game_subdir: Literal['never', 'multiple', 'multi-aux', 'always'] = 'multiple', container: str | None = None,
         container_flags: dict[str, str | int | bool] | None = None, copy_containers: Literal['none', 'always', 'valid'] | None = None,
         container_exclude: list[str] | None = None, container_exclude_regex: list[str] | None = None,
+        match_headered: bool = True, strip_headers: Literal['always', 'never', 'safe'] = 'safe',
         convert: dict[str, str] | None = None, untrim: bool = True, auxiliary_files: list[str] | None = None,
         portable_names: bool = False, reflink: Literal['auto', 'always', 'never'] = 'auto', space_check: bool = True,
         autopatch: bool = True, raw_fallback: bool | None = None,
@@ -125,7 +127,10 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         database, db:all for all that are available, or only none to use no DATs. db_ids lists IDs of managed databases
         instead. If both are omitted, the configured DATs are used if there are any, and otherwise none. A ROM is written
         for each entry it matches, so databases that overlap, which is most likely with db:all, make several copies.
-        match_hashes works as in dat_report.
+        match_hashes and match_headered work as in dat_report. For ROMs matched by headerless data, strip_headers
+        controls the bytes written. With safe, only redundant headers are stripped. With always, all headers are
+        stripped. With never, all headers are kept.
+        The summary counts files_header_stripped and files_header_kept.
 
         overwrite selects the existing files to replace: never replaces none, always replaces every file that is
         written, and mismatch replaces files with a different size or hash. invalid does the same, but only replaces
@@ -226,6 +231,8 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
                 container_exclude_regex=tuple(container_exclude_regex or ()),
                 convert=convert or {},
                 untrim=untrim,
+                match_headered=match_headered,
+                strip_headers=HeaderStripMode(strip_headers),
                 auxiliary_files=None if auxiliary_files is None else tuple(auxiliary_files),
                 raw_fallback=raw_fallback,
                 cache_preload=None if cache_preload is None else CachePreload(cache_preload),

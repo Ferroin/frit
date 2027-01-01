@@ -84,6 +84,7 @@ class MatchRecord:
     image: bool = False
     unreproducible: frozenset[str] = frozenset()
     sheet: str | None = None
+    header_required: bool = True
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -143,6 +144,7 @@ class EntryCoverage:
     matched: bool
     data: DatabaseEntry = field(compare=False, repr=False)
     trimmed_only: tuple[int, ...] = ()
+    headered_only: tuple[int, ...] = ()
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -198,6 +200,7 @@ def match_records(
                     image=not view.derivations.isdisjoint((ViewDerivation.EXTRACTED, ViewDerivation.DECOMPRESSED)),
                     unreproducible=unreproducible,
                     sheet=sheet,
+                    header_required=view.view.header_required,
                 )] = None
 
     return tuple(records)
@@ -379,6 +382,7 @@ class GameAssembler:
             records: Collection[MatchRecord] = self.__records.get((database, index), ())
             present = {record.item for record in records}
             untrimmed = {record.item for record in records if ViewDerivation.PADDING_RESTORED not in record.derivations}
+            headerless = {record.item for record in records if ViewDerivation.HEADER_REMOVED not in record.derivations}
             tracks = frozenset(position for position, suffix in suffixes.items() if suffix not in _COMPANION_EXTENSIONS)
             replaced = _COMPANION_EXTENSIONS & self.__replaced_extensions(tracks, records)
             yield EntryCoverage(
@@ -390,6 +394,7 @@ class GameAssembler:
                 matched=bool(records),
                 data=entry,
                 trimmed_only=tuple(sorted(present - untrimmed)),
+                headered_only=tuple(sorted(present - headerless)),
             )
 
     def unused(self: Self) -> frozendict[Hashable, UnusedSource]:

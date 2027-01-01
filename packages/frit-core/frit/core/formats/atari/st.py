@@ -932,6 +932,7 @@ class AtariSTCartSTC(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
+    header_required=False,
 ):
     '''Class for 128 KiB Atari ST cartridge ROM dumps with a 4-byte STC header.'''
     __slots__ = ()

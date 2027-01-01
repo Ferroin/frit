@@ -32,6 +32,7 @@ lazy from pathlib import Path, PurePath, PurePosixPath
 from frit.core.dat.types import FILE_HASHES, DatabaseMetadata
 from frit.core.types.exceptions import FRITException
 lazy from frit.core.dat.base import MemoryDatabase
+lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.match import MatchKind, MatchSubject
 lazy from frit.core.dat.types import MATCH_HASHES, DatabaseEntry, EntryItem
 lazy from frit.core.dat.write import (
@@ -840,7 +841,7 @@ def _hash_rom(found: FoundROM, disk_cache: ROMDiskCache | None, settings: _HashS
 
         entry = DatabaseEntry(name=found.name, items=tuple(items))
 
-        if not MemoryDatabase((entry,)).match_subject(MatchSubject(rom, settings.hashes), minimum=MatchKind.DERIVED):
+        if not DatabaseCollection((MemoryDatabase((entry,)),)).match_subject(MatchSubject(rom, settings.hashes), minimum=MatchKind.DERIVED):
             raise _LeftOutError(f'{found.path} does not match an entry with its own hashes')
 
     check_unchanged(found.reference)

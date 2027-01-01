@@ -72,6 +72,7 @@ def _describe(
     collection: DatabaseCollection | None,
     *,
     chosen: str | None,
+    match_headered: bool = True,
 ) -> tuple[Row, ...]:
     '''Return one row per match, or a row with empty database fields.
 
@@ -81,7 +82,7 @@ def _describe(
     if collection is None:
         collection = _worker_collection(settings)
 
-    subject = MatchSubject(load_rom(path, formats, options, chosen=chosen))
+    subject = MatchSubject(load_rom(path, formats, options, chosen=chosen), match_headered=match_headered)
     relative = str(path.relative_to(options.root))
     identifiers = (subject.identifier('libretro_crc'), subject.identifier('libretro_derived_id'))
     result = collection.match_subject_filtered(subject)
@@ -108,6 +109,10 @@ def _describe(
     '--min-match', default=FormatMatch.POSSIBLE_MATCH.name, type=_MATCH_LEVEL_TYPE,
     help='Minimum match level of the best matching format for a file to be listed in the report.',
 )
+@click.option(
+    '--match-headered/--no-match-headered', default=True, show_default=True,
+    help='Try matching header-stripped data when no database matches the intact data.',
+)
 @autopatch_option()
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
@@ -125,6 +130,7 @@ def report(
     report_format: str = 'csv',
     min_match: str = FormatMatch.POSSIBLE_MATCH.name,
     autopatch: bool = True,
+    match_headered: bool = True,
     exclude_rom_formats: Sequence[str] = (),
     exclude_patch_formats: Sequence[str] = (),
     exclude_container_formats: Sequence[str] = (),
@@ -184,7 +190,10 @@ def report(
                 )
         collection = collection.with_filter(entry_filter)
         settings = (database_path, options.skip_container_formats, mem_entries, cache.directory, cache.max_entries, entry_filter)
-        describe = partial(_describe, options=options, settings=settings, collection=collection if executor is None else None)
+        describe = partial(
+            _describe, options=options, settings=settings, collection=collection if executor is None else None,
+            match_headered=match_headered,
+        )
         scan = partial(scan_batch, options=options, minimum=FormatMatch[min_match.upper()], describe=describe)
         result = run_scan(directory, None, executor, scan_batch=scan, batch_size=SCAN_BATCH_SIZE)
     except (FRITException, OSError, ValueError) as exc:
