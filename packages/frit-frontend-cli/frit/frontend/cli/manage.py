@@ -271,7 +271,7 @@ class _Frontend(ManageFrontend):
          'the DAT in tools that detect this.',
 )
 @click.option(
-    '--strip-headers', type=click.Choice(tuple(mode.value for mode in HeaderStripMode)),
+    '--strip-headers', type=click.Choice(tuple(mode.value for mode in HeaderStripMode), case_sensitive=False),
     default=HeaderStripMode.SAFE.value, show_default=True,
     help='Strip headers of ROMs matched by headerless data. Safe strips only formats with redundant headers.',
 )
@@ -469,7 +469,7 @@ def manage(
         convert=convert,
         untrim=untrim,
         match_headered=match_headered,
-        strip_headers=HeaderStripMode(strip_headers),
+        strip_headers=HeaderStripMode(strip_headers.lower()),
         auxiliary_files=auxiliary_files,
         raw_fallback=raw_fallback,
         cache_preload=None if cache_preload is None else CachePreload(cache_preload.lower()),

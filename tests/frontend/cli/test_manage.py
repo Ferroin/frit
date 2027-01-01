@@ -686,7 +686,7 @@ def test_untrim(args: tuple[str, ...], untrimmed: bool, library: Library, target
 
 
 @pytest.mark.parametrize(('args', 'result'), (
-    ((), 'kept'), (('--strip-headers', 'always'), 'stripped'), (('--no-match-headered',), None),
+    ((), 'kept'), (('--strip-headers', 'always'), 'stripped'), (('--strip-headers', 'ALWAYS'), 'stripped'), (('--no-match-headered',), None),
 ))
 def test_header_options(
     args: tuple[str, ...], result: str | None, library: Library, target: Path, get_test_data: Callable[[str], Path],
