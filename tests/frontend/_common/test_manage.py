@@ -20,6 +20,7 @@ lazy from pathlib import Path
 lazy from shutil import copyfile
 lazy from types import SimpleNamespace
 lazy from zipfile import ZipFile
+lazy from zlib import crc32
 
 import pytest
 
@@ -988,6 +989,100 @@ def test_preload_skips_source_hashes_when_a_secondary_file_is_kept(cached_run: R
     assert (second.files_written, second.files_present, second.cache_preloaded) == (1, 1, 0)
 
 
+def _write_disc(run: Run, name: str) -> Path:
+    '''Replace the ROM of a library with a disc that has one track, and return a DAT with it as a game.'''
+    (run.library.roms / 'source.gb').unlink()
+    sheet = b'FILE "track.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+    track = b'?' * 2352
+    run.library.write('disc.cue', sheet)
+    run.library.write('track.bin', track)
+    return run.library.dat('disc', {name: {'disc.cue': sheet, 'track.bin': track}})
+
+
+def _cached_hashes(run: Run, path: Path, view: str = 'rom') -> dict[str, str | None]:
+    '''Return the cached hashes of a view of a ROM in the target.'''
+    from frit.core.rom.cache import LookupRequest
+    from frit.frontend._common.rom_cache import LoadSettings, open_rom_cache
+
+    cache = open_rom_cache(run.config.cache)
+    assert cache is not None
+    settings = LoadSettings(path=path, scanned=True, autopatch=True, raw_fallback=run.config.raw_fallback)
+    found = cache.lookup(LookupRequest(path=path, selection_key=settings.selection_key, content_key=settings.content_key))
+    return {value.algorithm: value.value for value in found.hashes if value.view == view}
+
+
+@pytest.mark.parametrize('kept', ('disc.cue', 'track.bin'))
+@pytest.mark.parametrize(('overwrite', 'preloaded'), (('never', 0), ('mismatch', 1), ('invalid', 1)))
+def test_reuse_preload_with_a_kept_file(kept: str, overwrite: str, preloaded: int, cached_run: Run) -> None:
+    '''A ROM with a kept file reuses the source hashes only if that file was compared with the source.'''
+    dat = _write_disc(cached_run, 'Disc')
+    cached_run(dat, cache_preload=CachePreload.NONE)
+    sheet, = cached_run.target.rglob('disc.cue')
+    replaced = sheet.with_name('track.bin' if kept == 'disc.cue' else 'disc.cue')
+    replaced.unlink()
+
+    settings: dict[str, Any] = {'overwrite': Overwrite(overwrite), 'cache_preload': CachePreload.REUSE}
+    result = cached_run(dat, **settings)
+
+    assert (result.files_written, result.files_present) == (1, 1)
+    assert (result.cache_preloaded, result.cache_reused) == (preloaded, preloaded)
+    digest = hashlib.sha1(b'?' * 2352, usedforsecurity=False).hexdigest()
+    assert _cached_hashes(cached_run, sheet, 'match/file01/stored/2352/track.bin').get('sha1') == (digest if preloaded else None)
+
+    # There is nothing to save for a ROM if all of its files are kept.
+    result = cached_run(dat, **settings)
+    assert (result.files_written, result.files_present, result.cache_preloaded) == (0, 2, 0)
+
+
+@pytest.mark.parametrize('damaged', ('USA', 'EUR'))
+def test_full_preload_scans_copies_with_unverified_files(damaged: str, cached_run: Run) -> None:
+    '''A kept file with other data affects neither the records of other copies, nor is it given theirs.'''
+    dat = _write_disc(cached_run, 'Disc (USA, Europe)')
+    settings: dict[str, Any] = {'dir_template': '{region}'}
+    cached_run(dat, cache_preload=CachePreload.NONE, **settings)
+    sheets = {path.relative_to(cached_run.target).parts[0]: path for path in cached_run.target.rglob('disc.cue')}
+    assert sheets.keys() == {'USA', 'EUR'}
+    for region, sheet in sheets.items():
+        sheet.unlink()
+        track = sheet.with_name('track.bin')
+        track.unlink()
+        if region == damaged:
+            track.write_bytes(b'!' * 2352)
+
+    result = cached_run(dat, overwrite=Overwrite.NEVER, cache_preload=CachePreload.FULL, **settings)
+
+    assert (result.files_written, result.files_present, result.cache_preloaded) == (3, 1, 2)
+    for region, sheet in sheets.items():
+        data = (b'!' if region == damaged else b'?') * 2352
+        hashes = _cached_hashes(cached_run, sheet)
+        assert hashes['sha1'] == hashlib.sha1(data, usedforsecurity=False).hexdigest()
+        # The scan of the source does not compute this one, so it has to come from a scan of the target.
+        assert hashes['libretro_crc'] == f'{crc32(data):08X}|crc'
+
+
+def test_full_preload_does_not_hash_known_data(cached_run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A source whose hashes are all cached MUST NOT be hashed again, although match hashes are selected.'''
+    assert ManageOptions(source=cached_run.library.roms, target=cached_run.target).match_hashes
+    data = (cached_run.library.roms / 'source.gb').read_bytes()
+    dat = cached_run.library.dat('same', {'Game': {'source.gb': data}})
+    assert cached_run(dat, cache_preload=CachePreload.FULL).cache_preloaded == 1
+
+    hashed = _hashed(monkeypatch)
+    streams: list[Any] = []
+    hash_stream = hash_module._hash_stream
+
+    def record(stream: Any, *args: Any) -> None:
+        streams.append(stream)
+        hash_stream(stream, *args)
+
+    monkeypatch.setattr(hash_module, '_hash_stream', record)
+    second = cached_run(
+        dat, source=cached_run.target, target=cached_run.target.parent / 'second', cache_preload=CachePreload.FULL,
+    )
+    assert (second.files_written, second.cache_preloaded, second.cache_reused) == (1, 1, 1)
+    assert (hashed, streams) == ([], [])
+
+
 def test_full_preload_warms_target_scan(cached_run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Full preloading warms DAT matching for the new output tree.'''
     first = cached_run(cached_run.library.dats, cache_preload=CachePreload.FULL)
@@ -1096,7 +1191,7 @@ def test_full_preload_scans_kept_primary_after_replacing_track(
 
     monkeypatch.setattr(manage_cache, '_scan_output', scan)
     second = cached_run(DatSelection.NONE, overwrite=Overwrite.MISMATCH, cache_preload=CachePreload.FULL)
-    assert (second.files_replaced, second.files_present, second.cache_preloaded, second.cache_reused) == (1, 1, 1, 0)
+    assert (second.files_replaced, second.files_present, second.cache_preloaded, second.cache_reused) == (1, 1, 1, 1)
     assert scanned == [sheet]
 
 

@@ -254,7 +254,10 @@ signature:
   public signature unchanged). `_run_plan()` groups committed outputs (final state `_State.WRITTEN` or `_State.REPLACED`
   only—never `PRESENT`, `RESTORED`, `FAILED`, or auxiliary outputs) into ROM-unit `WrittenOutput` records:
   - Single-file or multi-file loose ROM (`.cue`/`.bin`, split WBFS/CCI, whole-set directory): grouped by target primary
-    ROM path with all primary and secondary target `Path`s and their corresponding `PlannedOutput`s.
+    ROM path with all primary and secondary target `Path`s and their corresponding `PlannedOutput`s. If only some of
+    its files were written, the group also has the `PRESENT` ones, with fingerprints from before they were compared. It
+    is `verified` unless `--overwrite never` kept them without comparing them with the source. An unverified ROM
+    neither receives hashes from the source or another copy nor passes its own on, and is only scanned in `full` mode.
   - Archive (`PlannedArchive`): target archive `Path`, `copy` flag, and member `PlannedOutput`/`PlannedConversion`
     entries.
   - Converted ROM (`PlannedConversion`): target `paths: tuple[Path, ...]` (ordered with primary file last, matching
