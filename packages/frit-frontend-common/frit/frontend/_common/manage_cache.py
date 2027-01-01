@@ -245,6 +245,8 @@ def preload_written_roms(
     reused: set[Path] = set()
     complete: set[Path] = set()
     required = {HASH_SELECTORS[name] for name in hashes}
+    copy_sources = {index for earlier in copies.values() for index in earlier} if mode is CachePreload.FULL else set()
+    committed: dict[int, list[ROMResult]] = {}
     for unit in written:
         if len(unit.fingerprints) != len(unit.paths) or not path_dependencies_unchanged(unit.fingerprints):
             continue
@@ -259,7 +261,10 @@ def preload_written_roms(
             count, ok = cache.commit((result,), warn=False)
             if count:
                 reused.add(path)
-            if ok and count and result.selection and not match_hashes and not isinstance(unit.output, PlannedArchive):
+                index = unit.output_indices[0]
+                if result.selection is not None and index in copy_sources:
+                    committed.setdefault(index, []).append(result)
+            if ok and count and result.selection and not match_hashes and len(unit.paths) == 1 and not isinstance(unit.output, PlannedArchive):
                 accepted = cache.lookup(LookupRequest(
                     path=result.path, selection_key=result.selection_key, content_key=result.content_key,
                 ), readonly=True)
@@ -279,7 +284,6 @@ def preload_written_roms(
     }
     first = tuple(index for index, parent in parents.items() if parent is None)
     later = tuple(index for index, parent in parents.items() if parent is not None)
-    committed: dict[int, tuple[ROMResult, ...]] = {}
 
     def primary(unit: WrittenOutput) -> Path:
         return unit.paths[-1] if isinstance(unit.output, PlannedConversion) else unit.paths[0]
@@ -299,10 +303,13 @@ def preload_written_roms(
         with frontend.preloading(len(pending)) as advance:
             def publish(index: int, records: tuple[tuple[Path, ROMResult], ...], /, *, transferred: bool = False) -> bool:
                 accepted = []
+                previous = {record.content_key: record for record in committed.get(index, ())}
                 failed = False
                 for path, record in records:
                     count, ok = cache.commit((record,), warn=False)
                     if count:
+                        if record.selection is None and (earlier := previous.get(record.content_key)) is not None:
+                            record = replace(record, selection=earlier.selection, selection_key=earlier.selection_key)
                         accepted.append(record)
                         unit = by_index[index]
                         identity = path if isinstance(unit.output, PlannedArchive) else primary(unit)
@@ -310,7 +317,8 @@ def preload_written_roms(
                         if transferred:
                             reused.add(identity)
                     failed |= not ok
-                committed[index] = tuple(accepted)
+                if records:
+                    committed[index] = accepted
                 if advance is not None:
                     advance()
                 return failed
@@ -326,7 +334,16 @@ def preload_written_roms(
                         if parent is None:
                             continue
                         records = committed.get(parent, ())
-                        if copied := _copy_records(records, by_index[index], options):
+                        found = cache.lookup_many((
+                            LookupRequest(path=item.path, selection_key=item.selection_key, content_key=item.content_key)
+                            for item in records
+                        ), readonly=True)
+                        if any(item.selection != lookup.selection for item, lookup in zip(records, found, strict=True)):
+                            continue
+                        current = tuple(
+                            replace(item, hashes=lookup.hashes) for item, lookup in zip(records, found, strict=True)
+                        )
+                        if copied := _copy_records(current, by_index[index], options):
                             transfers[index] = copied
                     to_scan = tuple(index for index in batch if index not in transfers)
                     scanned = scan_batch(to_scan)

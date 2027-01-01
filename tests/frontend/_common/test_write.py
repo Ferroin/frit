@@ -1300,8 +1300,9 @@ def test_written_output_with_secondary_from_another_directory(target: Target) ->
     # The secondary path is outside the source primary's directory.
     alternate = target.library.write('elsewhere/track.bin', b'track')
     sheet = target.library.write('primary/disc.cue', b'sheet')
-    primary = replace(primary, source=SourceRef(path=sheet, format=primary.source.format, rom_path=sheet))
-    secondary = replace(secondary, source=SourceRef(path=alternate, format=secondary.source.format, rom_path=primary.source.path))
+    source = SourceRef(path=sheet, format=primary.source.format, rom_path=sheet, rom_paths=(sheet, alternate))
+    primary = replace(primary, source=source)
+    secondary = replace(secondary, source=replace(source, path=alternate))
     summary, groups = write._run_plan(replace(plan, outputs=(primary, secondary)), target.options())
 
     assert summary.files_written == 2

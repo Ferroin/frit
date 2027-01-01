@@ -348,6 +348,29 @@ def test_commit_write_failure(caches: Caches, monkeypatch: pytest.MonkeyPatch, c
     assert any('cache writes denied' in message for message in messages(caplog))
 
 
+@pytest.mark.parametrize('repair_succeeds', (True, False))
+def test_commit_retries_once_after_database_repair(
+    caches: Caches, monkeypatch: pytest.MonkeyPatch, repair_succeeds: bool,
+) -> None:
+    '''A synchronous batch survives repair, and repeat damage stops the retry.'''
+    cache = caches.open()
+    original = cache_module._Transaction.store
+    attempts = 0
+
+    def store(transaction: cache_module._Transaction, result: cache_module._Prepared) -> None:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1 or not repair_succeeds:
+            raise cache_module._Damaged('test: database is damaged')
+        original(transaction, result)
+
+    monkeypatch.setattr(cache_module, '_check_database', lambda _path: True)
+    monkeypatch.setattr(cache_module._Transaction, 'store', store)
+    assert cache.commit((caches.result('new', CRC32),)) == ((1, True) if repair_succeeds else (0, False))
+    assert attempts == 2
+    assert bool(cache.lookup(caches.request('new')).hashes) is repair_succeeds
+
+
 def test_readonly_lookup_does_not_repair_a_database(
     caches: Caches, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
 ) -> None:

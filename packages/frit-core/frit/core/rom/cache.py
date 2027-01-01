@@ -1726,6 +1726,7 @@ class ROMDiskCache:
         committed = 0
         for offset in range(0, len(prepared), _BATCH):
             items = prepared[offset:offset + _BATCH]
+            failed = False
             while True:
                 with self.__state:
                     if self.__off or self.__full:
@@ -1743,9 +1744,12 @@ class ROMDiskCache:
                     if _is_busy(error):
                         if warn:
                             self.__warn_busy()
-                    else:
-                        self.__handle(error, batch.generation)
-                    return committed, False
+                        return committed, False
+                    if failed:
+                        self.__turn_off(str(error) or type(error).__name__)
+                        return committed, False
+                    failed = True
+                    self.__handle(error, batch.generation)
         return committed, self.__is_storing()
 
     def flush(self: Self) -> None:

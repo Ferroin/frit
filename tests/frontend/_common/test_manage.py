@@ -939,6 +939,40 @@ def test_preloads_written_roms(mode: str, expected: int, cached_run: Run) -> Non
     assert summary.cache_reused <= expected
 
 
+@pytest.mark.parametrize('keep_first', (False, True))
+def test_preload_treats_same_directory_clones_independently(cached_run: Run, keep_first: bool) -> None:
+    '''Separate filenames get independent records even when both use the same source bytes.'''
+    from frit.core.rom.cache import LookupRequest
+    from frit.frontend._common.rom_cache import LoadSettings, open_rom_cache
+
+    data = (cached_run.library.roms / 'source.gb').read_bytes()
+    dat = cached_run.library.dat('clones', {'A': {'a.gb': data}, 'B': {'b.gb': data}})
+    first = cached_run.target / 'clones' / 'a.gb'
+    second = first.with_name('b.gb')
+    if keep_first:
+        first.parent.mkdir(parents=True)
+        first.write_bytes(data)
+
+    result = cached_run(dat, cache_preload=CachePreload.FULL)
+
+    expected = 1 if keep_first else 2
+    assert (result.files_written, result.files_present, result.cache_preloaded) == (expected, int(keep_first), expected)
+    cache = open_rom_cache(cached_run.config.cache)
+    assert cache is not None
+
+    def lookup(path: Path) -> bool:
+        settings = LoadSettings(path=path, scanned=True, autopatch=True, raw_fallback=cached_run.config.raw_fallback)
+        found = cache.lookup(LookupRequest(
+            path=path, selection_key=settings.selection_key, content_key=settings.content_key,
+        ))
+        return bool(found.selection and found.hashes)
+
+    assert lookup(first) is not keep_first
+    assert lookup(second)
+    first.unlink()
+    assert lookup(second)
+
+
 def test_preload_skips_source_hashes_when_a_secondary_file_is_kept(cached_run: Run) -> None:
     '''A kept track can differ from the track whose hashes the source scan cached.'''
     (cached_run.library.roms / 'source.gb').unlink()
