@@ -996,6 +996,7 @@ class _Writer:
         '__counted',
         '__counted_auxiliaries',
         '__executor',
+        '__kept',
         '__observer',
         '__options',
         '__plan',
@@ -1032,6 +1033,8 @@ class _Writer:
         self.__reflink_failed: set[tuple[int, int]] = set()
         #: The same for reflinks between two files in the target.
         self.__copy_failed: set[tuple[int, int]] = set()
+        #: The existing files that were kept as outputs, with their states from before they were compared, by position.
+        self.__kept: dict[int, PathDependency] = {}
         #: The files of the outputs written in this run, with their states, by position.
         self.__written: dict[int, tuple[PathDependency, ...]] = {}
         self.errors: list[ScanFailure] = []
@@ -1073,9 +1076,13 @@ class _Writer:
             indices, outputs = zip(*group, strict=True)
             if not any(self.states[index] in changed for index in indices):
                 continue
+            kept = {index: self.__kept[index] for index in indices if self.states[index] is _State.PRESENT}
             written.append(WrittenOutput(
                 output_indices=indices, paths=tuple(self.__options.target / output.path for output in outputs), output=outputs,
-                fingerprints=tuple(state for index in indices for state in self.__written.get(index, ())),
+                fingerprints=tuple(
+                    state for index in indices for state in ((kept[index],) if index in kept else self.__written.get(index, ()))
+                ),
+                verified=not kept or self.__options.overwrite is not Overwrite.NEVER,
             ))
         return tuple(written)
 
@@ -1307,11 +1314,15 @@ class _Writer:
             output_folder(output, self.__options)
             exists = self.__exists(path)
 
+            # This is from before the file is compared, so that later changes to it are noticed.
+            state = path_fingerprint(path) if exists else None
             keeps = exists and self.__keeps(output, path)
 
             if isinstance(keeps, BuiltOutput):
                 return _State.FAILED, keeps.error, keeps.full
             if keeps:
+                if position is not None:
+                    self.__kept[position] = path, state
                 return _State.PRESENT, None, False
 
             single = _single_output(output)
@@ -1505,11 +1516,16 @@ def _write_auxiliaries(plan: Plan, writer: _Writer, finished: frozenset[int]) ->
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WrittenOutput:
-    '''Files published for one ROM or archive.'''
+    '''Files published for one ROM or archive.
+
+       A ROM with several files can include existing ones that were kept.
+       `verified` is False if any of these was not compared with its
+       source, so its data may differ.'''
     output_indices: tuple[int, ...]
     paths: tuple[Path, ...]
     output: tuple[PlannedOutput, ...] | PlannedArchive | PlannedConversion
     fingerprints: tuple[PathDependency, ...] = ()
+    verified: bool = True
 
 
 def run_plan(

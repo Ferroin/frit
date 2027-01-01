@@ -193,7 +193,7 @@ def _copy_records(
     records: tuple[ROMResult, ...], unit: WrittenOutput, options: ScanOptions,
 ) -> tuple[tuple[Path, ROMResult], ...]:
     '''Reuse the cache results of an earlier published copy of the same output.'''
-    if not records or len(unit.fingerprints) != len(unit.paths) or not path_dependencies_unchanged(unit.fingerprints):
+    if not records or not unit.verified or len(unit.fingerprints) != len(unit.paths) or not path_dependencies_unchanged(unit.fingerprints):
         return ()
     if isinstance(unit.output, tuple) and not any(_candidates(unit)):
         return ()
@@ -248,7 +248,7 @@ def preload_written_roms(
     copy_sources = {index for earlier in copies.values() for index in earlier} if mode is CachePreload.FULL else set()
     committed: dict[int, list[ROMResult]] = {}
     for unit in written:
-        if len(unit.fingerprints) != len(unit.paths) or not path_dependencies_unchanged(unit.fingerprints):
+        if not unit.verified or len(unit.fingerprints) != len(unit.paths) or not path_dependencies_unchanged(unit.fingerprints):
             continue
         candidates = tuple(_candidates(unit))
         found = cache.lookup_many((_source_request(output, options) for _, _, output, _ in candidates), readonly=True)
@@ -278,8 +278,10 @@ def preload_written_roms(
     if not pending:
         return PreloadResult(preloaded=len(saved), reused=len(reused))
     by_index = {unit.output_indices[0]: unit for unit in pending}
+    # A copy with files that were not compared with the source can have other data than the copies after it.
+    usable = {index for index, unit in by_index.items() if unit.verified}
     parents = {
-        index: next((earlier for earlier in copies.get(index, ()) if earlier in by_index), None)
+        index: next((earlier for earlier in copies.get(index, ()) if earlier in usable), None)
         for index in by_index
     }
     first = tuple(index for index, parent in parents.items() if parent is None)
