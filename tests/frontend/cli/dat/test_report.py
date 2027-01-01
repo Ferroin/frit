@@ -397,7 +397,8 @@ def test_scan_batch_worker_collection_and_row_errors(library: tuple[Path, Path],
 
     monkeypatch.setattr(report_module, 'worker_collection', fail_collection)
     results = report_module._scan_batch(
-        ((game, None),), options=options, sources=sources, minimum=RuntimeMatchKind.EXACT, match_hashes=('sha1',), collection=None,
+        ((game, None),), options=options, sources=sources, minimum=RuntimeMatchKind.EXACT, match_hashes=('sha1',),
+        match_headered=True, collection=None,
     )
     assert len(results) == 1
     assert results[0].error is not None and 'worker dat failure' in results[0].error
@@ -406,7 +407,8 @@ def test_scan_batch_worker_collection_and_row_errors(library: tuple[Path, Path],
     collection = DatabaseCollection.scan(dats)
     monkeypatch.setattr(report_module, '_row', lambda *_args: (_ for _ in ()).throw(ValueError('bad row')))
     results = report_module._scan_batch(
-        ((game, None),), options=options, sources=sources, minimum=RuntimeMatchKind.EXACT, match_hashes=('sha1',), collection=collection,
+        ((game, None),), options=options, sources=sources, minimum=RuntimeMatchKind.EXACT, match_hashes=('sha1',),
+        match_headered=True, collection=collection,
     )
     assert len(results) == 1
     assert results[0].error is not None and 'bad row' in results[0].error
