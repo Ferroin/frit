@@ -124,6 +124,93 @@ def test_full_reuses_first_conversion(unit: WrittenOutput, options: ScanOptions)
     assert cache.stat().metadata == 0
 
 
+@pytest.mark.parametrize(('missing_hash', 'invalidate'), ((False, False), (True, False), (True, True)))
+def test_wave_two_reuses_a_cached_selection_after_scanning(
+    unit: WrittenOutput, options: ScanOptions, missing_hash: bool, invalidate: bool, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''A first-wave delta can omit the selection or be empty while still supplying a later copy.'''
+    assert options.cache is not None
+    cache = open_rom_cache(options.cache)
+    assert cache is not None
+    (_, source_record), = module._scan_output(unit.paths[0], options, ('crc32',), ('crc32',))
+    assert cache.commit((source_record,)) == (1, True)
+    first = destination(unit, options.root / 'first' / 'game.gb', index=0)
+    second = destination(unit, options.root / 'second' / 'game.gb')
+    name = 'sha1' if missing_hash else 'crc32'
+    scanned = []
+    scan_output = module._scan_output
+
+    def scan(
+        path: Path, scan_options: ScanOptions, hashes: tuple[str, ...], match_hashes: tuple[str, ...],
+    ) -> tuple[tuple[Path, module.ROMResult], ...]:
+        scanned.append(path)
+        records = scan_output(path, scan_options, hashes, match_hashes)
+        assert all(record.selection is None for _, record in records)
+        assert bool(records) is missing_hash
+        return records
+
+    def progress(frontend: Frontend, _total: int) -> AbstractContextManager[Callable[[], None]]:
+        def advance() -> None:
+            frontend.progress += 1
+            if invalidate and frontend.progress == 1:
+                first.paths[0].write_bytes(b'changed after scanning')
+
+        return nullcontext(advance)
+
+    monkeypatch.setattr(module, '_scan_output', scan)
+    monkeypatch.setattr(Frontend, 'preloading', progress)
+    result = preload_written_roms(
+        CachePreload.FULL, (first, second), {1: (0,)}, options, (name,), ('crc32',), None, Frontend(), None, 1, None,
+    )
+
+    assert result == PreloadResult(preloaded=2, reused=2)
+    assert scanned == ([first.paths[0], second.paths[0]] if invalidate else [first.paths[0]])
+    settings = module._settings(second.paths[0], options)
+    found = cache.lookup(LookupRequest(
+        path=settings.source, selection_key=settings.selection_key, content_key=settings.content_key,
+    ))
+    assert found.selection is not None
+    assert name in {value.algorithm for value in found.hashes if value.view == 'rom'}
+
+
+def test_full_scans_for_missing_component_hashes(unit: WrittenOutput, options: ScanOptions, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A whole-ROM digest does not make a multi-file output ready for report hashes.'''
+    assert isinstance(unit.output, tuple)
+    assert options.cache is not None
+    cache = open_rom_cache(options.cache)
+    assert cache is not None
+    source_part = options.root / 'component.bin'
+    source_part.write_bytes(b'component data')
+    primary = unit.output[0]
+    source = replace(primary.source, rom_paths=(primary.source.path, source_part))
+    primary = replace(primary, source=source)
+    component = replace(primary, path=PurePosixPath(source_part.name), source=replace(source, path=source_part))
+    target = destination(unit, options.root / 'target' / 'game.gb')
+    target_part = target.paths[0].with_name(source_part.name)
+    target_part.write_bytes(source_part.read_bytes())
+    target = replace(
+        target, output=(primary, component), paths=(*target.paths, target_part),
+        fingerprints=(*target.fingerprints, (target_part, path_fingerprint(target_part))),
+    )
+    assert cache.commit((transfer(unit, options),)) == (1, True)
+    digest = replace(ROM_HASH, view='rom/components/component.bin')
+    result = module._transfer(target.paths[0], target.paths, primary, False, (digest,), options)
+    assert result is not None
+    scanned: list[Path] = []
+
+    def scan(path: Path, *_args: object) -> tuple[tuple[Path, module.ROMResult], ...]:
+        scanned.append(path)
+        return ((path, result),)
+
+    monkeypatch.setattr(module, '_scan_output', scan)
+    assert preload_written_roms(
+        CachePreload.FULL, (target,), {}, options, ('crc32',), (), None, Frontend(), None, 1, None,
+    ) == PreloadResult(preloaded=1, reused=1)
+    assert scanned == [target.paths[0]]
+    found = cache.lookup(LookupRequest(path=result.path, selection_key=result.selection_key, content_key=result.content_key))
+    assert replace(digest, size=None) in found.hashes
+
+
 def test_full_skips_complete_transfer(unit: WrittenOutput, options: ScanOptions, monkeypatch: pytest.MonkeyPatch) -> None:
     '''A transferred record with all requested hashes does not need a scan.'''
     assert options.cache is not None

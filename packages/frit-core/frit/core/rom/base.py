@@ -1236,6 +1236,9 @@ class ROM(
     def info(self: Self) -> InfoDict:
         '''User-facing ROM information.
 
+           If the resolved loading path is the primary file's directory,
+           `path` is reported as `Path('.')`.
+
            The `filename` key holds the parsed information for the stem of the
            ROM path from each naming format it matches, in the order given
            by NameInfoRegistry.parse_names(), which is empty if it matches

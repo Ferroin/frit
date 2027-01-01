@@ -1049,7 +1049,7 @@ class _Writer:
             # A kept primary still identifies a ROM whose secondary files were replaced.
             if state not in (*changed, _State.PRESENT):
                 continue
-            if isinstance(output, PlannedOutput):
+            if isinstance(output, PlannedOutput) and len(output.source.rom_paths) > 1:
                 source = output.source
                 root = output.path.parent
                 if source.rom_path is not None and source.path != source.rom_path:
@@ -1064,7 +1064,8 @@ class _Writer:
             elif state in changed:
                 paths = self.__converted.get(index, (output.path,))
                 written.append(WrittenOutput(
-                    output_indices=(index,), paths=tuple(self.__options.target / path for path in paths), output=output,
+                    output_indices=(index,), paths=tuple(self.__options.target / path for path in paths),
+                    output=(output,) if isinstance(output, PlannedOutput) else output,
                     fingerprints=self.__written.get(index, ()),
                 ))
         for group in loose.values():

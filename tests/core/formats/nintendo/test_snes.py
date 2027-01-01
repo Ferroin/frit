@@ -449,6 +449,12 @@ def test_bml_game_folder(tmp_path: Path, get_test_data: Callable[[str], Path]) -
     check_ids(snes.SNESBML(manifest), manifest.read_bytes())
     assert rom.hashes['crc32'] is None
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
+    # A folder load resolves to its manifest before the report formats paths.
+    assert rom.info['path'] == manifest
+    paths = rom.info['paths']
+    assert isinstance(paths, dict)
+    assert paths['primary_path'] == manifest
+    assert paths['secondary_paths'] == tuple(path.relative_to(folder) for path in rom.secondary_paths)
     assert rom.primary_path == manifest
     assert set(rom) == {'manifest.bml', 'program.rom', 'data.rom', 'track-1.pcm'}
     assert {view.name: view.path for view in rom.match_views} == {name: folder / name for name in rom}
