@@ -1609,6 +1609,31 @@ def test_headerless_conversion(tmp_path: Path, get_test_data: Callable[[str], Pa
     assert (run.target / file).read_bytes() == bare
 
 
+@pytest.mark.parametrize('patched', (False, True))
+@pytest.mark.parametrize('mode', tuple(HeaderStripMode))
+def test_headerless_conversion_undetectable(mode: HeaderStripMode, patched: bool, tmp_path: Path) -> None:
+    '''Headerless data that is not recognizable by itself MUST still be converted, with any patches applied.'''
+    run = Run(tmp_path)
+    bare = bytes(range(256)) * 64
+    stored = bytes(512) + bare
+    source = run.library.write('source.pce', stored)
+    assert [fmt.META.id for fmt, _ in FORMAT_REGISTRY.detect_format(source)] == ['nec-pc-engine-copier']
+    assert not FORMAT_REGISTRY.detect_format(
+        run.library.write('bare.bin', bare), formats=('nec-pc-engine-raw',), ignore_extensions=True,
+    )
+    (run.library.roms / 'bare.bin').unlink()
+
+    if patched:
+        bare = bare[:-1] + b'\0'
+        run.library.write('source.ips', IPSPatch.generate(BytesIO(stored), BytesIO(stored[:-1] + b'\0')))
+
+    dat = run.library.dat('headerless', {'Game': {'game.pce': bare}})
+    summary = run(dat, strip_headers=mode, convert={'nec-pc-engine-copier': 'nec-pc-engine-raw'})
+    assert not summary.errors
+    file, = run.files()
+    assert (run.target / file).read_bytes() == bare
+
+
 def test_kept_header_reflink_and_preload(
     cached_run: Run, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch,
 ) -> None:

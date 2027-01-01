@@ -569,9 +569,18 @@ def _convert_untrimmed(
 def _convert_headerless(
     output: PlannedConversion, path: Path, options: WriteOptions, cancelled: Callable[[], bool] | None, /,
 ) -> object:
-    '''Detect the format of the stripped bytes among the formats the target can consume.'''
+    '''Convert a ROM matched by its headerless data to a file, returning the result of the converter.
+
+       The ROM is converted directly if the target can consume its format,
+       as the headerless data may not be recognizable by itself. Otherwise,
+       the format of the headerless data is detected among those that the
+       target can consume.'''
     target = cast('type[ROM]', FORMAT_REGISTRY[output.format])
     converter = target.META.converter
+
+    if converter is not None and output.source.format in converter.formats:
+        return target.convert(_load(output.source, options), path)
+
     formats = (output.format, *sorted(converter.formats)) if converter is not None else (output.format,)
     with TemporaryDirectory(dir=path.parent.parent, prefix=TEMPORARY_PREFIX) as folder:
         stripped = Path(folder) / path.name
