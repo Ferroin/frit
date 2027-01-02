@@ -55,8 +55,8 @@ FRIT's current filesystem and container presentation has four structural gaps:
 - Present all FRIT-recognized metadata for every entry in each mounted ROM filesystem and container under `_frit/<name>/meta.json` (keyed by original
   POSIX paths, excluding `volume` on root) and volume metadata under `_frit/<name>/volume.json`, generated eagerly on mount with a progress bar or
   spinner.
-- Present ROM and container identity metadata in `_frit/origin`, `_frit/format`, and `_frit/info.json` (literal pretty-printed `.info` dump, reusing
-  the persistent ROM disk cache when available).
+- Present ROM and container identity metadata in `_frit/origin`, `_frit/format`, and `_frit/info.json` (a pretty-printed dump of the object's
+  `serializable_info`, reusing the persistent ROM disk cache when available).
 - Expose all named ROM parts as readable files under `_frit/parts/`, including raw backing streams for `ROMFSImage` parts.
 - Unify mounted virtual roots so ROMs keep `fs0/`..`fsN/` and containers move under `fs0/` (accepted breaking change), removing legacy
   `<name>.sanitized_paths.json` files in favor of `_frit/<name>/sanitized_paths.json` and applying host-path sanitization uniformly to both ROMs and
@@ -137,8 +137,8 @@ shared CLI package `packages/frit-frontend-cli/frit/frontend/cli/_mount/` (keepi
 ```
 
 - **Exact `_frit/` File Schemas**:
-  - `origin`, `format`, and `<name>/type` are UTF-8 text files ending with a single `\n`. `origin` records `str(rom.primary_path)` for ROMs (covering
-    multi-file and archive-member ROMs) and `str(container.path)` for containers.
+  - `origin`, `format`, and `<name>/type` are UTF-8 text files ending with a single `\n`. `origin` records the normalized absolute source path for
+    `rom.primary_path` (ROMs, including multi-file and archive-member ROMs) or `str(container.path)` (containers).
   - `info.json`, `volume.json`, `meta.json`, and `sanitized_paths.json` are pretty-printed JSON (`indent=2, sort_keys=True`) ending with `\n`. Empty
     `volume.json` and `sanitized_paths.json` are emitted as `{}\n`.
   - For `CompressedFile` (`gzip`) containers, `fs0/meta.json` keys the root directory as `"/"` and the single inner file as `"/<inner_name>"`
@@ -520,7 +520,7 @@ extended `frit-native-lhasa` / `frit-native-7z` bindings.
 - **Windows Verification (`ssh win-test`)**: Push `fs-overhaul` to `win-test` and run `pytest --basetemp D:\ai-workspace\frit\tmp\antigravity-<run>`
   to verify Dokany ADS (`FindStreams` / `:$DATA`), Windows reserved-name sanitization, native `7z`/`lhasa` builds, and
   `open_shared()`/`replace_file()` compliance.
-- **Static Analysis, Linting & REUSE**: Run all Prek hooks (`ruff`, `mypy`, `bandit -c pyproject.toml -r packages/`, `rumdl check .`, `reuse lint`,
+- **Static Analysis, Linting & REUSE**: Run all Prek hooks (`ruff`, `mypy`, `bandit -c pyproject.toml -r .`, `rumdl check .`, `reuse lint`,
   `typos`, `uv lock --check`).
 
 --------------------------------------------------------------------------------
