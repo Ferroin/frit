@@ -322,12 +322,14 @@ def open_td0(source: ROBinary) -> ROBinary:
         size = source.seek(0, 2)
         source.seek(0)
         header = source.read(TD0_HEADER_SIZE)
-        if header[:2] != b'td' or len(header) != TD0_HEADER_SIZE:
+        if header[:2] not in (b'TD', b'td') or len(header) != TD0_HEADER_SIZE:
+            return source
+        if size > TD0_MAX_SIZE:
+            raise ValueError('TeleDisk image exceeds the supported container size')
+        if header[:2] == b'TD':
             return source
         if header[4] < 20:
             raise ValueError('TeleDisk 1.x advanced compression is unsupported')
-        if size > TD0_MAX_SIZE:
-            raise ValueError('TeleDisk image exceeds the supported container size')
         return _ExpandedTD0(header, source.read())
 
 

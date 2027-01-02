@@ -251,8 +251,17 @@ def test_open_td0_limits(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ValueError, match=r'1\.x advanced'):
         open_td0(BytesIO(_td0_header(sig=b'td', version=15) + b'\0'))
     monkeypatch.setattr(td0, 'TD0_MAX_SIZE', 12)
-    with pytest.raises(ValueError, match='container size'):
-        open_td0(BytesIO(_td0_header(sig=b'td') + b'\0'))
+    for sig in (b'TD', b'td'):
+        image = BytesIO(_td0_header(sig=sig) + b'\xff')
+        with pytest.raises(ValueError, match='container size'):
+            open_td0(image)
+        assert read_td0_sectors(image) is None
+    # Other files are left to the caller to reject, and ordinary images of the maximum size are accepted.
+    other = BytesIO(bytes(13))
+    assert open_td0(other) is other
+    monkeypatch.setattr(td0, 'TD0_MAX_SIZE', 13)
+    ordinary = BytesIO(_td0_header() + b'\xff')
+    assert open_td0(ordinary) is ordinary
 
 
 def test_too_many_sectors() -> None:
