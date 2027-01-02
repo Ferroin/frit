@@ -196,7 +196,7 @@ FRIT skips CD-Text and track flags. The track layout follows the [libMirage NRG 
 - **Read Support**: Conditional
 - **Write Support**: Conditional
 - **Filesystem Access**: Conditional
-- **Conditions**: Detection and reading support CHD versions 3 through 5. Writing and filesystem handling only support CD, GD-ROM, and DVD-style images.
+- **Conditions**: Detection and reading support CHD versions 3 through 5. Filesystem handling only supports CD, GD-ROM, and DVD-style images.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490),
   [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: Yes
@@ -210,7 +210,8 @@ FRIT detects raw, hard disk, laserdisc, CD, GD-ROM, and DVD-style CHDs by their 
 A differential CHD requires its parent image. CD and GD-ROM CHDs expose tracks as generic BIN/CUE images do.
 For DVD-style CHDs, FRIT checks the disc data for UDF first and then ISO 9660 and estimates media type from the
 image size. Raw and hard disk CHDs expose their unpacked bytes. Laserdisc CHDs expose the decoded A/V frames
-in CHD's packed frame layout. Filename structure is parsed.
+in CHD's packed frame layout. Hard disk and raw CHDs can only be
+written from discs with a single track of user data. Filename structure is parsed.
 
 See the [MAME chdman documentation](https://docs.mamedev.org/tools/chdman.html).
 

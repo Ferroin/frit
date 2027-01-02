@@ -631,56 +631,52 @@ The built-in formats have these options:
 - CUE sheets and GDI sheets have `line-ending`, which is `lf`, `crlf`, or `native` for the line ending of the system
   that FRIT runs on. It defaults to `lf`.
 - CUE sheets have `bin-layout`, which is `track` for a BIN file for each track, `session` for each session of the disc,
-  or `rom` for a single BIN file. The two areas of a GD-ROM count as sessions. FRIT
-  only knows the sessions of CDI and NRG images, and treats other discs as a single session. It defaults to `track`.
+  or `rom` for a single BIN file. The two areas of a GD-ROM count as sessions. FRIT only
+  knows the sessions of CDI and NRG images, and treats other discs as a single session. It defaults to `track`.
 - GDI sheets have `bin-layout`, which is `track`, `area` for a file for each area of the GD-ROM, or `rom`. It defaults
   to `track`. MAME and `chdman` ignore the offsets in GDI sheets that the other layouts need, and cannot use the
   result. Those layouts also omit the data of pregaps between tracks in the same file, which GDI sheets cannot describe.
-
-#### CHD conversion options
-
-Built-in `frit.core.formats` plugins for platforms that support converting disc images to CHD accept options selecting the
-compression codecs (up to four, or `[]` for uncompressed) and hunk size used when writing standalone version 5 CHD images:
-
-- Plugins supporting CD-style CHD output (`atari_jaguarcd`, `fallback_disc`, `media_cd`, `media_sacd`, `nec_pcecd`,
-  `nec_pcfx`, `philips_cdi`, `sega_dreamcast`, `sega_mcd`, `sega_saturn`, `snk_neocd`, `sony_ps1`, `sony_ps2`,
-  `threedo_threedo`) accept `chd_cd_compression` (default `["cdlz", "cdzl", "cdfl"]`) and `chd_cd_hunk_size` (default
-  `19584`, a positive multiple of 2448 bytes).
-- Plugins supporting DVD-style CHD output (`fallback_disc`, `media_bd`, `media_dvd`, `media_sacd`, `media_umd`,
-  `sony_ps2`, `sony_psp`) accept `chd_dvd_compression` (default `["lzma", "zlib", "huff", "flac"]`) and
-  `chd_dvd_hunk_size` (default `4096`, a positive multiple of 2048 bytes).
+- CHD images have `codecs`, which is a list of up to four compression codecs, or `[]` for an uncompressed image, and
+  `hunk-size`, which is the size in bytes of the parts of the image that are compressed independently. CDs and GD-ROMs
+  use `["cdlz", "cdzl", "cdfl"]` and `19584` by default, and need a multiple of 2448 bytes. DVDs, hard disks, and raw
+  images use `["lzma", "zlib", "huff", "flac"]` and `4096`. They need a multiple of 2048 bytes for DVDs and 512 bytes
+  for the others, and cannot use the codecs with names starting with `cd`.
+- The generic CHD format (`unknown-chd`) also has `chd-type`, which is `cd`, `gd`, `dvd`, `hd`, or `raw`. It defaults to
+  the type matching the source. The size and codecs are then checked for each conversion instead of when the
+  configuration is loaded, unless this is set as well.
+- RVZ images have `compression`, which is `none`, `bzip2`, `lzma`, `lzma2`, or `zstd` and defaults to `zstd`,
+  `compression-level`, which is 1 to 9 for `bzip2`, 0 to 9 for `lzma` and `lzma2`, or 1 to 22 for `zstd`, and
+  `block-size`, which is a power of two of at least `32768` below 2 MiB (`2097152`), or a multiple of 2 MiB. The block
+  size defaults to `131072`, as in Dolphin.
 
 ```yaml
 plugins:
   frit.core.formats:
     sony_ps2:
-      chd_cd_compression: ["cdzs"]
-      chd_cd_hunk_size: 19584
-      chd_dvd_compression: ["zstd"]
-      chd_dvd_hunk_size: 8192
-```
-
-#### RVZ conversion options
-
-The built-in `frit.core.formats` plugins `nintendo_gamecube` and `nintendo_wii` accept options controlling the compression
-algorithm and block size used when converting disc images to RVZ:
-
-- `rvz_compression`: compression algorithm name (`none`, `bzip2`, `lzma`, `lzma2`, or `zstd`, matched ignoring case).
-  Defaults to `zstd`, matching Dolphin's default.
-- `rvz_block_size`: uncompressed block (chunk) size in bytes. Values below 2 MiB (`2097152`) must be a power of two at
-  least `32768`, and larger values must be a positive multiple of 2 MiB. Defaults to `131072` (128 KiB), matching
-  Dolphin's default.
-
-```yaml
-plugins:
-  frit.core.formats:
-    nintendo_gamecube:
-      rvz_compression: zstd
-      rvz_block_size: 131072
+      conversion:
+        sony-playstation-2-chd:
+          codecs: ["zstd"]
+          hunk-size: 8192
     nintendo_wii:
-      rvz_compression: zstd
-      rvz_block_size: 131072
+      conversion:
+        nintendo-wii-rvz:
+          compression: lzma2
+          compression-level: 9
 ```
+
+#### Deprecated conversion options
+
+Earlier versions of FRIT had separate plugin options for CHD and RVZ images. They still work, but log a warning if they
+are set to anything but their default. The options in `conversion` take precedence over them:
+
+| Deprecated option | Replacement in `conversion` |
+|-------------------|-----------------------------|
+| `chd_cd_compression` | `codecs` for the formats that hold a CD or GD-ROM |
+| `chd_cd_hunk_size` | `hunk-size` for the formats that hold a CD or GD-ROM |
+| `chd_dvd_compression` | `codecs` for the formats that hold a DVD |
+| `chd_dvd_hunk_size` | `hunk-size` for the formats that hold a DVD |
+| `rvz_compression` | `compression` for the RVZ format |
+| `rvz_block_size` | `block-size` for the RVZ format |
 
 #### Format priorities
 

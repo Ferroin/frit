@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Configuration and lifecycle management for built-in plugins that convert to CHD.'''
@@ -8,15 +8,22 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from .cache import crossed_release
-from ...plugin import FormatPlugin, FormatPluginConfig, PluginKind, ROMInfoCacheAction, active_plugin_config
+from .conversion import LegacyConversionConfig
+from ...plugin import FormatPlugin, FormatPluginConfig, PluginKind, ROMInfoCacheAction
 from ...registry import FORMAT_REGISTRY
 from ...rom.optical.chd.cd import DEFAULT_CD_CODECS, DEFAULT_CD_HUNK_SIZE
 from ...rom.optical.chd.codec import CD_FRAME_SIZE, CODECS
 from ...rom.optical.chd.dvd import DEFAULT_DVD_CODECS, DEFAULT_DVD_HUNK_SIZE, DVD_SECTOR_SIZE
+lazy from ...rom.optical.convert import OpticalConverter
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from typing import Self
+    from typing import Any, Final, Self
+
+    from ...rom.base import ROM
+
+_CD_ALIASES: Final = frozendict({'codecs': 'chd_cd_compression', 'hunk-size': 'chd_cd_hunk_size'})
+_DVD_ALIASES: Final = frozendict({'codecs': 'chd_dvd_compression', 'hunk-size': 'chd_dvd_hunk_size'})
 
 
 def _validate_codecs(value: object, *, cd: bool) -> tuple[str, ...]:
@@ -45,13 +52,30 @@ def _validate_hunk_size(value: object, *, unit_bytes: int, label: str) -> int:
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class CHDCDPluginConfig(FormatPluginConfig):
+class _CHDLegacyConfig(LegacyConversionConfig):
+    '''Base for the configurations with options that were replaced by the conversion options of the CHD formats.'''
+
+    def _legacy_options(self: Self, fmt: Any, source: ROM | None, options: Mapping[str, object]) -> Mapping[str, str]:
+        converter = fmt.META.converter
+        match converter.chd_type(source, options) if isinstance(converter, OpticalConverter) else None:
+            case 'cd' | 'gd':
+                return _CD_ALIASES
+            case 'dvd':
+                return _DVD_ALIASES
+            case _:
+                return frozendict()
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class CHDCDPluginConfig(_CHDLegacyConfig):
     '''Configuration for plugins that convert disc images to CD-style CHDs.'''
 
     chd_cd_compression: Sequence[str] = field(default=DEFAULT_CD_CODECS, doc=(
+        'Deprecated, use the `codecs` conversion option. '
         'Codecs used to compress CD-style CHD images, at most four, or `[]` for uncompressed images.'
     ))
     chd_cd_hunk_size: int = field(default=DEFAULT_CD_HUNK_SIZE, doc=(
+        'Deprecated, use the `hunk-size` conversion option. '
         'Hunk size of CD-style CHD images in bytes, which must be a positive multiple of 2448.'
     ))
 
@@ -63,16 +87,19 @@ class CHDCDPluginConfig(FormatPluginConfig):
             'chd_cd_hunk_size',
             _validate_hunk_size(self.chd_cd_hunk_size, unit_bytes=CD_FRAME_SIZE, label='chd_cd_hunk_size'),
         )
+        self._warn_legacy('chd_cd_compression', 'chd_cd_hunk_size')
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class CHDDVDPluginConfig(FormatPluginConfig):
+class CHDDVDPluginConfig(_CHDLegacyConfig):
     '''Configuration for plugins that convert disc images to DVD-style CHDs.'''
 
     chd_dvd_compression: Sequence[str] = field(default=DEFAULT_DVD_CODECS, doc=(
+        'Deprecated, use the `codecs` conversion option. '
         'Codecs used to compress DVD-style CHD images, at most four, or `[]` for uncompressed images.'
     ))
     chd_dvd_hunk_size: int = field(default=DEFAULT_DVD_HUNK_SIZE, doc=(
+        'Deprecated, use the `hunk-size` conversion option. '
         'Hunk size of DVD-style CHD images in bytes, which must be a positive multiple of 2048.'
     ))
 
@@ -84,22 +111,27 @@ class CHDDVDPluginConfig(FormatPluginConfig):
             'chd_dvd_hunk_size',
             _validate_hunk_size(self.chd_dvd_hunk_size, unit_bytes=DVD_SECTOR_SIZE, label='chd_dvd_hunk_size'),
         )
+        self._warn_legacy('chd_dvd_compression', 'chd_dvd_hunk_size')
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class CHDPluginConfig(FormatPluginConfig):
+class CHDPluginConfig(_CHDLegacyConfig):
     '''Configuration for plugins that convert disc images to both CD-style and DVD-style CHDs.'''
 
     chd_cd_compression: Sequence[str] = field(default=DEFAULT_CD_CODECS, doc=(
+        'Deprecated, use the `codecs` conversion option. '
         'Codecs used to compress CD-style CHD images, at most four, or `[]` for uncompressed images.'
     ))
     chd_cd_hunk_size: int = field(default=DEFAULT_CD_HUNK_SIZE, doc=(
+        'Deprecated, use the `hunk-size` conversion option. '
         'Hunk size of CD-style CHD images in bytes, which must be a positive multiple of 2448.'
     ))
     chd_dvd_compression: Sequence[str] = field(default=DEFAULT_DVD_CODECS, doc=(
+        'Deprecated, use the `codecs` conversion option. '
         'Codecs used to compress DVD-style CHD images, at most four, or `[]` for uncompressed images.'
     ))
     chd_dvd_hunk_size: int = field(default=DEFAULT_DVD_HUNK_SIZE, doc=(
+        'Deprecated, use the `hunk-size` conversion option. '
         'Hunk size of DVD-style CHD images in bytes, which must be a positive multiple of 2048.'
     ))
 
@@ -117,26 +149,7 @@ class CHDPluginConfig(FormatPluginConfig):
             'chd_dvd_hunk_size',
             _validate_hunk_size(self.chd_dvd_hunk_size, unit_bytes=DVD_SECTOR_SIZE, label='chd_dvd_hunk_size'),
         )
-
-
-def get_cd_options(plugin_id: str) -> tuple[tuple[str, ...], int]:
-    '''Return the `(codecs, hunk_size)` for CD-style CHD conversion configured for the built-in plugin `plugin_id`.
-
-       The configuration of the plugin loaded by the active plugin manager is used, or the defaults if it is not loaded.'''
-    config = active_plugin_config('frit.core.formats', plugin_id)
-    if isinstance(config, (CHDCDPluginConfig, CHDPluginConfig)):
-        return tuple(config.chd_cd_compression), config.chd_cd_hunk_size
-    return DEFAULT_CD_CODECS, DEFAULT_CD_HUNK_SIZE
-
-
-def get_dvd_options(plugin_id: str) -> tuple[tuple[str, ...], int]:
-    '''Return the `(codecs, hunk_size)` for DVD-style CHD conversion configured for the built-in plugin `plugin_id`.
-
-       The configuration of the plugin loaded by the active plugin manager is used, or the defaults if it is not loaded.'''
-    config = active_plugin_config('frit.core.formats', plugin_id)
-    if isinstance(config, (CHDDVDPluginConfig, CHDPluginConfig)):
-        return tuple(config.chd_dvd_compression), config.chd_dvd_hunk_size
-    return DEFAULT_DVD_CODECS, DEFAULT_DVD_HUNK_SIZE
+        self._warn_legacy('chd_cd_compression', 'chd_cd_hunk_size', 'chd_dvd_compression', 'chd_dvd_hunk_size')
 
 
 def chd_plugin(
@@ -149,7 +162,7 @@ def chd_plugin(
     dvd: bool = False,
     changed_formats: Mapping[str, tuple[int, int, int] | frozenset[tuple[int, int, int]]] = frozendict(),
 ) -> type[FormatPlugin[FormatPluginConfig]]:
-    '''Build a FormatPlugin subclass whose configuration holds the CHD write options returned by get_cd_options() and get_dvd_options().
+    '''Build a FormatPlugin subclass whose configuration holds the deprecated CHD write options for those types of CHD.
 
        `changed_formats` maps the IDs of formats whose data for hashing changed to the last release before the change, or
        to a frozenset of the last releases before each change if there were several.'''

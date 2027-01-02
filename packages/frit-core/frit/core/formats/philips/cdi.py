@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM formats for Philips CD-i disc images.
@@ -236,7 +236,7 @@ class CDiCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'philips-cd-i', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='philips_cdi'),
+    converter=optical_converter('chd-cd', 'philips-cd-i', 'nrg', 'ccd', 'cue', 'toc', 'mds'),
 ):
     '''Philips CD-i disc images in CHD format.'''
     __slots__ = ()

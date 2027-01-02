@@ -350,7 +350,7 @@ def test_convert_edge_cases(tmp_path: Path) -> None:
             return self._parts[key]
 
     chd_path = tmp_path / 'out.chd'
-    _convert_chd(_RawDataROM(), chd_path, destination='chd-cd', plugin_id='generic')  # type: ignore[arg-type]
+    _convert_chd(_RawDataROM(), chd_path, frozendict(), chd_type='cd')  # type: ignore[arg-type]
     assert chd_path.exists()
 
     # Negative gap in write_cue.

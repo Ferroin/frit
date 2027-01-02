@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM classes for Sony PlayStation (PS1/PSX) disc images.
@@ -773,7 +773,7 @@ class PlayStationCHD(
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
     converter=optical_converter(
-        'chd-cd', 'sony-playstation-1', 'cbin', 'nrg', 'ccd', 'cue', 'ecm', 'toc', 'iso', 'isz', 'mds', 'pbp', plugin_id='sony_ps1',
+        'chd-cd', 'sony-playstation-1', 'cbin', 'nrg', 'ccd', 'cue', 'ecm', 'toc', 'iso', 'isz', 'mds', 'pbp',
     ),
 ):
     '''PlayStation disc images in MAME CHD format, as created by `chdman createcd`.

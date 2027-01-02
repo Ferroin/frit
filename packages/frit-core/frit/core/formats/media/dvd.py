@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''DVD Video disc images.'''
@@ -128,7 +128,7 @@ class DVDVideoCHD(
     media_types=_DVD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-dvd', 'media-dvd-video', 'nrg', 'chd-cd', 'cue', 'toc', 'iso', 'isz', 'mds', plugin_id='media_dvd'),
+    converter=optical_converter('chd-dvd', 'media-dvd-video', 'nrg', 'chd-cd', 'cue', 'toc', 'iso', 'isz', 'mds'),
 ):
     '''DVD Video disc images in DVD-style CHD format (`chdman createdvd`).'''
     __slots__ = ()

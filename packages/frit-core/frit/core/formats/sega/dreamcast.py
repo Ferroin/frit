@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM classes for Sega Dreamcast GD-ROM disc images.
@@ -710,7 +710,7 @@ class DreamcastCHD(
     ra_hash=RADreamcastHash,
     lr_crc=LibRetroDreamcastSerial,
     tuning=ROMTuning(chd=CHDTuning(hash_window_bytes=32 * 1024 * 1024, hunks_per_thread=32)),
-    converter=optical_converter('chd-cd', 'sega-dreamcast', 'cdi', 'cue', 'toc', 'gdi', plugin_id='sega_dreamcast'),
+    converter=optical_converter('chd-cd', 'sega-dreamcast', 'cdi', 'cue', 'toc', 'gdi'),
 ):
     '''Dreamcast disc images in MAME CHD format, loaded as GD-ROMs as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()
@@ -1015,7 +1015,7 @@ class MILCDCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=RADreamcastHash,
     lr_crc=LibRetroDreamcastSerial,
-    converter=optical_converter('chd-cd', 'media-mil-cd', 'nrg', 'ccd', 'cdi', 'cue', 'toc', 'iso', 'isz', 'mds', plugin_id='sega_dreamcast'),
+    converter=optical_converter('chd-cd', 'media-mil-cd', 'nrg', 'ccd', 'cdi', 'cue', 'toc', 'iso', 'isz', 'mds'),
 ):
     '''Dreamcast MIL-CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()

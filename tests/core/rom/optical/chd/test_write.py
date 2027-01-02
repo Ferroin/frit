@@ -289,3 +289,34 @@ def test_chd_roundtrips_nonsequential_self_references_and_hash_windows() -> None
     assert set(checks) == {'raw_sha1', 'sha1'}
     assert all(check.valid for check in checks.values())
     assert reader.recorded_hashes() == checks
+
+
+@pytest.mark.parametrize(('sectors', 'geometry'), (
+    (2048, (4, 16, 32)), (40960, (64, 16, 40)), (1_228_800, (1280, 16, 60)), (1, (1, 1, 1)), (4099, (4099, 1, 1)),
+))
+def test_hard_disk_geometry(sectors: int, geometry: tuple[int, int, int]) -> None:
+    '''Hard disks MUST use the geometry chdman does, or one that matches the size if there is none.'''
+    from frit.core.rom.optical.chd.hard_disk import _geometry
+
+    assert _geometry(sectors) == geometry
+
+
+def test_hard_disk_roundtrip() -> None:
+    '''Hard disk CHDs MUST hold the data and a geometry, and invalid parameters MUST raise ValueError.'''
+    from frit.core.rom.optical.chd.content import open_chd
+    from frit.core.rom.optical.chd.hard_disk import CHDHardDisk, write_hard_disk_chd
+
+    data = bytes(range(256)) * 2 * 2048
+    output = BytesIO()
+    write_hard_disk_chd(output, BytesIO(data), logical_bytes=len(data))
+    image = open_chd(output)
+    assert isinstance(image, CHDHardDisk)
+    assert image.geometry == (4, 16, 32, 512)
+    assert image.read() == data
+
+    for size, hunk_size, codecs, error in (
+        (0, 4096, (), '512-byte sectors'), (1000, 4096, (), '512-byte sectors'), (512, 1000, (), 'multiple of 512'),
+        (512, 4096, ('cdzl',), 'CD-specific'),
+    ):
+        with pytest.raises(ValueError, match=error):
+            write_hard_disk_chd(BytesIO(), BytesIO(data), logical_bytes=size, hunk_bytes=hunk_size, codecs=codecs)

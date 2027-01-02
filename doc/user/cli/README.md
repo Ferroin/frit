@@ -479,7 +479,7 @@ invalid.
 `frit config get KEY` prints the configuration value or section at `KEY` in the selected `--output-format`. `KEY` uses
 Python/JSON-style paths: dot-separated identifiers (accepting both hyphenated configuration keys such as
 `cache.rom.max-size` and underscored Python field names such as `cache.rom.max_size`), quoted mapping
-keys in brackets for keys containing dots (such as `plugins["frit.core.formats"].nintendo_wii.rvz_compression`), and
+keys in brackets for keys containing dots (such as `plugins["frit.core.formats"].nintendo_wii.wii_common_key`), and
 signed integer list indices (such as `hashes[0]` or `hashes[-1]`). By default, or with `--effective`, it reads from the
 effective configuration with global command-line overrides applied. `--raw` reads only the value explicitly written in
 the configuration file, and `--default` reads the built-in default value (including declared defaults of plugin

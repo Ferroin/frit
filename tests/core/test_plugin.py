@@ -2473,36 +2473,35 @@ def test_active_plugin_config(monkeypatch: pytest.MonkeyPatch, manager: PluginMa
 
 def test_builtin_plugin_options(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Built-in plugin options MUST come from the plugins loaded by the active manager, and only while they are loaded.'''
-    from frit.core.formats._plugin.chd import get_cd_options, get_dvd_options
     from frit.core.formats._plugin.psp import npdrm_keys
-    from frit.core.formats._plugin.rvz import get_rvz_options
     from frit.core.formats._plugin.wii import wii_keys
-    from frit.core.rom.optical.chd.cd import DEFAULT_CD_CODECS, DEFAULT_CD_HUNK_SIZE
-    from frit.core.rom.optical.chd.dvd import DEFAULT_DVD_CODECS, DEFAULT_DVD_HUNK_SIZE
-    from frit.core.rom.optical.rvz import RVZ_DEFAULT_CHUNK_SIZE, RVZ_DEFAULT_COMPRESSION, RVZCompression
+    from frit.core.formats.nintendo.gamecube import GameCubeRVZ
+    from frit.core.formats.nintendo.wii import WiiRVZ
+    from frit.core.formats.sony.ps2 import PlayStation2CHD, PlayStation2CHDCD
+    from frit.core.formats.sony.psp import PSPCHD
+    from frit.core.plugin import conversion_defaults
     from tests.helpers import private_rom_plugin
 
     key = bytes(range(16))
-    defaults = {
-        'chd': ((DEFAULT_CD_CODECS, DEFAULT_CD_HUNK_SIZE), (DEFAULT_DVD_CODECS, DEFAULT_DVD_HUNK_SIZE)),
-        'rvz': (RVZ_DEFAULT_COMPRESSION, RVZ_DEFAULT_CHUNK_SIZE),
-    }
-    observed = {
-        'sony_ps2': lambda: (get_cd_options('sony_ps2'), get_dvd_options('sony_ps2')),
-        'nintendo_gamecube': lambda: get_rvz_options('nintendo_gamecube'),
-        'nintendo_wii': lambda: (get_rvz_options('nintendo_wii'), wii_keys()),
-        'sony_psp': lambda: (get_dvd_options('sony_psp'), npdrm_keys()),
+    cd = {'codecs': ('cdlz', 'cdzl', 'cdfl'), 'hunk-size': 19584}
+    dvd = {'codecs': ('lzma', 'zlib', 'huff', 'flac'), 'hunk-size': 4096}
+    rvz = {'compression': 'zstd', 'block-size': 0x20000}
+    observed: dict[str, Callable[[], object]] = {
+        'sony_ps2': lambda: (conversion_defaults(PlayStation2CHDCD), conversion_defaults(PlayStation2CHD)),
+        'nintendo_gamecube': lambda: conversion_defaults(GameCubeRVZ),
+        'nintendo_wii': lambda: (conversion_defaults(WiiRVZ), wii_keys()),
+        'sony_psp': lambda: (conversion_defaults(PSPCHD), npdrm_keys()),
     }
     global_values = {pid: get() for pid, get in observed.items()}
-    cases = (
+    cases: tuple[tuple[str, dict[str, object], object, object], ...] = (
         ('sony_ps2', {'chd_cd_compression': ['cdzl'], 'chd_dvd_compression': ['zstd']},
-         ((('cdzl',), DEFAULT_CD_HUNK_SIZE), (('zstd',), DEFAULT_DVD_HUNK_SIZE)), defaults['chd']),
-        ('nintendo_gamecube', {'rvz_compression': 'bzip2'}, (RVZCompression.BZIP2, RVZ_DEFAULT_CHUNK_SIZE), defaults['rvz']),
+         ({**cd, 'codecs': ('cdzl',)}, {**dvd, 'codecs': ('zstd',)}), ({}, {})),
+        ('nintendo_gamecube', {'rvz_compression': 'bzip2'}, {**rvz, 'compression': 'bzip2'}, {}),
         ('nintendo_wii', {'rvz_block_size': 0x8000, 'vwii_common_key': key.hex()},
-         ((RVZ_DEFAULT_COMPRESSION, 0x8000), (None, None, key)), (defaults['rvz'], (None, None, None))),
+         ({**rvz, 'block-size': 0x8000}, (None, None, key)), ({}, (None, None, None))),
         ('sony_psp', {'chd_dvd_compression': ['zstd'], **dict.fromkeys(('kirk_38', 'kirk_39', 'kirk_63', 'amctrl_1cd4', 'amctrl_1ce4',
                                                                        'amctrl_1cf4'), key.hex())},
-         ((('zstd',), DEFAULT_DVD_HUNK_SIZE), (key,) * 6), (defaults['chd'][1], None)),
+         ({**dvd, 'codecs': ('zstd',)}, (key,) * 6), ({}, None)),
     )
 
     for pid, config, configured, unloaded in cases:

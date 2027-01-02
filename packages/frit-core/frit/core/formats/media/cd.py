@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''CD-based generic optical media formats.'''
@@ -526,7 +526,7 @@ class AudioCDCHD(
     name='Audio CD Disc Image (CHD)', id='media-audio-cd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.AUDIO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-audio-cd', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-audio-cd', 'nrg', 'ccd', 'cue', 'toc', 'mds'),
 ):
     '''Audio CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -602,7 +602,7 @@ class CDGCHD(
     name='CD+G Disc Image (CHD)', id='media-cdg-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.CD_G, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-cdg', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-cdg', 'nrg', 'ccd', 'cue', 'toc', 'mds'),
 ):
     '''CD+G disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -679,7 +679,7 @@ class CDEGCHD(
     name='CD+EG Disc Image (CHD)', id='media-cdeg-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.CD_EG, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-cdeg', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-cdeg', 'nrg', 'ccd', 'cue', 'toc', 'mds'),
 ):
     '''CD+EG disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -756,7 +756,7 @@ class VideoCDCHD(
     name='Video CD Disc Image (CHD)', id='media-vcd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-vcd', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-vcd', 'nrg', 'ccd', 'cue', 'toc', 'mds'),
 ):
     '''Video CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -832,7 +832,7 @@ class SuperVideoCDCHD(
     name='Super Video CD Disc Image (CHD)', id='media-svcd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.SUPER_VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-svcd', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-svcd', 'nrg', 'ccd', 'cue', 'toc', 'mds'),
 ):
     '''Super Video CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -908,7 +908,7 @@ class PhotoCDCHD(
     name='Photo CD Disc Image (CHD)', id='media-pcd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.PHOTO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-pcd', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-pcd', 'nrg', 'ccd', 'cue', 'toc', 'mds'),
 ):
     '''Photo CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -984,7 +984,7 @@ class EnhancedCDCHD(
     name='Enhanced CD Disc Image (CHD)', id='media-enhanced-cd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.ENHANCED_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-enhanced-cd', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-enhanced-cd', 'nrg', 'ccd', 'cue', 'toc', 'mds'),
 ):
     '''Enhanced CD (CD-Extra / Blue Book) disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()

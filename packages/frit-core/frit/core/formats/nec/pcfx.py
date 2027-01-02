@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM formats for NEC PC-FX disc images.'''
@@ -181,7 +181,7 @@ class PCFXCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=BootableCDHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'nec-pc-fx', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='nec_pcfx'),
+    converter=optical_converter('chd-cd', 'nec-pc-fx', 'nrg', 'ccd', 'cue', 'toc', 'mds'),
 ):
     '''NEC PC-FX disc images in CHD format.'''
     __slots__ = ()

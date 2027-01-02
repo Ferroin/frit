@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM format classes for Atari Jaguar CD disc images.'''
@@ -461,7 +461,7 @@ class AtariJaguarCDCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=RAJaguarCDHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'atari-jaguar-cd', 'nrg', 'ccd', 'cdi', 'cue', 'toc', 'mds', plugin_id='atari_jaguarcd'),
+    converter=optical_converter('chd-cd', 'atari-jaguar-cd', 'nrg', 'ccd', 'cdi', 'cue', 'toc', 'mds'),
 ):
     '''Class for Atari Jaguar CD disc images in CHD format.
 

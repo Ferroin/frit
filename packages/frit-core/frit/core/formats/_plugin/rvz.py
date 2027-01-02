@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Configuration and lifecycle management for built-in plugins that convert to RVZ.'''
@@ -6,23 +6,32 @@
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ...plugin import FormatPlugin, FormatPluginConfig, PluginKind, ROMInfoCacheAction, active_plugin_config
+from .conversion import LegacyConversionConfig
+from ...plugin import FormatPlugin, PluginKind, ROMInfoCacheAction
 from ...registry import FORMAT_REGISTRY
 from ...rom.optical.rvz import RVZ_DEFAULT_CHUNK_SIZE, RVZ_DEFAULT_COMPRESSION, RVZCompression, validate_rvz_chunk_size, validate_rvz_compression
 lazy from .cache import crossed_release
 
 if TYPE_CHECKING:
-    from typing import Self
+    from collections.abc import Mapping
+    from typing import Any, Final, Self
+
+    from ...rom.base import ROM
+    from ...types.options import OptionValue
+
+_ALIASES: Final = frozendict({'compression': 'rvz_compression', 'block-size': 'rvz_block_size'})
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class RVZPluginConfig(FormatPluginConfig):
+class RVZPluginConfig(LegacyConversionConfig):
     '''Configuration for plugins that convert disc images to RVZ.'''
 
     rvz_compression: str | RVZCompression = field(default=RVZ_DEFAULT_COMPRESSION, doc=(
+        'Deprecated, use the `compression` conversion option. '
         'Compression algorithm used for RVZ images: `none`, `bzip2`, `lzma`, `lzma2`, or `zstd`, matched ignoring case.'
     ))
     rvz_block_size: int = field(default=RVZ_DEFAULT_CHUNK_SIZE, doc=(
+        'Deprecated, use the `block-size` conversion option. '
         'Uncompressed block size of RVZ images in bytes. Values below 2MiB must be a power of two of at least 32KiB, and '
         'larger values must be a multiple of 2MiB.'
     ))
@@ -31,16 +40,15 @@ class RVZPluginConfig(FormatPluginConfig):
         super(RVZPluginConfig, self).__post_init__()
         object.__setattr__(self, 'rvz_compression', validate_rvz_compression(self.rvz_compression))
         object.__setattr__(self, 'rvz_block_size', validate_rvz_chunk_size(self.rvz_block_size))
+        self._warn_legacy('rvz_compression', 'rvz_block_size')
 
+    def _legacy_value(self: Self, name: str) -> OptionValue:
+        value = getattr(self, name)
+        return value.name.lower() if isinstance(value, RVZCompression) else value
 
-def get_rvz_options(plugin_id: str) -> tuple[RVZCompression, int]:
-    '''Return the ``(compression, block_size)`` for RVZ conversion configured for the built-in plugin `plugin_id`.
-
-       The configuration of the plugin loaded by the active plugin manager is used, or the defaults if it is not loaded.'''
-    config = active_plugin_config('frit.core.formats', plugin_id)
-    if isinstance(config, RVZPluginConfig):
-        return validate_rvz_compression(config.rvz_compression), config.rvz_block_size
-    return RVZ_DEFAULT_COMPRESSION, RVZ_DEFAULT_CHUNK_SIZE
+    def _legacy_options(self: Self, fmt: Any, source: ROM | None, options: Mapping[str, object]) -> Mapping[str, str]:
+        converter = fmt.META.converter
+        return _ALIASES if converter is not None and _ALIASES.keys() <= converter.options.keys() else frozendict()
 
 
 class GameCubePlugin(
@@ -51,7 +59,7 @@ class GameCubePlugin(
     registry=lambda: FORMAT_REGISTRY,
     modules=('frit.core.formats.nintendo.gamecube',),
 ):
-    '''Provide the GameCube formats, with the RVZ conversion options returned by get_rvz_options() as configuration.'''
+    '''Provide the GameCube formats, with the deprecated RVZ conversion options as configuration.'''
 
     __slots__ = ()
 

@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM format classes for Fujitsu FM Towns floppy disk images.
@@ -409,7 +409,7 @@ class FMTownsCHD(
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
     converter=optical_converter(
-        'chd-cd', 'fujitsu-fm-towns', 'ccd', 'cue', 'iso', 'isz', 'mds', 'nrg', 'toc', plugin_id='fujitsu_fmtowns',
+        'chd-cd', 'fujitsu-fm-towns', 'ccd', 'cue', 'iso', 'isz', 'mds', 'nrg', 'toc',
     ),
 ):
     '''FM Towns CD-ROM disc images in MAME CHD format.'''

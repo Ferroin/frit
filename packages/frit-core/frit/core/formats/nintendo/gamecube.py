@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM classes for Nintendo GameCube Game Disc images.
@@ -518,7 +518,6 @@ class GameCubeRVZ(
     lr_crc=LibRetroGameCubeSerial,
     converter=optical_converter(
         'rvz', 'nintendo-gamecube', 'ciso', 'gcz', 'iso', 'isz', 'wia', 'nkit-iso', 'nkit-gcz', 'tgc',
-        plugin_id='nintendo_gamecube',
     ),
 ):
     '''GameCube disc images in RVZ format.'''

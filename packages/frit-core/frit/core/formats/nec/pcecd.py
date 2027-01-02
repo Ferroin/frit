@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM classes for NEC CD-ROM², Super CD-ROM², and TurboGrafx-CD disc images.
@@ -586,7 +586,7 @@ class CDROM2CHD(
     ra_hash=RACDROM2Hash,
     lr_crc=LibRetroSerial,
     tuning=ROMTuning(chd=CHDTuning(hash_window_bytes=4 * 1024 * 1024, hunks_per_thread=64)),
-    converter=optical_converter('chd-cd', 'nec-pc-engine-cd', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='nec_pcecd'),
+    converter=optical_converter('chd-cd', 'nec-pc-engine-cd', 'nrg', 'ccd', 'cue', 'toc', 'mds'),
 ):
     '''CD-ROM² disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()
