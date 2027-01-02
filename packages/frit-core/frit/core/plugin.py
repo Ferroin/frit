@@ -22,12 +22,13 @@ lazy from threading import Lock, RLock
 lazy from weakref import ref as weakref
 
 from .types.exceptions import FRITException
+lazy from .types.options import OptionValue
 lazy from .types.warnings import PluginWarning
 lazy from .util import warn_with_cause
 
 _LOGGER: Final = logging.getLogger(__name__)
 
-PLUGIN_API_VERSION: Final = (1, 7)
+PLUGIN_API_VERSION: Final = (1, 8)
 '''Major and minor version of the plugin API provided by this module.
 
    Breaking changes increment the major and reset the minor to zero, and require a frit.core major release.
@@ -323,6 +324,34 @@ def path_options(schema: type, /) -> frozenset[str]:
     return frozenset(f.name for f in fields(schema) if f.metadata.get('frit.path')) if is_dataclass(schema) else frozenset()
 
 
+def _conversion_options(fmt_id: object, options: object) -> frozendict[str, OptionValue]:
+    '''Check the types of the conversion options configured for a format, and return them in an immutable form.
+
+       Which options the format has is only checked once the formats of the plugin are known.'''
+    if not isinstance(fmt_id, str):
+        raise TypeError(f'conversion must be keyed by format ID, not {fmt_id!r}')
+
+    if not isinstance(options, Mapping):
+        raise TypeError(f'the conversion options of format {fmt_id} must be a mapping of option names to values, not {options!r}')
+
+    ret: dict[str, OptionValue] = {}
+
+    for name, value in options.items():
+        if not isinstance(name, str):
+            raise TypeError(f'the conversion options of format {fmt_id} must be keyed by option name, not {name!r}')
+
+        if isinstance(value, (bool, int, str)):
+            ret[name] = value
+        elif isinstance(value, Sequence) and not isinstance(value, bytes) and all(isinstance(item, str) for item in value):
+            ret[name] = tuple(value)
+        else:
+            raise TypeError(
+                f'the conversion option {name!r} of format {fmt_id} must be a boolean, integer, string, or list of strings, not {value!r}',
+            )
+
+    return frozendict(ret)
+
+
 @dataclass(kw_only=True, frozen=True, slots=True)
 class FormatPluginConfig:
     '''Configuration accepted by format plugins that do not declare their own configuration.'''
@@ -335,6 +364,11 @@ class FormatPluginConfig:
     preferred_extensions: Mapping[str, str] = field(default=frozendict(), doc=(
         'File extensions, including the leading dot, to use when choosing the names of files written in formats provided by the '
         'plugin, keyed by canonical format ID, replacing the extensions they normally get. Filename parsers do not accept this.'
+    ))
+    # Options that are not listed have the default declared by the converter of the format.
+    conversion: Mapping[str, Mapping[str, OptionValue]] = field(default=frozendict(), doc=(
+        'Options to use when converting ROMs to formats provided by the plugin, keyed by canonical format ID, unless others are '
+        'given for a conversion. Each is a mapping of the conversion options listed by `frit rom format info` to their values.'
     ))
 
     def __post_init__(self: Self) -> None:
@@ -365,6 +399,26 @@ class FormatPluginConfig:
                 raise TypeError(f'the preferred extension of format {fmt_id} must be a string, not {extension!r}')
 
         object.__setattr__(self, 'preferred_extensions', frozendict(self.preferred_extensions))
+
+        if not isinstance(self.conversion, Mapping):
+            raise TypeError(f'conversion must be a mapping of format IDs to conversion options, not {self.conversion!r}')
+
+        object.__setattr__(self, 'conversion', frozendict({
+            fmt_id: _conversion_options(fmt_id, options) for fmt_id, options in self.conversion.items()
+        }))
+
+    def conversion_defaults(
+        self: Self, fmt: Any, source: Any = None, options: Mapping[str, object] = frozendict(), /,
+    ) -> Mapping[str, OptionValue]:
+        '''Return the configured options for converting to `fmt`, which is a ROM format provided by the plugin.
+
+           `source` is the ROM being converted, or None to only get the
+           options that do not depend on it. `options` holds the options
+           given for the conversion, which override the returned ones.
+
+           Plugins MAY override this to support other ways of configuring
+           conversion options.'''
+        return self.conversion.get(fmt.META.id, frozendict())
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -439,17 +493,46 @@ def validate_format_priorities(plugin: type[FormatPlugin[Any]], config: object, 
     _check_priority_ids(plugin.KIND, configured, formats)
 
 
+def _check_conversion_options(kind: PluginKind, configured: Mapping[str, Mapping[str, OptionValue]], formats: tuple[Any, ...]) -> None:
+    if not configured:
+        return
+
+    if kind is not PluginKind.ROM:
+        raise PluginException('Conversion options can only be given for ROM formats.')
+
+    provided = {_format_id(kind, fmt): fmt for fmt in formats}
+
+    if unknown := configured.keys() - provided.keys():
+        raise PluginException(f'Conversion options given for formats not provided by the plugin: {", ".join(sorted(unknown))}')
+
+    for fmt_id, options in configured.items():
+        # Compound formats have no converter.
+        converter = getattr(provided[fmt_id].META, 'converter', None)
+
+        if not converter:
+            raise PluginException(f'Conversion options given for format {fmt_id}, which other formats cannot be converted to')
+
+        try:
+            converter.check_options(options)
+        except (TypeError, ValueError) as exc:
+            raise PluginException(f'Invalid conversion options for format {fmt_id}: {exc}') from exc
+
+
 def validate_format_options(plugin: type[FormatPlugin[Any]], config: object, /) -> None:
-    '''Check the configured priorities and preferred extensions against the plugin's formats without registering them.'''
+    '''Check the configured priorities, preferred extensions, and conversion options against the plugin's formats.
+
+       The formats are not registered.'''
     validate_format_priorities(plugin, config)
     extensions: Mapping[str, str] = getattr(config, 'preferred_extensions', frozendict())
-    if not extensions:
+    conversion: Mapping[str, Mapping[str, OptionValue]] = getattr(config, 'conversion', frozendict())
+    if not extensions and not conversion:
         return
 
     formats = _read_format_classes(plugin)
     if formats is None:
         raise PluginException('Format declarations are still being imported.')
     _check_preferred_extensions(plugin.KIND, extensions, formats)
+    _check_conversion_options(plugin.KIND, conversion, formats)
 
 
 class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
@@ -576,6 +659,7 @@ class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
         try:
             _check_priority_ids(cls.KIND, set(priorities), declaration.formats)
             _check_preferred_extensions(cls.KIND, extensions, declaration.formats)
+            _check_conversion_options(cls.KIND, getattr(self.config, 'conversion', frozendict()), declaration.formats)
             for fmt in declaration.formats:
                 # Registries written for older versions of the plugin API do not accept every option.
                 options: dict[str, Any] = {}
@@ -1978,6 +2062,23 @@ class PluginManager:
             ident = (modname, plugin_id)
             return self._plugins.get(ident) if self._states.get(ident) is PluginState.LOADED else None
 
+    def format_provider(self: Self, fmt: object, /) -> FormatPlugin[Any] | None:
+        '''Return the LOADED plugin that provides a format, or None if there is none.
+
+           Only plugins that are subclasses of FormatPlugin are
+           considered. Plugins are not loaded by this.'''
+        with self._locked():
+            loaded = tuple(
+                plugin for ident, plugin in self._plugins.items()
+                if self._states.get(ident) is PluginState.LOADED and isinstance(plugin, FormatPlugin)
+            )
+
+        for plugin in loaded:
+            if any(provided is fmt for provided in _read_format_classes(type(plugin)) or ()):
+                return plugin
+
+        return None
+
     @contextmanager
     def activate(self: Self) -> Iterator[Self]:
         '''Make this manager the one `active_plugin_manager()` returns in the current context until the block exits.
@@ -2109,6 +2210,25 @@ def active_plugin_config(modname: str, plugin_id: str) -> object:
     return None if plugin is None else plugin.config
 
 
+def conversion_defaults(
+    fmt: Any, source: Any = None, options: Mapping[str, object] = frozendict(), /,
+) -> Mapping[str, OptionValue]:
+    '''Return the conversion options configured for a ROM format by the plugin of the active plugin manager that provides it.
+
+       `source` and `options` are as described for `FormatPluginConfig.conversion_defaults()`. An empty mapping is
+       returned if none are configured, or if the plugin is not loaded. See `active_plugin_manager()`.'''
+    provider = active_plugin_manager().format_provider(fmt)
+
+    if provider is None:
+        return frozendict()
+
+    if isinstance(provider.config, FormatPluginConfig):
+        return provider.config.conversion_defaults(fmt, source, options)
+
+    configured: Mapping[str, Mapping[str, OptionValue]] = getattr(provider.config, 'conversion', frozendict())
+    return configured.get(fmt.META.id, frozendict())
+
+
 def load_plugin_module(
     modname: str,
     config: Mapping[str, Mapping[str, Any]] = frozendict(),
@@ -2191,5 +2311,6 @@ __all__: Final = (
     'validate_format_priorities',
     'validate_plugin_module',
     'active_plugin_manager',
+    'conversion_defaults',
     'active_plugin_config',
 )

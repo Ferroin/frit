@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Path handling code for frit.
@@ -28,6 +28,7 @@ lazy from threading import Lock, RLock
 from ..types.cache import Cache, KeyedLock
 from ..types.format import FormatBase, FormatMatch, _FormatMeta
 from ..types.info import InfoDict, ObjectInfo
+from ..types.options import option_info
 lazy from .expansion import get_max_expanded_size
 lazy from ..registry import CONTAINER_REGISTRY
 lazy from ..types.exceptions import InvalidPath
@@ -309,20 +310,9 @@ class _ContainerMeta(_FormatMeta):
 
     @property
     def info(self: Self) -> InfoDict:
-        # The annotations are required for the nested dictionaries to be checked as InfoDict values.
-        flags: InfoDict = {}
-
-        for name, flag in self.create_flags.items():
-            entry: InfoDict = {'type': flag.type.__name__, 'default': flag.default, 'description': flag.doc}
-
-            if flag.choices:
-                entry['choices'] = flag.choices
-
-            flags[name] = entry
-
         return super().info | {
             'writable': self.writable,
-            'create_flags': flags,
+            'create_flags': {name: option_info(flag) for name, flag in self.create_flags.items()},
         }
 
 

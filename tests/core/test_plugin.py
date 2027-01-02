@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for frit.core.plugin.'''
@@ -40,6 +40,7 @@ lazy from frit.core.plugin import (
     format_plugin,
     validate_format_options,
 )
+lazy from frit.core.rom.convert import ConversionOption, ROMConverter
 lazy from frit.core.types.warnings import PluginWarning
 
 if TYPE_CHECKING:
@@ -1103,6 +1104,109 @@ def test_format_plugin_preferred_extensions_invalid(extensions: Any) -> None:
     '''The option MUST be a mapping of strings to strings.'''
     with pytest.raises(TypeError, match='preferred'):
         FormatPluginConfig(preferred_extensions=extensions)
+
+
+def _conversion_plugin(
+    monkeypatch: pytest.MonkeyPatch, registry: _ListRegistry, *, config: type | None = None,
+) -> type[FormatPlugin[Any]]:
+    '''Return a plugin that provides the formats `a1`, which has conversion options, `a2`, without a converter, and `a3`, without sources.'''
+    first, second, third = _id_formats(monkeypatch, '_frit_test_formats_a', 'a1', 'a2', 'a3')
+    first.META.converter = ROMConverter({'x': lambda *_: None}, {
+        'level': ConversionOption(type=int, default=3, doc='Level.'),
+        'codecs': ConversionOption(type=tuple, doc='Codecs.', choices=('p', 'q')),
+    })
+    second.META.converter = None
+    third.META.converter = ROMConverter()
+    plugin = format_plugin(
+        'test', module=_MODNAME, name='Test Formats', kind=PluginKind.ROM, registry=lambda: registry, modules=('_frit_test_formats_a',),
+    )
+    if config is not None:
+        plugin.META = replace(plugin.META, config=config)
+    return plugin
+
+
+def test_conversion_defaults(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Configured conversion options MUST be returned for the formats of the loaded plugin of the active manager only.'''
+    from frit.core.plugin import conversion_defaults
+
+    plugin = _conversion_plugin(monkeypatch, _ListRegistry())
+    _install_module(monkeypatch, {'test': plugin, 'kind': _KindPlugin})
+    formats = sys.modules['_frit_test_formats_a'].FORMATS
+    manager.load_plugin_module(_MODNAME, config={'test': {'conversion': {'a1': {'codecs': ['q', 'p'], 'level': 1}}}})
+
+    with manager.activate():
+        assert conversion_defaults(formats[0]) == {}
+        manager.load_plugins(PluginKind.ROM)
+        defaults = conversion_defaults(formats[0])
+        assert isinstance(defaults, frozendict)
+        assert defaults == {'codecs': ('q', 'p'), 'level': 1}
+        assert conversion_defaults(formats[1]) == {}
+        assert conversion_defaults(object()) == {}
+        assert type(manager.format_provider(formats[2])) is plugin
+
+    assert conversion_defaults(formats[0]) == {}
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _ConversionConfig:
+    '''Custom configuration for a format plugin, with a conversion option.'''
+    conversion: frozendict[str, frozendict[str, int]] = frozendict()
+
+
+def test_conversion_defaults_custom_config(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Configuration classes that do not inherit from FormatPluginConfig MUST also be able to hold conversion options.'''
+    from frit.core.plugin import conversion_defaults
+
+    _install_module(monkeypatch, {'test': _conversion_plugin(monkeypatch, _ListRegistry(), config=_ConversionConfig)})
+    formats = sys.modules['_frit_test_formats_a'].FORMATS
+    manager.load_plugin_module(_MODNAME, config={'test': {'conversion': {'a1': {'level': 1}}}})
+    manager.load_plugins(PluginKind.ROM)
+
+    with manager.activate():
+        assert conversion_defaults(formats[0]) == {'level': 1}
+        assert conversion_defaults(formats[1]) == {}
+
+
+@pytest.mark.parametrize(('conversion', 'message'), (
+    ({'zz': {}, 'b9': {}}, 'not provided by the plugin: b9, zz'),
+    ({'a2': {}}, 'format a2, which other formats cannot be converted to'),
+    ({'a3': {}}, 'format a3, which other formats cannot be converted to'),
+    ({'a1': {'speed': 1}}, "format a1: Unknown conversion option 'speed'"),
+    ({'a1': {'level': True}}, 'format a1: .* must be of type int'),
+    ({'a1': {'codecs': ['z']}}, "format a1: Invalid value 'z'"),
+))
+def test_format_plugin_conversion_refused(monkeypatch: pytest.MonkeyPatch, conversion: Any, message: str) -> None:
+    '''Options that are not valid MUST be refused, both when the configuration is checked and when the plugin is loaded.'''
+    registry = _ListRegistry()
+    config = FormatPluginConfig(conversion=conversion)
+    plugin = _conversion_plugin(monkeypatch, registry)
+
+    with pytest.raises(PluginException, match=message):
+        validate_format_options(plugin, config)
+
+    with pytest.raises(PluginException, match=message):
+        plugin(config).plugin_load()
+
+    assert registry.formats == []
+
+
+def test_naming_plugin_conversion() -> None:
+    '''Only ROM formats can be converted to with options, so other plugins MUST refuse them.'''
+    from frit.core.file.naming import FRIT_PLUGINS
+
+    plugin = cast('type[FormatPlugin[Any]]', FRIT_PLUGINS['nointro'])
+
+    with pytest.raises(PluginException, match='only be given for ROM formats'):
+        validate_format_options(plugin, FormatPluginConfig(conversion={'no-intro': {}}))
+
+
+@pytest.mark.parametrize('conversion', (
+    5, {1: {}}, {'a1': 5}, {'a1': {1: 1}}, {'a1': {'x': None}}, {'a1': {'x': 1.5}}, {'a1': {'x': b'p'}}, {'a1': {'x': ['p', 1]}},
+))
+def test_format_plugin_conversion_invalid(conversion: Any) -> None:
+    '''The option MUST be a mapping of format IDs to mappings of option names to supported types of values.'''
+    with pytest.raises(TypeError, match='conversion'):
+        FormatPluginConfig(conversion=conversion)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)

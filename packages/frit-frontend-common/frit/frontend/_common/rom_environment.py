@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''The environment that cached ROM information depends on: the active formats, and the plugins providing them.
@@ -46,8 +46,8 @@ class Environment:
 
        Both signatures cover the plugins that provide ROM, container, or
        patch formats or filename parsers, the plugins those require, the
-       configuration of all of them other than format priorities and
-       preferred extensions, the
+       configuration of all of them other than format priorities,
+       preferred extensions, and conversion options, the
        expanded size limit, and the compatibility revision. They are
        digests, so they do not reveal decryption keys. Plugin versions are
        not part of them, so that they can be compared separately.'''
@@ -185,9 +185,9 @@ def _snapshot(manager: PluginManager) -> tuple[Environment, _Configs | None]:
             continue
         versions[ident] = modules[info.module]
         config = info.config
-        # Preferred extensions only affect the names of files that are written.
+        # Preferred extensions only affect the names of files that are written, and conversion options only their contents.
         # The priorities of active formats are already part of `formats`, and those of filename parsers of `name_parsers`.
-        omit = ('priorities', 'preferred_extensions') if isinstance(plugin, FormatPlugin) else ()
+        omit = ('priorities', 'preferred_extensions', 'conversion') if isinstance(plugin, FormatPlugin) else ()
         described = is_dataclass(config) and not isinstance(config, type)
         values[ident] = _config_value(config, set(), omit) if described else repr(config)
         configs.append((plugin, config))

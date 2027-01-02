@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for the environment that cached ROM information depends on.'''
@@ -287,11 +287,12 @@ def test_revision_affects_both_signatures(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 @pytest.mark.usefixtures('isolated')
-def test_preferred_extensions_are_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Preferred extensions only name files that are written, so they MUST NOT change either signature, whether they are set or not.'''
+@pytest.mark.parametrize('option', ('preferred_extensions', 'conversion'))
+def test_output_options_are_ignored(monkeypatch: pytest.MonkeyPatch, option: str) -> None:
+    '''Options that only affect files that are written MUST NOT change either signature, whether they are set or not.'''
     environments = []
-    for extensions in ({}, {iNES.META.id: '.nes'}):
-        manager = _manager(monkeypatch, _NESPlugin, preferred_extensions=extensions)
+    for values in ({}, {iNES.META.id: '.nes' if option == 'preferred_extensions' else {}}):
+        manager = _manager(monkeypatch, _NESPlugin, **{option: values})
         with manager.activate():
             environments.append(current_environment())
         module.FORMAT_REGISTRY.unregister_owner(manager.loaded_plugin(_MODNAME, 'test'))
@@ -299,7 +300,7 @@ def test_preferred_extensions_are_ignored(monkeypatch: pytest.MonkeyPatch) -> No
     assert first.selection_signature == second.selection_signature
     assert first.content_signature == second.content_signature
     # Otherwise, an upgrade from a version without the option would make all entries of the cache outdated.
-    assert 'preferred_extensions' not in str(module._config_value(FormatPluginConfig(), set(), ('priorities', 'preferred_extensions')))
+    assert option not in str(module._config_value(FormatPluginConfig(), set(), ('priorities', 'preferred_extensions', 'conversion')))
 
 
 @pytest.mark.usefixtures('isolated')
