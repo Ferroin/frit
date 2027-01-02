@@ -236,7 +236,7 @@ A plugin module is an ordinary Python module matching the runtime-checkable `Fri
 - `FRIT_PLUGIN_VERSION`: module version string (used for logging, reporting, and ROM cache compatibility checks).
 
 `validate_plugin_module()` enforces that `major >= 1`, `0 <= minor <= 2**32 - 1`, `minimum <= maximum`, and
-`minimum <= PLUGIN_API_VERSION <= maximum` (currently `(1, 2)`). Version bounds are checked **before** invoking a
+`minimum <= PLUGIN_API_VERSION <= maximum` (currently `(1, 7)`). Version bounds are checked **before** invoking a
 `FRIT_PLUGINS` factory, so plugins can branch on `(major, minor)` and defer version-specific imports inside the factory.
 Each entry in the resulting mapping is validated against three rules:
 
@@ -779,7 +779,7 @@ the current design.
 
 #### 1. Core Plugin Framework
 
-- **`packages/frit-core/frit/core/plugin.py`**: defines `PLUGIN_API_VERSION` (`(1, 2)`), `PLUGIN_ENTRY_POINT_GROUP`,
+- **`packages/frit-core/frit/core/plugin.py`**: defines `PLUGIN_API_VERSION` (`(1, 7)`), `PLUGIN_ENTRY_POINT_GROUP`,
   `KEEP`, `FritPlugin`, `FormatPlugin`, `FormatPluginConfig`, `format_plugin()`, `FritPluginModule`,
   `ValidatedPluginModule`, `validate_plugin_module()`, `validate_format_priorities()`, `validate_format_options()`,
   `PluginKind`, `PluginState`, `PluginRef`, `PluginInfo`, `PluginModuleInfo`, `PluginConfigRequirement`,
