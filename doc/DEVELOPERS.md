@@ -353,6 +353,9 @@ matches = collection.match(rom, minimum=MatchKind.PARTIAL)
   Pass `MatchKind.IDENTIFIER` to leave them out.
 - `MatchSubject(rom, hashes)` matches files by the given hashes from `frit.core.dat.types.MATCH_HASHES` instead of the
   default `FILE_HASHES`. `DatabaseCollection.without_hashes()` returns the databases that record none of them.
+- If no database in a `DatabaseCollection` matches the data of a ROM at `PARTIAL` or stronger, the collection also looks for
+  its data without the header. Such matches have the derivation `HEADER_REMOVED`. Matching against a single `ROMDatabase`
+  does not do this. `MatchSubject(rom, match_headered=False)` turns it off.
 - DAT matching uses only the patched data of a patched ROM, including any match views derived from that data.
 - The `view` of each `ItemMatch` says where the matched data came from: `derivations` holds the `ViewDerivation` values
   that describe how it differs from the stored files, and `path` is the file it presents unchanged, if there is one.
@@ -393,7 +396,8 @@ path, identifies the ROM in the results.
 collection, with the positions of the files that are missing. It only asks whether the data is present, so unlike the
 other results, it does not depend on the accepted derivations, and also counts the tracks of a disc image that lacks
 others. `hashes` are those that the ROMs were matched by. Files that record none of them cannot be checked, and are
-listed separately. If some files of a ROM cannot be read, `MatchSubject.readable()` returns a subject with only the
+listed separately. `trimmed_only` and `headered_only` are the positions of the files that only trimmed ROMs or only ROMs
+with a header supply. If some files of a ROM cannot be read, `MatchSubject.readable()` returns a subject with only the
 others, and the errors.
 
 ### Concurrency, resource limits, exceptions, and warnings

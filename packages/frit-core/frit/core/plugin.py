@@ -1,4 +1,4 @@
-# Copyright (c) 2025-2026 Austin S. Hemmelgarn
+# Copyright (c) 2025-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Plugin API and support code for FRIT.'''
@@ -27,7 +27,7 @@ lazy from .util import warn_with_cause
 
 _LOGGER: Final = logging.getLogger(__name__)
 
-PLUGIN_API_VERSION: Final = (1, 6)
+PLUGIN_API_VERSION: Final = (1, 7)
 '''Major and minor version of the plugin API provided by this module.
 
    Breaking changes increment the major and reset the minor to zero, and require a frit.core major release.
