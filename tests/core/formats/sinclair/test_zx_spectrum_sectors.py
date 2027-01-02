@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for TeleDisk sectors and UDI tracks based on the format references.'''
@@ -69,9 +69,9 @@ def test_mount_edge_cases() -> None:
 
 
 def test_td0_edge_cases() -> None:
-    # Unsupported compression / volume
-    with pytest.raises(ValueError, match='Unsupported TeleDisk compression or volume'):
-        td0(BytesIO(b'td\x00' + bytes(9)))
+    # Unsupported volume
+    with pytest.raises(ValueError, match='Unsupported TeleDisk volume'):
+        td0(BytesIO(b'TD\x01' + bytes(9)))
 
     # Comment block (header[7] & 0x80) + skipped records (record[3] > 6, record[4] & 2) -> no readable sectors
     header = bytearray(12)

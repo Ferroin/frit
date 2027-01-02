@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM formats for Sinclair ZX Spectrum disks, tapes, snapshots, and screen dumps.'''
@@ -9,6 +9,7 @@ from functools import partial, reduce
 from operator import xor
 from typing import TYPE_CHECKING
 from zlib import crc32, decompressobj, error as ZlibError
+lazy import re
 
 from ..platform import Platform
 from ...rom.base import ROM, FileSizeConstraint, ROMFSImage, ROMMedia
@@ -21,12 +22,15 @@ from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.exceptions import BadHeader
 from ...rom.magnetic.base import MagneticMedia
 from ...rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
-from ...rom.magnetic.disk.td0 import td0_info
+from ...rom.magnetic.disk.td0 import open_td0, td0_info
+from ...rom.magnetic.disk.td0_convert import td0_converter
 from ...rom.magnetic.tape.csw import CSW_MAGIC, csw, inspect_csw
 from ...rom.magnetic.tape.tzx import TZX_MAGIC, _title, inspect_tzx, tzx
 from ...rom.validated import ValidatedImage
 from ...types.format import PRIORITY_EXTENSION, PRIORITY_HEURISTIC
 from ...util import iter_chunks, le_int, new_output, preserve_stream_position, read_bounded, skip_bounded
+lazy from ...rom.magnetic.disk.mfm import decode_mfm_sectors, track_reader
+lazy from ...rom.magnetic.disk.td0_convert import td0_from_fdi, td0_from_image, td0_from_mfm, td0_from_mfm_tracks, td0_track_from_mfm
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
@@ -34,6 +38,7 @@ if TYPE_CHECKING:
     from typing import Any, ClassVar, Final, Self
 
     from ...rom.base import ROMFSDir, ROMFSFile
+    from ...rom.magnetic.disk.td0 import TD0Disk
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
@@ -129,11 +134,12 @@ def _td0_sector(data: bytes, expected: int) -> bytes:
 
 
 def td0(source: ROBinary) -> ROMFSImage:
-    '''Mount a filesystem from an ordinary, single-volume TeleDisk image.'''
+    '''Mount a filesystem from a single-volume TeleDisk image.'''
+    source = open_td0(source)
     source.seek(0)
     header = read_bounded(source, 12)
     if header[:2] != b'TD' or header[2]:
-        raise ValueError('Unsupported TeleDisk compression or volume')
+        raise ValueError('Unsupported TeleDisk volume')
     if header[7] & 0x80:
         comment = read_bounded(source, 10)
         source.seek(le_int(comment, 2), 1)
@@ -181,12 +187,11 @@ def _mfm_sectors(track: bytes, clocks: bytes) -> Iterator[tuple[int, int, int]]:
             size = 0
 
 
-def udi(source: ROBinary) -> ROMFSImage:
-    '''Mount a filesystem from UDI tracks with standard MFM sector address marks.'''
+def _udi_tracks(source: ROBinary) -> Iterator[tuple[int, int, bytes, bytes, int | None]]:
+    '''Yield the cylinder, side, data, clock marks, and offset of the data of UDI tracks, which is None for compressed tracks.'''
     source.seek(0)
     header = read_bounded(source, 16)
     source.seek(le_int(header, 12, 4), 1)
-    sectors: _SectorMap = {}
     for cylinder in range(header[9] + 1):
         for side in range(header[10] + 1):
             kind = read_bounded(source, 1)[0]
@@ -198,7 +203,7 @@ def udi(source: ROBinary) -> ROMFSImage:
                 encoded_length = length + 1
                 length = le_int(read_bounded(source, 2), 0)
             if kind != 0:
-                raise ValueError('Unsupported UDI track encoding for filesystem access')
+                raise ValueError('Unsupported UDI track encoding')
             clock_bytes = (length + 7) // 8
             if compressed:
                 decoder = decompressobj()
@@ -212,10 +217,17 @@ def udi(source: ROBinary) -> ROMFSImage:
             else:
                 track = read_bounded(source, length)
                 clocks = read_bounded(source, clock_bytes)
-            for sector, start, size in _mfm_sectors(track, clocks):
-                extent = (_Extent(start=None, size=size, data=track[start:start + size]) if compressed
-                          else _Extent(start=offset + start, size=size))
-                sectors.setdefault((cylinder, side, sector), extent)
+            yield cylinder, side, track, clocks, None if compressed else offset
+
+
+def udi(source: ROBinary) -> ROMFSImage:
+    '''Mount a filesystem from UDI tracks with standard MFM sector address marks.'''
+    sectors: _SectorMap = {}
+    for cylinder, side, track, clocks, offset in _udi_tracks(source):
+        for sector, start, size in _mfm_sectors(track, clocks):
+            extent = (_Extent(start=None, size=size, data=track[start:start + size]) if offset is None
+                      else _Extent(start=offset + start, size=size))
+            sectors.setdefault((cylinder, side, sector), extent)
     return _mount(source, sectors)
 
 
@@ -1351,6 +1363,55 @@ class SAD(
     _signatures = ((0, SAD_MAGIC),)
 
 
+def _image_to_td0(rom: ROM, *, cylinders: int, sectors: int, sequential: bool = False) -> TD0Disk:
+    return td0_from_image(rom['patched'], cylinders=cylinders, sides=2, sectors=sectors, sector_size=512, sequential=sequential)
+
+
+def _fdi_to_td0(rom: ROM) -> TD0Disk:
+    return td0_from_fdi(rom['patched'])
+
+
+def _trd_to_td0(rom: ROM) -> TD0Disk:
+    source = rom['patched']
+    tracks, sides = _TRD_GEOMETRY[_at(source, 0x8e3, 1)[0]]
+    # TR-DOS records side 0 in the IDs of all sectors.
+    return td0_from_image(source, cylinders=tracks, sides=sides, sectors=16, sector_size=256, record_side=False)
+
+
+def _opd_to_td0(rom: ROM) -> TD0Disk:
+    source = rom['patched']
+    return td0_from_image(
+        source, cylinders=40, sides=source.size // 184320, sectors=18, sector_size=256, first=0, sequential=True,
+    )
+
+
+def _sad_to_td0(rom: ROM) -> TD0Disk:
+    source = rom['patched']
+    sides, tracks, sectors, units = _at(source, 18, 4)
+    if sides > 2 or units not in (2, 4, 8, 16):
+        raise ValueError('TeleDisk images cannot represent the geometry of the SAD image')
+    return td0_from_image(
+        source, cylinders=tracks, sides=sides, sectors=sectors, sector_size=units * 64, offset=22, sequential=True,
+    )
+
+
+def _udi_to_td0(rom: ROM) -> TD0Disk:
+    tracks = []
+    for cylinder, side, track, clocks, _offset in _udi_tracks(rom['patched']):
+        marks = [
+            match.end() for match in re.finditer(b'\xa1\xa1\xa1', track)
+            if all(clocks[index // 8] & (1 << (index % 8)) for index in range(*match.span()))
+        ]
+        tracks.append(td0_track_from_mfm(
+            cylinder, side, decode_mfm_sectors(marks, track_reader(track)),
+        ))
+    return td0_from_mfm_tracks(tracks, sides=1 + max(track.head for track in tracks))
+
+
+def _mfm_to_td0(rom: ROM) -> TD0Disk:
+    return td0_from_mfm(rom['patched'])
+
+
 class TD0(
     _SpectrumImage,
     name='Sinclair ZX Spectrum TeleDisk Disk Image (TD0)',
@@ -1360,6 +1421,18 @@ class TD0(
     platform=Platform.SINCLAIR_ZX_SPECTRUM,
     media_types=('Floppy Disk',),
     file_size=FileSizeConstraint(minimum=13),
+    converter=td0_converter({
+        'sinclair-zx-spectrum-d40': partial(_image_to_td0, cylinders=40, sectors=9),
+        'sinclair-zx-spectrum-d80': partial(_image_to_td0, cylinders=80, sectors=9),
+        'sinclair-zx-spectrum-fdi': _fdi_to_td0,
+        'sinclair-zx-spectrum-img': partial(_image_to_td0, cylinders=80, sectors=10, sequential=True),
+        'sinclair-zx-spectrum-mfm': _mfm_to_td0,
+        'sinclair-zx-spectrum-mgt': partial(_image_to_td0, cylinders=80, sectors=10),
+        'sinclair-zx-spectrum-opd': _opd_to_td0,
+        'sinclair-zx-spectrum-sad': _sad_to_td0,
+        'sinclair-zx-spectrum-trd': _trd_to_td0,
+        'sinclair-zx-spectrum-udi': _udi_to_td0,
+    }, td0),
 ):
     '''Sinclair ZX Spectrum teledisk disk image in TD0 format.'''
 

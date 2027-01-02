@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for the MCP tools that start and control jobs.'''
@@ -17,6 +17,8 @@ lazy import frit.frontend.mcp.tools._job as job_module
 lazy import frit.frontend.mcp.tools.manage as manage_module
 
 lazy from frit.core.dat.collection import DatabaseCollection
+lazy from frit.core.plugin import active_plugin_manager
+lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import ReflinkUnsupported
 lazy from frit.frontend._common import write
@@ -459,6 +461,48 @@ def test_convert(server: Server) -> None:
     assert (server.target / 'n64' / 'Zelda.z64').read_bytes() == synthetic_n64_rom()
     assert 'is not supported' in server.error(convert={'nintendo-64-native': 'sega-dreamcast-cue'})
     assert 'Unknown ROM format' in server.error(convert={'nintendo-64-native': 'no-such'})
+
+
+def test_convert_options(server: Server, get_test_data: Callable[[str], Path]) -> None:
+    '''Conversion options MUST be used for a format, or for a pair of formats, and invalid ones MUST be an error of the call.'''
+    (server.library.roms / 'Disc.chd').write_bytes(get_test_data('dreamcast-synthetic.chd').read_bytes())
+    chd, cue = 'sega-dreamcast-chd', 'sega-dreamcast-cue'
+    options = {cue: {'line-ending': 'crlf', 'bin-layout': 'session'}, f'{chd}={cue}': {'bin-layout': 'rom'}}
+    server.manage(dats=['none'], convert={chd: cue}, convert_options=options)
+
+    sheet, = server.target.rglob('*.cue')
+    assert sheet.read_bytes().count(b'FILE') == 1
+    assert b'\r\n' in sheet.read_bytes()
+    assert 'no conversion uses' in server.error(convert={chd: cue}, convert_options={chd: {'codecs': []}})
+    assert 'Unknown conversion option' in server.error(convert={chd: cue}, convert_options={cue: {'no-such': 1}})
+    assert 'Invalid options' in server.error(convert={chd: cue}, convert_options={cue: {'bin-layout': ['rom']}})
+
+
+@pytest.mark.parametrize(('options', 'ending'), (({}, True), ({'line-ending': None}, False)))
+def test_convert_options_null(
+    options: dict[str, None], ending: bool, server: Server, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''A null option MUST select the default of the format instead of the configured one, in all tools that convert ROMs.'''
+    source = server.library.roms / 'Disc.chd'
+    source.write_bytes(get_test_data('dreamcast-synthetic.chd').read_bytes())
+    chd, cue = 'sega-dreamcast-chd', 'sega-dreamcast-cue'
+    provider = active_plugin_manager().format_provider(FORMAT_REGISTRY[cue])
+    assert provider is not None
+    # The plugin is shared with other tests, and is not loaded again for the configuration of this server.
+    monkeypatch.setattr(type(provider.config), 'conversion_defaults', lambda *_: {'line-ending': 'crlf'})
+    output = server.target.with_name('output.cue')
+
+    async def convert(client: Client) -> None:
+        arguments = {'output_format': cue, 'file_path': str(source), 'output_path': str(output), 'options': options}
+        result = await client.call_tool('rom_convert', arguments)
+        assert not result.is_error, result.content
+
+    server.run(convert)
+    server.manage(dats=['none'], convert={chd: cue}, convert_options={cue: options})
+
+    sheet, = server.target.rglob('*.cue')
+    for path in (output, sheet):
+        assert (b'\r\n' in path.read_bytes()) is ending
 
 
 @pytest.mark.parametrize(('arguments', 'untrimmed'), (({}, True), ({'untrim': True}, True), ({'untrim': False}, False)))

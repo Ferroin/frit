@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Parsing, schema canonicalization, formatting, and lookup of configuration key paths.
@@ -6,7 +6,7 @@
 Key paths select values within a frit configuration document using Python and JSON access syntax:
 
 - Dot-separated identifiers (`cache.rom.max-size` or `cache.rom.max_size`).
-- Single- or double-quoted string keys in brackets (`plugins["frit.core.formats"].nintendo_wii.rvz_compression`),
+- Single- or double-quoted string keys in brackets (`plugins["frit.core.formats"].nintendo_wii.wii_common_key`),
   which are required when a mapping key contains dots, brackets, whitespace, or other non-identifier characters.
 - Signed integer indices in brackets (`hashes[0]`, `hashes[-1]`) selecting an item of a list or tuple.
 - Terminal write-only list operators `[]` (`ListWriteOp.APPEND`, appending a single element) and `[+]`

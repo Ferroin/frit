@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for frit.core.plugin.'''
@@ -40,6 +40,7 @@ lazy from frit.core.plugin import (
     format_plugin,
     validate_format_options,
 )
+lazy from frit.core.rom.convert import ConversionOption, ROMConverter
 lazy from frit.core.types.warnings import PluginWarning
 
 if TYPE_CHECKING:
@@ -1103,6 +1104,109 @@ def test_format_plugin_preferred_extensions_invalid(extensions: Any) -> None:
     '''The option MUST be a mapping of strings to strings.'''
     with pytest.raises(TypeError, match='preferred'):
         FormatPluginConfig(preferred_extensions=extensions)
+
+
+def _conversion_plugin(
+    monkeypatch: pytest.MonkeyPatch, registry: _ListRegistry, *, config: type | None = None,
+) -> type[FormatPlugin[Any]]:
+    '''Return a plugin that provides the formats `a1`, which has conversion options, `a2`, without a converter, and `a3`, without sources.'''
+    first, second, third = _id_formats(monkeypatch, '_frit_test_formats_a', 'a1', 'a2', 'a3')
+    first.META.converter = ROMConverter({'x': lambda *_: None}, {
+        'level': ConversionOption(type=int, default=3, doc='Level.'),
+        'codecs': ConversionOption(type=tuple, doc='Codecs.', choices=('p', 'q')),
+    })
+    second.META.converter = None
+    third.META.converter = ROMConverter()
+    plugin = format_plugin(
+        'test', module=_MODNAME, name='Test Formats', kind=PluginKind.ROM, registry=lambda: registry, modules=('_frit_test_formats_a',),
+    )
+    if config is not None:
+        plugin.META = replace(plugin.META, config=config)
+    return plugin
+
+
+def test_conversion_defaults(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Configured conversion options MUST be returned for the formats of the loaded plugin of the active manager only.'''
+    from frit.core.plugin import conversion_defaults
+
+    plugin = _conversion_plugin(monkeypatch, _ListRegistry())
+    _install_module(monkeypatch, {'test': plugin, 'kind': _KindPlugin})
+    formats = sys.modules['_frit_test_formats_a'].FORMATS
+    manager.load_plugin_module(_MODNAME, config={'test': {'conversion': {'a1': {'codecs': ['q', 'p'], 'level': 1}}}})
+
+    with manager.activate():
+        assert conversion_defaults(formats[0]) == {}
+        manager.load_plugins(PluginKind.ROM)
+        defaults = conversion_defaults(formats[0])
+        assert isinstance(defaults, frozendict)
+        assert defaults == {'codecs': ('q', 'p'), 'level': 1}
+        assert conversion_defaults(formats[1]) == {}
+        assert conversion_defaults(object()) == {}
+        assert type(manager.format_provider(formats[2])) is plugin
+
+    assert conversion_defaults(formats[0]) == {}
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _ConversionConfig:
+    '''Custom configuration for a format plugin, with a conversion option.'''
+    conversion: frozendict[str, frozendict[str, int]] = frozendict()
+
+
+def test_conversion_defaults_custom_config(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Configuration classes that do not inherit from FormatPluginConfig MUST also be able to hold conversion options.'''
+    from frit.core.plugin import conversion_defaults
+
+    _install_module(monkeypatch, {'test': _conversion_plugin(monkeypatch, _ListRegistry(), config=_ConversionConfig)})
+    formats = sys.modules['_frit_test_formats_a'].FORMATS
+    manager.load_plugin_module(_MODNAME, config={'test': {'conversion': {'a1': {'level': 1}}}})
+    manager.load_plugins(PluginKind.ROM)
+
+    with manager.activate():
+        assert conversion_defaults(formats[0]) == {'level': 1}
+        assert conversion_defaults(formats[1]) == {}
+
+
+@pytest.mark.parametrize(('conversion', 'message'), (
+    ({'zz': {}, 'b9': {}}, 'not provided by the plugin: b9, zz'),
+    ({'a2': {}}, 'format a2, which other formats cannot be converted to'),
+    ({'a3': {}}, 'format a3, which other formats cannot be converted to'),
+    ({'a1': {'speed': 1}}, "format a1: Unknown conversion option 'speed'"),
+    ({'a1': {'level': True}}, 'format a1: .* must be of type int'),
+    ({'a1': {'codecs': ['z']}}, "format a1: Invalid value 'z'"),
+))
+def test_format_plugin_conversion_refused(monkeypatch: pytest.MonkeyPatch, conversion: Any, message: str) -> None:
+    '''Options that are not valid MUST be refused, both when the configuration is checked and when the plugin is loaded.'''
+    registry = _ListRegistry()
+    config = FormatPluginConfig(conversion=conversion)
+    plugin = _conversion_plugin(monkeypatch, registry)
+
+    with pytest.raises(PluginException, match=message):
+        validate_format_options(plugin, config)
+
+    with pytest.raises(PluginException, match=message):
+        plugin(config).plugin_load()
+
+    assert registry.formats == []
+
+
+def test_naming_plugin_conversion() -> None:
+    '''Only ROM formats can be converted to with options, so other plugins MUST refuse them.'''
+    from frit.core.file.naming import FRIT_PLUGINS
+
+    plugin = cast('type[FormatPlugin[Any]]', FRIT_PLUGINS['nointro'])
+
+    with pytest.raises(PluginException, match='only be given for ROM formats'):
+        validate_format_options(plugin, FormatPluginConfig(conversion={'no-intro': {}}))
+
+
+@pytest.mark.parametrize('conversion', (
+    5, {1: {}}, {'a1': 5}, {'a1': {1: 1}}, {'a1': {'x': None}}, {'a1': {'x': 1.5}}, {'a1': {'x': b'p'}}, {'a1': {'x': ['p', 1]}},
+))
+def test_format_plugin_conversion_invalid(conversion: Any) -> None:
+    '''The option MUST be a mapping of format IDs to mappings of option names to supported types of values.'''
+    with pytest.raises(TypeError, match='conversion'):
+        FormatPluginConfig(conversion=conversion)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -2369,36 +2473,35 @@ def test_active_plugin_config(monkeypatch: pytest.MonkeyPatch, manager: PluginMa
 
 def test_builtin_plugin_options(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Built-in plugin options MUST come from the plugins loaded by the active manager, and only while they are loaded.'''
-    from frit.core.formats._plugin.chd import get_cd_options, get_dvd_options
     from frit.core.formats._plugin.psp import npdrm_keys
-    from frit.core.formats._plugin.rvz import get_rvz_options
     from frit.core.formats._plugin.wii import wii_keys
-    from frit.core.rom.optical.chd.cd import DEFAULT_CD_CODECS, DEFAULT_CD_HUNK_SIZE
-    from frit.core.rom.optical.chd.dvd import DEFAULT_DVD_CODECS, DEFAULT_DVD_HUNK_SIZE
-    from frit.core.rom.optical.rvz import RVZ_DEFAULT_CHUNK_SIZE, RVZ_DEFAULT_COMPRESSION, RVZCompression
+    from frit.core.formats.nintendo.gamecube import GameCubeRVZ
+    from frit.core.formats.nintendo.wii import WiiRVZ
+    from frit.core.formats.sony.ps2 import PlayStation2CHD, PlayStation2CHDCD
+    from frit.core.formats.sony.psp import PSPCHD
+    from frit.core.plugin import conversion_defaults
     from tests.helpers import private_rom_plugin
 
     key = bytes(range(16))
-    defaults = {
-        'chd': ((DEFAULT_CD_CODECS, DEFAULT_CD_HUNK_SIZE), (DEFAULT_DVD_CODECS, DEFAULT_DVD_HUNK_SIZE)),
-        'rvz': (RVZ_DEFAULT_COMPRESSION, RVZ_DEFAULT_CHUNK_SIZE),
-    }
-    observed = {
-        'sony_ps2': lambda: (get_cd_options('sony_ps2'), get_dvd_options('sony_ps2')),
-        'nintendo_gamecube': lambda: get_rvz_options('nintendo_gamecube'),
-        'nintendo_wii': lambda: (get_rvz_options('nintendo_wii'), wii_keys()),
-        'sony_psp': lambda: (get_dvd_options('sony_psp'), npdrm_keys()),
+    cd = {'codecs': ('cdlz', 'cdzl', 'cdfl'), 'hunk-size': 19584}
+    dvd = {'codecs': ('lzma', 'zlib', 'huff', 'flac'), 'hunk-size': 4096}
+    rvz = {'compression': 'zstd', 'block-size': 0x20000}
+    observed: dict[str, Callable[[], object]] = {
+        'sony_ps2': lambda: (conversion_defaults(PlayStation2CHDCD), conversion_defaults(PlayStation2CHD)),
+        'nintendo_gamecube': lambda: conversion_defaults(GameCubeRVZ),
+        'nintendo_wii': lambda: (conversion_defaults(WiiRVZ), wii_keys()),
+        'sony_psp': lambda: (conversion_defaults(PSPCHD), npdrm_keys()),
     }
     global_values = {pid: get() for pid, get in observed.items()}
-    cases = (
+    cases: tuple[tuple[str, dict[str, object], object, object], ...] = (
         ('sony_ps2', {'chd_cd_compression': ['cdzl'], 'chd_dvd_compression': ['zstd']},
-         ((('cdzl',), DEFAULT_CD_HUNK_SIZE), (('zstd',), DEFAULT_DVD_HUNK_SIZE)), defaults['chd']),
-        ('nintendo_gamecube', {'rvz_compression': 'bzip2'}, (RVZCompression.BZIP2, RVZ_DEFAULT_CHUNK_SIZE), defaults['rvz']),
+         ({**cd, 'codecs': ('cdzl',)}, {**dvd, 'codecs': ('zstd',)}), ({}, {})),
+        ('nintendo_gamecube', {'rvz_compression': 'bzip2'}, {**rvz, 'compression': 'bzip2'}, {}),
         ('nintendo_wii', {'rvz_block_size': 0x8000, 'vwii_common_key': key.hex()},
-         ((RVZ_DEFAULT_COMPRESSION, 0x8000), (None, None, key)), (defaults['rvz'], (None, None, None))),
+         ({**rvz, 'block-size': 0x8000}, (None, None, key)), ({}, (None, None, None))),
         ('sony_psp', {'chd_dvd_compression': ['zstd'], **dict.fromkeys(('kirk_38', 'kirk_39', 'kirk_63', 'amctrl_1cd4', 'amctrl_1ce4',
                                                                        'amctrl_1cf4'), key.hex())},
-         ((('zstd',), DEFAULT_DVD_HUNK_SIZE), (key,) * 6), (defaults['chd'][1], None)),
+         ({**dvd, 'codecs': ('zstd',)}, (key,) * 6), ({}, None)),
     )
 
     for pid, config, configured, unloaded in cases:

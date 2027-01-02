@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Fallback ROM classes for disc images that do not match any more specific format.
@@ -296,7 +296,7 @@ class GenericCHD(
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
     converter=optical_converter(
-        'chd-auto', 'unknown', 'nrg', 'ccd', 'cue', 'toc', 'iso9660', 'mds', 'udf', 'isz', plugin_id='fallback_disc',
+        'chd-auto', 'unknown', 'nrg', 'ccd', 'cue', 'toc', 'iso9660', 'mds', 'udf', 'isz',
     ),
 ):
     '''MAME CHD images that do not match any more specific format.

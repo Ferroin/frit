@@ -130,6 +130,59 @@ if their dataclass inherits from `FormatPluginConfig`, or has a `preferred_exten
 Code that names files should call `output_extension()` of the registry of the format, which takes all of this into account,
 instead of reading the metadata of the format.
 
+## Conversion options
+
+Starting with plugin API 1.8, a ROM format class can declare options for converting other formats to it, such as the
+compression to use. Pass `ConversionOption` objects by name as the `options` of the `ROMConverter` given as the
+`converter` class parameter. The conversion functions then get a mapping of options as a third argument:
+
+```python
+from frit.core.rom.convert import LINE_ENDING_OPTION, ConversionOption, ROMConverter, resolve_line_ending
+
+def convert(source, target, options):
+    newline = resolve_line_ending(options['line-ending'])
+    level = options.get('compression-level', 9)
+    ...
+
+def validate(options):
+    if not 1 <= options.get('compression-level', 1) <= 9:
+        raise ValueError('compression-level must be from 1 to 9')
+
+converter=ROMConverter(
+    {'example-raw': convert},
+    options={
+        'line-ending': LINE_ENDING_OPTION,
+        'compression-level': ConversionOption(type=int, doc='Compression level from 1 to 9. Defaults to 9.'),
+    },
+    validate_options=validate,
+)
+```
+
+- `type` is `bool`, `int`, `str`, or `tuple`, which stands for a tuple of strings. `choices` lists the accepted strings,
+  if they are limited to a fixed set.
+- `default` should give a widely compatible result. Leave it as `None` if the default depends on the source ROM or on other
+  options, and describe it in `doc`. The option is then missing from the mapping if it is not given. Options with a default
+  are always in the mapping.
+- `validate_options` is optional. It is called with the same mapping, before any file is read, to check ranges and
+  combinations of options. Raise `ValueError` for options that are not valid. Conversion functions have to check anything
+  that depends on the source ROM themselves, before they write any output.
+
+Conversion functions of a converter without `options` are called with two arguments, as in earlier versions.
+
+The options appear as `conversion_options` in the format information, and can be given to `ROM.convert()`:
+
+```python
+ExampleFormat.convert(rom, target, {'compression-level': 5})
+```
+
+Users can set other defaults with the `conversion` option of the plugin, which `ROM.convert()` applies unless it is called
+with `use_plugin_defaults=False`. Plugins that are subclasses of `FormatPlugin` support it if their configuration dataclass
+inherits from `FormatPluginConfig`, or has a `conversion` field of its own. A dataclass that inherits from
+`FormatPluginConfig` can also override `conversion_defaults()` to choose defaults based on the source ROM.
+
+Earlier versions do not have these classes and arguments, so a plugin module that uses them must set
+`FRIT_PLUGIN_API_MIN_VERSION = (1, 8)`.
+
 ## ROM structure probes
 
 Formats based on `frit.core.rom.flat.FlatROM` can override

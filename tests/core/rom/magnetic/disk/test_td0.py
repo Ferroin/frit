@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for shared Sydex TeleDisk (TD0) helpers.'''
@@ -6,12 +6,27 @@
 import struct
 
 from io import BytesIO
+from random import Random
 from struct import pack
 
 import pytest
 
 from frit.core.rom.header.exceptions import BadHeader
-from frit.core.rom.magnetic.disk.td0 import TD0Header, decode_td0_sector, read_td0_sectors, td0_crc, td0_info
+from frit.core.rom.magnetic.disk import td0
+from frit.core.rom.magnetic.disk.td0 import (
+    TD0Disk,
+    TD0Header,
+    TD0Sector,
+    TD0Track,
+    compress_td0,
+    decode_td0_sector,
+    encode_td0_disk,
+    open_td0,
+    read_td0_sectors,
+    td0_crc,
+    td0_info,
+)
+from frit.core.types.file import ROFileBase
 
 
 def _td0_header(
@@ -159,3 +174,99 @@ def test_teledisk_advanced_compression_metadata() -> None:
     metadata = td0_info(BytesIO(image), len(image))
     assert metadata['advanced_compression'] is True
     assert 'sectors' not in metadata
+
+
+def test_missing_teledisk_writer_payload() -> None:
+    sector = TD0Sector(cylinder=0, head=0, number=1, size_code=2, flags=0x20, data=None)
+    track = TD0Track(cylinder=0, head=0, fm=False, sectors=(sector,))
+    disk = TD0Disk(tracks=(track,), sides=1, comment=None, rate=0, drive=1, stepping=0, dos_only=False)
+    with pytest.raises(ValueError, match='without data'):
+        encode_td0_disk(disk)
+
+
+def test_empty_huffman_stream() -> None:
+    assert bytes(td0._decompress_td0(b'')) == b''
+
+
+def test_huffman_frequency_rescaling() -> None:
+    tree = td0._HuffmanTree()
+    for symbol in range(32768):
+        expected = symbol % 256
+        node = tree.parents[expected + td0._NODES]
+        bits = []
+        while node != td0._ROOT:
+            parent = tree.parents[node]
+            bits.append(node - tree.children[parent])
+            node = parent
+        assert tree.read_symbol(reversed(bits)) == expected
+    assert tree.frequencies[td0._ROOT] < 32768
+
+
+@pytest.mark.parametrize('data', (
+    b'', b'a', b'ab' * 700, bytes(20000), bytes(range(256)) * 20, Random(1).randbytes(9000),
+    Random(2).randbytes(3900) * 3, Random(3).randbytes(4036) * 2, Random(4).randbytes(4037) * 2,
+))
+def test_advanced_compression_round_trip(data: bytes) -> None:
+    decoded = bytes(td0._decompress_td0(compress_td0(data)))
+    assert decoded[:len(data)] == data
+    # Up to seven bits of padding may decode as one more symbol, which follows the end marker of an image.
+    assert len(decoded) - len(data) <= 60
+
+
+def test_open_td0() -> None:
+    '''Advanced compression MUST read as the same image without it, at any position.'''
+    sector = TD0Sector(cylinder=0, head=0, number=1, size_code=2, flags=0, data=bytes(range(256)) * 2)
+    disk = TD0Disk(
+        tracks=(TD0Track(cylinder=0, head=0, fm=True, sectors=(sector,)),), sides=1, comment=None, rate=0, drive=1, stepping=0, dos_only=False,
+    )
+    plain = encode_td0_disk(disk)
+    assert plain[14] == 0x80
+    source = BytesIO(plain)
+    assert open_td0(source) is source
+    source = BytesIO(encode_td0_disk(disk, advanced=True))
+    source.seek(5)
+    view = open_td0(source)
+    assert isinstance(view, ROFileBase)
+    assert source.tell() == 5
+    assert view.read(20) == plain[:20]
+    assert (view.seek(-10, 1), view.read(30), view.tell()) == (10, plain[10:40], 40)
+    end = view.seek(0, 2)
+    assert end >= len(plain)
+    assert view.read() == b''
+    assert view.seek(0) == 0
+    assert view.read()[:len(plain)] == plain
+    with pytest.raises(ValueError, match='whence'):
+        view.seek(0, 3)
+    with pytest.raises(ValueError, match='Negative'):
+        view.seek(-1)
+    assert view.name == 'TeleDisk records'
+    states = [view.closed]
+    view.close()
+    states.append(view.closed)
+    assert states == [False, True]
+    assert read_td0_sectors(source) == {(0, 0): {1: sector.data}}
+
+
+def test_open_td0_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ValueError, match=r'1\.x advanced'):
+        open_td0(BytesIO(_td0_header(sig=b'td', version=15) + b'\0'))
+    monkeypatch.setattr(td0, 'TD0_MAX_SIZE', 12)
+    for sig in (b'TD', b'td'):
+        image = BytesIO(_td0_header(sig=sig) + b'\xff')
+        with pytest.raises(ValueError, match='container size'):
+            open_td0(image)
+        assert read_td0_sectors(image) is None
+    # Other files are left to the caller to reject, and ordinary images of the maximum size are accepted.
+    other = BytesIO(bytes(13))
+    assert open_td0(other) is other
+    monkeypatch.setattr(td0, 'TD0_MAX_SIZE', 13)
+    ordinary = BytesIO(_td0_header() + b'\xff')
+    assert open_td0(ordinary) is ordinary
+
+
+def test_too_many_sectors() -> None:
+    sector = TD0Sector(cylinder=0, head=0, number=1, size_code=0, flags=0, data=bytes(128))
+    track = TD0Track(cylinder=0, head=0, fm=False, sectors=(sector,) * 255)
+    disk = TD0Disk(tracks=(track,), sides=1, comment=None, rate=0, drive=1, stepping=0, dos_only=False)
+    with pytest.raises(ValueError, match='Too many sectors'):
+        encode_td0_disk(disk)

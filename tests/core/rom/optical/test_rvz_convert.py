@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for GameCube and Wii disc image conversions to RVZ and RVZ plugin configuration.'''
@@ -220,3 +220,38 @@ def test_rvz_plugin_config_validation_and_reload(tmp_path: Path, monkeypatch: py
             rvz = RVZFile(f)
             assert rvz.compression is RVZCompression.BZIP2
             assert rvz.chunk_size == 0x8000
+
+
+@pytest.mark.parametrize(('compression', 'level'), (
+    (None, None), ('none', None), ('bzip2', None), ('bzip2', 1), ('lzma', 0), ('lzma2', 9), ('zstd', None), ('zstd', 19),
+))
+def test_rvz_options(tmp_path: Path, compression: str | None, level: int | None) -> None:
+    '''The compression, its level, and the block size MUST be configurable without changing the data.'''
+    data = build_gc_image(size=0x2_0000)
+    source = tmp_path / 'gc.iso'
+    source.write_bytes(data)
+    target = tmp_path / 'gc.rvz'
+    GameCubeRVZ.convert(GameCubeISO(source), target, {'compression': compression, 'compression-level': level, 'block-size': 0x1_0000})
+
+    with target.open('rb') as stream:
+        rvz = RVZFile(stream)
+        assert rvz.compression is RVZCompression[(compression or 'zstd').upper()]
+        assert rvz.chunk_size == 0x1_0000
+        defaults = {None: 5, 'none': 0, 'bzip2': 9, 'zstd': 5}
+        assert rvz.disc_header.compr_level == (defaults[compression] if level is None else level)
+    assert GameCubeRVZ(target)['data'].read(len(data)) == data
+
+
+@pytest.mark.parametrize(('options', 'error'), (
+    ({'compression': 'purge'}, "Invalid value 'purge'"),
+    ({'compression': 'none', 'compression-level': 1}, 'does not accept a compression level'),
+    ({'compression': 'bzip2', 'compression-level': 0}, 'from 1 to 9'),
+    ({'compression': 'lzma', 'compression-level': 10}, 'from 0 to 9'),
+    ({'compression-level': 23}, 'from 1 to 22'),
+    ({'block-size': 0x18000}, 'RVZ block size below 2 MiB must be a power of two'),
+))
+def test_rvz_invalid_options(options: dict[str, str | int], error: str) -> None:
+    '''Options that are not valid together MUST be rejected without needing a source.'''
+    assert WiiRVZ.META.converter is not None
+    with pytest.raises(ValueError, match=error):
+        WiiRVZ.META.converter.check_options(options)

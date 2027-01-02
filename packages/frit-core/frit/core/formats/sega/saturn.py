@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM classes for Sega Saturn disc images.
@@ -568,7 +568,7 @@ class SaturnCHD(
     ),
     ra_hash=RASaturnHash,
     lr_crc=LibRetroSaturnSerial,
-    converter=optical_converter('chd-cd', 'sega-saturn', 'nrg', 'ccd', 'cue', 'toc', 'iso', 'isz', 'mds', plugin_id='sega_saturn'),
+    converter=optical_converter('chd-cd', 'sega-saturn', 'nrg', 'ccd', 'cue', 'toc', 'iso', 'isz', 'mds'),
 ):
     '''Saturn disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()

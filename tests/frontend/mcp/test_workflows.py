@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for the MCP file and configuration workflows.'''
@@ -433,6 +433,35 @@ def test_rom_convert_multi_file_base64(workflows: dict[str, Callable[..., dict[s
     assert sorted(result['files']) == sorted([*names, 'output.cue'])
     assert base64.b64decode(result['files'][names[0]]) == track
     assert workflows['rom_convert']('3do-3do-chd', files=result['files'], filename=result['primary'])['result'] == chd
+
+
+def test_rom_convert_options(workflows: dict[str, Callable[..., dict[str, Any]]]) -> None:
+    '''Conversion options MUST be passed to the converter, and checked before the ROM is read.'''
+    convert = workflows['rom_convert']
+    layout = {'bin-layout': 'rom', 'line-ending': 'crlf'}
+    chd = convert('3do-3do-chd', files=_two_track_disc(), filename='disc.cue', options={'codecs': []})['result']
+    assert base64.b64decode(chd)[16:32] == bytes(16)
+    result = convert('3do-3do-cue', data=chd, filename='disc.chd', options=layout)['result']
+    assert sorted(result['files']) == ['output.bin', 'output.cue']
+    assert b'\r\n' in base64.b64decode(result['files']['output.cue'])
+
+    invalid: tuple[tuple[str, dict[str, object]], ...] = (
+        ('3do-3do-cue', {'no-such': 1}), ('3do-3do-cue', {'bin-layout': ['rom']}), ('3do-3do-chd', {'codecs': ['cdxx']}),
+    )
+    for target, options in invalid:
+        with pytest.raises(ToolError, match='Invalid options'):
+            convert(target, data='', filename='disc.iso', options=options)
+    with pytest.raises(ToolError, match='Conversion to unknown-raw is not supported'):
+        convert('unknown-raw', data='', filename='disc.iso')
+
+
+def test_rom_convert_source_dependent_options(workflows: dict[str, Callable[..., dict[str, Any]]]) -> None:
+    '''Options that turn out to be unusable for the given ROM MUST be reported with the reason.'''
+    convert = workflows['rom_convert']
+    with pytest.raises(ToolError, match='multiple of 2448 bytes for this type of CHD'):
+        convert('unknown-chd', files=_two_track_disc(), filename='disc.cue', format='unknown-cue', options={'hunk-size': 2048})
+    with pytest.raises(ToolError, match='requires a GD-ROM image'):
+        convert('unknown-chd', files=_two_track_disc(), filename='disc.cue', format='unknown-cue', options={'chd-type': 'gd'})
 
 
 def test_rom_convert_multi_file_size_limit(tmp_path: Path) -> None:

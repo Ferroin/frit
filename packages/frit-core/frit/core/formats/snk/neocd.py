@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM formats for SNK Neo Geo CD disc images.'''
@@ -191,7 +191,7 @@ class NeoGeoCDCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=BootableCDHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'snk-neo-geo-cd', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='snk_neocd'),
+    converter=optical_converter('chd-cd', 'snk-neo-geo-cd', 'nrg', 'ccd', 'cue', 'toc', 'mds'),
 ):
     '''SNK Neo Geo CD disc images in CHD format.'''
     __slots__ = ()

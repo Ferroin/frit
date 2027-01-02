@@ -479,7 +479,7 @@ invalid.
 `frit config get KEY` prints the configuration value or section at `KEY` in the selected `--output-format`. `KEY` uses
 Python/JSON-style paths: dot-separated identifiers (accepting both hyphenated configuration keys such as
 `cache.rom.max-size` and underscored Python field names such as `cache.rom.max_size`), quoted mapping
-keys in brackets for keys containing dots (such as `plugins["frit.core.formats"].nintendo_wii.rvz_compression`), and
+keys in brackets for keys containing dots (such as `plugins["frit.core.formats"].nintendo_wii.wii_common_key`), and
 signed integer list indices (such as `hashes[0]` or `hashes[-1]`). By default, or with `--effective`, it reads from the
 effective configuration with global command-line overrides applied. `--raw` reads only the value explicitly written in
 the configuration file, and `--default` reads the built-in default value (including declared defaults of plugin
@@ -750,9 +750,22 @@ CUE/BIN supports mixed-mode discs, stored pregaps, and Mode 2 Form 2 sectors. Th
 Dreamcast GD-ROM images in BIN/CUE or CHD format can be converted with `frit rom convert game.chd sega-dreamcast-gdi game.gdi`.
 The GDI sheet records absolute track LBAs and references one sibling file per track.
 Mode 1 data tracks use BIN files and audio tracks use RAW files.
-A stored pregap is included at the start of its track file and the sheet records its length as a byte offset.
+A stored pregap is included at the start of its track file and the sheet records its length as a byte offset. If tracks
+share a file, only the pregap of the first one is included.
 GameCube and Wii ISO targets write the decoded disc image. Wii NFS output marks its partitions as decrypted.
 Multi-disc PlayStation PBP images cannot be written to a single CUE sheet or ISO.
+
+`--flag NAME[=VALUE]`, which may also be spelled `--flags`, sets an option of the output format, and can be repeated.
+`frit rom format info FORMAT` lists the options as `conversion_options`, and the
+[configuration](../CONFIG.md#conversion-options) describes them and can change their defaults. Lists are separated by
+commas, and `NAME=` gives an empty list:
+
+```sh
+# Compress with Zstandard and FLAC only.
+frit rom convert game.cue sega-saturn-chd game.chd --flag codecs=cdzs,cdfl
+# Write a CUE sheet with a single BIN file and the line endings of Windows.
+frit rom convert game.chd sega-saturn-cue game.cue --flag bin-layout=rom --flag line-ending=crlf
+```
 
 See the [filesystem guide](rom-fs.md) for virtual paths, extraction examples, metadata, copy behavior, and mounting.
 

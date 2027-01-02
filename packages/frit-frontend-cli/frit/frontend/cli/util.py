@@ -1,4 +1,4 @@
-# Copyright (c) 2025-2026 Austin S. Hemmelgarn
+# Copyright (c) 2025-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Utilities for frit CLI commands.'''
@@ -8,7 +8,7 @@ import logging
 from contextlib import contextmanager
 from enum import Enum, IntEnum, unique
 from threading import Lock
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast, overload
 lazy import functools
 lazy import json
 lazy import multiprocessing
@@ -52,6 +52,8 @@ if TYPE_CHECKING:
     from frit.core.dat.collection import DatabaseCollection
     from frit.core.file.node import CreateFlag, CreateFlagValue
     from frit.core.file.patch import PatchStage
+    from frit.core.rom.convert import ConversionOption, ConversionOptionValue
+    from frit.core.types.options import OptionValue
 
     from .format_id import FormatRegistry
 
@@ -538,18 +540,44 @@ def dump_yaml(data: Any) -> str:
     )
 
 
+def _parse_list(raw: str) -> tuple[str, ...]:
+    '''Split a list of strings at its commas, without surrounding whitespace. Raises ValueError for empty items.'''
+    if not raw.strip():
+        return ()
+
+    items = tuple(item.strip() for item in raw.split(','))
+
+    if not all(items):
+        raise ValueError('Empty items are not allowed in a list')
+
+    return items
+
+
+@overload
 def parse_flags(
     declared: Mapping[str, CreateFlag], values: Sequence[str], kind: str, /, *, option: str = '--flags',
-) -> dict[str, CreateFlagValue]:
-    '''Parse `NAME[=VALUE]` items given with the option named by `option` against the flags a format declares.
+) -> dict[str, CreateFlagValue]: ...
+
+
+@overload
+def parse_flags(
+    declared: Mapping[str, ConversionOption], values: Sequence[str], kind: str, /, *, option: str = '--flags',
+) -> dict[str, ConversionOptionValue]: ...
+
+
+def parse_flags(
+    declared: Mapping[str, CreateFlag] | Mapping[str, ConversionOption], values: Sequence[str], kind: str, /, *, option: str = '--flags',
+) -> dict[str, CreateFlagValue] | dict[str, ConversionOptionValue]:
+    '''Parse `NAME[=VALUE]` items given with the option named by `option` against the flags or conversion options a format declares.
 
        Boolean flags given without a value are set to True. Integers are
-       parsed with any base prefix Python accepts. `kind` describes the
+       parsed with any base prefix Python accepts. Lists of strings are
+       separated by commas, and empty if nothing follows the `=`. `kind` describes the
        files of the format in errors, such as `zip containers`. Raises
        click.BadParameter for unknown flags, flags given more than once,
        and values that cannot be parsed. The values are not checked
        against declared choices; formats check them themselves.'''
-    flags: dict[str, CreateFlagValue] = {}
+    flags: dict[str, OptionValue] = {}
 
     for item in values:
         name, separator, raw = item.partition('=')
@@ -568,12 +596,14 @@ def parse_flags(
                 raise ValueError(f'Flag {name!r} requires a value')
             elif flag.type is int:
                 flags[name] = int(raw, 0)
+            elif flag.type is tuple:
+                flags[name] = _parse_list(raw)
             else:
                 flags[name] = raw
         except (ValueError, click.BadParameter) as error:
             raise click.BadParameter(f'Invalid value for flag {name!r}: {error}', param_hint=option) from error
 
-    return flags
+    return cast('dict[str, CreateFlagValue] | dict[str, ConversionOptionValue]', flags)
 
 
 def exclude_formats_option(

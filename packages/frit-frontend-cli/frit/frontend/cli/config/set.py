@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Command for directly modifying or unsetting configuration values by Python/JSON-style key path.'''
@@ -49,7 +49,7 @@ def set_command(ctx: click.Context, unset: bool, key: str, value: str | None) ->
     `config.yaml` in that directory if none exists. Comments and formatting in the file are not preserved.
 
     KEY accepts dot-separated identifiers (both hyphenated configuration keys and underscored Python field names),
-    quoted mapping keys in brackets such as `plugins["frit.core.formats"].nintendo_wii.rvz_compression`, and integer
+    quoted mapping keys in brackets such as `plugins["frit.core.formats"].nintendo_wii.wii_common_key`, and integer
     list indices such as `hashes[0]`. Suffix a list key with `[]` (such as `hashes[]`) to append a single element, or
     with `[+]` (such as `hashes[+]`) to extend the list with a comma-separated or JSON/YAML list of elements; unset
     lists start from their default value.

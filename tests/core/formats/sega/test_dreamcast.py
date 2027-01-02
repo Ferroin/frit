@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for frit.core.formats.sega.dreamcast
@@ -820,6 +820,50 @@ def test_convert_to_gdi(source: str, write_gd_cue: GDWriter, get_test_data: Call
     result = DreamcastGDI(sheet)
     assert result.system_id == rom.system_id
     assert result.hashes['retroachievements_hash'] == _ra_hash()
+
+
+@pytest.mark.parametrize('pregap', (0, 3))
+@pytest.mark.parametrize('raw', (True, False))
+@pytest.mark.parametrize(('layout', 'files'), (
+    ('area', {1: 'Low-Density', 2: 'Low-Density', 3: 'High-Density', 4: 'High-Density', 5: 'High-Density'}), ('rom', {}),
+))
+def test_gdi_layout(write_gd_cue: GDWriter, tmp_path: Path, layout: str, files: dict[int, str], raw: bool, pregap: int) -> None:
+    '''Tracks that share a file MUST be stored in order without the pregaps between them, and MUST be found by the offsets in the sheet.'''
+    tracks = dreamcast_tracks(raw=raw, pregap=pregap)
+    rom = DreamcastCUE(write_gd_cue(tracks))
+    sheet = tmp_path / 'disc.gdi'
+    DreamcastGDI.convert(rom, sheet, {'bin-layout': layout, 'line-ending': 'crlf'})
+    contents: dict[str, bytes] = {}
+    lines = [str(len(tracks))]
+    for number, track in enumerate(tracks, 1):
+        name = f'disc ({files[number]}).bin' if files else 'disc.bin'
+        size = BLOCK if track.mode == 'MODE1/2048' else RAW_SECTOR
+        lines.append(f'{number} {track.lba} {0 if track.mode == "AUDIO" else 4} {size} "{name}" {len(contents.get(name, b""))}')
+        contents[name] = contents.get(name, b'') + track.data
+    assert sheet.read_bytes() == ''.join(f'{line}\r\n' for line in lines).encode()
+    for name, data in contents.items():
+        assert (tmp_path / name).read_bytes() == data
+    result = DreamcastGDI(sheet)
+    source = result._conversion_source
+    assert source is not None
+    assert source.lbas == tuple(track.lba for track in tracks)
+    for part, track in zip(source.tracks, tracks, strict=True):
+        part.seek(0)
+        assert (part.size, part.read()) == (len(track.data), track.data)
+    assert result.hashes['retroachievements_hash'] == rom.hashes['retroachievements_hash']
+
+
+@pytest.mark.parametrize(('layout', 'files'), (('session', ('disc (Session 01).bin', 'disc (Session 02).bin')), ('rom', ('disc.bin',))))
+def test_cue_layout_areas(get_test_data: Callable[[str], Path], tmp_path: Path, layout: str, files: tuple[str, ...]) -> None:
+    '''The areas of a GD-ROM MUST count as sessions, and tracks MUST keep their positions if the areas share a file.'''
+    rom = DreamcastCHD(get_test_data('dreamcast-synthetic.chd'))
+    sheet = tmp_path / 'disc.cue'
+    DreamcastCUE.convert(rom, sheet, {'bin-layout': layout})
+    assert {path.name for path in tmp_path.iterdir()} == {sheet.name, *files}
+    source, result = rom._conversion_source, DreamcastCUE(sheet)._conversion_source
+    assert source is not None and result is not None
+    assert result.lbas == source.lbas
+    assert [track.read() for track in result.tracks] == [track.read() for track in source.tracks]
 
 
 def test_gdi_conversion_failure(write_gd_cue: GDWriter, tmp_path: Path) -> None:

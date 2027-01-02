@@ -253,7 +253,8 @@ container digests are actively re-verified against the stream (a process-global 
   (`all(check['passed'] is not False for check in checks)`). `failed_rom_verification()` converts header parse errors
   (`BadHeader` / `HeaderValidationError`) into structured failed `Verification` reports.
 - **Conversion (`frit.core.rom.convert`):** Target formats declare a `ROMConverter` mapping supported source format IDs
-  to conversion functions (such as `convert_byte_order()`, `convert_strip_header()`, and optical CHD/RVZ converters).
+  to conversion functions (such as `convert_byte_order()`, `convert_strip_header()`, and optical CHD/RVZ converters),
+  and optionally the options they accept ([rom-convert-opts.md](rom-convert-opts.md)).
   `META.info` dynamically computes `convertible_to` and `convertible_from` from `FORMAT_REGISTRY`. Single-file
   converters write via `new_output()`; multi-file conversions in MCP stage outputs through `output_files`.
 

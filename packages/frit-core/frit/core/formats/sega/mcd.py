@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM classes for Sega Mega CD / Sega CD disc images.
@@ -639,7 +639,7 @@ class MegaCDCHD(
     ),
     ra_hash=RAMegaCDHash,
     lr_crc=LibRetroMegaCDSerial,
-    converter=optical_converter('chd-cd', 'sega-mega-cd', 'nrg', 'ccd', 'cue', 'toc', 'iso', 'isz', 'mds', plugin_id='sega_mcd'),
+    converter=optical_converter('chd-cd', 'sega-mega-cd', 'nrg', 'ccd', 'cue', 'toc', 'iso', 'isz', 'mds'),
 ):
     '''Mega CD disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()

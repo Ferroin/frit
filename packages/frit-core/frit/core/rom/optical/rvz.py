@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Read WIA and Dolphin RVZ disc images and write RVZ images.
@@ -148,15 +148,15 @@ def validate_rvz_compression(value: object) -> RVZCompression:
     raise TypeError(f'RVZ compression must be a string or RVZCompression, not {value!r}')
 
 
-def validate_rvz_chunk_size(value: object) -> int:
-    '''Validate an RVZ block (chunk) size in bytes.'''
+def validate_rvz_chunk_size(value: object, *, name: str = 'rvz_block_size') -> int:
+    '''Validate an RVZ block (chunk) size in bytes, which is called `name` in errors.'''
     if isinstance(value, bool) or not isinstance(value, int):
-        raise TypeError(f'rvz_block_size must be an integer, not {value!r}')
+        raise TypeError(f'{name} must be an integer, not {value!r}')
     if value < WIA_CHUNK_SIZE_UNIT:
         if value < RVZ_MIN_CHUNK_SIZE or value & (value - 1):
-            raise ValueError(f'rvz_block_size below 2 MiB must be a power of two at least {RVZ_MIN_CHUNK_SIZE} bytes')
+            raise ValueError(f'{name} below 2 MiB must be a power of two at least {RVZ_MIN_CHUNK_SIZE} bytes')
     elif value % WIA_CHUNK_SIZE_UNIT:
-        raise ValueError(f'rvz_block_size at or above 2 MiB must be a multiple of {WIA_CHUNK_SIZE_UNIT} bytes')
+        raise ValueError(f'{name} at or above 2 MiB must be a multiple of {WIA_CHUNK_SIZE_UNIT} bytes')
     return value
 
 
@@ -1833,10 +1833,10 @@ def write_rvz(
         part_entries_bytes.extend(part_key + pd0 + pd1)
 
     part_off = 0
-    part_hash = bytes(20)
     if partitions_spec:
         part_off = _write_aligned(bytes(part_entries_bytes))
-        part_hash = hashlib.sha1(part_entries_bytes, usedforsecurity=False).digest()
+    # Dolphin checks the hash even if the table is empty, as for GameCube discs.
+    part_hash = hashlib.sha1(part_entries_bytes, usedforsecurity=False).digest()
 
     raw_data_off = 0
     raw_data_size = 0

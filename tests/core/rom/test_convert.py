@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Regression tests for conversion dispatch and unsupported conversions.'''
@@ -11,7 +11,7 @@ import pytest
 
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.nintendo.gameboy import GameBoyCGBSupported
-lazy from frit.core.rom.convert import ROMConverter
+lazy from frit.core.rom.convert import LINE_ENDING_OPTION, ConversionOption, ROMConverter, resolve_line_ending
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -68,6 +68,136 @@ def test_converter_metadata(configured: bool) -> None:
     converter = ROMConverter(converters)
     assert bool(converter) is configured
     assert converter.formats == (frozenset({'sample'}) if configured else frozenset())
+
+
+def _options_converter(source_id: str, calls: list[Any], validate: Callable[..., None] | None = None) -> ROMConverter:
+    return ROMConverter({source_id: lambda *args: calls.append(args)}, {
+        'flag': ConversionOption(type=bool, default=False, doc='A flag.'),
+        'level': ConversionOption(type=int, doc='A level.'),
+        'mode': ConversionOption(type=str, default='fast', doc='A mode.', choices=('fast', 'small')),
+        'codecs': ConversionOption(type=tuple, doc='Some codecs.', choices=('a', 'b')),
+        'tags': ConversionOption(type=tuple, default=('x',), doc='Some tags.'),
+    }, validate)
+
+
+def test_check_options() -> None:
+    '''Options MUST be normalized, with fixed defaults filled in and options without one left out.'''
+    converter = _options_converter('sample', [])
+    defaults = {'flag': False, 'mode': 'fast', 'tags': ('x',)}
+    checked = converter.check_options({})
+    assert isinstance(checked, frozendict)
+    assert checked == defaults
+    assert converter.check_options(dict.fromkeys(converter.options)) == defaults
+    assert converter.check_options({'codecs': ['b', 'a'], 'tags': [], 'flag': True, 'level': 0, 'mode': 'small'}) == {
+        'codecs': ('b', 'a'), 'tags': (), 'flag': True, 'level': 0, 'mode': 'small',
+    }
+
+
+@pytest.mark.parametrize(('options', 'error', 'message'), (
+    ({'speed': 1}, ValueError, "Unknown conversion option 'speed', must be one of: flag, level, mode, codecs, tags"),
+    ({'speed': None}, ValueError, 'Unknown conversion option'),
+    ({'level': True}, TypeError, "'level' must be of type int, not True"),
+    ({'flag': 1}, TypeError, "'flag' must be of type bool, not 1"),
+    ({'mode': 5}, TypeError, "'mode' must be of type str, not 5"),
+    ({'mode': 'slow'}, ValueError, "Invalid value 'slow' for conversion option 'mode', must be one of: fast, small"),
+    ({'codecs': ['a', 'c']}, ValueError, "Invalid value 'c'"),
+    ({'codecs': 'a'}, TypeError, "'codecs' must be a list of strings"),
+    ({'codecs': b'a'}, TypeError, "'codecs' must be a list of strings"),
+    ({'codecs': 5}, TypeError, "'codecs' must be a list of strings"),
+    ({'tags': ['x', 5]}, TypeError, "'tags' must be a list of strings"),
+    ({'tags': ['x', '']}, ValueError, "'tags' must not contain empty strings"),
+))
+def test_check_options_refused(options: dict[str, Any], error: type[Exception], message: str) -> None:
+    '''Unknown options and values that are not allowed MUST be refused.'''
+    with pytest.raises(error, match=message):
+        _options_converter('sample', []).check_options(options)
+
+
+def test_check_options_without_options() -> None:
+    '''A converter without options MUST refuse any option.'''
+    converter = ROMConverter({'sample': lambda *_: None})
+    assert converter.check_options({}) == {}
+    assert converter.info == {}
+    with pytest.raises(ValueError, match="'level', the format has no conversion options"):
+        converter.check_options({'level': 1})
+
+
+def test_validate_options() -> None:
+    '''The validation function MUST get the normalized options, and its errors MUST be passed on.'''
+    def validate(options: Any) -> None:
+        seen.append(options)
+        if options.get('level', 0) > 9:
+            raise ValueError('level is too high')
+
+    seen: list[Any] = []
+    converter = _options_converter('sample', [], validate)
+    assert converter.check_options({'level': 9}) is seen[0]
+    with pytest.raises(ValueError, match='level is too high'):
+        converter.check_options({'level': 10})
+
+
+def test_converter_info() -> None:
+    '''Options MUST be described with the user-facing names of their types.'''
+    info = _options_converter('sample', []).info
+    assert info['flag'] == {'type': 'bool', 'default': False, 'description': 'A flag.'}
+    assert info['level'] == {'type': 'int', 'default': None, 'description': 'A level.'}
+    assert info['mode'] == {'type': 'str', 'default': 'fast', 'description': 'A mode.', 'choices': ('fast', 'small')}
+    assert info['codecs'] == {'type': 'list[str]', 'default': None, 'description': 'Some codecs.', 'choices': ('a', 'b')}
+
+
+@pytest.mark.romtest
+def test_convert_options(source_rom: ROM, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''ROM.convert() MUST prefer given options to configured ones, and those to the defaults of the format.'''
+    from frit.core.rom import base
+
+    configured = {'level': 4, 'mode': 'small'}
+    lookups: list[Any] = []
+    calls: list[Any] = []
+
+    def defaults(*args: Any) -> dict[str, Any]:
+        lookups.append(args)
+        return configured
+
+    monkeypatch.setattr(base, 'conversion_defaults', defaults)
+    rom_format = type(source_rom)
+    monkeypatch.setattr(rom_format, 'META', replace(rom_format.META, converter=_options_converter(source_rom.META.id, calls)))
+    assert rom_format.META.info['conversion_options'] == _options_converter('', []).info
+    target = tmp_path / 'target'
+
+    def convert(options: dict[str, Any], **kwargs: Any) -> Any:
+        assert rom_format.convert(source_rom, target, options, **kwargs) is None
+        rom, path, used = calls.pop()
+        assert rom is source_rom and path == target
+        return used
+
+    fixed = {'flag': False, 'tags': ('x',)}
+    assert convert({}) == {**fixed, 'level': 4, 'mode': 'small'}
+    assert lookups == [(rom_format, source_rom, {})]
+    assert convert({'level': 5}) == {**fixed, 'level': 5, 'mode': 'small'}
+    assert convert({'level': None, 'mode': None}) == {**fixed, 'mode': 'fast'}
+    lookups.clear()
+    assert convert({'flag': True}, use_plugin_defaults=False) == {**fixed, 'flag': True, 'mode': 'fast'}
+    assert not lookups
+
+    with pytest.raises(ValueError, match='Unknown conversion option'):
+        rom_format.convert(source_rom, target, {'speed': 1})
+    assert not calls
+
+
+@pytest.mark.parametrize(('value', 'expected'), (('lf', '\n'), ('crlf', '\r\n'), ('native', '\r')))
+def test_line_ending(monkeypatch: pytest.MonkeyPatch, value: str, expected: str) -> None:
+    '''Every choice of the line ending option MUST be supported.'''
+    from frit.core.rom import convert
+
+    monkeypatch.setattr(convert.os, 'linesep', '\r')
+    assert value in LINE_ENDING_OPTION.choices
+    assert resolve_line_ending(value) == expected
+
+
+def test_line_ending_unknown() -> None:
+    '''Other line endings MUST be refused.'''
+    with pytest.raises(ValueError, match='Unknown line ending'):
+        resolve_line_ending('cr')
 
 
 @pytest.mark.romtest

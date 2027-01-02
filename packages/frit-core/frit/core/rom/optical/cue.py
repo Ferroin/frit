@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Minimal CUE sheet reader exposing referenced files as raw bytes.
@@ -28,11 +28,12 @@
    each FILE follows the one before it, and PREGAP and POSTGAP add sectors that
    are not stored. Tracks following a `REM HIGH-DENSITY AREA` remark, as written
    by Redump and chdman for GD-ROM images, are placed in the high-density area,
-   which starts at LBA 45000 with INDEX 00 of its first track, or INDEX 01 if
-   that track has no INDEX 00. `REM SINGLE-DENSITY AREA` remarks are accepted
-   and have no effect, since that area starts at LBA 0. Sessions are not
-   recognized, so the addresses of tracks after the first session of a
-   multi-session disc do not include the gaps between sessions.
+   which starts at LBA 45000 with the PREGAP of its first track, if any, followed
+   by INDEX 00, or INDEX 01 if that track has no INDEX 00. `REM SINGLE-DENSITY
+   AREA` remarks are accepted and have no effect, since that area starts at
+   LBA 0. Sessions are not recognized, so the addresses of tracks after the
+   first session of a multi-session disc do not include the gaps between
+   sessions.
 '''
 
 import re
@@ -427,12 +428,12 @@ def _tracks(group: _File, source: ROBinary, position: int, high_density: bool) -
         starts.append(offset + (spec.indexes[1] - boundary) * sector_size)
         frame = boundary
         # `position` remains the LBA of the start of the file, as moved by gaps that are not stored.
-        position += spec.gaps.get('PREGAP', 0)
         if spec.high_density and not high_density:
             if position + boundary > HIGH_DENSITY_LBA:
                 raise ValueError('CUE single-density area overlaps the high-density area')
             position = HIGH_DENSITY_LBA - boundary
             high_density = True
+        position += spec.gaps.get('PREGAP', 0)
         lbas.append(position + spec.indexes[1])
         position += spec.gaps.get('POSTGAP', 0)
     tracks = []

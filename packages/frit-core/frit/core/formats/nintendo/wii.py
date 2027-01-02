@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Format classes for Nintendo Wii Optical Disc images in ISO, GCZ, CISO, WBFS, RVZ, WIA, and NFS formats, and for
@@ -992,7 +992,6 @@ class WiiRVZ(
     lr_crc=LibRetroWiiSerial,
     converter=optical_converter(
         'rvz', 'nintendo-wii', 'ciso', 'gcz', 'iso', 'isz', 'nfs', 'wbfs', 'wia', 'nkit-iso', 'nkit-gcz',
-        plugin_id='nintendo_wii',
     ),
 ):
     '''Nintendo Wii Optical Disc images in RVZ format.'''

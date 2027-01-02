@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''BD-Video (Blu-ray Disc Video) disc images.'''
@@ -125,7 +125,7 @@ class BDVideoCHD(
     media_types=_BD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-dvd', 'media-bd-video', 'chd-cd', 'cue', 'toc', 'iso', 'isz', plugin_id='media_bd'),
+    converter=optical_converter('chd-dvd', 'media-bd-video', 'chd-cd', 'cue', 'toc', 'iso', 'isz'),
 ):
     '''BD-Video disc images in DVD-style CHD format (`chdman createdvd`).'''
     __slots__ = ()

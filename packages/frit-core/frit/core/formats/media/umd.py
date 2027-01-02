@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Sony PlayStation Portable UMD Video disc images.'''
@@ -135,7 +135,7 @@ class UMDVideoCHD(
     media_types=_UMD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-dvd', 'media-umd-video', 'chd-cd', 'cue', 'toc', 'iso', 'isz', plugin_id='media_umd'),
+    converter=optical_converter('chd-dvd', 'media-umd-video', 'chd-cd', 'cue', 'toc', 'iso', 'isz'),
 ):
     '''UMD Video disc images in DVD-style CHD format (`chdman createdvd`).'''
     __slots__ = ()

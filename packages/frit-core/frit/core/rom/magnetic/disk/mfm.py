@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Shared HxC MFM floppy disk image header and bitstream helpers.'''
@@ -6,7 +6,9 @@
 import re
 import struct
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
+lazy from binascii import crc_hqx
 
 from ...header.core import FixedHeader
 from ...header.data import HeaderDataMeta
@@ -15,6 +17,7 @@ from ...header.fields import FieldType, HeaderFieldMeta
 lazy from ....util import file_size, stream_lock
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Iterator
     from typing import Final, Self
 
     from ...header.core import BaseHeader
@@ -34,6 +37,9 @@ MFM_TRACK_ENTRY_STRUCT: Final = struct.Struct('<HBII')
 
 #: Three MFM-encoded 0xA1 sync bytes with missing clock bits (0x4489 x 3).
 _MFM_SYNC_MARK: Final = b'\x44\x89\x44\x89\x44\x89'
+
+#: The decoded sync bytes, which the CRCs of sector IDs and data include.
+_CRC_PREFIX: Final = b'\xa1\xa1\xa1'
 
 #: Lookup table extracting the 4 data bits from an MFM-encoded byte.
 _MFM_NIBBLE: Final[tuple[int, ...]] = tuple(
@@ -93,6 +99,90 @@ def read_mfm_track_sectors(file: ROBinary, track_offset: int, track_size: int) -
         pos = body_pos
 
     return frozendict(sectors)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MFMSector:
+    '''A sector decoded from an MFM track, where `valid` tells whether the CRC of its data is correct.'''
+    cylinder: int
+    head: int
+    number: int
+    size_code: int
+    deleted: bool
+    valid: bool
+    data: bytes
+
+
+def decode_mfm_sectors(marks: Iterable[int], read: Callable[[int, int], bytes]) -> Iterator[MFMSector]:
+    '''Yield the sectors of an MFM track in the order they are recorded.
+
+       `marks` gives the positions of the bytes following the sync marks, and `read` is called with such a position and
+       a number of decoded bytes to return.
+
+       Raises ValueError if anything belonging to a sector is missing or unreadable, other than data with a wrong CRC.'''
+    pending: bytes | None = None
+    for mark in marks:
+        kind = read(mark, 1)
+        if kind == b'\xfe':
+            if pending is not None:
+                break
+            pending = read(mark, 7)
+            if len(pending) != 7 or crc_hqx(_CRC_PREFIX + pending, 0xffff):
+                raise ValueError('The MFM track has a sector with an unreadable ID')
+        elif kind in (b'\xfb', b'\xf8') and pending is not None:
+            _, cylinder, head, number, size_code, _, _ = pending
+            pending = None
+            size = 128 << size_code if size_code <= 6 else 0
+            block = read(mark, size + 3)
+            if not size or len(block) != size + 3:
+                raise ValueError(f'The data of sector {number} of the MFM track cannot be read')
+            yield MFMSector(
+                cylinder=cylinder, head=head, number=number, size_code=size_code, deleted=kind == b'\xf8',
+                valid=not crc_hqx(_CRC_PREFIX + block, 0xffff), data=block[1:-2],
+            )
+    if pending is not None:
+        raise ValueError(f'Sector {pending[3]} of the MFM track has no data')
+
+
+def track_reader(track: bytes) -> Callable[[int, int], bytes]:
+    '''Return the `read` function of decode_mfm_sectors() for a track holding decoded bytes.'''
+    def read(position: int, size: int) -> bytes:
+        return track[position:position + size]
+
+    return read
+
+
+def _sync_positions(raw: bytes) -> Iterator[int]:
+    position = 0
+    while (index := raw.find(_MFM_SYNC_MARK, position)) != -1:
+        position = index + len(_MFM_SYNC_MARK)
+        yield position
+
+
+def read_mfm_track(file: ROBinary, track_offset: int, track_size: int) -> tuple[MFMSector, ...]:
+    '''Decode all sectors of a single HxC MFM track, unlike read_mfm_track_sectors(), which skips those it cannot read.
+
+       Raises ValueError as described for decode_mfm_sectors(), and for tracks that are not aligned to whole bytes.'''
+    with stream_lock(file):
+        file.seek(track_offset)
+        raw = file.read(track_size)
+    if len(raw) < track_size:
+        raise ValueError('The MFM track is truncated')
+
+    # Sync marks cannot occur in anything else, so finding one at another alignment means that it would be missed.
+    value = int.from_bytes(raw)
+    if any(_MFM_SYNC_MARK in (value >> shift).to_bytes(len(raw)) for shift in range(1, 8)):
+        raise ValueError('The MFM track has sectors that are not aligned to whole bytes')
+
+    def read(position: int, size: int) -> bytes:
+        return decode_mfm_bytes(raw, position, size)
+
+    return tuple(decode_mfm_sectors(_sync_positions(raw), read))
+
+
+def mfm_bit_rate(header: MFMHeader) -> int:
+    '''Return the data rate in kbit/s recorded in an HxC MFM header.'''
+    return cast(int, MFM_HEADER_STRUCT.unpack(cast(bytes, header.fields['MFM header']))[4])
 
 
 def _mfm_tracks(header: BaseHeader) -> int:

@@ -13,7 +13,7 @@ parses ROM filenames, and matches collections against DAT (ROM catalog and check
 databases. Almost all format support and managed database support in FRIT—including the built-in implementations—is
 delivered through its plugin system.
 
-This document is a baseline design document for the plugin APIs, updated to version `1.7`. It records the problem the plugin
+This document is a baseline design document for the plugin APIs, updated to version `1.8`. It records the problem the plugin
 system solves, its invariants, its architecture across three layers, the trade-offs behind the current design, and the
 code inventory that implements it:
 
@@ -102,7 +102,7 @@ import-time globals creates five concrete problems:
   factories, allowing backwards-compatible minor additions while rejecting incompatible majors. The additions so far are
   cache actions (`1.1`), output extensions (`1.2`), roles of auxiliary files (`1.3`), canonical data (`1.4`), the derived
   libretro ID (`1.5`), trimming rules with the hooks of `FlatROM` for data that follows a ROM (`1.6`), and whether the
-  header of a ROM is required (`1.7`).
+  header of a ROM is required (`1.7`), and conversion options (`1.8`).
 - **Manager-isolated inspection and validation:** let frontends (`frit plugins`, `frit config check`, `frit config setup`,
   and MCP config tools) inspect available plugins, validate configuration options, and report missing `config_requirements`
   without instantiating or loading plugins into `PLUGIN_MANAGER`.
@@ -120,7 +120,7 @@ import-time globals creates five concrete problems:
   points and loads configured module names, but does not install or manage Python packages.
 - **User-facing CLI or MCP command plugins:** the plugin API covers the six `PluginKind` capabilities (`ROM`, `PATCH`,
   `CONTAINER`, `DAT`, `NAMING`, `DATABASE`). Adding new CLI subcommands or MCP tools is out of scope.
-- **Proposing breaking changes to plugin API `1.7`:** this document captures the current as-implemented design as a
+- **Proposing breaking changes to plugin API `1.8`:** this document captures the current as-implemented design as a
   baseline for future reviews and changes.
 
 ## Open Questions
@@ -236,7 +236,7 @@ A plugin module is an ordinary Python module matching the runtime-checkable `Fri
 - `FRIT_PLUGIN_VERSION`: module version string (used for logging, reporting, and ROM cache compatibility checks).
 
 `validate_plugin_module()` enforces that `major >= 1`, `0 <= minor <= 2**32 - 1`, `minimum <= maximum`, and
-`minimum <= PLUGIN_API_VERSION <= maximum` (currently `(1, 7)`). Version bounds are checked **before** invoking a
+`minimum <= PLUGIN_API_VERSION <= maximum` (currently `(1, 8)`). Version bounds are checked **before** invoking a
 `FRIT_PLUGINS` factory, so plugins can branch on `(major, minor)` and defer version-specific imports inside the factory.
 Each entry in the resulting mapping is validated against three rules:
 
@@ -404,6 +404,9 @@ Unless a subclass declares its own config dataclass, `FormatPlugin` defaults to 
   (`9999`) and converted to `frozendict`.
 - `preferred_extensions: Mapping[str, str]`: per-canonical-format-ID output extension overrides (added in API `1.2`),
   rejected for `PluginKind.NAMING` and validated against `fmt.META.output_extensions`.
+- `conversion: Mapping[str, Mapping[str, OptionValue]]`: per-canonical-format-ID conversion options (added in API `1.8`), only
+  accepted for `PluginKind.ROM` and validated with `ROMConverter.check_options()`. `ROM.convert()` gets them from
+  `conversion_defaults()`, which looks up the plugin that provides the format in the active manager.
 
 During `plugin_load()`, `FormatPlugin` reads the staged format declarations, validates configured IDs and extensions
 against the plugin's declared formats, and registers each format with `owner=self` (passing `priority` and
@@ -544,7 +547,7 @@ plugin they transitively `require`:
   the expanded size limit (the maximum decompressed size allowed when expanding compressed files or archives, queried
   via `get_max_expanded_size()`), and the ROM report compatibility revision.
 - `content_signature`: SHA-256 digest of the participating plugin configs, the expanded size limit, and the ROM report
-  compatibility revision (omitting format priorities and preferred extensions, which do not affect already-identified
+  compatibility revision (omitting format priorities, preferred extensions, and conversion options, which do not affect already-identified
   ROM content).
 - `versions`: mapping of `module:plugin_id` to `FRIT_PLUGIN_VERSION`, excluded from both signatures so upgrades can be
   evaluated incrementally.
@@ -779,7 +782,7 @@ the current design.
 
 #### 1. Core Plugin Framework
 
-- **`packages/frit-core/frit/core/plugin.py`**: defines `PLUGIN_API_VERSION` (`(1, 7)`), `PLUGIN_ENTRY_POINT_GROUP`,
+- **`packages/frit-core/frit/core/plugin.py`**: defines `PLUGIN_API_VERSION` (`(1, 8)`), `PLUGIN_ENTRY_POINT_GROUP`,
   `KEEP`, `FritPlugin`, `FormatPlugin`, `FormatPluginConfig`, `format_plugin()`, `FritPluginModule`,
   `ValidatedPluginModule`, `validate_plugin_module()`, `validate_format_priorities()`, `validate_format_options()`,
   `PluginKind`, `PluginState`, `PluginRef`, `PluginInfo`, `PluginModuleInfo`, `PluginConfigRequirement`,

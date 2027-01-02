@@ -1,4 +1,4 @@
-# Copyright (c) 2025-2026 Austin S. Hemmelgarn
+# Copyright (c) 2025-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Base ROM type for frit.'''
@@ -27,6 +27,7 @@ lazy from .hash import DeferredHash, FullHash, Hashes, select_hashes
 lazy from ..file import FileObjectInfo, FileSource, file_source
 lazy from ..file.naming import REGISTRY as NAME_REGISTRY
 lazy from ..file.node import Archive, ArchiveMemberFile, CompressedFile, Node, get_node, join_archive_member, join_sibling
+lazy from ..plugin import conversion_defaults
 lazy from ..registry import FORMAT_REGISTRY
 lazy from ..types.exceptions import FRITException
 lazy from ..util import _read_ahead, file_size, has_extension, stream_lock
@@ -34,6 +35,7 @@ lazy from ..util import _read_ahead, file_size, has_extension, stream_lock
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
 
+    from .convert import ConversionOptionInput
     from .hash import ContainerHash, RecordedDigest
     from .optical.chd.file import CHDTuning
     from .trim import Padding, TrimRules
@@ -118,7 +120,9 @@ class _ROMMeta(_FormatMeta):
 
            `convertible_to` holds the IDs of the registered formats that this
            format can be converted to, and `convertible_from` holds the IDs of
-           the formats that can be converted to this format.'''
+           the formats that can be converted to this format.
+           `conversion_options` describes the options accepted when
+           converting to this format by name.'''
         return super().info | {
             'platform': self.platform,
             'media': self.media,
@@ -130,6 +134,7 @@ class _ROMMeta(_FormatMeta):
                 if fmt.META.converter is not None and self.id in fmt.META.converter.formats
             ),
             'convertible_from': frozenset() if self.converter is None else self.converter.formats,
+            'conversion_options': {} if self.converter is None else self.converter.info,
         }
 
 
@@ -1415,12 +1420,37 @@ class ROM(
         return FormatMatch.NO_MATCH
 
     @classmethod
-    def convert(cls: type[ROM], source: ROM, target: Path) -> None | types.NotImplementedType:
-        '''Convert another ROM file to this format.'''
-        if cls.META.converter is None:
+    def convert(
+        cls: type[ROM],
+        source: ROM,
+        target: Path,
+        options: Mapping[str, ConversionOptionInput] = frozendict(),
+        *,
+        use_plugin_defaults: bool = True,
+    ) -> None | types.NotImplementedType:
+        '''Convert another ROM file to this format.
+
+           `options` holds conversion options, as declared by the converter
+           of the format and described by `conversion_options` in
+           `META.info`. Options that are not given have the values configured
+           for the plugin providing the format, if it is loaded by the active
+           plugin manager, unless `use_plugin_defaults` is False, and the
+           defaults of the format otherwise. None as the value of an option
+           selects the default of the format even if another is configured.
+
+           Returns NotImplemented if the format of `source` cannot be
+           converted to this format. Raises ValueError or TypeError for
+           options that are not valid, as described for
+           ROMConverter.check_options().'''
+        converter = cls.META.converter
+
+        if converter is None or source.META.id not in converter.formats:
             return cast(None | types.NotImplementedType, NotImplemented)
 
-        return cls.META.converter(source, target)
+        if use_plugin_defaults and converter.options:
+            options = {**conversion_defaults(cls, source, options), **options}
+
+        return converter(source, target, options)
 
     @property
     def hashes(self: Self) -> Hashes:

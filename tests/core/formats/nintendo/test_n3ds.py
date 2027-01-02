@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for NCSD cartridge images and the Azahar Z3DS wrapper.'''
@@ -795,3 +795,39 @@ def test_trimming_rules() -> None:
     for fmt in (Nintendo3DSCCIRomWeaver, Nintendo3DSZCCI, Nintendo3DSZCCIRomWeaver):
         assert fmt.META.trimming is not None
         assert fmt.META.trimming.part_format == Nintendo3DSCCI.META.id
+
+
+def test_z3ds_options(tmp_path: Path) -> None:
+    '''The compression level and block size MUST be used for every Z3DS format, without changing the data.'''
+    source = tmp_path / 'game.3ds'
+    source.write_bytes(_cci())
+    rom = Nintendo3DSCCI(source)
+    sizes = []
+    cases: tuple[dict[str, int | str | None], ...] = (
+        {}, {'compression-level': 19}, {'block-size': 0x200}, {'compression': None, 'block-size': 1 << 30},
+    )
+    for index, options in enumerate(cases):
+        target = tmp_path / f'{index}.zcci'
+        Nintendo3DSZCCI.convert(rom, target, options)
+        assert Nintendo3DSZCCI(target)['data'].read() == source.read_bytes()
+        sizes.append(int.from_bytes(target.read_bytes()[-9:-5], 'little'))
+    assert sizes == [-(-source.stat().st_size // block) for block in (0x40000, 0x40000, 0x200, 1 << 30)]
+
+    for fmt in (Nintendo3DSZCCI, Nintendo3DSZCCIRomWeaver, Nintendo3DSZCXI, Nintendo3DSZ3DSX, Nintendo3DSZCIA):
+        assert fmt.META.converter is not None
+        assert fmt.META.converter.options.keys() == {'compression', 'compression-level', 'block-size'}
+
+
+@pytest.mark.parametrize(('options', 'error'), (
+    ({'compression': 'none'}, "Invalid value 'none'"),
+    ({'compression-level': 0}, 'from 1 to 22'),
+    ({'compression-level': 23}, 'from 1 to 22'),
+    ({'block-size': 0}, 'power of two'),
+    ({'block-size': 3000}, 'power of two'),
+    ({'block-size': 1 << 31}, 'power of two'),
+))
+def test_z3ds_invalid_options(options: dict[str, str | int], error: str) -> None:
+    '''Options that are not valid MUST be rejected without needing a source.'''
+    assert Nintendo3DSZCXI.META.converter is not None
+    with pytest.raises(ValueError, match=error):
+        Nintendo3DSZCXI.META.converter.check_options(options)

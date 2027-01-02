@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for the manage command.'''
@@ -569,6 +569,57 @@ def test_convert_completion() -> None:
 
     assert 'sega-dreamcast-cue=' in complete('sega-dreamcast-C')
     assert set(complete('x=sega-dreamcast-c')) == {'x=sega-dreamcast-cdi', 'x=sega-dreamcast-chd', 'x=sega-dreamcast-cue'}
+
+
+def test_convert_options(library: Library, target: Path, get_test_data: Callable[[str], Path]) -> None:
+    '''CUJ 2: options for a target format MUST apply to all of its conversions, unless they are given for a single one.'''
+    write_dreamcast_sheet(get_test_data('dreamcast-synthetic.chd'), library.roms, 'Disc')
+    args = (
+        '--dat', 'none', '--convert', 'sega-dreamcast-cue=dc-chd', '--convert-option', 'DC-CHD:hunk-size=0x1320',
+        '--convert-option', 'dc-chd:codecs=cdzl', '--convert-option', 'sega-dreamcast-cue=sega-dreamcast-chd:codecs=',
+    )
+    _manage(library, target, *args)
+    written, = target.rglob('*.chd')
+    data = written.read_bytes()
+    # The header of a CHD v5 image holds four codecs at offset 16, and the hunk size at offset 56.
+    assert (data[16:32], int.from_bytes(data[56:60])) == (bytes(16), 0x1320)
+
+
+@pytest.mark.parametrize(('value', 'message'), (
+    ('codecs=cdzl', 'not of the form TARGET:NAME[=VALUE]'),
+    ('no-such:codecs=cdzl', 'Unknown ROM format ID'),
+    ('no-such=dc-chd:codecs=cdzl', 'Unknown ROM format ID'),
+    ('sega-dreamcast-gdi:bin-layout=rom', 'sega-dreamcast-gdi does not match any conversion given with --convert'),
+    ('sega-dreamcast-gdi=dc-chd:codecs=', 'sega-dreamcast-gdi=dc-chd does not match any conversion'),
+    ('dc-chd:no-such=1', "Unknown flag 'no-such' for conversion to sega-dreamcast-chd"),
+    ('sega-dreamcast-cue=dc-chd:hunk-size=a:b', "Invalid value for flag 'hunk-size'"),
+    ('sega-dreamcast-chd:hunk-size=4896', "Flag 'hunk-size' given more than once"),
+    ('dc-chd:codecs=cdzl,,cdfl', 'Empty items are not allowed'),
+))
+def test_convert_option_errors(value: str, message: str, library: Library, target: Path) -> None:
+    '''Options that cannot be parsed, or that are for no conversion, MUST be refused.'''
+    args = ('--convert', 'sega-dreamcast-cue=dc-chd', '--convert-option', 'dc-chd:hunk-size=2448', '--convert-option', value)
+    result = CliRunner().invoke(CLI, ('manage', *args, str(library.roms), str(target)))
+    assert (result.exit_code, target.exists()) == (2, False)
+    assert message in ' '.join(result.output.replace('│', ' ').split())
+
+
+@pytest.mark.parametrize(('pair', 'scope', 'message'), (
+    ('sega-dreamcast-chd=nintendo-64-native', 'sega-dreamcast-chd=nintendo-64-native', 'from sega-dreamcast-chd to nintendo-64-native'),
+    ('sega-dreamcast-chd=unknown-raw', 'unknown-raw', 'Conversion to unknown-raw is not supported'),
+))
+def test_convert_option_unsupported_conversion(pair: str, scope: str, message: str, library: Library, target: Path) -> None:
+    result = CliRunner().invoke(CLI, ('manage', '--convert', pair, '--convert-option', f'{scope}:a=b', str(library.roms), str(target)))
+    assert (result.exit_code, target.exists()) == (2, False)
+    assert message in ' '.join(result.output.replace('│', ' ').split())
+
+
+def test_convert_option_rejected_by_format(library: Library, target: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''Values that the format does not allow MUST be refused before the source is scanned.'''
+    args = ('--convert', 'sega-dreamcast-cue=dc-chd', '--convert-option', 'dc-chd:hunk-size=100')
+    result = CliRunner().invoke(CLI, ('manage', *args, str(library.roms), str(target)))
+    assert (result.exit_code, target.exists()) == (ExitStatus.BAD_ARGUMENTS, False)
+    assert 'Invalid options for the conversion to sega-dreamcast-chd' in caplog.text + ' '.join(result.output.split())
 
 
 def _write_auxiliaries(library: Library) -> None:

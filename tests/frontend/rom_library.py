@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''A directory of ROMs and DATs for the tests of the selection and copying of games.'''
@@ -59,7 +59,7 @@ def small_3ds_cartridges(monkeypatch: pytest.MonkeyPatch, size: int) -> None:
 
 def write_zcci(path: Path, data: bytes) -> Path:
     '''Compress a cartridge image to a new ZCCI, whatever follows the image, such as the footer of Rom Weaver.'''
-    _to_z3ds(b'NCSD')(cast('ROM', {'data': BytesIO(data)}), path)
+    _to_z3ds(b'NCSD')(cast('ROM', {'data': BytesIO(data)}), path, frozendict())
     return path
 
 

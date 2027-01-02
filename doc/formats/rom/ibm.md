@@ -66,6 +66,7 @@ layouts are exposed in logical order as `disk`, with recognized FAT volumes avai
 Select this format explicitly if the image lacks PC drive or boot-sector
 evidence. TeleDisk 1.x advanced compression and split volumes are unsupported.
 
+Converted images use normal compression, or TeleDisk 2.x advanced compression if the `compression` option is `advanced`.
 The data-rate field cannot represent the 1000 kbit/s rate used by 2.88 MiB diskettes.
 
 [TeleDisk format documentation](https://old-file-viewer.bobpritchett.com/docs/teledisk-format/),

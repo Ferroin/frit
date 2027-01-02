@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM classes for Sony PlayStation 2 disc images and executables.
@@ -675,7 +675,7 @@ class PlayStation2CHD(
     lr_crc=LibRetroSerial,
     tuning=ROMTuning(chd=CHDTuning(hash_window_bytes=4 * 1024 * 1024, hunks_per_thread=128)),
     converter=optical_converter(
-        'chd-dvd', 'sony-playstation-2', 'nrg', 'ccd', 'chd-cd', 'cso', 'cue', 'toc', 'iso', 'isz', 'mds', 'zso', plugin_id='sony_ps2',
+        'chd-dvd', 'sony-playstation-2', 'nrg', 'ccd', 'chd-cd', 'cso', 'cue', 'toc', 'iso', 'isz', 'mds', 'zso',
     ),
 ):
     '''PlayStation 2 DVD-ROM disc images in MAME CHD format, as created by `chdman createdvd`.
@@ -732,7 +732,7 @@ class PlayStation2CHDCD(
     ra_hash=RAPlayStation2Hash,
     lr_crc=LibRetroSerial,
     converter=optical_converter(
-        'chd-cd', 'sony-playstation-2', 'nrg', 'ccd', 'chd', 'cso', 'cue', 'toc', 'iso', 'isz', 'mds', 'zso', plugin_id='sony_ps2',
+        'chd-cd', 'sony-playstation-2', 'nrg', 'ccd', 'chd', 'cso', 'cue', 'toc', 'iso', 'isz', 'mds', 'zso',
     ),
 ):
     '''PlayStation 2 CD-ROM disc images in MAME CHD format, as created by `chdman createcd`.

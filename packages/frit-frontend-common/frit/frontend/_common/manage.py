@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Copying of ROMs from a directory into an organized one, shared by the frontends.
@@ -25,6 +25,7 @@ lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.filter import parse_regex
 lazy from frit.core.dat.plugin import database_plugin
 lazy from frit.core.file.node import join_archive_member
+lazy from frit.core.plugin import conversion_defaults
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.cartridge.rom_weaver import trimmed_format, untrimmed_format
 lazy from frit.core.types.format import CompoundFormat
@@ -55,6 +56,7 @@ if TYPE_CHECKING:
     from frit.core.dat.filter import EntryFilter
     from frit.core.file.node import CreateFlagValue
     from frit.core.rom.base import ROM
+    from frit.core.rom.convert import ConversionOptionInput, ROMConverter
 
     from .auxiliary import AuxiliaryFilter
     from .dat_load import LoadedDats
@@ -104,7 +106,11 @@ class ManageOptions:
        are written as loose files.
 
        `convert` maps IDs or aliases of ROM formats to those of the formats
-       that ROMs in them are converted to. `reflink` applies to files that
+       that ROMs in them are converted to. `convert_options` maps IDs or
+       aliases of the formats converted to, and `convert_rule_options` pairs
+       of those converted from and to, to conversion options. Options for a
+       pair take precedence over those for a format, which take precedence
+       over the configuration of its plugin. `reflink` applies to files that
        are copied without any change, including archives, and to all further
        copies of a game that the template gives several folders.
 
@@ -142,6 +148,8 @@ class ManageOptions:
     container_exclude: tuple[str, ...] = ()
     container_exclude_regex: tuple[str, ...] = ()
     convert: Mapping[str, str] = frozendict()
+    convert_options: Mapping[str, Mapping[str, ConversionOptionInput]] = frozendict()
+    convert_rule_options: Mapping[tuple[str, str], Mapping[str, ConversionOptionInput]] = frozendict()
     untrim: bool = True
     match_headered: bool = True
     strip_headers: HeaderStripMode = HeaderStripMode.SAFE
@@ -214,22 +222,67 @@ def _packer(options: ManageOptions, /, cancelled: Callable[[], bool] | None = No
     )
 
 
-def _conversions(options: ManageOptions, /) -> frozendict[str, str]:
-    '''Return the formats to convert ROMs to by the formats to convert, all by ID. Raises ManageUsageError for those FRIT cannot convert.
+def _collect_options[T](
+    given: Mapping[T, Mapping[str, ConversionOptionInput]], resolve: Callable[[T], T], rules: Collection[T], describe: Callable[[T], str], /,
+) -> dict[T, dict[str, ConversionOptionInput]]:
+    '''Return conversion options by what they apply to, resolved to IDs.
+
+       Raises ManageUsageError if that is not in `rules`, or for repeated options.'''
+    collected: dict[T, dict[str, ConversionOptionInput]] = {}
+
+    for key, values in given.items():
+        resolved = resolve(key)
+
+        if resolved not in rules:
+            raise ManageUsageError(f'Conversion options are given for {describe(resolved)}, which no conversion uses')
+
+        known = collected.setdefault(resolved, {})
+
+        if repeated := next((name for name in values if name in known), None):
+            raise ManageUsageError(f'The conversion option {repeated!r} is given more than once for {describe(resolved)}')
+
+        known.update(values)
+
+    return collected
+
+
+def _checked_options(target: str, given: Mapping[str, ConversionOptionInput], /) -> frozendict[str, ConversionOptionInput]:
+    '''Return the options to convert ROMs to a format with. Raises ManageUsageError if they are not valid along with the configured ones.
+
+       The configured options are not included, as some depend on the ROM.'''
+    fmt = cast('type[ROM]', FORMAT_REGISTRY[target])
+    try:
+        checked = cast('ROMConverter', fmt.META.converter).check_options({**conversion_defaults(fmt, None, given), **given})
+    except (TypeError, ValueError) as error:
+        raise ManageUsageError(f'Invalid options for the conversion to {target}: {error}') from error
+
+    # Options that are None stay in place, as they select the default of the format instead of the configured one.
+    return frozendict((name, None if value is None else checked[name]) for name, value in given.items())
+
+
+def _resolve_format(name: str, /) -> str:
+    '''Return the ID of the ROM format with an ID or alias, in any case. Raises ManageUsageError if there is none.'''
+    known = {each.lower(): each for each in (*FORMAT_REGISTRY, *FORMAT_REGISTRY.aliases)}
+
+    if name.lower() not in known:
+        raise ManageUsageError(f'Unknown ROM format: {name!r}')
+
+    return FORMAT_REGISTRY.resolve(known[name.lower()])
+
+
+def _conversion_rules(options: ManageOptions, /) -> frozendict[tuple[str, str], frozendict[str, ConversionOptionInput]]:
+    '''Return the options to convert ROMs with by the formats to convert from and to, all by ID.
+
+       Raises ManageUsageError for conversions that FRIT does not support and for options that cannot be used.
 
        A conversion also applies to the ROMs of the same format that Rom
-       Weaver trimmed, unless another is given for them or they already have
-       the target format. If trimmed ROMs are
+       Weaver trimmed, with the same options, unless another is given for
+       them or they already have the target format. If trimmed ROMs are
        kept, these are only converted if they can keep their footer.'''
-    known = {name.lower(): name for name in (*FORMAT_REGISTRY, *FORMAT_REGISTRY.aliases)}
     conversions: dict[str, str] = {}
 
     for pair in options.convert.items():
-        for name in pair:
-            if name.lower() not in known:
-                raise ManageUsageError(f'Unknown ROM format: {name!r}')
-
-        source, target = (FORMAT_REGISTRY.resolve(known[name.lower()]) for name in pair)
+        source, target = map(_resolve_format, pair)
         fmt = FORMAT_REGISTRY[target]
 
         if isinstance(fmt, CompoundFormat) or fmt.META.converter is None or source not in fmt.META.converter.formats:
@@ -237,18 +290,35 @@ def _conversions(options: ManageOptions, /) -> frozendict[str, str]:
         if conversions.setdefault(source, target) != target:
             raise ManageUsageError(f'ROMs in the format {source} can only be converted to one format')
 
+    by_target = _collect_options(options.convert_options, _resolve_format, frozenset(conversions.values()), str)
+    by_rule = _collect_options(
+        options.convert_rule_options, lambda rule: (_resolve_format(rule[0]), _resolve_format(rule[1])), conversions.items(),
+        lambda rule: f'{rule[0]} to {rule[1]}',
+    )
+    rules = {
+        (source, target): _checked_options(target, {**by_target.get(target, {}), **by_rule.get((source, target), {})})
+        for source, target in conversions.items()
+    }
+
     for source, target in tuple(conversions.items()):
         if (trimmed := trimmed_format(source)) is None or trimmed == target:
             continue
         if options.untrim:
-            conversions.setdefault(trimmed, target)
+            if conversions.setdefault(trimmed, target) == target:
+                rules.setdefault((trimmed, target), rules[source, target])
         elif (kept := target if untrimmed_format(target) != target else trimmed_format(target)) is not None:
             converter = cast('type[ROM]', FORMAT_REGISTRY[kept]).META.converter
 
-            if converter is not None and trimmed in converter.formats:
-                conversions.setdefault(trimmed, kept)
+            if converter is not None and trimmed in converter.formats and conversions.setdefault(trimmed, kept) == kept:
+                inherited = {name: value for name, value in rules[source, target].items() if name in converter.options}
+                rules.setdefault((trimmed, kept), _checked_options(kept, inherited))
 
-    return frozendict(conversions)
+    return frozendict(rules)
+
+
+def _conversions(options: ManageOptions, /) -> frozendict[str, str]:
+    '''Return the formats to convert ROMs to by the formats to convert, as for _conversion_rules().'''
+    return frozendict(_conversion_rules(options).keys())
 
 
 def _auxiliary_filter(options: ManageOptions, /) -> AuxiliaryFilter:
@@ -347,7 +417,7 @@ def check_options(options: ManageOptions, /, *, config: Config) -> tuple[Resolve
 
     template = _path_layout(options).template
     _packer(options)
-    _conversions(options)
+    _conversion_rules(options)
     _auxiliary_filter(options)
     resolved = _resolve_dats(options, config.dats)
 
@@ -533,6 +603,7 @@ def _run(
         skip_container_formats=options.exclude_container_formats,
         patch_limits=config.limits.patch.to_patch_limits(),
         archive_format=None if packer is None else packer.format,
+        convert_options=_conversion_rules(options),
         cache=config.cache,
     )
     writers = executor if shared else None

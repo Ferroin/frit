@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Command for reading a single configuration value or section by Python/JSON-style key path.'''
@@ -60,7 +60,7 @@ def get(ctx: click.Context, effective: bool, raw: bool, default_value: bool, key
     '''Read a configuration value or section selected by a Python/JSON-style KEY path.
 
     KEY accepts dot-separated identifiers (both hyphenated configuration keys and underscored Python field names),
-    quoted mapping keys in brackets such as `plugins["frit.core.formats"].nintendo_wii.rvz_compression`, and integer
+    quoted mapping keys in brackets such as `plugins["frit.core.formats"].nintendo_wii.wii_common_key`, and integer
     list indices such as `hashes[0]`.
 
     By default (or with `--effective`), reads from the active configuration with global command-line overrides

@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''The tool that copies ROMs into an organized directory, as a job that outlives the call that starts it.'''
@@ -103,7 +103,9 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         container_flags: dict[str, str | int | bool] | None = None, copy_containers: Literal['none', 'always', 'valid'] | None = None,
         container_exclude: list[str] | None = None, container_exclude_regex: list[str] | None = None,
         match_headered: bool = True, strip_headers: Literal['always', 'never', 'safe'] = 'safe',
-        convert: dict[str, str] | None = None, untrim: bool = True, auxiliary_files: list[str] | None = None,
+        convert: dict[str, str] | None = None,
+        convert_options: dict[str, dict[str, bool | int | str | list[str] | None]] | None = None,
+        untrim: bool = True, auxiliary_files: list[str] | None = None,
         portable_names: bool = False, reflink: Literal['auto', 'always', 'never'] = 'auto', space_check: bool = True,
         autopatch: bool = True, raw_fallback: bool | None = None,
         cache_preload: Literal['none', 'reuse', 'full'] | None = None,
@@ -167,6 +169,12 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
         the summary. The result has the preferred extension of the new format, and is named after the game if the game has
         no other files. It usually does not match the DAT any more.
 
+        convert_options sets options of these conversions, as listed in conversion_options by rom_format_info. Each key is
+        the ID of a format in the values of convert, such as sega-dreamcast-chd, or FROM=TO for a single conversion, whose
+        options take precedence. Each value maps names of options to values. Options that are omitted use the
+        configuration of the plugin that provides the format, or else their default, and those that are null use their
+        default whatever is configured.
+
         A trimmed ROM, which lacks the padding at the end of the dump, is recognized if a DAT lists its full dump. It is
         written as this dump, and ROMs that are not trimmed are preferred. If untrim is false, it is kept trimmed, and
         trimmed ROMs are preferred. Such files only match the DAT in tools that detect trimmed ROMs. files_untrimmed and
@@ -208,6 +216,17 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
             if destination.exists() and not destination.is_dir():
                 raise ToolError(f'Not a directory: {destination}')
 
+            by_target: dict[str, dict[str, Any]] = {}
+            by_rule: dict[tuple[str, str], dict[str, Any]] = {}
+
+            for scope, values in (convert_options or {}).items():
+                origin, pair, result = scope.rpartition('=')
+
+                if pair:
+                    by_rule[origin, result] = values
+                else:
+                    by_target[result] = values
+
             selected = entry_filter(filters)
             given: DatFilters = filters or {}
             return ManageOptions(
@@ -230,6 +249,8 @@ def job_tools(context: ToolContext, /) -> dict[str, Callable[..., Awaitable[dict
                 container_exclude=tuple(container_exclude or ()),
                 container_exclude_regex=tuple(container_exclude_regex or ()),
                 convert=convert or {},
+                convert_options=by_target,
+                convert_rule_options=by_rule,
                 untrim=untrim,
                 match_headered=match_headered,
                 strip_headers=HeaderStripMode(strip_headers),

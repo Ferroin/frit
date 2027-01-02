@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM classes for 3DO Interactive Multiplayer disc images.
@@ -576,7 +576,7 @@ class ThreeDOCHD(
     ),
     ra_hash=RAThreeDOHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', '3do-3do', 'nrg', 'ccd', 'cue', 'toc', 'iso', 'isz', 'mds', plugin_id='threedo_threedo'),
+    converter=optical_converter('chd-cd', '3do-3do', 'nrg', 'ccd', 'cue', 'toc', 'iso', 'isz', 'mds'),
 ):
     '''3DO disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()

@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Sony PlayStation Portable game UMD images.
@@ -485,7 +485,7 @@ class PSPCHD(
     aliases=frozenset({'sony-psp-chd', 'playstation-portable-chd', 'psp-chd'}),
     file_extensions=frozenset({'.chd'}), platform=PLATFORM,
     media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-dvd', 'sony-playstation-portable', 'chd-cd', 'cso', 'iso', 'isz', 'npdrm', 'pbp', 'zso', plugin_id='sony_psp'),
+    converter=optical_converter('chd-dvd', 'sony-playstation-portable', 'chd-cd', 'cso', 'iso', 'isz', 'npdrm', 'pbp', 'zso'),
 ):
     '''PSP game UMD in DVD-style CHD format (`chdman createdvd`).'''
     __slots__ = ()

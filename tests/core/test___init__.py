@@ -48,6 +48,7 @@ assert {name for name in sys.modules if name.startswith('frit.core.formats.')} <
     'frit.core.formats._plugin',
     'frit.core.formats._plugin.cache',
     'frit.core.formats._plugin.chd',
+    'frit.core.formats._plugin.conversion',
     'frit.core.formats._plugin.ds',
     'frit.core.formats._plugin.neosd',
     'frit.core.formats._plugin.psp',

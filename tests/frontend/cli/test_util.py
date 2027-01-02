@@ -51,6 +51,7 @@ lazy import frit.frontend.cli.util
 
 lazy from frit.config import Config
 lazy from frit.core.file.node import CreateFlag
+lazy from frit.core.rom.convert import ConversionOption
 lazy from tests.helpers import require_hard_links, require_symlinks
 
 if TYPE_CHECKING:
@@ -684,3 +685,22 @@ def test_parse_flags_invalid(values: tuple[str, ...], message: str) -> None:
     with pytest.raises(click.BadParameter) as caught:
         parse_flags(declared, values, 'test files', option='--other')
     assert caught.value.param_hint == '--other'
+
+
+@pytest.mark.parametrize(('value', 'expected'), (
+    ('codecs=', ()),
+    ('codecs= ', ()),
+    ('codecs=cdzs', ('cdzs',)),
+    ('codecs=a, b ,c=d', ('a', 'b', 'c=d')),
+))
+def test_parse_flags_list(value: str, expected: tuple[str, ...]) -> None:
+    '''Lists MUST be split at commas, without surrounding whitespace, and be empty without a value.'''
+    declared = {'codecs': ConversionOption(type=tuple, doc='Codecs.')}
+    assert parse_flags(declared, (value,), 'test files') == {'codecs': expected}
+
+
+@pytest.mark.parametrize('value', ('codecs', 'codecs=a,,b', 'codecs=a, ', 'codecs=,'))
+def test_parse_flags_list_invalid(value: str) -> None:
+    declared = {'codecs': ConversionOption(type=tuple, doc='Codecs.')}
+    with pytest.raises(click.BadParameter, match='requires a value|Empty items'):
+        parse_flags(declared, (value,), 'test files')
