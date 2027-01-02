@@ -63,18 +63,18 @@ test-command = "pytest -W error tests/native/dat"
 
 [tool.cibuildwheel.linux]
 archs = ["auto"]
-before-all = "curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.89.0"
+before-all = "curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0"
 environment = { PATH = "$HOME/.cargo/bin:$PATH" }
 
 [tool.cibuildwheel.macos]
 archs = ["native"]
-before-all = "rustup toolchain install 1.89.0 --profile minimal"
-environment = { RUSTUP_TOOLCHAIN = "1.89.0" }
+before-all = "rustup toolchain install 1.96.0 --profile minimal"
+environment = { RUSTUP_TOOLCHAIN = "1.96.0" }
 
 [tool.cibuildwheel.windows]
 archs = ["auto"]
-before-all = "rustup toolchain install 1.89.0 --profile minimal"
-environment = { RUSTUP_TOOLCHAIN = "1.89.0" }
+before-all = "rustup toolchain install 1.96.0 --profile minimal"
+environment = { RUSTUP_TOOLCHAIN = "1.96.0" }
 
 [build-system]
 requires = ["maturin>=1.16,<2"]
