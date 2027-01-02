@@ -123,7 +123,7 @@ shared CLI package `packages/frit-frontend-cli/frit/frontend/cli/_mount/` (keepi
 └── _frit/                       # Generated eagerly on mount (with progress UI)
     ├── origin                   # Absolute path to source ROM or container (+ \n)
     ├── format                   # Format ID of source ROM or container (+ \n)
-    ├── info.json                # Pretty-printed literal .info dump
+    ├── info.json                # Pretty-printed serializable_info dump
     ├── fs0/
     │   ├── type                 # Filesystem type, or "Container Contents" (+ \n)
     │   ├── volume.json          # Pretty-printed volume metadata ({} if none)
@@ -147,7 +147,7 @@ shared CLI package `packages/frit-frontend-cli/frit/frontend/cli/_mount/` (keepi
   - Before FUSE/Dokany begins serving requests, `VirtualMountTree` builds all `_frit/` virtual files in memory while displaying a CLI progress
     bar/spinner via `frit.frontend.cli._progress`.
   - For ROM `_frit/info.json`, `frit rom fs mount` consults the persistent ROM disk cache (`frit.frontend._common.rom_info`) when enabled, falling
-    back to live `rom.info` on cache miss.
+    back to live `rom.serializable_info` on cache miss.
   - For container `fs0/meta.json`, `stat_entry()` uses `recorded_size` when available and reports `size: null` when a container format does not
     record uncompressed size, avoiding full-archive decompression or `ExpansionLimitError` during mount initialization.
 - **Streaming `_frit/parts/`**: All `ROMFSImage` subclasses inherit `_Stream` and implement the `ROMPart` seekable stream interface
@@ -164,8 +164,8 @@ shared CLI package `packages/frit-frontend-cli/frit/frontend/cli/_mount/` (keepi
     `WIN32_FIND_STREAM_DATA`, and resolve `<filename>:<stream_name>:$DATA` on lookup/open/read.
   - **POSIX (FUSE)**: Perform `<filename>:<stream_name>` sibling projection inside `VirtualMountTree` / `_sanitize.py` (controlled by a platform
     stream-projection mode) rather than in `_fuse.py`, so length truncation, collision disambiguation against real entries, and
-    `sanitized_paths.json` provenance all go through one sanitizer. In `meta.json`, secondary streams appear as `<stream_name>_size` on the parent
-    entry rather than as separate top-level keys.
+    `sanitized_paths.json` provenance all go through one sanitizer. In `meta.json`, secondary streams appear under a reserved `'streams'` mapping
+    (`{<stream_name>: <size>}`, omitted when empty) on the parent entry rather than as separate top-level keys.
 - **Container Mount Breaking Change**: Container entries move under `fs0/`. Non-mount commands (`frit container ls`, `stat`, `cat`, `cp`) keep
   container-relative paths without an `fs0/` prefix.
 
@@ -175,7 +175,8 @@ shared CLI package `packages/frit-frontend-cli/frit/frontend/cli/_mount/` (keepi
   - Add `volume_metadata: Mapping[str, object]` (default empty `frozendict`) on `ROMFSImage` and `streams: Mapping[str, ROMFSFile]` (default empty
     `frozendict`) on `ROMFSFile`.
   - Update `stat_entry(name, entry)` in `frit/core/rom/fs/access.py` to inject `'volume': dict(entry.volume_metadata)` on `ROMFSImage` roots when
-    non-empty and to report each secondary stream in `entry.streams` as `<stream_name>_size: stream.size`.
+    non-empty and to report secondary streams in `entry.streams` under a reserved `'streams'` mapping (`{stream_name: stream.size}`, omitted when
+    empty).
 - **Containers (`frit.core.file.node`, `frit.frontend._common.container`)**:
   - Add `volume_metadata: Mapping[str, object]` on `Container` (default empty `frozendict`), `member_metadata(member: str) -> Mapping[str, object]`
     on `Archive` (default empty `frozendict`), and `entry_metadata: Mapping[str, object]` on `CompressedFile` (default empty `frozendict`).
@@ -191,9 +192,10 @@ shared CLI package `packages/frit-frontend-cli/frit/frontend/cli/_mount/` (keepi
 ### 3. Per-Format Metadata Scope and Key/Type Conventions
 
 Single-stream compressed files (Bzip2, XZ/LZMA, Zstandard) are excluded. All metadata values MUST be JSON-serializable using consistent types: ISO
-8601 strings for timestamps, lowercase hex strings for digests/IDs, integers for POSIX modes/UIDs/GIDs/addresses/sizes/flags, and strings for
-labels/comments/names. For `lha`, `cab`, `arj`, and `xar`, exposed fields are bounded by what the vendored `lhasa` and `7zip` libraries provide via
-extended `frit-native-lhasa` / `frit-native-7z` bindings.
+8601 strings for timestamps, lowercase hex strings for digests/IDs, `0x`-prefixed lowercase hex strings for raw binary fields (matching
+`serializable_info`, e.g., Gzip `extra`), integers for POSIX modes/UIDs/GIDs/addresses/sizes/flags, and strings for labels/comments/names. For `lha`,
+`cab`, `arj`, and `xar`, exposed fields are bounded by what the vendored `lhasa` and `7zip` libraries provide via extended `frit-native-lhasa` /
+`frit-native-7z` bindings.
 
 | Format | In-Scope `stat` / `stat.volume` Fields | Deferred / Out of Scope |
 | --- | --- | --- |
@@ -201,7 +203,7 @@ extended `frit-native-lhasa` / `frit-native-7z` bindings.
 | **ISO 9660 / Joliet** | `volume`: `system_id`, `volume_set_id`, `publisher`, `preparer`, `application_id`, `copyright_file`, `abstract_file`, `bibliographic_file`, `created`, `modified`, `expires`, `effective`. Entry: existing `resource_fork` exposed via `streams` / ADS. | None |
 | **ISO 13490** | Entry: scalar extended attributes already parsed by `iso9660.py`. | Associated-file graphs; arbitrary vendor extended attributes |
 | **UDF** | `volume`: `implementation_id`. Entry: `checkpoint`, decoded scalar extended attributes, named `streams` (exposed via Dokany ADS / FUSE `<filename>:<stream>`). | None |
-| **Apple ProDOS** | Entry: `finder_type`, `finder_creator`, extended-file `resource_fork` via `streams` (Dokany ADS / FUSE `<filename>:resource_fork`, `resource_fork_size` in `stat`). | None |
+| **Apple ProDOS** | Entry: `finder_type`, `finder_creator`, extended-file `resource_fork` via `streams` (Dokany ADS / FUSE `<filename>:resource_fork`, `streams.resource_fork` size in `stat`). | None |
 | **CP/M Plus** | `volume`: `label`, `label_flags`. | Third-party timestamp schemes |
 | **3DO Opera** | Entry: `unique_id`, `file_type`, `flags`. | None |
 | **Nintendo 3DS ExeFS** | Entry: `sha256` (lowercase hex). | None |
@@ -214,7 +216,7 @@ extended `frit-native-lhasa` / `frit-native-7z` bindings.
 | **ARJ** | `volume` & Entry: archive/member comments, timestamps, host OS, and mode exposed by vendored `7zip` via `frit-native-7z`. | Fields unavailable from `7zip` |
 | **LHA** | Entry: extended timestamps, permissions, and Unix owner/group exposed by vendored `lhasa` via `frit-native-lhasa`. | Fields unavailable from `lhasa` |
 | **XAR** | Entry: TOC timestamps, mode, ownership, and extended attributes exposed by vendored `7zip` via `frit-native-7z`. | Fields unavailable from `7zip` |
-| **Gzip** | Entry (single member): `original_name`, `modified`, `comment`, `os`, `extra_flags`, `extra`. | None |
+| **Gzip** | Entry (single member): `original_name`, `modified`, `comment`, `os`, `extra_flags`, `extra` (`0x`-prefixed lowercase hex). | None |
 
 ### 4. ROM Part Naming Standard and Cache Invalidation
 
@@ -263,8 +265,8 @@ extended `frit-native-lhasa` / `frit-native-7z` bindings.
 
 - **Pros**: Lower `_frit/info.json` generation time on uncached large ROMs.
 - **Cons**: Diverges from `rom.info` / `container.info`, making `_frit/info.json` incomplete for callers expecting the full `.info` report.
-- **Reason for Rejection**: `info.json` must be a literal pretty-printed dump of the `.info` property; repeat-mount latency is mitigated by
-  consulting `rom_cache`.
+- **Reason for Rejection**: `info.json` must be a pretty-printed dump of `serializable_info` (matching the serialized report stored in `rom_cache`);
+  repeat-mount latency is mitigated by consulting `rom_cache`.
 
 ### Alternative C: Keep Container Mount Entries at the Mount Root
 
@@ -369,8 +371,8 @@ extended `frit-native-lhasa` / `frit-native-7z` bindings.
 10. `packages/frit-core/frit/core/rom/fs/access.py` (Modify)
     - **Scope**: Shared ROM filesystem `stat` helper.
     - **Changes**: Update `stat_entry()` to inject `'volume': dict(entry.volume_metadata)` when `isinstance(entry, ROMFSImage)` and
-      `entry.volume_metadata` is non-empty, and to report every secondary stream in `entry.streams` as `<stream_name>_size: stream.size` in a
-      JSON-serializable dict.
+      `entry.volume_metadata` is non-empty, and to report secondary streams in `entry.streams` under a reserved `'streams'` mapping
+      (`{stream_name: stream.size}`, omitted when empty) in a JSON-serializable dict.
 11. `packages/frit-core/frit/core/file/node.py` (Modify)
     - **Scope**: `Container`, `Archive`, and `CompressedFile` base classes.
     - **Changes**: Add `volume_metadata: Mapping[str, object]` on `Container` (default empty `frozendict`), `member_metadata(member: str) ->
@@ -399,117 +401,117 @@ extended `frit-native-lhasa` / `frit-native-7z` bindings.
 
 ### Phase 3: Unified `cli/_mount/`, Eager `_frit/` Presentation & ADS Support
 
-16. `packages/frit-frontend-cli/frit/frontend/cli/_mount/__init__.py` (Create — moved from `cli/rom/mount/__init__.py`)
+17. `packages/frit-frontend-cli/frit/frontend/cli/_mount/__init__.py` (Create — moved from `cli/rom/mount/__init__.py`)
     - **Scope**: Shared mount entrypoint for ROMs and containers.
     - **Changes**: Provide `mount_tree()` and platform backend dispatch (`_fuse.py`, `_dokan.py`).
-17. `packages/frit-frontend-cli/frit/frontend/cli/_mount/_sanitize.py` (Create)
+18. `packages/frit-frontend-cli/frit/frontend/cli/_mount/_sanitize.py` (Create)
     - **Scope**: Shared host-path sanitizer and POSIX stream projector.
     - **Changes**: Extract host-safe name sanitization (unsafe characters, max length, Windows reserved names, collision suffixing), rename-map
       tracking, and POSIX `<filename>:<stream_name>` projection/collision handling.
-18. `packages/frit-frontend-cli/frit/frontend/cli/_mount/_tree.py` (Create — refactored from `cli/rom/mount/_tree.py`)
+19. `packages/frit-frontend-cli/frit/frontend/cli/_mount/_tree.py` (Create — refactored from `cli/rom/mount/_tree.py`)
     - **Scope**: Unified `VirtualMountTree`, `ReadOnlyTree` with `streams()`, and eager `_frit/` builder.
     - **Changes**: Present `fs0/`..`fsN/` (or `fs0/` for containers) alongside eagerly generated `_frit/` (`origin`, `format`, `info.json` with
       `rom_cache` reuse, per-fs `type`/`volume.json`/`meta.json`/`sanitized_paths.json`, and ROM `parts/` streaming every `rom.items()` entry at
       mount time under `stream_lock`), with a progress callback. Remove legacy `.sanitized_paths.json` root files. Support container symlinks
       identically to ROM symlinks.
-19. `packages/frit-frontend-cli/frit/frontend/cli/_mount/_fuse.py` (Create — moved from `cli/rom/mount/_fuse.py`)
+20. `packages/frit-frontend-cli/frit/frontend/cli/_mount/_fuse.py` (Create — moved from `cli/rom/mount/_fuse.py`)
     - **Scope**: FUSE mount adapter (single-threaded, `nothreads=True`).
     - **Changes**: Consume `VirtualMountTree` (including POSIX-projected `<filename>:<stream_name>` entries from `_tree.py` / `_sanitize.py`).
-20. `packages/frit-frontend-cli/frit/frontend/cli/_mount/_dokan.py` (Create — moved/extended from `cli/rom/mount/_dokan.py`)
+21. `packages/frit-frontend-cli/frit/frontend/cli/_mount/_dokan.py` (Create — moved/extended from `cli/rom/mount/_dokan.py`)
     - **Scope**: Dokany mount adapter (Windows, single-threaded, `SingleThread = 1`).
     - **Changes**: Set `FILE_NAMED_STREAMS` in `GetVolumeInformation`, wire `FindStreams` on `DOKAN_OPERATIONS` with `WIN32_FIND_STREAM_DATA`, and
       handle `<filename>:<stream_name>:$DATA` lookup/open/read.
-21. `packages/frit-frontend-cli/frit/frontend/cli/rom/mount/` (`__init__.py`, `_tree.py`, `_fuse.py`, `_dokan.py`) (Delete)
+22. `packages/frit-frontend-cli/frit/frontend/cli/rom/mount/` (`__init__.py`, `_tree.py`, `_fuse.py`, `_dokan.py`) (Delete)
     - **Scope**: Replaced by `cli/_mount/`.
-22. `packages/frit-frontend-cli/frit/frontend/cli/rom/fs.py` & `packages/frit-frontend-cli/frit/frontend/cli/container/fs.py` (Modify)
+23. `packages/frit-frontend-cli/frit/frontend/cli/rom/fs.py` & `packages/frit-frontend-cli/frit/frontend/cli/container/fs.py` (Modify)
     - **Scope**: `frit rom fs mount` and `frit container mount`.
     - **Changes**: Wire both mount commands to `cli/_mount/` with progress bar/spinner, `rom_cache` reuse for ROMs, `fs0/` container root, and
       `--symlinks` support on container mounts; remove standalone `ContainerTree`.
-23. `doc/designs/fs-cmds.md`, `doc/user/rom-fs.md`, `doc/user/cli/rom-fs.md`, `doc/user/mcp/rom-fs.md` (Modify)
+24. `doc/designs/fs-cmds.md`, `doc/user/rom-fs.md`, `doc/user/cli/rom-fs.md`, `doc/user/mcp/rom-fs.md` (Modify)
     - **Scope**: Mount design and user documentation.
     - **Changes**: Update `fs-cmds.md` to reflect `cli/_mount/`, container `fs0/` mount layout, `_frit/`, and ADS; document the unified `fs0/` +
       `_frit/` mount layout, `_frit/parts/`, ADS / `<filename>:<stream>` multi-stream access, and container `fs0/` mount layout in `doc/user/`.
-24. `tests/frontend/cli/` (including moving/updating `tests/frontend/cli/rom/mount/`) (Modify / Add)
+25. `tests/frontend/cli/` (including moving/updating `tests/frontend/cli/rom/mount/`) (Modify / Add)
     - **Scope**: Mount, `_frit/`, ADS, and concurrency tests.
     - **Changes**: Move/update mount tests for `cli/_mount/`; add tests for eager `_frit/` generation, `_frit/parts/` streaming under `stream_lock`,
       uniform container/ROM sanitization, container `fs0/` + symlink mounts, FUSE `<filename>:<stream>`, and Dokany ADS.
 
 ### Phase 4: Native Metadata Bindings — `frit-native-7z`
 
-24. `packages/frit-native-7z/` (`frit/native/seven_zip/_metadata.py` and native binding sources) (Modify)
+26. `packages/frit-native-7z/` (`frit/native/seven_zip/_metadata.py` and native binding sources) (Modify)
     - **Scope**: Native 7-Zip extension.
     - **Changes**: Expose additional archive-level and member-level properties supported by vendored `7zip` (comments, host OS, cabinet-set IDs, XAR
       ownership/xattrs where available from `7zip`).
-25. `tests/native/` (Modify / Add)
+27. `tests/native/` (Modify / Add)
     - **Scope**: Native 7-Zip metadata tests.
     - **Changes**: Verify newly exposed archive and member metadata fields on Linux and Windows.
 
 ### Phase 5: Native Metadata Bindings — `frit-native-lhasa`
 
-26. `packages/frit-native-lhasa/` (`frit/native/lhasa/_lhasa.pyi` and native binding sources) (Modify)
+28. `packages/frit-native-lhasa/` (`frit/native/lhasa/_lhasa.pyi` and native binding sources) (Modify)
     - **Scope**: Native lhasa extension.
     - **Changes**: Expose member metadata supported by vendored `lhasa` (extended timestamps, permissions, Unix owner/group) alongside member names.
-27. `tests/native/` (Modify / Add)
+29. `tests/native/` (Modify / Add)
     - **Scope**: Native lhasa metadata tests.
     - **Changes**: Verify newly exposed LHA member metadata fields on Linux and Windows.
 
 ### Phase 6: Per-Format ROM Filesystem & Container Metadata Backfill
 
-28. `packages/frit-core/frit/core/rom/fs/fat.py` (Modify)
+30. `packages/frit-core/frit/core/rom/fs/fat.py` (Modify)
     - **Scope**: FAT12/16 filesystem reader.
     - **Changes**: Populate `volume_metadata` (`label`, `bpb_label`, `serial`, `oem_name`); expose VFAT long names and 8.3 `short_name` alias in
       entry metadata.
-29. `packages/frit-core/frit/core/rom/fs/iso9660.py` (Modify)
+31. `packages/frit-core/frit/core/rom/fs/iso9660.py` (Modify)
     - **Scope**: ISO 9660 / Joliet / ISO 13490 filesystem reader.
     - **Changes**: Populate `volume_metadata` (`system_id`, `volume_set_id`, `publisher`, `preparer`, `application_id`, `copyright_file`,
       `abstract_file`, `bibliographic_file`, `created`, `modified`, `expires`, `effective`); expose ISO 13490 parsed scalar extended attributes and
       expose existing `resource_fork` via `ROMFSFile.streams`.
-30. `packages/frit-core/frit/core/rom/fs/udf.py` (Modify)
+32. `packages/frit-core/frit/core/rom/fs/udf.py` (Modify)
     - **Scope**: UDF filesystem reader.
     - **Changes**: Populate `volume_metadata` (`implementation_id`); expose `checkpoint`, decoded scalar extended attributes, and named streams via
       `ROMFSFile.streams`.
-31. `packages/frit-core/frit/core/formats/apple/apple2.py` (Modify)
+33. `packages/frit-core/frit/core/formats/apple/apple2.py` (Modify)
     - **Scope**: Apple ProDOS filesystem reader (`ProDOSImage`).
-    - **Changes**: Expose `finder_type`, `finder_creator`, and extended-file `resource_fork` via `ROMFSFile.streams` (reporting `resource_fork_size`
-      in `stat`).
-32. `packages/frit-core/frit/core/rom/fs/cpm.py` (Modify)
+    - **Changes**: Expose `finder_type`, `finder_creator`, and extended-file `resource_fork` via `ROMFSFile.streams` (reporting
+      `streams.resource_fork` size in `stat`).
+34. `packages/frit-core/frit/core/rom/fs/cpm.py` (Modify)
     - **Scope**: CP/M Plus filesystem reader.
     - **Changes**: Populate `volume_metadata` (`label`, `label_flags`).
-33. `packages/frit-core/frit/core/rom/fs/operafs.py` (Modify)
+35. `packages/frit-core/frit/core/rom/fs/operafs.py` (Modify)
     - **Scope**: 3DO Opera filesystem reader.
     - **Changes**: Expose `unique_id`, `file_type`, and `flags` in entry metadata.
-34. `packages/frit-core/frit/core/rom/fs/ctr.py` (Modify)
+36. `packages/frit-core/frit/core/rom/fs/ctr.py` (Modify)
     - **Scope**: Nintendo 3DS ExeFS reader.
     - **Changes**: Expose recorded per-file `sha256` (lowercase hex) in entry metadata.
-35. `packages/frit-core/frit/core/rom/fs/nitro.py` (Modify)
+37. `packages/frit-core/frit/core/rom/fs/nitro.py` (Modify)
     - **Scope**: Nintendo DS NitroROM reader.
     - **Changes**: Expose `ram_address`, `ram_size`, `bss_size`, `static_init_start`, and `static_init_end` on overlay entries.
-36. `packages/frit-core/frit/core/file/container/zip.py` (Modify)
+38. `packages/frit-core/frit/core/file/container/zip.py` (Modify)
     - **Scope**: ZIP container reader.
     - **Changes**: Expose archive `comment` in `volume_metadata`; expose timestamps, internal/external attributes, `creator_os`, `comment`, and
       Info-ZIP `uid`/`gid`/`mode` in `member_metadata()`.
-37. `packages/frit-core/frit/core/file/container/tar.py` (Modify)
+39. `packages/frit-core/frit/core/file/container/tar.py` (Modify)
     - **Scope**: TAR / PAX container reader.
     - **Changes**: Expose `mode`, `uid`, `gid`, `owner`, `group`, timestamps, scalar PAX xattrs/ACLs, and `symlink_target` in `member_metadata()`.
-38. `packages/frit-core/frit/core/file/container/_seven_zip.py`, `cab.py`, `arj.py`, `xar.py` (Modify)
+40. `packages/frit-core/frit/core/file/container/_seven_zip.py`, `cab.py`, `arj.py`, `xar.py` (Modify)
     - **Scope**: Native 7-Zip-backed container readers (7z, CAB, ARJ, XAR).
     - **Changes**: Surface `attributes`, `created`, `accessed`, `modified`, and newly exposed Phase 4 `frit-native-7z` archive/member properties via
       `volume_metadata` and `member_metadata()`.
-39. `packages/frit-core/frit/core/file/container/rar.py` (Modify)
+41. `packages/frit-core/frit/core/file/container/rar.py` (Modify)
     - **Scope**: RAR container reader.
     - **Changes**: Expose archive `comment` in `volume_metadata`; expose timestamps, `host_os`, `attributes`, `uid`, `gid`, and `symlink_target` /
       redirection metadata in `member_metadata()`.
-40. `packages/frit-core/frit/core/file/container/lha.py` (Modify)
+42. `packages/frit-core/frit/core/file/container/lha.py` (Modify)
     - **Scope**: LHA container reader.
     - **Changes**: Map newly exposed Phase 5 `frit-native-lhasa` member metadata into `member_metadata()`.
-41. `packages/frit-core/frit/core/file/container/gzip.py` (Modify)
+43. `packages/frit-core/frit/core/file/container/gzip.py` (Modify)
     - **Scope**: Gzip container reader.
-    - **Changes**: Expose `original_name`, `modified`, `comment`, `os`, `extra_flags`, and `extra` in `entry_metadata`.
-42. `doc/user/rom-fs.md`, `doc/user/cli/rom-fs.md`, `doc/user/mcp/rom-fs.md`, `REUSE.toml` (Modify)
+    - **Changes**: Expose `original_name`, `modified`, `comment`, `os`, `extra_flags`, and `extra` (`0x`-prefixed lowercase hex) in `entry_metadata`.
+44. `doc/user/rom-fs.md`, `doc/user/cli/rom-fs.md`, `doc/user/mcp/rom-fs.md`, `REUSE.toml` (Modify)
     - **Scope**: Per-format metadata user documentation and REUSE 3.3 compliance.
     - **Changes**: Document newly exposed per-format metadata fields in `doc/user/` and update `REUSE.toml` for any new non-commentable test fixtures
       or copyright years.
-43. `tests/core/rom/fs/` & `tests/core/file/container/` (Modify / Add)
+45. `tests/core/rom/fs/` & `tests/core/file/container/` (Modify / Add)
     - **Scope**: Per-format ROM filesystem and container metadata tests.
     - **Changes**: Add unit tests verifying `volume_metadata`, `streams`, and entry/member metadata for all 9 filesystems and 9 archive containers.
 
