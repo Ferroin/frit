@@ -750,7 +750,8 @@ CUE/BIN supports mixed-mode discs, stored pregaps, and Mode 2 Form 2 sectors. Th
 Dreamcast GD-ROM images in BIN/CUE or CHD format can be converted with `frit rom convert game.chd sega-dreamcast-gdi game.gdi`.
 The GDI sheet records absolute track LBAs and references one sibling file per track.
 Mode 1 data tracks use BIN files and audio tracks use RAW files.
-A stored pregap is included at the start of its track file and the sheet records its length as a byte offset.
+A stored pregap is included at the start of its track file and the sheet records its length as a byte offset. If tracks
+share a file, only the pregap of the first one is included.
 GameCube and Wii ISO targets write the decoded disc image. Wii NFS output marks its partitions as decrypted.
 Multi-disc PlayStation PBP images cannot be written to a single CUE sheet or ISO.
 

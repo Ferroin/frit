@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Optical conversion through the registered ROM formats.'''
@@ -9,16 +9,22 @@ from typing import TYPE_CHECKING, Self
 
 import pytest
 
+lazy from frit.core.file import open_file
 lazy from frit.core.formats.fallback.disc import GenericCCD, GenericCUE, GenericISO9660, GenericMDS, GenericUDF
 lazy from frit.core.formats.sega.saturn import SaturnCHD, SaturnCUE, SaturnISO
+lazy from frit.core.rom.optical.base import load_cue
+lazy from frit.core.rom.optical.convert import _write_cue, _write_gdi
+lazy from frit.core.rom.optical.cue import CUETrack, CUETrackType
+lazy from frit.core.rom.optical.gdi import GDISheet
 lazy from frit.core.types.format import InvalidFormat
 lazy from tests.core.formats.media._builder import build_iso9660, write_cue
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_mds
+lazy from tests.helpers import private_rom_plugin
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Any
+    from typing import Any, Final
 
 
 @pytest.mark.parametrize('mode', ('MODE1/2048', 'MODE1/2352', 'MODE2/2048', 'MODE2/2336', 'MODE2/2352'))
@@ -140,6 +146,111 @@ def test_cue_sheet_published_last(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert list(out.iterdir()) == [sheet]
 
 
+_CUE_FILES: Final = frozendict({
+    'track': ('result (Track 01).bin', 'result (Track 02).bin', 'result (Track 03).bin', 'result (Track 04).bin'),
+    'session': ('result (Session 01).bin', 'result (Session 02).bin'),
+    'rom': ('result.bin',),
+})
+
+
+@pytest.mark.parametrize('layout', _CUE_FILES)
+def test_cue_layout(tmp_path: Path, layout: str) -> None:
+    '''Every BIN layout MUST preserve the data and position of all tracks, including their stored pregaps.'''
+    (tmp_path / 'source').mkdir()
+    image = GenericCCD(write_ccd(tmp_path / 'source', (
+        DescriptorTrack(number=1, mode='MODE1', data=b'\x11' * 2352 * 3, lba=0),
+        DescriptorTrack(number=2, mode='AUDIO', data=b'\x22' * 2352 * 2, lba=5, pregap=2),
+        DescriptorTrack(number=3, mode='MODE2', data=b'\x33' * 2352, lba=11_407, session=2),
+        DescriptorTrack(number=4, mode='AUDIO', data=b'\x44' * 2352 * 2, lba=11_411, pregap=3, session=2),
+    )))
+    out = tmp_path / 'out'
+    out.mkdir()
+    sheet = out / 'result.cue'
+    source = image._conversion_source
+    assert source is not None
+    _write_cue(source.tracks, source.lbas, sheet, gd_rom=False, session_starts=(1, 3), layout=layout)
+    files = _CUE_FILES[layout]
+    assert sorted(path.name for path in out.iterdir()) == sorted((*files, sheet.name))
+    assert b''.join((out / name).read_bytes() for name in files) == (tmp_path / 'source/disc.img').read_bytes()
+    lines = sheet.read_text().splitlines()
+    assert [line for line in lines if line.startswith('FILE')] == [f'FILE "{name}" BINARY' for name in files]
+    assert 'REM SESSION 02' in lines
+
+    result = GenericCUE(sheet)._conversion_source
+    assert result is not None
+    assert result.lbas == source.lbas
+    for before, after in zip(source.tracks, result.tracks, strict=True):
+        assert (after.track_type, after.stored_pregap, after.read()) == (before.track_type, before.stored_pregap, before.read())
+
+
+@pytest.mark.parametrize('layout', ('session', 'rom'))
+def test_cue_layout_sector_sizes(tmp_path: Path, layout: str) -> None:
+    '''Positions in a BIN file shared by tracks with different sector sizes MUST count sectors, not bytes.'''
+    tracks = (('MODE1/2048', b'\x11' * 2048 * 3), ('AUDIO', b'\x22' * 2352 * 2), ('MODE2/2336', b'\x33' * 2336))
+    sheet = tmp_path / 'result.cue'
+    source = GenericCUE(write_cue(tmp_path, tracks))._conversion_source
+    assert source is not None
+    _write_cue(source.tracks, source.lbas, sheet, gd_rom=False, layout=layout)
+    with open_file(sheet) as opened:
+        result = load_cue(opened)
+        assert result.lbas == source.lbas
+        assert [(track.track_type, track.read()) for track in result.tracks] == list(tracks)
+
+
+@pytest.mark.parametrize(('layout', 'files'), (
+    ('track', {'disc (Track 01).bin': (1,), 'disc (Track 02).raw': (2,), 'disc (Track 03).bin': (3,), 'disc (Track 04).raw': (4,)}),
+    ('area', {'disc (Low-Density).bin': (1, 2), 'disc (High-Density).bin': (3, 4)}),
+    ('rom', {'disc.bin': (1, 2, 3, 4)}),
+))
+def test_gdi_layout_stored_pregaps(tmp_path: Path, layout: str, files: dict[str, tuple[int, ...]]) -> None:
+    '''Only the first track of each file MUST keep its stored pregap, so that no other track includes it when read back.'''
+    kinds = (CUETrackType.MODE1_2048, CUETrackType.AUDIO, CUETrackType.MODE1_2352, CUETrackType.AUDIO)
+    lbas = (2, 5, 45002, 45005)
+    gaps = {number: b'\xee' * 2 * kind.sector_size for number, kind in enumerate(kinds, 1)}
+    payloads = {number: bytes([number]) * kind.sector_size for number, kind in enumerate(kinds, 1)}
+    tracks = tuple(
+        CUETrack(
+            io.BytesIO(gaps[number] + payloads[number]), start=len(gaps[number]), size=len(payloads[number]), number=number,
+            track_type=kind, stored_pregap=2,
+        )
+        for number, kind in enumerate(kinds, 1)
+    )
+    sheet = tmp_path / 'disc.gdi'
+    _write_gdi(tracks, lbas, sheet, layout=layout)
+
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir() if path != sheet} == {
+        name: gaps[numbers[0]] + b''.join(payloads[number] for number in numbers) for name, numbers in files.items()
+    }
+    result = GDISheet(io.BytesIO(sheet.read_bytes()), files={name: io.BytesIO((tmp_path / name).read_bytes()) for name in files})
+    assert result.lbas == lbas
+    assert [(track.size, track.read()) for track in result.tracks] == [(len(data), data) for data in payloads.values()]
+
+
+@pytest.mark.parametrize(('value', 'ending'), (('lf', b'\n'), ('crlf', b'\r\n'), (None, b'\n')))
+def test_cue_line_ending(tmp_path: Path, value: str | None, ending: bytes) -> None:
+    '''Every line of the sheet MUST end with the selected line ending.'''
+    iso = tmp_path / 'source.iso'
+    iso.write_bytes(build_iso9660({'DATA.TXT': b'line ending'}))
+    sheet = tmp_path / 'result.cue'
+    GenericCUE.convert(GenericISO9660(iso), sheet, {'line-ending': value})
+    assert sheet.read_bytes() == ending.join((b'FILE "result.bin" BINARY', b'  TRACK 01 MODE1/2048', b'    INDEX 01 00:00:00', b''))
+
+
+def test_cue_configured_options(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Options configured for the plugin that provides the target format MUST apply to conversions that do not give them.'''
+    iso = tmp_path / 'source.iso'
+    iso.write_bytes(build_iso9660({'DATA.TXT': b'configured'}))
+    image = GenericISO9660(iso)
+    results = {}
+    with private_rom_plugin(monkeypatch, 'fallback_disc', {'conversion': {'unknown-cue': {'line-ending': 'crlf', 'bin-layout': 'session'}}}):
+        GenericCUE.convert(image, tmp_path / 'configured.cue')
+        GenericCUE.convert(image, tmp_path / 'given.cue', {'bin-layout': 'rom'})
+        GenericCUE.convert(image, tmp_path / 'default.cue', use_plugin_defaults=False)
+        for name in ('configured', 'given', 'default'):
+            results[name] = (b'\r\n' in (tmp_path / f'{name}.cue').read_bytes(), (tmp_path / f'{name} (Session 01).bin').exists())
+    assert results == {'configured': (True, True), 'given': (True, False), 'default': (False, False)}
+
+
 def test_iso_unpublished_until_checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''ISO outputs MUST be checked before they appear, and a failed check MUST leave nothing.'''
     from frit.core.rom.optical import convert as convert_module
@@ -213,7 +324,7 @@ def test_convert_edge_cases(tmp_path: Path) -> None:
     '''Cover _msf bounds, _write_iso raw Mode 1 check, _convert_chd without source, and CUE gap/postgap handling.'''
     from frit.core.rom.base import ROMFile
     from frit.core.rom.optical.base import OpticalMedia
-    from frit.core.rom.optical.convert import _convert_chd, _msf, _write_cue, _write_iso
+    from frit.core.rom.optical.convert import _convert_chd, _msf, _write_iso
     from frit.core.rom.optical.cue import CUETrack, CUETrackType
     from frit.core.types.format import InvalidFormat
 

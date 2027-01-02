@@ -604,6 +604,39 @@ plugins:
       amctrl_1cf4: null
 ```
 
+#### Conversion options
+
+Some ROM formats have options that control how files in them are written, such as the compression. `frit rom format info`
+lists them as `conversion_options`, with their types, defaults, and descriptions. Plugins that provide ROM formats,
+including all of the built-in ones, accept a `conversion` option that sets other defaults for the formats that they
+provide:
+
+```yaml
+plugins:
+  frit.core.formats:
+    sega_saturn:
+      conversion:
+        sega-saturn-cue:
+          line-ending: crlf
+          bin-layout: rom
+```
+
+The options apply to all conversions to the format, whichever format the source has, unless another value is given for
+a conversion. Formats must be given by their canonical ID, not an alias. The plugin fails to load if an ID it does not
+provide, an unknown option, or a value that is not valid is given, and `frit config check` reports it. Options that
+take a list of strings also accept an empty list.
+
+The built-in formats have these options:
+
+- CUE sheets and GDI sheets have `line-ending`, which is `lf`, `crlf`, or `native` for the line ending of the system
+  that FRIT runs on. It defaults to `lf`.
+- CUE sheets have `bin-layout`, which is `track` for a BIN file for each track, `session` for each session of the disc,
+  or `rom` for a single BIN file. The two areas of a GD-ROM count as sessions. FRIT
+  only knows the sessions of CDI and NRG images, and treats other discs as a single session. It defaults to `track`.
+- GDI sheets have `bin-layout`, which is `track`, `area` for a file for each area of the GD-ROM, or `rom`. It defaults
+  to `track`. MAME and `chdman` ignore the offsets in GDI sheets that the other layouts need, and cannot use the
+  result. Those layouts also omit the data of pregaps between tracks in the same file, which GDI sheets cannot describe.
+
 #### CHD conversion options
 
 Built-in `frit.core.formats` plugins for platforms that support converting disc images to CHD accept options selecting the

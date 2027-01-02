@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Minimal GDI sheet reader exposing the tracks of GD-ROM images as raw bytes.
@@ -21,9 +21,9 @@
    GDISheet accepts a binary sheet stream and a mapping from file names to
    seekable binary streams, as frit.core.rom.optical.cue.CUESheet does, and exposes the
    tracks as frit.core.rom.optical.cue.CUETrack objects. Data tracks are Mode 1 tracks.
-   Track data runs from the offset to the end of the file, ignoring a trailing
-   partial sector, and is exposed verbatim, so audio is little-endian samples
-   as in bin/cue images. Unlike MAME, which ignores the offset, the offset is
+   Track data runs from the offset to that of the next track in the same file,
+   or to the end of the file, ignoring a trailing partial sector, and is
+   exposed verbatim, so audio is little-endian samples as in bin/cue images. Unlike MAME, which ignores the offset, the offset is
    applied, as other GD-ROM emulators do; it is zero in images written by
    common tools. Sheets containing a null byte are rejected before they are
    decoded, unless the encoding is one, such as UTF-16, that uses null bytes
@@ -113,7 +113,9 @@ class GDISheet:
         end = 0
         for number, lba, track_type, file_name, offset in entries:
             source = files[file_name]
-            sectors = (source.seek(0, 2) - offset) // track_type.sector_size
+            following = min((entry[4] for entry in entries if entry[3] == file_name and entry[4] > offset), default=None)
+            size = source.seek(0, 2)
+            sectors = ((size if following is None else min(size, following)) - offset) // track_type.sector_size
             if sectors <= 0:
                 raise ValueError('GDI track lies outside its file')
             if lba < end:
