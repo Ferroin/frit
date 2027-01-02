@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Read WIA and Dolphin RVZ disc images and write RVZ images.
@@ -1833,10 +1833,10 @@ def write_rvz(
         part_entries_bytes.extend(part_key + pd0 + pd1)
 
     part_off = 0
-    part_hash = bytes(20)
     if partitions_spec:
         part_off = _write_aligned(bytes(part_entries_bytes))
-        part_hash = hashlib.sha1(part_entries_bytes, usedforsecurity=False).digest()
+    # Dolphin checks the hash even if the table is empty, as for GameCube discs.
+    part_hash = hashlib.sha1(part_entries_bytes, usedforsecurity=False).digest()
 
     raw_data_off = 0
     raw_data_size = 0

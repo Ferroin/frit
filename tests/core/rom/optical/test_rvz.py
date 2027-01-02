@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for the WIA and RVZ disc image reader.
@@ -1254,6 +1254,8 @@ def test_write_rvz_gamecube_roundtrip(codec: RVZCompression, chunk_size: int) ->
     assert rvz.chunk_size == chunk_size
     assert rvz.iso_file_size == len(disc)
     assert rvz.open_disc().read() == bytes(disc)
+    # Dolphin checks the hash of the partition table, at offset 0xA0 of the disc header, even if there are no partitions.
+    assert out.getvalue()[0xE8:0xFC] == hashlib.sha1(b'', usedforsecurity=False).digest()
 
 
 @pytest.mark.parametrize('chunk_size', [0x8000, 0x20000, 0x200000, 0x400000])
