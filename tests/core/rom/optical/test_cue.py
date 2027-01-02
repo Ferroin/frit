@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''CUE parsing tests based on libodraw's documented FILE, TRACK, INDEX, and MSF syntax.
@@ -382,8 +382,31 @@ TRACK 03 AUDIO
     assert image.lbas == (0, 45000, 45002)
 
     with pytest.raises(ValueError, match='overlaps the high-density area'):
-        sheet('FILE a.bin BINARY\nTRACK 01 AUDIO\nINDEX 01 00:00:00\nREM HIGH-DENSITY AREA\nTRACK 02 AUDIO\nPREGAP 10:00:00\nINDEX 01 00:00:02',
+        sheet('FILE a.bin BINARY\nTRACK 01 AUDIO\nINDEX 01 00:00:00\nPOSTGAP 10:00:00\nREM HIGH-DENSITY AREA\nTRACK 02 AUDIO\nINDEX 01 00:00:02',
               files)
+
+
+@pytest.mark.parametrize(('indexes', 'lbas'), (
+    ('INDEX 01 00:00:01', (0, 45150, 45153)),
+    ('INDEX 00 00:00:01\nINDEX 01 00:00:03', (0, 45152, 45153)),
+))
+@pytest.mark.parametrize('postgap', (0, 44999))
+def test_high_density_pregap(indexes: str, lbas: tuple[int, ...], postgap: int) -> None:
+    '''The PREGAP of the first track of the high-density area MUST be at the start of that area, not before it.'''
+    files = {'a.bin': BytesIO(bytes(4 * 2352)), 'b.bin': BytesIO(bytes(2352))}
+    image = sheet(f'''FILE a.bin BINARY
+TRACK 01 AUDIO
+  INDEX 01 00:00:00
+  POSTGAP {postgap // 4500:02}:{postgap // 75 % 60:02}:{postgap % 75:02}
+REM HIGH-DENSITY AREA
+TRACK 02 AUDIO
+  PREGAP 00:02:00
+  {indexes}
+FILE b.bin BINARY
+TRACK 03 AUDIO
+  INDEX 01 00:00:00
+''', files)
+    assert image.lbas == lbas
 
 
 def test_tracks_hold_stream_lock() -> None:
