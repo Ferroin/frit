@@ -4,7 +4,7 @@ The PEX build bundles CPython 3.15, both FRIT frontends, and all optional depend
 it starts the `frit` CLI. The embedded interpreter works offline, including on first launch.
 
 On the target Linux, Windows, or macOS machine, use a regular CPython 3.15 installation, uv, a C/C++ compiler, CMake
-3.26 or later, and Rust 1.89.0 or later. On Windows, enable Git symlink support before checking out the repository.
+3.26 or later, and Rust 1.96.0 or later. On Windows, enable Git symlink support before checking out the repository.
 From the repository root, install the locked runtime dependencies and workspace packages into a dedicated virtual
 environment. PEX uses that environment as its package source and bundles the native pexrc runtime.
 

@@ -11,7 +11,7 @@ subinterpreters.
 
 ## Build
 
-Building requires Rust 1.89.0 or later, Cargo, and Python 3.15 or later. The build uses Maturin and the
+Building requires Rust 1.96.0 or later, Cargo, and Python 3.15 or later. The build uses Maturin and the
 versions in `Cargo.lock` to produce a stable-ABI wheel. The codec implementations are Rust crates linked
 into the extension.
 
