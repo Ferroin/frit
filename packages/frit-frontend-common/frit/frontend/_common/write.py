@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Writing of planned files to a target directory, shared by the frontends.
@@ -590,7 +590,7 @@ def _convert_headerless(
             return NotImplemented
         source_format = matches[0][0].META.id
         if source_format == output.format:
-            stripped.replace(path)
+            rename_path(stripped, path)
             return None
         return target.convert(_load(SourceRef(path=stripped, format=source_format), options), path)
 
