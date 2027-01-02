@@ -1,11 +1,13 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for QCOW2 images based on QEMU's on-disk format specification.'''
 
+import random
 import struct
 import zlib
 
+from collections import Counter
 from compression.zstd import compress as zstd_compress
 lazy from gzip import compress as gzip_compress
 lazy from io import BytesIO
@@ -17,6 +19,7 @@ import pytest
 
 from frit.core.formats.ibm import pc
 from frit.core.formats.ibm.pc import QCOW2, RawHardDisk
+from frit.core.rom.base import ROMFile
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
 lazy from tests.upstream_ids import check_ids
@@ -422,3 +425,84 @@ def test_qcow2_libretro_id(tmp_path: Path, compression: str | None, backing: byt
     path.write_bytes(image)
     (tmp_path / 'base.raw').write_bytes(b'B' * 1536)
     check_ids(QCOW2(path), bytes(image))
+
+
+def _guest_disk(cluster: int) -> bytes:
+    '''A disk with zero, compressible, and incompressible clusters, and a partial one at the end.'''
+    noise = random.Random(1)
+    parts = [bytes(cluster), noise.randbytes(cluster), b'text' * (cluster // 4)]
+    parts += [noise.randbytes(cluster // 4) + bytes(cluster - cluster // 4) for _ in range(12)]
+    parts += [noise.randbytes(cluster), noise.randbytes(cluster // 2).ljust(cluster, b'x'), b'end!' * 128]
+    return b''.join(parts)
+
+
+@pytest.mark.parametrize('cluster', (512, 65536, 2 * 1024 * 1024))
+@pytest.mark.parametrize(('compression', 'level'), (('none', None), ('zlib', None), ('zlib', 9), ('zstd', None), ('zstd', 1)))
+def test_qcow2_options(tmp_path: Path, compression: str, level: int | None, cluster: int) -> None:
+    '''The compression and cluster size MUST be used, with the data unchanged and a refcount for each use of a cluster.'''
+    data = _guest_disk(cluster)
+    source = tmp_path / 'disk.img'
+    source.write_bytes(data)
+    target = tmp_path / 'disk.qcow2'
+    QCOW2.convert(RawHardDisk(source), target, {'compression': compression, 'compression-level': level, 'cluster-size': cluster})
+
+    assert QCOW2(target)['disk'].read() == data
+    with target.open('rb') as stream:
+        layout = pc.read_qcow2(stream)
+        image = target.read_bytes()
+    assert layout.cluster_size == cluster
+    assert layout.compression == (1 if compression == 'zstd' else 0)
+    assert bool(layout.incompatible) is (compression == 'zstd')
+
+    # The image must be consistent in the way `qemu-img check` verifies.
+    uses = Counter((0, *range(layout.refcount_offset // cluster, layout.refcount_offset // cluster + layout.refcount_clusters)))
+    blocks = [
+        offset for offset, in struct.iter_unpack('>Q', image[layout.refcount_offset:][:layout.refcount_clusters * cluster]) if offset
+    ]
+    uses.update(offset // cluster for offset in blocks)
+    guest_clusters = -(-len(data) // cluster)
+    l1 = struct.unpack_from(f'>{-(-guest_clusters // (cluster // 8))}Q', image, layout.l1_offset)
+    uses.update(range(layout.l1_offset // cluster, (layout.l1_offset + len(l1) * 8 - 1) // cluster + 1))
+    compressed = 0
+    for table in l1:
+        offset = table & (1 << 63) - 1
+        if not offset:
+            continue
+        uses[offset // cluster] += 1
+        for entry, in struct.iter_unpack('>Q', image[offset:offset + cluster]):
+            if entry & 1 << 62:
+                compressed += 1
+                shift = 62 - (layout.cluster_bits - 8)
+                start = (entry & (1 << shift) - 1) // 512
+                end = start + ((entry & (1 << 62) - 1) >> shift)
+                uses.update(range(start * 512 // cluster, end * 512 // cluster + 1))
+            elif entry:
+                assert entry & 1 << 63
+                uses[(entry & (1 << 63) - 1) // cluster] += 1
+    refcounts = [count for offset in blocks for count, in struct.iter_unpack('>H', image[offset:offset + cluster])]
+    assert {index: count for index, count in enumerate(refcounts) if count} == uses
+    assert (compressed > 0) is (compression != 'none')
+
+
+@pytest.mark.parametrize(('options', 'error'), (
+    ({'compression': 'lzma'}, "Invalid value 'lzma'"),
+    ({'compression': 'none', 'compression-level': 3}, 'does not accept a compression level'),
+    ({'compression': 'zlib', 'compression-level': 10}, 'from 1 to 9'),
+    ({'compression-level': 0}, 'from 1 to 22'),
+    ({'cluster-size': 1000}, 'power of two'),
+    ({'cluster-size': 256}, 'power of two'),
+    ({'cluster-size': 4 * 1024 * 1024}, 'power of two'),
+))
+def test_qcow2_invalid_options(options: dict[str, str | int], error: str) -> None:
+    '''Options that are not valid MUST be rejected without needing a source.'''
+    assert QCOW2.META.converter is not None
+    with pytest.raises(ValueError, match=error):
+        QCOW2.META.converter.check_options(options)
+
+
+def test_write_qcow2_invalid_parameters() -> None:
+    source = ROMFile(file=BytesIO(bytes(512)), name='disk')
+    with pytest.raises(ValueError, match='Invalid QCOW2 cluster size'):
+        pc.write_qcow2(source, BytesIO(), cluster_size=1000)
+    with pytest.raises(ValueError, match="Unknown QCOW2 compression: 'lz4'"):
+        pc.write_qcow2(source, BytesIO(), compression='lz4')

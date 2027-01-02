@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Nintendo 3DS ROM, homebrew, archive, bundle, and Azahar Z3DS wrapper formats.'''
@@ -18,7 +18,7 @@ lazy from pathlib import Path
 from ..platform import Platform
 from ...rom.base import ROM, CanonicalData, CanonicalFile, ROMFile, ROMMedia, ViewDerivation
 from ...rom.cartridge.rom_weaver import RomWeaverROM, convert_trim
-from ...rom.convert import ROMConverter
+from ...rom.convert import ConversionOption, ROMConverter
 from ...rom.hash import DeferredHash, RANotSupported
 from ...rom.trim import TrimRules
 from ...types.format import PRIORITY_DIRECTORY
@@ -26,18 +26,20 @@ lazy from ...file import open_file
 lazy from ...file.expansion import check_expanded_size
 lazy from ...rom.base import ROMView, ROMViewRole
 lazy from ...rom.cartridge.rom_weaver import TrimmedPart, full_part, read_footer
+lazy from ...rom.convert import check_compression_level
 lazy from ...rom.fs.ctr import CTRRomFSImage, ExeFSImage
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import copy_file_data, new_output, preserve_stream_position, stream_lock
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterator
+    from collections.abc import Callable, Collection, Iterator, Mapping
     from typing import IO
 
     from ...file import FileObjectInfo
     from ...rom.base import ROMFSImage, ROMPart
     from ...rom.cartridge.rom_weaver import Footer
+    from ...rom.convert import ConversionOptions
     from ...types.file import ROBinary
 
 _CCI_ID: Final = 'nintendo-3ds-cci'
@@ -60,6 +62,8 @@ _FRAME_ENTRY: Final = Struct('<II')
 _SEEK_MAGIC: Final = 0x184d_2a5e
 _FOOTER_MAGIC: Final = 0x8f92_eab1
 _FRAME_SIZE: Final = 256 * 1024
+#: The largest frame allowed by the seekable Zstandard format.
+_MAX_FRAME_SIZE: Final = 1024 * 1024 * 1024
 _NCSD_HEADER_SIZE: Final = 0x200
 _NCCH_HEADER_SIZE: Final = 0x200
 _MEDIA_EXTENT: Final = Struct('<II')
@@ -341,10 +345,14 @@ class _Z3DSStream:
 _ZCCIStream: Final = _Z3DSStream
 
 
-def _to_z3ds(image_type: bytes, get_data: Callable[[ROM], ROMPart] = itemgetter('data')) -> Callable[[ROM, Path], None]:
+def _to_z3ds(image_type: bytes, get_data: Callable[[ROM], ROMPart] = itemgetter('data')) -> Callable[[ROM, Path, ConversionOptions], None]:
     '''Return a converter function that compresses the data that `get_data` returns for a ROM.'''
-    def _convert(source: ROM, target: Path) -> None:
+    def _convert(source: ROM, target: Path, options: ConversionOptions) -> None:
         data = get_data(source)
+        frame_size = cast(int, options.get('block-size', _FRAME_SIZE))
+        parameters: dict[int, int] = {CompressionParameter.checksum_flag: 1}
+        if 'compression-level' in options:
+            parameters[CompressionParameter.compression_level] = cast(int, options['compression-level'])
         with new_output(target) as output:
             output.write(bytes(_Z3DS_HEADER.size))
             table = bytearray()
@@ -352,8 +360,8 @@ def _to_z3ds(image_type: bytes, get_data: Callable[[ROM], ROMPart] = itemgetter(
                 previous = data.tell()
                 try:
                     data.seek(0)
-                    while chunk := data.read(_FRAME_SIZE):
-                        frame = compress(chunk, options={CompressionParameter.checksum_flag: 1})
+                    while chunk := data.read(frame_size):
+                        frame = compress(chunk, options=parameters)
                         output.write(frame)
                         table.extend(_FRAME_ENTRY.pack(len(frame), len(chunk)))
                     size = data.tell()
@@ -368,6 +376,30 @@ def _to_z3ds(image_type: bytes, get_data: Callable[[ROM], ROMPart] = itemgetter(
             output.write(_Z3DS_HEADER.pack(b'Z3DS', image_type, 1, _Z3DS_HEADER.size, 0, compressed_size, size))
 
     return _convert
+
+
+def _check_options(options: ConversionOptions) -> None:
+    check_compression_level(options, {'zstd': (1, 22)})
+    size = cast(int, options.get('block-size', _FRAME_SIZE))
+    if not 0 < size <= _MAX_FRAME_SIZE or size & (size - 1):
+        raise ValueError(f'The Z3DS block size must be a power of two of at most {_MAX_FRAME_SIZE} bytes, not {size}')
+
+
+_Z3DS_OPTIONS: Final = frozendict({
+    'compression': ConversionOption(type=str, default='zstd', doc='Compression algorithm.', choices=('zstd',)),
+    'compression-level': ConversionOption(type=int, doc='Compression level, from 1 to 22. Defaults to that of Zstandard, which is 3.'),
+    'block-size': ConversionOption(
+        type=int,
+        doc=(
+            'Size in bytes of the parts of the image that are compressed independently, which must be a power of two of at most '
+            '1 GiB. Defaults to 256 KiB.'
+        ),
+    ),
+})
+
+
+def _z3ds_converter(converters: Mapping[str, Callable[[ROM, Path, ConversionOptions], None]]) -> ROMConverter:
+    return ROMConverter(converters, _Z3DS_OPTIONS, _check_options)
 
 
 def _from_z3ds(label: str, part: str = 'data') -> Callable[[ROM, Path], None]:
@@ -871,7 +903,7 @@ class Nintendo3DSZCCI(
     ra_hash=RANotSupported,
     lr_crc=LibRetro3DSID,
     supports_softpatching=False,
-    converter=ROMConverter({
+    converter=_z3ds_converter({
         _CCI_ID: _to_z3ds(b'NCSD'),
         _CCI_TRIMMED_ID: _to_z3ds(b'NCSD'),
         _ZCCI_TRIMMED_ID: _to_z3ds(b'NCSD'),
@@ -923,7 +955,7 @@ class Nintendo3DSZCCIRomWeaver(
         part_format=_CCI_ID,
         derivations=frozenset({ViewDerivation.DECOMPRESSED}),
     ),
-    converter=ROMConverter({
+    converter=_z3ds_converter({
         _CCI_ID: _to_z3ds(b'NCSD', _trimmed_cartridge),
         _CCI_TRIMMED_ID: _to_z3ds(b'NCSD', itemgetter('uncompressed')),
         _ZCCI_ID: _to_z3ds(b'NCSD', _trimmed_cartridge),
@@ -984,7 +1016,7 @@ class Nintendo3DSZCXI(
     ra_hash=RANotSupported,
     lr_crc=LibRetro3DSID,
     supports_softpatching=False,
-    converter=ROMConverter({_CXI_ID: _to_z3ds(b'NCCH')}),
+    converter=_z3ds_converter({_CXI_ID: _to_z3ds(b'NCCH')}),
 ):
     '''A standalone executable NCCH (CXI) image stored in an Azahar Z3DS wrapper.'''
 
@@ -1029,7 +1061,7 @@ class Nintendo3DSZ3DSX(
     ra_hash=RANotSupported,
     lr_crc=LibRetro3DSID,
     supports_softpatching=False,
-    converter=ROMConverter({_3DSX_ID: _to_z3ds(b'3DSX')}),
+    converter=_z3ds_converter({_3DSX_ID: _to_z3ds(b'3DSX')}),
 ):
     '''A 3DSX homebrew executable stored in an Azahar Z3DS wrapper.'''
 
@@ -1078,7 +1110,7 @@ class Nintendo3DSZCIA(
     ra_hash=RANotSupported,
     lr_crc=LibRetro3DSID,
     supports_softpatching=False,
-    converter=ROMConverter({_CIA_ID: _to_z3ds(b'CIA\0')}),
+    converter=_z3ds_converter({_CIA_ID: _to_z3ds(b'CIA\0')}),
 ):
     '''A CTR Importable Archive (CIA) stored in an Azahar Z3DS wrapper.
 

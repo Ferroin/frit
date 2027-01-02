@@ -648,6 +648,13 @@ The built-in formats have these options:
   `compression-level`, which is 1 to 9 for `bzip2`, 0 to 9 for `lzma` and `lzma2`, or 1 to 22 for `zstd`, and
   `block-size`, which is a power of two of at least `32768` below 2 MiB (`2097152`), or a multiple of 2 MiB. The block
   size defaults to `131072`, as in Dolphin.
+- Compressed 3DS images, such as ZCCI, have `compression`, which can only be `zstd`, `compression-level`, which is 1 to
+  22, and `block-size`, which is a power of two of at most 1 GiB (`1073741824`) and defaults to `262144`.
+- QCOW2 images have `compression`, which is `none`, `zlib`, or `zstd` and defaults to `zstd`, `compression-level`, which
+  is 1 to 9 for `zlib` or 1 to 22 for `zstd`, and `cluster-size`, which is a power of two from `512` to `2097152` and
+  defaults to `65536`. Images using `zstd` need QEMU 5.1 or later.
+
+Compression levels default to that of the algorithm, and cannot be set for images without compression.
 
 ```yaml
 plugins:

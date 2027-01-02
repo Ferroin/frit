@@ -197,6 +197,25 @@ def resolve_line_ending(value: ConversionOptionValue) -> str:
             raise ValueError(f'Unknown line ending: {value!r}')
 
 
+def check_compression_level(options: ConversionOptions, levels: Mapping[str, tuple[int, int]]) -> None:
+    '''Validate the `compression-level` option of a format that also has a `compression` option with a default.
+
+       `levels` maps the values of `compression` that accept a level to
+       the lowest and highest one. Raises ValueError if a level is given
+       that is not in the range, or that the algorithm does not accept.'''
+    level = options.get('compression-level')
+    if level is None:
+        return
+
+    compression = cast(str, options['compression'])
+    if compression not in levels:
+        raise ValueError(f'The {compression!r} compression does not accept a compression level')
+
+    low, high = levels[compression]
+    if not low <= cast(int, level) <= high:
+        raise ValueError(f'The compression level for {compression} must be from {low} to {high}, not {level}')
+
+
 def convert_byte_order(transform: Sequence[int]) -> Callable[[ROM, Path], None]:
     '''Factory function for generating functions that convert ROM images between specific byte orders.
 

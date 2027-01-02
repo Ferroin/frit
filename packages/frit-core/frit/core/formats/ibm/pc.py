@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Disk images for IBM PC compatibles.'''
@@ -9,12 +9,15 @@ import struct
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, BinaryIO, ClassVar, Final, Self, cast
 lazy import os
+lazy import sys
 lazy import zlib
 
+lazy from array import array
 lazy from binascii import crc_hqx
 lazy from bisect import bisect_right
-lazy from compression.zstd import ZstdDecompressor, ZstdError
+lazy from compression.zstd import ZstdDecompressor, ZstdError, compress as zstd_compress
 lazy from contextlib import suppress
+lazy from functools import partial
 lazy from io import BytesIO
 lazy from itertools import islice
 lazy from pathlib import Path
@@ -22,7 +25,7 @@ lazy from urllib.parse import unquote, urlsplit
 
 from ..platform import Platform
 from ...rom.base import ROM, FileSizeConstraint, ROMFile, ROMPart
-from ...rom.convert import ROMConverter
+from ...rom.convert import ConversionOption, ROMConverter
 from ...rom.fs.filesystem import _Extent, _Stream
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader, VariableHeader
@@ -37,6 +40,7 @@ from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, FormatMatch
 lazy from ...file import FileObjectInfo, open_file
 lazy from ...file.node import join_sibling
 lazy from ...rom.base import ROMMedia
+lazy from ...rom.convert import check_compression_level
 lazy from ...rom.fs.fat import FATImage
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...rom.magnetic.disk.dsk import DSKImage, read_dsk
@@ -49,6 +53,7 @@ lazy from ...util import copy_file_data, file_size, new_output, preserve_stream_
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping
 
+    from ...rom.convert import ConversionOptions
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
@@ -762,6 +767,8 @@ _COMPRESSED: Final = 1 << 62
 _COPIED: Final = 1 << 63
 _ZERO: Final = 1
 
+QCOW2_CLUSTER_SIZE: Final = 64 * 1024
+
 
 def _name(raw: bytes) -> str:
     if not raw or b'\0' in raw:
@@ -1063,17 +1070,95 @@ def open_qcow2(
     return QCOW2Disk(source, layout, backing, external)
 
 
-def write_qcow2(source: ROMPart, target: BinaryIO) -> None:
-    '''Write a standalone QCOW2 v3 image with 64 KiB clusters and 16-bit refcounts.'''
-    bits = 16
-    cluster = 1 << bits
+def _qcow2_compressor(compression: str, level: int | None) -> Callable[[bytes], bytes] | None:
+    '''Return the function that compresses a cluster, or None for uncompressed images.'''
+    match compression:
+        case 'none':
+            return None
+        case 'zlib':
+            def deflate(data: bytes) -> bytes:
+                # QEMU only accepts a window of up to 4 KiB.
+                compressor = zlib.compressobj(zlib.Z_DEFAULT_COMPRESSION if level is None else level, zlib.DEFLATED, -12)
+                return compressor.compress(data) + compressor.flush()
+            return deflate
+        case 'zstd':
+            return partial(zstd_compress, level=level)
+        case _:
+            raise ValueError(f'Unknown QCOW2 compression: {compression!r}')
+
+
+class _ClusterAllocator:
+    '''Allocates the clusters of a QCOW2 image that is being written.
+
+       Clusters are only counted until the first compressed data is added, as all refcounts are 1 in images without any.'''
+    __slots__ = ('_bits', '_refcounts', '_tail', 'count')
+
+    def __init__(self: Self, bits: int, count: int) -> None:
+        self._bits = bits
+        self._refcounts: array[int] | None = None
+        self._tail = 0
+        self.count = count
+
+    def cluster(self: Self) -> int:
+        '''Allocate a whole cluster, and return its offset.'''
+        offset = self.count << self._bits
+        self.count += 1
+        if self._refcounts is not None:
+            self._refcounts.append(1)
+        return offset
+
+    def compressed(self: Self, size: int) -> int:
+        '''Allocate space for compressed data smaller than a cluster, and return its offset.
+
+           The data shares clusters with that allocated before it, and may span two of them.'''
+        bits = self._bits
+        if self._refcounts is None:
+            self._refcounts = array('H', (1,)) * self.count
+        refcounts = self._refcounts
+        cluster = 1 << bits
+        free = -self._tail % cluster
+        if size > free and (not free or (self._tail >> bits) + 1 != self.count):
+            # The next cluster is used for something else, or there is no partially filled one.
+            self._tail = self.count << bits
+        offset = self._tail
+        self._tail += size
+        for index in range(offset >> bits, ((self._tail - 1) >> bits) + 1):
+            if index == self.count:
+                refcounts.append(0)
+                self.count += 1
+            refcounts[index] += 1
+        return offset
+
+    def refcounts(self: Self, start: int, count: int) -> bytes:
+        '''Return `count` refcounts in the form stored in the image, where clusters past those allocated here have one of 1.'''
+        if self._refcounts is None:
+            return b'\x00\x01' * count
+        known = self._refcounts[start:start + count]
+        if sys.byteorder == 'little':
+            known.byteswap()
+        return known.tobytes() + b'\x00\x01' * (count - len(known))
+
+
+def write_qcow2(
+    source: ROMPart, target: BinaryIO, *, compression: str = 'zstd', level: int | None = None, cluster_size: int = QCOW2_CLUSTER_SIZE,
+) -> None:
+    '''Write a standalone QCOW2 v3 image with 16-bit refcounts.
+
+       `compression` is `none`, `zlib`, or `zstd`, with a `level` of None for the default of the algorithm. `cluster_size` is a
+       power of two from 512 bytes to 2 MiB. Clusters that compression does not make smaller are stored uncompressed.'''
+    bits = cluster_size.bit_length() - 1
+    if not 9 <= bits <= 21 or cluster_size != 1 << bits:
+        raise ValueError('Invalid QCOW2 cluster size')
+    compress = _qcow2_compressor(compression, level)
+    cluster = cluster_size
     table_entries = cluster // _U64.size
     guest_clusters = -(-source.size // cluster)
     l1_entries = -(-guest_clusters // table_entries)
     if l1_entries * _U64.size > 32 * 1024 * 1024:
-        raise ValueError('Disk is too large for a QCOW2 image with 64 KiB clusters')
+        raise ValueError(f'Disk is too large for a QCOW2 image with a cluster size of {cluster} bytes')
     l1 = bytearray(l1_entries * _U64.size)
-    allocated = 1 + -(-len(l1) // cluster)
+    allocator = _ClusterAllocator(bits, 1 + -(-len(l1) // cluster))
+    offset_bits = 62 - (bits - 8)
     with preserve_stream_position(source):
         source.seek(0)
         for l1_index in range(l1_entries):
@@ -1088,19 +1173,27 @@ def write_qcow2(source: ROMPart, target: BinaryIO) -> None:
                 if data.count(0) == count:
                     continue
                 if not l2_offset:
-                    l2_offset = allocated * cluster
-                    allocated += 1
-                host_offset = allocated * cluster
-                allocated += 1
+                    l2_offset = allocator.cluster()
+                data = data.ljust(cluster, b'\0')
+                packed = None if compress is None else compress(data)
+                if packed is not None and len(packed) < cluster:
+                    host_offset = allocator.compressed(len(packed))
+                    sectors = (host_offset + len(packed) - 1) // 512 - host_offset // 512
+                    descriptor = _COMPRESSED | sectors << offset_bits | host_offset
+                    data = packed
+                else:
+                    host_offset = allocator.cluster()
+                    descriptor = _COPIED | host_offset
                 target.seek(host_offset)
-                target.write(data.ljust(cluster, b'\0'))
-                _U64.pack_into(table, l2_index * _U64.size, _COPIED | host_offset)
+                target.write(data)
+                _U64.pack_into(table, l2_index * _U64.size, descriptor)
             if l2_offset:
                 target.seek(l2_offset)
                 target.write(table)
                 _U64.pack_into(l1, l1_index * _U64.size, _COPIED | l2_offset)
 
     # Refcounts cover every allocated cluster, including their own table and blocks.
+    allocated = allocator.count
     table_clusters, refcount_blocks = 0, 0
     refs_per_block = cluster // 2
     while True:
@@ -1118,7 +1211,7 @@ def write_qcow2(source: ROMPart, target: BinaryIO) -> None:
     target.write(refs.ljust(table_clusters * cluster, b'\0'))
     for index in range(refcount_blocks):
         entries = min(refs_per_block, count - index * refs_per_block)
-        target.write((b'\x00\x01' * entries).ljust(cluster, b'\0'))
+        target.write(allocator.refcounts(index * refs_per_block, entries).ljust(cluster, b'\0'))
 
     target.seek(cluster)
     target.write(l1)
@@ -1127,7 +1220,13 @@ def write_qcow2(source: ROMPart, target: BinaryIO) -> None:
         QCOW_MAGIC, 3, 0, 0, bits, source.size, 0, l1_entries, cluster,
         refcount_offset, table_clusters, 0, 0,
     ))
-    target.write(_V3_HEADER.pack(0, 0, 0, 4, _QCOW2_HEADER.size + _V3_HEADER.size))
+    header_size = _QCOW2_HEADER.size + _V3_HEADER.size
+    if compression == 'zstd':
+        # The compression type is stored in the first byte of an additional header field of 8 bytes.
+        target.write(_V3_HEADER.pack(_OTHER_COMPRESSION, 0, 0, 4, header_size + 8))
+        target.write(b'\x01'.ljust(8, b'\0'))
+    else:
+        target.write(_V3_HEADER.pack(0, 0, 0, 4, header_size))
 
 
 _QCOW_HEADER: Final = struct.Struct('>4sIQIIQBBHIQ')
@@ -1520,9 +1619,44 @@ def _convert_to_raw(rom: ROM, target: Path) -> None:
         copy_file_data(disk, output)
 
 
-def _convert_to_qcow2(rom: ROM, target: Path) -> None:
+def _convert_to_qcow2(rom: ROM, target: Path, options: ConversionOptions) -> None:
     with new_output(target) as output:
-        write_qcow2(rom['disk'], output)
+        write_qcow2(
+            rom['disk'], output, compression=cast(str, options['compression']),
+            level=cast('int | None', options.get('compression-level')), cluster_size=cast(int, options['cluster-size']),
+        )
+
+
+def _check_qcow2_options(options: ConversionOptions) -> None:
+    check_compression_level(options, {'zlib': (1, 9), 'zstd': (1, 22)})
+    size = cast(int, options['cluster-size'])
+    if not 512 <= size <= 2 * 1024 * 1024 or size & (size - 1):
+        raise ValueError(f'The QCOW2 cluster size must be a power of two from 512 to 2097152 bytes, not {size}')
+
+
+_QCOW2_OPTIONS: Final = frozendict({
+    'compression': ConversionOption(
+        type=str,
+        default='zstd',
+        doc='Compression algorithm. Images using `zstd` need QEMU 5.1 or later.',
+        choices=('none', 'zlib', 'zstd'),
+    ),
+    'compression-level': ConversionOption(
+        type=int,
+        doc=(
+            'Compression level, from 1 to 9 for `zlib`, or 1 to 22 for `zstd`. Cannot be used without compression. Defaults to 6 '
+            'for `zlib`, and 3 for `zstd`.'
+        ),
+    ),
+    'cluster-size': ConversionOption(
+        type=int,
+        default=QCOW2_CLUSTER_SIZE,
+        doc=(
+            'Size in bytes of the parts of the disk that are stored and compressed independently, which must be a power of two '
+            'from 512 bytes to 2 MiB.'
+        ),
+    ),
+})
 
 
 class RawHardDisk(
@@ -1584,7 +1718,11 @@ class QCOW2(
     meta=_MagneticROMMeta,
     name='IBM PC Virtual Hard Disk Image (QCOW2)',
     id='ibm-pc-qcow2',
-    converter=ROMConverter({'ibm-pc-hd-raw': _convert_to_qcow2, 'ibm-pc-qcow': _convert_to_qcow2, 'ibm-pc-vhd': _convert_to_qcow2}),
+    converter=ROMConverter(
+        {'ibm-pc-hd-raw': _convert_to_qcow2, 'ibm-pc-qcow': _convert_to_qcow2, 'ibm-pc-vhd': _convert_to_qcow2},
+        _QCOW2_OPTIONS,
+        _check_qcow2_options,
+    ),
     priority=PRIORITY_DEFAULT,
     file_extensions=frozenset({'.qcow2'}),
     platform=Platform.IBM_PC,

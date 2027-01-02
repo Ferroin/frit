@@ -25,6 +25,7 @@ lazy from .chd.hard_disk import HARD_DISK_SECTOR_SIZE, write_hard_disk_chd
 lazy from .cue import HIGH_DENSITY_LBA, CUETrack, CUETrackType
 lazy from .rvz import RVZDiscType, validate_rvz_chunk_size, write_rvz
 lazy from .subchannel import CONTROL_4CH, CONTROL_DCP, CONTROL_PRE, q_differences, recorded_control, sbi_data
+lazy from ..convert import check_compression_level
 lazy from ..fs.iso9660 import ISO9660Image
 lazy from ..fs.udf import UDFImage
 lazy from ...formats._plugin.wii import wii_keys
@@ -231,13 +232,7 @@ _RVZ_LEVELS: Final = frozendict({'bzip2': (1, 9), 'lzma': (0, 9), 'lzma2': (0, 9
 
 def _check_rvz_options(options: ConversionOptions) -> None:
     validate_rvz_chunk_size(options['block-size'], name='The RVZ block size')
-    if 'compression-level' in options:
-        compression = cast(str, options['compression'])
-        if compression not in _RVZ_LEVELS:
-            raise ValueError('A compression level cannot be used without compression')
-        low, high = _RVZ_LEVELS[compression]
-        if not low <= cast(int, options['compression-level']) <= high:
-            raise ValueError(f'The compression level for {compression} must be from {low} to {high}')
+    check_compression_level(options, _RVZ_LEVELS)
 
 
 def _convert_rvz(rom: OpticalROM, target: Path, options: ConversionOptions) -> None:

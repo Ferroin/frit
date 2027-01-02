@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for GameCube and Wii disc image conversions to RVZ and RVZ plugin configuration.'''
@@ -244,7 +244,7 @@ def test_rvz_options(tmp_path: Path, compression: str | None, level: int | None)
 
 @pytest.mark.parametrize(('options', 'error'), (
     ({'compression': 'purge'}, "Invalid value 'purge'"),
-    ({'compression': 'none', 'compression-level': 1}, 'without compression'),
+    ({'compression': 'none', 'compression-level': 1}, 'does not accept a compression level'),
     ({'compression': 'bzip2', 'compression-level': 0}, 'from 1 to 9'),
     ({'compression': 'lzma', 'compression-level': 10}, 'from 0 to 9'),
     ({'compression-level': 23}, 'from 1 to 22'),
