@@ -184,6 +184,15 @@ LINE_ENDING_OPTION: Final = ConversionOption(
 )
 
 
+#: Conversion option for TeleDisk floppy disk images. See frit.core.rom.magnetic.disk.td0_convert.td0_converter().
+TD0_COMPRESSION_OPTION: Final = ConversionOption(
+    type=str,
+    default='none',
+    doc='Compression of the image: `none`, or `advanced` for the advanced compression of TeleDisk 2.x, which takes longer to read.',
+    choices=('none', 'advanced'),
+)
+
+
 def resolve_line_ending(value: ConversionOptionValue) -> str:
     '''Return the line ending selected by a value of LINE_ENDING_OPTION.'''
     match value:

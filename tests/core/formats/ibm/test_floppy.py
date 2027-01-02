@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for IBM PC floppy disk images.'''
@@ -15,6 +15,7 @@ from frit.core.formats.ibm.pc import PCExtendedDSK, PCMFMDisk, PCStandardDSK, PC
 from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.rom.magnetic.base import MagneticMedia
+from frit.core.rom.magnetic.disk.td0 import encode_td0_disk
 from frit.core.types.format import FormatMatch
 lazy from frit.core.file import open_file
 lazy from tests.upstream_ids import check_ids
@@ -500,7 +501,7 @@ def test_mfm_track_capacity_and_input_length() -> None:
 
 def test_raw_diskette_rejects_ambiguous_geometry(tmp_path: Path) -> None:
     capture = tmp_path / 'small.td0'
-    capture.write_bytes(pc.encode_td0_disk(pc.td0_from_sectors(pc.FloppyGeometry(cylinders=1, heads=1, sectors=1), bytes(512))))
+    capture.write_bytes(encode_td0_disk(pc.td0_from_sectors(pc.FloppyGeometry(cylinders=1, heads=1, sectors=1), bytes(512))))
     with pytest.raises(ValueError, match='Raw output cannot retain'):
         RawFloppy.convert(PCTeleDisk(capture), tmp_path / 'small.ima')
 

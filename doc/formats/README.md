@@ -470,7 +470,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Amstrad CPC disk image in DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-dsk-format) | ⚠️ | ✅ | ❌ | ✅ | ❌ |
 | [Amstrad CPC disk image in extended DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-extended-dsk-format) | ⚠️ | ✅ | ❌ | ✅ | ❌ |
 | [Amstrad CPC floppy disk image in HxC MFM format](./rom/amstrad.md#amstrad-cpc-floppy-disk-image-in-hxc-mfm-format) | ⚠️ | ✅ | ❌ | ✅ | ❌ |
-| [Amstrad CPC floppy disk image in TeleDisk (TD0) format](./rom/amstrad.md#amstrad-cpc-floppy-disk-image-in-teledisk-td0-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [Amstrad CPC floppy disk image in TeleDisk (TD0) format](./rom/amstrad.md#amstrad-cpc-floppy-disk-image-in-teledisk-td0-format) | ⚠️ | ⚠️ | ✅ | ⚠️ | ❌ |
 | [Amstrad PCW disk image in DSK format](./UNSUPPORTED.md#amstrad-pcw-disk-image-in-dsk-format) | ❌ | ❌ | ❌ | — | — |
 | [Amstrad PCW disk image in extended DSK format](./UNSUPPORTED.md#amstrad-pcw-disk-image-in-extended-dsk-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple II 13-sector DOS disk image](./rom/apple.md#apple-ii-13-sector-dos-disk-image) | ✅ | ✅ | ❌ | ✅ | ✅ |
@@ -528,7 +528,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Fujitsu FM Towns disk image in D88 format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Fujitsu FM Towns disk image in HDM format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-hdm-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Fujitsu FM Towns floppy disk image in HxC MFM format](./rom/fujitsu.md#fujitsu-fm-towns-floppy-disk-image-in-hxc-mfm-format) | ⚠️ | ✅ | ❌ | — | ❌ |
-| [Fujitsu FM Towns floppy disk image in TeleDisk (TD0) format](./rom/fujitsu.md#fujitsu-fm-towns-floppy-disk-image-in-teledisk-td0-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [Fujitsu FM Towns floppy disk image in TeleDisk (TD0) format](./rom/fujitsu.md#fujitsu-fm-towns-floppy-disk-image-in-teledisk-td0-format) | ⚠️ | ⚠️ | ✅ | ⚠️ | ❌ |
 | [Fujitsu FM Towns hard disk image](./rom/fujitsu.md#fujitsu-fm-towns-hard-disk-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [Fujitsu FM Towns raw floppy disk image in alternate geometries](./UNSUPPORTED.md#fujitsu-fm-towns-raw-floppy-disk-image-in-alternate-geometries) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC floppy disk image in DSK format](./rom/ibm.md#ibm-pc-floppy-disk-image-in-dsk-format) | ⚠️ | ✅ | ✅ | ⚠️ | ❌ |
@@ -544,12 +544,12 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [MSX disk image](./rom/microsoft.md#msx-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [MSX floppy disk image in DMK format](./rom/microsoft.md#msx-floppy-disk-image-in-dmk-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [MSX floppy disk image in HxC MFM format](./rom/microsoft.md#msx-floppy-disk-image-in-hxc-mfm-format) | ⚠️ | ✅ | ❌ | ✅ | ❌ |
-| [MSX floppy disk image in TeleDisk (TD0) format](./rom/microsoft.md#msx-floppy-disk-image-in-teledisk-td0-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [MSX floppy disk image in TeleDisk (TD0) format](./rom/microsoft.md#msx-floppy-disk-image-in-teledisk-td0-format) | ⚠️ | ⚠️ | ✅ | ⚠️ | ❌ |
 | [MSX floppy image in fMSX FDI format](./rom/microsoft.md#msx-floppy-image-in-fmsx-fdi-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [MSX hard disk image](./rom/microsoft.md#msx-hard-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [NEC PC-8000 / PC-8800 disk image in D88 format](./rom/nec.md#nec-pc-8000--pc-8800-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [NEC PC-8000 / PC-8800 floppy disk image in HxC MFM format](./rom/nec.md#nec-pc-8000--pc-8800-floppy-disk-image-in-hxc-mfm-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
-| [NEC PC-8000 / PC-8800 floppy disk image in TeleDisk (TD0) format](./rom/nec.md#nec-pc-8000--pc-8800-floppy-disk-image-in-teledisk-td0-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [NEC PC-8000 / PC-8800 floppy disk image in TeleDisk (TD0) format](./rom/nec.md#nec-pc-8000--pc-8800-floppy-disk-image-in-teledisk-td0-format) | ⚠️ | ⚠️ | ✅ | ⚠️ | ❌ |
 | [NEC PC-9800 / PC-9801 floppy disk image in D88 format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-floppy-disk-image-in-d88-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 floppy disk image in FDD format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-floppy-disk-image-in-fdd-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 floppy disk image in FDI format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-floppy-disk-image-in-fdi-format) | ❌ | ❌ | ❌ | — | — |
@@ -590,7 +590,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sinclair ZX Spectrum Didaktik disk image in D80 format](./rom/sinclair.md#sinclair-zx-spectrum-didaktik-disk-image-in-d80-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
 | [Sinclair ZX Spectrum disk image in FDI format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-fdi-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Sinclair ZX Spectrum disk image in SAD format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-sad-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
-| [Sinclair ZX Spectrum disk image in TeleDisk (TD0) format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-teledisk-td0-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [Sinclair ZX Spectrum disk image in TeleDisk (TD0) format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-teledisk-td0-format) | ⚠️ | ⚠️ | ✅ | ⚠️ | ❌ |
 | [Sinclair ZX Spectrum disk image in UDI format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-udi-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Sinclair ZX Spectrum floppy disk image in HxC MFM format](./rom/sinclair.md#sinclair-zx-spectrum-floppy-disk-image-in-hxc-mfm-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
 | [Sinclair ZX Spectrum IDE hard disk image in HDF format](./rom/sinclair.md#sinclair-zx-spectrum-ide-hard-disk-image-in-hdf-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |

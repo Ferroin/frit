@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM format classes for MSX cartridge, cassette, floppy disk, and hard disk images.'''
@@ -6,6 +6,7 @@
 import re
 import struct
 
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 lazy import wave
@@ -27,6 +28,7 @@ from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
 from ...rom.magnetic.disk.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
+from ...rom.magnetic.disk.td0_convert import td0_converter
 from ...rom.magnetic.tape.csw import CSW_HEADER_MIN_SIZE, CSWHeader, read_csw_pulses
 from ...types.format import PRIORITY_HEURISTIC, PRIORITY_STEP, FormatMatch
 from ...util import file_size, preserve_stream_position, stream_lock
@@ -34,6 +36,8 @@ lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...rom.fs.fat import FATImage
 lazy from ...rom.magnetic.disk.dsk import is_dsk_container
 lazy from ...rom.magnetic.disk.mbr import partitions
+lazy from ...rom.magnetic.disk.mfm import decode_mfm_sectors, track_reader
+lazy from ...rom.magnetic.disk.td0_convert import td0_from_fdi, td0_from_image, td0_from_mfm, td0_from_mfm_tracks, td0_track_from_mfm
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
@@ -41,9 +45,10 @@ if TYPE_CHECKING:
 
     from ...file import FileObjectInfo
     from ...file.patch import Patch, PatchLimits
-    from ...rom.base import ROMFSDir, ROMFSFile
+    from ...rom.base import ROM, ROMFSDir, ROMFSFile
     from ...rom.header.core import BaseHeader, VariableHeader
     from ...rom.header.data import ValidationStatus
+    from ...rom.magnetic.disk.td0 import TD0Disk
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
@@ -1309,6 +1314,68 @@ class MSXDiskTD0Header(
         raise BadHeader('TeleDisk image does not identify as an MSX floppy disk')
 
 
+#: Sides and sectors per track by media descriptor, for disks without a BIOS parameter block.
+_MSX_GEOMETRY: Final = frozendict({
+    0xf8: (1, 9), 0xf9: (2, 9), 0xfa: (1, 8), 0xfb: (2, 8), 0xfc: (1, 9), 0xfd: (2, 9), 0xfe: (1, 8), 0xff: (2, 8),
+})
+
+
+def _image_to_td0(rom: ROM, *, part: str) -> TD0Disk:
+    source = rom[part]
+    size = file_size(source)
+    with stream_lock(source), preserve_stream_position(source):
+        source.seek(0)
+        boot = source.read(_SECTOR + 1)
+    described = (int.from_bytes(boot[0x1a:0x1c], 'little'), int.from_bytes(boot[0x18:0x1a], 'little'))
+    for sides, sectors in (described, _MSX_GEOMETRY.get(boot[_SECTOR], (0, 0))):
+        if sides not in (1, 2) or not 1 <= sectors <= 18:
+            continue
+        cylinders, remainder = divmod(size, sides * sectors * _SECTOR)
+        if not remainder and 1 <= cylinders <= 84:
+            return td0_from_image(source, cylinders=cylinders, sides=sides, sectors=sectors, sector_size=_SECTOR)
+    raise ValueError('The number of tracks and sectors of the MSX disk cannot be determined')
+
+
+def _fdi_to_td0(rom: ROM) -> TD0Disk:
+    disk = td0_from_fdi(rom['patched'])
+    if any(sector.size_code > 3 for track in disk.tracks for sector in track.sectors):
+        raise ValueError('fMSX uses a different size for the larger sectors of the FDI image')
+    return disk
+
+
+def _dmk_marks(track: bytes) -> Iterator[int]:
+    '''Yield the positions of the address and data marks of a DMK track.'''
+    for entry in _DMK_IDAM_STRUCT.unpack_from(track):
+        if not entry:
+            break
+        if not entry & 0x8000:
+            raise ValueError('Single density sectors of DMK images cannot be converted')
+        position = entry & 0x3fff
+        yield position
+        # The data mark follows the 7 bytes of the address mark after a gap of 22 bytes and 12 bytes of sync, if there is any.
+        data = track.find(b'\xa1\xa1\xa1', position + 7, position + 60)
+        if data >= 0:
+            yield data + 3
+
+
+def _dmk_to_td0(rom: ROM) -> TD0Disk:
+    source = rom['patched']
+    tracks = []
+    with stream_lock(source), preserve_stream_position(source):
+        source.seek(0)
+        header = MSXDiskDMKHeader(source)
+        source.seek(_DMK_HEADER_SIZE)
+        for index in range(header.tracks * header.sides):
+            track = source.read(header.track_length)
+            sectors = decode_mfm_sectors(_dmk_marks(track), track_reader(track))
+            tracks.append(td0_track_from_mfm(*divmod(index, header.sides), sectors))
+    return td0_from_mfm_tracks(tracks, sides=header.sides)
+
+
+def _mfm_to_td0(rom: ROM) -> TD0Disk:
+    return td0_from_mfm(rom['patched'])
+
+
 class MSXDiskTD0(
     MagneticROM,
     meta=_MagneticROMMeta,
@@ -1320,6 +1387,13 @@ class MSXDiskTD0(
     headers=(MSXDiskTD0Header,),
     file_size=FileSizeConstraint(minimum=TD0_MIN_SIZE),
     multi_image=True,
+    converter=td0_converter({
+        'microsoft-msx-disk': partial(_image_to_td0, part='patched'),
+        'microsoft-msx-dmk': _dmk_to_td0,
+        'microsoft-msx-fdi': _fdi_to_td0,
+        'microsoft-msx-mfm': _mfm_to_td0,
+        'microsoft-msx-xsa': partial(_image_to_td0, part='disk'),
+    }, MSXDiskTD0Header),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
 ):

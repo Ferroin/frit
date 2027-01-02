@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM format classes for Amstrad CPC disk images in DSK and extended DSK formats.'''
@@ -25,8 +25,10 @@ from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...rom.magnetic.disk.dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader, cpm_geometry as _cpm_geometry, open_cpm, open_cpm_from_sectors
 from ...rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
 from ...rom.magnetic.disk.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
+from ...rom.magnetic.disk.td0_convert import td0_converter
 from ...rom.magnetic.tape.csw import CSW_HEADER_MIN_SIZE, CSWHeader, read_csw_pulses
 from ...rom.magnetic.tape.voc import VOC_HEADER_SIZE, VOCHeader as CPCVOCHeader, voc_blocks
+lazy from ...rom.magnetic.disk.td0_convert import td0_from_dsk_image, td0_from_mfm
 lazy from ...rom.magnetic.tape.tzx import tzx_blocks, tzx_compatible_computer, tzx_header
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, stream_lock
@@ -38,8 +40,10 @@ if TYPE_CHECKING:
 
     from ...file import FileObjectInfo
     from ...file.tempfile import SpooledCompressedTempFile
+    from ...rom.base import ROM
     from ...rom.header.core import BaseHeader, VariableHeader
     from ...rom.magnetic.disk.dsk import DSKImage
+    from ...rom.magnetic.disk.td0 import TD0Disk
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
@@ -593,6 +597,14 @@ class CPCTD0Header(
         raise BadHeader('TeleDisk image does not identify as an Amstrad CPC floppy disk')
 
 
+def _dsk_to_td0(rom: ROM) -> TD0Disk:
+    return td0_from_dsk_image(rom['patched'])
+
+
+def _mfm_to_td0(rom: ROM) -> TD0Disk:
+    return td0_from_mfm(rom['patched'])
+
+
 class CPCTD0(
     MagneticROM,
     meta=_MagneticROMMeta,
@@ -603,6 +615,11 @@ class CPCTD0(
     media_types=(MagneticMedia.FLOPPY_3,),
     headers=(CPCTD0Header,),
     file_size=FileSizeConstraint(minimum=TD0_MIN_SIZE),
+    converter=td0_converter({
+        'amstrad-cpc-dsk': _dsk_to_td0,
+        'amstrad-cpc-edsk': _dsk_to_td0,
+        'amstrad-cpc-mfm': _mfm_to_td0,
+    }, CPCTD0Header),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
     multi_image=True,

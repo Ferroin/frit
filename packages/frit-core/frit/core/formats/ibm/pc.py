@@ -14,12 +14,10 @@ lazy import zlib
 
 lazy from array import array
 lazy from binascii import crc_hqx
-lazy from bisect import bisect_right
 lazy from compression.zstd import ZstdDecompressor, ZstdError, compress as zstd_compress
 lazy from contextlib import suppress
 lazy from functools import partial
 lazy from io import BytesIO
-lazy from itertools import islice
 lazy from pathlib import Path
 lazy from urllib.parse import unquote, urlsplit
 
@@ -34,7 +32,8 @@ from ...rom.header.fields import HeaderFieldMeta
 from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...rom.magnetic.disk.dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader
 from ...rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFMHeader
-from ...rom.magnetic.disk.td0 import TD0_MIN_SIZE, TD0Header
+from ...rom.magnetic.disk.td0 import TD0_MIN_SIZE, TD0Disk, TD0Header, TD0Sector, TD0Track
+from ...rom.magnetic.disk.td0_convert import td0_converter
 from ...struct import FieldType
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, FormatMatch
 lazy from ...file import FileObjectInfo, open_file
@@ -46,12 +45,12 @@ lazy from ...rom.header.exceptions import BadHeader
 lazy from ...rom.magnetic.disk.dsk import DSKImage, read_dsk
 lazy from ...rom.magnetic.disk.mbr import partitions as mbr_partitions
 lazy from ...rom.magnetic.disk.mfm import MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_STRUCT, read_mfm_track_sectors
-lazy from ...rom.magnetic.disk.td0 import TD0_HEADER_SIZE, decode_td0_sector, td0_crc
+lazy from ...rom.magnetic.disk.td0 import TD0_HEADER_SIZE, decode_td0_sector, open_td0, td0_crc
 lazy from ...types.exceptions import InvalidPath
 lazy from ...util import copy_file_data, file_size, new_output, preserve_stream_position, read_bounded_at
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator, Mapping
+    from collections.abc import Callable, Iterable, Mapping
 
     from ...rom.convert import ConversionOptions
     from ...types.file import ROBinary
@@ -354,190 +353,41 @@ def encode_mfm_disk(geometry: FloppyGeometry, data: bytes) -> bytes:
     return header + bytes(table) + bytes(tracks)
 
 
-_WINDOW: Final = 4096
-_LOOKAHEAD: Final = 60
-_SYMBOLS: Final = 256 + _LOOKAHEAD - 2
-_NODES: Final = _SYMBOLS * 2 - 1
-_ROOT: Final = _NODES - 1
-_FREQUENCY_LIMIT: Final = 0x8000
-
-
-def _position_codes() -> frozendict[tuple[int, int], int]:
-    codes = {}
-    code = 0
-    symbol = 0
-    for width, count in enumerate((1, 3, 8, 12, 24, 16), start=3):
-        for _ in range(count):
-            codes[width, code] = symbol
-            code += 1
-            symbol += 1
-        code <<= 1
-    return frozendict(codes)
-
-
-_POSITION_CODES: Final = _position_codes()
-
-
-class _HuffmanTree:
-    '''Frequency-ordered nodes, with siblings stored in adjacent slots.'''
-    __slots__ = ('frequencies', 'children', 'parents')
-
-    def __init__(self: Self) -> None:
-        self.frequencies = [1] * _SYMBOLS + [0] * (_SYMBOLS - 1) + [0xffff]
-        self.children = list(range(_NODES, _NODES + _SYMBOLS)) + list(range(0, _ROOT, 2))
-        self.parents = [0] * (_NODES + _SYMBOLS)
-        for node in range(_SYMBOLS, _NODES):
-            left = self.children[node]
-            self.frequencies[node] = self.frequencies[left] + self.frequencies[left + 1]
-        for node in range(_NODES):
-            self._link_children(node)
-
-    def _link_children(self: Self, node: int) -> None:
-        left = self.children[node]
-        self.parents[left] = node
-        if left < _NODES:
-            self.parents[left + 1] = node
-
-    def _rescale(self: Self) -> None:
-        frequencies = self.frequencies
-        children = self.children
-        leaves = [((frequencies[node] + 1) // 2, child) for node, child in enumerate(children) if child >= _NODES]
-        frequencies[:_SYMBOLS] = [frequency for frequency, _ in leaves]
-        children[:_SYMBOLS] = [child for _, child in leaves]
-        for node, left in enumerate(range(0, _ROOT, 2), start=_SYMBOLS):
-            frequency = frequencies[left] + frequencies[left + 1]
-            position = bisect_right(frequencies, frequency, left + 2, node)
-            frequencies[position + 1:node + 1] = frequencies[position:node]
-            children[position + 1:node + 1] = children[position:node]
-            frequencies[position] = frequency
-            children[position] = left
-        for node in range(_NODES):
-            self._link_children(node)
-
-    def read_symbol(self: Self, bits: Iterator[int]) -> int:
-        node = self.children[_ROOT]
-        while node < _NODES:
-            node = self.children[node + next(bits)]
-        symbol = node - _NODES
-
-        if self.frequencies[_ROOT] == _FREQUENCY_LIMIT:
-            self._rescale()
-        node = self.parents[node]
-        while True:
-            frequency = self.frequencies[node] + 1
-            self.frequencies[node] = frequency
-            if frequency > self.frequencies[node + 1]:
-                end = bisect_right(self.frequencies, frequency - 1, node + 1) - 1
-                self.frequencies[node], self.frequencies[end] = self.frequencies[end], frequency
-                self.children[node], self.children[end] = self.children[end], self.children[node]
-                self._link_children(node)
-                self._link_children(end)
-                node = end
-            node = self.parents[node]
-            if not node:
-                return symbol
-
-
-def _read_position(bits: Iterator[int]) -> int:
-    # Every eight-bit prefix has a position code. An incomplete code ends at EOF.
-    code = 0
-    width = 0
-    while True:
-        width += 1
-        code = (code << 1) | next(bits)
-        prefix = _POSITION_CODES.get((width, code))
-        if prefix is not None:
-            for _ in range(6):
-                prefix = (prefix << 1) | next(bits)
-            return prefix
-
-
-def _decompress_td0(data: bytes) -> Iterator[int]:
-    '''Yield bytes until the caller finds the end marker or the bitstream runs out.'''
-    bits = (value >> shift & 1 for value in data for shift in range(7, -1, -1))
-    tree = _HuffmanTree()
-    window = bytearray(b' ' * (_WINDOW - _LOOKAHEAD) + bytes(_LOOKAHEAD))
-    position = _WINDOW - _LOOKAHEAD
-    try:
-        while True:
-            symbol = tree.read_symbol(bits)
-            if symbol < 256:
-                window[position] = symbol
-                position = (position + 1) % _WINDOW
-                yield symbol
-            else:
-                start = position - _read_position(bits) - 1
-                for offset in range(symbol - 253):
-                    value = window[(start + offset) % _WINDOW]
-                    window[position] = value
-                    position = (position + 1) % _WINDOW
-                    yield value
-    except StopIteration:
-        return
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class TD0Sector:
-    cylinder: int
-    head: int
-    number: int
-    size_code: int
-    flags: int
-    data: bytes | None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class TD0Track:
-    cylinder: int
-    head: int
-    fm: bool
-    sectors: tuple[TD0Sector, ...]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class TD0Disk:
-    tracks: tuple[TD0Track, ...]
-    sides: int
-    comment: str | None
-    rate: int
-    drive: int
-    stepping: int
-    dos_only: bool
-
-    def logical_disk(self: Self) -> tuple[FloppyGeometry, bytes] | None:
-        '''Return complete 512-byte sectors in logical order when their IDs determine it.'''
-        if not self.tracks:
+def _logical_td0(disk: TD0Disk) -> tuple[FloppyGeometry, bytes] | None:
+    '''Return complete 512-byte sectors in logical order when their IDs determine it.'''
+    if not disk.tracks:
+        return None
+    cylinders = 1 + max(track.cylinder for track in disk.tracks)
+    count = len(disk.tracks[0].sectors)
+    if not count or len(disk.tracks) != cylinders * disk.sides:
+        return None
+    tracks = sorted(disk.tracks, key=lambda track: (track.cylinder, track.head))
+    payloads = []
+    for index, track in enumerate(tracks):
+        if (track.cylinder, track.head) != divmod(index, disk.sides) or len(track.sectors) != count:
             return None
-        cylinders = 1 + max(track.cylinder for track in self.tracks)
-        count = len(self.tracks[0].sectors)
-        if not count or len(self.tracks) != cylinders * self.sides:
-            return None
-        tracks = sorted(self.tracks, key=lambda track: (track.cylinder, track.head))
-        payloads = []
-        for index, track in enumerate(tracks):
-            if (track.cylinder, track.head) != divmod(index, self.sides) or len(track.sectors) != count:
+        for number, sector in enumerate(sorted(track.sectors, key=lambda sector: sector.number), start=1):
+            if (
+                (sector.cylinder, sector.head, sector.number) != (track.cylinder, track.head, number)
+                or sector.size_code != 2 or sector.data is None
+            ):
                 return None
-            for number, sector in enumerate(sorted(track.sectors, key=lambda sector: sector.number), start=1):
-                if (
-                    (sector.cylinder, sector.head, sector.number) != (track.cylinder, track.head, number)
-                    or sector.size_code != 2 or sector.data is None
-                ):
-                    return None
-                payloads.append(sector.data)
-        return FloppyGeometry(cylinders=cylinders, heads=self.sides, sectors=count), b''.join(payloads)
+            payloads.append(sector.data)
+    return FloppyGeometry(cylinders=cylinders, heads=disk.sides, sectors=count), b''.join(payloads)
 
-    def matches_pc(self: Self) -> bool:
-        '''Check for a PC BPB or a PC drive type with conventional 512-byte IDs.'''
-        if (disk := self.logical_disk()) is not None:
-            geometry, data = disk
-            if bpb_geometry(data[:512], len(data)) == geometry:
-                return True
-        return self.drive in (1, 2, 3, 4) and bool(self.tracks) and all(
-            not track.fm and all(
-                sector.size_code == 2 and sector.number > 0 and (sector.cylinder, sector.head) == (track.cylinder, track.head)
-                for sector in track.sectors
-            ) for track in self.tracks
-        ) and any(track.sectors for track in self.tracks)
+
+def _td0_matches_pc(disk: TD0Disk) -> bool:
+    '''Check for a PC BPB or a PC drive type with conventional 512-byte IDs.'''
+    if (logical := _logical_td0(disk)) is not None:
+        geometry, data = logical
+        if bpb_geometry(data[:512], len(data)) == geometry:
+            return True
+    return disk.drive in (1, 2, 3, 4) and bool(disk.tracks) and all(
+        not track.fm and all(
+            sector.size_code == 2 and sector.number > 0 and (sector.cylinder, sector.head) == (track.cylinder, track.head)
+            for sector in track.sectors
+        ) for track in disk.tracks
+    ) and any(track.sectors for track in disk.tracks)
 
 
 def _sector_data(encoding: int, data: bytes, size: int) -> bytes:
@@ -632,12 +482,9 @@ def read_td0_disk(source: ROBinary, header: TD0Header) -> TD0Disk:
     with preserve_stream_position(source):
         if file_size(source) > MAX_DSK_SIZE:
             raise BadHeader('TeleDisk image exceeds the supported container size')
-        source.seek(TD0_HEADER_SIZE)
-        if header.advanced_compression:
-            stream = _decompress_td0(source.read())
-            comment, tracks = _read_records(lambda size: bytes(islice(stream, size)), comment=bool(raw[7] & 0x80), sides=header.sides)
-        else:
-            comment, tracks = _read_records(source.read, comment=bool(raw[7] & 0x80), sides=header.sides)
+        records = open_td0(source)
+        records.seek(TD0_HEADER_SIZE)
+        comment, tracks = _read_records(records.read, comment=bool(raw[7] & 0x80), sides=header.sides)
     return TD0Disk(tracks=tracks, sides=header.sides, comment=comment, rate=raw[5], drive=raw[6], stepping=raw[7] & 0x7f, dos_only=bool(raw[8]))
 
 
@@ -653,7 +500,7 @@ def _timing(geometry: FloppyGeometry) -> tuple[int, int]:
 
 
 def _export_geometry(disk: TD0Disk) -> tuple[FloppyGeometry, bytes]:
-    logical = disk.logical_disk()
+    logical = _logical_td0(disk)
     if logical is None:
         raise ValueError('Conversion requires a complete rectangular TeleDisk sector layout')
     geometry, data = logical
@@ -732,25 +579,6 @@ def td0_from_dsk(geometry: FloppyGeometry, source: bytes) -> TD0Disk:
     if dsk_from_td0(disk, extended=image.extended) != source:
         raise ValueError('Conversion would discard DSK header or track information')
     return disk
-
-
-def encode_td0_disk(disk: TD0Disk) -> bytes:
-    '''Serialize a convertible disk using ordinary TeleDisk 2.1 records.'''
-    header = b'TD' + bytes((0, 0, 21, disk.rate, disk.drive, 0, 0, disk.sides))
-    output = bytearray(header + td0_crc(header).to_bytes(2, 'little'))
-    for track in disk.tracks:
-        record = bytes((len(track.sectors), track.cylinder, track.head))
-        output.extend(record + bytes((td0_crc(record) & 0xff,)))
-        for sector in track.sectors:
-            data = sector.data
-            if data is None:
-                raise ValueError('Cannot write a TeleDisk sector without data')
-            output.extend(bytes((sector.cylinder, sector.head, sector.number, sector.size_code, sector.flags, td0_crc(data) & 0xff)))
-            output.extend((len(data) + 1).to_bytes(2, 'little'))
-            output.append(0)
-            output.extend(data)
-    output.extend(b'\xff')
-    return bytes(output)
 
 
 QCOW_MAGIC: Final = b'QFI\xfb'
@@ -1970,15 +1798,10 @@ def _convert_to_mfm(rom: ROM, target: Path) -> None:
         output.write(encoded)
 
 
-def _convert_to_td0(rom: ROM, target: Path) -> None:
+def _to_td0(rom: ROM) -> TD0Disk:
     if isinstance(rom, _PCDSK) and (geometry := rom.geometry) is not None:
-        disk = td0_from_dsk(geometry, _part_bytes(rom['patched']))
-    else:
-        geometry, data = _sector_floppy(rom)
-        disk = td0_from_sectors(geometry, data)
-    encoded = encode_td0_disk(disk)
-    with new_output(target) as output:
-        output.write(encoded)
+        return td0_from_dsk(geometry, _part_bytes(rom['patched']))
+    return td0_from_sectors(*_sector_floppy(rom))
 
 
 class RawFloppy(
@@ -2218,11 +2041,11 @@ class PCTeleDisk(
     meta=_MagneticROMMeta,
     name='IBM PC Floppy Disk Image (TeleDisk)',
     id='ibm-pc-td0',
-    converter=ROMConverter({
-        'ibm-pc-dsk': _convert_to_td0,
-        'ibm-pc-edsk': _convert_to_td0,
-        'ibm-pc-floppy': _convert_to_td0,
-        'ibm-pc-mfm': _convert_to_td0,
+    converter=td0_converter({
+        'ibm-pc-dsk': _to_td0,
+        'ibm-pc-edsk': _to_td0,
+        'ibm-pc-floppy': _to_td0,
+        'ibm-pc-mfm': _to_td0,
     }),
     priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.td0'}),
@@ -2241,8 +2064,8 @@ class PCTeleDisk(
         header = cast(TD0Header, self.headers[TD0Header.META.name])
         self._td0 = read_td0_disk(self._parts['patched'], header)
         self._geometry: FloppyGeometry | None = None
-        if (disk := self._td0.logical_disk()) is not None:
-            self._geometry, data = disk
+        if (logical := _logical_td0(self._td0)) is not None:
+            self._geometry, data = logical
             sector_disk = ROMFile(file=BytesIO(data), name='Logical floppy sectors')
             self._parts['disk'] = ROMFile(file=sector_disk, name=sector_disk.name)
             filesystem = _read_fat(sector_disk, media_fallback=True)
@@ -2258,7 +2081,7 @@ class PCTeleDisk(
             disk = read_td0_disk(file.file, header)
         except BadHeader:
             return FormatMatch.NO_MATCH
-        return FormatMatch.HEURISTIC_MATCH if disk.matches_pc() else FormatMatch.NO_MATCH
+        return FormatMatch.HEURISTIC_MATCH if _td0_matches_pc(disk) else FormatMatch.NO_MATCH
 
     @property
     def geometry(self: Self) -> FloppyGeometry | None:

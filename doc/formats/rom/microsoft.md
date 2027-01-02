@@ -193,20 +193,25 @@ MFM sectors expose recognized FAT12/FAT16 filesystems.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: Conditional
-- **Conditions**: Detection, full sector reading, and filesystem access require an ordinary single-volume (`TD`) image
-  containing an MSX-DOS boot sector in track 0, side 0, sector 1. Advanced LZSS-compressed (`td`) images fall back to
-  the generic TeleDisk format.
+- **Conditions**: Detection, full sector reading, and filesystem access require a single-volume image containing an
+  MSX-DOS boot sector in track 0, side 0, sector 1. Other images fall back to the generic TeleDisk format. Advanced
+  compression (`td`) is supported for images of TeleDisk 2.x.
 - **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
-- **Detection**: 12-byte `TD` header with valid CRC-16 and MSX-DOS boot sector
+- **Detection**: 12-byte `TD` or `td` header with valid CRC-16 and MSX-DOS boot sector
 - **File Extensions**: `.td0`
 - **Format ID**: `microsoft-msx-td0`
-- **Converts From**: None
+- **Converts From**: `microsoft-msx-disk`, `microsoft-msx-dmk`, `microsoft-msx-fdi`, `microsoft-msx-mfm`, `microsoft-msx-xsa`
 
 Validates the 12-byte Sydex TeleDisk header and CRC-16, reporting the version, side count, and compression flag.
-Decoded sectors from ordinary single-volume images expose recognized FAT12/FAT16 filesystems.
+Decoded sectors from single-volume images expose recognized FAT12/FAT16 filesystems.
+
+Converting from other formats keeps the sectors in the order they are recorded, including those that are deleted or
+have a wrong CRC. Names and comments, write protection, and the lengths of gaps are not kept. The
+`compression` option selects normal or TeleDisk 2.x advanced compression. Disks without the boot
+sector required for detection, and DMK images with single density sectors, cannot be converted.
 
 ### MSX floppy image in fMSX FDI format
 

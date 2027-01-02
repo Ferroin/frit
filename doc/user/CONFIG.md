@@ -653,6 +653,8 @@ The built-in formats have these options:
 - QCOW2 images have `compression`, which is `none`, `zlib`, or `zstd` and defaults to `zstd`, `compression-level`, which
   is 1 to 9 for `zlib` or 1 to 22 for `zstd`, and `cluster-size`, which is a power of two from `512` to `2097152` and
   defaults to `65536`. Images using `zstd` need QEMU 5.1 or later.
+- TeleDisk (TD0) images have `compression`, which is `none`, or `advanced` for the advanced compression of
+  TeleDisk 2.x. It defaults to `none`.
 
 Compression levels default to that of the algorithm, and cannot be set for images without compression.
 

@@ -68,20 +68,25 @@ MFM sectors are assembled into CP/M filesystems as for DSK images.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: Conditional
-- **Conditions**: Detection, full sector reading, and filesystem access require an ordinary single-volume (`TD`) image
-  containing a track with the AMSDOS data or system sector layout. Advanced LZSS-compressed (`td`) images are not
-  decoded.
+- **Conditions**: Detection, full sector reading, and filesystem access require a single-volume image containing a
+  track with the AMSDOS data or system sector layout. Advanced compression (`td`) is supported for images of
+  TeleDisk 2.x.
 - **Supported Filesystems**: [CP/M](../filesystem.md#cpm)
 - **Verified Against Real Dumps**: No
-- **Detection**: 12-byte `TD` header with valid CRC-16 and AMSDOS sector layout
+- **Detection**: 12-byte `TD` or `td` header with valid CRC-16 and AMSDOS sector layout
 - **File Extensions**: `.td0`
 - **Format ID**: `amstrad-cpc-td0`
-- **Converts From**: None
+- **Converts From**: `amstrad-cpc-dsk`, `amstrad-cpc-edsk`, `amstrad-cpc-mfm`
 
 Validates the 12-byte Sydex TeleDisk header and CRC-16, reporting the version, side count, and compression flag.
-Decoded sectors from ordinary single-volume images are assembled into CP/M filesystems as for DSK images.
+Decoded sectors from single-volume images are assembled into CP/M filesystems as for DSK images.
+
+Converting from other formats keeps the sectors in the order they are recorded, including those that are deleted or
+have a wrong CRC. Names and comments, write protection, and the lengths of gaps are not kept. The
+`compression` option selects normal or TeleDisk 2.x advanced compression. Sectors with other errors or
+whose size differs from that in their ID, as used by some copy protections, cannot be converted.
 
 ### Amstrad CPC cassette image in CDT format
 

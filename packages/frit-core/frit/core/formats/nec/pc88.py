@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''ROM format classes for NEC PC-8000 / PC-8800 floppy disk images.'''
@@ -14,15 +14,19 @@ from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...rom.magnetic.disk.d88 import D88ROM, MEDIA_1D, MEDIA_2D
 from ...rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
 from ...rom.magnetic.disk.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
+from ...rom.magnetic.disk.td0_convert import td0_converter
 from ...types.format import PRIORITY_HEURISTIC
+lazy from ...rom.magnetic.disk.td0_convert import td0_from_d88, td0_from_mfm
 
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any, Final, Self
 
     from ...file.tempfile import SpooledCompressedTempFile
+    from ...rom.base import ROM
     from ...rom.fs.n88 import N88Image
     from ...rom.magnetic.disk.d88 import D88Disk
+    from ...rom.magnetic.disk.td0 import TD0Disk
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
@@ -162,6 +166,14 @@ class PC88TD0Header(
         raise BadHeader('TeleDisk image does not contain a recognized N88-BASIC filesystem')
 
 
+def _d88_to_td0(rom: PC88D88) -> TD0Disk:
+    return td0_from_d88(rom.disks, rom['patched'], drive_525=True)
+
+
+def _mfm_to_td0(rom: ROM) -> TD0Disk:
+    return td0_from_mfm(rom['patched'], drive_525=True)
+
+
 class PC88TD0(
     MagneticROM,
     meta=_MagneticROMMeta,
@@ -172,6 +184,10 @@ class PC88TD0(
     media_types=(MagneticMedia.FLOPPY_525,),
     headers=(PC88TD0Header,),
     file_size=FileSizeConstraint(minimum=TD0_MIN_SIZE),
+    converter=td0_converter({
+        'nec-pc-88-d88': _d88_to_td0,
+        'nec-pc-88-mfm': _mfm_to_td0,
+    }, PC88TD0Header),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
     multi_image=True,

@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for IBM PC TeleDisk images.'''
@@ -157,32 +157,6 @@ def test_unrepresentable_teledisk_metadata(tmp_path: Path, drive: int, flags: in
     path.write_bytes(_header(drive=drive) + _track(1) + _record(bytes(512), flags=flags) + b'\x05\0\x01\0\x01\0\0\xff')
     with pytest.raises(ValueError, match=reason):
         PCStandardDSK.convert(PCTeleDisk(path), tmp_path / 'not-written.dsk')
-
-
-def test_missing_teledisk_writer_payload() -> None:
-    sector = pc.TD0Sector(cylinder=0, head=0, number=1, size_code=2, flags=0x20, data=None)
-    track = pc.TD0Track(cylinder=0, head=0, fm=False, sectors=(sector,))
-    disk = pc.TD0Disk(tracks=(track,), sides=1, comment=None, rate=0, drive=1, stepping=0, dos_only=False)
-    with pytest.raises(ValueError, match='without data'):
-        pc.encode_td0_disk(disk)
-
-
-def test_empty_huffman_stream() -> None:
-    assert bytes(pc._decompress_td0(b'')) == b''
-
-
-def test_huffman_frequency_rescaling() -> None:
-    tree = pc._HuffmanTree()
-    for symbol in range(32768):
-        expected = symbol % 256
-        node = tree.parents[expected + pc._NODES]
-        bits = []
-        while node != pc._ROOT:
-            parent = tree.parents[node]
-            bits.append(node - tree.children[parent])
-            node = parent
-        assert tree.read_symbol(reversed(bits)) == expected
-    assert tree.frequencies[pc._ROOT] < 32768
 
 
 def test_libretro_id(tmp_path: Path) -> None:

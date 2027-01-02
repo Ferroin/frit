@@ -448,20 +448,29 @@ Recognized +D/DISCiPLE and SAMDOS files are exposed under `fs0`.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: Conditional
-- **Conditions**: Detection and filesystem access require a single-volume, normal-compression image with a recognized
-  TR-DOS, MGT, MDOS, or Opus Discovery filesystem; other TD0 images fall back to the generic TeleDisk format.
-  Advanced-compression images provide header metadata only.
+- **Conditions**: Detection and filesystem access require a single-volume image with a recognized TR-DOS, MGT, MDOS,
+  or Opus Discovery filesystem; other TD0 images fall back to the generic TeleDisk format. Advanced compression (`td`)
+  is supported for images of TeleDisk 2.x.
 - **Verified Against Real Dumps**: No
 - **Detection**: Signature, file structure, and recognized ZX Spectrum filesystem
 - **File Extensions**: `.td0`
 - **Format ID**: `sinclair-zx-spectrum-td0`
-- **Converts From**: None
+- **Converts From**: `sinclair-zx-spectrum-d40`, `sinclair-zx-spectrum-d80`, `sinclair-zx-spectrum-fdi`, `sinclair-zx-spectrum-img`,
+  `sinclair-zx-spectrum-mfm`, `sinclair-zx-spectrum-mgt`, `sinclair-zx-spectrum-opd`, `sinclair-zx-spectrum-sad`,
+  `sinclair-zx-spectrum-trd`, `sinclair-zx-spectrum-udi`
 
-The `TD` or `td` header is validated using its CRC. Normal compression supports reading comment and track metadata.
+The `TD` or `td` header is validated using its CRC. Comment and track metadata is only read from images with normal
+compression.
 
 TR-DOS, MGT, MDOS, and Opus Discovery filesystems are exposed under `fs0` when recognized.
+
+Converting from other formats keeps the sectors in the order they are recorded, including those that are deleted or
+have a wrong CRC. Names and comments, write protection, and the lengths of gaps are not kept. The
+`compression` option selects normal or TeleDisk 2.x advanced compression. Disks without a
+recognized filesystem cannot be converted. SCL images only
+hold the files of a disk, and cannot be converted.
 
 ### Sinclair ZX Spectrum floppy disk image in HxC MFM format
 

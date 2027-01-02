@@ -25,6 +25,7 @@ from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...rom.magnetic.disk.d88 import D88ROM, MEDIA_2HD, open_d88_fat, open_fat
 from ...rom.magnetic.disk.mfm import MFM_HEADER_SIZE, MFMHeader
 from ...rom.magnetic.disk.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
+from ...rom.magnetic.disk.td0_convert import td0_converter
 from ...rom.optical.base import (
     CDUserData,
     ConcatenatedROMPart,
@@ -51,6 +52,7 @@ lazy from ...file import open_file
 lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.magnetic.disk.mfm import read_mfm_track_sectors
+lazy from ...rom.magnetic.disk.td0_convert import td0_from_d88, td0_from_image, td0_from_mfm
 lazy from ...rom.optical import retroarch
 lazy from ...rom.optical.isz import isz_capacity, load_isz
 lazy from ...types.exceptions import FRITException
@@ -65,6 +67,7 @@ if TYPE_CHECKING:
     from ...rom.fs.fat import FATImage
     from ...rom.header.core import BaseHeader
     from ...rom.magnetic.disk.d88 import D88Disk
+    from ...rom.magnetic.disk.td0 import TD0Disk
     from ...rom.optical.cue import CUETrack
     from ...types.file import ROBinary
     from ...types.info import InfoDict
@@ -584,6 +587,18 @@ class FMTownsTD0Header(
             raise BadHeader('TeleDisk image does not contain an FM Towns IPL4 boot sector')
 
 
+def _d88_to_td0(rom: FMTownsD88) -> TD0Disk:
+    return td0_from_d88(rom.disks, rom['patched'])
+
+
+def _hdm_to_td0(rom: ROM) -> TD0Disk:
+    return td0_from_image(rom['patched'], cylinders=77, sides=2, sectors=8, sector_size=1024, rate=500)
+
+
+def _mfm_to_td0(rom: ROM) -> TD0Disk:
+    return td0_from_mfm(rom['patched'])
+
+
 class FMTownsTD0(
     MagneticROM,
     meta=_MagneticROMMeta,
@@ -594,6 +609,11 @@ class FMTownsTD0(
     media_types=(MagneticMedia.FLOPPY_35,),
     headers=(FMTownsTD0Header,),
     file_size=FileSizeConstraint(minimum=TD0_MIN_SIZE),
+    converter=td0_converter({
+        'fujitsu-fm-towns-d88': _d88_to_td0,
+        'fujitsu-fm-towns-hdm': _hdm_to_td0,
+        'fujitsu-fm-towns-mfm': _mfm_to_td0,
+    }, FMTownsTD0Header),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
     multi_image=True,
