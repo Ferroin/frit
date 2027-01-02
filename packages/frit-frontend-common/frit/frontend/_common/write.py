@@ -68,6 +68,7 @@ if TYPE_CHECKING:
     from frit.core.file.patch import PatchLimits
     from frit.core.rom.base import ROM
     from frit.core.rom.cache import ROMDiskCache
+    from frit.core.rom.convert import ConversionOptionInput
     from frit.core.types.file import ROBinary
     from frit.core.util import PathDependency
 
@@ -139,7 +140,9 @@ class WriteOptions:
 
        `source` is the directory that was scanned, which nothing is written
        to. `archive_format` is the format of the archives in the plan, and
-       is only needed if there are any. `cache` holds the settings of the
+       is only needed if there are any. `convert_options` holds the options
+       to convert ROMs with by the IDs of the formats converted from and to,
+       without those configured for a plugin. `cache` holds the settings of the
        ROM cache, or is None to not use it. The other options are those of
        ManageOptions and ScanOptions.'''
     source: Path
@@ -151,6 +154,7 @@ class WriteOptions:
     skip_container_formats: tuple[str, ...]
     patch_limits: PatchLimits
     archive_format: ArchiveFormat | None = None
+    convert_options: Mapping[tuple[str, str], Mapping[str, ConversionOptionInput]] = frozendict()
     cache: CacheConfig | None = None
 
 
@@ -539,6 +543,14 @@ def _copy_part(source: SourceRef, path: Path, options: WriteOptions, cancelled: 
         raise WriteError(f'The full dump of the trimmed ROM has the wrong size: {size} bytes')
 
 
+def _run_converter(output: PlannedConversion, source: SourceRef, path: Path, options: WriteOptions, /) -> object:
+    '''Convert a file to the format of `output` with the options for it, returning the result of the converter.
+
+       `source` is the source of `output`, or a temporary file with other data of it in another format.'''
+    convert_options = options.convert_options.get((output.source.format, output.format), frozendict())
+    return cast('type[ROM]', FORMAT_REGISTRY[output.format]).convert(_load(source, options), path, convert_options)
+
+
 def _convert_untrimmed(
     output: PlannedConversion, path: Path, options: WriteOptions, cancelled: Callable[[], bool] | None, /,
 ) -> object:
@@ -563,7 +575,7 @@ def _convert_untrimmed(
         full = path.parent.parent / folder / f'full{extension}'
         _copy_part(output.source, full, options, cancelled)
         source = SourceRef(path=full, format=part_format)
-        return cast('type[ROM]', FORMAT_REGISTRY[output.format]).convert(_load(source, options), path)
+        return _run_converter(output, source, path, options)
 
 
 def _convert_headerless(
@@ -579,7 +591,7 @@ def _convert_headerless(
     converter = target.META.converter
 
     if converter is not None and output.source.format in converter.formats:
-        return target.convert(_load(output.source, options), path)
+        return _run_converter(output, output.source, path, options)
 
     formats = (output.format, *sorted(converter.formats)) if converter is not None else (output.format,)
     with TemporaryDirectory(dir=path.parent.parent, prefix=TEMPORARY_PREFIX) as folder:
@@ -592,7 +604,7 @@ def _convert_headerless(
         if source_format == output.format:
             rename_path(stripped, path)
             return None
-        return target.convert(_load(SourceRef(path=stripped, format=source_format), options), path)
+        return _run_converter(output, SourceRef(path=stripped, format=source_format), path, options)
 
 
 def _convert(
@@ -607,7 +619,7 @@ def _convert(
     result: object
 
     if output.source.part is None:
-        result = cast('type[ROM]', FORMAT_REGISTRY[output.format]).convert(_load(output.source, options), directory / name)
+        result = _run_converter(output, output.source, directory / name, options)
     elif output.header_result is HeaderResult.STRIPPED:
         result = _convert_headerless(output, directory / name, options, cancelled)
     else:

@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tools inspecting, verifying, converting and browsing ROMs.'''
@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 lazy from dataclasses import replace
 
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
+lazy from frit.core.plugin import conversion_defaults
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.hash import apply_hash_selection
 lazy from frit.frontend._common.container import File as ContainerFile
@@ -173,6 +174,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         format: str | None = None, exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None, output_path: str | None = None,
         patches: list[SubmittedPatch] | None = None, patch_format: str | None = None, exclude_patch_formats: list[str] | None = None,
+        options: dict[str, bool | int | str | list[str] | None] | None = None,
     ) -> dict[str, Any]:
         '''Convert a ROM to output_format. Submit by local path or Base64 data and filename.
 
@@ -186,6 +188,10 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         its Base64 data instead of data, with filename naming the primary file. format selects the input ROM format
         directly instead of detecting it, and exclude_rom_formats and exclude_container_formats exclude formats from
         detection (by default those excluded in the configuration).
+        options maps names of conversion options to values, as listed in conversion_options by rom_format_info for
+        output_format, such as {"compression": "zstd", "compression-level": 19}. Options that are omitted use the
+        configuration of the plugin that provides the format, or else their default, and those that are null use their
+        default whatever is configured. Invalid options are reported before the ROM is read.
         '''
         from frit.core.types.format import CompoundFormat
 
@@ -193,7 +199,15 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         if output_format not in FORMAT_REGISTRY:
             raise ToolError(f'{output_format} is not a recognized ROM format ID')
         cls = FORMAT_REGISTRY[output_format]
-        options = rom_options(format, exclude_rom_formats, exclude_container_formats)
+        if isinstance(cls, CompoundFormat) or cls.META.converter is None:
+            raise ToolError(f'Conversion to {output_format} is not supported')
+        convert_options = options or {}
+        if convert_options:
+            try:
+                cls.META.converter.check_options({**conversion_defaults(cls, None, convert_options), **convert_options})
+            except (TypeError, ValueError) as error:
+                raise ToolError(f'Invalid options: {error}') from error
+        load_options = rom_options(format, exclude_rom_formats, exclude_container_formats)
         with contextlib.ExitStack() as stack:
             source, name = stack.enter_context(submitted_source(data, filename, file_path, files))
             if patches:
@@ -204,14 +218,14 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                     ))
                     for index, patch in enumerate(patches)
                 )
-                rom = _worker._load_rom(source, name, options, loaded, state.snapshot.patch_limits)
+                rom = _worker._load_rom(source, name, load_options, loaded, state.snapshot.patch_limits)
             else:
-                rom = stack.enter_context(_worker._rom(state.roms, source, name, options))
-            if isinstance(cls, CompoundFormat) or cls.META.converter is None or rom.META.id not in cls.META.converter.formats:
+                rom = stack.enter_context(_worker._rom(state.roms, source, name, load_options))
+            if rom.META.id not in cls.META.converter.formats:
                 raise ToolError(f'Conversion from {rom.META.id} to {output_format} is not supported')
             output_name = 'output' + FORMAT_REGISTRY.output_extension(cls)
             with output_files(output_path, output_name) as output:
-                if cls.convert(rom, output) is NotImplemented:
+                if cls.convert(rom, output, convert_options) is NotImplemented:
                     raise ToolError(f'Conversion from {rom.META.id} to {output_format} is not supported')
                 result = files_result(output, output_path)
             return result

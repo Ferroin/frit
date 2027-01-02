@@ -215,13 +215,16 @@ server-local `output_path` where supported. Both automatic patch tools require a
 also requires a local output. With `output_path`, tools that write a single file return its `path` and `size`.
 
 `rom_convert` accepts `format`, `exclude_rom_formats`, `exclude_container_formats`, `patches`, `patch_format`, and
-`exclude_patch_formats`, as `rom_verify` does. `patch_check`, `patch_apply`, and `patch_convert` accept `format` and
-`exclude_patch_formats` for the patch, and `patch_auto_list` and `patch_auto_apply` accept `exclude_patch_formats` and
-`exclude_container_formats`. `container_ls`, `container_stat`, `container_cat`, `container_cp`, and
-`container_convert` accept `format` and `exclude_container_formats`. `patch_create`, `patch_convert`,
-`container_create`, `container_convert`, and `db_export` accept `flags`, which set format-specific options of the
-output format writer as the CLI `--flags` option does. `dat_cache` accepts `formats`, `exclude_dat_formats`,
-`exclude_container_formats`, `recursive` (default `true`), `strict` (default `false`), and `force` (default `false`).
+`exclude_patch_formats`, as `rom_verify` does. It also accepts `options`, an object with the [conversion
+options](../CONFIG.md#conversion-options) of the output format, such as `{"bin-layout": "rom"}`, which `rom_format_info`
+lists. A `null` value selects the default of an option instead of the configured one. `patch_check`, `patch_apply`, and
+`patch_convert` accept `format` and `exclude_patch_formats` for the patch, and `patch_auto_list` and `patch_auto_apply`
+accept `exclude_patch_formats` and `exclude_container_formats`. `container_ls`, `container_stat`, `container_cat`,
+`container_cp`, and `container_convert` accept `format` and `exclude_container_formats`. `patch_create`,
+`patch_convert`, `container_create`, `container_convert`, and `db_export` accept `flags`, which set format-specific
+options of the output format writer as the CLI `--flags` option does. `dat_cache` accepts `formats`,
+`exclude_dat_formats`, `exclude_container_formats`, `recursive` (default `true`), `strict` (default `false`), and
+`force` (default `false`).
 
 Files written to an `output_path` appear only once complete, and existing files are preserved.
 On filesystems without hard links, FRIT uses an exclusive rename when available.
@@ -372,6 +375,10 @@ job until another one is started, and loses it when it stops. `manage` accepts t
 - `convert` maps IDs of ROM formats to those of the formats that ROMs in them are converted to, such as
   `{"sega-dreamcast-cue": "sega-dreamcast-chd"}`, as the [CLI option](../cli/manage.md#converting-roms) `--convert`
   does. `rom_format_info` lists the supported conversions. Converted files usually do not match the DAT any more.
+- `convert_options` maps IDs of formats converted to, or pairs of formats as `FROM=TO`, to
+  [options of the conversions](../cli/manage.md#conversion-options), such as
+  `{"sega-dreamcast-chd": {"codecs": ["cdzs", "cdfl"]}}`. Options for a pair take precedence. A `null` value selects the
+  default of an option instead of the configured one.
 - `strip_headers` controls writes for ROMs matched by headerless data. `safe` (default) strips redundant headers and
   keeps required headers, `always` strips all matched headers, and `never` keeps all headers. An exact headerless
   source takes precedence in every mode. Conversion uses the selected bytes. A kept header uses the DAT extension

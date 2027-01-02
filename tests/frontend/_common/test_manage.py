@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for the copying of ROMs into an organized directory, shared by the frontends.'''
@@ -13,9 +13,10 @@ lazy import hashlib
 lazy import logging
 lazy import re
 
-lazy from concurrent.futures import BrokenExecutor, Future, ThreadPoolExecutor
+lazy from concurrent.futures import BrokenExecutor, Future, ProcessPoolExecutor, ThreadPoolExecutor
 lazy from contextlib import nullcontext
 lazy from io import BytesIO
+lazy from multiprocessing import get_context
 lazy from pathlib import Path
 lazy from shutil import copyfile
 lazy from types import SimpleNamespace
@@ -41,7 +42,15 @@ lazy from frit.core.rom.cartridge.rom_weaver import Footer
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common import dat_load, manage, write as write_module
 lazy from frit.frontend._common.dat_filter import build_filter
-lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, _conversions, check_options, run_manage
+lazy from frit.frontend._common.manage import (
+    ManageDatError,
+    ManageOptions,
+    ManageUsageError,
+    _conversion_rules,
+    _conversions,
+    check_options,
+    run_manage,
+)
 lazy from frit.frontend._common.manage_cache import CachePreload
 lazy from frit.frontend._common.output_path import TargetRules
 lazy from frit.frontend._common.rom_cache import close_rom_caches
@@ -60,7 +69,7 @@ lazy from tests.helpers import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterator, Mapping
     from concurrent.futures import Executor
     from contextlib import AbstractContextManager
     from typing import Any, Self
@@ -906,6 +915,112 @@ def test_convert_to_compound_format(run: Run) -> None:
     options = ManageOptions(source=run.library.roms, target=run.target, convert={'nintendo-64-native': compound})
     with pytest.raises(ManageUsageError, match='is not supported'):
         check_options(options, config=run.config)
+
+
+_CUE: Final = 'sega-dreamcast-cue'
+_GDI: Final = 'sega-dreamcast-gdi'
+_CHD: Final = 'sega-dreamcast-chd'
+
+
+def _rules(**options: Any) -> Mapping[tuple[str, str], Mapping[str, Any]]:
+    return _conversion_rules(ManageOptions(source=Path('source'), target=Path('target'), **options))
+
+
+def test_conversion_options_precedence(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Options for a pair of formats MUST override those for the target format, and both MUST be checked with the configured ones.'''
+    convert = {_CUE: 'dc-chd', _GDI: _CHD}
+    assert _rules(
+        convert=convert, convert_options={'DC-CHD': {'hunk-size': 4896, 'codecs': ['cdzl']}},
+        convert_rule_options={(_CUE, 'dc-chd'): {'codecs': []}},
+    ) == {(_CUE, _CHD): {'hunk-size': 4896, 'codecs': ()}, (_GDI, _CHD): {'hunk-size': 4896, 'codecs': ('cdzl',)}}
+    assert _rules(convert=convert) == {(_CUE, _CHD): {}, (_GDI, _CHD): {}}
+    # None selects the default of the format, whatever is configured.
+    assert _rules(convert={_CUE: _CHD}, convert_options={_CHD: {'codecs': None}}) == {(_CUE, _CHD): {'codecs': None}}
+
+    def defaults(*_args: object) -> dict[str, object]:
+        return {'compression': 'zstd', 'compression-level': 22}
+
+    monkeypatch.setattr(manage, 'conversion_defaults', defaults)
+    qcow = {'ibm-pc-hd-raw': 'ibm-pc-qcow2'}
+    assert _rules(convert=qcow) == {('ibm-pc-hd-raw', 'ibm-pc-qcow2'): {}}
+    with pytest.raises(ManageUsageError, match='Invalid options for the conversion to ibm-pc-qcow2'):
+        _rules(convert=qcow, convert_options={'ibm-pc-qcow2': {'compression': 'zlib'}})
+
+
+@pytest.mark.parametrize(('options', 'message'), (
+    ({'convert_options': {_GDI: {'bin-layout': 'rom'}}}, f'given for {_GDI}, which no conversion uses'),
+    ({'convert_options': {'no-such': {}}}, "Unknown ROM format: 'no-such'"),
+    ({'convert_rule_options': {(_GDI, _CHD): {}}}, f'given for {_GDI} to {_CHD}, which no conversion uses'),
+    ({'convert_rule_options': {(_CHD, _CUE): {}}}, 'which no conversion uses'),
+    ({'convert_options': {_CHD: {'hunk-size': 2448}, 'dc-chd': {'hunk-size': 4896}}}, "'hunk-size' is given more than once"),
+    ({'convert_options': {_CHD: {'level': 1}}}, "Unknown conversion option 'level'"),
+    ({'convert_options': {_CHD: {'codecs': ['cdxx']}}}, f'Invalid options for the conversion to {_CHD}'),
+    ({'convert_rule_options': {(_CUE, _CHD): {'hunk-size': '2448'}}}, f'Invalid options for the conversion to {_CHD}'),
+))
+def test_conversion_option_errors(options: dict[str, Any], message: str, run: Run) -> None:
+    '''Options that are not valid, or that no conversion uses, MUST be refused before the source is scanned.'''
+    with pytest.raises(ManageUsageError, match=re.escape(message)):
+        run(convert={_CUE: _CHD}, **options)
+    assert not run.target.exists()
+
+
+@pytest.mark.parametrize(('untrim', 'target'), ((True, 'nintendo-3ds-zcci'), (False, ZCCI_RWT)))
+def test_options_for_footer(untrim: bool, target: str) -> None:
+    '''The options of a conversion MUST also apply to files with the footer of Rom Weaver that it converts.'''
+    rules = _rules(
+        convert={'nintendo-3ds-cci': 'nintendo-3ds-zcci'}, untrim=untrim, convert_options={'nintendo-3ds-zcci': {'compression-level': 3}},
+        convert_rule_options={('nintendo-3ds-cci', 'nintendo-3ds-zcci'): {'compression-level': 5}},
+    )
+    assert rules == {('nintendo-3ds-cci', 'nintendo-3ds-zcci'): {'compression-level': 5}, (CCI_RWT, target): {'compression-level': 5}}
+
+
+def test_options_for_footer_with_own_conversion() -> None:
+    '''Files with the footer that are given a conversion of their own MUST NOT get the options of another one.'''
+    rules = _rules(
+        convert={'nintendo-3ds-cci': 'nintendo-3ds-zcci', CCI_RWT: 'nintendo-3ds-zcci'},
+        convert_rule_options={('nintendo-3ds-cci', 'nintendo-3ds-zcci'): {'compression-level': 5}},
+    )
+    assert rules[CCI_RWT, 'nintendo-3ds-zcci'] == {}
+
+
+@pytest.mark.parametrize('workers', (False, True))
+def test_convert_with_options(workers: bool, run: Run, get_test_data: Callable[[str], Path]) -> None:
+    '''The options MUST reach the converter, also in worker processes.'''
+    (run.library.roms / 'Disc.chd').write_bytes(get_test_data('dreamcast-synthetic.chd').read_bytes())
+    options: dict[str, Any] = {'convert': {_CHD: _CUE}, 'convert_options': {_CUE: {'line-ending': 'crlf', 'bin-layout': 'rom'}}}
+
+    with ProcessPoolExecutor(1, mp_context=get_context('spawn')) if workers else nullcontext() as executor:
+        summary = run(DatSelection.NONE, executor=executor, shared=workers, **options)
+
+    assert summary.errors == ()
+    sheet, = run.target.rglob('*.cue')
+    assert sorted(path.name for path in sheet.parent.iterdir()) == ['Disc.bin', 'Disc.cue']
+    data = sheet.read_bytes()
+    assert data.count(b'FILE') == 1
+    assert data.count(b'\n') == data.count(b'\r\n') > 1
+
+
+def test_convert_trimmed_with_options(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The options MUST be used if the full dump of a trimmed ROM is converted from a temporary file.'''
+    small_3ds_cartridges(monkeypatch, 0x80000)
+    used = synthetic_cci(0x80000)
+    (run.library.roms / 'source.gb').unlink()
+    run.library.write('rom.cci', used)
+    run.library.dat('dat', {'Game': {'game.cci': used.ljust(0x80000, b'\xff')}})
+    calls: list[object] = []
+    fmt = cast('type[Any]', FORMAT_REGISTRY['nintendo-3ds-zcci'])
+    real = fmt.convert
+
+    def convert(source: object, target: Path, options: object) -> object:
+        calls.append(options)
+        return real(source, target, options)
+
+    monkeypatch.setattr(fmt, 'convert', convert)
+    summary = run(
+        run.library.dats, convert={'nintendo-3ds-cci': 'nintendo-3ds-zcci'}, convert_options={'nintendo-3ds-zcci': {'block-size': 4096}},
+    )
+    assert (summary.files_written, summary.files_untrimmed, summary.errors) == (1, 1, ())
+    assert calls == [{'block-size': 4096}]
 
 
 def _hashed(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, tuple[str, ...]]]:

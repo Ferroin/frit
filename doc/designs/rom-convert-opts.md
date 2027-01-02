@@ -305,10 +305,11 @@ existing `priorities` and `preferred_extensions` pattern:
   via `_ROMMeta.serializable_info` without code changes to `format.py`.
 - **MCP (`frit.frontend.mcp`):**
   - `rom_convert` adds
-    `options: dict[str, bool | int | str | list[str]] | None = None`.
+    `options: dict[str, bool | int | str | list[str] | None] | None = None`.
   - `manage` adds
-    `convert_options: dict[str, dict[str, bool | int | str | list[str]]] | None = None`
+    `convert_options: dict[str, dict[str, bool | int | str | list[str] | None]] | None = None`
     (keys are `"TO"` or `"FROM=TO"`).
+  - `null` values restore the default of an option over the configured one.
   - `list[str]` values are normalized to `tuple[str, ...]` by
     `check_options()`. `rom_format_info` exposes `conversion_options`
     automatically via `_ROMMeta.info`.
@@ -555,9 +556,9 @@ existing `priorities` and `preferred_extensions` pattern:
 
 - **Type / Scope:** MCP server tools (`frit-frontend-mcp`)
 - **Proposed Changes:** Add
-  `options: dict[str, bool | int | str | list[str]] | None = None` to
+  `options: dict[str, bool | int | str | list[str] | None] | None = None` to
   `rom_convert` and
-  `convert_options: dict[str, dict[str, bool | int | str | list[str]]] | None = None`
+  `convert_options: dict[str, dict[str, bool | int | str | list[str] | None]] | None = None`
   to `manage`. Update in-band tool documentation for AI agents.
 
 #### 14. Documentation Files (Modify)

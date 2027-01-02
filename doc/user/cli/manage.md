@@ -276,6 +276,25 @@ against DATs later.
   archive.
 - If several formats match a file equally well, and one of them is given as FROM, `manage` asks which one to use.
 
+### Conversion options
+
+`--convert-option TARGET:NAME[=VALUE]` sets an option of the conversions, such as the compression, and can be repeated.
+TARGET is the TO of one or more conversions, or FROM=TO for only that one, which takes precedence. Options that are not
+given have the value from the [configuration](../CONFIG.md#conversion-options), which also describes the options, or
+else their default. `frit rom format info TO` lists the options of a format as `conversion_options`.
+
+```sh
+# Use larger hunks for all CHDs, and do not compress those made from CUE sheets.
+frit manage --convert sega-dreamcast-cue=sega-dreamcast-chd --convert sega-dreamcast-gdi=sega-dreamcast-chd \
+    --convert-option sega-dreamcast-chd:hunk-size=39168 \
+    --convert-option sega-dreamcast-cue=sega-dreamcast-chd:codecs= ~/unsorted ~/roms
+```
+
+- Lists are separated by commas, and `NAME=` gives an empty list.
+- An option that is not valid, or whose TARGET matches no `--convert`, is an error before SOURCE is scanned.
+- The options also apply to [trimmed ROMs](#trimmed-roms) that the conversion applies to.
+- Changing the options does not replace converted files that already exist, unless `--overwrite` does.
+
 ## Headered ROMs
 
 When a ROM only matches with its header removed, `--strip-headers` decides which bytes to write:

@@ -621,10 +621,11 @@ plugins:
           bin-layout: rom
 ```
 
-The options apply to all conversions to the format, whichever format the source has, unless another value is given for
-a conversion. Formats must be given by their canonical ID, not an alias. The plugin fails to load if an ID it does not
-provide, an unknown option, or a value that is not valid is given, and `frit config check` reports it. Options that
-take a list of strings also accept an empty list.
+The options apply to all conversions to the format, whichever format the source has, unless another value is given for a
+conversion with `frit rom convert --flag`, `frit manage --convert-option`, or the arguments of the MCP tools. Formats
+must be given by their canonical ID, not an alias. The plugin fails to load if an ID it does not provide, an unknown
+option, or a value that is not valid is given, and `frit config check` reports it. Options that take a list of strings
+also accept an empty list.
 
 The built-in formats have these options:
 

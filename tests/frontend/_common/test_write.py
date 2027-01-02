@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for the writing of planned files, shared by the frontends.'''
@@ -1922,13 +1922,13 @@ def test_convert_failure(cartridge: Target, monkeypatch: pytest.MonkeyPatch) -> 
     cartridge.existing({'Game.z64': b'old'})
     fmt = cast('type[ROM]', FORMAT_REGISTRY[NATIVE])
 
-    def fail(source: ROM, output: Path) -> None:
+    def fail(source: ROM, output: Path, options: object) -> None:
         output.write_bytes(b'partial')
         raise OSError(errno.EIO, 'Damaged', str(output))
 
     for convert, error in (
-        (fail, 'Damaged'), (lambda source, output: None, f'The ROM could not be converted to {NATIVE}'),
-        (lambda source, output: NotImplemented, f'The ROM could not be converted to {NATIVE}'),
+        (fail, 'Damaged'), (lambda source, output, options: None, f'The ROM could not be converted to {NATIVE}'),
+        (lambda source, output, options: NotImplemented, f'The ROM could not be converted to {NATIVE}'),
     ):
         monkeypatch.setattr(fmt, 'convert', convert)
         summary = cartridge.run(Overwrite.ALWAYS)
@@ -2254,7 +2254,7 @@ def test_convert_archive_failure(disc: Target, monkeypatch: pytest.MonkeyPatch) 
     ]
     assert disc.files() == {}
 
-    monkeypatch.setattr(FORMAT_REGISTRY[CUE], 'convert', lambda source, output: NotImplemented)
+    monkeypatch.setattr(FORMAT_REGISTRY[CUE], 'convert', lambda source, output, options: NotImplemented)
     assert [failure.error for failure in disc.run().errors] == [f"The ROM could not be converted to {CUE}; while adding 'Game.cue'"]
 
 

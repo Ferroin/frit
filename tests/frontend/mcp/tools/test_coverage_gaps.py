@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Targeted tests covering remaining branches across MCP tool modules.'''
@@ -128,7 +128,7 @@ def test_rom_convert_patches_and_not_implemented(tmp_path: Path, monkeypatch: py
         cls for cls in FORMAT_REGISTRY.values()
         if not hasattr(cls, 'formats') and cls.META.converter is not None and detected_fmt in cls.META.converter.formats
     )
-    monkeypatch.setattr(target_cls, 'convert', classmethod(lambda _cls, _rom, _out: NotImplemented))
+    monkeypatch.setattr(target_cls, 'convert', classmethod(lambda _cls, _rom, _out, _options: NotImplemented))
     with pytest.raises(ToolError, match='is not supported'):
         tools['rom_convert'](target_cls.META.id, file_path=str(rom_path))
 

@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Tests for the ROM conversion command.'''
@@ -171,3 +171,32 @@ def test_conversion_reports_expected_errors(
     assert result.exit_code == status, result.output
     assert 'conversion failed' in caplog.text
     assert not output.exists()
+
+
+def test_convert_flags(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''CUJ 3: conversion options MUST be passed to the converter.'''
+    output = tmp_path / 'game.cue'
+    flags = ('--flag', 'line-ending=crlf', '--flags', 'bin-layout=rom')
+    source = get_test_data('dreamcast-synthetic.chd')
+    result = CliRunner().invoke(convert_module.convert, ('--no-autopatch', *flags, str(source), 'sega-dreamcast-cue', str(output)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert sorted(path.name for path in tmp_path.iterdir()) == ['game.bin', 'game.cue']
+    assert b'\r\n' in output.read_bytes()
+
+
+@pytest.mark.parametrize(('target', 'flag', 'message'), (
+    ('sega-dreamcast-cue', 'no-such=1', "Unknown flag 'no-such' for conversion to sega-dreamcast-cue"),
+    ('sega-dreamcast-cue', 'bin-layout', "Flag 'bin-layout' requires a value"),
+    ('sega-dreamcast-cue', 'bin-layout=disc', 'bin-layout'),
+    ('sega-dreamcast-chd', 'hunk-size=100', 'multiple of 2448'),
+    ('nintendo-64-native', 'level=1', "Unknown flag 'level' for conversion to nintendo-64-native"),
+    ('unknown-raw', 'level=1', 'Conversion to unknown-raw is not supported'),
+))
+def test_convert_invalid_flags(target: str, flag: str, message: str, tmp_path: Path) -> None:
+    '''Options that are not valid MUST be refused before the ROM is read.'''
+    source = tmp_path / 'source.bin'
+    source.write_bytes(b'')
+    result = CliRunner().invoke(convert_module.convert, ('--flag', flag, str(source), target, str(tmp_path / 'output')))
+    assert result.exit_code == 2, result.output
+    assert message in ' '.join(result.output.replace('│', ' ').split())
+    assert not (tmp_path / 'output').exists()

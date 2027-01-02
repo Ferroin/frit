@@ -1,4 +1,4 @@
-# Copyright (c) 2026 Austin S. Hemmelgarn
+# Copyright (c) 2026-2027 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Command of frit CLI that copies ROMs into an organized directory.'''
@@ -22,6 +22,7 @@ from frit.frontend._common.write import Overwrite, Reflink, WriteObserver
 lazy from frit.core.file.container import REGISTRY
 lazy from frit.core.file.node import WritableArchive
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.types.format import CompoundFormat
 lazy from frit.frontend._common.archive_output import archive_class
 lazy from frit.frontend._common.manage import ManageDatError, ManageOptions, ManageUsageError, run_manage
 lazy from frit.frontend._common.manage_cache import CachePreload
@@ -60,6 +61,7 @@ if TYPE_CHECKING:
     from frit.core.dat.collection import DatabaseCollection
     from frit.core.dat.filter import EntryFilter
     from frit.core.file.node import CreateFlagValue
+    from frit.core.rom.convert import ConversionOptionValue
     from frit.frontend._common.dat_source import DatabaseID, DatSource
     from frit.frontend._common.scan import ChooseFormat, ScanObserver
 
@@ -110,6 +112,53 @@ def _conversions(ctx: click.Context, param: click.Parameter, values: tuple[tuple
             raise click.BadParameter(f'{source} is given with more than one format to convert it to', ctx, param)
 
     return conversions
+
+
+def _conversion_options(
+    convert: Mapping[str, str], values: tuple[str, ...],
+) -> tuple[Mapping[str, Mapping[str, ConversionOptionValue]], Mapping[tuple[str, str], Mapping[str, ConversionOptionValue]]]:
+    '''Parse conversion options, and return those given for a format to convert to, and those for a pair of formats.'''
+    hint = '--convert-option'
+    grouped: dict[tuple[str | None, str], list[str]] = {}
+
+    for value in values:
+        scope, separator, item = value.partition(':')
+
+        if not separator:
+            raise click.BadParameter(f'{value!r} is not of the form TARGET:NAME[=VALUE]', param_hint=hint)
+
+        source, pair, target = scope.rpartition('=')
+
+        try:
+            source_id = FORMAT_REGISTRY.resolve(ROM_ID_TYPE.convert(source, None, None)) if pair else None
+            target_id = FORMAT_REGISTRY.resolve(ROM_ID_TYPE.convert(target, None, None))
+        except click.BadParameter as error:
+            raise click.BadParameter(error.message, param_hint=hint) from error
+
+        if target_id not in convert.values() if source_id is None else convert.get(source_id) != target_id:
+            raise click.BadParameter(f'{scope} does not match any conversion given with --convert', param_hint=hint)
+
+        grouped.setdefault((source_id, target_id), []).append(item)
+
+    by_target: dict[str, Mapping[str, ConversionOptionValue]] = {}
+    by_rule: dict[tuple[str, str], Mapping[str, ConversionOptionValue]] = {}
+
+    for (source_id, target_id), items in grouped.items():
+        fmt = FORMAT_REGISTRY[target_id]
+        converter = None if isinstance(fmt, CompoundFormat) else fmt.META.converter
+
+        if converter is None or (source_id is not None and source_id not in converter.formats):
+            origin = '' if source_id is None else f'from {source_id} '
+            raise click.BadParameter(f'Conversion {origin}to {target_id} is not supported', param_hint=hint)
+
+        options = parse_flags(converter.options, items, f'conversion to {target_id}', option=hint)
+
+        if source_id is None:
+            by_target[target_id] = options
+        else:
+            by_rule[source_id, target_id] = options
+
+    return by_target, by_rule
 
 
 def _auxiliary_files(ctx: click.Context, param: click.Parameter, value: str | None) -> tuple[str, ...] | None:
@@ -271,6 +320,12 @@ class _Frontend(ManageFrontend):
          'the DAT in tools that detect this.',
 )
 @click.option(
+    '--convert-option', 'convert_option', multiple=True, metavar='TARGET:NAME[=VALUE]',
+    help='Set an option of the conversions given with `--convert`. TARGET is the format converted to, or FROM=TO for a single conversion, '
+         'which takes precedence. Lists are separated by commas. May be given multiple times. Run `frit rom format info TO` to list '
+         'supported options.',
+)
+@click.option(
     '--strip-headers', type=click.Choice(tuple(mode.value for mode in HeaderStripMode), case_sensitive=False),
     default=HeaderStripMode.SAFE.value, show_default=True,
     help='Strip headers of ROMs matched by headerless data. Safe strips only formats with redundant headers.',
@@ -335,6 +390,7 @@ def manage(
     container_exclude: tuple[str, ...],
     container_exclude_regex: tuple[str, ...],
     convert: Mapping[str, str],
+    convert_option: tuple[str, ...],
     untrim: bool,
     match_headered: bool,
     strip_headers: str,
@@ -447,6 +503,7 @@ def manage(
        files skipped by reason, the incomplete games, and all clashes and
        errors. It exits with status 15 if some files could not be read or
        written, or if the run ended early, such as when the disk is full.'''
+    convert_options, convert_rule_options = _conversion_options(convert, convert_option)
     options = ManageOptions(
         source=source,
         target=target,
@@ -467,6 +524,8 @@ def manage(
         container_exclude=container_exclude,
         container_exclude_regex=container_exclude_regex,
         convert=convert,
+        convert_options=convert_options,
+        convert_rule_options=convert_rule_options,
         untrim=untrim,
         match_headered=match_headered,
         strip_headers=HeaderStripMode(strip_headers.lower()),
