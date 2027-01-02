@@ -5,7 +5,7 @@
 name = "frit-native-ecm"
 version = "0.3.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.96"
 publish = false
 description = "Native ECM sector decoder for FRIT"
 license = "GPL-3.0-or-later"

@@ -468,9 +468,17 @@ package.
 ## Handling dependencies and version compatibility
 
 - The minimum required Python version MUST NOT be altered without direct instructions from the user allowing it.
-- Every native Rust extension, including prototypes, MUST support Rust 1.89.0 and declare the shared minimum
-  with `rust-version = "1.89"` in its Cargo manifest. Changes to the shared minimum MUST have explicit user
-  approval and MUST update all affected manifests together.
+- Every native Rust extension, including prototypes, MUST support the shared minimum Rust version (MSRV) in
+  `.github/ci.yml` and declare it through `rust-version` in its Cargo manifest. Changes to the MSRV MUST update
+  the CI setting, all affected manifests, and the build documentation together.
+- When updating dependencies, determine the newest packaged stable Rust toolchain in each of the following
+  sources. The MSRV SHOULD track the oldest of those versions. Deviations MUST have explicit user approval.
+  - The highest versioned stable Alpine Linux release.
+  - Debian oldstable, including backports.
+  - Ubuntu's previous LTS release, including backports.
+  - Fedora's previous release.
+  - The `repo-oss` repository of the oldest supported openSUSE Leap release.
+  - FreeBSD's official `pkg` repositories.
 - New runtime or tooling dependencies MUST only be added with confirmation from the user, except Python standard library
   modules and backports of them, which MAY be added without it. Backports SHOULD be used when possible to keep the
   minimum required Python version supported, and MUST be used conditionally on the running Python version so that the

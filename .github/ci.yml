@@ -14,7 +14,7 @@ tools:
   sccache: 'v0.23.0'
   # The minimum supported Rust version, which the Rust lints run with. It MUST match the rust-version of every Rust
   # distribution.
-  rust-msrv: '1.89.0'
+  rust-msrv: '1.96.0'
   pex: '2.109.6'
   clang-format: '23.1.8'
   clang-tidy: '23.1.8'
