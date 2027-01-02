@@ -189,9 +189,46 @@ states no derivation, and counts its files as skipped for the reason `unsupporte
 The default implementation gives the `data` part the derivation `EXTRACTED`. Override `match_views` if the part differs
 from the stored files in another way.
 
+If a format overrides `match_views` and returns `HEADER_REMOVED` views, it should also set their `header_required` field, as
+described in [Required and redundant headers](#required-and-redundant-headers).
+
 An optical format that loads its image as a `frit.core.rom.optical.base.DiscSource` gets its views from it. Name
 separate files whose data is decoded rather than presented as stored in `decoded_files`, and companion files such as
 subchannel data in `auxiliary_files`.
+
+## Required and redundant headers
+
+Starting with plugin API 1.7, a ROM format class can say whether its header is needed to use the ROM. If a ROM only
+matches a DAT by its data without the header, `frit manage` removes redundant headers by default, and keeps required ones.
+
+Headers are required unless the format says otherwise, so that no information is lost. Set the class parameter
+`header_required` to `False` only if emulators do not need anything in the header, as for the headers that copiers add
+to SNES ROMs. Keep the default for headers that describe the hardware of a cartridge, such as iNES headers:
+
+```python
+class ExampleCopierDump(HeaderROM, ..., header_required=False):
+    ...
+```
+
+Like the other class parameters, it is not inherited by subclasses. Formats based on `FlatROM` or `HeaderROM` pass the
+value on to the view of their data without the header. A format that creates such a view itself has to do this with the
+field of the same name, which is also `True` by default:
+
+```python
+ROMView(
+    name=data.name,
+    role=ROMViewRole.DERIVED,
+    data=data,
+    part='data',
+    derivations=frozenset({ViewDerivation.HEADER_REMOVED}),
+    header_required=self.META.header_required,
+)
+```
+
+Set `part` to the name of the part that holds the data, as `frit manage` uses it to write the file without the header.
+
+Earlier versions refuse both the class parameter and the field, so a plugin module that uses either must set
+`FRIT_PLUGIN_API_MIN_VERSION = (1, 7)`.
 
 ## Trimmed ROMs
 
