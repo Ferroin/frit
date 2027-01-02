@@ -90,5 +90,5 @@ before-all = "rustup toolchain install 1.89.0 --profile minimal"
 environment = { RUSTUP_TOOLCHAIN = "1.89.0" }
 
 [build-system]
-requires = ["maturin>=1.16,<2"]
+requires = ["maturin>=1.17.3,<2"]
 build-backend = "maturin"
